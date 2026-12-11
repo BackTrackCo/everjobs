@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, SKILL, runJobs, tmpHome } from './helpers/env.mjs';
+import { ROOT, runJobs, tmpHome } from './helpers/env.mjs';
 
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
@@ -56,10 +56,9 @@ test('what everjobs has: no move code and no plugin install, but oldcopy, old-co
   for (const args of [['tenjin'], ['start', 'status'], ['work']]) assert.doesNotMatch(runJobs(h, args).stdout, /"move"|move_due|plugin install/, args.join(' '));
 });
 
-test('UPKEEP_NEXT says "updated" only on an update: not on a fresh state, yes on a changed stamp or an old state with no stamp', () => {
+test('the upkeep next text says "updated" only on an update: not on a fresh state, yes on a changed stamp or an old state with no stamp', () => {
   const h = tmpHome();
   const dir = path.join(h, '.tenjin-skills', 'job-search');
-  const store = null; void store;
   const seed = (state) => {
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ resumeText: 'Ana Rivera\nProduct manager' }));
@@ -92,7 +91,7 @@ test('note 5 says where Job Search lives, once, with no command, and a new state
 
 test('the watcher stops with its restart line when its plugin folder holds .orphaned_at', async () => {
   const watcher = await import('../../skills/start/scripts/lib/watcher.mjs');
-  const h = tmpHome();
+  tmpHome();
   const lease = await import('../../skills/start/scripts/lib/lease.mjs');
   const now = Date.parse('2026-12-11T10:00:00Z');
   await lease.claimLease({ holder: 'w', now });
@@ -106,9 +105,39 @@ test('the watcher stops with its restart line when its plugin folder holds .orph
   assert.equal(watcher.orphaned(skillDir), true);
   const stopped = await watcher.tick({ holder: 'w', now: now + 2000, seen: { sig: null }, skillDir });
   assert.deepEqual(stopped, { lines: [watcher.ORPHANED_LINE], stop: true });
-  assert.match(watcher.ORPHANED_LINE, /^restart: .*new Claude Code session.*start J watch again/);
+  assert.match(watcher.ORPHANED_LINE, /^restart: .*new Claude Code session.*do not start J watch again/);
   // the lease-lost line names the plugin's command
   const lost = await watcher.tick({ holder: 'other', now: now + 3000, seen: { sig: null }, skillDir: path.join(plugin, 'none') });
   assert.deepEqual(lost, { lines: ['lease lost: run /everjobs:start again to re-arm'], stop: true });
-  void SKILL; void h;
+});
+
+test('writing rules: remove and replace one saved rule by its words; a rule that is not there changes nothing and exits 2; --default still works', () => {
+  const h = tmpHome();
+  const J = (...a) => runJobs(h, ['writing', 'rules', ...a]);
+  const file = path.join(h, '.tenjin-skills', 'writing', 'rules.md');
+  const text = () => fs.readFileSync(file, 'utf8');
+  assert.equal(J('add', '--words', 'make cover letters shorter').json.added, true);
+  assert.equal(J('add', '--words', 'never use the word passionate').json.added, true);
+  // replace puts the new rule in the old one's place
+  const rep = J('add', '--words', 'make cover letters longer', '--replace', 'make cover letters shorter');
+  assert.equal(rep.code, 0);
+  assert.equal(text(), '- make cover letters longer\n- never use the word passionate\n');
+  // an old rule that is not there: exit 2, nothing changed
+  const before = text();
+  const miss = J('add', '--words', 'x', '--replace', 'not a rule');
+  assert.equal(miss.code, 2);
+  assert.match(miss.json.error, /no saved writing rule says "not a rule"; nothing was changed/);
+  assert.equal(text(), before);
+  // remove by words, with spacing ignored
+  assert.equal(J('remove', '--words', 'never  use the word passionate').code, 0);
+  assert.equal(text(), '- make cover letters longer\n');
+  const gone = J('remove', '--words', 'never use the word passionate');
+  assert.equal(gone.code, 2);
+  assert.match(gone.json.error, /nothing was changed/);
+  assert.equal(text(), '- make cover letters longer\n');
+  assert.equal(J('remove', '--words', '').code, 2);
+  // a default is still removed by its id
+  assert.equal(J('remove', '--default', 'nope').code, 2);
+  const id = J().json.defaults[0].id;
+  assert.equal(J('remove', '--default', id).json.removed, id);
 });

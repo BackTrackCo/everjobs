@@ -28,7 +28,7 @@ export const watcherCodeHash = codeHash;
 
 // A plugin update or removal writes `.orphaned_at` into the old version folder and leaves the folder in place for 14 days, so the code hash never
 // changes in a session that loaded it. The plugin folder is two levels above the skill folder (`skills/start`).
-export const ORPHANED_LINE = 'restart: the everjobs plugin was updated or removed; start a new Claude Code session, then start J watch again';
+export const ORPHANED_LINE = 'restart: the everjobs plugin was updated or removed; tell the person to start a new Claude Code session, and do not start J watch again in this one';
 export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.resolve(skillDir, '..', '..'), '.orphaned_at'));
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };

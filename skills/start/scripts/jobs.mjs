@@ -52,7 +52,7 @@ import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/prof
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { stampChanged, updateBlock, upkeepNext, upkeepOldCopy } from './lib/upkeep.mjs';
+import { stampChanged, updateBlock, upkeepOldCopy } from './lib/upkeep.mjs';
 import { markTried } from './lib/oldcopy.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
@@ -1125,20 +1125,40 @@ const commands = {
       // an import ("my words only", "do not draft new answers") goes here, not into the note the matching check reads.
       const file = writingRulesPath();
       const text = readWritingRules(file);
+      const oneLine = (v) => String(v === true ? '' : v || '').replace(/\s+/g, ' ').trim();
+      const lines = text ? text.split('\n') : [];
+      const at = (words) => lines.findIndex((l) => l.replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim() === words);
+      const save = (next) => { ensureDir(path.dirname(file)); fs.writeFileSync(file, next.length ? `${next.join('\n')}\n` : '', { mode: 0o600 }); };
       if (key === 'add') {
-        const words = String(flags.words === true ? '' : flags.words || '').replace(/\s+/g, ' ').trim();
-        if (!words) return out({ error: 'writing rules add --words "<one rule>"' }, 2);
+        const words = oneLine(flags.words);
+        if (!words) return out({ error: 'writing rules add --words "<one rule>" [--replace "<the rule it replaces>"]' }, 2);
         const line = `- ${words}`;
+        if (flags.replace !== undefined) {
+          const old = oneLine(flags.replace);
+          const i = old ? at(old) : -1;
+          if (i < 0) return out({ error: `no saved writing rule says "${old}"; nothing was changed` }, 2);
+          const next = [...lines];
+          next[i] = line;
+          save(next);
+          return out({ replaced: true, rules: next.join('\n') });
+        }
         if (text.split('\n').includes(line)) return out({ added: false, rules: text });
         const next = text ? `${text}\n${line}` : line;
         ensureDir(path.dirname(file));
         fs.writeFileSync(file, `${next}\n`, { mode: 0o600 });
         return out({ added: true, rules: next });
       }
+      if (key === 'remove' && flags.words !== undefined) {
+        const words = oneLine(flags.words);
+        if (!words || at(words) < 0) return out({ error: `no saved writing rule says "${words}"; nothing was changed` }, 2);
+        const next = lines.filter((l) => l.replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim() !== words);
+        save(next);
+        return out({ removed: words, rules: next.join('\n') });
+      }
       if (key === 'remove') {
-        // only a default can be removed here; the person's own rules are removed by deleting their line from the file
+        // a default is removed by its id; the person's own rule by its words (`--words`)
         const id = String(flags.default === true ? '' : flags.default || '');
-        if (!removeDefault(id)) return out({ error: `writing rules remove --default <${DEFAULT_RULES.map((r) => r.id).join('|')}>` }, 2);
+        if (!removeDefault(id)) return out({ error: `writing rules remove --words "<a saved rule>" | --default <${DEFAULT_RULES.map((r) => r.id).join('|')}>` }, 2);
         return out({ removed: id, defaults: activeDefaults().map((r) => ({ ...r, default: true })), rules: text });
       }
       return out({ rules: text, defaults: activeDefaults().map((r) => ({ ...r, default: true })) });

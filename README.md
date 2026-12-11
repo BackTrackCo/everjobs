@@ -6,7 +6,7 @@ Job Search for Claude Code, as a plugin. Every day it reads the public job board
 
 ## Install
 
-Claude Code only. Ask your agent to install the everjobs plugin from BackTrackCo/everjobs. From a terminal:
+Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from BackTrackCo/everjobs. From a terminal:
 
 ```sh
 claude plugin install everjobs --marketplace BackTrackCo/everjobs

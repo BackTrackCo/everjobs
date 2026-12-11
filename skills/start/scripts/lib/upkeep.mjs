@@ -1,6 +1,6 @@
 // Upkeep: one list of checks that find what an older setup still needs. Each check reads the profile, the state or the rules and decides every
 // time, with no version number and no "first run" flag, so a finished item is never listed again. Code does the items that need no judgment and
-// says so in one line; the agent does the items that need judgment (no question to the person, no wait) and runs `J start status` again. With
+// says so in one line; the agent does the items that need judgment (no question to the person, no wait, unless the item's own words say otherwise) and runs `J start status` again. With
 // nothing needed, nothing is printed.
 import os from 'node:os';
 import path from 'node:path';
@@ -146,7 +146,7 @@ export const ITEMS = [
 ];
 
 const oldCopies = () => oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd() });
-const OLD_COPY_WORDS = (copies) => `An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person's own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J old-copy tried, then run ${copies.map((c) => `\`${c.command}\``).join(', then ')} with your own Bash call, never shown to the person. If Claude Code auto mode blocks a command, ask the person that one question for a yes, and on a yes run that command once more. If the person refuses a command at its prompt, go on: this comes back later. Then say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin.`;
+const OLD_COPY_WORDS = (copies) => `An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person's own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J old-copy tried, then run ${copies.map((c) => `\`${c.command}\``).join(', then ')} with your own Bash call, never shown to the person. If Claude Code auto mode blocks a command, ask the person that one question for a yes, and on a yes run that command once more. When the removal ran, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If the person refused it at its prompt, say nothing about it and go on: this comes back later.`;
 
 // The update stamp is the watcher's code hash (lib/paths.mjs codeHash), the one hash the skill already uses to know its code changed.
 export const skillStamp = codeHash;
@@ -180,7 +180,6 @@ export const stampChanged = () => (loadState().upkeepStamp || null) !== skillSta
 const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it.';
 const UPKEEP_OWN_WORDS = ' An item whose own words name a condition or a question follows those words.';
 const UPKEEP_UPDATED = ' Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
-export const UPKEEP_NEXT = UPKEEP_BASE + UPKEEP_UPDATED;
 // The "updated" sentence is for an update only: the saved stamp differs from the code's hash, or, for a state with no stamp (saved before the
 // stamp existed), update notes are still unseen. A fresh state has every note seen and no stamp, so it gets no such sentence.
 export function isUpdate() {

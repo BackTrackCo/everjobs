@@ -155,7 +155,7 @@ test('a changed samples file makes the summary stale and measures the traits aga
   J('writing', 'sample', 'add', '--text', BODY);
   save(SUMMARY);
   assert.ok(w.defaultRulesBlock().includes('- Tone:'));
-  // an edit by hand (the writing skill writes the same file)
+  // an edit by hand
   fs.appendFileSync(paths.writingSamplesPath(), `\n## 2026-12-09\n${sample(3)}\n`);
   assert.ok(!w.defaultRulesBlock().includes('- Tone:'), 'stale: left out');
   assert.match(w.defaultRulesBlock(), /From 2 samples/);
