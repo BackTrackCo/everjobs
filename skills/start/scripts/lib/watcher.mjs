@@ -26,6 +26,13 @@ export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'),
 // The hash of the code the watcher runs (lib/paths.mjs), one function for the watcher's restart and for upkeep's update stamp.
 export const watcherCodeHash = codeHash;
 
+// A plugin update or removal writes `.orphaned_at` into the old version folder and leaves the folder in place for 14 days, so the code hash never
+// changes in a session that loaded it. The plugin folder is two levels above the skill folder (`skills/start`).
+export const ORPHANED_LINE = 'restart: the everjobs plugin was updated or removed; start a new Claude Code session, then start J watch again';
+export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.resolve(skillDir, '..', '..'), '.orphaned_at'));
+// The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
+const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
+
 // One tick: heartbeat, sweep when due, compaction, then say something only if work is due.
 // Returns the lines to print. A quiet tick returns none.
 export async function tick(ctx) {
@@ -33,7 +40,8 @@ export async function tick(ctx) {
   void ctx.routerClient;
   const lines = [];
   if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs:start again to re-arm'], stop: true };
-  if (startHash && startHash !== watcherCodeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
+  if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
+  if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
   const profile = readProfile();
   const state = loadState();
   if ((profile.watch || []).length && sweepDue(state, now, { hour: profile.sweepHour, firstTick, frequency: frequencyOf(profile) })) {
