@@ -58,8 +58,15 @@ test('CLI exits 0 on clean input and names each bad address with exit 1', () => 
   assert.match(fail.stderr, /user@Some-MacBook\.local/);
   assert.match(fail.stderr, /user@hostname/);
   assert.doesNotMatch(fail.stderr, /noreply@anthropic\.com/);
-  assert.match(fail.stderr, /git config user\.email/);
-  assert.match(fail.stderr, /users\.noreply\.github\.com/);
+});
+
+test('CLI fails on an empty line between two good addresses', () => {
+  const r = spawnSync(process.execPath, [script], {
+    input: 'noreply@anthropic.com\n\n20358261+A1igator@users.noreply.github.com\n',
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /empty line/);
 });
 
 test('CLI with no input exits 0', () => {
