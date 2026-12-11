@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { fakeFetch, fixture, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const ing = await import('../../skills/job-search/scripts/lib/ingest.mjs');
-const sweep = await import('../../skills/job-search/scripts/lib/sweep.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const ing = await import('../../skills/start/scripts/lib/ingest.mjs');
+const sweep = await import('../../skills/start/scripts/lib/sweep.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
+const report = await import('../../skills/start/scripts/lib/report.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -211,7 +211,7 @@ test('the ingest command reads a file; a broken file holds, exits 4 and never th
 
 test('search_due waits while an unattended batch is open, and is back when it closes', async () => {
   reset();
-  const g = await import('../../skills/job-search/scripts/lib/batch.mjs');
+  const g = await import('../../skills/start/scripts/lib/batch.mjs');
   store.updateState((st) => { Object.assign(st, store.emptyState()); });
   const fs = await import('node:fs');
   const path = await import('node:path');
@@ -229,7 +229,7 @@ test('search_due waits while an unattended batch is open, and is back when it cl
 test('an ingest file written as the references describe passes as it is: the exact HN batch shape, with the one status word', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const ref = fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'job-search', 'references', 'search.md'), 'utf8');
+  const ref = fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'start', 'references', 'search.md'), 'utf8');
   const shape = JSON.parse([...ref.matchAll(/```json\n(\{"need":"hn_hiring_posts"[\s\S]*?)\n```/g)].find((m) => m[1].includes('"query"'))[1].replace('<every post link in the batch>', 'hn:100').replace('"url":".."', '"url":"hn:100"').replace('"job|lead|not_hiring|no_fit"', '"not_hiring"'));
   assert.equal(shape.status, 'fulfilled', 'the reference names the one word');
   shape.query = { role: 'software engineer', place: 'Berlin', remote: false, since: null };
@@ -237,8 +237,8 @@ test('an ingest file written as the references describe passes as it is: the exa
   const refused = ing.validateIngest({ ...shape, status: 'ok' });
   assert.match(refused, /status "ok" is not a delivered result: write "fulfilled"/, 'the refusal names the word to write');
   // the internal sub-ingests use the same word, so a post with a board link needs no second status
-  assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'job-search', 'scripts', 'lib', 'ingest.mjs'), 'utf8'), /status: 'ok'/);
-  for (const f of fs.readdirSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'job-search', 'references'))) {
-    assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'job-search', 'references', f), 'utf8'), /"status":\s*"ok"|status `ok`|word `ok`/, f);
+  assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'start', 'scripts', 'lib', 'ingest.mjs'), 'utf8'), /status: 'ok'/);
+  for (const f of fs.readdirSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'start', 'references'))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'start', 'references', f), 'utf8'), /"status":\s*"ok"|status `ok`|word `ok`/, f);
   }
 });

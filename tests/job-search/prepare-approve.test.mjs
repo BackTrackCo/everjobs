@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SKILL, fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);

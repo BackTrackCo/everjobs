@@ -6,12 +6,12 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const { eeoTextOf } = await import(`${S}profile.mjs`);
 const J = (...a) => runJobs(home, a);
-const ROOT = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search');
+const ROOT = path.join(import.meta.dirname, '..', '..', 'skills', 'start');
 const pf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const reset = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const report = await import(`${S}report.mjs`);
@@ -138,12 +138,12 @@ test('Tenjin outdated: the money choice names the update', () => {
 });
 
 test('SKILL.md sends money and LinkedIn install offers to setup', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'SKILL.md'), 'utf8');
   assert.ok(skill.includes('For `ask: money` or a LinkedIn resume install offer, follow setup.md.'));
 });
 
 // ---- the ask lists everything, with each price ---------------------------------------------------
-const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'graph.json'), 'utf8'));
+const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'graph.json'), 'utf8'));
 const FIXTURE_FOR = { board_search: ['exa-search', 'step2'], job_postings: ['job-postings', 'step2'], event_posts_x: ['x-posts', 'step2'], careers_page: ['careers-page', 'step2'], people_search: ['people-search', 'step2'], company_lookup: ['company-lookup', 'step2'], linkedin_profile: ['linkedin-profile', 'step2'] };
 
 test('each price estimate equals its fixture\'s recorded cost, plus 15% for a routed query only, rounded up to a tenth of a cent', () => {

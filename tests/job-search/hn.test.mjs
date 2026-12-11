@@ -5,10 +5,10 @@ import path from 'node:path';
 import { ROOT, fakeFetch, fixture, runJobs, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const hn = await import('../../skills/job-search/scripts/lib/hn.mjs');
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const net = await import('../../skills/job-search/scripts/lib/net.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
+const hn = await import('../../skills/start/scripts/lib/hn.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const net = await import('../../skills/start/scripts/lib/net.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
 
 const FB = 'https://hacker-news.firebaseio.com/v0';
 const AL = 'https://hn.algolia.com/api/v1';
@@ -64,7 +64,7 @@ test('the thread is searched by the caller\'s words: one request for each word, 
 });
 
 test('a comment keeps the whole links that HN shows cut, so its board links reach the board step', async () => {
-  const { boardLinksOf } = await import('../../skills/job-search/scripts/lib/postinfo.mjs');
+  const { boardLinksOf } = await import('../../skills/start/scripts/lib/postinfo.mjs');
   const f = fakeFetch({ [`${AL}/search_by_date?`]: { hits: [{ objectID: '50716606', title: 'Ask HN: Who is hiring? (December 2026)', created_at_i: 1796140000 }] }, [`${AL}/search?`]: fixture('algolia-comment-duckduckgo.json') });
   const [post] = (await hn.readThread({ fetch: f, words: ['backend'] })).kept;
   assert.equal(post.url, 'hn:50720036');
@@ -169,7 +169,7 @@ test('only the allowed HN hosts are ever called', async () => {
 });
 
 test('the network check: no script fetches news.ycombinator.com or workatastartup.com, and no careers-page fetch exists', () => {
-  const dir = path.join(ROOT, 'skills', 'job-search', 'scripts');
+  const dir = path.join(ROOT, 'skills', 'start', 'scripts');
   const files = [path.join(dir, 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'lib', f))];
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /https?:\/\/[^'"`\s]*(news\.ycombinator\.com|workatastartup\.com)/i, path.basename(f));
   assert.equal(net.fetchPublicPage, undefined);
@@ -188,7 +188,7 @@ test('kept posts are stored once, as one post_review batch', async () => {
 });
 
 test('an hn_hiring_posts ingest uses the posting shape and the same employer steps', async () => {
-  const ing = await import('../../skills/job-search/scripts/lib/ingest.mjs');
+  const ing = await import('../../skills/start/scripts/lib/ingest.mjs');
   reset();
   const obj = { need: 'hn_hiring_posts', query: { role: 'software engineer', place: 'Berlin', remote: false, since: null }, status: 'fulfilled', fullResultPath: '/x', postings: [{ title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: 'Full-time', salary: null, applyLinks: [{ url: 'https://jobs.lever.co/acme/abc-1/apply', publisher: 'Lever' }], description: 'x', sourceUrl: 'hn:9101' }] };
   const lever = [{ id: 'abc-1', text: 'Software Engineer', categories: { location: 'Berlin', commitment: 'Full-time' }, createdAt: Date.parse('2026-11-15'), workplaceType: 'onsite' }];

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const rs = await import(`${S}resume.mjs`);
 const up = await import(`${S}uploads.mjs`);
@@ -196,12 +196,12 @@ test('a link or a file by that name is refused and never followed; an unwritable
 
 test('no text asks for /add-dir or "go on", and the grant path is gone', () => {
   const root = path.join(import.meta.dirname, '..', '..');
-  const texts = [path.join(root, 'README.md'), path.join(root, 'skills', 'job-search', 'SKILL.md'), ...fs.readdirSync(path.join(root, 'skills', 'job-search', 'references')).map((f) => path.join(root, 'skills', 'job-search', 'references', f)), ...fs.readdirSync(path.join(root, 'skills', 'job-search', 'scripts', 'lib')).map((f) => path.join(root, 'skills', 'job-search', 'scripts', 'lib', f)), path.join(root, 'skills', 'job-search', 'scripts', 'jobs.mjs')];
+  const texts = [path.join(root, 'README.md'), path.join(root, 'skills', 'start', 'SKILL.md'), ...fs.readdirSync(path.join(root, 'skills', 'start', 'references')).map((f) => path.join(root, 'skills', 'start', 'references', f)), ...fs.readdirSync(path.join(root, 'skills', 'start', 'scripts', 'lib')).map((f) => path.join(root, 'skills', 'start', 'scripts', 'lib', f)), path.join(root, 'skills', 'start', 'scripts', 'jobs.mjs')];
   for (const t of texts.filter((x) => fs.statSync(x).isFile())) {
     const body = fs.readFileSync(t, 'utf8');
     assert.doesNotMatch(body, /add-dir|additionalDirectories|uploadBlockedStep|uploadsLine|uploadsGranted|uploads set granted|then say go on|say go on/, t);
   }
-  const skill = fs.readFileSync(path.join(root, 'skills', 'job-search', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(root, 'skills', 'start', 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
   assert.match(skill, /J uploads stage/);
   assert.equal(J('uploads', 'set', 'granted').code, 2);

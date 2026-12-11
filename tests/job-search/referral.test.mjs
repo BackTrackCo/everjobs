@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ref = await import(`${S}referral.mjs`);
 const qs = await import(`${S}questions.mjs`);
@@ -14,7 +14,7 @@ const work = await import(`${S}work.mjs`);
 const warm = await import(`${S}warmpath.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const router = await import(`${S}router.mjs`);
-const jobsCli = await import('../../skills/job-search/scripts/jobs.mjs');
+const jobsCli = await import('../../skills/start/scripts/jobs.mjs');
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
@@ -354,7 +354,7 @@ test('J referral answer is gone, and nothing outside the follow-up asks about a 
   assert.equal(J('ask', 'referral').json.count, 0);
   assert.equal(J('referral', 'name', 'Acme Placeholder', 'Pat Placeholder').code, 2, 'not on the list: nothing is added by itself');
   assert.equal(ref.referralHold(prof(), job(10, 'Acme Placeholder')), null);
-  const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'skills', 'job-search', 'scripts', 'lib', 'referral.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'skills', 'start', 'scripts', 'lib', 'referral.mjs'), 'utf8');
   assert.doesNotMatch(src, /referralCalls|referral_check/);
 });
 
@@ -483,7 +483,7 @@ test('big past employer: one profile read per candidate, and an overlap makes a 
 });
 
 test('hints are shown as contacts marked "also worked at", and nothing reads or stores connections', () => {
-  const text = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', f), 'utf8');
+  const text = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', f), 'utf8');
   reset([job(22, 'Target Placeholder')]);
   store.updateState((s) => { s.alsoWorked = { 'target placeholder': { company: 'Target Placeholder', hints: [{ name: 'Alex Sample', title: 'Engineer', url: 'https://www.linkedin.com/in/alex', pastCompany: 'Placeholder Labs', basis: 'small employer' }] } }; });
   const out = J('report', '--all').stdout;

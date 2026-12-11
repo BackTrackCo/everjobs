@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
-const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'graph.json'), 'utf8'));
+const S = '../../skills/start/scripts/lib/';
+const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'graph.json'), 'utf8'));
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const platforms = await import(`${S}platforms.mjs`);
@@ -192,7 +192,7 @@ test('F3: J review show prints the freelance setting, off by default, and the ch
     J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, ...(set ? { freelance: set } : {}) }));
     assert.equal(JSON.parse(fs.readFileSync(J('review', 'show', k).json.file, 'utf8')).person.freelance, want, String(set));
   }
-  const md = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references', 'review.md'), 'utf8');
+  const md = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', 'review.md'), 'utf8');
   assert.match(md, /With `only`, a job that states permanent full-time work and no contract option is `no` with the reason `work: permanent`/);
   assert.match(md, /With `also`, contract and permanent jobs are both fine/);
   assert.match(md, /With `off`, the contract warning below stays as it is/);

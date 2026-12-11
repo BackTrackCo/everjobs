@@ -7,7 +7,7 @@ import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 // The agent path, fix round 1: the end of a round, the other sources, the paid searches in detail, the hand-in refusals and the facts.
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
@@ -67,7 +67,7 @@ test('J yc, J boards read and J hn --words do not close the plan item; J search 
 });
 
 test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'jobs.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'jobs.mjs'), 'utf8');
   assert.doesNotMatch(src, /routed search \(J route|Run routed searches \(J route/);
   assert.match(src, /plan the search round \(J search facts\)/);
 });
@@ -287,7 +287,7 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
     assert.equal(r.code, 0, r.stdout);
     assert.equal(r.json.jobs[0].key, a.key);
   }
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references', 'review.md'), 'utf8');
+  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', 'review.md'), 'utf8');
   assert.match(text, /`J ops <file>`|J ops/);
   assert.match(text, /A warning never changes the mark/);
 });
@@ -500,7 +500,7 @@ test('the watcher\'s own reads (labels yc and hn) are read first; only the id of
   const y = runJobs(h, ['yc'], { offline: true });
   assert.equal(y.code, 0, y.stdout);
   assert.ok(Array.isArray(y.json.keys) && y.json.search === 's1');
-  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references', 'slice.md'), 'utf8'), /`J ingest`, `J search paid` and `J yc` print/);
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', 'slice.md'), 'utf8'), /`J ingest`, `J search paid` and `J yc` print/);
 });
 
 test('a state with positionsAt and no firstAt keeps positionsAt as the first start at the next J start record', () => {
@@ -553,7 +553,7 @@ test('J work writes each post review batch to a file with its gate and prints on
   const again = r.json.items.find((i) => i.reason === 'post_review');
   assert.equal(path.dirname(again.file), path.join(h, 'g'));
   assert.equal(JSON.parse(fs.readFileSync(again.file, 'utf8')).posts.length, 2);
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references');
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references');
   const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
   assert.match(search, /Write the real path of the skill folder in the prompt in place of `\$\{CLAUDE_SKILL_DIR\}`/);
   assert.match(search, /Read the post review batch <path>/);
@@ -609,12 +609,12 @@ test('the counters are right: marks and jobs made from posts count also for a jo
   // a Hacker News search with words counts the posts that it kept
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'jobs.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'jobs.mjs'), 'utf8');
   assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
 test('the post review gate defines the employer, the lead rule and the query; review.md names the unnamed company warning; search.md names --check order, the freelance check, X and the example of little new', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references');
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references');
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /Never make up an employer/);
   assert.match(gate, /`Upwork, client not named`/);
@@ -676,7 +676,7 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
 });
 
 test('references/review.md has the two sections of the measured text word for word, and the check hint, slice reading and gate form are in place', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search');
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'start');
   const review = fs.readFileSync(path.join(dir, 'references', 'review.md'), 'utf8');
   assert.match(review, /A main tool that the shown text does not name is "not shown", and that alone is not a doubt/);
   assert.match(review, /## The decision: fit, possible or no/);

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const approval = await import(`${S}approval.mjs`);
@@ -78,7 +78,7 @@ test('an unattended round closes only when nothing is handed out and nothing is 
 });
 
 test('SKILL.md and apply.md: independent subagents of a wake start in one message as parallel calls, the writer stays one call', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start');
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
   assert.match(skill, /start every independent subagent of a wake in one message as parallel Agent `model` calls/);

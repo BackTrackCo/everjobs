@@ -5,11 +5,11 @@ import path from 'node:path';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const sweep = await import('../../skills/job-search/scripts/lib/sweep.mjs');
-const { normalizeUrl } = await import('../../skills/job-search/scripts/lib/dedupe.mjs');
-const { screenJob } = await import('../../skills/job-search/scripts/lib/verify.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const sweep = await import('../../skills/start/scripts/lib/sweep.mjs');
+const { normalizeUrl } = await import('../../skills/start/scripts/lib/dedupe.mjs');
+const { screenJob } = await import('../../skills/start/scripts/lib/verify.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -107,7 +107,7 @@ test('watched boards: role titles pass straight to review with no code hint; exp
   assert.deepEqual(payload2.dropCounts, { rule: 1 });
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   sweep.persist(payload2);
-  const text = (await import('../../skills/job-search/scripts/lib/report.mjs')).renderReport(store.loadState(), ruleOverlay, { now: NOW });
+  const text = (await import('../../skills/start/scripts/lib/report.mjs')).renderReport(store.loadState(), ruleOverlay, { now: NOW });
   assert.match(text, /## Dropped by code \(1\)[\s\S]*Account Executive, Enterprise, Initech: rule:exclude_company:r1/);
 });
 
@@ -120,7 +120,7 @@ test('cross-source merge keeps one job and records the other URL', () => {
   assert.equal(Object.keys(s.jobs).length, 1);
   assert.deepEqual(s.jobs[a.key].alsoAt, ['https://jobs.lever.co/acme/abc']);
 });
-import { mergeJobs } from '../../skills/job-search/scripts/lib/dedupe.mjs';
+import { mergeJobs } from '../../skills/start/scripts/lib/dedupe.mjs';
 function require_merge(s, jobs) { return mergeJobs(s, jobs, new Date().toISOString()); }
 
 test('an unchanged content hash skips review; a changed one asks again', () => {
@@ -132,8 +132,8 @@ test('an unchanged content hash skips review; a changed one asks again', () => {
 });
 
 test('a board that drops a second place changes the job: the old place verdict goes, while an unchanged job keeps its hash and verdict', async () => {
-  const { contentHash } = await import('../../skills/job-search/scripts/lib/dedupe.mjs');
-  const ap = await import('../../skills/job-search/scripts/lib/apply.mjs');
+  const { contentHash } = await import('../../skills/start/scripts/lib/dedupe.mjs');
+  const ap = await import('../../skills/start/scripts/lib/apply.mjs');
   const read = (rawLocation) => ({ url: 'https://boards.greenhouse.io/acme/jobs/77', ats: 'greenhouse', board: 'greenhouse:acme', sourceId: '77', title: 'Backend Engineer', company: 'Acme', city: 'Toronto', region: '', country: '', remote: false, type: '', salary: null, desc: 'build things', rawLocation, place: 'Toronto|' });
   const key = 'https://boards.greenhouse.io/acme/jobs/77';
   const reviewed = (j, hash) => ({ ...j, key, hash, reviewedHash: hash, status: 'new', placeFit: 'yes', placeFitFor: ['Berlin'], firstSeen: new Date().toISOString(), warnings: [], parked: null });

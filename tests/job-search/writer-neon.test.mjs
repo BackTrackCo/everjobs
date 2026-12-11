@@ -9,7 +9,7 @@ import { JOBS, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
 // otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const money = await import(`${S}money.mjs`);
 const prices = await import(`${S}prices.mjs`);
@@ -99,7 +99,7 @@ test('a round that is too large splits by job into parts that each fit the limit
 });
 
 test('graph.json carries the paid writer\'s price rule, its tokens and what is assumed', () => {
-  const w = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'graph.json'), 'utf8')).prices.writing;
+  const w = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'graph.json'), 'utf8')).prices.writing;
   assert.deepEqual([w.inPerMillionUsd, w.outPerMillionUsd, w.tool], [3.15, 15.75, 'x402inference-gemini-4-neon']);
   assert.deepEqual([w.job.inTokens, w.job.reasoningTokens], [17714, 7319]);
   assert.deepEqual([w.application.inTokens, w.application.outTokens], [1800, 600]);
@@ -181,7 +181,7 @@ test('J write-result rejects what it cannot place: an unknown writer or cause, a
 });
 
 test('the scripts only print the paid writer\'s call: nothing under scripts/ makes it', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts');
   const jobs = fs.readFileSync(path.join(root, 'jobs.mjs'), 'utf8');
   assert.doesNotMatch(jobs, /\bsubagent\(|tools\/call/);
 });

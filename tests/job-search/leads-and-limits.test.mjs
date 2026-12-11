@@ -5,15 +5,15 @@ import path from 'node:path';
 import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const ing = await import('../../skills/job-search/scripts/lib/ingest.mjs');
-const ap = await import('../../skills/job-search/scripts/lib/apply.mjs');
-const ov = await import('../../skills/job-search/scripts/lib/overlay.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
-const writing = await import('../../skills/job-search/scripts/lib/writing.mjs');
-const routed = await import('../../skills/job-search/scripts/lib/routed.mjs');
-const router = await import('../../skills/job-search/scripts/lib/router.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const ing = await import('../../skills/start/scripts/lib/ingest.mjs');
+const ap = await import('../../skills/start/scripts/lib/apply.mjs');
+const ov = await import('../../skills/start/scripts/lib/overlay.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
+const report = await import('../../skills/start/scripts/lib/report.mjs');
+const writing = await import('../../skills/start/scripts/lib/writing.mjs');
+const routed = await import('../../skills/start/scripts/lib/routed.mjs');
+const router = await import('../../skills/start/scripts/lib/router.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };

@@ -6,7 +6,7 @@ import { fakeFetch, tmpHome } from './helpers/env.mjs';
 
 // A job made from a post carries the post's own text, and a person who offers their own services is no job offer.
 tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ing = await import(`${S}ingest.mjs`);
 const info = await import(`${S}postinfo.mjs`);

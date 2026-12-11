@@ -5,12 +5,12 @@ import path from 'node:path';
 import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
-const sweep = await import('../../skills/job-search/scripts/lib/sweep.mjs');
-const writing = await import('../../skills/job-search/scripts/lib/writing.mjs');
-const q = await import('../../skills/job-search/scripts/lib/questions.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
+const report = await import('../../skills/start/scripts/lib/report.mjs');
+const sweep = await import('../../skills/start/scripts/lib/sweep.mjs');
+const writing = await import('../../skills/start/scripts/lib/writing.mjs');
+const q = await import('../../skills/start/scripts/lib/questions.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -147,7 +147,7 @@ function awaitBatch() {
 }
 
 // ---- the watch list only on the person's own request ------------------------
-const watchSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'lib', 'store.mjs'), 'utf8');
+const watchSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'lib', 'store.mjs'), 'utf8');
 const profileOf = () => JSON.parse(fs.readFileSync(path.join(process.env.HOME, '.tenjin-skills', 'job-search', 'profile.json'), 'utf8'));
 
 test('a job passing review with an exact or confirmed posting adds no board', () => {
@@ -176,7 +176,7 @@ test('J watch add: a pasted link joins profile.watch, once; remove takes it off;
 });
 
 test('J watch add with a company name uses the employer resolution; with no board it says so in one plain line', async () => {
-  const wl = await import('../../skills/job-search/scripts/lib/watchlist.mjs');
+  const wl = await import('../../skills/start/scripts/lib/watchlist.mjs');
   const f = fakeFetch({ [`${GH}/stripe/`]: ghBoard('Stripe', [{ id: 1, title: 'Engineer' }]) });
   const hit = await wl.addWatch('Stripe', [], { fetch: f });
   assert.equal(hit.added, 'Stripe');
@@ -191,7 +191,7 @@ test('the sweep reads every listed board, no cap; a board with no role job never
   reset();
   const watch = Array.from({ length: 60 }, (_, i) => ({ url: `https://boards.greenhouse.io/co${i}` }));
   assert.equal(sweep.resolveWatchList({ watch }).entries.length, 60);
-  assert.equal(fs.existsSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'data')), false, 'no list is shipped');
+  assert.equal(fs.existsSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'data')), false, 'no list is shipped');
   const profile = { search: { role: 'software engineer' }, watch: [{ url: 'https://boards.greenhouse.io/stale' }], includeOld: true };
   const f = fakeFetch({ [`${GH}/stale/`]: ghBoard('Stale', [{ id: 1, title: 'Account Executive' }]) });
   const later = NOW + 200 * 86400000;
@@ -211,7 +211,7 @@ test('old automatic state is cleaned by upkeep and the skill runs; no tip, no qu
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).found, undefined, 'the dead field is gone');
   fs.writeFileSync(file, JSON.stringify(st));
   assert.doesNotMatch(runJobs(home, ['report', '--all']).stdout, /Tip: you can paste/);
-  const all = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references')).map((f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'references', f), 'utf8')).join('\n');
+  const all = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references')).map((f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', f), 'utf8')).join('\n');
   assert.doesNotMatch(all, /which companies (do you|to) (want|watch)|companies (do you|to) watch|watch list question/i);
 });
 
@@ -279,18 +279,18 @@ test('every consent change and writing approval gets a notification and a report
 // ---- no DeepSeek, no guard, no model switch ------------------------------------
 test('the skill asks nothing about DeepSeek, reads no Tenjin setting, and has no hook', () => {
   const root = path.join(import.meta.dirname, '..', '..');
-  const files = ['README.md', 'skills/job-search/SKILL.md', ...fs.readdirSync(path.join(root, 'skills/job-search/references')).map((f) => `skills/job-search/references/${f}`), ...fs.readdirSync(path.join(root, 'skills/job-search/scripts/lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => `skills/job-search/scripts/lib/${f}`), 'skills/job-search/scripts/jobs.mjs'];
+  const files = ['README.md', 'skills/start/SKILL.md', ...fs.readdirSync(path.join(root, 'skills/start/references')).map((f) => `skills/start/references/${f}`), ...fs.readdirSync(path.join(root, 'skills/start/scripts/lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => `skills/start/scripts/lib/${f}`), 'skills/start/scripts/jobs.mjs'];
   for (const f of files) {
     const t = fs.readFileSync(path.join(root, f), 'utf8');
     assert.doesNotMatch(t, /deepseek_on|subagents off|config subagents|DeepSeek subagents/i, f);
     assert.doesNotMatch(t, /guard_missing|guard install|guard selftest|guard uninstall|settings hook|PreToolUse/i, f.endsWith('CHANGES.md') ? '' : f);
   }
-  assert.equal(fs.existsSync(path.join(root, 'skills/job-search/scripts/lib/guard.mjs')), false);
-  assert.equal(fs.existsSync(path.join(root, 'skills/job-search/scripts/lib/batch.mjs')), true);
+  assert.equal(fs.existsSync(path.join(root, 'skills/start/scripts/lib/guard.mjs')), false);
+  assert.equal(fs.existsSync(path.join(root, 'skills/start/scripts/lib/batch.mjs')), true);
 });
 
 test('SKILL.md: no model or effort in the frontmatter; the question tool rule', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'SKILL.md'), 'utf8');
   const fm = /^---\n([\s\S]*?)\n---/.exec(skill)[1];
   assert.doesNotMatch(fm, /^(model|effort):/m);
   assert.match(skill, /AskUserQuestion/);

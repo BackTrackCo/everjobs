@@ -5,13 +5,13 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const ap = await import('../../skills/job-search/scripts/lib/apply.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const sched = await import('../../skills/job-search/scripts/lib/schedule.mjs');
-const ov = await import('../../skills/job-search/scripts/lib/overlay.mjs');
-const money = await import('../../skills/job-search/scripts/lib/money.mjs');
-const q = await import('../../skills/job-search/scripts/lib/questions.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const ap = await import('../../skills/start/scripts/lib/apply.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
+const sched = await import('../../skills/start/scripts/lib/schedule.mjs');
+const ov = await import('../../skills/start/scripts/lib/overlay.mjs');
+const money = await import('../../skills/start/scripts/lib/money.mjs');
+const q = await import('../../skills/start/scripts/lib/questions.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };

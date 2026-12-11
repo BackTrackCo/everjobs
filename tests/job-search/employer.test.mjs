@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const emp = await import('../../skills/job-search/scripts/lib/employer.mjs');
-const ing = await import('../../skills/job-search/scripts/lib/ingest.mjs');
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const ap = await import('../../skills/job-search/scripts/lib/apply.mjs');
-const net = await import('../../skills/job-search/scripts/lib/net.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const fo = await import('../../skills/job-search/scripts/lib/fillonly.mjs');
-const plat = await import('../../skills/job-search/scripts/lib/platforms.mjs');
+const emp = await import('../../skills/start/scripts/lib/employer.mjs');
+const ing = await import('../../skills/start/scripts/lib/ingest.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
+const ap = await import('../../skills/start/scripts/lib/apply.mjs');
+const net = await import('../../skills/start/scripts/lib/net.mjs');
+const report = await import('../../skills/start/scripts/lib/report.mjs');
+const work = await import('../../skills/start/scripts/lib/work.mjs');
+const fo = await import('../../skills/start/scripts/lib/fillonly.mjs');
+const plat = await import('../../skills/start/scripts/lib/platforms.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };

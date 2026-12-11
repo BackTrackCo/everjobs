@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const em = await import(`${S}email.mjs`);
@@ -129,7 +129,7 @@ test('41: an update line never wakes the session on its own, and the same line i
   assert.deepEqual(Object.keys(w).filter((k) => k.startsWith('update:')).length, 1);
   store.updateState((s) => { s.updateLines.push('Update check failed: offline'); });
   assert.equal(Object.keys(work.waitingSet(store.loadState())).filter((k) => k.startsWith('update:')).length, 1, 'a repeated line is one key');
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'lib', 'watcher.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'lib', 'watcher.mjs'), 'utf8');
   assert.match(src, /!k\.startsWith\('update:'\)/);
 });
 

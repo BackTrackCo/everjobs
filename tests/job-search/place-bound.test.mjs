@@ -7,7 +7,7 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 // An answer about the right to work, sponsorship or citizenship depends on the job's place: it fills only its own job, and the writer
 // answers the next job from the person's note.
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
+const store = await import('../../skills/start/scripts/lib/store.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const SPONSOR = 'Will you now or in the future require sponsorship?'; // the test writer's map: work

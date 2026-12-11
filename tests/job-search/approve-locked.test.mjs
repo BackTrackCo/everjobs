@@ -7,7 +7,7 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 // The locked approval commands, run as the chat runs them: a yes bound to the sheet hash, "Not for me" as one locked take-back and
 // skip, the employer route at the last submit check, and "I applied" and an offer recorded once.
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const { answersFile, loadAnswers } = await import(`${S}answers.mjs`);
 const work = await import(`${S}work.mjs`);

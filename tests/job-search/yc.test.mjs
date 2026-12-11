@@ -6,10 +6,10 @@ import { FIX, ROOT, runJobs } from './helpers/env.mjs';
 import { tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib';
+const S = '../../skills/start/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const net = await import(`${S}/net.mjs`);
-const prof = await import('../../skills/job-search/scripts/lib/profile.mjs');
+const prof = await import('../../skills/start/scripts/lib/profile.mjs');
 const yc = await import(`${S}/yc.mjs`);
 const plat = await import(`${S}/platforms.mjs`);
 const report = await import(`${S}/report.mjs`);
@@ -82,7 +82,7 @@ test('the recorded role page parses from data-page; a page that changed shape do
   const decoy = JSON.stringify({ component: 'ycdc_new/pages/Companies/ShowPage', props: { website: 'https://decoy.test', company: { name: 'Medplum', founders: [{ name: 'Pat Example', website: 'https://pat.test' }] } } });
   const withFounder = `<div data-page="${decoy.replaceAll('"', '&quot;')}"></div>`;
   assert.equal(yc.companyWebsite(withFounder, 'Medplum'), null);
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'job-search', 'scripts', 'lib', 'yc.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'yc.mjs'), 'utf8');
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /founders|linkedin_url|twitter_url|github_url/, 'no person\'s data is read or stored');
   assert.doesNotMatch(ROLE, /hiringManager&quot;: &quot;/, 'no hiring manager name is recorded');
 });
@@ -138,7 +138,7 @@ test('every curated path pattern, with sample values, is allowed by the recorded
   reset();
   await yc.runYc({ fetch: f, profile, sleep: paced(), now: NOW });
   assert.equal(f.calls.some((c) => c.url.includes('robots')), false, 'no robots.txt request at run time');
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'job-search', 'scripts', 'lib', 'yc.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'yc.mjs'), 'utf8');
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /robots/i);
 });
 
@@ -222,14 +222,14 @@ test('a YC job keeps the pay, the whole place, the experience and the work type 
 test('no relative date is used: postings carry no date and the code never reads the page dates', () => {
   const l = yc.parseListing(ROLE);
   for (const j of l.postings) assert.equal(yc.toPosting(j, null).postedAt, null);
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'job-search', 'scripts', 'lib', 'yc.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'yc.mjs'), 'utf8');
   assert.doesNotMatch(src, /createdAt|lastActive/);
 });
 
 test('the browser never opens a YC host: the deny list keeps them, and no fill or open goes there', () => {
   for (const u of [`${O}/companies/medplum/jobs/x`, `${O}/jobs/role/software-engineer`, 'https://www.workatastartup.com/jobs/1', 'https://account.ycombinator.com/authenticate']) assert.equal(plat.isNeverAutomated(u), true, u);
   assert.ok(graph().neverHosts.includes('ycombinator.com') && graph().neverHosts.includes('workatastartup.com'));
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'job-search', 'scripts', 'lib', 'net.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'net.mjs'), 'utf8');
   assert.doesNotMatch(src, /workatastartup|account\.ycombinator/);
 });
 

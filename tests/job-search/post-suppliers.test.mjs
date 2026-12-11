@@ -5,7 +5,7 @@ import path from 'node:path';
 import { FIX, mkJob, reader, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const sup = await import(`${S}suppliers/index.mjs`);
 const routed = await import(`${S}routed.mjs`);

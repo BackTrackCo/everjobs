@@ -32,7 +32,7 @@ export async function tick(ctx) {
   const { holder, now = Date.now(), fetchImpl, firstTick = false, seen = { sig: null }, startHash } = ctx;
   void ctx.routerClient;
   const lines = [];
-  if (!heartbeat(holder, now)) return { lines: ['lease lost: run /job-search again to re-arm'], stop: true };
+  if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs:start again to re-arm'], stop: true };
   if (startHash && startHash !== watcherCodeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
   const profile = readProfile();
   const state = loadState();
