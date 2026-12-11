@@ -25,3 +25,15 @@ jobs:
       - name: Every SKILL.md parses (npx skills add must not skip it)
         if: matrix.node == 24
         run: npm run check:skills
+      # a PR's commits must not carry a machine address (a session with no git identity)
+      - name: Check out full history for the PR commits
+        if: github.event_name == 'pull_request' && matrix.node == 24
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every PR commit has a real author and committer address
+        if: github.event_name == 'pull_request' && matrix.node == 24
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git log --format='%ae%n%ce' "$BASE_SHA..$HEAD_SHA" | node scripts/check-authors.mjs
