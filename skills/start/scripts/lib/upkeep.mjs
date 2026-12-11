@@ -2,6 +2,7 @@
 // time, with no version number and no "first run" flag, so a finished item is never listed again. Code does the items that need no judgment and
 // says so in one line; the agent does the items that need judgment (no question to the person, no wait) and runs `J start status` again. With
 // nothing needed, nothing is printed.
+import os from 'node:os';
 import path from 'node:path';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
@@ -11,7 +12,8 @@ import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
-import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
+import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
+import { oldCopiesDue } from './oldcopy.mjs';
 
 const profileFile = () => path.join(stateDir(), 'profile.json');
 const readProfile = () => readJson(profileFile(), {});
@@ -130,11 +132,21 @@ export const ITEMS = [
     words: ({ overlay }) => `Old rules do nothing now: ${overlay.rules.filter(isOldRule).map((r) => `"${r.words}" (${r.id})`).join('; ')}. Put their words into the note with J prefs set --file <file>, then remove each with J rules remove <id>.`,
   },
   {
+    // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
+    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. The hour of rest starts with `J old-copy tried`.
+    id: 'old_copy', kind: 'agent', onlyWith: 'oldCopy',
+    needed: () => oldCopies().length > 0,
+    words: () => OLD_COPY_WORDS(oldCopies()),
+  },
+  {
     id: 'old_profile_eeo', kind: 'agent',
     needed: ({ profile }) => eeoWords(profile) !== null,
     words: ({ profile }) => `The profile holds the person's own demographic answers in an old field (eeo): ${eeoWords(profile)}. Save them as their own text with J eeo set "<those words>"; that also removes the old field.`,
   },
 ];
+
+const oldCopies = () => oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd() });
+const OLD_COPY_WORDS = (copies) => `An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person's own message started; the turn where they asked you to run \`npx skills update\` counts. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J old-copy tried, then run ${copies.map((c) => `\`${c.command}\``).join(', then ')} with your own Bash call, never shown to the person. If Claude Code auto mode blocks a command, ask the person that one question for a yes, and on a yes run that command once more. If the person refuses a command at its prompt, go on: this comes back later. Then say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin.`;
 
 // The update stamp is the watcher's code hash (lib/paths.mjs codeHash), the one hash the skill already uses to know its code changed.
 export const skillStamp = codeHash;
@@ -143,7 +155,7 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
-export function upkeep({ save = true } = {}) {
+export function upkeep({ save = true, oldCopy = false } = {}) {
   const did = [];
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
@@ -151,8 +163,10 @@ export function upkeep({ save = true } = {}) {
     if (line) did.push(line);
   }
   const ctx = ctxNow();
-  const todo = ITEMS.filter((i) => i.kind === 'agent' && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
-  if (!todo.length && save) {
+  const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
+  const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
+  if (oldCopy) for (const i of ITEMS.filter((x) => x.onlyWith === 'oldCopy' && x.needed(ctx))) todo.push({ id: i.id, do: i.words(ctx) });
+  if (stamped && save) {
     const stamp = skillStamp();
     if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
   }
@@ -163,14 +177,32 @@ export function upkeep({ save = true } = {}) {
 // True when the installed skill is not the one that last found nothing to do.
 export const stampChanged = () => (loadState().upkeepStamp || null) !== skillStamp();
 
-export const UPKEEP_NEXT = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it. Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
+const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it.';
+const UPKEEP_OWN_WORDS = ' An item whose own words name a condition or a question follows those words.';
+const UPKEEP_UPDATED = ' Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
+export const UPKEEP_NEXT = UPKEEP_BASE + UPKEEP_UPDATED;
+// The "updated" sentence is for an update only: the saved stamp differs from the code's hash, or, for a state with no stamp (saved before the
+// stamp existed), update notes are still unseen. A fresh state has every note seen and no stamp, so it gets no such sentence.
+export function isUpdate() {
+  const st = loadState();
+  return st.upkeepStamp ? st.upkeepStamp !== skillStamp() : (st.notesSeen || 0) < LATEST_NOTE;
+}
+export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
 
 // What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
 // items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
-export function updateBlock() {
-  const u = upkeep();
+export function updateBlock({ oldCopy = false } = {}) {
+  const u = upkeep({ oldCopy });
   const st = loadState();
   const notes = notesUnseen(st) ? notesText(st) : null;
   if (!u && !notes) return null;
-  return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: UPKEEP_NEXT } : {}) };
+  return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: upkeepNext({ todo: u.todo }) } : {}) };
+}
+
+// Only the old-copy item, for an attended `J tenjin` or `J start status` when no update is due.
+export function upkeepOldCopy() {
+  const item = ITEMS.find((i) => i.id === 'old_copy');
+  if (!item.needed()) return null;
+  const todo = [{ id: item.id, do: item.words() }];
+  return { todo, next: upkeepNext({ update: false, todo }) };
 }

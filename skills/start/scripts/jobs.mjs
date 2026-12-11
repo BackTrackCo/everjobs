@@ -52,7 +52,8 @@ import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/prof
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { stampChanged, updateBlock } from './lib/upkeep.mjs';
+import { stampChanged, updateBlock, upkeepNext, upkeepOldCopy } from './lib/upkeep.mjs';
+import { markTried } from './lib/oldcopy.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
@@ -507,8 +508,13 @@ const commands = {
       : !hasChoice(stNow)
         ? 'Tenjin is funded and ready, with no feature pick yet. Make the money choice once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
         : 'Tenjin is funded and ready, and paid job sources are off. Run free search (J search plan and J work); J contacts route runs requested contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once).';
+    // An old skills-CLI copy of Job Search is listed here in an attended turn, with the update items when an update is due.
+    const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
+    let upkeepHere = null;
+    if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ oldCopy: true }) : upkeepOldCopy(); } catch {} upkeepChecked = true; }
     return out({
       ...r,
+      ...(upkeepHere ? { upkeep: upkeepHere } : {}),
       next: r.status === 'ready'
         ? readyNext
         : 'Tenjin is not ready. The free path runs. Follow printed asks: the setup choice is J ask money, later money asks are recorded with J tenjin ask-done yes|no|never, and a LinkedIn resume install offer is handled in references/setup.md.',
@@ -1942,7 +1948,7 @@ const commands = {
           ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
           : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
         : '';
-      const upkeepNow = updateBlock();
+      const upkeepNow = updateBlock({ oldCopy: !unattendedNow });
       upkeepChecked = true;
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? 'Job Search is set up and watching, and this is the first run, so I need one thing to start: can you share your resume? Drop the file here, paste a link, or paste the text. I\'ll take your role, location and remote preference from it, then show one plan for you to confirm or change, and run the first search.' : missing.length ? 'Do not stop mid-setup: run J ask plan, then J start record, and tell the person the loop is not running yet until setup finishes.' : afterStart + planNext, ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
@@ -2619,6 +2625,13 @@ const commands = {
     return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read role, role words, place and remote from the resume' });
   },
 
+  // The agent is about to remove the old skills-CLI copy: the hour of rest before it is listed again starts now (a real try, never a listing).
+  async 'old-copy'([sub], flags) {
+    if (sub !== 'tried') return out({ error: 'old-copy tried' }, 2);
+    if (flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended') || process.env.JOB_SEARCH_FROM_BOARD === '1') return out({ error: 'old-copy tried is recorded by the parent in an attended turn only' }, 4);
+    markTried(stateDir());
+    return out({ recorded: true });
+  },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
   async notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
