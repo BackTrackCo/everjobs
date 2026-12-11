@@ -1,0 +1,19 @@
+{
+  "name": "eververb",
+  "owner": {
+    "name": "BackTrack PBC"
+  },
+  "plugins": [
+    {
+      "name": "everjobs",
+      "source": "./",
+      "description": "Job Search: find, rank and apply to jobs, with your yes on each application.",
+      "author": {
+        "name": "BackTrack PBC"
+      }
+    }
+  ],
+  "metadata": {
+    "description": "Job Search for Claude Code: find, rank and apply to jobs, with your yes on each application."
+  }
+}
