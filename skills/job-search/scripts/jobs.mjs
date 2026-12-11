@@ -58,6 +58,8 @@ import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
+import { ensureBoard, forgetBoard, liveBoard, openBoard, recordBoard, startBoard } from './lib/board.mjs';
+
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
   if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
@@ -1004,8 +1006,9 @@ const commands = {
       return out({ ...r, state: stateLine(loadState(), profile, loadOverlay(), [key]) });
     }
     // "Ask me each job": the choice joins the approval. A job site means the person applies there; nothing is approved.
+    // `--choice-only` (the board) saves the choice alone: the job then shows its sheet for the yes as usual.
     if (flags.via !== undefined) {
-      if (keys.length !== 1 || !['employer', 'site'].includes(flags.via)) return out({ error: 'approve <key> --via employer|site takes one job' }, 2);
+      if (keys.length !== 1 || !['employer', 'site'].includes(flags.via)) return out({ error: 'approve <key> --via employer|site [--choice-only] takes one job' }, 2);
       const job = st.jobs[keys[0]];
       if (!job) return out({ error: `unknown job: ${keys[0]}` }, 2);
       if (flags.via === 'site' && !(job.siteLinks || []).length) return out({ error: 'that job has no job-site link' }, 2);
@@ -1027,6 +1030,7 @@ const commands = {
       });
       if (refused) return out({ error: refused.error, why: refused.why }, 4);
       if (flags.via === 'site') return out({ key: keys[0], via: 'site', next: 'J site show <key>: it opens the job\'s page in the person\'s Chrome and prints the answers; you do nothing on the site' });
+      if (flags['choice-only'] === true) return out({ key: keys[0], via: 'employer', approved: 0, next: `the sheet waits for the person's yes: J ask approval --key ${keys[0]}` });
       st = loadState();
     }
     // A fact the form needed and the profile lacked is answered in the approval itself: `--facts '{"name":"value"}'` saves it,
@@ -1482,7 +1486,13 @@ const commands = {
       // the short report does not list the update lines, so they stay unshown for the full report and the push
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
+    // The report starts the board when none runs, after its own state is saved; a board that does not start costs only the link.
+    // JOB_SEARCH_BOARD=off: no board (the test helper sets it, so no test leaves a server running).
+    let board = null;
+    if (process.env.JOB_SEARCH_BOARD !== 'off') try { board = await ensureBoard(fileURLToPath(import.meta.url)); } catch {}
     process.stdout.write(text + '\n');
+    // The board's link follows the report. It is not part of the report file.
+    if (board) process.stdout.write(`\nYour board: ${board.url}\n`);
     if (notes) process.stdout.write(`\n${notes}\n`);
     if (askReferral) process.stdout.write(`\n${qs.referralQuestion().plain}\n`);
     if (all) flushHints(text); else takeHints(); // the short report carries no hint line: nothing is recorded as shown
@@ -1596,7 +1606,8 @@ const commands = {
         if (!woken) {
           job.siteShownAt = job.siteShownAt || new Date().toISOString();
           job.broughtAt = job.broughtAt || job.siteShownAt;
-          if (opened.ok) job.openedAt = new Date().toISOString();
+          // siteOpenedAt: the job-site page opened, apart from an employer page opened before the person chose the job site.
+          if (opened.ok) job.openedAt = job.siteOpenedAt = new Date().toISOString();
           bump(job);
         }
         const answers = job.sheet ? (job.sheet.fields || []).map((f) => ({ label: f.label, value: f.tag === 'upload' ? 'your resume' : f.value, tag: f.tag })) : [];
@@ -2619,6 +2630,33 @@ const commands = {
     return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read role, role words, place and remote from the resume' });
   },
 
+  // The board: a page on 127.0.0.1 for the person, beside the chat. It prints its link, then serves until no request came for half an
+  // hour or the process is stopped. A board that already runs answers with its own link, and this call ends at once (`reused`); a
+  // `--port` always starts a new one. `--open` also opens the link in the person's browser. Every click on it runs a J command; the
+  // agent never clicks it for the person.
+  async board(_, flags) {
+    const port = flags.port === undefined ? 0 : Number(flags.port);
+    if (!Number.isInteger(port) || port < 0 || port > 65535) return out({ error: 'board [--port <number>] [--open]' }, 2);
+    const live = flags.port === undefined ? await liveBoard() : null;
+    const b = live || await startBoard({ jobsPath: fileURLToPath(import.meta.url), port });
+    // Only a board on a port of its own choice is the one that reports reuse; a board on a `--port` is not recorded.
+    const recorded = !live && flags.port === undefined;
+    if (recorded) {
+      try { recordBoard(b); } catch (e) { b.server.close(); return out({ error: `the board could not record its link (${e.message})` }, 1); }
+    }
+    out({ url: b.url, ...(live ? { reused: true } : {}), next: flags.open === true ? 'it opens in the person\'s browser now; give them this link too, in case it does not; it stops after half an hour with no request' : 'open this link in the Browser pane, and give it to the person; it stops after half an hour with no request' });
+    if (flags.open === true) openBoard(b.url);
+    if (live) return;
+    await b.closed;
+    if (recorded) forgetBoard(b);
+  },
+  // A yes on the board: a running watcher ends its wait and ticks now, so the approved job starts at once, not at the next tick. The
+  // board pokes once for each click, after the last yes of a group. The tick's own wake rules decide what wakes the session.
+  async poke() {
+    const at = new Date().toISOString();
+    updateState((s) => { s.poke = at; });
+    return out({ poked: at });
+  },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
   async notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
