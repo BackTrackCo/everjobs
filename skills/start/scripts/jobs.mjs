@@ -509,6 +509,7 @@ const commands = {
         ? 'Tenjin is funded and ready, with no feature pick yet. Make the money choice once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
         : 'Tenjin is funded and ready, and paid job sources are off. Run free search (J search plan and J work); J contacts route runs requested contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once).';
     // An old skills-CLI copy of Job Search is listed here in an attended turn, with the update items when an update is due.
+    // Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
     const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
     let upkeepHere = null;
     if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ oldCopy: true }) : upkeepOldCopy(); } catch {} upkeepChecked = true; }
@@ -2646,6 +2647,7 @@ const commands = {
   },
 
   // The agent is about to remove the old skills-CLI copy: the hour of rest before it is listed again starts now (a real try, never a listing).
+  // Refused in an unattended run: `--unattended`, an open unattended batch or the local board (`JOB_SEARCH_FROM_BOARD`). No subagent check exists.
   async 'old-copy'([sub], flags) {
     if (sub !== 'tried') return out({ error: 'old-copy tried' }, 2);
     if (flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended') || process.env.JOB_SEARCH_FROM_BOARD === '1') return out({ error: 'old-copy tried is recorded by the parent in an attended turn only' }, 4);
