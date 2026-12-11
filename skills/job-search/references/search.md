@@ -1,6 +1,6 @@
 # Search
 
-Searches wait while an unattended apply batch is open. Runs when `J work` lists `search_due`. When Tenjin is ready and paid job sources are on (`routed: true`), you plan the round (section 1) and Haiku subagents run its slices (section 2). Otherwise (Tenjin not ready, no money pick yet, or paid job sources off), or when the person asks for free-only, use the free path (section 3). In attended runs, report one line per wave (for example, `wave 2: 14 new jobs, 6 marked 80+`).
+Searches wait while an unattended apply batch is open. Runs when `J work` lists `search_due`. When Tenjin is ready and paid job sources are on (`routed: true`), you plan the round (section 1) and Haiku subagents run its slices (section 2). Otherwise (Tenjin not ready, no money pick yet, or paid job sources off), or when the person asks for free-only, use the free path (section 3).
 
 ## 1. Plan the round (with Tenjin and paid job sources on)
 
@@ -74,7 +74,7 @@ The free search runs a sweep as its first step (section 3); a slice runs one whe
 
 **Board sweep first:** the free search starts with `J boards sweep --words <file>` (section "Company boards by words"). Write the words file from the item's `query`: the role and its title variants in `title`, the city in `place`, `remote` and `countries` when the person can work remote. It is free and reads only public board APIs. Skip it in the freelance `only` mode. Then run the web searches below. The sweep and the web searches store jobs with no finder's number, which the check takes only with a count: then run `J work --commit --check <n> --groups` with the item's `check` as n (none: the number of jobs they added) and start the check wave. The count takes the highest-ranked jobs that wait for review, old or new: jobs with a finder's number come before the jobs these searches added.
 
-**Ask first:** in an attended turn, `J search plan`, `J work` (`employer_page`) and `J leave contacts:<key> --reason none_found` can carry an `ask: "money"` object (`kind`, `next`) before anything else. Follow its `next`; references/setup.md ("Money") has the rules. After a "Not now", run the free path. An unattended turn never asks and runs the free path.
+**Ask first:** in an attended turn, `J search plan`, `J work` (`employer_page`) and `J leave contacts:<key> --reason none_found` can carry an `ask: "money"` object (`kind`, `next`) before anything else. Follow its `next`; references/setup.md ("Paid extras") has the rules. After a "Not now", run the free path. An unattended turn never asks and runs the free path.
 
 Run one Agent `model: "haiku"` step with the exact queries from `J search plan` and pass raw results to `J ingest <file>`:
 
@@ -116,7 +116,7 @@ When the batch file has `freelanceCheck`, add `"freelanceOffer": true` if an emp
 
 ## Finding the employer's own posting
 
-Jobs found on platforms (LinkedIn, Indeed, Glassdoor, ZipRecruiter, etc.) or X are never automated (`J open` opens them as `open_ready`). Include `employerWebsite` when present. Code resolves a job in this order: a direct Greenhouse, Lever or Ashby apply link (`exact`); a probed employer-owned board with one job matching normalized title, city (or both remote) and date within 60 days (`confirmed`; never a near match); then the careers page (`employer_page`). For a reviewed unresolved job, code tries the routed careers-page finder first when Tenjin is ready with paid job sources on; otherwise Haiku locates and reads the employer's careers page via web search (code never fetches it) and ingests:
+Jobs found on platforms (LinkedIn, Indeed, Glassdoor, ZipRecruiter, etc.) or X are never automated (`J open` opens them as `open_ready`). Include `employerWebsite` when present. Code resolves a job in this order: a direct Greenhouse, Lever or Ashby apply link (`exact`); a probed employer-owned board with one job matching normalized title, city (or both remote) and date within 60 days (`confirmed`; never a near match); then the careers page (`employer_page`). For a reviewed unresolved job (from the first search, a kept one), code tries the routed careers-page finder first when Tenjin is ready with paid job sources on; otherwise Haiku locates and reads the employer's careers page via web search (code never fetches it) and ingests:
 
 `{"need":"careers_page","jobKey":"<key>","careersUrl":"https://...","status":"fulfilled","boardLinks":[...],"otherLinks":[...],"listings":[{"title":"..","url":"<application page>","city":"..","remote":false}],"signIn":false}` (optional `"linkedinUrl"`).
 

@@ -40,7 +40,7 @@ test('askDue: the setup choice is due for anyone with no choice yet, Tenjin read
   assert.equal(work.askFirst(st({ status: 'ready' }, { money: { answer: 'pick', features: ['sources'] } }), 'daily_search'), null, 'after a pick the question is not asked again');
 });
 
-test('J search plan prints the money choice in place of the free queries until it is answered', () => {
+test('J search plan prints the paid extras question in place of the free queries until it is answered', () => {
   reset({ status: 'missing' }, [], eligible);
   const a = J('search', 'plan').json;
   assert.deepEqual([a.ask, a.kind, a.moment], ['money', 'setup', 'daily_search']);
@@ -65,19 +65,23 @@ test('J search plan prints the money choice in place of the free queries until i
   assert.equal(rec.loop.running, false);
   assert.equal(rec.loop.state, 'stopped');
   assert.match(rec.next, /Do not stop after recording start choices/);
-  assert.match(rec.next, /Loop status/);
+  assert.doesNotMatch(rec.next, /Loop status/, 'the person gets no word on the loop');
 
   const stReady = J('start', 'status').json;
   assert.equal(stReady.tenjin, 'ready');
   assert.match(stReady.next, /plan the search round \(J search facts\)/);
   assert.match(stReady.next, /do not offer a free-only search first/);
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: { applyMode: 'attended' }, short: true }), /Loop: not running \(no background watcher active/);
+  // the loop line is in the full report only
+  const rep = (short) => report.renderReport(store.loadState(), empty, { now: NOW, profile: { applyMode: 'attended' }, short });
+  assert.match(rep(false), /Loop: not running \(no background watcher active/);
+  assert.doesNotMatch(rep(true), /Loop/);
   store.updateState((s) => { s.lease = { holder: 't', pid: process.pid, heartbeat: new Date(NOW).toISOString(), alive: new Date(NOW).toISOString() }; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: { applyMode: 'attended' }, short: true }), /Loop: running in the background \(J watch\)\./);
+  assert.match(rep(false), /Loop: running in the background \(J watch\)\./);
+  assert.doesNotMatch(rep(true), /Loop/);
   store.updateState((s) => { s.lease = null; s.tenjin.status = 'unfunded'; });
   const stUnfunded = J('start', 'status').json;
   assert.equal(stUnfunded.tenjin, 'unfunded');
-  assert.match(stUnfunded.next, /make the money choice once/);
+  assert.match(stUnfunded.next, /ask the paid extras question once/);
 });
 
 test('unattended: no ask that waits, the free path runs', () => {
@@ -126,7 +130,7 @@ test('J work asks on the free path only at a moment with the person\'s own numbe
   assert.ok(un.gate && !un.ask);
 });
 
-test('Tenjin outdated: the money choice names the update', () => {
+test('Tenjin outdated: the paid extras question names the update', () => {
   reset({ status: 'outdated', version: '0.1.0-alpha.20' }, [], eligible);
   const a = J('search', 'plan').json;
   assert.equal(a.ask, 'money');
@@ -245,7 +249,7 @@ test('funded Tenjin uses the Sources choice for J search plan, J tenjin, J start
       assert.doesNotMatch(st.next, /J search facts|free-only/, `${label}: J start status does not force paid search`);
     }
 
-    // funded Tenjin with no pick yet: attended plan asks the money choice; unattended plan gives free queries; ready messages prompt for the choice
+    // funded Tenjin with no pick yet: attended plan asks the paid extras question; unattended plan gives free queries; ready messages prompt for the choice
     setupStarted(null);
     assert.equal(J('search', 'plan').json.ask, 'money');
     const unPlan = J('search', 'plan', '--unattended').json;
@@ -256,7 +260,7 @@ test('funded Tenjin uses the Sources choice for J search plan, J tenjin, J start
     assert.match(tjUnpicked.next, /J ask money/);
     assert.doesNotMatch(tjUnpicked.next, /J search facts|free-only/);
     const stUnpicked = J('start', 'status').json;
-    assert.match(stUnpicked.next, /make the money choice once/);
+    assert.match(stUnpicked.next, /ask the paid extras question once/);
     assert.doesNotMatch(stUnpicked.next, /do not offer a free-only search first/);
 
     // funded Tenjin with sources on: paid search flow across planner, ready messages, and work list

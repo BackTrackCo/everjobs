@@ -63,7 +63,9 @@ test('the referral question comes right after the first report, once, in every m
   }
   assert.equal(qs.referralQuestion().plain, ref.REFERRAL_QUESTION);
   reset([], {});
-  assert.match(J('start', 'status').json.next, /show one plan for you to confirm or change/);
+  const first = J('start', 'status').json.next;
+  assert.match(first, /resume/, 'the first run asks for the resume');
+  assert.doesNotMatch(first, /referral/i);
   const a = job(1, 'Acme');
   for (const applyMode of ['attended', 'fill_only', 'auto_write']) {
     reset([a], { applyMode });
@@ -72,7 +74,7 @@ test('the referral question comes right after the first report, once, in every m
     assert.equal(J('ask', 'approve').json.referral, undefined);
     const first = J('report').stdout;
     assert.ok(first.includes(ref.REFERRAL_QUESTION), `${applyMode}: the first report asks it`);
-    assert.doesNotMatch(first, /Auto apply waits for one answer/, 'asked once, not also as the waiting line');
+    assert.doesNotMatch(first, /Sending on my own waits for one answer/, 'asked once, not also as the waiting line');
     assert.ok(store.loadState().start.referralAskedAt, 'recorded');
     assert.ok(!J('report').stdout.includes(ref.REFERRAL_QUESTION), `${applyMode}: once`);
   }
@@ -97,7 +99,7 @@ test('auto apply is blocked until the list is answered: no handout, no may-submi
   assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
   assert.match(items[0].gate, /J referral list set/);
   assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /which companies you can get a referral at/);
-  assert.match(require_report(), /Auto apply waits for one answer: which companies can you get a referral at, or none\?/);
+  assert.match(require_report(), /Sending on my own waits for one answer: which companies can you get a referral at, or none\?/);
   J('batch', 'open', '--unattended');
   store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'unattended', submit: true, sheetHash: 'h2', at: new Date().toISOString() }; });
   assert.equal(J('may-submit', a.key, 'h2').json.why, 'referral_list_unanswered');
@@ -160,7 +162,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   assert.deepEqual(list.inventory.filter((i) => i.key === a.key).map((i) => i.waits), ['referral_pending']);
   assert.ok(!(`yes:${a.key}` in work.waitingSetRaw(store.loadState())), 'no push says it waits for a yes');
   const report = J('report').stdout;
-  assert.match(report, /Acme Placeholder, Berlin \| waiting for your referral/);
+  assert.match(report, /Acme Placeholder, Software Engineer · Berlin: waiting for your referral/);
   assert.doesNotMatch(report, /Need your yes/);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4', at: new Date().toISOString() }; s.jobs[a.key].sheet = { hash: 'h4', passed: true, fields: [], eeoMissing: false }; s.jobs[a.key].inFlight = { mode: 'attended', sheetHash: 'h4', at: new Date().toISOString() }; });
   J('batch', 'open');
@@ -183,7 +185,7 @@ test('"Submit it now" on a filled form is the skill\'s submit: a pending referra
   J('referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]');
   // the person's own submit in Chrome is never held, so the job stays filled and the report still asks for that submit
   const rep = J('report').stdout;
-  assert.match(rep, /Acme Placeholder: the form is filled in an open tab\. Press submit in Chrome and tell me\. \(referral pending at Acme Placeholder\)/);
+  assert.match(rep, /Acme Placeholder, Software Engineer · Berlin: the form is filled in an open tab\. Press submit in Chrome and tell me\. \(referral pending at Acme Placeholder\)/);
   assert.doesNotMatch(rep, /Submit it now/, 'the skill\'s submit is not offered');
   // the work item names the person's own choices, not the approval call that refuses in this state
   const item = work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.find((i) => i.key === a.key);
@@ -235,7 +237,7 @@ test('a referral hold a round stored, which the job\'s route now lets go, shows 
   assert.equal(J('approve', a.key).code, 0);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
   J('profile', 'set', JSON.stringify({ applyMode: 'fill_only' }));
-  const seen = () => [board.boardView({ state: store.loadState(), profile: profileFile(), overlay: empty }).jobs.find((r) => r.key === a.key).stage, /## Waiting on you/.test(J('report').stdout), /## Waiting on you/.test(J('report', '--all').stdout)];
+  const seen = () => [board.boardView({ state: store.loadState(), profile: profileFile(), overlay: empty }).jobs.find((r) => r.key === a.key).stage, /Waiting on you/.test(J('report').stdout), /## Waiting on you/.test(J('report', '--all').stdout)];
   const unheld = seen();
   store.updateState((s) => { work.park(s.jobs[a.key], ['referral_pending']); });
   assert.deepEqual(seen(), unheld, 'the stored hold changes nothing the person sees');
@@ -247,11 +249,11 @@ test('a job approved before its company was listed shows "Waiting for your refer
   const a = job(14, 'Acme Placeholder');
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
   assert.equal(J('approve', a.key).code, 0);
-  assert.match(J('report').stdout, /Acme Placeholder, Berlin \| approved, applying next/);
+  assert.match(J('report').stdout, /Acme Placeholder, Software Engineer · Berlin: approved, applying next/);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
   assert.ok(store.loadState().approvals[a.key], 'the yes stays on file');
   assert.equal(board.boardView({ state: store.loadState(), profile: profileFile(), overlay: empty }).jobs.find((r) => r.key === a.key).stage, 'referral');
-  assert.match(J('report').stdout, /Acme Placeholder, Berlin \| waiting for your referral/);
+  assert.match(J('report').stdout, /Acme Placeholder, Software Engineer · Berlin: waiting for your referral/);
 });
 
 test('an unlisted company is asked nothing: no count, no referral work item, and the unattended handout passes', () => {

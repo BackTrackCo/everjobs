@@ -1,4 +1,4 @@
-import { applyOp, bump, loadState, updateState } from './store.mjs';
+import { applyOp, bump, loadState, normLabel, updateState } from './store.mjs';
 import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
@@ -42,7 +42,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // What the person answers: a fact, an acknowledgment, or a question code asks as it stands (a choice, a field nobody mapped).
     const facts = job.sheet.unanswered.filter((u) => u.factKey || u.ack || u.ask).map((u) => u.factKey || (u.ack ? `ack:${u.ack}` : u.label));
     job.missingFacts = [...new Set(facts)];
-    // Attended ("Ask me each time"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
+    // Attended ("Fill and send after your yes"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
     // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
     // the job as needs_facts, as before.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
@@ -156,6 +156,29 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     res.written++;
   }
   return res;
+}
+
+// A new work_status: each live job's work question the writer left null (its words did not settle it for the job's place) goes back to
+// the writer, unmapped again, so one answer settles every job's work questions, each still answered for its own job's place. A question
+// the person already answered for that job stays as it is. The job is back in preparation (code moves it, as no op may) with no yes.
+export function reopenWork(state, profile) {
+  const answers = loadAnswers().entries;
+  const reopened = [];
+  for (const j of Object.values(state.jobs)) {
+    if (!['shortlisted', 'prepared'].includes(j.status) || !j.questions || !j.sheet) continue;
+    const open = new Set(buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }).unanswered.map((u) => u.label));
+    const work = j.questions.filter((q) => isWork(j, q) && (j.drafts || {})[q.label] === null && open.has(q.label));
+    if (!work.length) continue;
+    for (const q of work) { delete j.drafts[q.label]; delete (j.fieldMap || {})[normLabel(q.label)]; }
+    delete j.mappedAt;
+    delete (state.approvals || {})[j.key];
+    Object.assign(j, { status: 'shortlisted', needsWriting: true, awaitingApproval: false, approvalShown: null, submitNow: null, fillReady: null });
+    j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts }), passed: false };
+    liftSheetHolds(j);
+    bump(j);
+    reopened.push(j.key);
+  }
+  return reopened;
 }
 
 // Reconcile live jobs whenever referral state changes: lift referral_pending holds that no longer apply, rebuild sheets

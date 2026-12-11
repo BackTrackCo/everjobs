@@ -110,15 +110,15 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
   const morning = new Date(night.getTime() + 9 * 3600000);
   const ov = { rules: [{ effect: 'notify_quiet_hours', value: '22-7' }] };
   lease.claimLease({ holder: 'w', now: night.getTime() });
-  const w1 = work.workList({ now: night.getTime() });
+  const w1 = work.workList({ now: night.getTime(), unattended: true });
   assert.equal(w1.notify, null);
   assert.equal(w1.notifyQuiet, true);
   const lines = (await watcher.tick({ holder: 'w', now: night.getTime(), seen: { sig: null } })).lines;
   assert.deepEqual(lines, [], 'nothing at night');
   const st = store.loadState();
   assert.equal(Boolean((st.watcher || {}).waiting && Object.keys(st.watcher.waiting).length), false, 'the stop is not saved as seen');
-  const later = work.workList({ now: morning.getTime() });
-  assert.match(later.notify, /stop/);
+  const later = work.workList({ now: morning.getTime(), unattended: true });
+  assert.match(later.notify, /Co5 needs you: a bot check/);
   void ov;
 });
 
@@ -148,12 +148,13 @@ test('43: reports and pushes say a yes is needed only when one is', () => {
   const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' }; };
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
-  assert.match(attended.push, /waits for your yes/);
+  assert.match(attended.short, /Ready for your yes/);
+  assert.match(attended.push, /ready for your yes/);
   for (const mode of ['fill_only', 'auto_write', 'auto_no_new']) {
     const v = view({ applyMode: mode });
     assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
-    assert.doesNotMatch(v.short, /waiting for your yes/, mode);
-    assert.doesNotMatch(v.push, /waits for your yes/, mode);
+    assert.doesNotMatch(v.short, /ready for your yes|waiting for your yes/i, mode);
+    assert.doesNotMatch(v.push, /for your yes/, mode);
   }
 });
 
