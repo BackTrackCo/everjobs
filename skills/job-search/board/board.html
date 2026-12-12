@@ -20,6 +20,7 @@ p{text-wrap:pretty}
  --ink:light-dark(#1C2636,#ECE6DA);--t2:light-dark(#465062,#C4BDB0);--mute:light-dark(#6E685D,#9A9487);
  --line:light-dark(#E3DBCC,#2D323B);--line-strong:light-dark(#8D8576,#6E7480);
  --acc:light-dark(#24467A,#9DB8E8);--on:light-dark(#F8F4EC,#101624);
+ --sel:light-dark(#1C2636,#9DB8E8);--onsel:light-dark(#F6F1E7,#101624);
  --attn:light-dark(#A44A21,#EBA07A);--attnsoft:light-dark(#F7E6DA,#2E221C);
  --ok:light-dark(#2B684A,#86C9A4);--oksoft:light-dark(#E3EFE4,#1D2B24);
  --stem:light-dark(#6B6457,#8F887B);--leaf:light-dark(#4F8560,#6FA982);--leafnew:light-dark(#689A37,#B9E3A8);
@@ -106,6 +107,7 @@ svg .seedb{fill:var(--seed)}
 .b.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
 .b.pri:hover{background:color-mix(in srgb,var(--acc) 88%,var(--ink))}
 .b.q{border-color:transparent;color:var(--t2);padding:0 var(--s2)}
+.acts>.b.q:first-child{margin-left:calc(-1 * var(--s2) - 1px)}
 .b:disabled{opacity:.45;cursor:not-allowed}
 
 /* first run */
@@ -147,7 +149,8 @@ svg .seedb{fill:var(--seed)}
 .job{display:block;width:100%;text-align:left;border:0;background:none;padding:var(--s3) 0;cursor:pointer;border-radius:8px}
 .job>span{display:block}
 .job .t{font-size:var(--fs-title);line-height:var(--lh-title);font-weight:500}
-.nw{white-space:nowrap}
+/* one piece of a meta line (with its "·"): it moves to the next line whole, and wraps inside only when it is longer than a line */
+.nw{display:inline-block;max-width:100%}
 .job:hover .t{color:var(--acc)}
 .job .m{font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute);margin-top:2px}
 .job .w{color:var(--t2);margin-top:var(--s1);max-width:68ch}
@@ -191,7 +194,7 @@ select{min-height:40px}
 .chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s2)}
 .chip{border:1px solid var(--line-strong);border-radius:999px;padding:6px var(--s3);min-height:32px;font-size:var(--fs-small);line-height:var(--lh-small);background:none;cursor:pointer}
 .chip:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.on{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
 .chip.q{border-color:transparent;color:var(--t2)}
 
 /* applications */
@@ -220,7 +223,7 @@ details summary:hover{text-decoration:underline}
 .fld .src{font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute);margin-top:2px}
 .seg{display:inline-grid;grid-auto-flow:column;gap:1px;background:var(--line-strong);border:1px solid var(--line-strong);border-radius:10px;overflow:hidden;margin-top:var(--s2)}
 .seg button{border:0;background:var(--bg);padding:var(--s2) var(--s3);min-height:36px;font-size:var(--fs-small);cursor:pointer}
-.seg button.on{background:var(--ink);color:var(--bg);font-weight:600}
+.seg button.on{background:var(--sel);color:var(--onsel);font-weight:600}
 @container board (max-width: 439px) { .seg{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row} }
 .row2{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:flex-end}
 .row2 .fld{flex:1 1 150px}
@@ -283,7 +286,7 @@ body.onjob #toast .toast{bottom:auto;top:64px}
 /* the referral message: the person's own words to send, in a plain quote, not the needs-you colour of an answer I wrote */
 .msg{margin:var(--s2) 0 0;padding:var(--s2) var(--s3);border-left:3px solid var(--line-strong);background:var(--bg);border-radius:0 8px 8px 0;color:var(--ink);max-width:68ch;overflow-wrap:anywhere}
 .dt .ref{margin:var(--s4) 0 0}.dt .ref p{margin:0;max-width:68ch}
-.ans.new{border-left:3px solid var(--attn);padding-left:var(--s3);background:var(--attnsoft);border-radius:0 8px 8px 0;margin:var(--s1) 0}
+.ans.new{border-left:3px solid var(--attn);padding:var(--s2) var(--s3);background:var(--attnsoft);border-radius:0 8px 8px 0;margin:var(--s1) 0}
 .prov{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s3);font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute);margin-top:var(--s1)}
 .prov b{font-weight:600;color:var(--t2)}.prov .me b{color:var(--attn)}
 /* where an application is: one dot per step, filled when done */
@@ -300,8 +303,10 @@ body.onjob #toast .toast{bottom:auto;top:64px}
 /* search */
 .srch{width:100%;margin-top:var(--s3);border:1px solid var(--line-strong);border-radius:10px;padding:9px 12px 9px 36px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='7' cy='7' r='4.6' fill='none' stroke='%238D8576' stroke-width='1.6'/%3E%3Cpath d='M10.5 10.5l3.2 3.2' stroke='%238D8576' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 12px 50%/16px;min-height:40px}
 .srch::placeholder{color:var(--mute)}
+/* the Jobs view starts with its search: the same gap under the tabs as the other views */
+.col>.srch:first-child{margin-top:var(--s5)}
 .rules{margin:var(--s2) 0 0 32px;padding:var(--s1) var(--s4) var(--s3);border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.info{font-size:var(--fs-small);line-height:var(--lh-small);color:var(--t2);padding:var(--s2) 0}
+.info{margin:0;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--t2);padding:var(--s2) 0}
 .info.ok{color:var(--ok);font-weight:600}
 @container board (max-width: 439px) { .rules{margin-left:0} }
 
@@ -325,6 +330,7 @@ body.onjob #toast .toast{bottom:auto;top:64px}
   .cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:var(--s7);align-items:start;margin-top:var(--s2)}
   .cols .needs,.cols .calm,.cols .steps,.cols .sec{margin-top:var(--s6)}
   .col{max-width:680px;margin:0 auto}
+  .col>.srch:first-child{margin-top:var(--s6)}
   .bar{margin:var(--s6) 0 calc(-1 * var(--s7));padding:var(--s4) 0}
   .apphead{grid-template-columns:168px minmax(0,1fr);gap:var(--s6);padding-top:var(--s6)}
   .apphead svg{width:168px;height:193px}
@@ -731,7 +737,7 @@ function stageLine(j) {
 }
 function jobRow(j) {
   const st = stageLine(j);
-  const meta = [`<span class="co">${esc(j.company)}</span>`, esc(j.site ? `${j.employer ? 'apply' : 'only'} on ${j.site}` : j.place), esc(j.pay)].filter(Boolean).map((x) => `<span class="nw">${x}</span>`).join(' · ');
+  const meta = [`<span class="co">${esc(j.company)}</span>`, esc(j.site ? `${j.employer ? 'apply' : 'only'} on ${j.site}` : j.place), esc(j.pay)].filter(Boolean).map((x, i, a) => `<span class="nw">${x}${i < a.length - 1 ? ' ·' : ''}</span>`).join(' ');
   const detail = ['skipped','closed'].includes(j.status) ? '' : `${j.fitLine ? `<span class="w">${esc(j.fitLine)}</span>` : ''}${j.warnings.length ? `<span class="d">${esc(j.warnings[0])}</span>` : ''}`;
   return `<button class="jr" data-job="${esc(j.key)}"><span><span class="t">${esc(j.title)}</span><span class="m">${fitTag(j)} ${meta}</span>${detail}${st ? `<span class="st${st.ok ? ' ok' : st.attn ? ' attn' : st.mute ? ' mute' : ''}">${esc(st.t)}</span>` : ''}</span><i>${CHEVR}</i></button>`;
 }
@@ -932,7 +938,7 @@ function libList() {
   return `<div class="card jl">${hits.slice(0, n).map(jobRow).join('')}</div>${hits.length > n ? `<p class="note">Showing ${num(n)} of ${num(hits.length)}.</p><button class="seeall" data-a="morejobs">Show ${num(Math.min(PAGE, hits.length - n))} more</button>` : ''}`;
 }
 function jobsView() {
-  if (!V.jobs.length) return `<div class="col"><p class="empty" style="margin-top:22px">Your first jobs show up here when the search ends, best first.</p></div>`;
+  if (!V.jobs.length) return `<div class="col"><p class="empty" style="margin-top:24px">Your first jobs show up here when the search ends, best first.</p></div>`;
   return `<div class="col"><input class="srch" id="jq" type="search" placeholder="Search by job or company" aria-label="Search jobs" value="${esc(S.jq)}">
     <div class="chips">${Object.keys(LIB).map((k) => `<button class="chip ${jobFilter() === k ? 'on' : ''}" data-filter="${k}">${LIB[k]} ${num(libEntries(k).length)}</button>`).join('')}</div>
     <div id="jlist">${libList()}</div><p class="note">${esc(MODES[V.mode].list)}</p></div>`;
@@ -975,7 +981,7 @@ function settingsView() {
     ['s-answers','Profile facts', `<p class="lead">The facts from your profile that I use on forms, such as your work status, notice period and pay expectations.</p>${s.facts.length ? s.facts.map((f) => f.readOnly
       ? `<div class="fld"><div class="lab"><span>${esc(human(f.name))}</span></div><div class="val">${esc(f.value)}</div><div class="src">Sites where you have an account. To change them, ask Claude Code.</div></div>`
       : S.editFact === f.name
-      ? `<div class="fld"><div class="lab"><span>${esc(human(f.name))}</span></div><input class="in" id="fed" value="${esc(f.value)}" aria-label="${esc(human(f.name))}"><div class="acts" style="margin-top:6px"><button class="b" data-a="savefact" data-n="${esc(f.name)}">Save</button><button class="b q" data-a="cancelfact">Cancel</button></div></div>`
+      ? `<div class="fld"><div class="lab"><span>${esc(human(f.name))}</span></div><input class="in" id="fed" value="${esc(f.value)}" aria-label="${esc(human(f.name))}"><div class="acts" style="margin-top:8px"><button class="b" data-a="savefact" data-n="${esc(f.name)}">Save</button><button class="b q" data-a="cancelfact">Cancel</button></div></div>`
       : `<div class="fld"><div class="lab"><span>${esc(human(f.name))}</span><button class="link" data-a="editfact" data-n="${esc(f.name)}" aria-label="Edit ${esc(human(f.name))}">Edit</button></div><div class="val">${esc(f.value)}</div></div>`).join('') : '<p class="empty">None yet. I ask the first time a form needs one.</p>'}`],
     ['s-when','When I search', `<div class="fld"><div class="lab"><span>How often</span></div><div class="seg">${FREQ.map(([k, l, st]) => `<button class="${s.frequency === st ? 'on' : ''}" data-freq="${k}">${l}</button>`).join('')}</div>${FREQ.some(([, , st]) => st === s.frequency) ? '' : `<div class="src">Now: ${esc(s.frequencyWords)}.</div>`}</div>`],
     ['s-co','Companies', `<div class="fld"><div class="lab"><span>Companies to watch</span></div><div class="val">${esc(s.watch.length ? s.watch.join(', ') : 'None')}</div><div class="src">I check their careers pages every round.</div></div>
