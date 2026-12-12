@@ -59,8 +59,8 @@ test('a word rule cannot be added: it points to the note, and the other rules st
 
 test('a job left for a low score comes back when the note changes, and for no other note change', async () => {
   tmpHome();
-  const work = await import('../../skills/start/scripts/lib/work.mjs');
-  const prefs = await import('../../skills/start/scripts/lib/prefs.mjs');
+  const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
+  const prefs = await import('../../skills/start-everjobs/scripts/lib/prefs.mjs');
   const { mkJob } = await import('./helpers/env.mjs');
   const job = mkJob();
   const hash = (reason) => work.inputsHash({}, job, { rules: [] }, {}, reason);

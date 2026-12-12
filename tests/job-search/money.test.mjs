@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const money = await import(`${S}money.mjs`);
 const prices = await import(`${S}prices.mjs`);
@@ -153,7 +153,7 @@ test('the install command that the pick prints runs with the computed amount and
 });
 
 test('static: nothing under scripts/ starts curl, sh or tenjin install; the only commands it runs are tenjin --version, tenjin balance --json and tenjin config get <limit> --json', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts');
   const files = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(root, f));
   const sites = [];
   for (const f of files) {
@@ -458,7 +458,7 @@ test('the short report carries the money lines, and a line is marked as shown on
 });
 
 test('no text served at a start points to the removed ask command or says to ask outside the ledger', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs');
   const files = fs.readdirSync(root, { recursive: true }).filter((f) => /\.(md|mjs)$/.test(f) && f !== 'CHANGES.md').map((f) => path.join(root, f));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /J ask tenjin|ask: tenjin|on `askTenjin`/, f);
   reset({ ...eligible, tenjin: { status: 'missing' } });
@@ -647,7 +647,7 @@ test('the paid-call log keeps the whole report window: 600 calls on one day cost
 });
 
 test('the install procedure lives once, in the printed steps; hard gate 9 names the parent as the only one who runs the printed commands', () => {
-  const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', ...p), 'utf8');
+  const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', ...p), 'utf8');
   const skill = read('SKILL.md');
   const gate = skill.split('\n').find((l) => l.startsWith('9. '));
   assert.match(gate, /Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings/);
@@ -909,7 +909,7 @@ test('the runway ask takes its amount from the features that run', () => {
 });
 
 test('static: nothing under scripts/ calls the subagent tool or names its door; only the printed text tells the parent', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts');
   const files = fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.mjs') && !f.includes('vendor')).map((f) => path.join(root, f));
   for (const f of files) {
     const text = fs.readFileSync(f, 'utf8');
@@ -1161,7 +1161,7 @@ test('the part questions for frequency and job count show each option\'s month w
 const COST_INPUTS = { profile: ['events', 'frequency'], rules: ['contact_count', 'period_max'], features: ['contacts', 'sources', 'writing'] };
 
 test('guard: the cost inputs that prices.mjs reads are exactly the listed ones', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'lib', 'prices.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts', 'lib', 'prices.mjs'), 'utf8');
   const profileFields = new Set([...src.matchAll(/profile\.(\w+)/g)].map((m) => m[1]));
   profileFields.add('frequency'); // read through frequencyOf(profile)
   assert.deepEqual([...profileFields].sort(), COST_INPUTS.profile, 'a new profile field in the cost model needs a writer test below');
@@ -1370,7 +1370,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   const prof = { frequency: 'daily' };
   const info = (status, balanceCents, features = ['sources', 'contacts']) => money.installInfo({ profile: prof, overlay: empty, features, status, balanceCents, now: NOW });
   const target = money.fundAmount(prof, empty, ['sources', 'contacts'], NOW);
-  const pricing = await import('../../skills/start/scripts/lib/prices.mjs');
+  const pricing = await import('../../skills/start-everjobs/scripts/lib/prices.mjs');
   const month = ['sources', 'contacts'].reduce((n, f) => n + (pricing.featureMonths(prof, pricing.withContacts(empty), NOW)[f] || 0), 0);
   assert.ok(month > 0 && month < target * 100, `month ${month}, target ${target}`);
   const lasts = Math.ceil(month) + 1; // just over a month, under the target

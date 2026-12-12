@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start/scripts/lib/store.mjs');
-const ss = await import('../../skills/start/scripts/lib/searchstate.mjs');
-const ap = await import('../../skills/start/scripts/lib/apply.mjs');
-const q = await import('../../skills/start/scripts/lib/questions.mjs');
-const prices = await import('../../skills/start/scripts/lib/prices.mjs');
-const sched = await import('../../skills/start/scripts/lib/schedule.mjs');
-const ov = await import('../../skills/start/scripts/lib/overlay.mjs');
-const gmod = await import('../../skills/start/scripts/lib/graph.mjs');
+const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
+const ss = await import('../../skills/start-everjobs/scripts/lib/searchstate.mjs');
+const ap = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
+const q = await import('../../skills/start-everjobs/scripts/lib/questions.mjs');
+const prices = await import('../../skills/start-everjobs/scripts/lib/prices.mjs');
+const sched = await import('../../skills/start-everjobs/scripts/lib/schedule.mjs');
+const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+const gmod = await import('../../skills/start-everjobs/scripts/lib/graph.mjs');
 
 const NOW = Date.parse('2026-12-02T10:30:00');
 const H = 3600000;
@@ -204,11 +204,11 @@ test('busiestDay and the daily budget: a small daily plan, "As many as possible"
 
 // ---- review round: each blocking finding ------------------------------------------------------------------------------------------
 const mj = (await import('./helpers/env.mjs')).mkJob;
-const work = await import('../../skills/start/scripts/lib/work.mjs');
-const hnlib = await import('../../skills/start/scripts/lib/hn.mjs');
-const yclib = await import('../../skills/start/scripts/lib/yc.mjs');
-const upl = await import('../../skills/start/scripts/lib/uploads.mjs');
-const imp = await import('../../skills/start/scripts/lib/import.mjs');
+const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
+const hnlib = await import('../../skills/start-everjobs/scripts/lib/hn.mjs');
+const yclib = await import('../../skills/start-everjobs/scripts/lib/yc.mjs');
+const upl = await import('../../skills/start-everjobs/scripts/lib/uploads.mjs');
+const imp = await import('../../skills/start-everjobs/scripts/lib/import.mjs');
 const fsx = await import('node:fs');
 const osx = await import('node:os');
 const pathx = await import('node:path');

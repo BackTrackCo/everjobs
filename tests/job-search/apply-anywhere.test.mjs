@@ -11,13 +11,13 @@ const home = tmpHome();
   fs.writeFileSync(path.join(dir, 'open'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   process.env.JOB_SEARCH_OPEN_BIN = path.join(dir, 'open');
 }
-const store = await import('../../skills/start/scripts/lib/store.mjs');
-const work = await import('../../skills/start/scripts/lib/work.mjs');
-const ap = await import('../../skills/start/scripts/lib/apply.mjs');
-const ing = await import('../../skills/start/scripts/lib/ingest.mjs');
-const emp = await import('../../skills/start/scripts/lib/employer.mjs');
-const report = await import('../../skills/start/scripts/lib/report.mjs');
-const graph = (await import('../../skills/start/scripts/lib/graph.mjs')).graph();
+const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
+const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
+const ap = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
+const ing = await import('../../skills/start-everjobs/scripts/lib/ingest.mjs');
+const emp = await import('../../skills/start-everjobs/scripts/lib/employer.mjs');
+const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
+const graph = (await import('../../skills/start-everjobs/scripts/lib/graph.mjs')).graph();
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -254,15 +254,15 @@ test('the job-site link is read from the posting\'s apply options and never fetc
 });
 
 test('SKILL.md and apply.md: gate 4 is the deny list, a job site page is opened for the person, rules come from choices', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `SKILL.md is ${skill.length} characters`);
   assert.match(skill, /except the deny list: LinkedIn, Indeed/);
   assert.match(skill, /A form that needs an account or a sign-in is a stop/);
   assert.doesNotMatch(skill, /on Greenhouse, Lever or Ashby, found/);
-  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', 'questions.md'), 'utf8'), /J rules add --from-choice/, 'the rule lives in questions.md only');
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'references', 'questions.md'), 'utf8'), /J rules add --from-choice/, 'the rule lives in questions.md only');
   assert.doesNotMatch(skill, /from-choice/);
   assert.match(skill, /J site show <key>/);
-  const apply = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'references', 'apply.md'), 'utf8');
+  const apply = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'references', 'apply.md'), 'utf8');
   assert.match(apply, /does nothing on that site/);
   assert.match(apply, /Employer's site \(I apply\)/);
 });

@@ -6,7 +6,7 @@ import { fakeFetch, fixture, mkJob, noReferrals, runJobs, tmpHome } from './help
 
 // What a form field means is the writer's call; code fills only the exact stored value for the key the writer named.
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const sheet = await import(`${S}sheet.mjs`);
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);

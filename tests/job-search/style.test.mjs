@@ -5,12 +5,12 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const style = await import('../../skills/start/scripts/lib/style.mjs');
-const w = await import('../../skills/start/scripts/lib/writing.mjs');
-const paths = await import('../../skills/start/scripts/lib/paths.mjs');
-const qs = await import('../../skills/start/scripts/lib/questions.mjs');
-const store = await import('../../skills/start/scripts/lib/store.mjs');
-const apply = await import('../../skills/start/scripts/lib/apply.mjs');
+const style = await import('../../skills/start-everjobs/scripts/lib/style.mjs');
+const w = await import('../../skills/start-everjobs/scripts/lib/writing.mjs');
+const paths = await import('../../skills/start-everjobs/scripts/lib/paths.mjs');
+const qs = await import('../../skills/start-everjobs/scripts/lib/questions.mjs');
+const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
+const apply = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
 const J = (...a) => runJobs(home, a);
 
 // The copied measuring code gives the numbers of its upstream: these cases come from tests/writing-profile.test.mjs of career-ops at the

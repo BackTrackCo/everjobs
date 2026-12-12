@@ -1,5 +1,5 @@
 ---
-name: start
+name: start-everjobs
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads watched boards, Hacker News and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*

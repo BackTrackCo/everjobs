@@ -6,7 +6,7 @@ import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const { pushSettings } = await import(`${S}pushsettings.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const store = await import(`${S}store.mjs`);
@@ -61,7 +61,7 @@ test('the reader returns only the two keys, never writes or copies a file, and n
   assert.equal(logs.join('').includes(secret), false, 'nothing is printed');
   assert.deepEqual(fs.readdirSync(d).map((f) => [f, fs.statSync(path.join(d, f)).mtimeMs, fs.readFileSync(path.join(d, f), 'utf8')]), before, 'no file was written');
   assert.equal(fs.readdirSync(d).length, 2, 'no copy was made');
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'lib', 'pushsettings.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts', 'lib', 'pushsettings.mjs'), 'utf8');
   assert.doesNotMatch(src, /writeFile|copyFile|appendFile|console\./, 'the module has no write, copy or log call');
 });
 

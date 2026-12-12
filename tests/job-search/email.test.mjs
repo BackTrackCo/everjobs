@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const em = await import(`${S}email.mjs`);

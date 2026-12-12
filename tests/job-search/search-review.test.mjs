@@ -6,7 +6,7 @@ import os from 'node:os';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
 const ing = await import(`${S}ingest.mjs`);
@@ -270,7 +270,7 @@ test('55: the dead state is gone', () => {
   const s = store.emptyState();
   assert.equal(s.dedupe, undefined);
   assert.equal(s.search.webPending, undefined);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'scripts', 'lib', 'work.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts', 'lib', 'work.mjs'), 'utf8');
   assert.doesNotMatch(src, /web_search_due|webPending/);
 });
 
@@ -292,7 +292,7 @@ test('5: a paid result with a bad link is held with its reason, and its search i
   const jrun = { ...J.step2.envelope, result: bad };
   const f = fake({ answers: [{ ...J.step1.json, __text: J.step1.text }, jrun] });
   const prof = { places: ['New York'], includeOld: true, search: { role: 'software engineer', place: 'New York City' } };
-  const paid = await import('../../skills/start/scripts/lib/paid.mjs');
+  const paid = await import('../../skills/start-everjobs/scripts/lib/paid.mjs');
   const v = paid.validatePaidFile([{ tool: 'openwebninja-jsearch', input: { query: 'software engineer jobs in new york city' } }]);
   const client = new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
   const res = await paid.runPaid({ entries: v.entries, profile: prof, fetch: fakeFetch({}), client, now: NOW });

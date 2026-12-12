@@ -6,7 +6,7 @@ import path from 'node:path';
 import { FIX, ROOT, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ev = await import(`${S}events.mjs`);
 const net = await import(`${S}net.mjs`);
@@ -143,7 +143,7 @@ test('a page that fails or changed shape is skipped with one line and not retrie
 });
 
 test('no code path registers, RSVPs, signs in or fills on an event site', () => {
-  const dir = path.join(ROOT, 'skills', 'start', 'scripts');
+  const dir = path.join(ROOT, 'skills', 'start-everjobs', 'scripts');
   const code = (f) => fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\/.*$/gm, '');
   const events = code('lib/events.mjs');
   assert.doesNotMatch(events, /method:\s*'(POST|PUT|PATCH|DELETE)'|\.post\(|fillForm|form_input/i);
@@ -242,6 +242,6 @@ test('an X-post event is confirmed on its own page and its text never reaches a 
   assert.deepEqual(s.events.pages.map((p) => p.url), ['https://example-company.test/events'], 'a company page is left for the model\'s fetch');
   assert.ok(f.calls.every((c) => /^https:\/\/luma\.com\/[A-Za-z0-9_-]+$/.test(c.url)));
   // the quote reaches no sheet field: nothing but the events part and the work item reads it
-  const dir = path.join(ROOT, 'skills', 'start', 'scripts', 'lib');
+  const dir = path.join(ROOT, 'skills', 'start-everjobs', 'scripts', 'lib');
   for (const file of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs') && !['events.mjs', 'routed.mjs', 'work.mjs'].includes(x))) assert.doesNotMatch(fs.readFileSync(path.join(dir, file), 'utf8'), /event\.quote|\.quote\b/, file);
 });

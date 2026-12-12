@@ -6,7 +6,7 @@ import path from 'node:path';
 import { ROOT, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib';
+const S = '../../skills/start-everjobs/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const work = await import(`${S}/work.mjs`);
 const ap = await import(`${S}/apply.mjs`);
@@ -90,7 +90,7 @@ test('a turn the watcher wakes opens nothing: the job holds as open_ready and th
 });
 
 test('nothing is read, fetched, filled or clicked on the opened page: the command only runs J open', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'jobs.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start-everjobs', 'scripts', 'jobs.mjs'), 'utf8');
   const body = src.slice(src.indexOf('  async site(['), src.indexOf("  // The last check right before the submit click"));
   assert.match(body, /openPage\(first\.url\)/);
   assert.doesNotMatch(body, /fetch|navigate|click|read_page|mcp__|claude-in-chrome/i);
@@ -135,7 +135,7 @@ test('every J open names Google Chrome as the app, never the extension; Chrome m
   assert.equal(open.openPage(IN, { spawn: () => ({ status: 1 }), platform: 'linux', env: {} }).ok, false);
   assert.equal(open.openPage('http://acme.test/x', { spawn: spawn(false), platform: 'darwin', env: {} }).ok, false, 'https only still holds');
   assert.equal(open.openPage('https://127.0.0.1/x', { spawn: spawn(false), platform: 'darwin', env: {} }).ok, false, 'local addresses still refused');
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'open.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start-everjobs', 'scripts', 'lib', 'open.mjs'), 'utf8');
   assert.doesNotMatch(src, /claude-in-chrome|mcp__/);
 });
 
@@ -164,7 +164,7 @@ test('on Windows no shell is started: Chrome is spawned directly from its instal
   }
   // defense in depth: a quote or a control character is refused
   for (const bad of ['https://example.com/a"b', 'https://example.com/a\u0001b', 'https://example.com/a\nb']) assert.ok(open.checkOpenUrl(bad), JSON.stringify(bad));
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start', 'scripts', 'lib', 'open.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'start-everjobs', 'scripts', 'lib', 'open.mjs'), 'utf8');
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /cmd|powershell|shell\s*:\s*true/i);
 });
 

@@ -7,7 +7,7 @@ import { mkJob, tmpHome } from './helpers/env.mjs';
 // Sets of 10: prepare takes at most 10 planned jobs at a time, best first, and a freed slot fills at once. It paces the work and never
 // lowers the total.
 tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const sets = await import(`${S}sets.mjs`);

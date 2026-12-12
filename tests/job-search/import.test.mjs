@@ -6,11 +6,11 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start/scripts/lib/store.mjs');
-const imp = await import('../../skills/start/scripts/lib/import.mjs');
-const approval = await import('../../skills/start/scripts/lib/approval.mjs');
-const batch = await import('../../skills/start/scripts/lib/batch.mjs');
-const uploads = await import('../../skills/start/scripts/lib/uploads.mjs');
+const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
+const imp = await import('../../skills/start-everjobs/scripts/lib/import.mjs');
+const approval = await import('../../skills/start-everjobs/scripts/lib/approval.mjs');
+const batch = await import('../../skills/start-everjobs/scripts/lib/batch.mjs');
+const uploads = await import('../../skills/start-everjobs/scripts/lib/uploads.mjs');
 
 const empty = { rules: [], lessons: [] };
 const J = (...a) => runJobs(home, a);
@@ -140,7 +140,7 @@ test('a job resume must be a document of the job, never a key, an env file or a 
   assert.equal(store.loadState().jobs[j.key].resumeFile, undefined);
 });
 
-const wl = async () => (await import('../../skills/start/scripts/lib/work.mjs'));
+const wl = async () => (await import('../../skills/start-everjobs/scripts/lib/work.mjs'));
 const imported = (companyKey) => ({ key: 'https://x.test/other', companyKey, at: '2026-10-01T00:00:00.000Z', source: 'import', importId: 'imp1' });
 
 test('a submitted job of the skill\'s own keeps its follow-up question even though it has a ledger entry; an imported match does not get one', async () => {
@@ -168,7 +168,7 @@ test('a later import marks a matching reviewed job once: it holds no slot of a p
   assert.equal(st.jobs[a.key].status, 'skipped');
   assert.equal(st.jobs[c.key].status, 'skipped', 'a new job is not left unchecked');
   assert.equal(st.jobs[b.key].status, 'reviewed');
-  return import('../../skills/start/scripts/lib/work.mjs').then((work) => {
+  return import('../../skills/start-everjobs/scripts/lib/work.mjs').then((work) => {
     assert.deepEqual(work.plannedJobs(st, {}, { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }], lessons: [] }).map((j) => j.key), [b.key], 'the next fit job takes the only slot');
     const undo = J('import', 'undo', r.json.id);
     assert.equal(undo.code, 0, undo.stdout);
@@ -206,10 +206,10 @@ test('two roles at one generic application URL: importing one of them skips only
     assert.equal(store.loadState().jobs[specific.key].status, 'skipped');
   });
 });
-const require_dedupe = () => import('../../skills/start/scripts/lib/dedupe.mjs');
+const require_dedupe = () => import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
 
 test('setup order: import first, then one search returns two roles at a generic link, Backend before Frontend: only the imported role is skipped', async () => {
-  const d = await import('../../skills/start/scripts/lib/dedupe.mjs');
+  const d = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
   reset();
   const url = 'https://jobs.acme.test/apply';
   const r = J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Frontend Engineer', url }]));
@@ -225,7 +225,7 @@ test('setup order: import first, then one search returns two roles at a generic 
 });
 
 test('a later result that shows a link is shared undoes the skip the import caused', async () => {
-  const d = await import('../../skills/start/scripts/lib/dedupe.mjs');
+  const d = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
   reset();
   const url = 'https://jobs.acme.test/apply';
   J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Frontend Engineer', url }]));
@@ -238,7 +238,7 @@ test('a later result that shows a link is shared undoes the skip the import caus
 });
 
 test('a proven posting keeps its match whatever the title wording: two imports of one Greenhouse job, then a search finds it as another title', async () => {
-  const d = await import('../../skills/start/scripts/lib/dedupe.mjs');
+  const d = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
   reset();
   const url = 'https://boards.greenhouse.io/acme/jobs/777';
   J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer II', url }]));

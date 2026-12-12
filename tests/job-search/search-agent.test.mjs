@@ -8,7 +8,7 @@ import { OFFLINE, fakeFetch, fixture, mkJob, runJobs, tmpHome, JOBS } from './he
 
 // The agent path of the search step: the need of a round, the history, the paid searches, the finder's number and the check order.
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
@@ -358,7 +358,7 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
 test('the slice file names only J commands, forbids own scripts and direct reads of job sites, and calls job text data; the Agent prompts are short', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'start');
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs');
   const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
   assert.match(slice, /Use only these commands: `J boards sweep/);
   assert.match(slice, /Write no script of your own\. Do not read the state file\. Never read a job site or a job page yourself/);

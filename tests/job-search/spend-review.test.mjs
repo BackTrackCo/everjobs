@@ -8,7 +8,7 @@ import { PassThrough } from 'node:stream';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start/scripts/lib/';
+const S = '../../skills/start-everjobs/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
@@ -204,7 +204,7 @@ test('59: the price of a paid search is the range of the four search tools, with
   assert.match(prices.hintLines().daily_search, /About 0\.2¢ to 0\.4¢ for each paid search\.$/);
   assert.match(prices.paceText('weekly'), /Each paid search costs about 0\.2¢ to 0\.4¢\. A search round happens once a week/);
   assert.equal(prices.searchCostCents([{ tool: 'exa-search', paid: true }, { tool: 'anyapi-x-search', paid: true }, { tool: 'exa-search', paid: false }]), 0.6, 'only the searches that were paid count');
-  const g = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start', 'graph.json'), 'utf8'));
+  const g = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'graph.json'), 'utf8'));
   assert.equal(JSON.stringify(g).includes('variantsPerRound'), false);
   for (const t of Object.values(g.rows.tools)) assert.ok(g.prices.needs[{ web_search: 'board_search' }[t.kind] || t.kind], `${t.kind} has a price`);
 });
