@@ -8,7 +8,7 @@ In an attended turn, every choice question goes through Claude Code's AskUserQue
 - Group questions for one moment into one call: 1 to 4 questions, 2 to 4 options each.
 - **Start flow:** ask for the resume in a plain message (`J start status` `next`). For `ask: "linkedin_install"`, use the printed `question` and follow references/setup.md. Then one `J ask plan` call (`--part` asks one part), then the `/rc` reminder if printed. Auto modes follow with `J ask auto`.
 - **Later, each at its moment:** the referral list comes once, right after the first report (Referrals below). The freelance question comes once, after a post review finds a freelance or contract offer: from then on `J work` carries `askFreelance` (`J ask freelance`, then `J freelance set off|also|only`) until the person answers. The writing sample question comes once, when `J write-prompt` carries `askWritingSample`: follow it, then follow the `next` of `J writing sample add`. A woken turn asks nothing.
-- **Other choice calls:** `J ask approve` / `J ask approve-pick` (groups of 12), `J ask resume`, `J ask money`, `J ask optional-writing`, `J ask writing-sample`, `J ask yes`, `J ask contacts`, `J ask follow_up`, `J ask email` (over 16 drafts: groups of 16 via `--group <n>`), and `J ask acknowledge` (legal terms with text and link).
+- **Other choice calls:** `J ask approve` / `J ask approve-pick` (groups of 12), `J ask resume`, `J ask money`, `J ask optional-writing`, `J ask writing-sample`, `J ask yes`, `J ask contacts`, `J ask old-copy`, `J ask follow_up`, `J ask email` (over 16 drafts: groups of 16 via `--group <n>`), and `J ask acknowledge` (legal terms with text and link).
 
 ## When to use plain text vs choices
 

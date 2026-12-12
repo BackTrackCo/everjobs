@@ -6,7 +6,7 @@ import path from 'node:path';
 import { tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const t = await import('../../skills/job-search/scripts/lib/tenjin.mjs');
+const t = await import('../../skills/everjobs-start/scripts/lib/tenjin.mjs');
 
 const fakeRun = (script) => {
   const calls = [];
@@ -74,7 +74,7 @@ test('the skill reads Tenjin with --version, balance --json and config get sessi
   const run = (cmd, args) => { calls.push(args.join(' ')); return args[0] === '--version' ? { code: 0, stdout: '0.1.0-alpha.35' } : args[0] === 'install' ? { code: 0, stdout: '--fund <usd>' } : balance(1, '$0.000001'); };
   t.hintState({ bin: '/x/tenjin', run });
   assert.deepEqual(calls, ['--version', 'install --help', 'balance --json']);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'lib', 'tenjin.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'tenjin.mjs'), 'utf8');
   const cmds = [...src.matchAll(/run\(bin, \[([^\]]*)\]/g)].map((m) => m[1].replace(/['\s]/g, ''));
   assert.deepEqual(cmds.sort(), ['--version', 'balance,--json', 'config,get,key,--json', 'install,--help'].sort());
   assert.doesNotMatch(src, /config set|'set'|subagents|deepseek/i);

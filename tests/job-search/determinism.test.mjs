@@ -5,12 +5,12 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const lease = await import('../../skills/job-search/scripts/lib/lease.mjs');
-const watcher = await import('../../skills/job-search/scripts/lib/watcher.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
-const q = await import('../../skills/job-search/scripts/lib/questions.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
+const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 
 const NOW = Date.parse('2026-11-24T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -83,7 +83,7 @@ test('the watcher logs each wake with its reason counts, and the report shows th
 });
 
 test('no script starts claude: the orchestrator and the Monitor stay, and no model step is a headless process', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'job-search');
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const files = [path.join(dir, 'scripts', 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'scripts', 'lib', f))];
   for (const f of files) {
     const t = fs.readFileSync(f, 'utf8');

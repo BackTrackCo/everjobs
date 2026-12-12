@@ -1,5 +1,5 @@
 ---
-name: job-search
+name: everjobs-start
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads watched boards, Hacker News and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
@@ -28,7 +28,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate Task
 
 - **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last (Bash tool, `run_in_background`; exits on due work, it refuses while due work is unclaimed; start it again after each round and on `watcher: stopped`). With a saved plan, say the `plan` lines as `next` says.
 - **First run (`references/setup.md` has the order):** say the `next` text of `J start status` as given, wait for the resume (`J resume set --file|--url|--text`), save the search fields (`J profile set`) and the note (`J prefs set`), make the bring-your-setup offer, then `J ask plan` -> `J start record`, where they can work (`J fact set work_status`), the money choice if unanswered, the first search and the report. If you have a task list tool, make the setup list with it; never write the steps as text. Never stop mid-setup; end setup/round replies with one Loop status line.
-- **After an update:** on `upkeep`, do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
+- **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **Long routed commands:** run `J events route`, `J contacts route`, `J contacts warm`, `J route` and `J search paid` with the Bash tool's `run_in_background: true`, start the Agent calls (each with its pinned Agent `model`) and other independent steps of the turn at once, and read the output after the background notification. A foreground routed round makes the turn's agents wait ("Initializing...").
 - **Tenjin & questions:** For `ask: money` or a LinkedIn resume install offer, follow setup.md. Questions: references/questions.md has every rule (AskUserQuestion via `J ask <kind>`, never in an unattended turn: hold, notify). Missing form facts: `J ask facts`.
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
@@ -61,5 +61,5 @@ Needs rules, consent (`references/setup.md`) and a confirmed dry run (`J dryrun 
 ## Report, rules and data
 
 - `J report` gives the short report (`J report --all` for full); when it ends with a Contacts line, ask `J ask contacts`; when the referral question follows it, ask that as its own plain message; Tenjin line last. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
-- `J rules`, `J rules remove <id>`; writing rules live in `writing` skill; note in `J prefs` (`references/setup.md`).
+- `J rules`, `J rules remove <id>`; writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample`); note in `J prefs` (`references/setup.md`).
 - Data stays local in `~/.tenjin-skills/`; router receives LinkedIn links, past employers and candidate profiles. Searches send terms, companies and location; writing sends resume, job text and answers to the writer model; applications go to employers; email sends from your Gmail; Remote Control syncs transcripts.

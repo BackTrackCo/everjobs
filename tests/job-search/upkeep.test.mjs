@@ -5,7 +5,7 @@ import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
@@ -114,15 +114,15 @@ test('the update stamp is the watcher code hash, and a finished upkeep saves it 
   J('start', 'status');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).upkeepStamp, codeHash());
 });
-const awaitPaths = await import('../../skills/job-search/scripts/lib/paths.mjs');
-const watcher = await import('../../skills/job-search/scripts/lib/watcher.mjs');
+const awaitPaths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
+const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 test('one hash: the watcher and upkeep share it', () => {
   assert.equal(watcher.watcherCodeHash(), awaitPaths.codeHash());
 });
 
 test('note 4 says what #28 changed in plain statements, and note 1 no longer asks the person to start a repair', async () => {
-  const { NOTES, LATEST_NOTE } = await import('../../skills/job-search/scripts/lib/notes.mjs');
-  assert.equal(LATEST_NOTE, 4);
+  const { NOTES, LATEST_NOTE } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
+  assert.equal(LATEST_NOTE, 5);
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });

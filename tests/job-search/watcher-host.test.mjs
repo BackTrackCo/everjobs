@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { JOBS, SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const lease = await import(`${S}lease.mjs`);
 const watcher = await import(`${S}watcher.mjs`);

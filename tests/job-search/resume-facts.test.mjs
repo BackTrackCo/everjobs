@@ -5,13 +5,13 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const paths = await import('../../skills/job-search/scripts/lib/paths.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const paths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
 const J = (...a) => runJobs(home, a);
 
 // ---- contact facts are taken from the saved resume before the person is asked ------------------------------------------------
-const resumeFx = await import('../../skills/job-search/scripts/lib/personal.mjs');
-const sheetFx = await import('../../skills/job-search/scripts/lib/sheet.mjs');
+const resumeFx = await import('../../skills/everjobs-start/scripts/lib/personal.mjs');
+const sheetFx = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const FORM = [{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Email', required: true, type: 'input_text' }];
 test('a resume with one email and no saved email fact fills the email and asks nothing about it', () => {
   const profile = { resumeText: 'Ana Rivera\nana@example.com | 555 123 4567\nlinkedin.com/in/anarivera\n', facts: { first_name: 'Ana' } };
@@ -48,7 +48,7 @@ test('sheet build saves the one email from the resume as a fact and says so, and
 });
 
 test('with first_name missing, the approval facts step tells the agent to read the name from the resume first', async () => {
-  const qs = await import('../../skills/job-search/scripts/lib/questions.mjs');
+  const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
   const job = mkJob({ status: 'prepared', questions: FORM, sheet: { hash: 'h', fields: [], unanswered: [{ label: 'First Name', factKey: 'first_name' }], unmapped: [], forbidden: [] } });
   const r = qs.approvalQuestions(job, 'employer', {});
   assert.equal(r.step, 'facts first');

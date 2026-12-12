@@ -1,0 +1,8 @@
+{
+  "name": "everjobs",
+  "description": "Job Search: every day it reads the job boards you watch, ranks what is new, and prepares applications that you approve one by one.",
+  "license": "MIT",
+  "author": {
+    "name": "BackTrack PBC"
+  }
+}

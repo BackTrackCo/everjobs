@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const ap = await import('../../skills/job-search/scripts/lib/apply.mjs');
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const ov = await import('../../skills/job-search/scripts/lib/overlay.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
+const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const GUARD = { ok: true };
 const DS_OFF = { enabled: false };
@@ -129,18 +129,18 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
 });
 
 test('a pay line keeps its currency code next to the amount, so the review reads it', async () => {
-  const { payOf } = await import('../../skills/job-search/scripts/lib/boards.mjs');
+  const { payOf } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
   // Affirm's Canadian posting (audited 2026-12-05): the code comes before the sign
   assert.equal(payOf('In addition, the employees may be eligible for equity rewards. CAN base pay range per year: CAD $181,000 - $241,000 Location - Remote Canada'), 'CAD $181,000 - $241,000');
   assert.deepEqual(['The base salary range is MXN $500,000 - $600,000.', 'The base salary range is HK$500,000 - HK$600,000.'].map(payOf), ['MXN $500,000 - $600,000', 'HK$500,000 - HK$600,000']);
   // Greenhouse takes any ISO code in its pay box, and the stored pay keeps it
-  const { normalizeGreenhouse } = await import('../../skills/job-search/scripts/lib/boards.mjs');
+  const { normalizeGreenhouse } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
   const box = normalizeGreenhouse({ jobs: [{ id: 1, title: 'Engineer', content: '<p>Build things.</p>', location: { name: 'Berlin' }, pay_input_ranges: [{ title: 'Annual Salary:', min_cents: 30000000, max_cents: 40000000, currency_type: 'AED' }] }] }, { token: 'acme', name: 'Acme' })[0].salary;
   assert.match(box, /AED/);
 });
 
 test('a posting keeps all of its pay ranges, each with its own currency, for the review', async () => {
-  const { payOf, normalizeAshby } = await import('../../skills/job-search/scripts/lib/boards.mjs');
+  const { payOf, normalizeAshby } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
   // Ashby's Senior Product Manager (saved 2026-12-05): the US tier's bare "$" is not Canadian because the other tier says "CA$"
   const tier = (title, tierSummary) => ({ title, tierSummary });
   const compensation = { scrapeableCompensationSalarySummary: '$190K - $230K', compensationTierSummary: '$190K – $230K • Offers Equity • Multiple Ranges', compensationTiers: [tier('US Remote', '$190K – $230K • Offers Equity'), tier('Canada Remote', 'CA$160K – CA$200K • Offers Equity')] };
@@ -214,7 +214,7 @@ test('unattended: the dry run never hands out a submit, and submit needs the con
 });
 
 test('unattended: the last submit check says no when a board refresh after the handout cleared the place verdict', async () => {
-  const approval = await import('../../skills/job-search/scripts/lib/approval.mjs');
+  const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
   const j = ready();
   const s = consented();
   s.jobs[j.key] = j;
@@ -264,8 +264,8 @@ test('hand-out order: a host with a "go last" lesson comes after the others', ()
 });
 
 test('a changed posting clears its placeFit verdict so unattended apply fails closed', async () => {
-  const { mergeJobs } = await import('../../skills/job-search/scripts/lib/dedupe.mjs');
-  const { webPlan } = await import('../../skills/job-search/scripts/lib/websearch.mjs');
+  const { mergeJobs } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+  const { webPlan } = await import('../../skills/everjobs-start/scripts/lib/websearch.mjs');
   const j = ready({ city: 'Berlin' });
   const s = stateWith(j);
   mergeJobs(s, [{ ...j, city: 'Paris, TX' }], new Date(NOW).toISOString());

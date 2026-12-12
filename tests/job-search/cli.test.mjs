@@ -5,8 +5,8 @@ import path from 'node:path';
 import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const report = await import('../../skills/job-search/scripts/lib/report.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 
 // A fake tenjin under the temporary HOME, as the installer would put it. It logs every call.
 const bin = path.join(home, '.local', 'bin');
