@@ -6,16 +6,16 @@ Job Search for Claude Code, as a plugin. Every day it reads the public job board
 
 ## Install
 
-Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from BackTrackCo/everjobs. From a terminal:
+Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from the eververb catalog (BackTrackCo/eververb). From a terminal:
 
 ```sh
-claude plugin install everjobs --marketplace BackTrackCo/everjobs
+claude plugin install everjobs --marketplace BackTrackCo/eververb
 ```
 
 In a Claude Code session:
 
 ```text
-/plugin install everjobs --marketplace BackTrackCo/everjobs
+/plugin install everjobs --marketplace BackTrackCo/eververb
 ```
 
 Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses `/everjobs-start`). It asks you to share your resume (a file, a link or the text), then one question with a plan it read from your resume, and the first search and report follow in the same session.
@@ -47,6 +47,8 @@ Your resume, profile, rules, saved answers and application records stay in `~/.t
 The search sources, the search rounds and the contact rules build on [vraspar/find-jobs](https://github.com/vraspar/find-jobs).
 
 ## Develop and test
+
+This repo also holds a dev catalog, `everjobs-dev`, to test a branch of the plugin. Do not install it next to `everjobs@eververb`.
 
 ```sh
 npm test            # node --test, no dependencies, no network

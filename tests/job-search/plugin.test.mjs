@@ -9,9 +9,10 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
 const walk = (d, skip = new Set(['.git', 'node_modules'])) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (skip.has(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name), skip) : [path.join(d, e.name)]));
 
-test('the manifests: marketplace eververb with one plugin everjobs at ./, and a plugin with no version, hooks, agents or servers', () => {
+test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, hooks, agents or servers', () => {
   const m = json('.claude-plugin', 'marketplace.json');
-  assert.equal(m.name, 'eververb');
+  assert.equal(m.name, 'everjobs-dev');
+  assert.match(m.metadata.description, /public catalog is BackTrackCo\/eververb/);
   assert.ok(m.owner && m.owner.name);
   assert.equal(m.plugins.length, 1);
   assert.equal(m.plugins[0].name, 'everjobs');

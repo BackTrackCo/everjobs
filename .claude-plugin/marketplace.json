@@ -1,5 +1,5 @@
 {
-  "name": "eververb",
+  "name": "everjobs-dev",
   "owner": {
     "name": "BackTrack PBC"
   },
@@ -14,6 +14,6 @@
     }
   ],
   "metadata": {
-    "description": "Job Search for Claude Code: find, rank and apply to jobs, with your yes on each application."
+    "description": "A dev catalog to test a branch of everjobs. The public catalog is BackTrackCo/eververb."
   }
 }
