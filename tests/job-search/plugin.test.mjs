@@ -149,3 +149,8 @@ test('the README: updates are asked once at the first start, and the uninstall l
   assert.match(r, /claude plugin marketplace remove eververb/);
   assert.match(r, /remove its `extraKnownMarketplaces` entry for eververb there, or ask your agent/);
 });
+
+test('the README says the code changes one Claude Code setting, only after your yes', () => {
+  assert.match(read('README.md'), /Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb marketplace\./);
+  assert.doesNotMatch(read('README.md'), /edits none of your Claude Code settings/);
+});

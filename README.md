@@ -40,7 +40,7 @@ Ask your agent to remove the everjobs plugin, or run `claude plugin uninstall ev
 
 ## Safety, with no hook
 
-Job Search edits none of your Claude Code settings. In code: a job is handed out only in an open batch, only as the employer's own posting, and the commands that change what a submit may do (rules, consents, the profile, answers, writing approval) are refused while a batch is open. The rest is a rule in the browser subagent's task, because nothing in code sees its clicks. Every consent change and writing approval shows in your next report and in a notification. The plugin ships no hooks and no agent files.
+Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb marketplace. In code: a job is handed out only in an open batch, only as the employer's own posting, and the commands that change what a submit may do (rules, consents, the profile, answers, writing approval) are refused while a batch is open. The rest is a rule in the browser subagent's task, because nothing in code sees its clicks. Every consent change and writing approval shows in your next report and in a notification. The plugin ships no hooks and no agent files.
 
 ## Where your data goes
 
