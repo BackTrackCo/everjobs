@@ -52,7 +52,7 @@ The search sources, the search rounds and the contact rules build on [vraspar/fi
 
 ## Develop and test
 
-This repo also holds a dev catalog, `everjobs-dev`, to test a branch of the plugin. Do not install it next to `everjobs@eververb`.
+This repo also holds a dev catalog, `everjobs-dev`, to test a branch or `main` before a release. A release moves the pinned commit in the eververb catalog (BackTrackCo/eververb), and the dev catalog must not be installed next to `everjobs@eververb`.
 
 ```sh
 npm test            # node --test, no dependencies, no network
