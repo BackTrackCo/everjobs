@@ -1593,7 +1593,7 @@ test('after the pick Today asks the kept jobs’ form questions one at a time, l
   const act = (body) => { if (body.action === 'facts') Object.assign(st.jobs[body.key], { status: 'apply_ready', awaitingApproval: false, missingFacts: [], sheet: { hash: 'h92b', passed: true, fields: [EMAIL_FIELD] } }); return { code: 0, result: {} }; };
   const pg = await openPage(st, undefined, { act });
   const html = () => unesc(pg.html());
-  assert.match(html(), /<p class="facts">3 applications in progress\. Nothing is sent without your yes\.<\/p>/);
+  assert.match(html(), /<p class="facts">3 applications in progress\. I prepare these and ask you before I send any\.<\/p>/, 'the picked mode\'s own line');
   assert.match(html(), /<h2>One question<\/h2><span class="aside">1 of 2<\/span>[^]*data-fact="notice_period"/);
   assert.deepEqual([...pg.html().matchAll(/class="nr[^"]*" data-row="([^"]*)"/g)].map((m) => m[1]), ['approve', `fact:${other.key}`], 'the other job’s question stays in the list');
   const tracks = Object.fromEntries([...pg.html().matchAll(/data-job="([^"]*)"><b>[^]*?<div class="track">(.*?)<\/div>/g)].map((m) => [m[1], /<b>([^<]*)<\/b>/.exec(m[2])[1]]));

@@ -6,7 +6,8 @@ import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore } from './store.mjs';
-import { WRITING_HOLDS, parkReasons, parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
+import { WRITING_HOLDS, consentStatus, parkReasons, parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
+import { MODES, modeOf } from './modes.mjs';
 import { liveRules } from './overlay.mjs';
 import { checkBacklog } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
@@ -78,7 +79,7 @@ const loopLine = (state, profile, now) => {
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
-// true", or terms that "Write it and send" agrees to), so a yes for many sheets at once never covers one the person did not see.
+// true", or terms that an older auto_write profile agrees to), so a yes for many sheets at once never covers one the person did not see.
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${f.src === 'legal' ? 'terms' : 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
@@ -119,7 +120,8 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [], askR
   // A stored stop counts only with the reasons that still hold (parkReasons), as on the board.
   const stuck = jobs.filter((j) => parkedNow(j, profile, overlay) && live(j));
   const shown = new Set([...readyYes, ...filled, ...stuck].map((j) => j.key));
-  const stateOf = (j) => (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : 'being prepared');
+  // A ready job that needs no yes is named in the words of the person's mode (modes.mjs).
+  const stateOf = (j) => (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : j.fillOnly ? MODES.fill_only.ready : String(profile.applyMode || '').startsWith('auto') && !consentStatus(state, profile, overlay).ok ? 'waiting for your okay to send on my own' : modeOf(profile.applyMode).ready) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : 'being prepared');
   if (pick.length) L.push(...pickLines(state, profile, overlay, pick));
   else {
     // Later rounds: the jobs the check kept since the last report, and the ones of them code picked to get ready.

@@ -25,6 +25,7 @@ import { loadPrefs } from './prefs.mjs';
 import { collectFacts } from './facts.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { sweepEstimate } from './boardsearch.mjs';
+import { MODES, modeOf as modeOfApply } from './modes.mjs';
 
 const DAY = 86400000;
 const OPEN = ['new', 'reviewed', 'shortlisted', 'prepared', 'apply_ready'];
@@ -39,10 +40,13 @@ const seenFile = () => path.join(stateDir(), 'board.json');
 // The reason words a skip starts with (references/review.md), keyed by the page's chips.
 export const SKIP_REASONS = { work: 'work', level: 'level', place: 'place', pay: 'pay', company: 'company', closed: 'closed', notjob: 'not a job' };
 const OUTCOMES = ['reply', 'interview', 'rejected', 'offer', 'no_reply', 'withdrawn'];
-const MODES = { attended: 'ask', fill_only: 'fill', open_only: 'open', auto_no_new: 'auto', auto_write: 'auto' };
 const FREQUENCIES = ['every 3 hours', 'twice_daily', 'daily', 'weekly'];
 
-const modeOf = (profile) => MODES[profile.applyMode] || 'ask';
+const modeOf = (profile) => modeOfApply(profile.applyMode).board;
+// The four ways of applying as the page shows them, keyed as the page keys them (ask, fill, open, auto), from the one description
+// (modes.mjs), with the page's own apostrophes. `key` is the apply mode the Settings choice sets; "Send on my own" is set in chat.
+const pageText = (t) => t.replace(/'/g, '’');
+const boardModes = () => Object.fromEntries(Object.entries(MODES).map(([k, m]) => [m.board, { key: k === 'auto' ? null : k, name: m.name, help: pageText(`I ${m.say}.`), list: m.list, job: m.job, track: m.track }]));
 // Each place once, whatever its case: a city of "Remote" or "Remote - US" on a remote job says it already, with no ", or remote".
 const placeOf = (j) => {
   const at = [];
@@ -183,8 +187,9 @@ export function asksOf(state, profile, now = Date.now(), overlay = loadOverlay()
 }
 
 // The jobs that wait for the person, each with its stage: an approval waits for a yes ('waiting'), a missing fact for an answer
-// ('fact'), a where choice for a pick ('where'). The page words each stage as its Today row does.
-const waitStages = (asks) => new Map(asks.flatMap((x) => (x.kind === 'approve' ? x.jobs.map((c) => [c.key, 'waiting']) : ['fact', 'where'].includes(x.kind) ? [[x.key, x.kind]] : [])));
+// ('fact'), a where choice for a pick ('where'), and in "Find the jobs" a ready job for the person to apply ('open'). The page words
+// each stage as its Today row does.
+const waitStages = (asks) => new Map(asks.flatMap((x) => (x.kind === 'approve' ? x.jobs.map((c) => [c.key, 'waiting']) : ['fact', 'where'].includes(x.kind) || (x.kind === 'open' && x.mode === 'open') ? [[x.key, x.kind]] : [])));
 // The listed companies whose referral follow-up Today asks now.
 const dueRefs = (asks) => new Set(asks.filter((x) => x.kind === 'referral' && x.step === 'due').map((x) => x.ref));
 
@@ -206,7 +211,9 @@ function stageOf(state, profile, j, readyKeys, now, overlay, turn) {
   // check (work.mjs waitsForPerson): with the stops above, only an auto mode with no current consent holds it. A fill-only job is filled
   // and never sent; Chrome has a job for its submit; any other is queued.
   const yes = j.status === 'apply_ready' && approvedNow(state, j);
-  const own = !yes && j.status === 'apply_ready' && j.sheet && j.sheet.passed === true && String(profile.applyMode || '').startsWith('auto') && applyPathOf(j, profile) === 'employer' && !yesNeeded(state, profile, j, overlay);
+  // A ready job that needs no yes goes on with no yes: in an auto mode it goes out on its own, and a fill-only one is filled for the
+  // person. "Find the jobs" fills nothing: its ready job is the page Today offers.
+  const own = !yes && j.status === 'apply_ready' && j.sheet && j.sheet.passed === true && profile.applyMode !== 'open_only' && applyPathOf(j, profile) === 'employer' && !yesNeeded(state, profile, j, overlay);
   if (yes || own) {
     if (waitsForPerson(state, profile, { reason: 'apply_ready', key: j.key }, overlay)) return 'consent';
     if (isFillOnly(j, overlay, profile)) return 'fill';
@@ -234,6 +241,8 @@ function rowOf(state, profile, j, readyKeys, since, now, overlay, due, turn) {
     referrer: ref ? ref.record.referrer || null : null, referralDue: Boolean(ref && due.has(ref.key)),
     // The first-run pick: a job the person kept, and one that waits for their keep (nothing is done for it until then).
     kept: Boolean(j.kept), keep: awaitsKeep(state, j),
+    // A yes the person gave, kept after the job went out: in an auto mode the page shows that step only for a job that had one.
+    yes: Boolean(state.approvals[j.key]),
   };
 }
 const postingUrl = (j) => [j.employerPosting && j.employerPosting.url, j.url].find((u) => /^https?:\/\//.test(String(u || ''))) || null;
@@ -309,7 +318,7 @@ export function boardView({ state = loadState(), profile = readProfile(), overla
     // The loop runs while a watcher lives: its lease is fresh and its process is alive. A record of handed-out work is no sign of it,
     // as it lasts 20 minutes after the session stopped.
     loop: { running: watcherStatus(state, now).running, everRan: Boolean(state.watcherEver) },
-    mode: modeOf(profile),
+    mode: modeOf(profile), modes: boardModes(),
     asks, jobs, apps, first: firstRun(state, profile, overlay),
     // The status changes `J outcome` accepts (graph.json), so the page offers only those.
     transitions: graph().transitions,

@@ -1,3 +1,4 @@
+import { MODES, MODE_ORDER } from './modes.mjs';
 // What changed in an update, for a person whose state is older than it. A running watcher stops when the code changes (this file
 // too), and `J watch` does not start again until the agent has said the notes and run `J notes seen`; `J report` and `J work` in the
 // person's turn show them too. A new state starts with every note seen (store.mjs). When an update changes what a person should
@@ -26,7 +27,7 @@ export const NOTES = [
   ] },
   { id: 5, lines: [
     'I now send at most one notification a day, and none while you are in the chat.',
-    'The ways I apply have new names: Find the jobs; Fill them, you press submit; Fill and send after your yes; and Send on my own.',
+    `The ways I apply have new names: ${MODE_ORDER.map((k) => MODES[k].name).map((n, i, a) => (i === a.length - 1 ? `and ${n}` : n)).join('; ')}.`,
     'The Jobs tab on your board now opens on your strong fits. Choose All to see the rest.',
   ] },
 ];
