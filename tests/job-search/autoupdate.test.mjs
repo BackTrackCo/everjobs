@@ -32,7 +32,7 @@ test('a plugin from eververb with updates off is asked about, in an attended tur
   const q = runJobs(home, ['ask', 'auto-update']);
   assert.equal(q.code, 0);
   assert.equal(q.json.questions[0].header, 'Updates');
-  assert.deepEqual(q.json.questions[0].options.map((o) => o.label), ['Yes, turn on updates', 'Not now']);
+  assert.deepEqual(q.json.questions[0].options.map((o) => o.label), ['Yes, turn on updates', 'No, keep them off']);
   assert.equal(runJobs(home, ['ask', 'auto-update', '--unattended']).code, 4);
   assert.equal(runJobs(home, ['auto-update', 'answer', 'yes', '--unattended']).code, 4);
   assert.equal(todo(runJobs(home, ['start', 'status', '--unattended'])), undefined);
@@ -110,20 +110,24 @@ test('a settings.json that does not parse is never touched, and the manual way p
   assert.equal(fs.readFileSync(settingsFile, 'utf8'), text);
 });
 
-test('no is kept for 7 days in its own file, and yes clears it', () => {
+test('a no is final: kept in Job Search\'s own state, never listed again, nothing written to settings, and the agent says where to turn updates on', () => {
   reset(); install(); reported();
+  put(settingsFile, { theme: 'dark' });
+  const before = fs.readFileSync(settingsFile, 'utf8');
   const r = runJobs(home, ['auto-update', 'answer', 'no']);
-  assert.match(r.json.next, /7 days/);
-  const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'auto-update-declined.json');
-  assert.ok(fs.existsSync(f));
-  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'not asked within 7 days');
-  assert.equal(fs.existsSync(settingsFile), false, 'a no writes nothing');
-  const old = new Date(Date.now() - 8 * 86400000).toISOString();
-  fs.writeFileSync(f, JSON.stringify({ declinedAt: old }));
-  fs.rmSync(path.join(path.dirname(f), 'auto-update.json'), { force: true }); // the hour of rest has passed too
-  assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked again after 8 days');
-  runJobs(home, ['auto-update', 'answer', 'yes']);
-  assert.equal(fs.existsSync(f), false);
+  assert.equal(r.code, 0);
+  assert.match(r.json.next, /say one line: you can turn updates on later in `\/plugin`, on the Marketplaces tab, under eververb/);
+  assert.doesNotMatch(r.json.next, /days/);
+  const dir = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
+  assert.ok(fs.existsSync(path.join(dir, 'auto-update-declined.json')));
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), before, 'a no writes nothing to settings.json');
+  assert.equal(fs.existsSync(path.join(cfg, 'plugins', 'known_marketplaces.json')), false);
+  // long after: the hour of rest and any date are gone, and still no ask, at the start, in `J tenjin` and under the report
+  fs.rmSync(path.join(dir, 'auto-update.json'), { force: true });
+  fs.writeFileSync(path.join(dir, 'auto-update-declined.json'), JSON.stringify({ declinedAt: new Date(Date.now() - 400 * 86400000).toISOString() }));
+  for (const sub of [['start', 'status'], ['tenjin']]) assert.equal(todo(runJobs(home, sub)), undefined, sub.join(' '));
+  assert.equal(runJobs(home, ['report']).stdout.includes('J ask auto-update'), false);
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), before);
   assert.notEqual(runJobs(home, ['auto-update', 'answer', 'maybe']).code, 0);
 });
 

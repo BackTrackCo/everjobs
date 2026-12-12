@@ -166,23 +166,23 @@ const OLD_COPY_WORDS = () => 'An old copy of Job Search is still installed next 
 const OLD_COPY_YES_NEXT = 'run each of `commands` as printed, one per Bash call, with no other command added, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
 const OLD_COPY_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
 
-// Auto-update (autoupdate.mjs decides whether it is due). A "no" is remembered for 7 days in its own file, like the old-copy question.
+// Auto-update (autoupdate.mjs decides whether it is due). A "no" is final: it is kept in Job Search's own state, in its own file, with no end date, and nothing is written to the person's settings.
 const autoDeclinedFile = () => path.join(stateDir(), 'auto-update-declined.json');
-const autoDeclinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoDeclinedFile(), {}) || {}).declinedAt); return Number.isFinite(t) && now - t < OLD_COPY_NO_DAYS * DAY; };
+const autoDeclined = () => fs.existsSync(autoDeclinedFile());
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const autoUpdateState = () => autoUpdateCheck({ configDir: configDirOf(), scriptDir: SCRIPT_DIR });
 // Any answer starts an hour of rest, like the old copy's: a yes whose command did not run is not asked again at once. A write that worked ends the item by itself.
 const autoAnsweredFile = () => path.join(stateDir(), 'auto-update.json');
 const autoAnsweredRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoAnsweredFile(), {}) || {}).answeredAt); return Number.isFinite(t) && now - t < HOUR; };
-const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoDeclinedRecently(now) && autoUpdateState().due;
+const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoDeclined() && autoUpdateState().due;
 // The question is due after the first report has been shown (the same test as the item's).
 export const autoUpdateAsk = () => (ITEMS.find((i) => i.id === 'auto_update').needed() ? AUTO_UPDATE_WORDS : null);
 const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no with the person\'s answer, and follow the `next` it prints. Never run a command before the person\'s yes.';
 const AUTO_UPDATE_YES_NEXT = 'run `command` as printed, in its own Bash call, with no other command added, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
-const AUTO_UPDATE_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
+const AUTO_UPDATE_NO_NEXT = 'say one line: you can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. The question does not come back.';
 
 // The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
-// touches a settings.json that does not parse); a no is remembered for 7 days.
+// touches a settings.json that does not parse); a no is final.
 export function autoUpdateAnswer(answer, now = Date.now()) {
   writeJsonAtomic(autoAnsweredFile(), { answeredAt: new Date(now).toISOString() });
   if (answer === 'no') { writeJsonAtomic(autoDeclinedFile(), { declinedAt: new Date(now).toISOString() }); return { recorded: true, next: AUTO_UPDATE_NO_NEXT }; }

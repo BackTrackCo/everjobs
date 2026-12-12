@@ -2656,7 +2656,7 @@ const commands = {
     if (!attendedTurn(flags)) return out({ error: 'old-copy answer is recorded in an attended turn only' }, 4);
     return out(oldCopyAnswer(answer));
   },
-  // The person's answer to `J ask auto-update`: yes prints the one command that turns the catalog's auto-update on, no is remembered for 7 days.
+  // The person's answer to `J ask auto-update`: yes prints the one command that turns the catalog's auto-update on, no is final (kept in Job Search's own state, nothing written to settings).
   async 'auto-update'([sub, answer], flags) {
     if (sub !== 'answer' || !['yes', 'no'].includes(answer)) return out({ error: 'auto-update answer yes|no' }, 2);
     if (!attendedTurn(flags)) return out({ error: 'auto-update answer is recorded in an attended turn only' }, 4);
