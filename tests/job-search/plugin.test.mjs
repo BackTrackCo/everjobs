@@ -105,7 +105,7 @@ test('the watcher stops with its restart line when its plugin folder holds .orph
   assert.equal(watcher.orphaned(skillDir), true);
   const stopped = await watcher.tick({ holder: 'w', now: now + 2000, seen: { sig: null }, skillDir });
   assert.deepEqual(stopped, { lines: [watcher.ORPHANED_LINE], stop: true });
-  assert.match(watcher.ORPHANED_LINE, /^restart: .*new Claude Code session.*do not start J watch again/);
+  assert.match(watcher.ORPHANED_LINE, /^restart: .*new Claude Code session and run \/everjobs:start, and do not start J watch again/);
   // the lease-lost line names the plugin's command
   const lost = await watcher.tick({ holder: 'other', now: now + 3000, seen: { sig: null }, skillDir: path.join(plugin, 'none') });
   assert.deepEqual(lost, { lines: ['lease lost: run /everjobs:start again to re-arm'], stop: true });
