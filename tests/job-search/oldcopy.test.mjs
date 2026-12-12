@@ -92,7 +92,7 @@ test('the cooldown starts only with a real try, and listing writes nothing', () 
   assert.equal(oc.moveRoot(sd), '/somewhere');
 });
 
-test('J start status and J tenjin list the old copy in an attended turn, with the exact command; J old-copy tried starts the hour', () => {
+test('J start status and J tenjin list the old copy in an attended turn, with words that ask first and hold no command', () => {
   reset();
   put(globalLock(home), lockOf({ 'job-search': ENTRY, writing: ENTRY }));
   for (const sub of [['start', 'status'], ['tenjin']]) {
@@ -100,17 +100,72 @@ test('J start status and J tenjin list the old copy in an attended turn, with th
     assert.equal(r.code, 0, r.stderr);
     const item = oldCopy(r);
     assert.ok(item, sub.join(' '));
-    assert.match(item.do, /npx skills remove job-search -g -y/);
     assert.match(item.do, /only in a turn that the person's own message started/);
-    assert.match(item.do, /J old-copy tried/);
+    assert.match(item.do, /J ask old-copy/);
+    assert.match(item.do, /J old-copy answer yes or J old-copy answer no/);
+    assert.doesNotMatch(item.do, /npx skills remove/, 'the command is printed only after a yes');
     assert.doesNotMatch(item.do, /writing/);
     assert.match(r.json.upkeep.next, /own words name a condition or a question/);
     assert.doesNotMatch(r.json.upkeep.next, /was updated for the new version/);
   }
   assert.equal(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'old-copy.json')), false, 'listing wrote no time');
-  assert.equal(runJobs(home, ['old-copy', 'tried']).code, 0);
-  for (const sub of [['start', 'status'], ['tenjin']]) assert.equal(oldCopy(runJobs(home, sub)), undefined, `${sub.join(' ')} after a try`);
   assert.notEqual(runJobs(home, ['old-copy']).code, 0);
+  assert.notEqual(runJobs(home, ['old-copy', 'tried']).code, 0, 'the old record command is gone');
+});
+
+test('J ask old-copy is one yes-or-not-now question with no command', () => {
+  reset();
+  const r = runJobs(home, ['ask', 'old-copy']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.questions.length, 1);
+  assert.deepEqual(r.json.questions[0].options.map((o) => o.label), ['Yes, remove the old copy', 'Not now']);
+  assert.match(r.json.questions[0].question, /May I remove the old copy\?/);
+  assert.doesNotMatch(r.stdout, /npx|skills remove/);
+  assert.equal(runJobs(home, ['ask', 'old-copy', '--unattended']).code, 4);
+});
+
+test('a yes prints the removal commands and starts the hour; the agent is told to say "removed" only after an exit 0, and a blocked command leaves the copy and its question for later', () => {
+  reset();
+  put(globalLock(home), lockOf({ 'job-search': ENTRY, writing: ENTRY }));
+  const r = runJobs(home, ['old-copy', 'answer', 'yes']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.json.commands, ['npx skills remove job-search -g -y']);
+  assert.match(r.json.next, /one command per call and never chained to another command/);
+  assert.match(r.json.next, /When it ran and exited 0, say one line: the old Job Search copy is removed/);
+  assert.match(r.json.next, /If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later/);
+  assert.ok(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'old-copy.json')), 'the try is recorded before the removal runs');
+  // a blocked removal: the copy is still there, no question for an hour, then it comes back
+  for (const sub of [['start', 'status'], ['tenjin']]) assert.equal(oldCopy(runJobs(home, sub)), undefined, `${sub.join(' ')} within the hour`);
+  const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'old-copy.json');
+  fs.writeFileSync(f, JSON.stringify({ triedAt: new Date(Date.now() - 2 * 3600000).toISOString() }));
+  assert.ok(oldCopy(runJobs(home, ['start', 'status'])), 'asked again after the hour');
+  // a project copy gets its own quoted command
+  const root = tmp('oc-proj-');
+  put(oc.projectLockPath(root), lockOf({ 'job-search': ENTRY }));
+  fs.rmSync(f);
+  assert.ok(runJobs(home, ['old-copy', 'answer', 'yes'], { cwd: root }).json.commands.includes(`cd '${root}' && npx skills remove job-search -y`));
+});
+
+test('a no is recorded: no command is printed, and the question stays away for 7 days', () => {
+  reset();
+  put(globalLock(home), lockOf({ 'job-search': ENTRY }));
+  const r = runJobs(home, ['old-copy', 'answer', 'no']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.commands, undefined);
+  assert.doesNotMatch(r.stdout, /npx|skills remove/);
+  assert.match(r.json.next, /comes back in 7 days/);
+  const sd = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
+  assert.ok(fs.existsSync(path.join(sd, 'old-copy-declined.json')));
+  const day = 86400000;
+  fs.writeFileSync(path.join(sd, 'old-copy.json'), JSON.stringify({ triedAt: new Date(Date.now() - 2 * day).toISOString() }));
+  fs.writeFileSync(path.join(sd, 'old-copy-declined.json'), JSON.stringify({ declinedAt: new Date(Date.now() - 6 * day).toISOString() }));
+  assert.equal(oldCopy(runJobs(home, ['start', 'status'])), undefined, 'day 6');
+  fs.writeFileSync(path.join(sd, 'old-copy-declined.json'), JSON.stringify({ declinedAt: new Date(Date.now() - 8 * day).toISOString() }));
+  assert.ok(oldCopy(runJobs(home, ['start', 'status'])), 'day 8');
+  // a later yes clears the decline
+  runJobs(home, ['old-copy', 'answer', 'yes']);
+  assert.equal(fs.existsSync(path.join(sd, 'old-copy-declined.json')), false);
+  assert.notEqual(runJobs(home, ['old-copy', 'answer', 'maybe']).code, 0);
 });
 
 test('no old copy is listed under --unattended, from a subagent, for another source, for a read-only lock, or when nothing is left', () => {
@@ -118,10 +173,10 @@ test('no old copy is listed under --unattended, from a subagent, for another sou
   put(globalLock(home), lockOf({ 'job-search': ENTRY }));
   assert.equal(oldCopy(runJobs(home, ['start', 'status', '--unattended'])), undefined);
   assert.equal(oldCopy(runJobs(home, ['tenjin', '--unattended'])), undefined);
-  assert.notEqual(runJobs(home, ['old-copy', 'tried', '--unattended']).code, 0, 'a record from a woken turn is refused');
+  assert.notEqual(runJobs(home, ['old-copy', 'answer', 'yes', '--unattended']).code, 0, 'a record from a woken turn is refused');
   assert.equal(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'old-copy.json')), false);
   process.env.JOB_SEARCH_FROM_BOARD = '1';
-  try { assert.notEqual(runJobs(home, ['old-copy', 'tried']).code, 0, 'a record from a subagent command is refused'); } finally { delete process.env.JOB_SEARCH_FROM_BOARD; }
+  try { assert.notEqual(runJobs(home, ['old-copy', 'answer', 'yes']).code, 0, 'a record from a subagent command is refused'); } finally { delete process.env.JOB_SEARCH_FROM_BOARD; }
   put(globalLock(home), lockOf({ 'job-search': { source: 'someone/else', ref: 'main' } }));
   assert.equal(oldCopy(runJobs(home, ['start', 'status'])), undefined);
   put(globalLock(home), lockOf({ 'job-search': ENTRY }));
@@ -137,7 +192,7 @@ test('a project old copy is found from the current folder, and the item never ho
   const root = tmp('oc-proj-');
   put(oc.projectLockPath(root), lockOf({ 'job-search': ENTRY }));
   const r = runJobs(home, ['start', 'status'], { cwd: root });
-  assert.match(oldCopy(r).do, new RegExp(`cd '${root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' && npx skills remove job-search -y`));
+  assert.ok(oldCopy(r), 'the project copy is listed');
   const st = store.loadState();
   assert.ok(st.upkeepStamp, 'the stamp is saved while the old copy is still listed');
   const upkeep = await import('../../skills/start/scripts/lib/upkeep.mjs');

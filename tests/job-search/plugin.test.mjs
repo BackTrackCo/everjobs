@@ -44,7 +44,7 @@ test('no path of the old skill folder is left, except in oldcopy.mjs and its tes
   assert.match(read('skills', 'start', 'scripts', 'lib', 'watcher.mjs'), /run \/everjobs:start again to re-arm/);
 });
 
-test('what everjobs has: no move code and no plugin install, but oldcopy, old-copy tried and the orphaned stop', () => {
+test('what everjobs has: no move code and no plugin install, but oldcopy, old-copy answer and the orphaned stop', () => {
   const lib = path.join(ROOT, 'skills', 'start', 'scripts');
   assert.equal(fs.existsSync(path.join(lib, 'lib', 'move.mjs')), false);
   assert.equal(fs.existsSync(path.join(lib, 'lib', 'oldcopy.mjs')), true);

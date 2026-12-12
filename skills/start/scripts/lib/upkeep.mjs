@@ -2,6 +2,7 @@
 // time, with no version number and no "first run" flag, so a finished item is never listed again. Code does the items that need no judgment and
 // says so in one line; the agent does the items that need judgment (no question to the person, no wait, unless the item's own words say otherwise) and runs `J start status` again. With
 // nothing needed, nothing is printed.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
@@ -13,7 +14,7 @@ import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { oldCopiesDue } from './oldcopy.mjs';
+import { markTried, oldCopiesDue } from './oldcopy.mjs';
 
 const profileFile = () => path.join(stateDir(), 'profile.json');
 const readProfile = () => readJson(profileFile(), {});
@@ -133,10 +134,10 @@ export const ITEMS = [
   },
   {
     // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
-    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. The hour of rest starts with `J old-copy tried`.
+    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. The hour of rest starts with `J old-copy answer`.
     id: 'old_copy', kind: 'agent', onlyWith: 'oldCopy',
     needed: () => oldCopies().length > 0,
-    words: () => OLD_COPY_WORDS(oldCopies()),
+    words: () => OLD_COPY_WORDS(),
   },
   {
     id: 'old_profile_eeo', kind: 'agent',
@@ -145,8 +146,28 @@ export const ITEMS = [
   },
 ];
 
-const oldCopies = () => oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd() });
-const OLD_COPY_WORDS = (copies) => `An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person's own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J old-copy tried, then run ${copies.map((c) => `\`${c.command}\``).join(', then ')} with your own Bash call, never shown to the person. If Claude Code auto mode blocks a command, ask the person that one question for a yes, and on a yes run that command once more. When the removal ran, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If the person refused it at its prompt, say nothing about it and go on: this comes back later.`;
+const DAY = 86400000;
+// A "no" to the old-copy question is remembered for 7 days in its own file (oldcopy.mjs's `old-copy.json` holds only the time of the last answer).
+export const OLD_COPY_NO_DAYS = 7;
+const declinedFile = () => path.join(stateDir(), 'old-copy-declined.json');
+const declinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(declinedFile(), {}) || {}).declinedAt); return Number.isFinite(t) && now - t < OLD_COPY_NO_DAYS * DAY; };
+const oldCopies = (now = Date.now()) => (declinedRecently(now) ? [] : oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd(), now }));
+// The words say to ask first: the removal command is printed by `J old-copy answer yes` only, after the person's yes in the chat. The agent never chains it to another command.
+const OLD_COPY_WORDS = () => 'An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask old-copy and ask that one question with the question tool, then run J old-copy answer yes or J old-copy answer no with the person\'s answer, and follow the `next` it prints.';
+const OLD_COPY_YES_NEXT = 'run each of `commands` with your own Bash call, one command per call and never chained to another command, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
+const OLD_COPY_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
+
+// The person's answer to the old-copy question. Code records it first (the hour of rest starts with any answer, so a blocked removal is not
+// asked again at once), and prints the removal commands only for a yes.
+export function oldCopyAnswer(answer, now = Date.now()) {
+  const commands = answer === 'yes' ? oldCopies(now).map((c) => c.command) : [];
+  markTried(stateDir(), now);
+  if (answer === 'no') writeJsonAtomic(declinedFile(), { declinedAt: new Date(now).toISOString() });
+  else fs.rmSync(declinedFile(), { force: true });
+  return answer === 'yes'
+    ? { recorded: true, commands, next: commands.length ? OLD_COPY_YES_NEXT : 'no old copy is left; go on.' }
+    : { recorded: true, next: OLD_COPY_NO_NEXT };
+}
 
 // The update stamp is the watcher's code hash (lib/paths.mjs codeHash), the one hash the skill already uses to know its code changed.
 export const skillStamp = codeHash;
