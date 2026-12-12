@@ -6,7 +6,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const ap = await import(`${S}apply.mjs`);
@@ -227,7 +227,7 @@ test('no report text says left for you or check when you review', () => {
     assert.doesNotMatch(text, /left for you|check when you review|Check it/i);
     assert.match(text, /Submit it now/);
   }
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs');
+  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   for (const f of ['scripts/lib/report.mjs', 'scripts/lib/work.mjs', 'SKILL.md', 'references/apply.md']) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /left for you|check when you review/i, f);
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);

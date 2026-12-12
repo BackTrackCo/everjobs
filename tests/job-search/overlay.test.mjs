@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SKILL, mkJob, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
 const DAY = 864e5;
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -55,7 +55,7 @@ test('triggers: two captcha stops on a host in 7 days and a broken form (dry que
 });
 
 test('the only rule that drops a job is a company the person named: whole words of its normalized name, one matcher everywhere', async () => {
-  const ap = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
+  const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const overlay = { rules: [{ id: '1', effect: 'exclude_company', value: 'Acme' }] };
   const drops = (company) => ov.applyRulesToJob(mkJob({ company }), overlay).drops;
   assert.deepEqual(drops('Acme'), ['rule:exclude_company:1']);
@@ -119,8 +119,8 @@ test('rules consolidate per decision with history instead of appending stale dup
 
 test('an old rule is told in J rules, not in the report or review (upkeep lists it), and J rules remove still works', async () => {
   const home = tmpHome();
-  const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-  const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
+  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
   fs.mkdirSync(path.dirname(ov.rulesFile()), { recursive: true });
   fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'clearance', words: 'no clearance jobs', date: '2026-11-20' }, { id: 'r2', effect: 'exclude_company', value: 'Acme', words: 'never Acme', date: '2026-11-20' }], lessons: [] }));
   const r = runJobs(home, ['rules']);

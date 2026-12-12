@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
-const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
-const dedupe = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
-const prefs = await import('../../skills/start-everjobs/scripts/lib/prefs.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -118,9 +118,9 @@ test('the new_job item points to review show and the check text names the three 
 
 // ---- an auto mode asks for the yes of a job that the unattended gate will not take --------------------------------------
 test('in an auto mode a possible job, and a fit job under the bar need the person\'s yes: the report asks, the gate does not park, the attended path applies it', async () => {
-  const apply = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
-  const batch = await import('../../skills/start-everjobs/scripts/lib/batch.mjs');
-  const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+  const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+  const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
   const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
   const profile = { applyMode: 'auto_write', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: U };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
@@ -196,9 +196,9 @@ test('a job past review whose posting text changed is reviewed again, and an unc
 });
 
 test('an automatic round never hands out or holds a job whose posting changed after its review: it waits for the review, then goes', async () => {
-  const apply = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
-  const batch = await import('../../skills/start-everjobs/scripts/lib/batch.mjs');
-  const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+  const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+  const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
   const profile = { applyMode: 'auto_write', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const j = job(96, { status: 'apply_ready', fit: 95, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh96', passed: true, eeoMissing: false, fields: [] }, desc: 'Build the editor.' });
@@ -265,9 +265,9 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
 });
 
 test('a review_due job at apply_ready that no longer fits is marked possible with a rank op alone: it stays, asks for the yes, and unattended apply refuses it', async () => {
-  const apply = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
-  const batch = await import('../../skills/start-everjobs/scripts/lib/batch.mjs');
-  const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+  const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+  const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
   const profile = { applyMode: 'auto_write', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });

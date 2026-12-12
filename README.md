@@ -2,7 +2,7 @@
 
 Job Search for Claude Code, as a plugin. Every day it reads the public job boards of the companies you watch (Greenhouse, Lever and Ashby), checks and ranks what is new, and tells you what fits. For the ones you like it prepares answers and, through Claude in Chrome, fills the application with you saying yes to each one. It never hides that it is automation and never goes around a CAPTCHA or bot check: it stops and hands that step to you.
 
-[![View the Job Search skill](https://img.shields.io/badge/Agent%20Skill-View%20SKILL.md-24292f?logo=github)](skills/start-everjobs/SKILL.md)
+[![View the Job Search skill](https://img.shields.io/badge/Agent%20Skill-View%20SKILL.md-24292f?logo=github)](skills/everjobs-start/SKILL.md)
 
 ## Install
 
@@ -18,7 +18,7 @@ In a Claude Code session:
 /plugin install everjobs --marketplace BackTrackCo/everjobs
 ```
 
-Then start a new session and run `/start-everjobs` (or `/everjobs:start-everjobs` if another command already uses `/start-everjobs`). It asks you to share your resume (a file, a link or the text), then one question with a plan it read from your resume, and the first search and report follow in the same session.
+Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses `/everjobs-start`). It asks you to share your resume (a file, a link or the text), then one question with a plan it read from your resume, and the first search and report follow in the same session.
 
 ## Update
 
@@ -32,7 +32,7 @@ Ask your agent to update the everjobs plugin, or run `claude plugin update everj
 - **Prepare and apply.** Answers come from your profile and saved answers; free text is written from your resume, the job text and your own writing rules. A subagent drives your real Chrome through Claude in Chrome, one job per host at a time, only from the sheet you saw. Attended is the default: nothing is submitted without your yes for that job. Unattended is opt-in, with your own rules, a recorded consent and a dry run first.
 - **Jobs on job sites.** It finds hiring posts and listings there, but never applies on those sites, because their terms ban automated use: it finds the same job on the employer's own site and applies there.
 
-`skills/start-everjobs/SKILL.md` and its `references/` hold the full rules.
+`skills/everjobs-start/SKILL.md` and its `references/` hold the full rules.
 
 ## Safety, with no hook
 
@@ -55,4 +55,4 @@ npm run check:dashes
 
 Tests use recorded board responses in `tests/job-search/fixtures/` and a temporary `HOME`; they never touch real settings, state or Tenjin config.
 
-Licensed under the MIT License (see `LICENSE`); the material the skill builds on is credited in `skills/start-everjobs/NOTICE.md`.
+Licensed under the MIT License (see `LICENSE`); the material the skill builds on is credited in `skills/everjobs-start/NOTICE.md`.

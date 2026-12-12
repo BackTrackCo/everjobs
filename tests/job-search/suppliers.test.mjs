@@ -6,12 +6,12 @@ import os from 'node:os';
 import { fakeFetch, fixture, reader, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const router = await import('../../skills/start-everjobs/scripts/lib/router.mjs');
-const routed = await import('../../skills/start-everjobs/scripts/lib/routed.mjs');
-const ing = await import('../../skills/start-everjobs/scripts/lib/ingest.mjs');
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const careers = await import('../../skills/start-everjobs/scripts/lib/suppliers/careers.mjs');
-const people = await import('../../skills/start-everjobs/scripts/lib/suppliers/people.mjs');
+const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
+const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
+const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const careers = await import('../../skills/everjobs-start/scripts/lib/suppliers/careers.mjs');
+const people = await import('../../skills/everjobs-start/scripts/lib/suppliers/people.mjs');
 const { read } = await reader();
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 const FX = Object.fromEntries(['careers-page', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
@@ -146,7 +146,7 @@ test('paid searches: with Tenjin they run in code by tool id, ingest board-confi
   const answers = [{ ...J.step1.json, __text: J.step1.text }, jrun, sp('exa-search'), run('exa-search')];
   const g = fake({ answers });
   const fetch = fakeFetch({});
-  const paid = await import('../../skills/start-everjobs/scripts/lib/paid.mjs');
+  const paid = await import('../../skills/everjobs-start/scripts/lib/paid.mjs');
   const v = paid.validatePaidFile([{ tool: 'openwebninja-jsearch', input: { query: 'software engineer jobs in new york city' } }, { tool: 'exa-search', input: { host: 'boards', query: 'software engineer New York' } }]);
   const res = await paid.runPaid({ entries: v.entries, profile: prof, fetch, client: client(g), now: NOW });
   assert.deepEqual(res.map((r) => r.status), ['ok', 'ok'], JSON.stringify(res));
@@ -158,7 +158,7 @@ test('paid searches: with Tenjin they run in code by tool id, ingest board-confi
   assert.deepEqual(sent[1], { query: 'software engineer New York', type: 'lite', numResults: 10, includeDomains: ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co'] });
   const s = store.loadState();
   assert.ok(s.held.filter((h) => h.detail.startsWith('routed:web_search')).every((h) => /board .* unavailable/.test(h.detail)), 'only a board lookup may hold it (no board answers in this test), never the router call');
-  const wl = (await import('../../skills/start-everjobs/scripts/lib/work.mjs')).buildWorkList(s, empty, NOW, prof);
+  const wl = (await import('../../skills/everjobs-start/scripts/lib/work.mjs')).buildWorkList(s, empty, NOW, prof);
   assert.ok(!wl.items.some((i) => i.reason === 'web_search_due'));
   assert.deepEqual(s.search.history.map((e) => [e.id, e.status, e.tool]), [['s1', 'ok', 'openwebninja-jsearch'], ['s2', 'ok', 'exa-search']]);
 });

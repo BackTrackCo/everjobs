@@ -6,8 +6,8 @@ import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const oc = await import('../../skills/start-everjobs/scripts/lib/oldcopy.mjs');
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
+const oc = await import('../../skills/everjobs-start/scripts/lib/oldcopy.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 
 const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
 const ENTRY = { source: 'BackTrackCo/tenjin-skills', ref: 'A1igator/job-search-v0' };
@@ -195,7 +195,7 @@ test('a project old copy is found from the current folder, and the item never ho
   assert.ok(oldCopy(r), 'the project copy is listed');
   const st = store.loadState();
   assert.ok(st.upkeepStamp, 'the stamp is saved while the old copy is still listed');
-  const upkeep = await import('../../skills/start-everjobs/scripts/lib/upkeep.mjs');
+  const upkeep = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
   const cwd = process.cwd();
   process.chdir(root);
   try {

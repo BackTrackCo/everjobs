@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check:dashes": "! grep -rn --exclude-dir=humanizer \"$(printf '\\342\\200\\224')\" skills/start-everjobs tests README.md package.json .github .claude-plugin",
+    "check:dashes": "! grep -rn --exclude-dir=humanizer \"$(printf '\\342\\200\\224')\" skills/everjobs-start tests README.md package.json .github .claude-plugin",
     "check:skills": "sh scripts/check-skills.sh"
   }
 }

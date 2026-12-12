@@ -5,15 +5,15 @@ import path from 'node:path';
 import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const ing = await import('../../skills/start-everjobs/scripts/lib/ingest.mjs');
-const ap = await import('../../skills/start-everjobs/scripts/lib/apply.mjs');
-const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
-const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
-const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
-const writing = await import('../../skills/start-everjobs/scripts/lib/writing.mjs');
-const routed = await import('../../skills/start-everjobs/scripts/lib/routed.mjs');
-const router = await import('../../skills/start-everjobs/scripts/lib/router.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
+const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
+const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
+const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };

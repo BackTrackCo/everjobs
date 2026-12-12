@@ -6,7 +6,7 @@ import { fakeFetch, mkJob, reader, runJobs, tmpHome } from './helpers/env.mjs';
 // No cut when a post is read: the whole post stays on the queue, the review reads all of it, and a batch closes by its count or by the
 // size of its text, which packs and never cuts. Only a post longer than one subagent can read is read on its first READ_POST_MAX characters.
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ing = await import(`${S}ingest.mjs`);
 const hn = await import(`${S}hn.mjs`);

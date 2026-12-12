@@ -1,4 +1,4 @@
 // Child process for the two-writer test: writes N ops through the store.
-import { applyOps } from '../../../skills/start-everjobs/scripts/lib/store.mjs';
+import { applyOps } from '../../../skills/everjobs-start/scripts/lib/store.mjs';
 const [tag, n] = process.argv.slice(2);
 for (let i = 0; i < Number(n); i++) applyOps([{ op: 'signal', kind: `${tag}-${i}` }]);

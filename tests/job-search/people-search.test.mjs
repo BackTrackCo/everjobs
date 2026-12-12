@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fakeFetch, fixture, reader, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
@@ -193,7 +193,7 @@ test('the contacts question and the Tenjin hint cover the company lookup; no sel
   const desc = JSON.stringify(qs.contactsCountQuestion());
   assert.match(desc, /company lookup \(about 1\.3¢\) for a job whose website is not known/);
   assert.match(work.HINT_LINES.contacts, /about 2\.5¢ when I first need to look up the company's website/);
-  const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'graph.json'), 'utf8'));
+  const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
   assert.equal(graph.needTemplates.company_lookup, undefined, 'called by tool id, no need text');
   assert.ok(graph.prices.needs.company_lookup && graph.prices.needs.people_search, 'both are priced');
   assert.doesNotMatch(desc + work.HINT_LINES.contacts, /orthogonal|icypeas|agentsearch|companyenrich/i);
@@ -260,7 +260,7 @@ test('the people search sends the titles the review gave for this job\'s own tea
   assert.deepEqual(skips.map((x) => x.key), [bare.key, empty2.key]);
   assert.match(skips[0].reason, /no titles for this job's team/);
   assert.equal(require_graph().includes('peopleTitles'), false, 'the fixed list of engineering titles is gone');
-  function require_graph() { return fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'graph.json'), 'utf8'); }
+  function require_graph() { return fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'); }
 });
 
 test('a contact with no headline or title says where the person works, never "engineering at"', () => {

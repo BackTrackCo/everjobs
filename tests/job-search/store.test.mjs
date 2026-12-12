@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { FIX, mkJob, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const paths = await import('../../skills/start-everjobs/scripts/lib/paths.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const paths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
 
 const seed = (jobs) => store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
 
@@ -27,7 +27,7 @@ test('unknown ops are refused and land nothing', () => {
 });
 
 test('every illegal transition is refused, every legal one lands', () => {
-  const g = JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'start-everjobs', 'graph.json'), 'utf8'));
+  const g = JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
   for (const from of g.statuses) {
     for (const to of g.statuses) {
       const j = mkJob({ status: from });
@@ -107,7 +107,7 @@ test('an update note shows after the report to a state from before it until J no
   fs.mkdirSync(dir1, { recursive: true });
   fs.writeFileSync(path.join(dir1, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 2 }), { mode: 0o600 });
   const second = runJobs(seen1, ['report']);
-  const { NOTES } = await import('../../skills/start-everjobs/scripts/lib/notes.mjs');
+  const { NOTES } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
   assert.equal(NOTES.at(-1).id, 5, 'the latest note is note 5');
   assert.match(second.stdout, /What changed in this update:/, second.stderr);
   for (const line of [...NOTES[0].lines, ...NOTES[1].lines]) assert.equal(second.stdout.includes(line), false, 'a note the person has seen is not shown again');

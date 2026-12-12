@@ -6,7 +6,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
@@ -295,7 +295,7 @@ test('a push that comes back not sent says its sentence once, by reason: off the
 });
 
 test('SKILL.md: the every-start order, approvals only from J ask, withdraw first, may-submit, plain questions, under 10,000 characters', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
   const start = skill.indexOf('`J start status`, `J chrome set on|off`');
   assert.ok(start > 0 && start < skill.indexOf('`J arm`') && skill.indexOf('`J arm`') < skill.indexOf('then `J work --commit`'));
@@ -303,11 +303,11 @@ test('SKILL.md: the every-start order, approvals only from J ask, withdraw first
   assert.match(skill, /Approvals come only from `J ask approval\|approve`/);
   assert.match(skill, /`J approve <key\|--all> --withdraw`/);
   assert.match(skill, /`J may-submit <key> <sheet hash>`/);
-  const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'references', 'questions.md'), 'utf8');
+  const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'questions.md'), 'utf8');
   assert.match(q, /plain question with your guess in its text/);
   assert.match(q, /No question or option text names the tool's own free-text option/);
   assert.match(skill, /references\/questions\.md has every rule/, 'SKILL.md points to the one place');
-  const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'references', 'setup.md'), 'utf8');
+  const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
   assert.match(setup, /After `claude --chrome --resume` nothing runs by itself/);
   assert.doesNotMatch(skill + setup, /v0-\d\d/);
 });

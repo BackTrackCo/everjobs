@@ -7,7 +7,7 @@ import { fixture, tmpHome } from './helpers/env.mjs';
 
 // Whether a payment was sent is decided from the router's own fields. A provider's 429 is sent one more time, with a fresh offer.
 tmpHome();
-const router = await import('../../skills/start-everjobs/scripts/lib/router.mjs');
+const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 const JS = fixture('router/job-postings.json');
 function fake(script) {

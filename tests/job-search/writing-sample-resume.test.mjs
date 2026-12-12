@@ -7,9 +7,9 @@ import { runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const J = (...a) => runJobs(home, a);
-const qs = await import('../../skills/start-everjobs/scripts/lib/questions.mjs');
-const style = await import('../../skills/start-everjobs/scripts/lib/style.mjs');
-const writing = await import('../../skills/start-everjobs/scripts/lib/writing.mjs');
+const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+const style = await import('../../skills/everjobs-start/scripts/lib/style.mjs');
+const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const writeProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); };
 // A made-up resume: no real person.
 const RESUME = 'Pat Example\n- Led a team of four on the billing rebuild\n- Cut invoice errors by half\n- Wrote the migration plan for the ledger service\n';

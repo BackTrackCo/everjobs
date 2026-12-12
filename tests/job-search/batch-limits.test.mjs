@@ -5,10 +5,10 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const b = await import('../../skills/start-everjobs/scripts/lib/batch.mjs');
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const ans = await import('../../skills/start-everjobs/scripts/lib/answers.mjs');
-const ov = await import('../../skills/start-everjobs/scripts/lib/overlay.mjs');
+const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
+const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, unattended: U };

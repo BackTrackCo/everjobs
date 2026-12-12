@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ref = await import(`${S}referral.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
@@ -478,7 +478,7 @@ test('R3 #10: write-prompt passes company context without raw event quotes', () 
 
 // ---- Finding 11: state compaction & results pruning --------------------------------------------------------------
 test('compaction keeps the whole posting of a live job and a short text for an ended one, with its hash, so a new read is no change', async () => {
-  const dedupe = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
+  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   const s = store.emptyState();
   const text = `START ${'posting words '.repeat(1000)}END`;
   const recent = new Date(NOW - 5 * 86400000).toISOString();
@@ -595,7 +595,7 @@ test('R3 #11: compactState prunes old terminal jobs, old processed posts and cap
 
 // ---- Finding 12 & 13: stale comment fixed & state.events.pages surfaced and clearable ---------------------------
 test('R3 #12 & #13: routeEvents comment is accurate, and state.events.pages is surfaced in events_due and J events plan', () => {
-  const routedSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts', 'lib', 'routed.mjs'), 'utf8');
+  const routedSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'routed.mjs'), 'utf8');
   assert.doesNotMatch(routedSrc, /LinkedIn posts needs have no recorded supplier/);
 
   reset([mkReadyJob(30, 'PostHog')], { search: { role: 'engineer', place: 'San Francisco, CA' }, events: true });
@@ -727,7 +727,7 @@ test('cross-win: paid 404 short-circuits same-round and later-round search calls
   assert.equal(out[1].status, 'paid_404', 'second same-kind search short-circuited without paying');
 
   // 2. Cross-posted hiring post text deduplication across X and another URL (an X post found by a web search)
-  const { ingest, isCrossPostText } = await import('../../skills/start-everjobs/scripts/lib/ingest.mjs');
+  const { ingest, isCrossPostText } = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
   const body = 'We are hiring a founding backend engineer to build distributed payment infrastructure in TypeScript and Go, remote friendly.';
   assert.equal(isCrossPostText(body, `${body} https://x.com/a`), true, 'the same text with a link set aside');
   assert.equal(isCrossPostText(body, `Hiring! ${body}`), false, 'a text that only contains another is a different post');
@@ -752,8 +752,8 @@ test('cross-win: paid 404 short-circuits same-round and later-round search calls
 });
 
 test('should-keep fixture (PR #2 review): none of the real-world titles, places, HN posts, or older unconfirmed jobs is dropped before review', async () => {
-  const hn = await import('../../skills/start-everjobs/scripts/lib/hn.mjs');
-  const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
+  const hn = await import('../../skills/everjobs-start/scripts/lib/hn.mjs');
+  const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
   const sfProf = { search: { role: 'Software Engineer', place: 'San Francisco, CA', remote: false }, places: ['San Francisco, CA'], includeOld: true };
 
   // 1. Watched-board titles: none dropped.

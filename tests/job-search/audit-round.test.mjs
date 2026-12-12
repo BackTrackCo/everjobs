@@ -6,7 +6,7 @@ import os from 'node:os';
 import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const watcher = await import(`${S}watcher.mjs`);
@@ -400,7 +400,7 @@ test('subagent runs are logged where their result is recorded, and the report sh
 });
 
 test('watch: with no sub-command it is the watcher, watch list is the board list', () => {
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'scripts', 'jobs.mjs'), 'utf8');
+  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
   assert.equal((text.match(/^  async watch\(/gm) || []).length, 1, 'one watch command, not two');
   reset();
   assert.ok(runJobs(home, ['watch', 'list']).json.watch);

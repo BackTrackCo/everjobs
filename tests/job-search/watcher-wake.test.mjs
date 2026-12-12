@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/start-everjobs/scripts/lib/store.mjs');
-const work = await import('../../skills/start-everjobs/scripts/lib/work.mjs');
-const lease = await import('../../skills/start-everjobs/scripts/lib/lease.mjs');
-const watcher = await import('../../skills/start-everjobs/scripts/lib/watcher.mjs');
-const report = await import('../../skills/start-everjobs/scripts/lib/report.mjs');
-const dedupe = await import('../../skills/start-everjobs/scripts/lib/dedupe.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
+const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -159,7 +159,7 @@ test('a job is not left across search or post items: leave refuses an unknown ke
 test('SKILL.md says every handled item ends with its outcome command', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'start-everjobs', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   assert.match(skill, /Every handled item ends with its J outcome command/);
   assert.match(skill, /or the watcher shows it again/);
 });

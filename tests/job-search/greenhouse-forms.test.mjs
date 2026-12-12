@@ -6,7 +6,7 @@ import { FIX, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 // Real Greenhouse forms (questions=true, trimmed) through the sheet: what a live form needs the person for, and what it does not.
 const home = tmpHome();
-const S = '../../skills/start-everjobs/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const prep = await import(`${S}prepare.mjs`);
