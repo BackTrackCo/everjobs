@@ -126,9 +126,10 @@ export const UNATTENDED_FIT_BAR = 90;
 // A job the unattended gate will never take (not a fit job, or a score under the bar): in an auto mode it waits for the person's yes,
 // and that yes sends it through the attended path. Pay is the review's to judge, from the posting and the person's note.
 // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment), or a suspected injection the browser reported,
-// keeps the job for the person. One helper for the gate and for the yes the person is asked for.
+// keeps the job for the person. One helper for the gate and for the yes the person is asked for. So does a job whose page was opened for
+// the person to apply on (`J open`): they may have applied there, so it never goes out on its own.
 export const unattendedWarning = (job) => Boolean((job.holdWarnings || []).length || (job.warnings || []).includes('injection_suspected'));
-export const unattendedNeedsYes = (job, profile = {}) => job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR || unattendedWarning(job);
+export const unattendedNeedsYes = (job, profile = {}) => job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR || unattendedWarning(job) || Boolean(job.openedAt);
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
@@ -143,6 +144,8 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
   if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
   if (typeof job.fit !== 'number' || job.fit < u.minScore) return 'score_below_rule';
+  // A page opened for the person (in "Find the jobs", or a form the skill must not fill): they may have applied there. It waits for a yes.
+  if (job.openedAt) return 'opened_for_you';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
   // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
   if (job.mark === 'possible') return 'possible_job';
