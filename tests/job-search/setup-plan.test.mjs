@@ -166,6 +166,10 @@ test('J ask plan: one question with the plan, the note and each option\'s month;
   for (const o of x.options.slice(0, 2)) assert.match(o.description, /\$\d+\.\d\d a month with Tenjin/);
   assert.match(x.question, /backend engineer in Berlin/);
   assert.match(x.question, /I ask you before each submit/);
+  // Commit 1d01783 folded the apply-mode question into this one plan and dropped every word about Auto apply, so a new person never
+  // learned it existed. The plan block and Change something both name it again.
+  assert.match(x.question, /submit on my own \(Auto apply\)/);
+  assert.match(x.options[2].description, /Auto apply/);
   assert.match(x.question, /Your first note/);
   assert.ok(r.json.months.all.cents > r.json.months.recommended.cents);
   for (const part of ['mode', 'frequency', 'positions', 'where']) {

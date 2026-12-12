@@ -107,7 +107,7 @@ export function planFacts(profile = {}, overlay = { rules: [] }) {
   return [
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}${s.remote === true || profile.remote === true ? ', remote too' : ''}`,
-    'Applying: I ask you before each submit',
+    'Applying: I ask you before each submit. I can also submit on my own (Auto apply), only fill the forms, or only open the pages.',
     `Searching: ${intervalWords(PLAN_DEFAULTS.frequency).replace('once a day', 'every day')}`,
     positionsRuleOf(overlay) ? `New jobs: ${positionsWords(positionsRuleOf(overlay))} (from your setup)` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
     'Where: on the employer\'s own site',
@@ -148,7 +148,7 @@ export function planQuestion({ profile = {}, overlay = { rules: [] }, note = '',
     questions: [chromeQ('Your plan', `Here is the plan I read from your resume. One answer confirms it and the note, or corrects them.\n\n${block}`, [
       { label: 'Looks good (Recommended)', description: `Use this plan and this note. ${month('rec')}`, },
       { label: 'As many as possible', description: `Every job that fits, in every round, with no number set. ${month('all')}` },
-      { label: 'Change something', description: 'Change the apply mode, how often I search, how many jobs, or where to apply. I ask only about that part.' },
+      { label: 'Change something', description: 'Change the apply mode (Auto apply, Fill only or Just open the pages), how often I search, how many jobs, or where to apply. I ask only about that part.' },
     ], { chromeOff, needs: ['Looks good', 'As many as possible'] })],
     plan: planFacts(profile, overlay),
     months: { recommended: estimate('rec'), all: estimate('all') },
