@@ -114,7 +114,7 @@ test('"Approve all listed" covers only the sheets the report lists: in auto_no_n
   const drafted = ready(12, { mark: 'fit', fit: 95, sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
   const possible = ready(13, { mark: 'possible', fit: 70 });
   reset([sent, drafted, possible], { applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-  assert.match(J('report').stdout, /Need your yes \(1\)/);
+  assert.match(J('report').stdout, /Ready for your yes \(1\)/);
   assert.match(J('ask', 'approve').json.questions[0].question, /^1 application sheets/);
   assert.equal(J('approve', '--all').code, 0);
   assert.deepEqual(Object.keys(store.loadState().approvals), [possible.key], 'the jobs the report did not list get no yes: the fit job goes on its own, the draft waits for J writing approve');
@@ -206,7 +206,7 @@ test('J open opens the exact https URL in the default browser, allows a deny-lis
   } finally { delete process.env.JOB_SEARCH_OPEN_BIN; }
 });
 
-test('"Just open the pages" opens each prepared job\'s employer page, in rank order, and counts it toward the positions', () => {
+test('"Find the jobs" opens each prepared job\'s employer page, in rank order, and counts it toward the positions', () => {
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {
@@ -224,10 +224,10 @@ test('"Just open the pages" opens each prepared job\'s employer page, in rank or
 test('with Chrome off every option that needs it carries the note, once in the question text; on adds none', () => {
   const off = qs.startQuestions({ chromeOff: true }).questions[0];
   const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(need, ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit']);
+  assert.deepEqual(need, ['Fill and send after your yes (Recommended)', 'Send on my own', 'Fill them, you press submit']);
   assert.ok(off.question.includes(qs.CHROME_SENTENCE));
   assert.equal(off.question.split(qs.CHROME_SENTENCE).length, 2, 'said once');
-  assert.ok(!off.options.at(-1).description.includes(qs.CHROME_NOTE), 'Just open the pages needs no Chrome');
+  assert.ok(!off.options.at(-1).description.includes(qs.CHROME_NOTE), 'Find the jobs needs no Chrome');
   assert.doesNotMatch(JSON.stringify(qs.startQuestions({ chromeOff: false })), /Needs Claude in Chrome/);
   const job = ready(31);
   const ap1 = qs.approvalQuestions(job, 'ask', { chromeOff: true }).questions[0];

@@ -58,7 +58,7 @@ test('a watcher started in the middle of a round refuses with one line naming th
   J('ops', JSON.stringify(rank(jobs)));
   const mid = await run({ maxTicks: 3 });
   assert.equal(mid.reason, 'unclaimed');
-  assert.deepEqual(mid.out, ['not started: 3 employer_page due and not handed out; run J work --commit, hand them out, then start J watch last']);
+  assert.deepEqual(mid.out, ['not started: 3 employer_page due; do them now (J work --commit hands them out), then start J watch last']);
   assert.equal(store.loadState().lease, null, 'nothing was started');
   const cli = J('watch');
   assert.match(cli.stdout, /not started: 3 employer_page/);
