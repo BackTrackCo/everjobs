@@ -124,7 +124,8 @@ svg .seedb{fill:var(--seed)}
 .job{display:block;width:100%;text-align:left;border:0;background:none;padding:var(--s3) 0;cursor:pointer;border-radius:8px}
 .job>span{display:block}
 .job .t{font-size:var(--fs-title);line-height:var(--lh-title);font-weight:500}
-.nw{white-space:nowrap}
+/* one piece of a meta line (with its "·"): it moves to the next line whole, and wraps inside only when it is longer than a line */
+.nw{display:inline-block;max-width:100%}
 .job:hover .t{color:var(--acc)}
 .job .m{font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute);margin-top:2px}
 .job .w{color:var(--t2);margin-top:var(--s1);max-width:68ch}
@@ -691,7 +692,7 @@ function stageLine(j) {
 }
 function jobRow(j) {
   const st = stageLine(j);
-  const meta = [`<span class="co">${esc(j.company)}</span>`, esc(j.site ? `${j.employer ? 'apply' : 'only'} on ${j.site}` : j.place), esc(j.pay)].filter(Boolean).map((x) => `<span class="nw">${x}</span>`).join(' · ');
+  const meta = [`<span class="co">${esc(j.company)}</span>`, esc(j.site ? `${j.employer ? 'apply' : 'only'} on ${j.site}` : j.place), esc(j.pay)].filter(Boolean).map((x, i, a) => `<span class="nw">${x}${i < a.length - 1 ? ' ·' : ''}</span>`).join(' ');
   const detail = ['skipped','closed'].includes(j.status) ? '' : `${j.fitLine ? `<span class="w">${esc(j.fitLine)}</span>` : ''}${j.warnings.length ? `<span class="d">${esc(j.warnings[0])}</span>` : ''}`;
   return `<button class="jr" data-job="${esc(j.key)}"><span><span class="t">${esc(j.title)}</span><span class="m">${fitTag(j)} ${meta}</span>${detail}${st ? `<span class="st${st.ok ? ' ok' : st.attn ? ' attn' : st.mute ? ' mute' : ''}">${esc(st.t)}</span>` : ''}</span><i>${CHEVR}</i></button>`;
 }
