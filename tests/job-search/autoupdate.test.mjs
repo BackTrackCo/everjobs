@@ -189,3 +189,32 @@ test('the file mode of settings.json stays (0600), and the file is read once: a 
   assert.deepEqual(au.enable({ configDir: cfg }), { ok: false, manual: true, why: 'unparsable' });
   assert.equal(fs.readFileSync(settingsFile, 'utf8'), bad);
 });
+
+test('the rest after a yes whose command did not finish is 1 hour, then 1 day, then 7 days (the tries counter), and a yes counts one try', () => {
+  reset(); install(); reported();
+  const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'auto-update.json');
+  runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).tries, 1);
+  runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).tries, 2);
+  const HR = 3600000;
+  const listedAfter = (tries, ms) => { fs.writeFileSync(f, JSON.stringify({ answeredAt: new Date(Date.now() - ms).toISOString(), tries })); return Boolean(todo(runJobs(home, ['start', 'status']))); };
+  assert.deepEqual([listedAfter(1, 59 * 60000), listedAfter(1, 61 * 60000)], [false, true]);
+  assert.deepEqual([listedAfter(2, 23 * HR), listedAfter(2, 25 * HR)], [false, true]);
+  assert.deepEqual([listedAfter(3, 6 * 24 * HR), listedAfter(3, 8 * 24 * HR)], [false, true]);
+  assert.deepEqual([listedAfter(7, 6 * 24 * HR), listedAfter(7, 8 * 24 * HR)], [false, true], 'never longer than 7 days');
+});
+
+test('a moved install gets the update question at its next attended start: the install wrote the entry with no autoUpdate, and the move is recorded', () => {
+  reset(); install();
+  put(settingsFile, { extraKnownMarketplaces: { eververb: { source: SRC } }, enabledPlugins: { 'everjobs@eververb': true } });
+  const sd = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
+  reported();
+  fs.writeFileSync(path.join(sd, 'move.json'), JSON.stringify({ triedAt: new Date(Date.now() - 3 * 3600000).toISOString(), tries: 1, scope: 'global', confirmedAt: new Date().toISOString() }));
+  const r = runJobs(home, ['start', 'status']);
+  assert.ok(todo(r), 'asked at the next attended start');
+  assert.match(todo(r).do, /J ask auto-update/);
+  assert.equal(((r.json.upkeep || {}).todo || []).find((t) => t.id === 'old_copy'), undefined, 'the removed old copy is not asked about');
+  assert.equal(runJobs(home, ['ask', 'auto-update']).json.questions[0].header, 'Updates');
+  assert.equal(todo(runJobs(home, ['start', 'status', '--unattended'])), undefined);
+});

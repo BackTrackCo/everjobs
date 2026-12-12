@@ -15,7 +15,7 @@ import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { HOUR, markTried, oldCopiesDue } from './oldcopy.mjs';
+import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
 import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
 
 const profileFile = () => path.join(stateDir(), 'profile.json');
@@ -136,7 +136,7 @@ export const ITEMS = [
   },
   {
     // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
-    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. The hour of rest starts with `J old-copy answer`.
+    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. A rest starts with each try (`J old-copy answer yes`): 1 hour, then 1 day, then 7 days.
     id: 'old_copy', kind: 'agent', onlyWith: 'attended',
     needed: () => oldCopies().length > 0,
     words: () => OLD_COPY_WORDS(),
@@ -171,9 +171,11 @@ const autoDeclinedFile = () => path.join(stateDir(), 'auto-update-declined.json'
 const autoDeclined = () => fs.existsSync(autoDeclinedFile());
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const autoUpdateState = () => autoUpdateCheck({ configDir: configDirOf(), scriptDir: SCRIPT_DIR });
-// Any answer starts an hour of rest, like the old copy's: a yes whose command did not run is not asked again at once. A write that worked ends the item by itself.
+// A yes starts a rest (1 hour, then 1 day, then 7 days, by `tries`): a yes whose command did not run is not asked again at once. A write that worked ends the item by itself.
 const autoAnsweredFile = () => path.join(stateDir(), 'auto-update.json');
-const autoAnsweredRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoAnsweredFile(), {}) || {}).answeredAt); return Number.isFinite(t) && now - t < HOUR; };
+const autoTries = () => { const n = (readJson(autoAnsweredFile(), {}) || {}).tries; return Number.isFinite(n) ? n : 0; };
+const autoAnsweredRecently = (now = Date.now()) => { const f = readJson(autoAnsweredFile(), {}) || {}; const t = Date.parse(f.answeredAt); return Number.isFinite(t) && now < t + restMs(Number.isFinite(f.tries) ? f.tries : 1); };
+
 const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoDeclined() && autoUpdateState().due;
 // The question is due after the first report has been shown (the same test as the item's).
 export const autoUpdateAsk = () => (ITEMS.find((i) => i.id === 'auto_update').needed() ? AUTO_UPDATE_WORDS : null);
@@ -184,7 +186,7 @@ const AUTO_UPDATE_NO_NEXT = 'say one line: you can turn updates on later in `/pl
 // The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
 // touches a settings.json that does not parse); a no is final.
 export function autoUpdateAnswer(answer, now = Date.now()) {
-  writeJsonAtomic(autoAnsweredFile(), { answeredAt: new Date(now).toISOString() });
+  if (answer === 'yes') writeJsonAtomic(autoAnsweredFile(), { answeredAt: new Date(now).toISOString(), tries: autoTries() + 1 });
   if (answer === 'no') { writeJsonAtomic(autoDeclinedFile(), { declinedAt: new Date(now).toISOString() }); return { recorded: true, next: AUTO_UPDATE_NO_NEXT }; }
   fs.rmSync(autoDeclinedFile(), { force: true });
   const c = autoUpdateState();
@@ -193,11 +195,11 @@ export function autoUpdateAnswer(answer, now = Date.now()) {
   return { recorded: true, command: enableCommand(configDirOf()), next: AUTO_UPDATE_YES_NEXT };
 }
 
-// The person's answer to the old-copy question. Code records it first (the hour of rest starts with any answer, so a blocked removal is not
-// asked again at once), and prints the removal commands only for a yes.
+// The person's answer to the old-copy question. A yes is recorded first (a try, so a blocked removal is not asked again at once: the rest is 1 hour,
+// then 1 day, then 7 days) and prints the removal commands; a no is remembered for 7 days.
 export function oldCopyAnswer(answer, now = Date.now()) {
   const commands = answer === 'yes' ? oldCopies(now).map((c) => c.command) : [];
-  markTried(stateDir(), now);
+  if (answer === 'yes') markTried(stateDir(), now); // a no is not a try: it has its own 7 days
   if (answer === 'no') writeJsonAtomic(declinedFile(), { declinedAt: new Date(now).toISOString() });
   else fs.rmSync(declinedFile(), { force: true });
   return answer === 'yes'
