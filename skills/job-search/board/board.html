@@ -132,9 +132,11 @@ svg .seedb{fill:var(--seed)}
 .pk h3{margin:0;font-size:var(--fs-title);line-height:var(--lh-title);font-weight:600}
 .pk .w{margin:0;color:var(--t2)}
 .pk .acts span{align-self:center;font-size:var(--fs-small);color:var(--mute)}
+.pk .acts{margin-top:auto;padding-top:var(--s2)}
 .b.k{border-color:var(--ok);color:var(--ok);background:var(--oksoft);font-weight:600}
 .b.k svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .ar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) var(--s4);align-items:center;padding:var(--s3) var(--s4)}
+@container board (max-width: 439px) { .ar{grid-template-columns:minmax(0,1fr)} .ar>*{justify-self:start} }
 .ar+.ar{border-top:1px solid var(--line)}
 .ar>span{font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute)}
 .at{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit}
@@ -162,6 +164,7 @@ svg .seedb{fill:var(--seed)}
 .seeall,.link{border:0;background:none;color:var(--acc);font-weight:500;padding:var(--s1) 0;min-height:32px;cursor:pointer}
 .seeall:hover,.link:hover{text-decoration:underline}
 .note{margin:var(--s2) 0 0;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--mute);max-width:68ch}
+.note .link{min-height:0;padding:0}
 .wrow{display:grid;grid-template-columns:minmax(30%,1fr) auto;gap:var(--s3);align-items:baseline;padding:6px 0;width:100%;border:0;background:none;text-align:left}
 .wrow span:last-child{color:var(--mute);font-size:var(--fs-small);line-height:var(--lh-small)}
 .wrow.good span:last-child{color:var(--ok);font-weight:600}
@@ -746,7 +749,7 @@ function appStage(a) {
   return {t: a.via ? `You applied on ${a.via} · ${ago(a.at)}` : `Sent ${ago(a.at)}`};
 }
 // One job in one line (company, title, place) that opens the job, with what it waits for on the right and anything under it.
-const lineRow = (j, right = '', under = '') => `<div class="ar"><button class="at" data-job="${esc(j.key)}"><b>${esc(j.company)}</b> <span>· ${esc([j.title, j.place].filter(Boolean).join(' · '))}</span></button>${right}${under}</div>`;
+const lineRow = (j, right = '', under = '') => `<div class="ar"><button class="at" data-job="${esc(j.key)}"><b>${esc(j.company)}</b>&nbsp;<span>· ${esc([j.title, j.place].filter(Boolean).join('\u00a0· '))}</span></button>${right}${under}</div>`;
 // After the first-run pick a new job is one line: a job being prepared is getting ready, and a job that waits for a keep has Keep.
 const newRow = (j) => { const st = stageLine(j); return lineRow(j, j.keep ? `<button class="b" data-a="keep1" data-k="${esc(j.key)}">Keep</button>` : j.stage === 'preparing' ? '<span>Getting ready</span>' : st ? `<span>${esc(st.t)}</span>` : ''); };
 function newJobsSection() {
