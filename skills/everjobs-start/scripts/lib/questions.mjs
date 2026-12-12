@@ -172,7 +172,6 @@ export function autoModeQuestion({ chromeOff = false } = {}) {
   ], { chromeOff, needs: ['Auto apply', 'Fully auto'] })] };
 }
 
-// Optional freelance/contract search track: same search settings and cadence, finding only (never auto-applies on ban-risk marketplaces).
 export function oldCopyQuestion() {
   return {
     questions: [q('Old copy', 'An old copy of Job Search is still installed next to the everjobs plugin. May I remove the old copy? Your resume, applications and writing rules stay where they are.', [
@@ -191,6 +190,7 @@ export function autoUpdateQuestion() {
   };
 }
 
+// Optional freelance/contract search track: same search settings and cadence, finding only (never auto-applies on ban-risk marketplaces).
 export function freelanceQuestion() {
   return {
     questions: [q('Freelance', 'Should I also search for freelance and contract work?', [

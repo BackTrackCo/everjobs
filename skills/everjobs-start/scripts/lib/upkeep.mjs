@@ -15,7 +15,7 @@ import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { markTried, oldCopiesDue } from './oldcopy.mjs';
+import { HOUR, markTried, oldCopiesDue } from './oldcopy.mjs';
 import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
 
 const profileFile = () => path.join(stateDir(), 'profile.json');
@@ -137,14 +137,15 @@ export const ITEMS = [
   {
     // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
     // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. The hour of rest starts with `J old-copy answer`.
-    id: 'old_copy', kind: 'agent', onlyWith: 'oldCopy',
+    id: 'old_copy', kind: 'agent', onlyWith: 'attended',
     needed: () => oldCopies().length > 0,
     words: () => OLD_COPY_WORDS(),
   },
   {
-    // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and it never holds the update stamp.
-    id: 'auto_update', kind: 'agent', onlyWith: 'oldCopy',
-    needed: () => autoUpdateDue(),
+    // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and only once the first report has been shown
+    // (the first report itself prints the question, as it does for the referral list); it never holds the update stamp.
+    id: 'auto_update', kind: 'agent', onlyWith: 'attended',
+    needed: () => Boolean(loadState().lastReportAt) && autoUpdateDue(),
     words: () => AUTO_UPDATE_WORDS,
   },
   {
@@ -162,7 +163,7 @@ const declinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(
 const oldCopies = (now = Date.now()) => (declinedRecently(now) ? [] : oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd(), now }));
 // The words say to ask first: the removal command is printed by `J old-copy answer yes` only, after the person's yes in the chat. The agent never chains it to another command.
 const OLD_COPY_WORDS = () => 'An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask old-copy and ask that one question with the question tool, then run J old-copy answer yes or J old-copy answer no with the person\'s answer, and follow the `next` it prints.';
-const OLD_COPY_YES_NEXT = 'run each of `commands` with your own Bash call, one command per call and never chained to another command, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
+const OLD_COPY_YES_NEXT = 'run each of `commands` as printed, one per Bash call, with no other command added, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
 const OLD_COPY_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
 
 // Auto-update (autoupdate.mjs decides whether it is due). A "no" is remembered for 7 days in its own file, like the old-copy question.
@@ -170,14 +171,20 @@ const autoDeclinedFile = () => path.join(stateDir(), 'auto-update-declined.json'
 const autoDeclinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoDeclinedFile(), {}) || {}).declinedAt); return Number.isFinite(t) && now - t < OLD_COPY_NO_DAYS * DAY; };
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const autoUpdateState = () => autoUpdateCheck({ configDir: configDirOf(), scriptDir: SCRIPT_DIR });
-const autoUpdateDue = (now = Date.now()) => !autoDeclinedRecently(now) && autoUpdateState().due;
-const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no. Do nothing else for it, and never run a command before the person\'s yes.';
-const AUTO_UPDATE_YES_NEXT = 'run `command` with your own Bash call, by itself and never chained to another command, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
+// Any answer starts an hour of rest, like the old copy's: a yes whose command did not run is not asked again at once. A write that worked ends the item by itself.
+const autoAnsweredFile = () => path.join(stateDir(), 'auto-update.json');
+const autoAnsweredRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoAnsweredFile(), {}) || {}).answeredAt); return Number.isFinite(t) && now - t < HOUR; };
+const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoDeclinedRecently(now) && autoUpdateState().due;
+// The question is due after the first report has been shown (the same test as the item's).
+export const autoUpdateAsk = () => (ITEMS.find((i) => i.id === 'auto_update').needed() ? AUTO_UPDATE_WORDS : null);
+const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no with the person\'s answer, and follow the `next` it prints. Never run a command before the person\'s yes.';
+const AUTO_UPDATE_YES_NEXT = 'run `command` as printed, in its own Bash call, with no other command added, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
 const AUTO_UPDATE_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
 
 // The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
 // touches a settings.json that does not parse); a no is remembered for 7 days.
 export function autoUpdateAnswer(answer, now = Date.now()) {
+  writeJsonAtomic(autoAnsweredFile(), { answeredAt: new Date(now).toISOString() });
   if (answer === 'no') { writeJsonAtomic(autoDeclinedFile(), { declinedAt: new Date(now).toISOString() }); return { recorded: true, next: AUTO_UPDATE_NO_NEXT }; }
   fs.rmSync(autoDeclinedFile(), { force: true });
   const c = autoUpdateState();
@@ -205,7 +212,7 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
-export function upkeep({ save = true, oldCopy = false } = {}) {
+export function upkeep({ save = true, attended = false } = {}) {
   const did = [];
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
@@ -215,7 +222,7 @@ export function upkeep({ save = true, oldCopy = false } = {}) {
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
-  if (oldCopy) for (const i of ITEMS.filter((x) => x.onlyWith === 'oldCopy' && x.needed(ctx))) todo.push({ id: i.id, do: i.words(ctx) });
+  if (attended) for (const i of ITEMS.filter((x) => x.onlyWith === 'attended' && x.needed(ctx))) todo.push({ id: i.id, do: i.words(ctx) });
   if (stamped && save) {
     const stamp = skillStamp();
     if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
@@ -240,17 +247,17 @@ export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BA
 
 // What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
 // items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
-export function updateBlock({ oldCopy = false } = {}) {
-  const u = upkeep({ oldCopy });
+export function updateBlock({ attended = false } = {}) {
+  const u = upkeep({ attended });
   const st = loadState();
   const notes = notesUnseen(st) ? notesText(st) : null;
   if (!u && !notes) return null;
   return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: upkeepNext({ todo: u.todo }) } : {}) };
 }
 
-// Only the old-copy item, for an attended `J tenjin` or `J start status` when no update is due.
-export function upkeepOldCopy() {
-  const todo = ITEMS.filter((i) => i.onlyWith === 'oldCopy' && i.needed()).map((i) => ({ id: i.id, do: i.words() }));
+// Only the items for an attended turn (old copy, auto-update), for an attended `J tenjin` or `J start status` when no update is due.
+export function upkeepAttended() {
+  const todo = ITEMS.filter((i) => i.onlyWith === 'attended' && i.needed()).map((i) => ({ id: i.id, do: i.words() }));
   if (!todo.length) return null;
   return { todo, next: upkeepNext({ update: false, todo }) };
 }

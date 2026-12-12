@@ -52,7 +52,7 @@ import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/prof
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { autoUpdateAnswer, oldCopyAnswer, stampChanged, updateBlock, upkeepOldCopy } from './lib/upkeep.mjs';
+import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
@@ -509,11 +509,11 @@ const commands = {
       : !hasChoice(stNow)
         ? 'Tenjin is funded and ready, with no feature pick yet. Make the money choice once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
         : 'Tenjin is funded and ready, and paid job sources are off. Run free search (J search plan and J work); J contacts route runs requested contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once).';
-    // An old skills-CLI copy of Job Search is listed here in an attended turn, with the update items when an update is due.
+    // The items for an attended turn only (old copy, auto-update) are listed here, with the update items when an update is due.
     // Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
     const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
     let upkeepHere = null;
-    if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ oldCopy: true }) : upkeepOldCopy(); } catch {} upkeepChecked = true; }
+    if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ attended: true }) : upkeepAttended(); } catch {} upkeepChecked = true; }
     return out({
       ...r,
       ...(upkeepHere ? { upkeep: upkeepHere } : {}),
@@ -1513,6 +1513,8 @@ const commands = {
     process.stdout.write(text + '\n');
     if (notes) process.stdout.write(`\n${notes}\n`);
     if (askReferral) process.stdout.write(`\n${qs.referralQuestion().plain}\n`);
+    // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
+    if (attendedTurn(flags)) { const ask = autoUpdateAsk(); if (ask) process.stdout.write(`\n${ask}\n`); }
     if (all) flushHints(text); else takeHints(); // the short report carries no hint line: nothing is recorded as shown
     // The reply ends with one line on what Tenjin adds. It is not part of the report file. No price.
     if (!findTenjin()) process.stdout.write('\nTenjin is not installed. With it I can also add more job-board listings and find people to write to. Ask me to set it up.\n');
@@ -1970,7 +1972,7 @@ const commands = {
           ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
           : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
         : '';
-      const upkeepNow = updateBlock({ oldCopy: !unattendedNow });
+      const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? 'Job Search is set up and watching, and this is the first run, so I need one thing to start: can you share your resume? Drop the file here, paste a link, or paste the text. I\'ll take your role, location and remote preference from it, then show one plan for you to confirm or change, and run the first search.' : missing.length ? 'Do not stop mid-setup: run J ask plan, then J start record, and tell the person the loop is not running yet until setup finishes.' : afterStart + planNext, ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }

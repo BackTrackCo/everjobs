@@ -130,7 +130,7 @@ test('a yes prints the removal commands and starts the hour; the agent is told t
   const r = runJobs(home, ['old-copy', 'answer', 'yes']);
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(r.json.commands, ['npx skills remove job-search -g -y']);
-  assert.match(r.json.next, /one command per call and never chained to another command/);
+  assert.match(r.json.next, /one per Bash call, with no other command added/);
   assert.match(r.json.next, /When it ran and exited 0, say one line: the old Job Search copy is removed/);
   assert.match(r.json.next, /If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later/);
   assert.ok(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'old-copy.json')), 'the try is recorded before the removal runs');
@@ -200,6 +200,6 @@ test('a project old copy is found from the current folder, and the item never ho
   process.chdir(root);
   try {
     assert.equal(upkeep.upkeep(), null, 'the watcher\'s check lists no old copy');
-    assert.equal(upkeep.upkeep({ oldCopy: true }).todo[0].id, 'old_copy');
+    assert.equal(upkeep.upkeep({ attended: true }).todo[0].id, 'old_copy');
   } finally { process.chdir(cwd); }
 });

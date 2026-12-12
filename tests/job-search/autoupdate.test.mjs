@@ -14,6 +14,8 @@ const settingsFile = path.join(cfg, 'settings.json');
 const put = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof v === 'string' ? v : JSON.stringify(v, null, 2)); };
 const readSettings = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
 // This repo stands in for the installed plugin: installed_plugins.json says everjobs@<catalog> lives here.
+// The question comes after the first report: `J report` has run once, so the state carries lastReportAt.
+const reported = () => assert.equal(runJobs(home, ['report']).code, 0);
 const install = (id = 'everjobs@eververb') => put(path.join(cfg, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { [id]: [{ scope: 'user', installPath: ROOT }] } });
 const reset = () => { fs.rmSync(cfg, { recursive: true, force: true }); fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search'), { recursive: true, force: true }); fs.mkdirSync(cfg, { recursive: true }); };
 const SRC = { source: 'github', repo: 'BackTrackCo/eververb' };
@@ -21,7 +23,7 @@ const todo = (r) => (((r.json || {}).upkeep || {}).todo || []).find((t) => t.id 
 const run = (cmd) => spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } });
 
 test('a plugin from eververb with updates off is asked about, in an attended turn only', () => {
-  reset(); install();
+  reset(); install(); reported();
   const r = runJobs(home, ['start', 'status']);
   assert.ok(todo(r), 'listed');
   assert.match(todo(r).do, /J ask auto-update/);
@@ -37,13 +39,13 @@ test('a plugin from eververb with updates off is asked about, in an attended tur
 });
 
 test('yes prints one command, which merges the entry and keeps every other key, with 2-space indent', () => {
-  reset(); install();
+  reset(); install(); reported();
   put(settingsFile, { theme: 'dark', permissions: { allow: ['Bash(ls)'] }, extraKnownMarketplaces: { other: { source: { source: 'github', repo: 'a/b' } } } });
   const r = runJobs(home, ['auto-update', 'answer', 'yes']);
   assert.equal(r.code, 0);
   assert.match(r.json.command, /^node '.*autoupdate\.mjs' enable '.*'$/);
   assert.doesNotMatch(r.json.command, /&&|;|\|/);
-  assert.match(r.json.next, /by itself and never chained/);
+  assert.match(r.json.next, /as printed, in its own Bash call, with no other command added/);
   assert.match(r.json.next, /after your first message in a session/);
   assert.match(r.json.next, /\/reload-plugins/);
   assert.equal(fs.readFileSync(settingsFile, 'utf8').includes('eververb'), false, 'nothing is written before the command runs');
@@ -66,7 +68,7 @@ test('yes prints one command, which merges the entry and keeps every other key, 
 
 test('an entry that already says true or false, and a known_marketplaces.json that says on, mean no ask and no write', () => {
   for (const [entry, label] of [[{ source: SRC, autoUpdate: true }, 'true'], [{ source: SRC, autoUpdate: false }, 'false']]) {
-    reset(); install();
+    reset(); install(); reported();
     const text = JSON.stringify({ extraKnownMarketplaces: { eververb: entry } });
     put(settingsFile, text);
     assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, label);
@@ -75,7 +77,7 @@ test('an entry that already says true or false, and a known_marketplaces.json th
     assert.equal(run(au.enableCommand(cfg)).stdout.includes('updates on'), false, label);
     assert.equal(fs.readFileSync(settingsFile, 'utf8'), text, `${label}: untouched`);
   }
-  reset(); install();
+  reset(); install(); reported();
   put(path.join(cfg, 'plugins', 'known_marketplaces.json'), { eververb: { source: SRC, autoUpdate: true } });
   assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'known_marketplaces.json on');
   assert.equal(fs.existsSync(settingsFile), false);
@@ -84,7 +86,7 @@ test('an entry that already says true or false, and a known_marketplaces.json th
 });
 
 test('an entry with a different source is left alone', () => {
-  reset(); install();
+  reset(); install(); reported();
   const text = JSON.stringify({ extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'someone/else' } } } });
   put(settingsFile, text);
   assert.equal(todo(runJobs(home, ['start', 'status'])), undefined);
@@ -93,7 +95,7 @@ test('an entry with a different source is left alone', () => {
 });
 
 test('a settings.json that does not parse is never touched, and the manual way prints', () => {
-  reset(); install();
+  reset(); install(); reported();
   const text = '{ "theme": "dark", // a comment\n';
   put(settingsFile, text);
   assert.ok(todo(runJobs(home, ['start', 'status'])));
@@ -109,7 +111,7 @@ test('a settings.json that does not parse is never touched, and the manual way p
 });
 
 test('no is kept for 7 days in its own file, and yes clears it', () => {
-  reset(); install();
+  reset(); install(); reported();
   const r = runJobs(home, ['auto-update', 'answer', 'no']);
   assert.match(r.json.next, /7 days/);
   const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'auto-update-declined.json');
@@ -118,6 +120,7 @@ test('no is kept for 7 days in its own file, and yes clears it', () => {
   assert.equal(fs.existsSync(settingsFile), false, 'a no writes nothing');
   const old = new Date(Date.now() - 8 * 86400000).toISOString();
   fs.writeFileSync(f, JSON.stringify({ declinedAt: old }));
+  fs.rmSync(path.join(path.dirname(f), 'auto-update.json'), { force: true }); // the hour of rest has passed too
   assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked again after 8 days');
   runJobs(home, ['auto-update', 'answer', 'yes']);
   assert.equal(fs.existsSync(f), false);
@@ -125,7 +128,7 @@ test('no is kept for 7 days in its own file, and yes clears it', () => {
 });
 
 test('a dev plugin id, or a run that is not the eververb plugin, gets no ask', () => {
-  reset(); install('everjobs@everjobs-dev');
+  reset(); install('everjobs@everjobs-dev'); reported();
   assert.equal(todo(runJobs(home, ['start', 'status'])), undefined);
   assert.equal(au.check({ configDir: cfg, scriptDir: ROOT }).why, 'dev');
   reset();
@@ -136,10 +139,49 @@ test('a dev plugin id, or a run that is not the eververb plugin, gets no ask', (
 });
 
 test('the entry that the install writes (the same source, no autoUpdate, other keys kept) gets autoUpdate: true, in any repo case', () => {
-  reset(); install();
+  reset(); install(); reported();
   put(settingsFile, { extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'backtrackco/EVERVERB' }, note: 'kept' } }, enabledPlugins: { 'everjobs@eververb': true } });
   assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked: the install left it with no autoUpdate');
   const r = runJobs(home, ['auto-update', 'answer', 'yes']);
   assert.equal(run(r.json.command).status, 0);
-  assert.deepEqual(readSettings(), { extraKnownMarketplaces: { eververb: { source: SRC, note: 'kept', autoUpdate: true } }, enabledPlugins: { 'everjobs@eververb': true } });
+  assert.deepEqual(readSettings(), { extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'backtrackco/EVERVERB' }, note: 'kept', autoUpdate: true } }, enabledPlugins: { 'everjobs@eververb': true } }, "the person's own spelling stays");
+  put(settingsFile, { extraKnownMarketplaces: { eververb: { source: { ...SRC, ref: 'stable' } } } });
+  assert.equal(run(r.json.command).status, 0);
+  assert.deepEqual(readSettings().extraKnownMarketplaces.eververb, { source: { ...SRC, ref: 'stable' }, autoUpdate: true }, 'a ref stays');
+});
+
+test('a yes whose command does not run is not asked again at once: an hour of rest, then it comes back', () => {
+  reset(); install(); reported();
+  assert.ok(todo(runJobs(home, ['start', 'status'])));
+  const r = runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.ok(r.json.command);
+  // the command is not run
+  for (const sub of [['start', 'status'], ['tenjin']]) assert.equal(todo(runJobs(home, sub)), undefined, `${sub.join(' ')} within the hour`);
+  assert.equal(runJobs(home, ['report']).stdout.includes('J ask auto-update'), false, 'the report does not ask again either');
+  const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'auto-update.json');
+  fs.writeFileSync(f, JSON.stringify({ answeredAt: new Date(Date.now() - 2 * 3600000).toISOString() }));
+  assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked again after the hour');
+});
+
+test('the question comes after the first report: not before it, printed under the first report, and at the next attended start for an existing install', () => {
+  reset(); install();
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'not at the first start');
+  assert.equal(todo(runJobs(home, ['tenjin'])), undefined);
+  const r = runJobs(home, ['report']);
+  assert.match(r.stdout, /J ask auto-update/);
+  assert.equal(runJobs(home, ['report', '--unattended']).stdout.includes('J ask auto-update'), false, 'an unattended report asks nothing');
+  assert.ok(todo(runJobs(home, ['start', 'status'])), 'listed at the next attended start');
+});
+
+test('the file mode of settings.json stays (0600), and the file is read once: a file that does not parse is never replaced', () => {
+  reset(); install(); reported();
+  put(settingsFile, { theme: 'dark' });
+  fs.chmodSync(settingsFile, 0o600);
+  assert.equal(run(au.enableCommand(cfg)).status, 0);
+  assert.equal(fs.statSync(settingsFile).mode & 0o777, 0o600);
+  assert.equal(readSettings().extraKnownMarketplaces.eververb.autoUpdate, true);
+  const bad = '{ not json';
+  put(settingsFile, bad);
+  assert.deepEqual(au.enable({ configDir: cfg }), { ok: false, manual: true, why: 'unparsable' });
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), bad);
 });

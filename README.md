@@ -6,7 +6,7 @@ Job Search for Claude Code, as a plugin. Every day it reads the public job board
 
 ## Install
 
-Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from the eververb catalog (BackTrackCo/eververb). From a terminal:
+Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from the eververb catalog (Claude Code calls it a marketplace), BackTrackCo/eververb. From a terminal:
 
 ```sh
 claude plugin install everjobs --marketplace BackTrackCo/eververb
@@ -22,7 +22,7 @@ Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start
 
 ## Update
 
-The first `/everjobs-start` asks once to turn on updates, or you can turn them on in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
+The first `/everjobs-start` asks to turn on updates after the first report, and after "Not now" it asks again in 7 days. You can also turn them on in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
 
 ## Uninstall
 
@@ -40,7 +40,7 @@ Ask your agent to remove the everjobs plugin, or run `claude plugin uninstall ev
 
 ## Safety, with no hook
 
-Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb marketplace. In code: a job is handed out only in an open batch, only as the employer's own posting, and the commands that change what a submit may do (rules, consents, the profile, answers, writing approval) are refused while a batch is open. The rest is a rule in the browser subagent's task, because nothing in code sees its clicks. Every consent change and writing approval shows in your next report and in a notification. The plugin ships no hooks and no agent files.
+Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb catalog. In code: a job is handed out only in an open batch, only as the employer's own posting, and the commands that change what a submit may do (rules, consents, the profile, answers, writing approval) are refused while a batch is open. The rest is a rule in the browser subagent's task, because nothing in code sees its clicks. Every consent change and writing approval shows in your next report and in a notification. The plugin ships no hooks and no agent files.
 
 ## Where your data goes
 

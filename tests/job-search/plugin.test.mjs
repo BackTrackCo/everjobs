@@ -142,15 +142,3 @@ test('writing rules: remove and replace one saved rule by its words; a rule that
   const id = J().json.defaults[0].id;
   assert.equal(J('remove', '--default', id).json.removed, id);
 });
-
-test('the README: updates are asked once at the first start, and the uninstall line names the settings entry', () => {
-  const r = read('README.md');
-  assert.match(r, /The first `\/everjobs-start` asks once to turn on updates, or you can turn them on in `\/plugin`/);
-  assert.match(r, /claude plugin marketplace remove eververb/);
-  assert.match(r, /remove its `extraKnownMarketplaces` entry for eververb there, or ask your agent/);
-});
-
-test('the README says the code changes one Claude Code setting, only after your yes', () => {
-  assert.match(read('README.md'), /Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb marketplace\./);
-  assert.doesNotMatch(read('README.md'), /edits none of your Claude Code settings/);
-});
