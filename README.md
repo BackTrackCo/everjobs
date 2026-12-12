@@ -22,7 +22,7 @@ Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start
 
 ## Update
 
-The first `/everjobs-start` asks to turn on updates after the first report. It asks only once, and a no is final. You can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
+The first `/everjobs-start` asks to turn on updates after the first report (a person who moved from the old skill is asked at their next start). It asks only once, and a no is final. You can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
 
 ## Uninstall
 

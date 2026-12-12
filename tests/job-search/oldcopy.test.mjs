@@ -203,3 +203,35 @@ test('a project old copy is found from the current folder, and the item never ho
     assert.equal(upkeep.upkeep({ attended: true }).todo[0].id, 'old_copy');
   } finally { process.chdir(cwd); }
 });
+
+test('the rest after a yes whose command did not finish is 1 hour, then 1 day, then 7 days; a try of the move counts too', () => {
+  const h = tmp('oc-home-'); const sd = tmp('oc-state-'); const cwd = tmp('oc-cwd-');
+  put(globalLock(h), lockOf({ 'job-search': ENTRY }));
+  const t0 = Date.parse('2026-12-11T10:00:00Z');
+  const MIN = 60000; const HR = 60 * MIN; const DAYS = 24 * HR;
+  const due = (at) => oc.oldCopiesDue({ stateDir: sd, ...args(h), cwd, now: at }).length;
+  assert.deepEqual([1, 2, 3, 9].map(oc.restMs), [HR, DAYS, 7 * DAYS, 7 * DAYS]);
+  oc.markTried(sd, t0); // the first try
+  assert.deepEqual([due(t0 + 59 * MIN), due(t0 + 61 * MIN)], [0, 1]);
+  oc.markTried(sd, t0 + 2 * HR); // the second try
+  assert.deepEqual([due(t0 + 2 * HR + 23 * HR), due(t0 + 2 * HR + 25 * HR)], [0, 1]);
+  oc.markTried(sd, t0 + 3 * DAYS); // the third try
+  assert.deepEqual([due(t0 + 3 * DAYS + 6 * DAYS), due(t0 + 3 * DAYS + 8 * DAYS)], [0, 1]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(sd, 'old-copy.json'), 'utf8')).tries, 3);
+  // the branch's try (move.json, with its own count) rests the same way
+  fs.rmSync(path.join(sd, 'old-copy.json'));
+  fs.writeFileSync(path.join(sd, 'move.json'), JSON.stringify({ triedAt: new Date(t0).toISOString(), tries: 2 }));
+  assert.deepEqual([due(t0 + 23 * HR), due(t0 + 25 * HR)], [0, 1]);
+});
+
+test('a no on the old copy is not a try: it writes no old-copy.json, and has its own 7 days', () => {
+  reset();
+  put(globalLock(home), lockOf({ 'job-search': ENTRY }));
+  const sd = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
+  assert.equal(runJobs(home, ['old-copy', 'answer', 'no']).code, 0);
+  assert.equal(fs.existsSync(path.join(sd, 'old-copy.json')), false, 'a no is not a try');
+  assert.ok(fs.existsSync(path.join(sd, 'old-copy-declined.json')));
+  assert.equal(oldCopy(runJobs(home, ['start', 'status'])), undefined);
+  assert.equal(runJobs(home, ['old-copy', 'answer', 'yes']).code, 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(sd, 'old-copy.json'), 'utf8')).tries, 1, 'a yes is the first try');
+});
