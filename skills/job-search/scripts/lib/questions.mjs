@@ -11,6 +11,7 @@ import { intervalWords } from './schedule.mjs';
 import { REFERRAL_QUESTION } from './referral.mjs';
 import { ackOf, isWork } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
+import { MODES, MODE_ORDER, RECORD_MODE, modeOf } from './modes.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -55,12 +56,7 @@ export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSen
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
   return {
     questions: [
-      chromeQ('Apply mode', 'How should applications go out?', [
-        { label: 'Fill and send after your yes (Recommended)', description: 'I fill each application, show it to you, and send it only after your yes.' },
-        { label: 'Send on my own', description: 'I send without asking, by your rules; the next question says how new answers are handled.' },
-        { label: 'Fill them, you press submit', description: 'I fill each form in your browser and stop; you check it and press submit.' },
-        { label: 'Find the jobs', description: 'I find the jobs and give you the answers to copy; you apply yourself.' },
-      ], { chromeOff, needs: ['Fill and send', 'Send on my own', 'Fill them'] }),
+      chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
         { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
@@ -83,20 +79,19 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
   };
 }
 
-// What the skill can do, after the resume and the preferences: a plain message, never a question-tool call. The person picks a level in
-// their own words, `modes` maps the answer to `J start record --mode`, and `record` is the command. A part is changed later with its own
+// What the skill can do, after the resume and the preferences: a plain message, never a question-tool call. The person answers in their
+// own words; the agent reads them, records the option that fits (`modes` says what each `--mode` means) and keeps their words, and
+// `record` is the command. A part is changed later with its own
 // question (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
 export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', catchUp: 20, perRound: 5, where: 'employer' };
 const PLAN_MESSAGE = `Got it. Here's what I can do:
-- find the jobs that fit and show them to you
-- fill out the forms in your browser, and you press submit
-- fill them out, show you, and send each one after your yes
-- send them on my own
+${MODE_ORDER.map((k) => `- ${MODES[k].say}`).join('\n')}
 
 What would you like?
 
 For the first round, I'd suggest I just show you the best jobs. You pick, we tune the search, and then I get going on the ones you keep. If you want me to fill or send from the very start, just say so.`;
-const PLAN_MODES = { 'find the jobs': 'open_only', 'fill them, you press submit': 'fill_only', 'fill and send after your yes': 'attended', 'send on my own': 'auto: ask J ask auto next', 'yes to the first-round suggestion only': 'attended' };
+// What each `--mode` means, in the message's words. The agent reads the answer in the person's own words; this is no lookup.
+const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k) => [RECORD_MODE[k], MODES[k].say]));
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;
@@ -126,13 +121,6 @@ const workLine = (profile = {}) => {
 };
 // The saved plan in lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
 // never the defaults. Shown at the start of a session as information; it asks nothing.
-const MODE_WORDS = {
-  attended: 'I fill each application and send it after your yes',
-  auto_no_new: 'I send on my own, and ask you about new answers',
-  auto_write: 'I send on my own, and write new answers too',
-  fill_only: 'I fill each form; you press submit',
-  open_only: 'I find the jobs; you apply yourself',
-};
 const WHERE_WORDS = { employer: "on the employer's own site", site: 'on the job site, where I give you the answers and you apply', ask: 'I ask which one for each job on a job site' };
 export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
   const s = profile.search || {};
@@ -143,7 +131,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
     ...workLine(profile),
-    `Applying: ${MODE_WORDS[profile.applyMode] || MODE_WORDS.attended}`,
+    `Applying: I ${modeOf(profile.applyMode).say}`,
     `Searching: ${intervalWords(profile.frequency || PLAN_DEFAULTS.frequency).replace('once a day', 'every day')}`,
     rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
@@ -156,12 +144,20 @@ export function planPartQuestion(part, opts = {}) {
   return { questions: [all.questions[idx]] };
 }
 
-// After "Send on my own": how new answers are handled. Asked in the auto follow-up call, with the rules and consents.
-export function autoModeQuestion({ chromeOff = false } = {}) {
-  return { questions: [chromeQ('New answers', 'When a form asks something new, should I write the answer and send it, or check it with you first?', [
-    { label: 'Check it with me first (Recommended)', description: 'I use your resume and answers you gave or approved. A new answer is drafted and that job waits for your yes.' },
-    { label: 'Write it and send', description: 'I also send the answers I draft for new questions, and agree to privacy notices and terms (arbitration too), without showing them to you first.' },
-  ], { chromeOff, needs: ['Check it with me', 'Write it and send'] })] };
+// The offer to send on the person's own, at the time their words named (`J report` prints `later`): one question, and a yes is the
+// switch itself, with no second question. `unchanged` is how many of the last applications they okayed went out with no answer changed.
+export const LATER_YES = 'Yes, send them';
+export function laterQuestion({ unchanged = 0 } = {}) {
+  const okayed = unchanged ? ` You okayed my last ${unchanged === 1 ? 'application' : `${unchanged} applications`} without changing a word.` : '';
+  return {
+    questions: [q('On my own', `Quick one.${okayed} Want me to send ${unchanged ? 'ones like these' : 'applications'} on my own? I'd still stop and ask when a form has a question I haven't answered before. Everything I send shows up on your board.`, [
+      { label: LATER_YES, description: 'I send the ones that only use answers you\'ve already okayed, and ask about anything new.' },
+      { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
+      { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
+    ])],
+    record: { [LATER_YES]: 'J start record --mode auto_no_new --words "<their words>"', 'Keep asking me': 'J start later done', 'Don\'t ask again': 'J start later done' },
+    say: { [LATER_YES]: 'Done. I\'ll send the ones that only use answers you\'ve already okayed, and ask about anything new. Say \'ask me again\' anytime to go back.' },
+  };
 }
 
 // Optional freelance/contract search track: same search settings and cadence, finding only (never auto-applies on ban-risk marketplaces).

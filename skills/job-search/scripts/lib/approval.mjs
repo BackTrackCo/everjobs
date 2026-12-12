@@ -72,3 +72,13 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
   return { ok: true };
 }
+
+// The applications the person said yes to that went out, and, newest yes first, how many in a row went out with every answer as I
+// wrote it (a field still holds the writer's draft: an edit with the yes replaced it). Facts for the agent's judgment, never a rule.
+const SENT = ['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
+const asWritten = (j) => ((j.sheet && j.sheet.fields) || []).every((f) => typeof (j.drafts || {})[f.label] !== 'string' || String(f.value) === j.drafts[f.label]);
+export function approvedSent(state) {
+  const sent = Object.entries(state.approvals || {}).filter(([k]) => state.jobs[k] && SENT.includes(state.jobs[k].status)).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).map(([k]) => state.jobs[k]);
+  const edited = sent.findIndex((j) => !asWritten(j));
+  return { approved: sent.length, unchanged: edited < 0 ? sent.length : edited };
+}

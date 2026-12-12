@@ -66,7 +66,12 @@ test('--later saves when to offer more; J report hands it to the agent after the
   assert.equal(laterOf(), null, 'no round has finished yet');
   endRound();
   store.updateState((s) => { s.jobs[key(1)].status = 'submitted'; });
-  assert.deepEqual(laterOf(), { words: 'after the first round', mode: 'attended', rounds: 1, sent: 1 });
+  assert.deepEqual(laterOf(), { words: 'after the first round', mode: 'attended', rounds: 1, sent: 1, approved: 0, approvedUnchanged: 0 });
+  // the person's yes on an application that went out, with every answer as written: a fact for the agent's judgment
+  store.updateState((s) => { const j = s.jobs[key(1)]; j.drafts = { 'Why us?': 'Because compilers.' }; j.sheet = { hash: 'h1', passed: true, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'answer' }] }; s.approvals[key(1)] = { sheetHash: 'h1', at: new Date().toISOString() }; });
+  assert.deepEqual([laterOf().approved, laterOf().approvedUnchanged], [1, 1]);
+  store.updateState((s) => { s.jobs[key(1)].sheet.fields[0].value = 'Because I build compilers.'; });
+  assert.deepEqual([laterOf().approved, laterOf().approvedUnchanged], [1, 0], 'an answer the person changed with the yes');
   assert.equal(J('start', 'later', 'done').code, 0);
   assert.equal(laterOf(), null, 'offered: not again');
   J('start', 'later', 'after a few applications');

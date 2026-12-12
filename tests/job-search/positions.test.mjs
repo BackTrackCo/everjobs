@@ -32,10 +32,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
   assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
   assert.deepEqual(p.questions[0].options.map((o) => o.label), ['Fill and send after your yes (Recommended)', 'Send on my own', 'Fill them, you press submit', 'Find the jobs']);
+  assert.equal(p.questions[0].options[1].description, 'I send them on my own whenever I can, and ask you when I\'m missing something.', 'one description, as the setup message says it');
   assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
-  assert.match(q.autoModeQuestion().questions[0].options[0].description, /A new answer is drafted and that job waits for your yes/);
-  assert.deepEqual(q.autoModeQuestion().questions[0].options.map((o) => o.label), ['Check it with me first (Recommended)', 'Write it and send']);
-  assert.deepEqual(q.validateAsk(q.autoModeQuestion()), []);
+  assert.equal(q.autoModeQuestion, undefined, '"Send on my own" has no follow-up question');
+  assert.deepEqual(q.validateAsk(q.laterQuestion({ unchanged: 8 })), []);
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 

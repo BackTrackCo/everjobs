@@ -8,7 +8,7 @@ import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRulesPath, writingSamplesPath } from './lib/paths.mjs';
 import { applyOp, applyOps, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, recordWriting, updateState, view } from './lib/store.mjs';
 
-import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
+import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, awaitsKeep, keepJobs, pickList, pickPending, pushDay } from './lib/work.mjs';
@@ -20,7 +20,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { WRITING_HOLDS, applyNext, applyPathOf, inFlight, confirmDryRun, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
+import { AUTO_MODES, WRITING_HOLDS, applyNext, applyPathOf, consentStatus, dryRunDone, inFlight, confirmDryRun, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, findTenjin, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -31,7 +31,8 @@ import { DEFAULT_RULES, activeDefaults, defaultRulesBlock, removeDefault, buildC
 import { pruneResults } from './lib/router.mjs';
 import { firstApplicationHosts, renderReport, yesNeeded } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
-import { CHROME_STEPS, maySubmit, stateLine } from './lib/approval.mjs';
+import { CHROME_STEPS, approvedSent, maySubmit, stateLine } from './lib/approval.mjs';
+import { modeOf } from './lib/modes.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
 import { dollars, writerJobCents } from './lib/prices.mjs';
@@ -70,12 +71,22 @@ function loopStatus(st, missing = [], now = Date.now()) {
 const SENT_STATUSES = ['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
-// The line said after the paid extras answer: the saved plan in words.
-const WHERE_SAY = { employer: " and apply on each company's own site", site: ' and give you the answers to apply on the job site', ask: ' and ask you where to apply when a job is also on a job site' };
-function planSay(mode, frequency, where, count) {
-  const tail = mode === 'open_only' ? '' : mode === 'fill_only' && where === 'employer' ? " and fill the forms on each company's own site" : WHERE_SAY[where] || '';
-  return `I'll check for new jobs ${intervalWords(frequency).replace('once a day', 'every day')}${count ? ` (${count})` : ''}${tail}. You can change any of this anytime.`;
+// The line said after the paid extras answer: the saved plan in words, with the mode's own sentence (modes.mjs). Finding only says
+// nothing about where to apply.
+const WHERE_SAY = { employer: " I use each company's own site.", site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
+// Said when sending on my own starts before the person said yes to any application that went out: the first one is a test form.
+const TEST_FORM_SAY = " Before the first one goes out, I'll show you one filled form so you can see how I answer.";
+function planSay(mode, frequency, where, count, testForm = false) {
+  const tail = mode === 'open_only' ? '' : WHERE_SAY[where] || '';
+  return `I'll check for new jobs ${intervalWords(frequency).replace('once a day', 'every day')}${count ? ` (${count})` : ''}, and I'll ${modeOf(mode).say}.${tail}${testForm ? TEST_FORM_SAY : ''} You can change any of this anytime.`;
 }
+// "Send on my own" without rules of the person's own: the search's role words, the places the reviews judged against, any hiring
+// system, and no score floor of its own (the unattended fit bar still holds). A job outside them waits for the person.
+const derivedUnattended = (profile) => {
+  const s = profile.search || {};
+  const roles = [...new Set([s.role, ...(s.roleWords || []), ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))];
+  return { roles, places: verdictPlaces(profile), ...(typeof s.remote === 'boolean' ? { remote: s.remote } : {}), minScore: 0, hosts: ['*'] };
+};
 
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
@@ -1499,7 +1510,7 @@ const commands = {
     // from their words and the counts whether that time has come (references/questions.md). Until `J start later done`.
     const laterSaved = (s.start || {}).later;
     const later = laterSaved && !laterSaved.doneAt && !pickPending(s) && searchOf(s).rounds.length
-      ? { words: laterSaved.words, mode: readProfile().applyMode || 'attended', rounds: searchOf(s).rounds.length, sent: Object.values(s.jobs).filter((j) => SENT_STATUSES.includes(j.status)).length }
+      ? { words: laterSaved.words, mode: readProfile().applyMode || 'attended', rounds: searchOf(s).rounds.length, sent: Object.values(s.jobs).filter((j) => SENT_STATUSES.includes(j.status)).length, ...((({ approved, unchanged }) => ({ approved, approvedUnchanged: unchanged }))(approvedSent(s))) }
       : null;
     const full = renderReport(s, loadOverlay(), base);
     // While the first-run pick is pending, the short report lists the jobs to keep and asks which; the full report is as it was.
@@ -2017,8 +2028,9 @@ const commands = {
     const parsedEvery = askedEvery === undefined || askedEvery === true ? null : parseInterval(askedEvery);
     if (askedEvery !== undefined && !parsedEvery) return out({ error: 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days, for example --every "3 hours"' }, 2);
     if (flags.freelance !== undefined && !['off', 'also', 'only'].includes(flags.freelance)) return out({ error: 'freelance must be off, also or only' }, 2);
-    const mode = flags.mode || 'attended';
-    const frequency = parsedEvery || 'daily';
+    // A part the record is not given keeps what the profile has (a later record changes only what the person named).
+    const mode = flags.mode || profile.applyMode || 'attended';
+    const frequency = parsedEvery || profile.frequency || 'daily';
     // No answer to the count means no limit: nothing is recorded. A catch-up and the number for each round are one rule.
     let positions = 'skip';
     const perRoundFlag = flags['per-round'] !== undefined ? flags['per-round'] : flags['per-day']; // --per-day is the older name of the same number
@@ -2037,9 +2049,10 @@ const commands = {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
     }
-    // No answer to where means the employer's site, recorded as the person's own setting.
-    const where = flags.where || 'employer';
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}) };
+    // No answer to where means the employer's site (or what an earlier record saved), recorded as the person's own setting.
+    const where = flags.where || (profile.apply || {}).where || 'employer';
+    const auto = AUTO_MODES.includes(mode);
+    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(auto && !profile.unattended ? { unattended: derivedUnattended(profile) } : {}) };
     writeJsonAtomic(profileFile(), nextProfile);
     if (fillOnlyFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
     const now = new Date().toISOString();
@@ -2051,13 +2064,34 @@ const commands = {
       // With --no-pick (the person wants to fill or send from the start) there is no pick: the first search is worked on as every later one.
       const first = !(s.start || {}).firstAt && !(s.start || {}).positionsAt;
       s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
+      // Sending on my own answers any offer of more: the offer ends.
+      if (auto && s.start.later && !s.start.later.doneAt && flags.later === undefined) s.start.later = { ...s.start.later, doneAt: now };
     });
+    // "Send on my own" is one yes: this record is the person's consent, to their own unattended rules or to the ones derived from the
+    // search, with a new answer waiting for them. A consent still current stays as it is. A first consent after a yes to an application
+    // that went out has no test form; before one, the first unattended handout is a test form (a dry run), as after any change to the rules.
+    let consent = null;
+    if (auto) {
+      const overlay = loadOverlay();
+      consent = updateState((s) => {
+        const was = consentStatus(s, nextProfile, overlay);
+        if (was.ok) return { ok: true, testForm: !dryRunDone(s, nextProfile, overlay) };
+        try { recordConsent(s, nextProfile, overlay, Date.now(), 'wait'); } catch (e) { return { ok: false, error: e.message }; }
+        (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded with the yes to send on my own (a new answer waits for the person)' });
+        const okayed = was.reason === 'no_consent' ? approvedSent(s).approved : 0;
+        if (!okayed) return { ok: true, testForm: true };
+        s.consent.dryRun = { records: [], confirmedAt: now, rulesHash: rulesHash(nextProfile, overlay), from: 'approved_sent' };
+        (s.consentLog ||= []).push({ at: now, what: `no test form: ${okayed} application${okayed === 1 ? '' : 's'} the person said yes to went out` });
+        return { ok: true, testForm: false };
+      });
+    }
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
-    const next = (['attended', 'fill_only', 'open_only'].includes(mode)
-      ? `Do not stop after recording start choices: run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).`
-      : `Do not stop after recording start choices: show the unattended rules back for consent, run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).`) + (flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }), say: planSay(mode, frequency, where, (qs.savedPlanFacts(nextProfile, loadOverlay()).find((l) => l.startsWith('New jobs: ')) || '').slice(10)), loop, next, note: ['attended', 'fill_only', 'open_only'].includes(mode) ? 'no consent is needed for this mode' : 'an auto mode also needs the unattended rules shown back, a clear yes, then consent record (and consent record writing for auto_write)' });
+    const setupDone = Boolean((st.start || {}).firstAt || (st.start || {}).positionsAt);
+    const next = (setupDone
+      ? 'The change is saved and applies now. Say the `say` line; nothing else to run.'
+      : `Do not stop after recording start choices: run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).`) + (consent && !consent.ok ? ` Sending on my own is not on yet (${consent.error}): set profile.unattended with the person, then J consent record unattended --optional-writing wait.` : '') + (flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }), say: planSay(mode, frequency, where, (qs.savedPlanFacts(nextProfile, loadOverlay()).find((l) => l.startsWith('New jobs: ')) || '').slice(10), Boolean(consent && consent.ok && consent.testForm)), loop, next, ...(consent ? { consent } : {}), note: auto ? 'the yes to this mode is the consent; nothing else to ask' : 'no consent is needed for this mode' });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   async ask([kind], flags) {
@@ -2137,8 +2171,8 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), auto: () => qs.autoModeQuestion({ chromeOff: loadState().chrome === 'off' }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion() }[kind];
-    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | approve | approve-pick | approval --key <job>' }, 2);
+    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), later: () => qs.laterQuestion({ unchanged: approvedSent(loadState()).unchanged }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion() }[kind];
+    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | later | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | approve | approve-pick | approval --key <job>' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     const p = make();
     if (p.plain) return out(p);

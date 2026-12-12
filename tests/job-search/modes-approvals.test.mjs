@@ -35,7 +35,7 @@ test('no question or option text names the free-text option; a form option that 
   const ok = { questions: [{ header: 'Missing fact', question: 'How did you hear?', options: [{ label: 'Other job boards', description: 'the form\'s option' }, { label: 'LinkedIn', description: 'x' }] }] };
   assert.deepEqual(qs.validateAsk(ok), []);
   assert.equal(qs.START_RESUME_QUESTION, undefined);
-  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveListQuestion(3), qs.autoModeQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
+  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveListQuestion(3), qs.laterQuestion({ unchanged: 8 })]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
 });
 
 test('a place or a role is a plain question with the guess in its text; a fact uses the form\'s own options or a plain list', () => {
