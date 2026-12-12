@@ -134,3 +134,12 @@ test('a dev plugin id, or a run that is not the eververb plugin, gets no ask', (
   assert.equal(au.check({ configDir: cfg, scriptDir: ROOT }).due, true);
   assert.equal(au.check({ configDir: cfg, scriptDir: os.tmpdir() }).why, 'dev');
 });
+
+test('the entry that the install writes (the same source, no autoUpdate, other keys kept) gets autoUpdate: true, in any repo case', () => {
+  reset(); install();
+  put(settingsFile, { extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'backtrackco/EVERVERB' }, note: 'kept' } }, enabledPlugins: { 'everjobs@eververb': true } });
+  assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked: the install left it with no autoUpdate');
+  const r = runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(run(r.json.command).status, 0);
+  assert.deepEqual(readSettings(), { extraKnownMarketplaces: { eververb: { source: SRC, note: 'kept', autoUpdate: true } }, enabledPlugins: { 'everjobs@eververb': true } });
+});
