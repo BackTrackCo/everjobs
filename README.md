@@ -22,7 +22,11 @@ Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start
 
 ## Update
 
-Ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session. To get updates by themselves, turn on auto-update for the eververb marketplace in `/plugin`, on the Marketplaces tab.
+The first `/everjobs-start` asks once to turn on updates, or you can turn them on in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
+
+## Uninstall
+
+Ask your agent to remove the everjobs plugin, or run `claude plugin uninstall everjobs@eververb`. To remove the eververb catalog too, run `claude plugin marketplace remove eververb`: it also deletes the settings entry that turns on updates, and uninstalls every plugin from that catalog. If Claude Code adds the catalog again at the next start, a settings file still declares it: remove its `extraKnownMarketplaces` entry for eververb there, or ask your agent.
 
 ## What it does
 

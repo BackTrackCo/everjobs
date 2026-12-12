@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay } from './overlay.mjs';
@@ -15,6 +16,7 @@ import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue } from './oldcopy.mjs';
+import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
 
 const profileFile = () => path.join(stateDir(), 'profile.json');
 const readProfile = () => readJson(profileFile(), {});
@@ -140,6 +142,12 @@ export const ITEMS = [
     words: () => OLD_COPY_WORDS(),
   },
   {
+    // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and it never holds the update stamp.
+    id: 'auto_update', kind: 'agent', onlyWith: 'oldCopy',
+    needed: () => autoUpdateDue(),
+    words: () => AUTO_UPDATE_WORDS,
+  },
+  {
     id: 'old_profile_eeo', kind: 'agent',
     needed: ({ profile }) => eeoWords(profile) !== null,
     words: ({ profile }) => `The profile holds the person's own demographic answers in an old field (eeo): ${eeoWords(profile)}. Save them as their own text with J eeo set "<those words>"; that also removes the old field.`,
@@ -156,6 +164,27 @@ const oldCopies = (now = Date.now()) => (declinedRecently(now) ? [] : oldCopiesD
 const OLD_COPY_WORDS = () => 'An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask old-copy and ask that one question with the question tool, then run J old-copy answer yes or J old-copy answer no with the person\'s answer, and follow the `next` it prints.';
 const OLD_COPY_YES_NEXT = 'run each of `commands` with your own Bash call, one command per call and never chained to another command, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
 const OLD_COPY_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
+
+// Auto-update (autoupdate.mjs decides whether it is due). A "no" is remembered for 7 days in its own file, like the old-copy question.
+const autoDeclinedFile = () => path.join(stateDir(), 'auto-update-declined.json');
+const autoDeclinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(autoDeclinedFile(), {}) || {}).declinedAt); return Number.isFinite(t) && now - t < OLD_COPY_NO_DAYS * DAY; };
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const autoUpdateState = () => autoUpdateCheck({ configDir: configDirOf(), scriptDir: SCRIPT_DIR });
+const autoUpdateDue = (now = Date.now()) => !autoDeclinedRecently(now) && autoUpdateState().due;
+const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no. Do nothing else for it, and never run a command before the person\'s yes.';
+const AUTO_UPDATE_YES_NEXT = 'run `command` with your own Bash call, by itself and never chained to another command, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
+const AUTO_UPDATE_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
+
+// The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
+// touches a settings.json that does not parse); a no is remembered for 7 days.
+export function autoUpdateAnswer(answer, now = Date.now()) {
+  if (answer === 'no') { writeJsonAtomic(autoDeclinedFile(), { declinedAt: new Date(now).toISOString() }); return { recorded: true, next: AUTO_UPDATE_NO_NEXT }; }
+  fs.rmSync(autoDeclinedFile(), { force: true });
+  const c = autoUpdateState();
+  if (!c.due) return { recorded: true, next: 'updates need no change here; go on.' };
+  if (c.manual) return { recorded: true, manual: MANUAL, next: `say one line, in your own words: ${MANUAL} Do not edit settings.json.` };
+  return { recorded: true, command: enableCommand(configDirOf()), next: AUTO_UPDATE_YES_NEXT };
+}
 
 // The person's answer to the old-copy question. Code records it first (the hour of rest starts with any answer, so a blocked removal is not
 // asked again at once), and prints the removal commands only for a yes.
@@ -207,7 +236,7 @@ export function isUpdate() {
   const st = loadState();
   return st.upkeepStamp ? st.upkeepStamp !== skillStamp() : (st.notesSeen || 0) < LATEST_NOTE;
 }
-export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
+export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy' || t.id === 'auto_update') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
 
 // What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
 // items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
@@ -221,8 +250,7 @@ export function updateBlock({ oldCopy = false } = {}) {
 
 // Only the old-copy item, for an attended `J tenjin` or `J start status` when no update is due.
 export function upkeepOldCopy() {
-  const item = ITEMS.find((i) => i.id === 'old_copy');
-  if (!item.needed()) return null;
-  const todo = [{ id: item.id, do: item.words() }];
+  const todo = ITEMS.filter((i) => i.onlyWith === 'oldCopy' && i.needed()).map((i) => ({ id: i.id, do: i.words() }));
+  if (!todo.length) return null;
   return { todo, next: upkeepNext({ update: false, todo }) };
 }

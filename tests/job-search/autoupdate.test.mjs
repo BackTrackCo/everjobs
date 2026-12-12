@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { ROOT, runJobs, tmpHome } from './helpers/env.mjs';
+
+const home = tmpHome();
+const cfg = path.join(home, '.claude');
+const au = await import('../../skills/everjobs-start/scripts/lib/autoupdate.mjs');
+
+const settingsFile = path.join(cfg, 'settings.json');
+const put = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof v === 'string' ? v : JSON.stringify(v, null, 2)); };
+const readSettings = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+// This repo stands in for the installed plugin: installed_plugins.json says everjobs@<catalog> lives here.
+const install = (id = 'everjobs@eververb') => put(path.join(cfg, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { [id]: [{ scope: 'user', installPath: ROOT }] } });
+const reset = () => { fs.rmSync(cfg, { recursive: true, force: true }); fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search'), { recursive: true, force: true }); fs.mkdirSync(cfg, { recursive: true }); };
+const SRC = { source: 'github', repo: 'BackTrackCo/eververb' };
+const todo = (r) => (((r.json || {}).upkeep || {}).todo || []).find((t) => t.id === 'auto_update');
+const run = (cmd) => spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home } });
+
+test('a plugin from eververb with updates off is asked about, in an attended turn only', () => {
+  reset(); install();
+  const r = runJobs(home, ['start', 'status']);
+  assert.ok(todo(r), 'listed');
+  assert.match(todo(r).do, /J ask auto-update/);
+  assert.match(todo(r).do, /J auto-update answer yes or J auto-update answer no/);
+  assert.doesNotMatch(todo(r).do, /node |settings\.json/);
+  const q = runJobs(home, ['ask', 'auto-update']);
+  assert.equal(q.code, 0);
+  assert.equal(q.json.questions[0].header, 'Updates');
+  assert.deepEqual(q.json.questions[0].options.map((o) => o.label), ['Yes, turn on updates', 'Not now']);
+  assert.equal(runJobs(home, ['ask', 'auto-update', '--unattended']).code, 4);
+  assert.equal(runJobs(home, ['auto-update', 'answer', 'yes', '--unattended']).code, 4);
+  assert.equal(todo(runJobs(home, ['start', 'status', '--unattended'])), undefined);
+});
+
+test('yes prints one command, which merges the entry and keeps every other key, with 2-space indent', () => {
+  reset(); install();
+  put(settingsFile, { theme: 'dark', permissions: { allow: ['Bash(ls)'] }, extraKnownMarketplaces: { other: { source: { source: 'github', repo: 'a/b' } } } });
+  const r = runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(r.code, 0);
+  assert.match(r.json.command, /^node '.*autoupdate\.mjs' enable '.*'$/);
+  assert.doesNotMatch(r.json.command, /&&|;|\|/);
+  assert.match(r.json.next, /by itself and never chained/);
+  assert.match(r.json.next, /after your first message in a session/);
+  assert.match(r.json.next, /\/reload-plugins/);
+  assert.equal(fs.readFileSync(settingsFile, 'utf8').includes('eververb'), false, 'nothing is written before the command runs');
+  const c = run(r.json.command);
+  assert.equal(c.status, 0, c.stderr);
+  assert.match(c.stdout, /updates on/);
+  const s = readSettings();
+  assert.equal(s.theme, 'dark');
+  assert.deepEqual(s.permissions, { allow: ['Bash(ls)'] });
+  assert.deepEqual(s.extraKnownMarketplaces.other, { source: { source: 'github', repo: 'a/b' } });
+  assert.deepEqual(s.extraKnownMarketplaces.eververb, { source: SRC, autoUpdate: true });
+  assert.match(fs.readFileSync(settingsFile, 'utf8'), /^\{\n  "theme": "dark",/);
+  assert.deepEqual(fs.readdirSync(cfg).filter((f) => f.endsWith('.tmp')), [], 'the temp file is renamed away');
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'not asked again');
+  // a missing settings.json is created
+  fs.rmSync(settingsFile);
+  assert.equal(run(r.json.command).status, 0);
+  assert.deepEqual(readSettings(), { extraKnownMarketplaces: { eververb: { source: SRC, autoUpdate: true } } });
+});
+
+test('an entry that already says true or false, and a known_marketplaces.json that says on, mean no ask and no write', () => {
+  for (const [entry, label] of [[{ source: SRC, autoUpdate: true }, 'true'], [{ source: SRC, autoUpdate: false }, 'false']]) {
+    reset(); install();
+    const text = JSON.stringify({ extraKnownMarketplaces: { eververb: entry } });
+    put(settingsFile, text);
+    assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, label);
+    const r = runJobs(home, ['auto-update', 'answer', 'yes']);
+    assert.equal(r.json.command, undefined, label);
+    assert.equal(run(au.enableCommand(cfg)).stdout.includes('updates on'), false, label);
+    assert.equal(fs.readFileSync(settingsFile, 'utf8'), text, `${label}: untouched`);
+  }
+  reset(); install();
+  put(path.join(cfg, 'plugins', 'known_marketplaces.json'), { eververb: { source: SRC, autoUpdate: true } });
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'known_marketplaces.json on');
+  assert.equal(fs.existsSync(settingsFile), false);
+  assert.match(run(au.enableCommand(cfg)).stdout, /already on/);
+  assert.equal(fs.existsSync(settingsFile), false, 'nothing written');
+});
+
+test('an entry with a different source is left alone', () => {
+  reset(); install();
+  const text = JSON.stringify({ extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'someone/else' } } } });
+  put(settingsFile, text);
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined);
+  assert.equal(run(au.enableCommand(cfg)).status, 4);
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), text);
+});
+
+test('a settings.json that does not parse is never touched, and the manual way prints', () => {
+  reset(); install();
+  const text = '{ "theme": "dark", // a comment\n';
+  put(settingsFile, text);
+  assert.ok(todo(runJobs(home, ['start', 'status'])));
+  const r = runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(r.json.command, undefined);
+  assert.match(r.json.manual, /\/plugin/);
+  assert.match(r.json.manual, /Marketplaces tab/);
+  assert.match(r.json.manual, /eververb/);
+  const c = run(au.enableCommand(cfg));
+  assert.equal(c.status, 3);
+  assert.match(c.stdout, /\/plugin, open the Marketplaces tab, choose eververb, and turn on auto-update/);
+  assert.equal(fs.readFileSync(settingsFile, 'utf8'), text);
+});
+
+test('no is kept for 7 days in its own file, and yes clears it', () => {
+  reset(); install();
+  const r = runJobs(home, ['auto-update', 'answer', 'no']);
+  assert.match(r.json.next, /7 days/);
+  const f = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'auto-update-declined.json');
+  assert.ok(fs.existsSync(f));
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'not asked within 7 days');
+  assert.equal(fs.existsSync(settingsFile), false, 'a no writes nothing');
+  const old = new Date(Date.now() - 8 * 86400000).toISOString();
+  fs.writeFileSync(f, JSON.stringify({ declinedAt: old }));
+  assert.ok(todo(runJobs(home, ['start', 'status'])), 'asked again after 8 days');
+  runJobs(home, ['auto-update', 'answer', 'yes']);
+  assert.equal(fs.existsSync(f), false);
+  assert.notEqual(runJobs(home, ['auto-update', 'answer', 'maybe']).code, 0);
+});
+
+test('a dev plugin id, or a run that is not the eververb plugin, gets no ask', () => {
+  reset(); install('everjobs@everjobs-dev');
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined);
+  assert.equal(au.check({ configDir: cfg, scriptDir: ROOT }).why, 'dev');
+  reset();
+  assert.equal(todo(runJobs(home, ['start', 'status'])), undefined, 'no installed_plugins.json');
+  install();
+  assert.equal(au.check({ configDir: cfg, scriptDir: ROOT }).due, true);
+  assert.equal(au.check({ configDir: cfg, scriptDir: os.tmpdir() }).why, 'dev');
+});

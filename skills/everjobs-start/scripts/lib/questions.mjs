@@ -182,6 +182,15 @@ export function oldCopyQuestion() {
   };
 }
 
+export function autoUpdateQuestion() {
+  return {
+    questions: [q('Updates', 'May I turn on updates for the everjobs plugin? Claude Code then checks the eververb catalog for a new version after your first message in a session.', [
+      { label: 'Yes, turn on updates', description: 'I turn on auto-update for the eververb catalog in your Claude Code settings. A new version loads in your next session or after /reload-plugins.' },
+      { label: 'Not now', description: 'I leave updates off and ask again in 7 days.' },
+    ])],
+  };
+}
+
 export function freelanceQuestion() {
   return {
     questions: [q('Freelance', 'Should I also search for freelance and contract work?', [

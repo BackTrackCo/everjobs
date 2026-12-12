@@ -142,3 +142,10 @@ test('writing rules: remove and replace one saved rule by its words; a rule that
   const id = J().json.defaults[0].id;
   assert.equal(J('remove', '--default', id).json.removed, id);
 });
+
+test('the README: updates are asked once at the first start, and the uninstall line names the settings entry', () => {
+  const r = read('README.md');
+  assert.match(r, /The first `\/everjobs-start` asks once to turn on updates, or you can turn them on in `\/plugin`/);
+  assert.match(r, /claude plugin marketplace remove eververb/);
+  assert.match(r, /remove its `extraKnownMarketplaces` entry for eververb there, or ask your agent/);
+});
