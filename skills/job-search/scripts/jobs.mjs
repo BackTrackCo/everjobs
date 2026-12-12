@@ -2054,9 +2054,9 @@ const commands = {
     });
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
-    const next = ['attended', 'fill_only', 'open_only'].includes(mode)
+    const next = (['attended', 'fill_only', 'open_only'].includes(mode)
       ? `Do not stop after recording start choices: run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).`
-      : `Do not stop after recording start choices: show the unattended rules back for consent, run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).` + (flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
+      : `Do not stop after recording start choices: show the unattended rules back for consent, run the first search and J report, then start J watch last (or state manual / schedule loop status in Codex).`) + (flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }), say: planSay(mode, frequency, where, (qs.savedPlanFacts(nextProfile, loadOverlay()).find((l) => l.startsWith('New jobs: ')) || '').slice(10)), loop, next, note: ['attended', 'fill_only', 'open_only'].includes(mode) ? 'no consent is needed for this mode' : 'an auto mode also needs the unattended rules shown back, a clear yes, then consent record (and consent record writing for auto_write)' });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.

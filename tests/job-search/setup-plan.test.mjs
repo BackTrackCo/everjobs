@@ -334,6 +334,14 @@ test('start status with no saved plan prints no plan lines', () => {
   assert.equal(r.steps.length, 4, 'the setup task list while setup is not finished');
 });
 
+test('--no-pick tells the agent to close the pick task in every apply mode', () => {
+  for (const mode of ['attended', 'fill_only', 'open_only', 'auto_no_new']) {
+    J('profile', 'set', JSON.stringify({ applyMode: null }));
+    assert.match(J('start', 'record', '--mode', mode, '--no-pick').json.next, /mark the task 'You pick the jobs' done/, mode);
+  }
+  assert.doesNotMatch(J('start', 'record', '--mode', 'attended').json.next, /You pick the jobs/, 'with a pick, nothing to close');
+});
+
 test('J start record says the plan back in one line, built from the frequency, the mode and where to apply', () => {
   const say = (...a) => J('start', 'record', ...a).json.say;
   assert.match(say('--mode', 'attended', '--every', '3 hours', '--where', 'site'), /^I'll check for new jobs every 3 hours \([^)]*\) and give you the answers to apply on the job site\./);
