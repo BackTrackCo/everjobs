@@ -11,7 +11,7 @@ if echo "$out" | grep -q 'SKILLS_SKILL_SKIPPED'; then
   exit 1
 fi
 want=$(ls skills/*/SKILL.md | wc -l | tr -d ' ')
-if ! echo "$out" | grep -q "Found $want skills"; then
+if ! echo "$out" | grep -q "Found $want skill"; then
   echo "check-skills: expected $want skills" >&2
   exit 1
 fi

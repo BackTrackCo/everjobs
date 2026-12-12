@@ -5,9 +5,9 @@ import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const tenjinLib = await import('../../skills/job-search/scripts/lib/tenjin.mjs');
-const money = await import('../../skills/job-search/scripts/lib/money.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const tenjinLib = await import('../../skills/everjobs-start/scripts/lib/tenjin.mjs');
+const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 
 // A fake tenjin under the temporary HOME that logs every call.
 const bin = path.join(home, '.local', 'bin');

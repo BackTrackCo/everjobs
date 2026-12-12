@@ -172,6 +172,24 @@ export function autoModeQuestion({ chromeOff = false } = {}) {
   ], { chromeOff, needs: ['Auto apply', 'Fully auto'] })] };
 }
 
+export function oldCopyQuestion() {
+  return {
+    questions: [q('Old copy', 'An old copy of Job Search is still installed next to the everjobs plugin. May I remove the old copy? Your resume, applications and writing rules stay where they are.', [
+      { label: 'Yes, remove the old copy', description: 'I remove it now, and the next Claude Code session loads only the plugin.' },
+      { label: 'Not now', description: 'I leave it and ask again in 7 days.' },
+    ])],
+  };
+}
+
+export function autoUpdateQuestion() {
+  return {
+    questions: [q('Updates', 'May I turn on updates for the everjobs plugin? Claude Code then checks the eververb catalog for a new version after your first message in a session.', [
+      { label: 'Yes, turn on updates', description: 'I turn on auto-update for the eververb catalog in your Claude Code settings. A new version loads in your next session or after /reload-plugins.' },
+      { label: 'No, keep them off', description: 'I leave updates off and do not ask again. You can turn them on later in /plugin, on the Marketplaces tab, under eververb.' },
+    ])],
+  };
+}
+
 // Optional freelance/contract search track: same search settings and cadence, finding only (never auto-applies on ban-risk marketplaces).
 export function freelanceQuestion() {
   return {

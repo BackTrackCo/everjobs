@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-export const SKILL = path.join(ROOT, 'skills', 'job-search');
+export const SKILL = path.join(ROOT, 'skills', 'everjobs-start');
 export const JOBS = path.join(SKILL, 'scripts', 'jobs.mjs');
 export const FIX = path.join(ROOT, 'tests', 'job-search', 'fixtures');
 export const fixture = (n) => JSON.parse(fs.readFileSync(path.join(FIX, n), 'utf8'));
@@ -80,7 +80,7 @@ export function noReferrals() {
 
 // The one generic reader of routed answers: the ingest shape for a need, or a thrown reason, as the old per-seller readers did.
 export async function reader() {
-  const { readResult } = await import('../../../skills/job-search/scripts/lib/reader.mjs');
+  const { readResult } = await import('../../../skills/everjobs-start/scripts/lib/reader.mjs');
   const read = (kind, result, fields = {}) => { const r = readResult(kind, result, fields); if (!r.ok) throw new Error(r.reason); return r.ingest; };
   return { read, readResult };
 }

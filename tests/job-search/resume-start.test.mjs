@@ -7,7 +7,7 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 import { spawnSync } from 'node:child_process';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const rs = await import(`${S}resume.mjs`);
 const router = await import(`${S}router.mjs`);
@@ -69,7 +69,7 @@ test('a file is read in place (text) or kept by path (PDF); a missing file or a 
   assert.equal(J('resume', 'set', '--file', path.join(dir, 'nope.pdf')).json.read, false);
   fs.writeFileSync(path.join(dir, 'cv.exe'), 'x');
   assert.match(J('resume', 'set', '--file', path.join(dir, 'cv.exe')).json.ask, /PDF, a Word file, Markdown or text/);
-  const t = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'scripts', 'jobs.mjs'), 'resume', 'set', '--text'], { input: 'Typed resume text', encoding: 'utf8', env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: process.env.TENJIN_SKILLS_DIR } });
+  const t = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'resume', 'set', '--text'], { input: 'Typed resume text', encoding: 'utf8', env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: process.env.TENJIN_SKILLS_DIR } });
   assert.equal(JSON.parse(t.stdout).source, 'text');
   assert.equal(fs.readFileSync(path.join(stateDir(), 'resume.txt'), 'utf8'), 'Typed resume text');
   assert.equal(fs.statSync(path.join(stateDir(), 'resume.txt')).mode & 0o777, 0o600);
@@ -226,7 +226,7 @@ test('the board search: one recorded mapper for the catalog tool, no seller name
   assert.deepEqual([ws.exa.RECORDED, ws.exa.TOOL, ws.exa.HOST], [true, 'exa-search', 'api.exa.ai']);
   assert.equal(ws.agentsearch, undefined, 'the {query} route\'s mappers are gone');
   assert.equal(ws.brave, undefined);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'graph.json'), 'utf8')).needTemplates.web_search, undefined, 'no routed {query} need text for the board search');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).needTemplates.web_search, undefined, 'no routed {query} need text for the board search');
   const r = rd.read('web_search', WS.step2.envelope.result);
   assert.equal(r.results.length, 5);
   assert.ok(r.results.every((x) => /greenhouse\.io|ashbyhq\.com|lever\.co/.test(x.url)));

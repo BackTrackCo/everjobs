@@ -5,7 +5,7 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const lease = await import(`${S}lease.mjs`);
@@ -141,7 +141,7 @@ test('an apply loop keeps its claims alive: each hand-out refreshes the apply_re
 });
 
 test('SKILL.md: start J watch last, after J work --commit claimed everything handed out, and rewrite a refused ingest file, never sed', async () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'job-search', 'SKILL.md'), 'utf8');
+  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   assert.match(skill, /start `J watch` last, after `J work --commit` claimed everything handed out/);
   assert.match(skill, /Rewrite a refused ingest file, never `sed` it/);
   assert.match(skill, /it refuses while due work is unclaimed/);

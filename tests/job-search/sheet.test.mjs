@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { fieldMapOf, fixture, mkJob, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const s = await import('../../skills/job-search/scripts/lib/sheet.mjs');
-const { answersWith, writingAnswers } = await import('../../skills/job-search/scripts/lib/answers.mjs');
+const s = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const { answersWith, writingAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
 // the skill's per-job match of the person's own text to this form's own options (judgment in the skill, recorded by J eeo answer)
 const matched = { gender: 'Female', 'veteran status': 'I am not a protected veteran' };
@@ -132,7 +132,7 @@ test('the sheet hash changes when a value changes', () => {
 const TWILIO_AI = 'By checking this box, I confirm I have read, reviewed and understood the guidelines outlined in the Candidate AI Responsible Use Policy. I affirm that all the information and materials I submit throughout my application and candidacy will reflect my own work and experience.';
 const NEXTDOOR = 'I certify that all information provided in this application is true and accurate.';
 const DATADOG = 'I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.';
-const kinds = async (map) => { const { normLabel } = await import('../../skills/job-search/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
+const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
 test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, except in fully auto', async () => {
   const twilio = { label: TWILIO_AI, required: true, type: 'multi_value_multi_select', options: ['Acknowledge'] };
   const yesNo = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
@@ -160,12 +160,12 @@ test('the writer says what kind each box is: an attestation is covered by the ap
 // 271 live Greenhouse forms, 36 of 97 agreement fields were such lists.
 const ARBITRATION = 'Please read the arbitration agreement below';
 test('a one-option agreement list is asked as a legal term and takes its option after the person\'s own yes', async () => {
-  const { normLabel } = await import('../../skills/job-search/scripts/lib/store.mjs');
+  const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const q = { label: ARBITRATION, required: true, type: 'multi_value_single_select', options: ['I will read the arbitration agreement below.'] };
   const fieldMap = await kinds({ [ARBITRATION]: 'legal' });
   const before = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap }), questions: [q], profile });
   assert.deepEqual(before.unanswered.map((u) => [u.label, u.ack]), [[ARBITRATION, 'legal']]);
-  const { approvalQuestions } = await import('../../skills/job-search/scripts/lib/questions.mjs');
+  const { approvalQuestions } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
   const asked = approvalQuestions(mkJobM({ status: 'prepared', fieldMap, questions: [q], sheet: before }), 'employer').questions.find((x) => x.ack === ARBITRATION);
   assert.match(asked.question, /Your yes picks the form's answer "I will read the arbitration agreement below\."/, 'the person sees the answer the yes ticks');
   const after = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap, acks: { [normLabel(ARBITRATION)]: true } }), questions: [q], profile });
@@ -189,7 +189,7 @@ test('a box the writer calls a work question is answered for the job, never tick
 });
 
 test('fill-only for this job or for its company makes the attestation wait for the person\'s own yes', async () => {
-  const { addRule, removeRule, loadOverlay } = await import('../../skills/job-search/scripts/lib/overlay.mjs');
+  const { addRule, removeRule, loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
   const auto = { ...profile, applyMode: 'auto_write' };
   const rule = addRule({ effect: 'fill_only', value: 'Globex', words: 'I submit Globex myself' });
   try {

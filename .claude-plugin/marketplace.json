@@ -1,0 +1,19 @@
+{
+  "name": "everjobs-dev",
+  "owner": {
+    "name": "BackTrack PBC"
+  },
+  "plugins": [
+    {
+      "name": "everjobs",
+      "source": "./",
+      "description": "Job Search: find, rank and apply to jobs, with your yes on each application.",
+      "author": {
+        "name": "BackTrack PBC"
+      }
+    }
+  ],
+  "metadata": {
+    "description": "A dev catalog to test a branch of everjobs. The public catalog is BackTrackCo/eververb."
+  }
+}

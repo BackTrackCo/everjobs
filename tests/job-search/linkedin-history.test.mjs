@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fixture, reader, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
-const S = '../../skills/job-search/scripts/lib/';
+const S = '../../skills/everjobs-start/scripts/lib/';
 const { read } = await reader();
 const sup = await import(`${S}suppliers/index.mjs`);
 const router = await import(`${S}router.mjs`);

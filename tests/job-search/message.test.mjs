@@ -5,10 +5,10 @@ import path from 'node:path';
 import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const msg = await import('../../skills/job-search/scripts/lib/message.mjs');
-const writing = await import('../../skills/job-search/scripts/lib/writing.mjs');
-const ing = await import('../../skills/job-search/scripts/lib/ingest.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const msg = await import('../../skills/everjobs-start/scripts/lib/message.mjs');
+const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
+const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 
 const profile = { facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' } };
 const email = (body, name = 'Ada') => `${body}\n\nBest,\n${name}`;

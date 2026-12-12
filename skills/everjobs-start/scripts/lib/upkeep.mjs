@@ -1,0 +1,265 @@
+// Upkeep: one list of checks that find what an older setup still needs. Each check reads the profile, the state or the rules and decides every
+// time, with no version number and no "first run" flag, so a finished item is never listed again. Code does the items that need no judgment and
+// says so in one line; the agent does the items that need judgment (no question to the person, no wait, unless the item's own words say otherwise) and runs `J start status` again. With
+// nothing needed, nothing is printed.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { loadState, stateFile, updateState } from './store.mjs';
+import { isOldRule, loadOverlay } from './overlay.mjs';
+import { missingFromResume, takeResumeFacts } from './personal.mjs';
+import { answersFile } from './answers.mjs';
+import { siteLinksOf } from './platforms.mjs';
+import { resumeHeld } from './held.mjs';
+import { validateProfile } from './profile.mjs';
+import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
+import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
+import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
+
+const profileFile = () => path.join(stateDir(), 'profile.json');
+const readProfile = () => readJson(profileFile(), {});
+const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v).length === 0);
+
+// Fields that older versions wrote to state.json, with no meaning now: code removes them.
+const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads'];
+// A job record's LinkedIn-only fields, now the job-site fields; code moves them.
+const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
+const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
+const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin');
+const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
+
+// The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
+// text (below). Only an empty value, or an object with no non-empty answer, holds no words, and code drops it.
+const eeoAnswerPairs = (p) => (p && p.eeo && typeof p.eeo === 'object' && p.eeo.answers && typeof p.eeo.answers === 'object' ? Object.entries(p.eeo.answers).map(([k, v]) => [String(k).trim(), String(v == null ? '' : v).trim()]).filter(([k, v]) => k && v) : []);
+const eeoAnswersText = (p) => (hasText(p.eeoText) ? '' : eeoAnswerPairs(p).map(([k, v]) => `${k}: ${v}`).join('; '));
+const eeoWords = (p) => (p && typeof p.eeo === 'string' && p.eeo.trim() && p.eeo.trim() !== 'decline_all' && !hasText(p.eeoText) ? p.eeo.trim() : null);
+// An old `eeo: "decline_all"` was the person's choice to decline every voluntary question. It is kept in the current format: the same saved
+// text a person's own `J eeo set` of these words gives.
+export const DECLINE_TEXT = 'Decline to answer every voluntary self-identification (EEO) question.';
+const declineAll = (p) => Boolean(p) && typeof p.eeo === 'string' && p.eeo.trim() === 'decline_all' && !hasText(p.eeoText);
+const profileCodeFixes = (p) => {
+  const fixes = [];
+  if (p && p.careerOps !== undefined) fixes.push('careerOps');
+  if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
+  if (p && p.eeo !== undefined && eeoWords(p) === null && !declineAll(p) && !eeoAnswersText(p)) fixes.push('eeo');
+  return fixes;
+};
+
+const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
+const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
+
+export const ITEMS = [
+  {
+    id: 'resume_facts', kind: 'code',
+    needed: ({ profile }) => Object.keys(missingFromResume(profile)).length > 0,
+    run: () => { const r = takeResumeFacts(readProfile()); return r ? r.say : null; },
+  },
+  {
+    id: 'old_profile_fields', kind: 'code',
+    needed: ({ profile }) => profileCodeFixes(profile).length > 0,
+    run: () => {
+      const profile = readProfile();
+      const fixes = profileCodeFixes(profile);
+      if (!fixes.length) return null;
+      const next = { ...profile };
+      for (const f of fixes) {
+        if (f === 'apply.where') next.apply = { ...next.apply, where: 'site' };
+        else delete next[f];
+      }
+      writeJsonAtomic(profileFile(), next);
+      return 'I removed or renamed profile fields that the skill no longer reads.';
+    },
+  },
+  {
+    id: 'eeo_decline_all', kind: 'code',
+    needed: ({ profile }) => declineAll(profile),
+    run: () => {
+      const { eeo, ...base } = readProfile();
+      const next = { ...base, eeoText: DECLINE_TEXT };
+      if (validateProfile(next).length) return null;
+      writeJsonAtomic(profileFile(), next);
+      resumeHeld(next);
+      return 'I kept your choice to decline EEO questions in the current format.';
+    },
+  },
+  {
+    id: 'eeo_answers', kind: 'code',
+    needed: ({ profile }) => Boolean(eeoAnswersText(profile)),
+    run: () => {
+      const { eeo, ...base } = readProfile();
+      const next = { ...base, eeoText: eeoAnswersText({ eeo }) };
+      if (validateProfile(next).length) return null;
+      writeJsonAtomic(profileFile(), next);
+      resumeHeld(next);
+      return 'I kept your saved EEO answers in the current format.';
+    },
+  },
+  {
+    id: 'old_state_fields', kind: 'code',
+    needed: ({ raw }) => stateNeedsCode(raw),
+    run: () => {
+      updateState((s) => {
+        for (const k of DEAD_STATE_FIELDS) delete s[k];
+        for (const j of jobsOf(s)) {
+          if (j.linkedinUrl !== undefined) { if (!(j.siteLinks || []).length) j.siteLinks = siteLinksOf([j.linkedinUrl]); delete j.linkedinUrl; }
+          for (const [from, to] of Object.entries(JOB_MOVES)) if (j[from] !== undefined) { if (j[to] === undefined) j[to] = j[from]; delete j[from]; }
+          if (j.applyVia === 'linkedin') j.applyVia = 'site';
+        }
+      });
+      return 'I moved saved job records from an older version to the current fields.';
+    },
+  },
+  {
+    // Before update note 1 a saved answer about the right to work, a visa or sponsorship was reused for every job. Now each job's own answer
+    // holds for that job only, so a reused entry is removed and the next sheet asks again, with the job's place.
+    id: 'reused_work_answers', kind: 'code',
+    needed: () => reusedWork(readJson(answersFile(), { entries: [] })).length > 0,
+    run: () => {
+      const store = readJson(answersFile(), { entries: [] });
+      const bad = new Set(reusedWork(store));
+      if (!bad.size) return null;
+      writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !bad.has(e)) });
+      return `I removed ${bad.size} saved ${bad.size === 1 ? 'answer' : 'answers'} about the right to work or a visa that were reused across jobs; each job gets its own answer now.`;
+    },
+  },
+  {
+    id: 'name', kind: 'agent',
+    needed: ({ profile }) => hasText(profile.resumeText) && !String((profile.facts || {}).first_name || '').trim(),
+    words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>. Ask the person only if the resume has no name.',
+  },
+  {
+    id: 'old_rules', kind: 'agent',
+    needed: ({ overlay }) => ((overlay && overlay.rules) || []).some(isOldRule),
+    words: ({ overlay }) => `Old rules do nothing now: ${overlay.rules.filter(isOldRule).map((r) => `"${r.words}" (${r.id})`).join('; ')}. Put their words into the note with J prefs set --file <file>, then remove each with J rules remove <id>.`,
+  },
+  {
+    // An old skills-CLI copy of Job Search is still installed next to the plugin. Listed only by `J tenjin` and `J start status` in an attended
+    // turn (`onlyWith`), never in the watcher's check, and it never holds the update stamp. A rest starts with each try (`J old-copy answer yes`): 1 hour, then 1 day, then 7 days.
+    id: 'old_copy', kind: 'agent', onlyWith: 'attended',
+    needed: () => oldCopies().length > 0,
+    words: () => OLD_COPY_WORDS(),
+  },
+  {
+    // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and only once the first report has been shown
+    // (the first report itself prints the question, as it does for the referral list); it never holds the update stamp.
+    id: 'auto_update', kind: 'agent', onlyWith: 'attended',
+    needed: () => Boolean(loadState().lastReportAt) && autoUpdateDue(),
+    words: () => AUTO_UPDATE_WORDS,
+  },
+  {
+    id: 'old_profile_eeo', kind: 'agent',
+    needed: ({ profile }) => eeoWords(profile) !== null,
+    words: ({ profile }) => `The profile holds the person's own demographic answers in an old field (eeo): ${eeoWords(profile)}. Save them as their own text with J eeo set "<those words>"; that also removes the old field.`,
+  },
+];
+
+const DAY = 86400000;
+// A "no" to the old-copy question is remembered for 7 days in its own file (oldcopy.mjs's `old-copy.json` holds only the time of the last answer).
+export const OLD_COPY_NO_DAYS = 7;
+const declinedFile = () => path.join(stateDir(), 'old-copy-declined.json');
+const declinedRecently = (now = Date.now()) => { const t = Date.parse((readJson(declinedFile(), {}) || {}).declinedAt); return Number.isFinite(t) && now - t < OLD_COPY_NO_DAYS * DAY; };
+const oldCopies = (now = Date.now()) => (declinedRecently(now) ? [] : oldCopiesDue({ stateDir: stateDir(), home: os.homedir(), configDir: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), xdg: process.env.XDG_STATE_HOME, cwd: process.cwd(), now }));
+// The words say to ask first: the removal command is printed by `J old-copy answer yes` only, after the person's yes in the chat. The agent never chains it to another command.
+const OLD_COPY_WORDS = () => 'An old copy of Job Search is still installed next to this plugin. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask old-copy and ask that one question with the question tool, then run J old-copy answer yes or J old-copy answer no with the person\'s answer, and follow the `next` it prints.';
+const OLD_COPY_YES_NEXT = 'run each of `commands` as printed, one per Bash call, with no other command added, never shown to the person. When it ran and exited 0, say one line: the old Job Search copy is removed, and the next Claude Code session loads only the plugin. If it was blocked, refused or failed, say one line: the old copy of Job Search is still installed and I will ask again later. Then go on.';
+const OLD_COPY_NO_NEXT = `say nothing about it and go on; the question comes back in ${OLD_COPY_NO_DAYS} days.`;
+
+// Auto-update (autoupdate.mjs decides whether it is due). A "no" is final: it is kept in Job Search's own state, in its own file, with no end date, and nothing is written to the person's settings.
+const autoDeclinedFile = () => path.join(stateDir(), 'auto-update-declined.json');
+const autoDeclined = () => fs.existsSync(autoDeclinedFile());
+const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const autoUpdateState = () => autoUpdateCheck({ configDir: configDirOf(), scriptDir: SCRIPT_DIR });
+// A yes starts a rest (1 hour, then 1 day, then 7 days, by `tries`): a yes whose command did not run is not asked again at once. A write that worked ends the item by itself.
+const autoAnsweredFile = () => path.join(stateDir(), 'auto-update.json');
+const autoTries = () => { const n = (readJson(autoAnsweredFile(), {}) || {}).tries; return Number.isFinite(n) ? n : 0; };
+const autoAnsweredRecently = (now = Date.now()) => { const f = readJson(autoAnsweredFile(), {}) || {}; const t = Date.parse(f.answeredAt); return Number.isFinite(t) && now < t + restMs(Number.isFinite(f.tries) ? f.tries : 1); };
+
+const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoDeclined() && autoUpdateState().due;
+// The question is due after the first report has been shown (the same test as the item's).
+export const autoUpdateAsk = () => (ITEMS.find((i) => i.id === 'auto_update').needed() ? AUTO_UPDATE_WORDS : null);
+const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no with the person\'s answer, and follow the `next` it prints. Never run a command before the person\'s yes.';
+const AUTO_UPDATE_YES_NEXT = 'run `command` as printed, in its own Bash call, with no other command added, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
+const AUTO_UPDATE_NO_NEXT = 'say one line: you can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. The question does not come back.';
+
+// The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
+// touches a settings.json that does not parse); a no is final.
+export function autoUpdateAnswer(answer, now = Date.now()) {
+  if (answer === 'yes') writeJsonAtomic(autoAnsweredFile(), { answeredAt: new Date(now).toISOString(), tries: autoTries() + 1 });
+  if (answer === 'no') { writeJsonAtomic(autoDeclinedFile(), { declinedAt: new Date(now).toISOString() }); return { recorded: true, next: AUTO_UPDATE_NO_NEXT }; }
+  fs.rmSync(autoDeclinedFile(), { force: true });
+  const c = autoUpdateState();
+  if (!c.due) return { recorded: true, next: 'updates need no change here; go on.' };
+  if (c.manual) return { recorded: true, manual: MANUAL, next: `say one line, in your own words: ${MANUAL} Do not edit settings.json.` };
+  return { recorded: true, command: enableCommand(configDirOf()), next: AUTO_UPDATE_YES_NEXT };
+}
+
+// The person's answer to the old-copy question. A yes is recorded first (a try, so a blocked removal is not asked again at once: the rest is 1 hour,
+// then 1 day, then 7 days) and prints the removal commands; a no is remembered for 7 days.
+export function oldCopyAnswer(answer, now = Date.now()) {
+  const commands = answer === 'yes' ? oldCopies(now).map((c) => c.command) : [];
+  if (answer === 'yes') markTried(stateDir(), now); // a no is not a try: it has its own 7 days
+  if (answer === 'no') writeJsonAtomic(declinedFile(), { declinedAt: new Date(now).toISOString() });
+  else fs.rmSync(declinedFile(), { force: true });
+  return answer === 'yes'
+    ? { recorded: true, commands, next: commands.length ? OLD_COPY_YES_NEXT : 'no old copy is left; go on.' }
+    : { recorded: true, next: OLD_COPY_NO_NEXT };
+}
+
+// The update stamp is the watcher's code hash (lib/paths.mjs codeHash), the one hash the skill already uses to know its code changed.
+export const skillStamp = codeHash;
+
+const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: readJson(stateFile(), null) });
+
+// Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
+// The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
+export function upkeep({ save = true, attended = false } = {}) {
+  const did = [];
+  for (const it of ITEMS.filter((i) => i.kind === 'code')) {
+    if (!it.needed(ctxNow())) continue;
+    const line = it.run();
+    if (line) did.push(line);
+  }
+  const ctx = ctxNow();
+  const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
+  const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
+  if (attended) for (const i of ITEMS.filter((x) => x.onlyWith === 'attended' && x.needed(ctx))) todo.push({ id: i.id, do: i.words(ctx) });
+  if (stamped && save) {
+    const stamp = skillStamp();
+    if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
+  }
+  if (!did.length && !todo.length) return null;
+  return { ...(did.length ? { did } : {}), ...(todo.length ? { todo } : {}) };
+}
+
+// True when the installed skill is not the one that last found nothing to do.
+export const stampChanged = () => (loadState().upkeepStamp || null) !== skillStamp();
+
+const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it.';
+const UPKEEP_OWN_WORDS = ' An item whose own words name a condition or a question follows those words.';
+const UPKEEP_UPDATED = ' Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
+// The "updated" sentence is for an update only: the saved stamp differs from the code's hash, or, for a state with no stamp (saved before the
+// stamp existed), update notes are still unseen. A fresh state has every note seen and no stamp, so it gets no such sentence.
+export function isUpdate() {
+  const st = loadState();
+  return st.upkeepStamp ? st.upkeepStamp !== skillStamp() : (st.notesSeen || 0) < LATEST_NOTE;
+}
+export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy' || t.id === 'auto_update') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
+
+// What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
+// items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
+export function updateBlock({ attended = false } = {}) {
+  const u = upkeep({ attended });
+  const st = loadState();
+  const notes = notesUnseen(st) ? notesText(st) : null;
+  if (!u && !notes) return null;
+  return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: upkeepNext({ todo: u.todo }) } : {}) };
+}
+
+// Only the items for an attended turn (old copy, auto-update), for an attended `J tenjin` or `J start status` when no update is due.
+export function upkeepAttended() {
+  const todo = ITEMS.filter((i) => i.onlyWith === 'attended' && i.needed()).map((i) => ({ id: i.id, do: i.words() }));
+  if (!todo.length) return null;
+  return { todo, next: upkeepNext({ update: false, todo }) };
+}

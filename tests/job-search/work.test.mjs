@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const work = await import('../../skills/job-search/scripts/lib/work.mjs');
-const lease = await import('../../skills/job-search/scripts/lib/lease.mjs');
-const watcher = await import('../../skills/job-search/scripts/lib/watcher.mjs');
-const overlay = await import('../../skills/job-search/scripts/lib/overlay.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
+const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+const overlay = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const reset = (jobs = []) => { store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 

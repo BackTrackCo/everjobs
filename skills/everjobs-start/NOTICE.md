@@ -1,6 +1,6 @@
 # Notices of third-party material
 
-The job-search skill uses the material below. Each project is MIT licensed. For each one: where it comes from, the version and commit, what the skill uses and where, the copyright line as upstream has it, and the permission notice copied from the upstream `LICENSE` file at that commit.
+The Job Search skill uses the material below. Each project is MIT licensed. For each one: where it comes from, the version and commit, what the skill uses and where, the copyright line as upstream has it, and the permission notice copied from the upstream `LICENSE` file at that commit.
 
 ## humanizer
 

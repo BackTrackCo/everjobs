@@ -5,12 +5,12 @@ import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const style = await import('../../skills/job-search/scripts/lib/style.mjs');
-const w = await import('../../skills/job-search/scripts/lib/writing.mjs');
-const paths = await import('../../skills/job-search/scripts/lib/paths.mjs');
-const qs = await import('../../skills/job-search/scripts/lib/questions.mjs');
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const apply = await import('../../skills/job-search/scripts/lib/apply.mjs');
+const style = await import('../../skills/everjobs-start/scripts/lib/style.mjs');
+const w = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
+const paths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
+const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const J = (...a) => runJobs(home, a);
 
 // The copied measuring code gives the numbers of its upstream: these cases come from tests/writing-profile.test.mjs of career-ops at the
@@ -155,7 +155,7 @@ test('a changed samples file makes the summary stale and measures the traits aga
   J('writing', 'sample', 'add', '--text', BODY);
   save(SUMMARY);
   assert.ok(w.defaultRulesBlock().includes('- Tone:'));
-  // an edit by hand (the writing skill writes the same file)
+  // an edit by hand
   fs.appendFileSync(paths.writingSamplesPath(), `\n## 2026-12-09\n${sample(3)}\n`);
   assert.ok(!w.defaultRulesBlock().includes('- Tone:'), 'stale: left out');
   assert.match(w.defaultRulesBlock(), /From 2 samples/);

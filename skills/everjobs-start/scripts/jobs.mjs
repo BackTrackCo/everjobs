@@ -52,7 +52,7 @@ import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/prof
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { stampChanged, updateBlock } from './lib/upkeep.mjs';
+import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
@@ -113,6 +113,8 @@ hintLedger.on = true;
 // Only a kind whose line is in the text the person gets is recorded.
 const flushHints = (text = '') => { const shown = takeHints().filter(([, line]) => text.includes(JSON.stringify(line).slice(1, -1)) || text.includes(line)).map(([k]) => k); if (shown.length) { try { updateState((s) => { const m = moneyOf(s); s.money = { ...m, hints: { ...(m.hints || {}), ...Object.fromEntries(shown.map((k) => [k, new Date().toISOString()])) } }; }); } catch {} } };
 let upkeepChecked = false;
+// Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
+const attendedTurn = (flags = {}) => flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended') && process.env.JOB_SEARCH_FROM_BOARD !== '1';
 const out = (o, code = 0) => {
   if (code === 0 && o && typeof o === 'object' && !Array.isArray(o) && costStart !== undefined && o.cost === undefined) {
     const before = costStart;
@@ -507,8 +509,14 @@ const commands = {
       : !hasChoice(stNow)
         ? 'Tenjin is funded and ready, with no feature pick yet. Make the money choice once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
         : 'Tenjin is funded and ready, and paid job sources are off. Run free search (J search plan and J work); J contacts route runs requested contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once).';
+    // The items for an attended turn only (old copy, auto-update) are listed here, with the update items when an update is due.
+    // Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
+    const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
+    let upkeepHere = null;
+    if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ attended: true }) : upkeepAttended(); } catch {} upkeepChecked = true; }
     return out({
       ...r,
+      ...(upkeepHere ? { upkeep: upkeepHere } : {}),
       next: r.status === 'ready'
         ? readyNext
         : 'Tenjin is not ready. The free path runs. Follow printed asks: the setup choice is J ask money, later money asks are recorded with J tenjin ask-done yes|no|never, and a LinkedIn resume install offer is handled in references/setup.md.',
@@ -1119,20 +1127,40 @@ const commands = {
       // an import ("my words only", "do not draft new answers") goes here, not into the note the matching check reads.
       const file = writingRulesPath();
       const text = readWritingRules(file);
+      const oneLine = (v) => String(v === true ? '' : v || '').replace(/\s+/g, ' ').trim();
+      const lines = text ? text.split('\n') : [];
+      const at = (words) => lines.findIndex((l) => l.replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim() === words);
+      const save = (next) => { ensureDir(path.dirname(file)); fs.writeFileSync(file, next.length ? `${next.join('\n')}\n` : '', { mode: 0o600 }); };
       if (key === 'add') {
-        const words = String(flags.words === true ? '' : flags.words || '').replace(/\s+/g, ' ').trim();
-        if (!words) return out({ error: 'writing rules add --words "<one rule>"' }, 2);
+        const words = oneLine(flags.words);
+        if (!words) return out({ error: 'writing rules add --words "<one rule>" [--replace "<the rule it replaces>"]' }, 2);
         const line = `- ${words}`;
+        if (flags.replace !== undefined) {
+          const old = oneLine(flags.replace);
+          const i = old ? at(old) : -1;
+          if (i < 0) return out({ error: `no saved writing rule says "${old}"; nothing was changed` }, 2);
+          const next = [...lines];
+          next[i] = line;
+          save(next);
+          return out({ replaced: true, rules: next.join('\n') });
+        }
         if (text.split('\n').includes(line)) return out({ added: false, rules: text });
         const next = text ? `${text}\n${line}` : line;
         ensureDir(path.dirname(file));
         fs.writeFileSync(file, `${next}\n`, { mode: 0o600 });
         return out({ added: true, rules: next });
       }
+      if (key === 'remove' && flags.words !== undefined) {
+        const words = oneLine(flags.words);
+        if (!words || at(words) < 0) return out({ error: `no saved writing rule says "${words}"; nothing was changed` }, 2);
+        const next = lines.filter((l) => l.replace(/^\s*-\s*/, '').replace(/\s+/g, ' ').trim() !== words);
+        save(next);
+        return out({ removed: words, rules: next.join('\n') });
+      }
       if (key === 'remove') {
-        // only a default can be removed here; the person's own rules are removed by deleting their line from the file
+        // a default is removed by its id; the person's own rule by its words (`--words`)
         const id = String(flags.default === true ? '' : flags.default || '');
-        if (!removeDefault(id)) return out({ error: `writing rules remove --default <${DEFAULT_RULES.map((r) => r.id).join('|')}>` }, 2);
+        if (!removeDefault(id)) return out({ error: `writing rules remove --words "<a saved rule>" | --default <${DEFAULT_RULES.map((r) => r.id).join('|')}>` }, 2);
         return out({ removed: id, defaults: activeDefaults().map((r) => ({ ...r, default: true })), rules: text });
       }
       return out({ rules: text, defaults: activeDefaults().map((r) => ({ ...r, default: true })) });
@@ -1485,6 +1513,8 @@ const commands = {
     process.stdout.write(text + '\n');
     if (notes) process.stdout.write(`\n${notes}\n`);
     if (askReferral) process.stdout.write(`\n${qs.referralQuestion().plain}\n`);
+    // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
+    if (attendedTurn(flags)) { const ask = autoUpdateAsk(); if (ask) process.stdout.write(`\n${ask}\n`); }
     if (all) flushHints(text); else takeHints(); // the short report carries no hint line: nothing is recorded as shown
     // The reply ends with one line on what Tenjin adds. It is not part of the report file. No price.
     if (!findTenjin()) process.stdout.write('\nTenjin is not installed. With it I can also add more job-board listings and find people to write to. Ask me to set it up.\n');
@@ -1942,7 +1972,7 @@ const commands = {
           ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
           : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
         : '';
-      const upkeepNow = updateBlock();
+      const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? 'Job Search is set up and watching, and this is the first run, so I need one thing to start: can you share your resume? Drop the file here, paste a link, or paste the text. I\'ll take your role, location and remote preference from it, then show one plan for you to confirm or change, and run the first search.' : missing.length ? 'Do not stop mid-setup: run J ask plan, then J start record, and tell the person the loop is not running yet until setup finishes.' : afterStart + planNext, ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
@@ -2069,9 +2099,10 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), auto: () => qs.autoModeQuestion({ chromeOff: loadState().chrome === 'off' }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion() }[kind];
-    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | approve | approve-pick | approval --key <job>' }, 2);
+    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), auto: () => qs.autoModeQuestion({ chromeOff: loadState().chrome === 'off' }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion() }[kind];
+    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve | approve-pick | approval --key <job>' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
+    if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
     const p = make();
     if (p.plain) return out(p);
     // a question whose options change a cost input shows each option's month when paid features run
@@ -2619,6 +2650,18 @@ const commands = {
     return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read role, role words, place and remote from the resume' });
   },
 
+  // The person's answer to `J ask old-copy`: yes prints the removal commands, no is remembered for 7 days. Refused in an unattended run.
+  async 'old-copy'([sub, answer], flags) {
+    if (sub !== 'answer' || !['yes', 'no'].includes(answer)) return out({ error: 'old-copy answer yes|no' }, 2);
+    if (!attendedTurn(flags)) return out({ error: 'old-copy answer is recorded in an attended turn only' }, 4);
+    return out(oldCopyAnswer(answer));
+  },
+  // The person's answer to `J ask auto-update`: yes prints the one command that turns the catalog's auto-update on, no is final (kept in Job Search's own state, nothing written to settings).
+  async 'auto-update'([sub, answer], flags) {
+    if (sub !== 'answer' || !['yes', 'no'].includes(answer)) return out({ error: 'auto-update answer yes|no' }, 2);
+    if (!attendedTurn(flags)) return out({ error: 'auto-update answer is recorded in an attended turn only' }, 4);
+    return out(autoUpdateAnswer(answer));
+  },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
   async notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);

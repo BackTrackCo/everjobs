@@ -25,3 +25,7 @@ jobs:
       - name: Every SKILL.md parses (npx skills add must not skip it)
         if: matrix.node == 24
         run: npm run check:skills
+      # the plugin manifest is the only install path; needs no login (warnings for no version and no icon are by decision)
+      - name: Validate the plugin manifest
+        if: matrix.node == 24
+        run: npx -y @anthropic-ai/claude-code@2.1.345 plugin validate .

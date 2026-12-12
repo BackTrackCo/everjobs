@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, fakeFetch, fixture } from './helpers/env.mjs';
-import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/job-search/scripts/lib/boards.mjs';
-import { normalizeUrl } from '../../skills/job-search/scripts/lib/dedupe.mjs';
-import { ALLOWED_HOSTS, guardedFetch } from '../../skills/job-search/scripts/lib/net.mjs';
+import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
+import { normalizeUrl } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
+import { ALLOWED_HOSTS, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 
 test('board URLs parse for each host, including gh_jid pages', () => {
   assert.deepEqual(parseBoardUrl('https://boards.greenhouse.io/figma/jobs/123?gh_src=x'), { ats: 'greenhouse', region: 'us', token: 'figma', jobId: '123' });
@@ -50,7 +50,7 @@ test('the network door refuses every host outside the list', async () => {
 });
 
 test('network host check: scripts name no host beyond the allowed list and documented pages', () => {
-  const dir = path.join(ROOT, 'skills', 'job-search', 'scripts');
+  const dir = path.join(ROOT, 'skills', 'everjobs-start', 'scripts');
   const docs = ['tenjin.sh', 'github.com', 'creativecommons.org', 'x.com', 'www.linkedin.com', 'luma.com', 'www.ycombinator.com']; // x.com: only the profile link code gives the person, never fetched
   const files = [path.join(dir, 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'lib', f))];
   for (const f of files) {
@@ -84,17 +84,17 @@ test('careers URLs: every documented pattern gives the system and the token', ()
 test('a page with only ?gh_jid= has no token: the report asks for the board link', async () => {
   const p = parseCareersUrl('https://www.acme.test/careers/role?gh_jid=555');
   assert.deepEqual(p, { needsBoard: true, ats: 'greenhouse', jobId: '555' });
-  const { resolveWatchList, runSweep } = await import('../../skills/job-search/scripts/lib/sweep.mjs');
+  const { resolveWatchList, runSweep } = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
   const r = resolveWatchList({ watch: [{ url: 'https://www.acme.test/careers/role?gh_jid=555', name: 'Acme' }] });
   assert.deepEqual(r.entries, []);
   assert.deepEqual(r.unresolved, ['Acme']);
-  const { emptyState } = await import('../../skills/job-search/scripts/lib/store.mjs');
+  const { emptyState } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const p2 = await runSweep({ state: emptyState(), profile: { watch: [{ url: 'https://www.acme.test/x?gh_jid=5', name: 'Acme' }] }, overlay: { rules: [], lessons: [] }, fetch: fakeFetch({}), now: Date.now() });
   assert.match(p2.held[0].detail, /Acme: no board link found, paste the board link/);
 });
 
 test('no cap: every watched company is read, in turn', async () => {
-  const { resolveWatchList } = await import('../../skills/job-search/scripts/lib/sweep.mjs');
+  const { resolveWatchList } = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
   const watch = Array.from({ length: 120 }, (_, i) => ({ url: `https://boards.greenhouse.io/co${i}` }));
   assert.equal(resolveWatchList({ watch }).entries.length, 120);
   assert.equal(resolveWatchList({ watch: [...watch, { url: 'https://boards.greenhouse.io/co0/jobs/1' }] }).entries.length, 120, 'the same board twice is read once');
@@ -103,7 +103,7 @@ test('no cap: every watched company is read, in turn', async () => {
 test('the EU API hosts are allowed, and the comments say what is known', () => {
   assert.match(boardApiUrl({ ats: 'greenhouse', region: 'eu', token: 'acme' }), /^https:\/\/boards-api\.eu\.greenhouse\.io\//);
   assert.match(boardApiUrl({ ats: 'lever', region: 'eu', token: 'acme' }), /^https:\/\/api\.eu\.lever\.co\//);
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'job-search', 'scripts', 'lib', 'net.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'net.mjs'), 'utf8');
   assert.match(src, /boards-api\.eu\.greenhouse\.io', \/\/ does not resolve/);
   assert.match(src, /api\.eu\.lever\.co', \/\/ verified/);
 });
@@ -229,8 +229,8 @@ test('a weekly stipend keeps its period: after a list of the same pay in other c
 });
 
 test('the writers\' short cut of a long posting keeps its pay line when the pay sits above a long closing text', async () => {
-  const { cutEnds } = await import('../../skills/job-search/scripts/lib/boards.mjs');
-  const { WRITER_TEXT_KEEP: KEEP } = await import('../../skills/job-search/scripts/lib/writing.mjs');
+  const { cutEnds } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const { WRITER_TEXT_KEEP: KEEP } = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
   const filler = (w) => `${w} `.repeat(Math.ceil(KEEP / 10)).trim();
   const paid = { desc: cutEnds(`${filler('Build')} The annual base salary for this role is $180,000 to $220,000 USD. ${filler('Benefits')}`, KEEP) };
   assert.match(paid.desc, /\$180,000 to \$220,000/);
@@ -242,8 +242,8 @@ test('the writers\' short cut of a long posting keeps its pay line when the pay 
 });
 
 test('the kept pay line is the salary, not an earlier amount, and survives the edge of the kept end', async () => {
-  const { cutEnds: cutAt } = await import('../../skills/job-search/scripts/lib/boards.mjs');
-  const { WRITER_TEXT_KEEP: TEXT_KEEP } = await import('../../skills/job-search/scripts/lib/writing.mjs');
+  const { cutEnds: cutAt } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const { WRITER_TEXT_KEEP: TEXT_KEEP } = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
   const cutEnds = (t) => cutAt(t, TEXT_KEEP);
   const pad = 'Lorem ipsum dolor sit amet. '.repeat(Math.ceil((TEXT_KEEP * 0.84) / 28));
   const budget = cutEnds(`${pad}A training budget of $500 to $1,000 a year. ${'More text here. '.repeat(30)}Base salary: $180,000 per year. ${pad}`);

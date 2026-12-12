@@ -6,14 +6,14 @@ import zlib from 'node:zlib';
 import { FIX, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
-const store = await import('../../skills/job-search/scripts/lib/store.mjs');
-const jobsCli = await import('../../skills/job-search/scripts/jobs.mjs');
-const bs = await import('../../skills/job-search/scripts/lib/boardsearch.mjs');
-const { readJobIndex, INDEX_COLUMNS, hasZstd } = await import('../../skills/job-search/scripts/lib/jobindex.mjs');
-const boardsLib = await import('../../skills/job-search/scripts/lib/boards.mjs');
-const { normalizeUrl } = await import('../../skills/job-search/scripts/lib/dedupe.mjs');
-const { stateDir } = await import('../../skills/job-search/scripts/lib/paths.mjs');
-const { screenJob } = await import('../../skills/job-search/scripts/lib/verify.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
+const bs = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
+const { readJobIndex, INDEX_COLUMNS, hasZstd } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
+const boardsLib = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+const { normalizeUrl } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { stateDir } = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
+const { screenJob } = await import('../../skills/everjobs-start/scripts/lib/verify.mjs');
 
 const IDX = path.join(FIX, 'boards-index');
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -83,7 +83,7 @@ const sweep = (over = {}) => bs.runBoxSweep({ state: store.loadState(), profile:
 
 // The byte ranges of the description column of a fixture file, from its own footer.
 async function descriptionRanges(host, codec) {
-  const { parquetMetadataAsync } = await import('../../skills/job-search/scripts/lib/vendor/hyparquet/index.js');
+  const { parquetMetadataAsync } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
   const buf = fs.readFileSync(path.join(IDX, `${host}.${codec}.parquet`));
   const file = { byteLength: buf.length, slice: async (a, b) => buf.buffer.slice(buf.byteOffset + a, buf.byteOffset + (b ?? buf.length)) };
   const md = await parquetMetadataAsync(file);
@@ -335,7 +335,7 @@ test('a recruiter board is marked in the job warnings, and the names are data in
   assert.match(p.jobs[0].warnings.join(' '), /recruiter board/);
   assert.equal(bs.isRecruiter('clera', ''), true);
   assert.equal(bs.isRecruiter('acme', 'Acme'), false);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'job-search', 'graph.json'), 'utf8')).recruiterBoards, ['clera', 'jobgether', 'hirehire']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).recruiterBoards, ['clera', 'jobgether', 'hirehire']);
 });
 
 test('the short show line has pay, place and work mode', () => {
@@ -387,7 +387,7 @@ test('a board joins the list as found when a job is found on it', () => {
 
 test('an ingested job on a board puts the board on the list', async () => {
   reset();
-  const { persistIngest } = await import('../../skills/job-search/scripts/lib/ingest.mjs');
+  const { persistIngest } = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
   const job = mkJob({ company: 'Ingest Co', employerPosting: { system: 'greenhouse', token: 'ingestco', jobId: '7', url: 'https://boards.greenhouse.io/ingestco/jobs/7', source: 'apply_link', confidence: 'exact', checkedAt: new Date(NOW).toISOString() } });
   persistIngest({ jobs: [job], held: [], posts: [], need: 'web_search', droppedItems: [] }, NOW);
   assert.deepEqual(store.loadState().search.boards.map((b) => `${b.from}:${b.token}`), ['found:ingestco']);
