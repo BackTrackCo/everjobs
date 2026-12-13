@@ -26,6 +26,15 @@ export const NOTES = [
   { id: 5, lines: [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
   ] },
+  { id: 6, lines: [
+    'Setup is now two short messages you answer in your own words, and I say back what I understood before the first search. If you only work remote, you can skip the city.',
+    'The first search now stops so you can pick the jobs you want. Nothing is filled in or sent before you pick. Then one set of questions covers referrals and any answers the forms need.',
+    'Jobs ready for your yes now come in one question, with what goes out in your name. After a few you okayed with no changes, I may offer to send the next ones on my own.',
+    'If you stay free, I ask about paid extras at most twice: once at setup, and once after your first pick.',
+    'After the first report, each message tells you only what is new since the last one, and a day with nothing new gets no message. Your phone gets at most one push a day, only when something needs you.',
+    'If I stop because your laptop slept, the session closed, Chrome closed or a site blocked me, I tell you once and say what to do.',
+    'When you tell me a company has not replied yet, I ask you again 14 days later.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
