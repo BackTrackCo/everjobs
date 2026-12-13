@@ -9,7 +9,7 @@ export const NOTES = [
     'Fully auto apply now agrees to privacy notices and terms, including arbitration, without asking first.',
   ] },
   { id: 2, lines: [
-    'I now apply in sets of 10, best first, so the first goes in early. The sets only pace the work; the total stays the same.',
+    'I now apply in sets of 8, best first, so the first goes in early. The sets only pace the work; the total stays the same.',
     'I now write intros and emails only to people hiring for your kind of role.',
   ] },
   { id: 3, lines: [

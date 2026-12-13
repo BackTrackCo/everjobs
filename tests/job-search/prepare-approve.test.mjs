@@ -186,7 +186,7 @@ test('the contacts offer is a question with 5 first, and only when there are pla
   reset([planned(7)]);
   assert.match(J('report').stdout, /Contacts: I can find someone to write to/);
   assert.match(J('report', '--all').stdout, /Contacts: I can find someone to write to/);
-  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '5 jobs (Recommended)');
+  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '8 jobs (Recommended)');
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
   assert.match(skill, /J report --all/);
   assert.match(skill, /ends with a Contacts line/);

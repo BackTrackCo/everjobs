@@ -2,7 +2,7 @@ import { graph } from './graph.mjs';
 import { parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
 import { yesNeeded } from './report.mjs';
 
-// Sets of 10: pacing, never a cap. Code moves at most `prepare.setSize` planned jobs into prepare at a time, best first. A job holds one
+// Sets of 8: pacing, never a cap. Code moves at most `prepare.setSize` planned jobs into prepare at a time, best first. A job holds one
 // slot from its shortlist until it is done or waits on the person, and a freed slot is filled by the next best planned job. Every planned
 // job is shortlisted in the end; the sets only decide when.
 export const setSize = () => graph().prepare.setSize;

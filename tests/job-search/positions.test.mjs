@@ -27,10 +27,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^20 now, 5 each round$/ : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^24 now, 8 each round$/ : /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
+  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['24 now, 8 each round', '40 now, 16 each round', '80 now, 24 each round', 'As many as possible']);
   assert.deepEqual(p.questions[0].options.map((o) => o.label), ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit', 'Just open the pages']);
   assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
   assert.match(q.autoModeQuestion().questions[0].options[0].description, /the answer is drafted and that job waits for your yes/);
@@ -189,9 +189,9 @@ test('the positions question has four options, each with its numbers in words; A
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  assert.match(opts[0].description, /twenty jobs.*five new jobs in each round/);
-  assert.match(opts[1].description, /forty jobs.*ten new jobs in each round/);
-  assert.match(opts[2].description, /eighty jobs.*twenty new jobs in each round/);
+  assert.match(opts[0].description, /twenty-four jobs.*eight new jobs in each round/);
+  assert.match(opts[1].description, /forty jobs.*sixteen new jobs in each round/);
+  assert.match(opts[2].description, /eighty jobs.*twenty-four new jobs in each round/);
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });

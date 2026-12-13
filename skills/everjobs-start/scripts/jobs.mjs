@@ -408,7 +408,7 @@ function withEventsQuestion(p, profile) {
 function featureOn(list, { replace = false } = {}) {
   const iso = new Date().toISOString();
   // hiring managers: the weekly rule of 5 unless the person set a count
-  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: 5, words: 'hiring managers for the 5 best jobs each week' });
+  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: 8, words: 'hiring managers for the 8 best jobs each week' });
   return updateState((s) => {
     const m = moneyOf(s);
     const cur = runningFeatures(s);
@@ -797,6 +797,10 @@ const commands = {
     }
     { // every file this call wrote, as Workflow call lists of at most 8 agents (`{kind, file}` is an item of `args.agents`)
       const files = [...(wl.groups || []).map((g) => ({ kind: 'check', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
+      if (flags.commit === true) for (const i of wl.items) {
+        if (i.reason === 'layoff_due') files.push({ kind: 'layoff', key: i.key, title: i.title, company: i.company });
+        else if (i.reason === 'employer_page') files.push({ kind: 'employer', key: i.key, title: i.title, company: i.company, ...(i.website ? { website: i.website } : {}), ...(i.careersUrl ? { careersUrl: i.careersUrl } : {}), ...(i.reverify ? { reverify: true } : {}) });
+      }
       if (files.length) wl.calls = chunkCalls(files);
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
@@ -1341,11 +1345,11 @@ const commands = {
     if (sub !== 'request') return out({ error: 'contacts request [key...] | count <n|all|0> | route [key...]' }, 2);
     if (!keys.length) {
       const rule = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      // The first request asks how many (J ask contacts); no answer means 5, and the answer is stored once.
-      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: 'J ask contacts, then J contacts count <n|all>; no answer means 5', default: 5 }, 4);
-      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? 5 : Number(flags.count), words: String(flags.words || 'contacts for 5 jobs (no answer, the default)') });
+      // The first request asks how many (J ask contacts); no answer means 8, and the answer is stored once.
+      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: 'J ask contacts, then J contacts count <n|all>; no answer means 8', default: 8 }, 4);
+      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? 8 : Number(flags.count), words: String(flags.words || 'contacts for 8 jobs (no answer, the default)') });
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      const n = cur.value === 'all' ? Infinity : Number(cur.value) || 5;
+      const n = cur.value === 'all' ? Infinity : Number(cur.value) || 8;
       keys = Object.values(loadState().jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
     return out(updateState((s) => {

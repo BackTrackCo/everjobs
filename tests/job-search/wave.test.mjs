@@ -139,3 +139,46 @@ test('J work --check auto --groups prints calls of at most 8 and keeps groups; J
   assert.deepEqual(r.json.calls.map((l) => l.length), [8, 8]);
   assert.deepEqual(r.json.calls[0][0], { kind: 'check', file: r.json.groups[0].path });
 });
+
+const wk = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+
+test('layoff and employer templates render the item fields and their gate text, with the real folder', async () => {
+  const { calls } = await run([
+    { kind: 'layoff', key: 'k1', title: 'Engineer', company: 'Acme' },
+    { kind: 'employer', key: 'k2', title: 'Dev', company: 'Beta', website: 'beta.test', careersUrl: 'https://beta.test/c', reverify: true },
+    { kind: 'employer', key: 'k3', title: 'Dev', company: 'Gamma' },
+  ]);
+  assert.ok(calls[0].prompt.startsWith(`J is node ${SD}/scripts/jobs.mjs. Item layoff_due, job key k1 (Engineer at Acme). `));
+  assert.ok(calls[0].prompt.endsWith(wk.GATES.layoff_due));
+  assert.match(wk.GATES.layoff_due, /\{"op":"layoff","key":"<job key>","warning":"<short text>"\}/);
+  assert.match(calls[1].prompt, /Item employer_page \(re-verify\), job key k2 \(Dev at Beta\), website beta\.test, careers URL https:\/\/beta\.test\/c\. /);
+  assert.ok(calls[1].prompt.endsWith(wk.GATES.employer_page));
+  assert.ok(!/website|careers URL|re-verify/.test(calls[2].prompt.split('. ' + wk.GATES.employer_page)[0].replace('Item employer_page', '')));
+  for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.model, 'haiku'); }
+});
+
+test('J work --commit puts layoff and employer items into calls after the files, 8 to a list; J work does not', () => {
+  const jobs = [
+    ...Array.from({ length: 6 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/L${i}`, status: 'shortlisted', mark: 'fit', layoffDue: true })),
+    ...Array.from({ length: 5 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90 })),
+  ];
+  reset(jobs);
+  const plain = runJobs(home, ['work']);
+  assert.equal(plain.json.calls, undefined);
+  const r = runJobs(home, ['work', '--commit']);
+  const flat = (r.json.calls || []).flat();
+  assert.ok(flat.filter((x) => x.kind === 'layoff').length >= 1);
+  assert.ok((r.json.calls || []).every((l) => l.length <= 8));
+  for (const x of flat) assert.ok(['layoff', 'employer'].includes(x.kind) && x.key && x.company);
+  assert.equal(flat.length, r.json.items.filter((i) => ['layoff_due', 'employer_page'].includes(i.reason)).length);
+});
+
+test('the setup numbers are multiples of 8: positions options, defaults, contacts options, set size', async () => {
+  const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+  const g = (await import('../../skills/everjobs-start/scripts/lib/sets.mjs')).setSize();
+  assert.equal(g, 8);
+  assert.equal(qs.PLAN_DEFAULTS.catchUp, 24);
+  assert.equal(qs.PLAN_DEFAULTS.perRound, 8);
+  const labels = qs.contactsCountQuestion().questions[0].options.map((o) => o.label);
+  assert.deepEqual(labels, ['8 jobs (Recommended)', '16 jobs', 'Every job that passed review']);
+});

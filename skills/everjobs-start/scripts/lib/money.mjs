@@ -225,9 +225,9 @@ export function partMonths(part, state, profile, overlay, now = Date.now()) {
   const month = (p, o) => runningMonth(state, p, o, now);
   const withPositions = (v) => ({ ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'period_max'), { id: 'part', effect: 'period_max', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] });
   if (part === 'frequency') return ['daily', 'every_180m', 'twice_daily', 'weekly'].map((f) => month({ ...profile, frequency: f }, overlay));
-  if (part === 'contacts') return [5, 10, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
+  if (part === 'contacts') return [8, 16, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
   if (part === 'events') return [true, false].map((v) => month({ ...profile, events: v }, overlay));
-  if (part === 'positions') return [{ catchUp: 20, perRound: 5 }, { catchUp: 40, perRound: 10 }, { catchUp: 80, perRound: 20 }, 'none'].map((v) => month(profile, withPositions(v)));
+  if (part === 'positions') return [{ catchUp: 24, perRound: 8 }, { catchUp: 40, perRound: 16 }, { catchUp: 80, perRound: 24 }, 'none'].map((v) => month(profile, withPositions(v)));
   return null;
 }
 export const perCallCommand = (usd) => `tenjin config set maxAutoSpend ${usd}`;
@@ -318,7 +318,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
     { label: 'More job sources (Recommended)', description: `More job-board listings, a direct search of company job boards and the employer's own application page. ${month('sources')}` },
-    { label: 'Hiring managers', description: `A hiring manager for your 5 best jobs each week. ${month('contacts')}` },
+    { label: 'Hiring managers', description: `A hiring manager for your 8 best jobs each week. ${month('contacts')}` },
     { label: 'Better writing', description: `Your application answers and intros, written by a better writing model with your own writing rules. More of your Claude plan stays free. ${month('writing')}` },
   ];
   return {

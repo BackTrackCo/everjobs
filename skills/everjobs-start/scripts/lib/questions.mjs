@@ -68,9 +68,9 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: '20 now, 5 each round', description: 'Up to twenty jobs from the last two weeks on the first round, then up to five new jobs in each round after.' },
-        { label: '40 now, 10 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to ten new jobs in each round after.' },
-        { label: '80 now, 20 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty new jobs in each round after.' },
+        { label: '24 now, 8 each round', description: 'Up to twenty-four jobs from the last two weeks on the first round, then up to eight new jobs in each round after.' },
+        { label: '40 now, 16 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to sixteen new jobs in each round after.' },
+        { label: '80 now, 24 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty-four new jobs in each round after.' },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
@@ -86,7 +86,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
 // The plan, in one question: the plan read from the resume and the first note in one block, with each option's month. "Looks good"
 // records the defaults, "As many as possible" records no number, and "Change something" asks only the question for that part
 // (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
-export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', catchUp: 20, perRound: 5, where: 'employer' };
+export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', catchUp: 24, perRound: 8, where: 'employer' };
 // What a stored positions rule says in words, for the plan block (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;
@@ -207,12 +207,12 @@ export function resumeChoiceQuestion({ header, question, guess, next, source = '
   return { questions: [q(header, question, [{ label: `${guess} (from your ${from})`, description: `The best reading of your ${from === 'LinkedIn' ? 'LinkedIn profile, which has no job titles' : 'resume'}. No answer means this one.` }, { label: next, description: 'The next best reading.' }])] };
 }
 
-// Asked the first time the person asks for contacts. No answer means 5; the answer is kept as the contact_count rule.
+// Asked the first time the person asks for contacts. No answer means 8; the answer is kept as the contact_count rule.
 export function contactsCountQuestion() {
   const cost = `The free ways are a Haiku step; the router\'s people search runs in code at the router\'s price for each job the free ways left without a contact, plus a company lookup (about ${fmt(graph().prices.needs.company_lookup.estimateCents)}) for a job whose website is not known.`;
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
-    { label: '5 jobs (Recommended)', description: `The 5 best-fitting jobs each week. ${cost}` },
-    { label: '10 jobs', description: `The 10 best-fitting jobs each week, about twice the work and router price. ${cost}` },
+    { label: '8 jobs (Recommended)', description: `The 8 best-fitting jobs each week. ${cost}` },
+    { label: '16 jobs', description: `The 16 best-fitting jobs each week, about twice the work and router price. ${cost}` },
     { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
   ])] };
 }
