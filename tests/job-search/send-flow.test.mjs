@@ -133,6 +133,10 @@ test('the offer to send on their own needs 3 sends in a row okayed with nothing 
   store.updateState((s) => { s.jobs[waiting.key] = waiting; });
   assert.equal(laterOf(), null, 'never next to another question');
   store.updateState((s) => { delete s.jobs[waiting.key]; });
+  // the card after the pick, asked in this turn
+  store.updateState((s) => { s.start.afterPick = { askedAt: new Date().toISOString() }; });
+  assert.equal(laterOf(), null, 'never in the turn of the card after the pick');
+  store.updateState((s) => { delete s.start.afterPick; });
   assert.equal(laterOf().approvedUnchanged, 4);
   assert.equal(J('report', '--unattended').stdout.includes('later (for you'), false, 'never while the person is away');
   // "Yes, send them": one yes turns it on, with no test form, since they saw applications go out
