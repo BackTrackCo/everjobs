@@ -19,7 +19,6 @@ export const NOTES = [
   ] },
   { id: 4, lines: [
     'When I ask you to add money, I now show your balance and ask only for what you need on top of it.',
-    'I now show your saved search plan at the start. It is information, so there is nothing to answer.',
     'I now take your name, email, phone number, LinkedIn and GitHub from your saved resume before I ask.',
     'You can now use your resume as a writing sample, so the writer matches its words and tone.',
     'Long searches and lookups now run in the background while we talk.',

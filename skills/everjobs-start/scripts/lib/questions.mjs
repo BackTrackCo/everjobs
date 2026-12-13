@@ -10,7 +10,7 @@ import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
-import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { MODES, MODE_ORDER, RECORD_MODE, modeKey } from './modes.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -93,16 +93,6 @@ A few quick ones before I start:
 // What each `--mode` means, in the message's words. The agent reads the answer in the person's own words; this is no lookup.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k) => [RECORD_MODE[k], MODES[k].say]));
 const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
-// What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
-const positionsWords = (rule) => {
-  const v = rule && rule.value;
-  if (v === 'none') return 'as many as possible, with no number set';
-  if (v && typeof v === 'object') {
-    const each = v.perRound !== undefined ? v.perRound : v.perDay; // the same fallback as the code that runs the rule (apply.mjs)
-    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
-  }
-  return `up to ${v} in each round`;
-};
 const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) => r.effect === 'period_max') || null;
 // How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
 const everyWords = (frequency) => intervalWords(frequency).replace('once a day', 'every day');
@@ -137,31 +127,12 @@ I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAUL
     next: PLAN_NEXT,
   };
 }
-// The person's name as setup saved it from the resume (the first_name and last_name facts); empty until then.
-const nameOf = (profile = {}) => [(profile.facts || {}).first_name, (profile.facts || {}).last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+// The places the person gave, or the one place of the search.
 const placesOf = (profile = {}) => (profile.places && profile.places.length ? profile.places : (profile.search || {}).place ? [profile.search.place] : []);
 // Remote as the person said it: true takes remote jobs too (with no place, remote jobs only), false is in person or hybrid only, and
 // null is not said.
 const remoteOf = (profile = {}) => { const r = [(profile.search || {}).remote, profile.remote]; return r.includes(true) ? true : r.includes(false) ? false : null; };
 const workWords = (profile = {}) => { const r = remoteOf(profile); return r === false ? 'in person or hybrid' : r === true ? (placesOf(profile).length ? 'in person, hybrid or remote' : 'remote') : ''; };
-// The saved plan in lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
-// never the defaults. Shown at the start of a session as information; it asks nothing.
-const WHERE_WORDS = { employer: "on the employer's own site", site: 'on the job site, where I give you the answers and you apply', ask: 'I ask which one for each job on a job site' };
-export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
-  const s = profile.search || {};
-  const places = placesOf(profile).join(', ');
-  const rec = graph().search.recommended;
-  const rule = positionsRuleOf(overlay);
-  return [
-    ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
-    `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
-    ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
-    `Applying: I ${modeOf(profile.applyMode).say}`,
-    `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
-    `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
-  ];
-}
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
@@ -238,12 +209,13 @@ export function contactsCountQuestion() {
 
 // A follow-up that is due: what happened with an application. Asked in an attended turn, never a wake. After "They replied",
 // one optional plain question asks what they said (`followUpDetail`). Only the person knows the answer, so no option is marked.
+// "No reply yet" and "They replied" leave the application open, so the follow-up comes again after the same number of days (work.mjs).
 export function followUpQuestion({ company, title }) {
   return { questions: [q('Follow-up', `Did you hear back about ${title} at ${company}?`, [
-    { label: 'No reply yet', description: 'Keep waiting; I will ask again in 14 days.' },
-    { label: 'They replied', description: 'Record a reply; I then ask what they said.' },
-    { label: 'Interview', description: 'Record an interview.' },
-    { label: 'Rejected', description: 'Record a rejection and stop following up.' },
+    { label: 'No reply yet', description: `Keep waiting. I'll ask again in ${graph().followUpDays} days.` },
+    { label: 'They replied', description: 'I note it, then ask what they said.' },
+    { label: 'Interview', description: 'I note it.' },
+    { label: 'Rejected', description: 'I note it and stop asking.' },
   ])] };
 }
 export const followUpDetail = ({ company }) => plain(`What did ${company} say? You can answer in a sentence, or skip it.`);

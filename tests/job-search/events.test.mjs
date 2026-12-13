@@ -152,7 +152,7 @@ test('no code path registers, RSVPs, signs in or fills on an event site', () => 
   for (const bad of ['https://luma.com/rsvp', 'https://luma.com/signin', 'https://luma.com/api/rsvp']) assert.throws(() => net.assertEventRead(bad));
 });
 
-test('the Events part and one push, only for events not yet shown', async () => {
+test('the Events part shows events once, and an event never pushes: the next message carries it', async () => {
   reset([job(1, 'PostHog')]);
   const items = (await ev.runEvents({ state: store.loadState(), profile: { search: { place: 'San Francisco, CA' }, events: true }, overlay: empty, fetch: lumaFetch(), sleep, now: NOW })).items;
   store.updateState((s) => ev.saveEvents(s, items, NOW));
@@ -162,10 +162,8 @@ test('the Events part and one push, only for events not yet shown', async () => 
   const text = report.renderReport(store.loadState(), empty, { now: NOW, profile });
   assert.match(text, /## Events by your target companies \(1\)/);
   assert.match(text, /- 2026-12-03 \| San Francisco, CA \| PostHog \| https:\/\/luma\.com\//);
-  const push = work.notifyLine(store.loadState(), empty, NOW).line;
-  assert.match(push, /1 new event by your target companies/);
+  assert.doesNotMatch(work.notifyLine(store.loadState(), empty, NOW).line || '', /event/, 'news is not a push');
   J('report');
-  assert.doesNotMatch(work.notifyLine(store.loadState(), empty, NOW).line || '', /new event/, 'shown once');
   assert.equal(ev.unseenEvents(store.loadState()).length, 0);
 });
 

@@ -110,14 +110,14 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
   const morning = new Date(night.getTime() + 9 * 3600000);
   const ov = { rules: [{ effect: 'notify_quiet_hours', value: '22-7' }] };
   lease.claimLease({ holder: 'w', now: night.getTime() });
-  const w1 = work.workList({ now: night.getTime() });
+  const w1 = work.workList({ now: night.getTime(), unattended: true });
   assert.equal(w1.notify, null);
   assert.equal(w1.notifyQuiet, true);
   const lines = (await watcher.tick({ holder: 'w', now: night.getTime(), seen: { sig: null } })).lines;
   assert.deepEqual(lines, [], 'nothing at night');
   const st = store.loadState();
   assert.equal(Boolean((st.watcher || {}).waiting && Object.keys(st.watcher.waiting).length), false, 'the stop is not saved as seen');
-  const later = work.workList({ now: morning.getTime() });
+  const later = work.workList({ now: morning.getTime(), unattended: true });
   assert.match(later.notify, /stop/);
   void ov;
 });
@@ -134,11 +134,12 @@ test('41: an update line never wakes the session on its own, and the same line i
 });
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
-test('42: the email wording follows the email consent under the real profile', () => {
+test('42: with the email consent, emails go without the person: no push, and the report says they will be sent', () => {
   reset({ leads: [lead(1)] }, { unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
+  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to approve/, 'before the consent the drafts need the person');
   store.updateState((s) => em.recordEmailConsent(s, profile, empty));
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
+  assert.equal(work.notifyLine(store.loadState(), empty, NOW).line, null);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /will be sent to the addresses the posters published/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /none goes without it/);
 });
@@ -148,12 +149,12 @@ test('43: reports and pushes say a yes is needed only when one is', () => {
   const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' }; };
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
-  assert.match(attended.push, /waits for your yes/);
+  assert.match(attended.push, /ready for your yes/);
   for (const mode of ['fill_only', 'auto_write', 'auto_no_new']) {
     const v = view({ applyMode: mode });
     assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
     assert.doesNotMatch(v.short, /waiting for your yes/, mode);
-    assert.doesNotMatch(v.push, /waits for your yes/, mode);
+    assert.doesNotMatch(v.push, /ready for your yes/, mode);
   }
 });
 

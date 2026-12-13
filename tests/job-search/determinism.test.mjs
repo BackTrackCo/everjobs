@@ -30,11 +30,11 @@ test('reverify_due is not an item and never wakes: the watcher\'s sweep re-verif
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines, []);
 });
 
-test('a release line goes to the report and the notify set, never a wake of its own', async () => {
+test('a release line goes to the report, never a push or a wake of its own', async () => {
   reset();
   store.updateState((s) => { s.updateLines = ['Updated Job Search to v0.1.1: a fix.']; });
   const n = work.notifyLine(store.loadState(), empty, NOW);
-  assert.match(n.line, /1 update for the report/);
+  assert.equal(n.line, null, 'nothing needs the person: no push');
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Updated Job Search to v0\.1\.1/);
   await lease.claimLease({ holder: 'w', now: NOW });
   const lines = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;

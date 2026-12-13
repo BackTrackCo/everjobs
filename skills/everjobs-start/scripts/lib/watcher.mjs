@@ -7,7 +7,7 @@ import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { persist, runSweep, sweepDue } from './sweep.mjs';
-import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
+import { PAUSED, claimActive, searchDue, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
 import { frequencyOf } from './schedule.mjs';
 import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
@@ -15,11 +15,12 @@ import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
 import { notesText, notesUnseen } from './notes.mjs';
-import { stampChanged, upkeep } from './upkeep.mjs';
+import { isUpdate, stampChanged, upkeep } from './upkeep.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
 
 const DAY = 86400000;
+const SLEPT_MS = 5 * 60_000; // a shorter gap is clock drift, not sleep
 
 export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'), {});
 
@@ -44,6 +45,8 @@ export async function tick(ctx) {
   if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
   const profile = readProfile();
   const state = loadState();
+  // The laptop slept (runWatcher: `slept`) and the search came due meanwhile: the wake that runs it says so once.
+  if (ctx.slept && !searchDue(state, profile, ctx.slept.from) && searchDue(state, profile, now)) updateState((st) => { st.watcher = { ...(st.watcher || {}), asleep: true }; });
   if ((profile.watch || []).length && sweepDue(state, now, { hour: profile.sweepHour, firstTick, frequency: frequencyOf(profile) })) {
     const payload = await runSweep({ state, profile, overlay: loadOverlay(), fetch: fetchImpl, now });
     persist(payload);
@@ -93,8 +96,8 @@ export async function tick(ctx) {
   }
   // Claimed work is in flight: settle the claims (end the ones past their limit on a still-open item, drop the ones for items
   // no longer due), then read the list again, so a timed-out item carries its version change.
-  { const before = workList({ now, commit: false }); updateState((st) => settleClaims(st, before.items, now)); }
-  const wl = workList({ now, commit: false });
+  { const before = workList({ now, commit: false, unattended: true }); updateState((st) => settleClaims(st, before.items, now)); }
+  const wl = workList({ now, commit: false, unattended: true });
   const claimState = loadState();
   // Wake the model only for due work it can act on now. What waits for the person never wakes it (its one notification
   // is the notify line). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
@@ -125,7 +128,9 @@ export async function tick(ctx) {
     for (const i of actionable.filter((x) => fresh.includes(`${x.key}:${x.reason}:${x.v}`))) counts[i.reason] = (counts[i.reason] || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
-    lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.${counts.new_job ? ' The check takes a count: J work --check <n> (references/search.md).' : ''}`);
+    const asleep = Boolean((loadState().watcher || {}).asleep);
+    lines.push(`${asleep ? `Say first, as printed: "${PAUSED.asleep}" ` : ''}Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.${counts.new_job ? ' The check takes a count: J work --check <n> (references/search.md).' : ''}`);
+    if (asleep) updateState((state) => { delete state.watcher.asleep; });
   }
   const sent = newNotify && (fresh.length || notifyOnly);
   updateState((state) => {
@@ -138,7 +143,7 @@ export async function tick(ctx) {
 // work only when an actionable wake is due under the wake rules, and the exit is what wakes the session. It never exits
 // because of time, and it keeps ticking with no output on a quiet state. A restarted watcher reads the stored fingerprint, so
 // it does not exit again for the same due set. A second watcher exits at once when another holds the lease.
-export async function runWatcher({ holder = Math.random().toString(36).slice(2, 10), pid = process.pid, fetchImpl, write = (l) => process.stdout.write(`${l}\n`), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tickMs = Number(process.env.JOB_SEARCH_TICK_MS) || TICK_MS, maxTicks = Infinity, ctx = {}, clock = () => Date.now(), timer = (fn, ms) => { const t = setInterval(fn, ms); t.unref(); return () => clearInterval(t); }, tickImpl = tick } = {}) {
+export async function runWatcher({ holder = Math.random().toString(36).slice(2, 10), pid = process.pid, fetchImpl, write = (l) => process.stdout.write(`${l}\n`), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tickMs = Number(process.env.JOB_SEARCH_TICK_MS) || TICK_MS, maxTicks = Infinity, ctx = {}, clock = () => Date.now(), mono = () => performance.now(), timer = (fn, ms) => { const t = setInterval(fn, ms); t.unref(); return () => clearInterval(t); }, tickImpl = tick } = {}) {
   // Code holds the restart rule: the watcher starts only as the last step of the turn. While any actionable due item is
   // unclaimed, it refuses with one line naming them, so a watcher started in the middle of a round cannot see the round's
   // own new items as new work.
@@ -150,13 +155,15 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
     const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
     // After an update, the upkeep items that are still needed come first: they are work for the agent, so the watcher does not start.
     if (stampChanged()) {
+      // "was updated" only after a real update (upkeep.mjs isUpdate): a new person's first stamp is not one
+      const update = isUpdate();
       const u = upkeep();
       if (u && u.did && !u.todo) {
-        write(`not started: Job Search was updated. Say these lines in the chat as printed, then start J watch again.\n${u.did.map((l) => `- ${l}`).join('\n')}`);
+        write(`not started: ${update ? 'Job Search was updated' : 'Job Search fixed the saved setup'}. Say these lines in the chat as printed, then start J watch again.\n${u.did.map((l) => `- ${l}`).join('\n')}`);
         return { exit: 0, reason: 'upkeep_did', did: u.did };
       }
       if (u && u.todo) {
-        write(`not started: Job Search was updated and its setup needs ${u.todo.length} upkeep item${u.todo.length === 1 ? '' : 's'}. Run J start status, do the listed items, then start J watch again.${u.did ? `\nSay these lines in the chat as printed:\n${u.did.map((l) => `- ${l}`).join('\n')}` : ''}`);
+        write(`not started: ${update ? 'Job Search was updated and its' : 'the Job Search'} setup needs ${u.todo.length} upkeep item${u.todo.length === 1 ? '' : 's'}. Run J start status, do the listed items, then start J watch again.${u.did ? `\nSay these lines in the chat as printed:\n${u.did.map((l) => `- ${l}`).join('\n')}` : ''}`);
         return { exit: 0, reason: 'upkeep', todo: u.todo.map((t) => t.id) };
       }
     }
@@ -183,8 +190,13 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
   const stopTimer = timer(() => { try { beat(holder, clock()); } catch {} }, ALIVE_MS);
   try {
     const startHash = watcherCodeHash();
+    // A sleeping laptop stops the monotonic clock and not the wall clock: a gap between them is the time asleep. Nothing here keeps it awake.
+    let last = null;
     for (let i = 0, first = true; i < maxTicks; i++, first = false) {
-      const r = await tickImpl({ holder, fetchImpl, firstTick: first, seen: { sig: null }, startHash, now: clock(), ...ctx });
+      const at = { wall: clock(), mono: mono() };
+      const slept = last && at.wall - last.wall - (at.mono - last.mono) > SLEPT_MS ? { from: last.wall, to: at.wall } : null;
+      last = at;
+      const r = await tickImpl({ holder, fetchImpl, firstTick: first, seen: { sig: null }, startHash, now: at.wall, ...(slept ? { slept } : {}), ...ctx });
       for (const l of r.lines) write(l);
       if (r.stop) return { exit: 0, reason: 'stop', lines: r.lines };
       if (r.lines.length) {

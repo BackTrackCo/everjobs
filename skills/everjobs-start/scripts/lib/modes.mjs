@@ -1,5 +1,5 @@
-// The four ways the skill applies, each described once. The setup message, the question that changes it, the saved plan and the line
-// said back after setup read these. `name` labels the option in the question; `say` finishes "I ..." and lists the way in the setup
+// The four ways the skill applies, each described once. The setup message, the question that changes it and the line said back after
+// setup read these. `name` labels the option in the question; `say` finishes "I ..." and lists the way in the setup
 // message; `back` is how the line said back after setup tells the person what happens next; `kept` ends the reply to the pick ("On it.
 // I'm getting these 3 ready: ..."). `ownSite` is true when they apply on the
 // employer's own site; `pick` is true when setup ends at a pick, false when they skipped it (`J start record --no-pick`) and null on a

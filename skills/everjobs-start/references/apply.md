@@ -45,7 +45,7 @@ Put gate 8's rules in its task (nothing in code sees its clicks), with only the 
 ## Stops and the end of a round
 
 - **Stops:** `J stop <key> --kind upload_blocked|captcha|login|email_code|assessment|account|unknown_field|injection_suspected|chrome_disconnected|no_chrome_tools`. A stop on one job leaves the others running. If Chrome tools are missing or fail, never retry on another model. Resume a resolved stop with `J unpark <key>`.
-- **Events that end the round:** `chrome_disconnected` and `no_chrome_tools` (any batch) and `captcha` (unattended batch). Code closes the batch on each (`batchClosed: true`), so `J may-submit` says no for every open job. On `chrome_disconnected`, tell the person to run `/chrome`. Code also closes an unattended batch at the end of its round, and any batch after 2 hours idle; an attended batch otherwise stays open until `J batch close`.
+- **Events that end the round:** `chrome_disconnected` and `no_chrome_tools` (any batch) and `captcha` (unattended batch). Code closes the batch on each (`batchClosed: true`), so `J may-submit` says no for every open job. When `J stop` prints `say` (Chrome closed: the first stop for it; a bot check: the posting for the person to apply themselves), say it as printed, once. Code also closes an unattended batch at the end of its round, and any batch after 2 hours idle; an attended batch otherwise stays open until `J batch close`.
 
 ## Unattended and fill-only
 

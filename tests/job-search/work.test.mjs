@@ -72,32 +72,47 @@ test('a parked item never wakes the model again until its key or reasons change'
   assert.equal(store.updateState((s) => work.park(s.jobs[j.key], ['captcha', 'login'])), true);
 });
 
-test('the notify line: a new item notifies once, an unchanged parked set does not, a changed reason does', () => {
+test('the notify line: a new item notifies once, an unchanged parked set does not, a changed reason does on the next day', () => {
   const j = mkJob({ company: 'Globex' });
   reset([j]);
   store.updateState((s) => work.park(s.jobs[j.key], ['captcha']));
-  const first = work.workList({ now: NOW, commit: true });
+  const wl = (now) => work.workList({ now, commit: true, unattended: true });
+  const first = wl(NOW);
   assert.match(first.notify, /Globex/);
   assert.ok(first.notify.length < 200);
   assert.doesNotMatch(first.notify, /[*_`#\[\]]/);
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.equal(wl(NOW).notify, null);
   store.updateState((s) => work.park(s.jobs[j.key], ['login']));
-  assert.ok(work.workList({ now: NOW, commit: true }).notify);
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.equal(wl(NOW + 3600000).notify, null, 'at most one push a day');
+  assert.ok(wl(NOW + 86400000).notify);
+  assert.equal(wl(NOW + 86400000).notify, null);
+});
+
+test('the phone gets a push only in a woken round and only for what needs the person', () => {
+  reset([mkJob({ status: 'apply_ready', company: 'Globex' })]);
+  assert.equal(work.workList({ now: NOW, commit: true }).notify, null, 'an attended turn: the person is in the chat');
+  assert.equal(store.loadState().pushDay, null, 'the attended turn used no push');
+  store.updateState((s) => { s.updateLines = ['Updated Job Search to v0.1.1: a fix.']; s.events = { items: { e1: { status: 'confirmed', event: { id: 'e1', start: '2026-12-20', url: 'https://x.example/e' }, matches: [{ company: 'Globex' }] } }, shown: [] }; });
+  const woken = work.workList({ now: NOW, commit: true, unattended: true }).notify;
+  assert.match(woken, /^Globex is ready for your yes/);
+  assert.doesNotMatch(woken, /event|update/, 'news waits for the next message');
+  reset([]);
+  store.updateState((s) => { s.updateLines = ['Updated Job Search to v0.1.1: a fix.']; });
+  assert.equal(work.workList({ now: NOW, commit: true, unattended: true }).notify, null, 'nothing needs the person: no push');
 });
 
 test('applications waiting for a yes notify; notify_off and quiet hours silence it', () => {
   reset([mkJob({ status: 'apply_ready' }), mkJob({ status: 'apply_ready' })]);
-  assert.match(work.workList({ now: NOW }).notify, /2 applications wait for your yes/);
+  assert.match(work.workList({ now: NOW, unattended: true }).notify, /2 jobs are ready for your yes/);
   overlay.addRule({ effect: 'notify_off', value: true, words: 'stop notifying me' });
-  assert.equal(work.workList({ now: NOW }).notify, null);
+  assert.equal(work.workList({ now: NOW, unattended: true }).notify, null);
   overlay.removeRule(overlay.loadOverlay().rules[0].id);
   const h = new Date(NOW).getHours();
   overlay.addRule({ effect: 'notify_quiet_hours', value: `${h}-${(h + 2) % 24}`, words: 'no pushes at night' });
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.equal(work.workList({ now: NOW, commit: true, unattended: true }).notify, null);
   // not committed while quiet, so it still pushes after quiet hours
   overlay.removeRule(overlay.loadOverlay().rules[0].id);
-  assert.ok(work.workList({ now: NOW, commit: true }).notify);
+  assert.ok(work.workList({ now: NOW, commit: true, unattended: true }).notify);
 });
 
 test('the lease is refused while fresh and reclaimed when stale', async () => {

@@ -56,7 +56,7 @@ test('the notification line says what waits and nothing about Tenjin, with Tenji
   const j = mkJob({ status: 'apply_ready', company: 'Initech' });
   s.jobs[j.key] = j;
   const line = work.notifyLine(s, empty, NOW);
-  assert.match(line.line, /waits? for your yes/);
+  assert.match(line.line, /ready for your yes/);
   assert.ok(line.line.length < 200);
   assert.doesNotMatch(line.line, /Tenjin/);
   assert.equal(line.hint, undefined);

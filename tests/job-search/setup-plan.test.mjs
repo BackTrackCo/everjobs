@@ -117,13 +117,10 @@ test('the number counts for each round, with an hourly, a daily and a weekly int
   assert.throws(() => ov.addRule({ effect: 'period_max', value: { catchUp: null, perRound: 'many' }, words: 'x' }));
 });
 
-test('the positions question and the saved plan say "each round", never "a day"', () => {
+test('the positions question says "each round", never "a day"', () => {
   const pq = q.startQuestions().questions[2];
   assert.match(pq.question, /each round/);
   assert.doesNotMatch(JSON.stringify(pq), /\d+ daily|a day|per day/);
-  const plan = q.savedPlanFacts(profile, empty);
-  assert.match(JSON.stringify(plan), /up to 5 in each round/);
-  assert.doesNotMatch(JSON.stringify(plan), /a day\b/);
 });
 
 // ---- the month estimate -------------------------------------------------------------------
@@ -309,35 +306,22 @@ test('busiestDay and monthlyEstimate share one model of the first round: the sam
   }
 });
 
-test('a legacy positions rule with perDay shows its number in the plan, not "undefined"', () => {
+test('a legacy positions rule with perDay shows its number in the say-back, not "undefined"', () => {
   const overlay = { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 50, perDay: 7 }, words: 'old', date: '2026-11-01' }], lessons: [] };
-  const lines = q.savedPlanFacts({ search: { role: 'engineer', place: 'Berlin' } }, overlay).join('\n');
-  assert.match(lines, /50 jobs now, then up to 7 in each round/);
-  assert.doesNotMatch(lines, /undefined/);
+  const say = q.planSay({ profile: { search: { role: 'engineer', place: 'Berlin' } }, overlay });
+  assert.match(say, /up to 50 now, then up to 7 new ones a day/);
+  assert.doesNotMatch(say, /undefined/);
 });
 
-test('the saved plan shows the name that setup saved from the resume, and no name line before it', () => {
-  const withName = { ...profile, facts: { first_name: 'Ada', last_name: 'Lovelace' } };
-  assert.equal(q.savedPlanFacts(withName)[0], 'Name: Ada Lovelace');
-  assert.doesNotMatch(q.savedPlanFacts(profile).join('\n'), /Name:/);
-});
-
-// ---- the saved plan is shown at the start, as information ------------------------------------------------------------
-test('start status with a saved plan prints the plan lines from what was saved, and a next that asks no question', () => {
+// ---- a later start does not repeat the saved plan ----------------------------------------------------------------------
+test('start status after setup prints no copy of the saved plan, attended or woken', () => {
   J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Berlin' }, places: ['Berlin'], resumeText: 'x' }));
   assert.equal(J('start', 'record', '--mode', 'fill_only', '--frequency', 'weekly', '--catch-up', '40', '--per-round', '10', '--where', 'site').code, 0);
-  const r = J('start', 'status').json;
-  assert.deepEqual(r.missing, []);
-  assert.equal(r.steps, undefined, 'no setup task list once setup is done');
-  assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say}`), 'the saved mode, not the default');
-  assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
-  assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
-  assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
-  assert.match(r.next, /state those lines to the person as information/);
-  assert.match(r.next, /Ask no question about it, wait for no answer/);
-  assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
-  const woken = J('start', 'status', '--unattended').json;
-  assert.match(woken.next, /put those lines in the report you write, not in a message/);
+  for (const r of [J('start', 'status').json, J('start', 'status', '--unattended').json]) {
+    assert.deepEqual(r.missing, []);
+    assert.equal(r.plan, undefined);
+    assert.doesNotMatch(r.next, /saved plan|those lines/);
+  }
 });
 
 test('start status with no saved plan prints no plan lines', () => {

@@ -102,9 +102,9 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.deepEqual(held.parked.reasons, ['needs_facts']);
   assert.deepEqual(held.missingFacts.sort(), ['Are you legally authorized to work in the US?', 'phone'], 'the right to work is the writer\'s or the person\'s answer for this job, never a stored fact');
   assert.equal(store.loadState().jobs[other.key].parked, null, 'only its own job holds');
-  const w = runJobs(home, ['work', '--commit']);
+  const w = runJobs(home, ['work', '--commit', '--unattended']);
   assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
+  assert.equal(runJobs(home, ['work', '--commit', '--unattended']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000000']).json.resumed, 0, 'one fact is not enough');
   assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
@@ -260,11 +260,13 @@ test('every consent change and writing approval gets a notification and a report
   runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
   runJobs(home, ['consent', 'record', 'writing']);
   runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'wait']);
-  const w = runJobs(home, ['work', '--commit']);
+  const w = runJobs(home, ['work', '--commit', '--unattended']);
   assert.match(w.json.notify, /consent changed: writing consent recorded; unattended consent recorded/);
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'once');
+  assert.equal(runJobs(home, ['work', '--commit', '--unattended']).json.notify, null, 'once');
   runJobs(home, ['consent', 'revoke', 'writing']);
-  assert.match(runJobs(home, ['work', '--commit']).json.notify, /writing consent revoked/);
+  assert.equal(runJobs(home, ['work', '--commit', '--unattended']).json.notify, null, 'one push a day');
+  store.updateState((s) => { s.pushDay = null; }); // the next day
+  assert.match(runJobs(home, ['work', '--commit', '--unattended']).json.notify, /writing consent revoked/);
   const text = runJobs(home, ['report']).stdout;
   assert.match(text, /## Consent changes/);
   assert.match(text, /writing consent recorded/);

@@ -11,14 +11,14 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { PAUSED, blockedLine, searchDue, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
-import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
+import { claimLease, leaseFresh, pidAlive, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { AUTO_MODES, WRITING_HOLDS, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent, testFormWaiting } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
@@ -29,7 +29,7 @@ import { buildSheet, checkReadBack, checkSheet, completeFromLive, isWork, mapCon
 import { normLabel as normLabelFn } from './lib/store.mjs';
 import { DEFAULT_RULES, activeDefaults, defaultRulesBlock, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildWritingRequest, DISCLOSURE_RULE, companyContextFor, buildStyleSummaryRequest, saveStyleSummary, currentStyle, refreshStyle, readSamples, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
+import { afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, readyForYes, renderDaily, renderReport, yesNeeded } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -85,7 +85,7 @@ const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runnin
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
 export function readySheets(st, profile = readProfile(), overlay = loadOverlay()) {
-  return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
+  return readyForYes(st, profile, overlay).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
@@ -1294,9 +1294,13 @@ const commands = {
     const kind = flags.kind || 'unknown_field';
     releaseStage(key);
     let closed = false;
+    let say = null;
     const r = updateState((s) => {
       const job = s.jobs[key];
       if (!job) throw new Error(`unknown job: ${key}`);
+      // Said once, with the one fix: Chrome closing stops every fill, so only the first stop for it says so; a blocked form names its posting.
+      if (kind === 'chrome_disconnected' && !s.held.some((h) => h.reason === 'chrome_disconnected')) say = PAUSED.chrome;
+      if (kind === 'captcha') say = blockedLine(job);
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company });
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       job.mayAt = null;
@@ -1321,7 +1325,7 @@ const commands = {
       if (kind === 'upload_blocked') { const line = `${job.company}: the resume could not be attached; attach it in the form or try again later`; (s.uploadLines ||= []); if (!s.uploadLines.includes(line)) s.uploadLines.push(line); }
       return { parked: kind };
     });
-    return out({ ...r, batchClosed: closed });
+    return out({ ...r, batchClosed: closed, ...(say ? { say } : {}) });
   },
   async unpark([key]) {
     return out(updateState((s) => {
@@ -1537,35 +1541,49 @@ const commands = {
       });
       return process.stdout.write(`${pickMessage(s, list)}\n`);
     }
+    const attended = attendedTurn(flags);
+    // After the first report, each message covers only what is new since the last one (renderDaily).
+    const daily = !all && Boolean(s.lastReportAt);
+    // The person is away: a push reached them after their last turn, and a message from after that turn is still unread. A woken
+    // report then holds and keeps the last message's time, so a person back after days gets one message for all of it.
+    const seen = Date.parse(s.seenAt || 0);
+    const w = s.watcher || {};
+    if (daily && !attended && Date.parse(s.lastReportAt) > seen && w.notifyResult === 'sent' && Date.parse(w.notifyAt) > seen) return out({ held: true, next: 'Say nothing: the person has not read the last message yet. When they write, run J report first: it covers all of it.' });
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
     const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
     const full = renderReport(s, loadOverlay(), base);
-    const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
     const notes = notesText(s); // what changed in an update, shown after the report until the agent runs `J notes seen`
-    const dir = ensureDir(path.join(stateDir(), 'reports'));
-    fs.appendFileSync(path.join(dir, `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
-    updateState((st) => {
-      st.lastReportAt = new Date().toISOString();
-      if (all) {
-        st.updateLines = [];
-        st.uploadLines = [];
-        st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
-      }
-      markWritingLines(st, text);
-      for (const c of st.consentLog || []) c.acked = true;
-      markShown(st); // the person is shown the waiting items now: no push repeats them
-      (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];
-      // the short report does not list the update lines, so they stay unshown for the full report and the push
-      if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
-    });
-    process.stdout.write(text + '\n');
+    // The later message carries no money line: only what is new for the person's search.
+    const day = daily ? renderDaily(s, loadOverlay(), { since: s.lastReportAt, profile: base.profile, card: attended }) : null;
+    const text = all ? full : daily ? day && day.text : renderReport(s, loadOverlay(), { ...base, short: true });
+    // A day with nothing new: no message, and the next one still starts from the last message. The asks below still come.
+    if (!text) process.stdout.write('quiet (for you, not the person): nothing is new since the last message, so say nothing about it.\n');
+    else {
+      const dir = ensureDir(path.join(stateDir(), 'reports'));
+      fs.appendFileSync(path.join(dir, `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
+      updateState((st) => {
+        st.lastReportAt = new Date().toISOString();
+        if (all) {
+          st.updateLines = [];
+          st.uploadLines = [];
+          st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
+        }
+        markWritingLines(st, text);
+        for (const c of st.consentLog || []) c.acked = true;
+        markShown(st, daily ? day.shown : null); // the person is shown the waiting items now: no push repeats them
+        (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];
+        // the short report does not list the update lines, so they stay unshown for the full report and the push
+        if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
+      });
+      process.stdout.write(text + '\n');
+    }
     if (notes) process.stdout.write(`\n${notes}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
-    const updateAsk = attendedTurn(flags) ? autoUpdateAsk() : null;
+    const updateAsk = attended ? autoUpdateAsk() : null;
     if (updateAsk) process.stdout.write(`\n${updateAsk}\n`);
     // The one form filled before anything goes out on the person's own waits for their yes: its card, in an attended turn.
-    const testForm = attendedTurn(flags) && AUTO_MODES.includes(readProfile().applyMode) ? testFormWaiting(s) : null;
+    const testForm = attended && AUTO_MODES.includes(readProfile().applyMode) ? testFormWaiting(s) : null;
     if (testForm) process.stdout.write(`\ntest form (for you, not the person): ${testForm.company} is filled and waits for a first look. Ask J ask dryrun after this reply's report, as its only question.\n`);
     // The offer to send on their own, when the person's setup words left room for it: the agent judges from their words and the counts
     // whether the time has come (references/questions.md), until J start later done. Never before 3 applications in a row went out after
@@ -1580,7 +1598,7 @@ const commands = {
       const pick = (s.start || {}).pick;
       const afterPick = (s.start || {}).afterPick || {};
       const pickCard = pickPending(s) || since(afterPick.askedAt) || (Boolean(pick) && pick.how !== 'none' && since(pick.doneAt) && !afterPick.saidAt);
-      const otherAsk = updateAsk || money.lines.length || testForm || pickCard || readySheets(s, profile).length || collectFacts(s).length
+      const otherAsk = updateAsk || (!daily && money.lines.length) || testForm || pickCard || readySheets(s, profile).length || collectFacts(s).length
         || referralWaiting(s, profile, loadOverlay()).due.length || ((s.start || {}).contactsOffer && s.start.contactsOffer.offered && since(s.start.contactsOffer.at));
       if (laterSaved && !laterSaved.doneAt && (profile.applyMode || 'attended') === 'attended' && sent.unchanged >= LATER_FLOOR && attendedTurn(flags) && !otherAsk) {
         process.stdout.write(`\nlater (for you, not the person): ${JSON.stringify({ words: laterSaved.words, approved: sent.approved, approvedUnchanged: sent.unchanged, ask: 'J ask later' })}\n`);
@@ -2029,18 +2047,15 @@ const commands = {
           : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
             ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
             : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
-      // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
-      const showPlan = !missing.length;
-      const planLines = showPlan ? qs.savedPlanFacts(profile, loadOverlay()) : null;
-      const planNext = showPlan
-        ? (unattendedNow
-          ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
-          : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
-        : '';
+      // The session was closed: the lease still names a watcher whose process is gone, and the search came due after its last beat.
+      // Said once, first. A watcher that ended normally gave its lease back, so a round in a session that stays open never says it.
+      const l = st.lease;
+      const off = !missing.length && Boolean(l && l.pid && !pidAlive(l.pid) && !l.offSaid) && !searchDue(st, profile, Date.parse(l.alive || l.heartbeat)) && searchDue(st, profile, Date.now(), { unattendedOpen: batch.isActive() && batch.batchMode() === 'unattended' });
+      if (off) updateState((s) => { if (s.lease) s.lease.offSaid = true; });
       const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      return out({ missing, tenjin, loop, ...(off ? { say: PAUSED.off } : {}), ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: `${off ? 'Say `say` first, as printed. ' : ''}${missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : afterStart}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), start: st.start || null });
     }
     if (sub === 'later') {
       // When to offer sending on their own, in the person's words (setup saves them with --later); `done` once it was offered.
@@ -2759,7 +2774,7 @@ const commands = {
       if (!job) throw new Error(`unknown job: ${key}`);
       applyOp(s, { op: 'signal', kind: flags.status === 'no_reply' ? 'no_reply' : flags.status });
       if (to) applyOp(s, { op: 'transition', key, to });
-      job.followUpAsked = new Date().toISOString(); // asked: not due again until something changes
+      job.followUpAsked = new Date().toISOString(); // asked: due again 14 days from now while it stays submitted (work.mjs)
       return { recorded: flags.status, status: job.status };
     }));
   },
@@ -2979,7 +2994,8 @@ async function main() {
     await commands[cmd](pos, flags);
     if (cmd !== 'watch') touchLease();
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
-    if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
+    // In an attended turn the person is here: the time is kept (`seenAt`), so a woken report knows whether they read the last message.
+    if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; if (attendedTurn(flags)) st.seenAt = new Date().toISOString(); });
     // The person's answer is news: items left alone come back for it.
     if (!process.exitCode && (['fact set', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
   } catch (e) {

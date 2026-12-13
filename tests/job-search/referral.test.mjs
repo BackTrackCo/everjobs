@@ -247,6 +247,11 @@ test('a job approved before its company was listed shows "Waiting for your refer
   assert.match(J('report').stdout, /Acme Placeholder, Berlin \| approved, applying next/);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
   assert.ok(store.loadState().approvals[a.key], 'the yes stays on file');
+  // a later message says it while it waits, once something new brings a message
+  store.updateState((s) => { const b = job(15, 'Globex Placeholder'); s.jobs[b.key] = { ...b, status: 'reviewed', fit: 80, mark: 'fit', checkedAt: new Date().toISOString() }; });
+  assert.match(J('report').stdout, /Waiting on your referral: Acme Placeholder/);
+  // the first report lists every planned job with its state
+  store.updateState((s) => { s.lastReportAt = null; });
   assert.match(J('report').stdout, /Acme Placeholder, Berlin \| waiting for your referral/);
 });
 

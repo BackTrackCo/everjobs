@@ -68,6 +68,9 @@ export function emptyState() {
     consent: { unattended: null, writing: null, dryRun: { records: [], confirmedAt: null } },
     notified: {},
     shown: {},
+    lastReportAt: null, // the last message the person got (J report): a later one covers what is new since then
+    seenAt: null, // the person's last attended turn: a woken report holds while they have not read the last message
+    pushDay: null, // the day of the last push handed out: at most one a day
     chrome: null,
     uploadLines: [],
     events: { items: {}, shown: [], lastAt: null },
@@ -218,6 +221,7 @@ export function applyOp(state, op) {
       if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');
       if (op.rev === undefined && reviewStale(job)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);
       job.reviewedHash = job.hash;
+      job.checkedAt ||= new Date().toISOString(); // when the check first passed it: the daily message counts it as new then
       delete job.reviewAgain;
       // The time of the first check, kept through any later review: the first-run pick reads it to tell a job the person could see in
       // the pick from one a later search found.

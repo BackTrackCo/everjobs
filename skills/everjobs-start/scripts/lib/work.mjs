@@ -416,7 +416,9 @@ function jobItems(state, overlay, now, profile) {
     // A job that waits for the person's referral brings no work and asks no yes until the referral is in or they apply without it.
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });
     else if (j.status === 'apply_ready') add(j, 'apply_ready');
-    else if (j.status === 'submitted' && !j.followUpAsked && now - Date.parse(j.statusAt) > graph().followUpDays * DAY) add(j, 'follow_up_due');
+    // 14 days after the submit, and again 14 days after each answer that leaves it submitted ("No reply yet", "They replied"). An answer
+    // that ends it (rejected, interview, offer, withdrawn) moves the status, so no follow-up comes after it.
+    else if (j.status === 'submitted' && now - Date.parse(j.followUpAsked || j.statusAt) > graph().followUpDays * DAY) add(j, 'follow_up_due');
   }
   return { items, inventory };
 }
@@ -603,13 +605,31 @@ export function waitingSetRaw(state) {
 // Every part of a push is a phrase a person understands, never an internal reason code.
 const STOP_PHRASE = { captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', writing_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
-const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
-export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
+// Chrome being closed is not about one job, so its phrase names no company.
+const HELD_PHRASE = { chrome_disconnected: 'Chrome is closed', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
+export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail && reason !== 'chrome_disconnected' ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
+// The lines said once when the search stopped, each with its one fix. `J start status` says `off`, the watcher's wake line says `asleep`,
+// and `J stop` says the Chrome line and the blocked-form line.
+export const PAUSED = {
+  asleep: 'Your laptop was asleep, so I paused. I\'m checking for new jobs now.',
+  off: 'I only run while this session is open, so I was off. I\'m checking for new jobs now.',
+  chrome: 'Paused: Chrome is closed, so I can\'t fill forms. Run /chrome to reconnect, and I\'ll pick up where I stopped.',
+};
+export const blockedLine = (job) => `I couldn't fill ${job.company}'s form: the site blocked me. Here's the posting, so you can apply yourself: ${(job.employerPosting && job.employerPosting.url) || job.url}`;
+// The phone gets at most one push a day, and only for what needs the person: a yes, a filled form, a stop, a question, a referral, emails
+// to approve, Chrome, a consent change, the first-run pick. New events and update lines never push: the next message carries them. After a push is handed
+// out (`pushDay`, set by `J work --commit`), a later change that day waits for the next day's push, as in quiet hours, unless a message
+// shows it first. An attended turn hands out no push: the person is in the chat (workList).
+const NEEDS_YOU = /^(pick|yes|fill|park|facts|referral|ask|held|consent):/;
+export const pushDay = (t) => new Date(t).toDateString();
 export function notifyLine(state, overlay, now = Date.now()) {
   const w = waitingSet(state);
   const fresh = Object.keys(w).filter((k) => state.notified[k] !== w[k]);
   if (!fresh.length) return { line: null, next: w };
   if (ruleValue(overlay, 'notify_off') !== undefined) return { line: null, next: w };
+  const mailToSend = emailConsentCurrent(state, readJson(path.join(stateDir(), 'profile.json'), {}), overlay);
+  const needs = fresh.filter((k) => NEEDS_YOU.test(k) || (k.startsWith('email:') && !mailToSend));
+  if (!needs.length) return { line: null, next: w }; // nothing needs the person: no push, now or later
   const q = ruleValue(overlay, 'notify_quiet_hours');
   if (typeof q === 'string' && /^\d{1,2}-\d{1,2}$/.test(q)) {
     const [a, b] = q.split('-').map(Number);
@@ -617,35 +637,32 @@ export function notifyLine(state, overlay, now = Date.now()) {
     const inQuiet = a <= b ? h >= a && h < b : h >= a || h < b;
     if (inQuiet) return { line: null, quiet: true, next: state.notified }; // keep unnotified, so it pushes after quiet hours
   }
+  if (state.pushDay === pushDay(now)) return { line: null, quiet: true, next: state.notified };
   // The pick's push is the whole line: nothing rides on it. What else is new stays unnotified for the next push.
-  const pickKey = fresh.find((k) => k.startsWith('pick:'));
+  const pickKey = needs.find((k) => k.startsWith('pick:'));
   if (pickKey) return { line: pickPush(Number(pickKey.slice(5))), next: { ...state.notified, [pickKey]: w[pickKey] } };
-  const yes = fresh.filter((k) => k.startsWith('yes:')).length;
-  const filled = fresh.filter((k) => k.startsWith('fill:')).length;
-  const mails = fresh.filter((k) => k.startsWith('email:'));
-  const stops = fresh.filter((k) => k.startsWith('park:'));
-  const held = fresh.filter((k) => k.startsWith('held:')).map((k) => { const [, r, ...d] = k.split(':'); return plainHeld(r, d.join(':')); });
-  const questions = fresh.filter((k) => k.startsWith('facts:'));
-  const referrals = fresh.filter((k) => k.startsWith('referral:'));
-  const newEvents = fresh.filter((k) => k.startsWith('events:'));
-  const consents = fresh.filter((k) => k.startsWith('consent:'));
-  const updates = fresh.filter((k) => k.startsWith('update:'));
+  const yes = needs.filter((k) => k.startsWith('yes:'));
+  const filled = needs.filter((k) => k.startsWith('fill:')).length;
+  const mails = needs.filter((k) => k.startsWith('email:'));
+  const stops = needs.filter((k) => k.startsWith('park:'));
+  const held = needs.filter((k) => k.startsWith('held:')).map((k) => { const [, r, ...d] = k.split(':'); return plainHeld(r, d.join(':')); });
+  const questions = needs.filter((k) => k.startsWith('facts:'));
+  const referrals = needs.filter((k) => k.startsWith('referral:'));
+  const consents = needs.filter((k) => k.startsWith('consent:'));
   const parts = [];
+  if (held.length) parts.push(`everjobs needs you: ${[...new Set(held)].join('; ')}`); // first: it stops every fill
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
-  if (yes) parts.push(`${yes} application${yes > 1 ? 's wait' : ' waits'} for your yes`);
-  if (mails.length) parts.push(`${mails[0].slice(6)} intro email draft${mails[0].slice(6) === '1' ? '' : 's'} to ${emailConsentCurrent(state, readJson(path.join(stateDir(), 'profile.json'), {}), overlay) ? 'send' : 'approve'}`);
+  if (yes.length) { const j = yes.length === 1 && state.jobs[yes[0].slice(4)]; parts.push(j ? `${j.company} is ready for your yes` : `${yes.length} jobs are ready for your yes`); }
+  if (mails.length) parts.push(`${mails[0].slice(6)} intro email draft${mails[0].slice(6) === '1' ? '' : 's'} to approve`);
   if (stops.length) {
     const j = state.jobs[stops[0].slice(5)];
     parts.push(`${stops.length} stop${stops.length > 1 ? 's need' : ' needs'} you${stops.length === 1 && j ? ` at ${j.company}` : ''} (${j && j.parked ? [...new Set(j.parked.reasons.map(plainReason))].join(', ') : 'a stop'})`);
   }
   if (questions.length) { const n = Number(questions[0].slice(6)); parts.push(`${n} question${n > 1 ? 's wait' : ' waits'} for your answers`); }
   if (referrals.includes('referral:list')) parts.push('one question waits for your answer: which companies you can get a referral at, or none');
-  if (fresh.includes('ask:freelance')) parts.push('one question waits for your answer: whether to look for freelance and contract work too');
+  if (needs.includes('ask:freelance')) parts.push('one question waits for your answer: whether to look for freelance and contract work too');
   { const due = referrals.find((k) => k.startsWith('referral:due:')); if (due) { const d = Number(due.slice(13)); parts.push(`${d} referral follow-up${d > 1 ? 's are' : ' is'} due`); } }
-  if (newEvents.length) { const n = Number(newEvents[0].slice(7)); parts.push(`${n} new event${n > 1 ? 's' : ''} by your target companies`); }
-  if (updates.length) parts.push(`${updates.length} update${updates.length > 1 ? 's' : ''} for the report`);
   if (consents.length) parts.push(`consent changed: ${[...new Set(consents.map((k) => w[k]))].join('; ')}`);
-  if (held.length) parts.push(`needs you: ${[...new Set(held)].join('; ')}`);
   let line = parts.join(', ').replace(/[*_`#\[\]]/g, '');
   if (line.length > 190) line = line.slice(0, 187) + '...';
   return { line, next: w };
@@ -708,12 +725,14 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     // The freelance question comes once a post review reports an offer, not at setup, and stays until the person answers it. It waits
     // while the first-run pick is pending: nothing rides on the pick.
     if (profile.freelance === undefined && state.freelanceOfferAt && !pickPending(state)) wl.askFreelance = ASK_FREELANCE;
-    const n = notifyLine(state, overlay, now);
+    // In an attended turn the person is in the chat: no push. What they are shown there is marked by the message and `J shown`.
+    const n = unattended ? notifyLine(state, overlay, now) : { line: null, next: state.notified };
     wl.notify = n.line;
     wl.notifyQuiet = Boolean(n.quiet);
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
       state.notified = n.next;
+      if (n.line) state.pushDay = pushDay(now); // today's one push is handed out
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(state, j, overlay, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
