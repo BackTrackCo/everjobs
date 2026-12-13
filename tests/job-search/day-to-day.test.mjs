@@ -76,6 +76,16 @@ test('the ready line counts the jobs waiting for a yes, so the approval card fol
   assert.match(woken, /Both are ready for your yes\.$/, 'a woken turn shows no card');
 });
 
+test('a later message carries no money line, even for a person who pays', () => {
+  const LIMIT = /Your Tenjin limit held some paid work back/;
+  reset([fit(1, { checkedAt: at(Date.now() - DAY) })], { tenjin: { ...store.emptyState().tenjin, status: 'ready' }, money: { limited: { budget: { from: 2, usd: 3 } } } });
+  assert.match(J('report').stdout, LIMIT, 'the first report says it');
+  store.updateState((s) => { const j = fit(2, { checkedAt: at(Date.now() + 1000) }); s.jobs[j.key] = j; });
+  const later = J('report').stdout;
+  assert.match(later, /1 new job\./);
+  assert.doesNotMatch(later, LIMIT);
+});
+
 test('a day with nothing new prints no message, and the next message still starts from the last one', () => {
   const since = at(Date.now() - DAY);
   reset([fit(1, { checkedAt: at(Date.now() - 3 * DAY) })], { lastReportAt: since });
