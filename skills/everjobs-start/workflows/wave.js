@@ -1,4 +1,16 @@
 export const meta = { name: 'everjobs-wave', description: 'Run one wave of everjobs subagents in parallel and return their reports', phases: [{ title: 'Wave', detail: 'one agent per item of args.agents' }] }
+const J = 'J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. '
+const K = {
+  slice: [(a) => J + 'Read ${CLAUDE_SKILL_DIR}/references/slice.md and follow it.\nSlice: ' + a.spec + '.'],
+  check: [(a) => J + 'Read ${CLAUDE_SKILL_DIR}/references/review.md, then run J review show --file ' + a.file + ', read the whole file it names, mark each job and hand the result in with J ops.', 'medium'],
+  post: [(a) => J + 'Read the post review batch ' + a.file + ', follow its gate, write one ingest file and run J ingest on it.'],
+  raw: [(a) => a.prompt],
+}
 phase('Wave')
-const rs = await parallel(args.agents.map((a) => () => agent(a.prompt, { label: a.label, phase: 'Wave', agentType: 'general-purpose', model: a.model || 'haiku', ...(a.effort ? { effort: a.effort } : {}) })))
-return args.agents.map((a, i) => ({ label: a.label, report: rs[i] ?? 'agent stopped or failed: no report' }))
+const L = args.agents.map((a, i) => a.label || a.kind + ' ' + (a.file ? a.file.split('/').pop() : i + 1))
+const rs = await parallel(args.agents.map((a, i) => () => {
+  const [f, e] = K[a.kind]
+  const x = a.effort || e
+  return agent(f(a).split('${CLAUDE_SKILL_DIR}').join(args.skillDir), { label: L[i], phase: 'Wave', agentType: 'general-purpose', model: a.model || 'haiku', ...(x ? { effort: x } : {}) })
+}))
+return L.map((label, i) => ({ label, report: rs[i] ?? 'agent stopped or failed: no report' }))

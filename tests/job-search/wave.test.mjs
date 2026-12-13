@@ -16,18 +16,19 @@ test('wave.js is a workflow: a pure literal meta with name and description, no c
   assert.match(src, /args\.agents/);
 });
 
-const run = async (agents, impl) => {
+const SD = '/real/skill';
+const run = async (agents, impl = async (p) => `done ${p}`) => {
   const body = src.replace(/^export const meta = .*$/m, '');
   const calls = [];
   const fn = new (Object.getPrototypeOf(async () => {}).constructor)('args', 'agent', 'parallel', 'phase', body);
-  const res = await fn({ agents }, async (prompt, o) => { calls.push({ prompt, o }); return impl(prompt, o); }, (ts) => Promise.all(ts.map((t) => t().catch(() => null))), () => {});
+  const res = await fn({ skillDir: SD, agents }, async (prompt, o) => { calls.push({ prompt, o }); return impl(prompt, o); }, (ts) => Promise.all(ts.map((t) => t().catch(() => null))), () => {});
   return { res, calls };
 };
 
-test('wave.js runs every agent in order with the default model, general-purpose, effort only when given, and a line for a null report', async () => {
+test('wave.js runs raw agents in order with the default model, general-purpose, effort only when given, and a line for a null report', async () => {
   const { res, calls } = await run(
-    [{ label: 'a', prompt: 'pa' }, { label: 'b', prompt: 'pb', model: 'opus', effort: 'medium' }, { label: 'c', prompt: 'pc' }],
-    async (p) => (p === 'pc' ? null : `done ${p}`),
+    [{ kind: 'raw', label: 'a', prompt: 'pa' }, { kind: 'raw', label: 'b', prompt: 'pb', model: 'opus', effort: 'medium' }, { kind: 'raw', label: 'c', prompt: 'pc ${CLAUDE_SKILL_DIR}/x' }],
+    async (p) => (p.startsWith('pc') ? null : `done ${p}`),
   );
   assert.deepEqual(res.map((r) => r.label), ['a', 'b', 'c']);
   assert.equal(res[0].report, 'done pa');
@@ -37,6 +38,29 @@ test('wave.js runs every agent in order with the default model, general-purpose,
   assert.ok(!('effort' in calls[0].o));
   assert.equal(calls[1].o.model, 'opus');
   assert.equal(calls[1].o.effort, 'medium');
+  assert.equal(calls[2].prompt, `pc ${SD}/x`, 'raw prompts get the real folder too');
+});
+
+// The documented prompts are the code blocks of search.md section 2, in order: slice, check, post review.
+const doc = fs.readFileSync(path.join(SKILL, 'references', 'search.md'), 'utf8');
+const sec2 = doc.slice(doc.indexOf('## 2. Subagent prompts'), doc.indexOf('## Freelance'));
+const blocks = [...sec2.matchAll(/```\n([\s\S]*?)\n```/g)].map((m) => m[1]);
+const real = (t) => t.split('${CLAUDE_SKILL_DIR}').join(SD);
+
+test('each template renders the exact prompt that search.md documents, and the model and effort of its kind', async () => {
+  assert.equal(blocks.length, 3);
+  const { calls } = await run([{ kind: 'slice', spec: 'the words file /tmp/w.json' }, { kind: 'check', file: '/tmp/check-1.json' }, { kind: 'post', file: '/tmp/post-review-1.json' }]);
+  const spec = real(blocks[0]).replace(/Slice: <.*>\.$/, 'Slice: the words file /tmp/w.json.');
+  assert.equal(calls[0].prompt, spec);
+  assert.equal(calls[1].prompt, real(blocks[1]).replace('<path>', '/tmp/check-1.json'));
+  assert.equal(calls[2].prompt, real(blocks[2]).replace('<path>', '/tmp/post-review-1.json'));
+  assert.deepEqual(calls.map((c) => [c.o.model, c.o.effort]), [['haiku', undefined], ['haiku', 'medium'], ['haiku', undefined]]);
+  for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.agentType, 'general-purpose'); }
+});
+
+test('labels come from the kind and the file or index', async () => {
+  const { res } = await run([{ kind: 'check', file: '/tmp/d/check-2.json' }, { kind: 'slice', spec: 'x' }]);
+  assert.deepEqual(res.map((r) => r.label), ['check check-2.json', 'slice 2']);
 });
 
 const home = tmpHome();
