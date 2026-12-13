@@ -31,17 +31,7 @@ export function paceText(frequency = 'daily') {
   return `Each paid search costs about ${searchText()}. A search round happens ${again}, and the number of paid searches in it depends on how many jobs you need`;
 }
 
-// The hint lines, one per moment, said once.
-export function hintLines() {
-  return {
-    daily_search: `With Tenjin, each search can also cover job postings from LinkedIn, Indeed and other job boards, posts on X and LinkedIn, and company job boards directly. Your session plans the round and short helper runs do the searches, so they use some of your Claude usage, and so does the check of each new job. About ${searchText()} for each paid search.`,
-    employer_posting: `With Tenjin, I can look up this company's careers page to find its own application page, for about ${fmt(price('careers_page'))}.`,
-    contacts: `With Tenjin, I can search for a hiring manager or team lead for the jobs where I found nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when I first need to look up the company's website.`,
-    events: `With Tenjin, I can also search the web, public X posts and public LinkedIn posts (also your contacts' own posts) for events by these companies, for about ${fmt(price('board_search') + price('event_posts_x') + price('event_posts_linkedin'))} a company, and a little more for each contact.`,
-    linkedin_resume: `With Tenjin, I can read your LinkedIn profile from this link, once, for about ${fmt(price('linkedin_profile'))}.`,
-    writing: `With Tenjin, a better writing model can write these answers with your own writing rules, for about ${fmt(Math.round(writerJobCents({ applications: 3, intros: 1 }) / 3))} an application at the default pace. More of your Claude plan stays free.`,
-  };
-}
+// The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).
 export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})` : ''} is out of date. Update it to turn these on again.`;
 
 // The list in the ask: each capability with its own price.

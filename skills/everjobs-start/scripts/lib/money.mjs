@@ -1,17 +1,14 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter } from './tenjin.mjs';
-import { dollars, fmt, monthlyEstimate, searchCostCents, contactsCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 import { needOf } from './searchstate.mjs';
-import { ruleValue } from './overlay.mjs';
-import { writingWeek } from './store.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 
-// Money: the one money choice at setup, the asks on the free path, the report lines and the runway. One tested place decides every
-// money ask and every money line, from the ask ledger in `state.money`. Nothing here installs or funds anything: the install is a
-// command the parent runs in an attended turn after the person's yes, and no function in scripts/ starts it.
-//
-// Counts come from the person's own data (fit jobs only, never the raw pile) or from a rate measured in their own search history.
-// An estimate says "about". When no number is known the line leaves the count out; no number is ever made up.
+// Money: the paid extras card at setup (ask 1), the one ask in the card after the first pick (ask 2), the report lines and the runway.
+// One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
+// for money at most these two times; the runway and limit asks are only for a feature that runs. Nothing here installs or funds anything:
+// the install is a command the parent runs in an attended turn after the person's yes, and no function in scripts/ starts it.
+// Counts come from the person's own data (fit jobs only, never the raw pile). An estimate says "about"; no number is ever made up.
 export const DAY = 86400000;
 // The money pick is a list of features. Each runs on its own, has its own month and its own stop.
 export const FEATURES = ['sources', 'contacts', 'writing'];
@@ -21,12 +18,11 @@ export const MIN_FUND = 5;
 // A test machine from before the features keeps its meaning: add5 is sources, add10 is sources and hiring managers, free is none.
 const LEGACY = { add5: ['sources'], add10: ['sources', 'contacts'], free: [] };
 export const NOT_READY = ['missing', 'outdated', 'unfunded'];
-const MAX_ASKS = 2;
-const GAP_DAYS = 7;
 const RUNWAY_DAYS = 14;
 const MEASURED_AFTER_DAYS = 7;
 
-export const moneyOf = (state) => ({ answer: null, features: null, featuresAt: {}, sourcesOff: false, answeredAt: null, noDay: null, asks: [], notNow: 0, dontAsk: false, weeklyAt: null, monthlyAt: null, runwayAskedAt: null, runwayLow: false, ...((state && state.money) || {}) });
+// `dontAsk` is an answer older versions recorded ("Don't ask again"); it still stops every ask.
+export const moneyOf = (state) => ({ answer: null, features: null, featuresAt: {}, sourcesOff: false, answeredAt: null, noDay: null, asks: [], dontAsk: false, runwayAskedAt: null, runwayLow: false, ...((state && state.money) || {}) });
 // The picked features, in the order of FEATURES.
 export function featuresOf(state) {
   const m = moneyOf(state);
@@ -39,12 +35,12 @@ export const hasChoice = (state) => Boolean(moneyOf(state).answer) || Array.isAr
 export const sourcesOff = (state) => !runningFeatures(state).includes('sources');
 // Whether paid job sources can run: Tenjin is funded and ready, and the person has 'sources' running.
 export const paidSourcesReady = (state) => statusOf(state) === 'ready' && !sourcesOff(state);
-// What the parent passes for the money answer: feature IDs, comma or space separated; nothing, "none" or "free" is the free path.
+// What the parent passes for the money answer: feature IDs, comma or space separated; nothing, "none", "free" or "Stay free" is the free path.
 // Free text is never guessed: "Just job sources, no hiring managers" names two features and declines one. Each word that is not an ID
 // comes back in `unrecognized`, and the pick refuses it.
 export function parseFeatures(words) {
   const text = (Array.isArray(words) ? words : [words]).filter((w) => w !== undefined && w !== true).join(' ').toLowerCase().trim();
-  if (!text || /^\W*(none|free|no|nothing|free for now)\W*$/.test(text)) return { features: [], unrecognized: [] };
+  if (!text || /^\W*(none|free|no|nothing|free for now|stay free)\W*$/.test(text)) return { features: [], unrecognized: [] };
   const tokens = text.split(/[\s,]+/).filter(Boolean);
   return { features: FEATURES.filter((f) => tokens.includes(f)), unrecognized: tokens.filter((t) => !FEATURES.includes(t)) };
 }
@@ -52,51 +48,7 @@ export const dayOf = (now) => { const d = new Date(now); return `${d.getFullYear
 const statusOf = (state) => (state.tenjin || {}).status || null;
 const fitLive = (j) => j.mark === 'fit' && !['skipped', 'closed'].includes(j.status);
 
-// ---- what Tenjin's paid sources would add, from the person's own data -------------------------------------------------------
 const paidIds = (state) => new Set(((state.search || {}).history || []).filter((h) => h.paid).map((h) => h.id));
-export function paidRate(state) {
-  const ids = paidIds(state);
-  if (ids.size < 3) return null; // too few paid searches to call it a rate
-  const fit = Object.values(state.jobs || {}).filter((j) => fitLive(j) && ids.has(j.foundBy)).length;
-  return { fitPerSearch: fit / ids.size, searches: ids.size };
-}
-export function moneyCounts(state, profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  const jobs = Object.values(state.jobs || {}).filter(fitLive);
-  const noPage = jobs.filter((j) => !j.employerPosting).length;
-  const requested = new Set(state.contactsRequested || []);
-  const noContact = jobs.filter((j) => requested.has(j.key) && !((state.contacts || {})[j.key] || []).length).length;
-  let shortfall = null;
-  {
-    // What the free sources found in the previous round (the period before this one, for a free path that writes no round record): fit
-    // jobs only, submitted ones included, found in that round and not after it. Nothing found in it means no round ran, so no claim.
-    const freq = frequencyOf(profile);
-    const thisStart = periodStart(now, freq);
-    const prevStart = periodStart(thisStart - 1, freq);
-    const ids = paidIds(state);
-    const inRound = jobs.filter((j) => { const t = Date.parse(j.firstSeen || 0); return t >= prevStart && t < thisStart && !ids.has(j.foundBy); });
-    if (inRound.length) {
-      const n = needOf(state, profile, overlay, now);
-      if (n.number !== null && n.number > inRound.length) shortfall = { number: n.number, have: inRound.length, missing: n.number - inRound.length };
-    }
-  }
-  return { fit: jobs.length, noPage, noContact, shortfall, rate: paidRate(state) };
-}
-// One line for each kind that has a number. Each says how many more jobs Tenjin's paid sources would search or find.
-export function countLines(counts) {
-  const out = [];
-  const p = graph().prices.needs;
-  if (counts.noPage > 0) out.push({ kind: 'noPage', count: counts.noPage, text: `${counts.noPage} of your ${counts.fit} fit job${counts.fit === 1 ? '' : 's'} ${counts.noPage === 1 ? 'has' : 'have'} no application page of the employer yet. Tenjin would look up ${counts.noPage === 1 ? 'its' : 'their'} page for about ${fmt(p.careers_page.estimateCents)}${counts.noPage === 1 ? '' : ' each'}.` });
-  if (counts.noContact > 0) out.push({ kind: 'noContact', count: counts.noContact, text: `${counts.noContact} of your ${counts.fit} fit job${counts.fit === 1 ? '' : 's'} ${counts.noContact === 1 ? 'has' : 'have'} no contact yet. Tenjin would search for a hiring manager for about ${fmt(contactsCents())} a job.` });
-  if (counts.shortfall) {
-    const s = counts.shortfall;
-    const base = `The free sources found ${s.have} of the ${s.number} fit jobs you set for a round.`;
-    if (counts.rate && counts.rate.fitPerSearch > 0) {
-      const more = Math.min(s.missing, Math.max(1, Math.round(counts.rate.fitPerSearch * Math.ceil(s.missing * graph().prices.month.paidSearches.perJob))));
-      out.push({ kind: 'shortfall', count: more, estimate: true, text: `${base} Tenjin's paid searches would find about ${more} more (your own searches so far found about ${Math.round(counts.rate.fitPerSearch * 10) / 10} fit jobs for each paid search).` });
-    } else out.push({ kind: 'shortfall', count: null, text: base });
-  }
-  return out;
-}
 
 // ---- the figures: the month, the balance and the runway --------------------------------------------------------------
 export function spendCents(state, now, windowMs = 30 * DAY) {
@@ -271,13 +223,19 @@ export const FEE_SENTENCE = 'Tenjin charges 15% of the estimated tool cost for p
 const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`tenjin fund <usd>\`) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
 const AFTER_REFRESH = AFTER_INSTALL.replace(FUND_PHRASE, 'do not relay or follow the funding step the refresh returns, because `tenjin fund <usd>` opens the Pay page at the chosen amount (Pay in the browser)');
-export const ADDITIONS = 'Tenjin adds paid sources to Job Search: more job-board listings, a direct search of company job boards, the employer\'s own application page for a job you saw on another site, hiring managers to write to, a better writing model for your answers and intros, and your LinkedIn profile read as a resume. You add money to a balance once and nothing renews.';
-// What the parent needs for a pick: the sentence that names the installer, whether the CLI needs installing, the amount, the one command and
-// the steps. Built in one place so the money pick, a later ask and the on commands carry the same object. The amount is computed from the
+// What the parent says after a pick that needs a payment (board 1): the search never waits for the payment. At the setup pick the free
+// search starts now; a later pick (the card after the first pick, a feature switch, "add paid extras") says only that the extras join.
+export function paymentSay(status, { features = [], searchNow = true } = {}) {
+  const first = status === 'missing' ? 'Installing Tenjin. A payment page opens in your browser; the first time takes about a minute.' : status === 'outdated' ? 'Updating Tenjin. A payment page opens in your browser.' : 'A payment page opens in your browser.';
+  const what = features.includes('sources') ? 'paid sources join' : 'paid extras join';
+  return `${first} ${searchNow ? `I'm starting the free search now, and ${what}` : `${what[0].toUpperCase()}${what.slice(1)}`} when the payment is done.`;
+}
+// What the parent needs for a pick: the sentence to say, whether the CLI needs installing, the amount, the one command and the steps. Built in
+// one place so the money pick, the card after the first pick and the on commands carry the same object. The amount is computed from the
 // features, never typed by hand.
 // Limits are set only for a CLI that is missing (a fresh install). An outdated CLI is brought up to date without writing a limit
 // (the installer with `--refresh --yes`), then funded like an unfunded one: the person's own limits stay.
-export function installInfo({ profile = {}, overlay = { rules: [] }, features = [], budgetFeatures = features, status, balanceCents = null, now = Date.now(), platform = process.platform } = {}) {
+export function installInfo({ profile = {}, overlay = { rules: [] }, features = [], budgetFeatures = features, status, balanceCents = null, now = Date.now(), platform = process.platform, searchNow = true } = {}) {
   const missing = status === 'missing';
   const outdated = status === 'outdated';
   const needsInstall = missing || outdated;
@@ -292,104 +250,99 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
   // A ready Tenjin is covered when its balance reaches the target, or when it is above $0 and lasts at least a month of the picked features.
   const lastsMonth = status === 'ready' && known > 0 && known >= monthSum;
   const covered = status === 'ready' && (top.covered || lastsMonth);
+  // Nothing paid runs until this payment is done: the free search goes on meanwhile, and the Pay page in the browser shows the amount.
+  const waits = NOT_READY.includes(status);
   const command = covered ? null : missing ? installCommand(amount, budget === null ? 1 : budget, platform) : outdated ? `${refreshCommand(platform)} && tenjin fund ${amount}` : `tenjin fund ${amount}`;
+  const goOn = `start \`tenjin balance --wait\` (a read-only watch for the funds) with the Bash tool's \`run_in_background: true\` and ${searchNow ? 'start the free search at once (J work)' : 'go on with the turn'}: nothing waits for the payment. When the wait returns, run J tenjin.`;
   return {
-    say: needsInstall ? 'I will run the Tenjin installer from tenjin.sh' : covered ? 'Your Tenjin balance already covers this' : 'I will add funds to your Tenjin balance',
+    say: covered ? 'Your Tenjin balance already covers this' : waits ? paymentSay(status, { features, searchNow }) : 'I will add funds to your Tenjin balance',
     amount: covered ? 0 : amount, // a covered balance adds nothing
     target,
-    amountLine: covered ? `Your Tenjin balance is ${dollars(known)}.${monthSum > 0 ? ` At about ${dollars(monthSum)} a month, that lasts ${runwayWords((known / (monthSum / 30)) / 30)}.` : ''}` : fundSentence({ top, balanceCents: known, monthCents: monthSum, status }),
+    amountLine: covered ? `Your Tenjin balance is ${dollars(known)}.${monthSum > 0 ? ` At about ${dollars(monthSum)} a month, that lasts ${runwayWords((known / (monthSum / 30)) / 30)}.` : ''}` : waits ? null : fundSentence({ top, balanceCents: known, monthCents: monthSum, status }),
     needsInstall,
     covered,
     command,
     steps: covered ? 'Say the sentence above. Run no command: Tenjin and its balance stay as they are.' : needsInstall
-      ? 'Say the sentence above and the amount line, then run the command with your own Bash call in this attended turn: the command is the installer from tenjin.sh with its flags, so it is the whole install. Run no separate installer and no second `tenjin install`. ' + (outdated ? AFTER_REFRESH : AFTER_INSTALL) + ' Then J tenjin' + '' + '. Never in a woken turn.'
-      : 'Say the sentence above and the amount line, run the command (the browser opens the Pay step), then J tenjin. Name no limit unless the person asks or a limit stops a call.',
+      ? 'Say the sentence above as written, then run the command with your own Bash call in this attended turn: the command is the installer from tenjin.sh with its flags, so it is the whole install. Run no separate installer and no second `tenjin install`. ' + (outdated ? AFTER_REFRESH : AFTER_INSTALL) + ` Then ${goOn} Never in a woken turn.`
+      : waits
+        ? `Say the sentence above as written, run the command (the browser opens the Pay step), then ${goOn} Name no limit unless the person asks or a limit stops a call.`
+        : 'Say the sentence above and the amount line, run the command (the browser opens the Pay step), then J tenjin. Name no limit unless the person asks or a limit stops a call.',
     budget,
   };
 }
-export const installerText = ' I run the Tenjin installer from tenjin.sh after your pick.';
-// The question: a multi-select of features, each with its own month from the person's plan and nothing else about money: no amount, no total, no tier.
-// No feature picked is the free path, so there is no Free option.
-export const PICK_NONE_SENTENCE = 'Pick what to add. Pick none to keep everything free.';
+
+// ---- ask 1: the paid extras card at setup ---------------------------------------------------------------------------------------
+// One multi-select question: an option for each feature with its own month at the person's pace, and "Stay free". Nothing else about money
+// (no amount, total or tier): the Pay page shows the amount after a pick.
+export const MONEY_QUESTION = 'The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews.';
+export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
+export const STAY_FREE = 'Stay free';
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
-  const month = (f) => `About ${dollars(months[f])} a month at your pace.`;
+  const month = (f) => `About ${dollars(months[f])} a month.`;
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
-    { label: 'More job sources (Recommended)', description: `More job-board listings, a direct search of company job boards and the employer's own application page. ${month('sources')}` },
-    { label: 'Hiring managers', description: `A hiring manager for your 5 best jobs each week. ${month('contacts')}` },
-    { label: 'Better writing', description: `Your application answers and intros, written by a better writing model with your own writing rules. More of your Claude plan stays free. ${month('writing')}` },
+    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
+    { label: 'Hiring managers', description: `Someone to write to at your 5 best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
+    { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
+    { label: STAY_FREE, description: 'Keep the free search. You can add these anytime.' },
   ];
   return {
-    questions: [{ header: 'Tenjin', question: `${update}${ADDITIONS} ${PICK_NONE_SENTENCE}${needsInstallNow ? installerText : ''}`, multiSelect: true, options }],
-    record: 'J money pick <features>: the IDs of the picked features comma separated (sources, contacts, writing); an empty answer, "none" or "free" typed in Other is `J money pick none`',
+    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}`, multiSelect: true, options }],
+    record: 'J money pick <features>: the IDs of the picked features comma separated (sources, contacts, writing); "Stay free" alone, no option, or "none" typed in Other is `J money pick none`',
   };
 }
 
-// ---- asks on the free path and the runway ask --------------------------------------------------------------------------
-// Each later ask is about the one feature that its moment shows, with that feature's month and the amount computed for it.
-const FEATURE_OF_MOMENT = { daily_search: 'sources', employer_posting: 'sources', contacts: 'contacts', writing: 'writing' };
-export const featureOfMoment = (moment) => FEATURE_OF_MOMENT[moment] || null;
-const KIND_OF_MOMENT = { daily_search: 'shortfall', employer_posting: 'noPage', contacts: 'noContact' };
-const sameKind = (a, k) => a.filter((x) => x.kind === k);
+// ---- ask 2: more job sources, in the card after the first pick ------------------------------------------------------------------
+// The first search's aim and what it found: the number the person set for the first period (or the recommended first size), and the fit jobs
+// first seen in that period. Null when no search ran in it yet, when it aimed at no number ("As many as possible"), or when it met the aim.
+export function firstSearchShort(state, profile = {}, overlay = { rules: [] }) {
+  const start = state.start || {};
+  const at = Date.parse(start.firstAt || start.positionsAt);
+  if (!Number.isFinite(at)) return null;
+  const freq = frequencyOf(profile);
+  const first = periodStart(at, freq);
+  const inFirst = (iso) => periodStart(Date.parse(iso || 0), freq) === first;
+  if (!((state.search || {}).history || []).some((h) => inFirst(h.at))) return null;
+  const aimed = needOf(state, profile, overlay, first).number;
+  if (!Number.isInteger(aimed) || aimed <= 0) return null;
+  const found = Object.values(state.jobs || {}).filter((j) => j.mark === 'fit' && inFirst(j.firstSeen)).length;
+  return found < aimed ? { found, aimed } : null;
+}
+// Ask 2 of 2, the last page of the card after the pick (`J ask after-pick`): only for a person who picked none at setup and turned nothing on
+// since, whose first search found fewer jobs than it aimed for, in an attended turn, once. Printing the card records it as asked
+// (`moreSourcesShown`), so it never shows twice; the answer (`J money more yes|no`) goes in the same ledger, and after it nothing asks a person
+// without Tenjin for money. The amount is the pick's own (about 3 months of more job sources, never below $5); a covering balance asks nothing.
+export const MORE_SOURCES = 'more_sources';
+export const moreSourcesShown = (state, now = Date.now()) => ({ ...moneyOf(state), asks: [...moneyOf(state).asks, { at: new Date(now).toISOString(), kind: MORE_SOURCES, answer: null }] });
+// Shown and not answered yet: the one state in which `J money more` records an answer.
+export const moreSourcesPending = (state) => { const a = moneyOf(state).asks.filter((x) => x.kind === MORE_SOURCES); return a.length > 0 && a.every((x) => !x.answer); };
+export function moreSourcesAsk(state, profile = {}, overlay = { rules: [] }, now = Date.now(), { attended = true } = {}) {
+  const m = moneyOf(state);
+  if (!attended || m.answer !== 'free' || runningFeatures(state).length || m.dontAsk) return null;
+  if (m.asks.some((a) => a.kind === MORE_SOURCES)) return null;
+  const status = statusOf(state);
+  if (!status) return null;
+  const short = firstSearchShort(state, profile, overlay);
+  if (!short) return null;
+  const install = installInfo({ profile, overlay, features: ['sources'], status, balanceCents: (state.tenjin || {}).balanceCents, now, searchNow: false });
+  if (!install.amount) return null;
+  const month = featureMonths(profile, overlay, now).sources;
+  const pay = status === 'missing' ? 'I install Tenjin from tenjin.sh, then a payment page opens in your browser.' : status === 'outdated' ? 'I update Tenjin from tenjin.sh, then a payment page opens in your browser.' : 'A payment page opens in your browser.';
+  return {
+    kind: MORE_SOURCES, ...short, amount: install.amount, install,
+    question: { questions: [{ header: 'Paid extras', question: `Your free search found ${short.found} of the ${short.aimed} job${short.aimed === 1 ? '' : 's'} I aimed for. More job sources would also search LinkedIn, Indeed and hiring posts on X, for about ${dollars(month)} a month. Add them with $${install.amount} once? Nothing renews.`, multiSelect: false, options: [
+      { label: `Add more job sources, $${install.amount} once`, description: pay },
+      { label: 'No thanks', description: 'Keep the free search. You can add these anytime.' },
+    ] }] },
+    record: 'J money more yes|no: "Add more job sources" is yes; "No thanks", or no answer, is no',
+  };
+}
 
-// ---- the writing ledger's reading: what Opus wrote this week, and what the paid writer would have cost for it ---------------------
-export function writingWeekFigures(state, now = Date.now()) {
-  const w = writingWeek(state, now);
-  if (!w.opus.rounds) return null;
-  const answers = w.opus.answers;
-  const intros = w.opus.intros;
-  const items = answers + intros;
-  if (!items) return null;
-  const fixed = writerJobCents({});
-  const cents = w.opus.rounds * fixed + (writerJobCents({ applications: w.opus.applications, intros }) - fixed);
-  return { answers, intros, rounds: w.opus.rounds, cents: Math.round(cents * 10) / 10 };
-}
-export function writingAsk(state, profile, overlay, now, { attended = true } = {}) {
-  const m = moneyOf(state);
-  if (!attended || !statusOf(state) || m.dontAsk || featuresOf(state).includes('writing')) return null;
-  if (setupDue(state, { attended })) return null; // the setup choice comes first
-  const asks = sameKind(m.asks, 'writing');
-  if (asks.length >= MAX_ASKS || asks.filter((a) => a.answer === 'no').length >= 2) return null;
-  if (asks.length && now - Date.parse(asks[asks.length - 1].at) < GAP_DAYS * DAY) return null;
-  if (m.noDay === dayOf(now)) return null;
-  if (featuresOf(state).length && NOT_READY.includes(statusOf(state))) return null; // an install is under way
-  const w = writingWeekFigures(state, now);
-  if (!w) return null;
-  const month = featureMonths(profile, overlay, now).writing;
-  return { kind: 'writing', moment: 'writing', feature: 'writing', figures: w, line: { kind: 'writing', text: `This week I wrote ${w.answers} answer${w.answers === 1 ? '' : 's'} and ${w.intros} intro${w.intros === 1 ? '' : 's'} for you on your Claude plan. Better writing would cost about ${dollars(w.cents)} for them, about ${dollars(month)} a month.` } };
-}
-export function freePathAsk(state, profile, overlay, now, moment, { attended = true } = {}) {
-  if (moment === 'writing') return writingAsk(state, profile, overlay, now, { attended });
-  const m = moneyOf(state);
-  if (!attended || !NOT_READY.includes(statusOf(state)) || m.dontAsk || m.notNow >= 2) return null;
-  if (featuresOf(state).length) return null; // the install is under way
-  if (setupDue(state, { attended })) return null; // the setup choice comes first
-  const asks = sameKind(m.asks, 'free_path');
-  if (asks.length >= MAX_ASKS) return null;
-  if (asks.length && now - Date.parse(asks[asks.length - 1].at) < GAP_DAYS * DAY) return null;
-  if (m.noDay === dayOf(now)) return null;
-  const want = KIND_OF_MOMENT[moment];
-  if (!want) return null; // hint-only moments (events, a LinkedIn link) never ask
-  const line = countLines(moneyCounts(state, profile, overlay, now)).find((l) => l.kind === want);
-  return line ? { kind: 'free_path', moment, feature: FEATURE_OF_MOMENT[moment], line } : null;
-}
-// The question of a later ask: the line of the moment, the month of its one feature, and the amount computed for that feature.
-export function freePathQuestion({ line, month, status, feature = 'sources', amount = MIN_FUND }) {
-  const funded = status === 'unfunded';
-  const needsInstall = status === 'missing' || status === 'outdated';
-  const what = feature === 'writing' ? 'better writing' : feature === 'contacts' ? 'hiring managers' : 'Tenjin';
-  const verb = funded ? `Add funds for ${what}` : `Add ${what}`;
-  return { questions: [{ header: 'Tenjin', question: `${line.text} ${month} ${verb} with $${amount} once?`, multiSelect: false, options: [
-    { label: `${verb}, $${amount} once (Recommended)`, description: `You add the money once; nothing renews.${needsInstall ? installerText.replace('your pick', 'your yes') : ' I add the funds after your yes.'}` },
-    { label: 'Not now', description: line.kind === 'writing' ? 'Opus keeps writing for you. I may ask once more, at least a week later, if your numbers show it.' : 'Everything free keeps working. I may ask once more, at least a week later, if your numbers show it.' },
-    { label: 'Don\'t ask again', description: 'No more asks and no weekly line, until you say "add Tenjin".' },
-  ] }] };
-}
 // The one list of the features that run. Dispatch, the month line, the runway, the top-up ask and the budget ask all read it. A saved choice wins
 // (a pick, J sources on|off, another feature switch); with no choice at all nothing paid runs, whatever the state of Tenjin or the weekly plan,
-// until the person answers the money question.
+// until the person answers the paid extras card.
 export function runningFeatures(state) {
   if (hasChoice(state)) {
     const f = featuresOf(state);
@@ -412,56 +365,44 @@ export function runwayAsk(state, profile, overlay, now, { attended = true } = {}
     { label: 'Not now', description: 'I ask this once while your balance is low.' },
   ] }] } };
 }
-// What the ledger does with an answer. Returns the new money record.
-export function recordAnswer(state, answer, now = Date.now(), kind = 'free_path') {
+// What the ledger does with an answer (`kind`: runway, limit or more_sources). Returns the new money record.
+export function recordAnswer(state, answer, now = Date.now(), kind) {
   const m = moneyOf(state);
   const at = new Date(now).toISOString();
   const next = { ...m, asks: [...m.asks, { at, kind, answer }] };
-  if (answer === 'no') { next.notNow = kind === 'free_path' ? m.notNow + 1 : m.notNow; next.noDay = dayOf(now); }  // a writing ask counts its own Not now answers in its ledger entries
-  if (answer === 'never') next.dontAsk = true;
+  if (answer === 'no') next.noDay = dayOf(now);
   if (kind === 'runway') next.runwayLow = true;
   return next;
 }
 
+// ---- a payment that did not finish ---------------------------------------------------------------------------------------------------
+// A pick that needs a payment records `state.tenjinSetup` ({at}). `J tenjin` clears it once Tenjin is ready. Still not ready once the funds
+// watch is over (`tenjin balance --wait` gives up after 15 minutes), it says this line once, in an attended turn, and clears the record.
+export const PAYMENT_WAIT_MS = 15 * 60000;
+export const PAYMENT_LINE = 'The payment for paid extras didn\'t finish, so I\'m using the free sources. Say "add paid extras" to try again.';
+export const paymentUnfinished = (state, now = Date.now()) => {
+  const p = state.tenjinSetup;
+  return Boolean(p && statusOf(state) !== 'ready' && now - Date.parse(p.at) >= PAYMENT_WAIT_MS);
+};
+
 // ---- report lines -------------------------------------------------------------------------------------------------------------
-// The free path: one weekly line of what Tenjin would have added, one monthly line, each at most once in its span, none after
-// "Don't ask again". With Tenjin ready: the proof and the runway.
+// Only for a person whose Tenjin is ready: the limit that held work back, the proof and the runway. A person without Tenjin gets no money line.
 export function moneyLines(state, profile, overlay, now = Date.now()) {
   const m = moneyOf(state);
-  const status = statusOf(state);
-  if (!status) return { lines: [], mark: null };
-  if (status === 'ready') {
-    const lines = [];
-    if (m.limited && (m.limited.budget || m.limited.perCall)) {
-      const b = m.limited.budget;
-      const c = m.limited.perCall;
-      lines.push(`Your Tenjin limit held some paid work back: ${[b && `the daily limit is $${b.from} and these features need about $${b.usd}`, c && `the limit for one call is $${c.from} and a writer round needs about $${c.usd}`].filter(Boolean).join(', and ')}. Ask me to raise it any time.`);
-    }
-    const p = proofOf(state, now);
-    if (p.searches > 0 && p.fit > 0) lines.push(`${p.only} of your ${p.fit} fit jobs were found only by Tenjin's searches, for ${fmt(Math.round(p.cents * 10) / 10)}.`);
-    const r = runwayOf(state, profile, overlay, now);
-    const spent = spendCents(state, now, 30 * DAY).cents;
-    if (r) lines.push(`Tenjin: ${fmt(Math.round(spent * 10) / 10)} in the last 30 days, ${dollars(r.balanceCents)} left, ${runwayWords(r.months)} at this pace${r.measured ? '' : ' (an estimate until a week of use)'}.`);
-    return { lines, mark: null };
+  if (statusOf(state) !== 'ready') return { lines: [] };
+  const lines = [];
+  if (m.limited && (m.limited.budget || m.limited.perCall)) {
+    const b = m.limited.budget;
+    const c = m.limited.perCall;
+    lines.push(`Your Tenjin limit held some paid work back: ${[b && `the daily limit is $${b.from} and these features need about $${b.usd}`, c && `the limit for one call is $${c.from} and a writer round needs about $${c.usd}`].filter(Boolean).join(', and ')}. Ask me to raise it any time.`);
   }
-  if (m.dontAsk) return { lines: [], mark: null };
-  const month = monthCents(state, profile, overlay, now);
-  const counts = countLines(moneyCounts(state, profile, overlay, now)).map((l) => l.text);
-  const tail = `Tenjin would read these for ${monthText(month)}.`;
-  // the monthly line comes 30 days after the first line (or after the last monthly line), never before a weekly one
-  const anchor = m.monthlyAt || m.firstLineAt;
-  const monthDue = Boolean(anchor) && now - Date.parse(anchor) >= 30 * DAY;
-  const weekDue = !m.weeklyAt || now - Date.parse(m.weeklyAt) >= 7 * DAY;
-  if (monthDue) return { lines: [`A month on, Tenjin's paid sources would add to the jobs waiting now: ${counts.length ? counts.join(' ') : 'more job-board listings and application pages.'} ${tail}`], mark: 'monthly' };
-  if (weekDue && counts.length) return { lines: [`Tenjin's paid sources would add to the jobs waiting now: ${counts.join(' ')}`], mark: 'weekly' };
-  return { lines: [], mark: null };
+  const p = proofOf(state, now);
+  if (p.searches > 0 && p.fit > 0) lines.push(`${p.only} of your ${p.fit} fit jobs were found only by Tenjin's searches, for ${fmt(Math.round(p.cents * 10) / 10)}.`);
+  const r = runwayOf(state, profile, overlay, now);
+  const spent = spendCents(state, now, 30 * DAY).cents;
+  if (r) lines.push(`Tenjin: ${fmt(Math.round(spent * 10) / 10)} in the last 30 days, ${dollars(r.balanceCents)} left, ${runwayWords(r.months)} at this pace${r.measured ? '' : ' (an estimate until a week of use)'}.`);
+  return { lines };
 }
-const monthText = (m) => `about ${dollars(m.cents)} a month${m.measured ? '' : ' (an estimate)'}`;
-export const markLines = (state, mark, now = Date.now()) => {
-  if (!mark) return;
-  const m = moneyOf(state);
-  state.money = { ...m, firstLineAt: m.firstLineAt || new Date(now).toISOString(), ...(mark === 'weekly' ? { weeklyAt: new Date(now).toISOString() } : { monthlyAt: new Date(now).toISOString(), weeklyAt: new Date(now).toISOString() }) };
-};
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
 const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin']; // these are kept in the search history

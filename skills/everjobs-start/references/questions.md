@@ -17,14 +17,14 @@ In an attended turn, every choice question goes through Claude Code's AskUserQue
 ## When to use plain text vs choices
 
 - **Typed answers:** use a plain question with your guess in its text (`J ask place`, `J ask role`, phone, pay, address, name, and optional follow-up detail `J ask follow_up_detail`).
-- **Form answers (one card):** `J ask facts` builds one card from the missing answers of every prepared job; never write your own list. A question several jobs ask is one page that names them ("When can you start? Jane Street and OpenAI ask."). A work question (the right to work, sponsorship, a visa, relocation) is one page for each job, naming its place, and follows references/prepare.md step 4. The likely answer comes first, from the resume or the job; the person can always type their own. A card holds 4 pages: make each card in `cards` in order, the second right after the first. Record with `J facts answer <id> <the chosen label or their words>`; "Not now" leaves the jobs waiting, and a "Skip" label (or `J facts skip <id>`) skips them. Answers are saved and used again, so later forms ask only what is new. After the pick, `J ask after-pick` is this card with the Referrals page first (references/setup.md). Facts and approvals never share a call.
+- **Form answers (one card):** `J ask facts` builds one card from the missing answers of every prepared job; never write your own list. A question several jobs ask is one page that names them ("When can you start? Jane Street and OpenAI ask."). A work question (the right to work, sponsorship, a visa, relocation) is one page for each job, naming its place, and follows references/prepare.md step 4. The likely answer comes first, from the resume or the job; the person can always type their own. A card holds 4 pages: make each card in `cards` in order, the second right after the first. Record with `J facts answer <id> <the chosen label or their words>`; "Not now" leaves the jobs waiting, and a "Skip" label (or `J facts skip <id>`) skips them. Answers are saved and used again, so later forms ask only what is new. After the pick, `J ask after-pick` is this card with the Referrals page first and, when it applies, the Paid extras page last (references/setup.md, "Money"). Facts and approvals never share a call.
 - **Rules from choices:** ask rules as choice calls and record via `J rules add --from-choice "<option label>" --effect <e> --value <v>` (typed custom text uses `--words`).
 - **Voluntary demographic fields (EEO):** one plain question, never a choice: `J eeo question --key <job>`. If it prints `saved: true`, first match the saved words to this form's options with `J eeo answer <key> <field label> <option>`, and ask in plain text only for a field they do not answer (`J eeo add`). Otherwise ask it and follow each `next`. Skip an optional field with `J eeo skip <key> <field label>`. A woken turn holds the job as `eeo_missing`.
 
-## Tenjin hints and asks
+## Tenjin line and asks
 
-- Say a `hint` line once, as printed; never quote prices yourself.
-- The money choice, every later Tenjin ask and the install on a yes follow references/setup.md, "Money" (`install.steps`): ask each with the question tool exactly as printed, and name no seller or model. A woken turn never asks: the report carries one line.
+- Say a `hint` line (an outdated Tenjin) once, as printed; never quote prices yourself.
+- The paid extras cards, the asks for a person who pays and the install on a yes follow references/setup.md, "Money" (`install.steps`): ask each with the question tool exactly as printed, and name no seller or model. A woken turn never asks.
 
 ## Referrals
 

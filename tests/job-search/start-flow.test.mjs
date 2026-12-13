@@ -18,37 +18,35 @@ const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState
 const GH = 'https://boards-api.greenhouse.io/v1/boards';
 const ghBoard = (name, jobs) => ({ jobs: jobs.map((j) => ({ id: j.id, title: j.title, company_name: name, location: { name: 'Berlin, Germany' }, first_published: '2026-11-20T00:00:00Z', content: '' })) });
 
-// ---- hints -------------------------------------------------
-test('code computes the hint at its moments from the Tenjin state; nothing stops', () => {
+// ---- the search item and the setup card -------------------------------------------------
+test('the search item runs free until a pick with Tenjin ready; it carries the setup card flag and only the outdated line; nothing stops', () => {
   const s = store.emptyState();
   s.start = { moneyEligible: true }; // a new install: the money choice is due
   const profile = { search: { role: 'engineer', place: 'Berlin' } };
   const search = () => work.buildWorkList(s, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
-  for (const status of ['missing', 'unfunded']) {
+  for (const status of ['missing', 'unfunded', 'outdated']) {
     s.tenjin.status = status;
     const i = search();
     assert.equal(i.routed, false);
-    assert.match(i.hint.line, /^With Tenjin, each search can also cover job postings from LinkedIn, Indeed/);
-    assert.equal(i.hint.moment, 'daily_search');
+    assert.equal(i.hint, null, `${status}: no Tenjin line before a pick`);
     assert.equal(i.askTenjin, true);
   }
-  s.tenjin.status = 'outdated';
-  assert.match(search().hint.line, /out of date/);
+  s.money = { answer: 'pick', features: ['sources'] };
+  assert.match(search().hint.line, /out of date/, 'outdated, with a picked feature it stops: the update line');
   s.tenjin.status = 'ready';
+  s.money = null;
   assert.equal(search().routed, false, 'a ready Tenjin with no pick yet runs the free path, and asks');
   s.money = { answer: 'pick', features: ['sources'] };
   const ready = search();
   assert.equal(ready.hint, null);
   assert.equal(ready.routed, true);
   assert.equal(ready.askTenjin, false);
-  assert.equal(work.tenjinHint({ tenjin: { status: 'missing' } }, 'writing').moment, 'writing', 'the writing hint is for a person without the feature');
-  for (const m of ['employer_posting', 'contacts']) assert.ok(work.tenjinHint({ tenjin: { status: 'missing' } }, m).line.startsWith('With Tenjin, I can'), m);
 });
 
 test('the money choice is asked once for a new install, never in an unattended run, and a recorded answer ends it', () => {
   reset();
   store.updateState((s) => { s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; s.lease = { holder: 'sess1', heartbeat: new Date().toISOString() }; });
-  const due = (o) => work.askDue(store.loadState(), o);
+  const due = (o, st = store.loadState()) => work.askFirst(st, 'daily_search', o) !== null;
   assert.equal(due({}), true);
   assert.equal(due({ unattended: true }), false, 'nobody can answer in an unattended run');
   assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
@@ -56,8 +54,8 @@ test('the money choice is asked once for a new install, never in an unattended r
   assert.match(store.loadState().money.noDay, /^\d{4}-\d{2}-\d{2}$/);
   store.updateState((s) => { s.lease = { holder: 'sess2', heartbeat: new Date().toISOString() }; });
   assert.equal(due({}), false, 'a new watcher lease is not a new session');
-  assert.equal(work.askDue({ tenjin: { status: 'ready' }, start: { moneyEligible: true } }, {}), true, 'a ready Tenjin is asked too');
-  assert.equal(work.askDue({ tenjin: { status: 'missing' }, start: {} }, {}), true, 'an older state with no pick is asked');
+  assert.equal(due({}, { tenjin: { status: 'ready' }, start: { moneyEligible: true } }), true, 'a ready Tenjin is asked too');
+  assert.equal(due({}, { tenjin: { status: 'missing' }, start: {} }), true, 'an older state with no pick is asked');
 });
 
 test('the start never stops for Tenjin: with none installed, the work-list still runs', () => {
@@ -67,18 +65,16 @@ test('the start never stops for Tenjin: with none installed, the work-list still
   assert.equal(t.code, 0);
   assert.equal(t.json.status, 'missing');
   const w = runJobs(home, ['work']);
-  assert.ok(w.json.items.some((i) => i.reason === 'search_due' && i.routed === false && i.hint));
-  assert.equal(w.json.notify, null, 'a missing Tenjin is a hint, not something that waits on the person');
+  assert.ok(w.json.items.some((i) => i.reason === 'search_due' && i.routed === false));
+  assert.equal(w.json.notify, null, 'a missing Tenjin is not something that waits on the person');
 });
 
-test('the report mentions the hint for a job with no employer posting', () => {
+test('the report names no Tenjin line for a job with no employer posting', () => {
   const s = store.emptyState();
   s.tenjin.status = 'missing';
   const j = mkJob({ employerPosting: null, openConfirmed: false, unresolved: 'no_board', applyLinks: ['https://x.test/1'] });
   s.jobs[j.key] = j;
-  assert.match(report.renderReport(s, empty, { now: NOW }), /With Tenjin, I can look up this company's careers page/);
-  s.tenjin.status = 'ready';
-  assert.doesNotMatch(report.renderReport(s, empty, { now: NOW }), /With Tenjin I can/);
+  assert.doesNotMatch(report.renderReport(s, empty, { now: NOW }), /With Tenjin/);
 });
 
 // ---- the first report says what was searched ---------------------------

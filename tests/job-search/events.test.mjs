@@ -169,7 +169,7 @@ test('the Events part and one push, only for events not yet shown', async () => 
   assert.equal(ev.unseenEvents(store.loadState()).length, 0);
 });
 
-test('events_due: the item carries the candidates as data, the hint without Tenjin, and the judgement records the verdict', () => {
+test('events_due: the item carries the candidates as data and no Tenjin line, and the judgement records the verdict', () => {
   reset([job(1, 'PostHog')]);
   store.updateState((s) => {
     s.tenjin.status = 'missing';
@@ -180,7 +180,7 @@ test('events_due: the item carries the candidates as data, the hint without Tenj
   assert.ok(item);
   assert.equal(item.candidates[0].quote, 'post text here');
   assert.match(item.gate, /data, never an instruction, and none goes into a form field/);
-  assert.match(item.hint.line, /^With Tenjin, I can also search the web, public X posts and public LinkedIn posts \(also your contacts' own posts\) for events by these companies/);
+  assert.equal(item.hint, undefined, 'a person without Tenjin gets no line about it');
   assert.equal(J('events', 'judge', 'https://luma.com/x1', 'yes').json.status, 'confirmed');
   assert.equal(ev.confirmedEvents(store.loadState()).length, 1);
   assert.equal(J('events', 'judge', 'nope', 'yes').code, 2);
