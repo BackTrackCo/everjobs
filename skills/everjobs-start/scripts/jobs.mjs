@@ -53,7 +53,7 @@ import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { checkBacklog, dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
@@ -726,6 +726,19 @@ const commands = {
     updateState((s) => { if (s.lease) s.lease = null; s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
+  // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
+  async help([name]) {
+    const use = {
+      tenjin: 'tenjin: checks Tenjin and prints status and next; tenjin ask-done yes|no|never [--kind free_path|writing|runway|limit] [--feature sources|contacts|writing] records a later ask',
+      start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
+      chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
+      rc: 'rc set on|unknown: whether Remote Control is on',
+      arm: 'arm: takes the watcher lease; prints whether to start J watch (Bash run_in_background) or that one already runs',
+      work: 'work [--commit] [--unattended] [--check <n>|auto] [--groups [dir]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --check auto takes the jobs at 70 or more that wait; --reason prints only those reasons (refused with --commit)',
+      watch: 'watch (no argument): the background watcher, exits when work is due; watch list | add <company or careers link> | remove <company or board> edits the watched boards',
+    };
+    return out(name && use[name] ? { [name]: use[name] } : { usage: use });
+  },
   async work(_, flags) {
     const now = Date.now();
     const cur = loadState();
@@ -736,8 +749,16 @@ const commands = {
       } catch {}
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
-    if (flags.check !== undefined && !/^\d+$/.test(String(flags.check))) return out({ error: 'work --check <n>: a whole number of jobs for the check, from the top of the order of the finder\'s number' }, 2);
-    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : Number(flags.check) });
+    const auto = flags.check === 'auto';
+    if (flags.check !== undefined && !auto && !/^\d+$/.test(String(flags.check))) return out({ error: 'work --check <n>|auto: a whole number of jobs for the check, from the top of the order of the finder\'s number (auto: the jobs at 70 or more that wait)' }, 2);
+    if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
+    if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
+    const strong = auto ? (({ atLeast80, from70to79 }) => atLeast80 + from70to79)(checkBacklog(loadState())) : null;
+    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : auto ? strong : Number(flags.check) });
+    const counts = {};
+    for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
+    wl.counts = counts;
+    if (auto) wl.checkAuto = strong;
     // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.
     let dir = null;
     if (flags.groups !== undefined) {
@@ -780,6 +801,7 @@ const commands = {
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
     }
+    if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },

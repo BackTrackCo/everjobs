@@ -81,8 +81,12 @@ test('SKILL.md and apply.md: independent subagents of a wake start in one messag
   const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /start every independent subagent of a wake in one message as parallel Agent `model` calls/);
-  assert.match(skill, /the one writer call stays single/);
+  assert.match(skill, /start every wave of subagents with Workflow: up to 8 agents per call, all calls in one message, each agent's pinned `model` and `effort` in `args`/);
+  assert.match(skill, /Without it: parallel Agent `model` calls\. The writer and browser subagents stay Agent calls\./);
+  assert.match(skill.split('\n')[4], /^allowed-tools: .* Workflow /);
+  const search = fs.readFileSync(path.join(root, 'references', 'search.md'), 'utf8');
+  assert.match(search, /`script` \(a `scriptPath` inside the skill folder is refused\)/);
+  assert.match(search, /`Script file:` path/);
   assert.match(skill, /one job per host at a time \(`J apply next --all`\)/);
   const apply = fs.readFileSync(path.join(root, 'references', 'apply.md'), 'utf8');
   assert.match(apply, /in one message as parallel Agent calls, each in its own tab/);

@@ -83,8 +83,8 @@ test('the result must pass the draft checks before it can enter a sheet', () => 
 
 test('every dispatch in the skill text names its model', () => {
   const skill = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  const lines = skill.split('\n').filter((l) => /\bAgent\b/.test(l));
-  assert.ok(lines.length >= 3);
+  const lines = skill.split('\n').filter((l) => /\b(Agent|Workflow)\b/.test(l) && !l.startsWith('allowed-tools:'));
+  assert.ok(lines.length >= 2);
   for (const l of lines) assert.match(l, /model: "(haiku|opus)"|`model`|Agent `model`/, l);
   assert.match(skill, /writing `opus`/);
   assert.match(skill, /`writer`: `neon\|opus`/, 'the model-facing text names the paid writer only as the value of writer');
