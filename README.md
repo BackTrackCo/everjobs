@@ -1,64 +1,68 @@
 # everjobs
 
-Job Search for Claude Code, as a plugin. Every day it reads the public job boards of the companies you watch (Greenhouse, Lever and Ashby), checks and ranks what is new, and tells you what fits. For the ones you like it prepares answers and, through Claude in Chrome, fills the application with you saying yes to each one. It never hides that it is automation and never goes around a CAPTCHA or bot check: it stops and hands that step to you.
+everjobs runs your job search inside Claude Code. Give it your resume once. On a schedule you choose, every day by default, it finds jobs and the people hiring for them, tells you which jobs fit and why, prepares your answers, and applies on the employer's own site through Claude in Chrome.
 
-[![View the Job Search skill](https://img.shields.io/badge/Agent%20Skill-View%20SKILL.md-24292f?logo=github)](skills/everjobs-start/SKILL.md)
+**By default, it submits nothing without your yes for that job.** Auto apply is opt-in.
 
 ## Install
 
-Claude Code only. It needs Node 20 or later on your PATH. Ask your agent to install the everjobs plugin from the eververb catalog (Claude Code calls it a marketplace), BackTrackCo/eververb. From a terminal:
+You need Claude Code and Node 20 or later.
 
 ```sh
 claude plugin install everjobs --marketplace BackTrackCo/eververb
 ```
 
-In a Claude Code session:
+Or, in a Claude Code session: `/plugin install everjobs --marketplace BackTrackCo/eververb`.
 
-```text
-/plugin install everjobs --marketplace BackTrackCo/eververb
-```
-
-Then start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses `/everjobs-start`). It asks you to share your resume (a file, a link or the text), then one question with a plan it read from your resume, and the first search and report follow in the same session.
-
-## Update
-
-The first `/everjobs-start` asks to turn on updates after the first report (a person who moved from the old skill is asked at their next start). It asks only once, and a no is final. You can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. On your yes, Claude Code checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after `/reload-plugins`. To update by hand, ask your agent to update the everjobs plugin, or run `claude plugin update everjobs@eververb`, then start a new session.
-
-## Uninstall
-
-Ask your agent to remove the everjobs plugin, or run `claude plugin uninstall everjobs@eververb`. To remove the eververb catalog too, run `claude plugin marketplace remove eververb`: it also deletes the settings entry that turns on updates, and uninstalls every plugin from that catalog. If Claude Code adds the catalog again at the next start, a settings file still declares it: remove its `extraKnownMarketplaces` entry for eververb there, or ask your agent.
+Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Share your resume as a file, a link or text. everjobs shows you a plan based on your resume, asks a few short questions, then runs the first search and report in the same session.
 
 ## What it does
 
-- **Watched companies, free.** When you ask for a company by name or with a careers link, its board is added and stays until you remove it. Code reads each listed board every sweep, with no model tokens.
-- **Daily search.** Watched boards, Hacker News "Who is hiring?" and public Y Combinator job pages. With Tenjin, routed search also covers job listings, other job sites, and X and LinkedIn posts, within your spend limits.
-- **Review.** A subagent reads each job's own text, your facts and your note, and marks the job fit, possible or no, with a reason.
-- **Prepare and apply.** Answers come from your profile and saved answers; free text is written from your resume, the job text and your own writing rules. A subagent drives your real Chrome through Claude in Chrome, one job per host at a time, only from the sheet you saw. Attended is the default: nothing is submitted without your yes for that job. Unattended is opt-in, with your own rules, a recorded consent and a dry run first.
-- **Jobs on job sites.** It finds hiring posts and listings there, but never applies on those sites, because their terms ban automated use: it finds the same job on the employer's own site and applies there.
+- **Finds jobs** on your schedule, from the sources below.
+- **Checks fit:** it marks each job fit, possible or no based on your resume and note, and says why.
+- **Applies** on the employer's own site, in the mode you pick.
+- **Finds people to contact:** hiring managers or team leads for jobs that fit, and authors of hiring posts. It drafts short X DMs and LinkedIn notes for you to send, and intro emails.
+- **Helps with referrals:** it asks which companies you can get a referral at and drafts the request for you to send.
+- **Finds events** (if you turn it on): meetups, talks, hackathons and recruiting events your target companies host, sponsor or speak at in the next 60 days, near you or online. It never registers for you.
+- **Tracks applications** and asks what happened 14 days after you apply.
 
-`skills/everjobs-start/SKILL.md` and its `references/` hold the full rules.
+| | Free | With Tenjin (optional, paid per search) |
+| --- | --- | --- |
+| Jobs | Boards of companies you watch (Greenhouse, Lever, Ashby), public company boards, Hacker News "Who is hiring?", Y Combinator jobs, web search | Also LinkedIn, Indeed and other job boards, and hiring posts on X |
+| People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
+| Events | Public event pages | Also the web, and posts on X and LinkedIn |
+| Writing | Claude Opus writes your answers using your writing rules | Tenjin's writer writes them instead, so you use less of your Claude plan |
 
-## Safety, with no hook
+To watch a company, ask for it by name or careers link. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
 
-Job Search's code changes one Claude Code setting, and only after your yes: it turns on auto-update for the eververb catalog. In code: a job is handed out only in an open batch, only as the employer's own posting, and the commands that change what a submit may do (rules, consents, the profile, answers, writing approval) are refused while a batch is open. The rest is a rule in the browser subagent's task, because nothing in code sees its clicks. Every consent change and writing approval shows in your next report and in a notification. The plugin ships no hooks and no agent files.
+## How you apply
+
+Pick a mode at setup ("Change something" in the plan), or ask to change it later.
+
+- **Ask me each time (default):** you see the prepared answers, then it fills and submits after your yes.
+- **Auto apply:** after your consent and a dry run, it submits on its own, only for jobs that match your rules, score 90 or more and are marked fit. New answers can wait for your yes. **Fully auto apply** also sends new answers unseen and agrees to privacy notices and terms for you, arbitration included.
+- **Fill only, I submit:** it fills the form and you press submit.
+- **Just open the pages:** it prepares the answers and opens the page, and you apply.
+
+It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the employer's own site, or lists the job for you when it cannot find the employer's posting. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
+
+Changes to your consents or writing approvals show up in your next report and as a notification (unless you turned notifications off), so you can spot one you did not make.
+
+The plugin ships no hooks. It changes one Claude Code setting, auto-update for the eververb catalog, and only after your yes. Full rules: [`SKILL.md`](skills/everjobs-start/SKILL.md).
 
 ## Where your data goes
 
-Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer, and an update of the plugin leaves them as they are. Searches send only search terms (your role and place), through Tenjin. To write, the skill gives your resume, the job text, your answers and your writing rules to a Claude Opus subagent, so they go to your Claude model provider, as all Claude Code work does. Each application sends what the form asks for to that employer. With Remote Control on, the session transcript is stored on Anthropic's servers to sync your devices.
+- Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer. Plugin updates leave them as they are.
+- Searches send search terms, companies and location. Tenjin, if you use it, also receives LinkedIn links, past employers and candidate profiles. If Tenjin is ready and your resume is a LinkedIn link, Tenjin reads it without asking first.
+- To write answers, your resume, the job text, your answers and your writing rules go to a Claude Opus subagent, or to Tenjin's writer if you turn on paid writing.
+- Each application sends what the form asks for to that employer.
+- Intro emails go from your Gmail, and only to an address published in the hiring post. By default, you see each batch and tick the ones to send. You can let it send them without asking, within your rules.
+- With Remote Control on, Anthropic stores the session transcript to sync your devices.
 
-## Credit
+## Update and uninstall
 
-The search sources, the search rounds and the contact rules build on [vraspar/find-jobs](https://github.com/vraspar/find-jobs).
+After the first report, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb` and start a new session.
 
-## Develop and test
+To uninstall, run `claude plugin uninstall everjobs@eververb`. To remove the catalog too, run `claude plugin marketplace remove eververb`, which also uninstalls every plugin from it. If the catalog comes back at the next start, remove its `extraKnownMarketplaces` entry for eververb from your settings file.
 
-This repo also holds a dev catalog, `everjobs-dev`, to test a branch or `main` before a release. A release moves the pinned commit in the eververb catalog (BackTrackCo/eververb), and the dev catalog must not be installed next to `everjobs@eververb`.
-
-```sh
-npm test            # node --test, no dependencies, no network
-npm run check:dashes
-```
-
-Tests use recorded board responses in `tests/job-search/fixtures/` and a temporary `HOME`; they never touch real settings, state or Tenjin config.
-
-Licensed under the MIT License (see `LICENSE`); the material the skill builds on is credited in `skills/everjobs-start/NOTICE.md`.
+MIT License. To work on everjobs, see [CONTRIBUTING.md](CONTRIBUTING.md).

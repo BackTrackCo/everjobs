@@ -248,7 +248,7 @@ test('no file in the skill or the README mentions the removed feature', () => {
 });
 
 // ---- 12 and 13. the description, the credit, no decline rule ------------------
-test('the description covers the find-jobs uses; README names find-jobs and no file carries a license notice for it', () => {
+test('the description covers the find-jobs uses; CHANGES.md names find-jobs and no file carries a license notice for it', () => {
   const skill = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const desc = /^description: >-\n((?:  .+\n)+)/m.exec(skill)[1].replace(/\n\s*/g, ' ').trim();
   for (const w of ['any job hunt', 'only the new postings', 'hiring manager', 'attended', 'unattended', 'Do not use it for a cover letter, resume tailoring, interview prep or a job offer']) assert.ok(desc.includes(w) || skill.includes(w), w);
@@ -262,7 +262,6 @@ test('the description covers the find-jobs uses; README names find-jobs and no f
     assert.doesNotMatch(t, /Copyright \(c\) \d{4} vraspar|Permission is hereby granted, free of charge/, `${f} holds the notice`);
   }
   assert.match(fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'CHANGES.md'), 'utf8'), /vraspar\/find-jobs/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /vraspar\/find-jobs/);
   const all = [skill, ...fs.readdirSync(path.join(ROOT, 'skills', 'everjobs-start', 'references')).map((f) => fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'references', f), 'utf8'))].join('\n');
   assert.doesNotMatch(all, /If Tenjin offers a paid lookup/i);
   assert.doesNotMatch(all, /(always|must|should) decline/i);
