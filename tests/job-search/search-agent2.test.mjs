@@ -433,7 +433,7 @@ test('a later J start record does not start a new first period', () => {
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).start.firstAt, a, 'the first start record time stays');
 });
 
-test('J work --check n --groups writes the check groups as files of 20 keys, and J search facts --person is short', () => {
+test('J work --check n --groups writes the check groups as even files of at most 20 keys, and J search facts --person is short', () => {
   reset();
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
@@ -444,13 +444,13 @@ test('J work --check n --groups writes the check groups as files of 20 keys, and
   const dir = path.join(h, 'groups');
   const r = runJobs(h, ['work', '--check', '45', '--groups', dir], { offline: true });
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json.groups.map((g) => g.count), [20, 20, 5]);
+  assert.deepEqual(r.json.groups.map((g) => g.count), [15, 15, 15]);
   assert.equal(r.json.items.filter((i) => i.reason === 'new_job').length, 0, 'the grouped jobs are in the files, not printed again');
   const first = JSON.parse(fs.readFileSync(r.json.groups[0].path, 'utf8'));
-  assert.equal(first.length, 20);
+  assert.equal(first.length, 15);
   const show = runJobs(h, ['review', 'show', '--file', r.json.groups[0].path]);
   assert.equal(show.code, 0, show.stdout);
-  assert.equal(show.json.jobs.length, 20);
+  assert.equal(show.json.jobs.length, 15);
   const person = runJobs(h, ['search', 'facts', '--person']).json;
   assert.deepEqual(Object.keys(person).sort(), ['note', 'person']);
 });
@@ -649,7 +649,7 @@ test('J search input prints the full stored entry; a held search shows its statu
   assert.equal(facts.history.find((x) => x.ids.includes('s2')).status, 'held');
 });
 
-test('--groups shares a last group of fewer than 5 jobs with the group before it, none above 20', () => {
+test('--groups spreads the jobs evenly, none above 20', () => {
   reset();
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
@@ -658,7 +658,7 @@ test('--groups shares a last group of fewer than 5 jobs with the group before it
   for (let i = 0; i < 41; i++) { const j = job({ key: `https://example-jobs.test/q${i}`, title: `Q ${i}`, foundBy: 's1', slice: true, finder: { fit: 70 + (i % 20), why: 'x', at: 'x' } }); st.jobs[j.key] = j; }
   fs.writeFileSync(file, JSON.stringify(st));
   const r = runJobs(h, ['work', '--check', '41', '--groups', path.join(h, 'g')], { offline: true });
-  assert.deepEqual(r.json.groups.map((g) => g.count), [20, 11, 10]);
+  assert.deepEqual(r.json.groups.map((g) => g.count), [14, 14, 13]);
   const none = runJobs(h, ['work', '--groups', path.join(h, 'g2')], { offline: true });
   assert.deepEqual(none.json.groups, [], 'no count: no group of numbered jobs');
 });

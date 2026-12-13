@@ -9,7 +9,7 @@ import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRules
 import { applyOp, applyOps, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, recordWriting, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
-import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
+import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
@@ -766,16 +766,10 @@ const commands = {
       dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-check-')) : String(flags.groups);
       fs.mkdirSync(dir, { recursive: true });
       const keys = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
-      // a last group of fewer than 5 jobs is shared with the group before it (two even groups, none above 20: `review show` takes 20),
-      // when each half still fits READ_BATCH_CHARS of job text
+      // even groups (evenGroups: a count of groups above 8 is a multiple of 8); a group whose text passes READ_BATCH_CHARS is split further
       const curState = loadState();
       const size = (k) => String((curState.jobs[k] || {}).desc || '').length;
-      const chunks = packGroups(keys, size, REVIEW_MAX);
-      if (chunks.length > 1 && chunks[chunks.length - 1].length < 5) {
-        const both = [...chunks[chunks.length - 2], ...chunks[chunks.length - 1]];
-        const halves = [both.slice(0, Math.ceil(both.length / 2)), both.slice(Math.ceil(both.length / 2))];
-        if (halves.every((h) => packGroups(h, size, REVIEW_MAX).length === 1)) chunks.splice(chunks.length - 2, 2, ...halves);
-      }
+      const chunks = evenGroups(keys, REVIEW_MAX).flatMap((g) => packGroups(g, size, REVIEW_MAX));
       const groups = chunks.map((c, n) => {
         const file = path.join(dir, `check-${n + 1}.json`);
         fs.writeFileSync(file, JSON.stringify(c));
@@ -800,6 +794,10 @@ const commands = {
         fs.writeFileSync(file, body);
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
+    }
+    { // every file this call wrote, as Workflow call lists of at most 8 agents (`{kind, file}` is an item of `args.agents`)
+      const files = [...(wl.groups || []).map((g) => ({ kind: 'check', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
+      if (files.length) wl.calls = chunkCalls(files);
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);

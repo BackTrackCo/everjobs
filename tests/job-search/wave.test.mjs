@@ -94,3 +94,48 @@ test('J help gives the usage of every command the Every start line names', () =>
   for (const c of ['tenjin', 'start', 'chrome', 'rc', 'arm', 'work', 'watch']) assert.ok(r.json.usage[c], c);
   assert.match(r.json.usage.chrome, /set on\|off/);
 });
+
+const info = await import('../../skills/everjobs-start/scripts/lib/postinfo.mjs');
+const sizes = (n) => info.evenGroups(Array.from({ length: n }, (_, i) => i)).map((g) => g.length);
+
+test('check groups: ceil(n/20), a count above 8 rounds up to a multiple of 8, even sizes, none above 20', () => {
+  assert.deepEqual(sizes(83), [17, 17, 17, 16, 16]);
+  assert.deepEqual(sizes(160), Array(8).fill(20));
+  assert.deepEqual(sizes(165), [...Array(5).fill(11), ...Array(11).fill(10)]);
+  assert.deepEqual(sizes(21), [11, 10]);
+  assert.deepEqual(sizes(1), [1]);
+  assert.deepEqual(sizes(8), [8]);
+  assert.deepEqual(sizes(20), [20]);
+  assert.equal(sizes(159).length, 8);
+  assert.equal(sizes(161).length, 16);
+  assert.equal(sizes(320).length, 16);
+  assert.equal(sizes(321).length, 24);
+  assert.deepEqual(sizes(0), []);
+  for (let n = 1; n <= 700; n++) {
+    const s = sizes(n);
+    assert.equal(s.reduce((a, b) => a + b, 0), n);
+    assert.ok(Math.max(...s) <= 20 && Math.max(...s) - Math.min(...s) <= 1, String(n));
+    assert.ok(s.length <= 8 || s.length % 8 === 0, String(n));
+  }
+});
+
+test('calls fill a list of 8 before the next, with post batches after the check groups', () => {
+  const files = [...Array.from({ length: 10 }, (_, i) => ({ kind: 'check', file: `c${i}` })), { kind: 'post', file: 'p1' }];
+  const c = info.chunkCalls(files);
+  assert.deepEqual(c.map((l) => l.length), [8, 3]);
+  assert.deepEqual(c[1].map((x) => x.file), ['c8', 'c9', 'p1']);
+  assert.deepEqual(info.chunkCalls([]), []);
+});
+
+test('J work --check auto --groups prints calls of at most 8 and keeps groups; J work without --groups has no calls', () => {
+  const jobs = Array.from({ length: 165 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, ...fin(80) }));
+  reset(jobs);
+  const plain = runJobs(home, ['work']);
+  assert.equal(plain.json.calls, undefined);
+  assert.equal(plain.json.groups, undefined);
+  const r = runJobs(home, ['work', '--check', 'auto', '--groups']);
+  assert.equal(r.json.groups.length, 16);
+  assert.ok(r.json.groups.every((g) => g.count === 10 || g.count === 11));
+  assert.deepEqual(r.json.calls.map((l) => l.length), [8, 8]);
+  assert.deepEqual(r.json.calls[0][0], { kind: 'check', file: r.json.groups[0].path });
+});

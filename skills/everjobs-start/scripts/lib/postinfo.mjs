@@ -44,6 +44,21 @@ export function packGroups(list, sizeOf, maxCount) {
   return groups;
 }
 
+// The check groups of a wave: G = ceil(n / max) groups, and a G above 8 is rounded up to the next multiple of 8 (a Workflow call runs 8 agents
+// at once), with the keys spread evenly (sizes differ by at most 1, none above `max`).
+export function evenGroups(list, max = 20, per = 8) {
+  const n = list.length;
+  if (!n) return [];
+  let g = Math.ceil(n / max);
+  if (g > per) g = Math.ceil(g / per) * per;
+  g = Math.min(g, n);
+  const out = [];
+  for (let i = 0, at = 0; i < g; i++) { const len = Math.floor(n / g) + (i < n % g ? 1 : 0); out.push(list.slice(at, at + len)); at += len; }
+  return out;
+}
+// Lists of at most `per` items, each filled before the next starts.
+export const chunkCalls = (items, per = 8) => Array.from({ length: Math.ceil(items.length / per) }, (_, i) => items.slice(i * per, (i + 1) * per));
+
 // A post or a page where a person offers their own services is no job offer. Code removes the plain cases before the post review reads
 // them: a text with an exact first-person phrase ("[For Hire]", "available for work", "open to work", "I'm a freelance ...", "my
 // services") and no hiring phrase. On the recorded test data (788 results, 643 judged) it finds 38 of the 105 posts that the judge marked
