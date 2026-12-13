@@ -62,7 +62,7 @@ test('the referral question comes right after the first report, once, in every m
   }
   assert.equal(qs.referralQuestion().plain, ref.REFERRAL_QUESTION);
   reset([], {});
-  assert.match(J('start', 'status').json.next, /show one plan for you to confirm or change/);
+  assert.doesNotMatch(J('start', 'status').json.next, /referral/i, 'the first message asks only for the resume');
   const a = job(1, 'Acme');
   for (const applyMode of ['attended', 'fill_only', 'auto_write']) {
     reset([a], { applyMode });

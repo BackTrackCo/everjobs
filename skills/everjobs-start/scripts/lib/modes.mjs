@@ -1,0 +1,35 @@
+// The four ways the skill applies, each described once. The setup message, the question that changes it, the saved plan and the line
+// said back after setup read these. `name` labels the option in the question; `say` finishes "I ..." and lists the way in the setup
+// message; `back` is how the line said back after setup tells the person what happens next. `ownSite` is true when they apply on the
+// employer's own site; `pick` is true when setup ends at a pick, false when they skipped it (`J start record --no-pick`) and null on a
+// later change; `testForm` is true while no test form (dry run) is confirmed.
+const OWN_SITE = ", on the company's own site";
+export const MODES = {
+  open_only: {
+    name: 'Find the jobs',
+    say: 'find the jobs that fit and show them to you',
+    back: () => "I'll find jobs and show them to you, and I won't bring up applying again. Just ask when you want me to.",
+  },
+  fill_only: {
+    name: 'Fill them, you press submit',
+    say: 'fill out the forms in your browser, and you press submit',
+    back: ({ ownSite }) => `I'll fill each form in your browser${ownSite ? " on the company's own site" : ''} and stop before submit. You check it and press submit.`,
+  },
+  attended: {
+    name: 'Fill and send after your yes',
+    say: 'fill them out, show you, and send each one after your yes',
+    back: ({ ownSite }) => `I'll fill each one in, show you, and send it after your yes${ownSite ? OWN_SITE : ''}.`,
+  },
+  // auto_no_new; an older auto_write profile reads as this one too. Before the first unattended send there is a test form (a dry run).
+  auto: {
+    name: 'Send on my own',
+    say: "send them on my own, and ask you when I'm missing something",
+    back: ({ ownSite, pick, testForm }) => `${pick === true ? "After you pick, I'll send the ones you keep on my own" : pick === false ? "I'll skip the pick and send the best matches for the roles and places you gave me" : "I'll send the best matches for the roles and places you gave me on my own"}, whenever I can${ownSite ? OWN_SITE : ''}. When a form asks something I don't know, I'll ask you first.${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`,
+  },
+};
+// The order the setup message lists them in: the least first.
+export const MODE_ORDER = ['open_only', 'fill_only', 'attended', 'auto'];
+// What `J start record --mode` takes for each one.
+export const RECORD_MODE = { open_only: 'open_only', fill_only: 'fill_only', attended: 'attended', auto: 'auto_no_new' };
+export const modeKey = (applyMode) => (String(applyMode || '').startsWith('auto') ? 'auto' : MODES[applyMode] ? applyMode : 'attended');
+export const modeOf = (applyMode) => MODES[modeKey(applyMode)];

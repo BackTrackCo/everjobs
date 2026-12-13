@@ -2,7 +2,7 @@
 
 everjobs runs your job search inside Claude Code. Give it your resume once. On a schedule you choose, every day by default, it finds jobs and the people hiring for them, tells you which jobs fit and why, prepares your answers, and applies on the employer's own site through Claude in Chrome.
 
-**By default, it submits nothing without your yes for that job.** Auto apply is opt-in.
+**By default, it submits nothing without your yes for that job.** Sending on its own is opt-in.
 
 ## Install
 
@@ -14,7 +14,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 Or, in a Claude Code session: `/plugin install everjobs --marketplace BackTrackCo/eververb`.
 
-Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Share your resume as a file, a link or text. everjobs shows you a plan based on your resume, asks a few short questions, then runs the first search and report in the same session.
+Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search and report run in the same session.
 
 ## What it does
 
@@ -37,12 +37,12 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 
 ## How you apply
 
-Pick a mode at setup ("Change something" in the plan), or ask to change it later.
+Say how at setup, in your own words, or ask to change it later.
 
-- **Ask me each time (default):** you see the prepared answers, then it fills and submits after your yes.
-- **Auto apply:** after your consent and a dry run, it submits on its own, only for jobs that match your rules, score 90 or more and are marked fit. New answers can wait for your yes. **Fully auto apply** also sends new answers unseen and agrees to privacy notices and terms for you, arbitration included.
-- **Fill only, I submit:** it fills the form and you press submit.
-- **Just open the pages:** it prepares the answers and opens the page, and you apply.
+- **Fill and send after your yes (default):** you see the prepared answers, then it fills and submits after your yes.
+- **Send on my own:** after your consent and a dry run, it submits on its own, only for jobs that match your rules, score 90 or more and are marked fit. A new answer waits for your yes.
+- **Fill them, you press submit:** it fills the form and you press submit.
+- **Find the jobs:** it prepares the answers and opens the page, and you apply.
 
 It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the employer's own site, or lists the job for you when it cannot find the employer's posting. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
 
