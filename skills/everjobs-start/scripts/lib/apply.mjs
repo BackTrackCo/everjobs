@@ -43,7 +43,8 @@ export function unattendedProblems(profile) {
   const p = [];
   if (!u) return ['the unattended rules are not set'];
   if (!Array.isArray(u.roles) || !u.roles.length) p.push('no role terms');
-  if (!Array.isArray(u.places) || !u.places.length) p.push('no place');
+  // A person who works only remote names no city: an empty list with remote true, and the review judges each remote job by where they live.
+  if (!Array.isArray(u.places) || (!u.places.length && u.remote !== true)) p.push('no place (a person who works only remote: places [] and remote true)');
   if (typeof u.minScore !== 'number') p.push('no lowest fit score');
   if (!Array.isArray(u.hosts) || !u.hosts.length || u.hosts.some((h) => typeof h !== 'string' || !h.trim())) p.push('no hiring systems (a list, or "*" for any)');
   return p;
