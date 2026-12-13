@@ -121,8 +121,6 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   if (factWait.length) L.push(`${names(factWait)} wait${factWait.length === 1 ? 's' : ''} for an answer you left for later. Tell me anytime.`);
   return L.join(' ');
 }
-
-export const CONTACTS_LINE = 'Contacts: I can find someone to write to for the jobs above (a hiring manager, team lead or founder); messages are drafts you send.';
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
@@ -227,7 +225,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (consent.length) { L.push('', '## Consent changes (check that each one was yours)'); for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}.`); }
   if (moneyText.length) L.push('', ...moneyText);
   L.push('', loopLine(state, profile, now));
-  if (planned.length) L.push('', CONTACTS_LINE);
   L.push('', ALL_LINE);
   return L.join('\n');
 }
@@ -430,7 +427,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     }
   }
   L.push('', loopLine(state, profile || {}, now));
-  if (plannedJobs(state, profile || {}, overlay, now).length) L.push('', CONTACTS_LINE);
   return L.join('\n');
 }
 

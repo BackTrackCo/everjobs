@@ -158,13 +158,15 @@ test('B3: J rules add --from-choice keeps the option label as the person\'s word
 });
 
 // ---- where the person prefers to apply ---------------------------------------------------------
-test('the start records where to apply as the person\'s setting; no answer means the employer\'s site', () => {
+test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, and a later record keeps it', () => {
   reset();
+  runJobs(home, ['start', 'record', '--mode', 'attended']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
-  runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
+  runJobs(home, ['start', 'record', '--mode', 'fill_only']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a record without --where keeps the person\'s choice');
   assert.ok(!runJobs(home, ['start', 'status']).json.missing.includes('start_questions'));
 });
 

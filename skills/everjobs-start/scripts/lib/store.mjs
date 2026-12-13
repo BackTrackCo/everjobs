@@ -294,7 +294,8 @@ export function applyOp(state, op) {
     case 'approve':
       if (!job.sheet || job.sheet.hash !== op.sheetHash) throw new Error('the yes must name this job and its current sheet hash');
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
-      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString() };
+      // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
+      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
       break;
     case 'signal': {
       const k = op.kind + (op.reason ? `:${op.reason}` : '');

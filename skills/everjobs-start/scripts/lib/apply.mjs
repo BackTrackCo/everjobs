@@ -114,6 +114,12 @@ export function confirmDryRun(state, profile, overlay, now = Date.now()) {
   state.consent.dryRun.rulesHash = rulesHash(profile, overlay);
 }
 export const dryRunDone = (state, profile, overlay) => Boolean(state.consent.dryRun.confirmedAt && state.consent.dryRun.rulesHash === rulesHash(profile, overlay));
+// The test fill (dry run) is one form the person sees before anything goes out on its own: once one is filled, it waits for their yes
+// (`J ask dryrun`, then `J dryrun confirm`). A job they skipped, or one that ended, no longer waits: the next round fills another.
+export function testFormWaiting(state) {
+  const r = [...(state.consent.dryRun.records || [])].reverse().find((x) => state.jobs[x.key] && ['prepared', 'apply_ready'].includes(state.jobs[x.key].status));
+  return r ? state.jobs[r.key] : null;
+}
 
 // A company the person excluded, by an unattended rule or an exclude_company rule: no application, whatever the yes on file.
 export function companyExcluded(job, profile, overlay) {
@@ -185,6 +191,8 @@ export function applyNext(ctx) {
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
+    // One test form at a time: a filled one waits for the person's yes, and nothing else is filled until then.
+    if (dry && testFormWaiting(state)) return out({ refused: 'test_form_waits' });
   }
   // Positions per period: how many applications an unattended run makes in one period. The rest stay ranked in the
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
@@ -221,7 +229,7 @@ export function applyNext(ctx) {
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
     handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, skipFields, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
     busy.add(host);
-    if (!all || handouts.length >= room) break;
+    if (!all || dry || handouts.length >= room) break;
   }
   if (handouts.length) return out({ handout: handouts[0], handouts });
   return out({});

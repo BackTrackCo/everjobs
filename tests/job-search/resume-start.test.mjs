@@ -293,7 +293,7 @@ test('start record keeps the catch-up and the number for each round as one rule 
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'many', '--words', 'x').code, 2);
 });
 
-test('attended with many sheets: the report lists them in rank order, one question approves them, and each yes is per job and sheet hash', () => {
+test('attended with many sheets: the report lists them in rank order, the card has one page each, and each yes is per job and sheet hash', () => {
   const sheet = (n, fit, writing) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: `Eng ${n}`, fit, fitLine: `fits ${n}`, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: writing ? [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] : [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
   reset();
   store.updateState((s) => { for (const j of [sheet(1, 60, false), sheet(2, 90, true), sheet(3, 75, false)]) s.jobs[j.key] = j; });
@@ -302,17 +302,22 @@ test('attended with many sheets: the report lists them in rank order, one questi
   assert.ok(i > 0);
   assert.match(text.slice(i), /90 \| Co2, Eng 2 \| fits 2\n {2}- new answer, "Why us\?": Because compilers\.\n- 75 \| Co3[\s\S]*- 60 \| Co1/);
   const ask = J('ask', 'approve').json;
-  assert.deepEqual(ask.questions[0].options.map((o) => o.label), ['Approve all 3 listed (Recommended)', 'Fill all 3, I submit', 'Pick in groups of 12', 'Not now']);
+  assert.deepEqual(ask.pages.map((p) => p.company), ['Co2', 'Co3', 'Co1'], 'one page each, best fit first');
+  assert.match(ask.questions[0].question, /\nWhy us\? "Because compilers\."/, 'the answer it wrote is on its own page');
+  assert.ok(!ask.questions[1].question.includes('Because compilers'));
   assert.deepEqual(qs.validateAsk(ask), []);
-  const many = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, company: `C${i}`, title: 't', fitLine: '' }));
-  const groups = qs.approvePickQuestions(many);
-  assert.equal(groups.length, 4, '40 sheets in calls of up to 12');
-  assert.ok(groups[0].questions.length === 4 && groups[0].questions.slice(0, 3).every((q) => q.multiSelect && q.options.length <= 4));
-  assert.deepEqual(groups[0].questions[3].options.map((o) => o.label), ['Apply them (Recommended)', 'Fill them, I submit']);
-  assert.deepEqual(qs.validateAsk(groups[0]), []);
-  assert.equal(J('approve', '--no-new').json.approved, 2, 'only the sheets with no new answer');
+  // more than 4 ready: one page lists them all, with the yes for each as shown, or 4 pages a card
+  store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
+  const list = J('ask', 'approve').json;
+  assert.equal(list.questions.length, 1);
+  assert.equal(list.keys.length, 6);
+  assert.equal(list.record[list.questions[0].options[0].label], 'J approve --all');
+  assert.deepEqual(qs.validateAsk(list), []);
+  assert.deepEqual([J('ask', 'approve', '--group', '0').json.pages.length, J('ask', 'approve', '--group', '1').json.pages.length], [4, 2]);
+  assert.equal(J('ask', 'approve', '--group', '2').code, 2);
+  assert.equal(J('approve', '--no-new').json.approved, 5, 'only the sheets with no new answer');
   const st = store.loadState();
-  assert.deepEqual(Object.keys(st.approvals).sort(), ['https://boards.greenhouse.io/acme/jobs/1', 'https://boards.greenhouse.io/acme/jobs/3']);
+  assert.ok(!(sheet(2).key in st.approvals));
   assert.equal(st.approvals['https://boards.greenhouse.io/acme/jobs/3'].sheetHash, 'h3');
   assert.equal(J('approve', '--all').json.approved, 1);
   assert.equal(J('approve', '--all').code, 2, 'nothing left to approve');

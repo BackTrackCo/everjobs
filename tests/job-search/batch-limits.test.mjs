@@ -24,7 +24,7 @@ const LIMIT_COMMANDS = [
   ['fact', 'set', 'phone', '+49123'],
   ['profile', 'set', '{"unattended":{"minScore":0}}'],
   ['frequency', 'set', 'weekly'],
-  ['start', 'record', '--mode', 'auto_write'],
+  ['start', 'record', '--mode', 'auto_no_new'],
   ['watch', 'remove', 'acme'],
   ['dryrun', 'confirm'],
   ['batch', 'open', '--unattended'],

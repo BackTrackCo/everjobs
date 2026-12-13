@@ -35,12 +35,12 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
   assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
-  J('dryrun', 'record', a.key, '{}');
   assert.equal(J('batch', 'open', '--unattended').code, 0);
   // an unconfirmed dry run: handed out with no submit, and may-submit says no
   let r = J('apply', 'next', '--unattended');
   assert.equal(r.json.handout.submit, false);
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'not_handed_out_for_submit', 'a dry run is never a submit');
+  J('dryrun', 'record', a.key, '{}');
   J('batch', 'close');
   J('unpark', a.key);
   store.updateState((s) => { s.jobs[a.key].inFlight = null; s.jobs[a.key].mayAt = null; });

@@ -12,7 +12,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate Task
 <!-- gates:start -->
 ## Gates (hard, first)
 
-1. **Submit approval:** Never submit without a recorded yes for that job and sheet. Approvals come only from `J ask approval|approve`, never your own; repeat `J approve`'s state line. On stop/fill-only, first run `J approve <key|--all> --withdraw` or `J fillonly <key> on`. `J apply next` hands out jobs only in an open batch.
+1. **Submit approval:** Never submit without a recorded yes for that job and sheet. Approvals come only from `J ask approval|approve|dryrun`, never your own; repeat `J approve`'s state line. On stop/fill-only, first run `J approve <key|--all> --withdraw` or `J fillonly <key> on`. `J apply next` hands out jobs only in an open batch.
 2. **Grounded facts:** Facts come only from profile, saved answers or checked drafts. Unknown required field: attended, ask; unattended, `J stop <key> --kind unknown_field`.
 3. **No bot/login bypass:** Never hide automation or bypass bot checks. At login, CAPTCHA, email/phone code, assessment or account creation: `J stop <key> --kind captcha|login|email_code|assessment|account|upload_blocked`. Never read email for a code.
 4. **Allowed hosts only:** The search reads jobs from LinkedIn, Indeed and other job sites, but open only the employer page `apply next` handed out (`exact`/`confirmed`), on any host except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound, every Y Combinator site (news.ycombinator.com and workatastartup.com included), X (x.com, twitter.com), Reddit, Upwork, Fiverr, Freelancer, Toptal, Contra, Guru, PeoplePerHour. Never script X or send DMs; open job sites only via `J open` and do nothing on them. A form that needs an account or a sign-in is a stop: never create an account.
@@ -60,6 +60,6 @@ Needs rules, consent (`references/setup.md`) and a confirmed dry run (`J dryrun 
 
 ## Report, rules and data
 
-- `J report` gives the short report (`J report --all` for full); while the pick waits it prints only the pick (setup.md); when it ends with a Contacts line, ask `J ask contacts`; when the update question follows, `J ask auto-update` then `J auto-update answer`; Tenjin line last. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
+- `J report` gives the short report (`J report --all` for full); while the pick waits it prints only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `test form`, `later`: references/questions.md; Tenjin line last. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
 - `J rules`, `J rules remove <id>`; writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample`); note in `J prefs` (`references/setup.md`).
 - Data stays local in `~/.tenjin-skills/`; router receives LinkedIn links, past employers and candidate profiles. Searches send terms, companies and location; writing sends resume, job text and answers to the writer model; applications go to employers; email sends from your Gmail; Remote Control syncs transcripts.

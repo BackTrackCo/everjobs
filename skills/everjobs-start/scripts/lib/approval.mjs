@@ -72,3 +72,20 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
   return { ok: true };
 }
+
+// A job that went out, whatever the employer did since.
+export const SENT_STATUSES = ['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
+// An application the skill sent after the person's yes: not one they submitted themselves from a filled tab or a page it opened.
+const sentAfterYes = (state, key) => { const j = state.jobs[key]; return Boolean(j) && SENT_STATUSES.includes(j.status) && !j.fillOnly && !j.openedAt; };
+// The applications the person said yes to that went out, and, newest yes first, how many in a row went out with nothing changed between the
+// first time their page showed and the yes (a yes records `changed` when the sheet it covers is not the one first shown). The offer to send
+// on their own reads it: never before 3 in a row.
+export const LATER_FLOOR = 3;
+export function approvedSent(state) {
+  const sent = Object.entries(state.approvals || {}).filter(([k]) => sentAfterYes(state, k)).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
+  const edited = sent.findIndex(([, a]) => a.changed === true);
+  return { approved: sent.length, unchanged: edited < 0 ? sent.length : edited };
+}
+// The applications an attended round handed out to send (`tellSent`) that went out since the person was last told: the line after a send
+// names each one once. A send the person was not there for shows up in the morning message instead.
+export const sentToTell = (state) => Object.values(state.jobs).filter((j) => j.tellSent && SENT_STATUSES.includes(j.status));

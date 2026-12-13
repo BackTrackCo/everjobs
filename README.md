@@ -39,8 +39,8 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 
 Say how at setup, in your own words, or ask to change it later.
 
-- **Fill and send after your yes (default):** you see the prepared answers, then it fills and submits after your yes.
-- **Send on my own:** after your consent and a dry run, it submits on its own, only for jobs that match your rules, score 90 or more and are marked fit. A new answer waits for your yes.
+- **Fill and send after your yes (default):** you see what goes out in your name, with each answer it wrote marked for you to check, then it fills and submits after your yes.
+- **Send on my own:** after your yes, and after you see one filled form, it submits on its own, only for jobs that match your rules, score 90 or more and are marked fit. A new answer waits for your yes. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this; you can say "ask me again" to go back.
 - **Fill them, you press submit:** it fills the form and you press submit.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 
