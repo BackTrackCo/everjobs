@@ -52,7 +52,7 @@ test('the list is the model\'s reading of the person\'s words: code checks its s
   assert.equal(ref.parseReferralList, undefined, 'no regex reading of the person\'s words');
 });
 
-test('the referral question comes right after the first report, once, in every mode, as a plain message; J start record and the approvals ask none', () => {
+test('the referral question is the Referrals page of the card after the pick, in every mode: setup, the report and the approvals ask none', () => {
   reset([], {});
   for (const mode of ['attended', 'auto_no_new', 'auto_write', 'fill_only', 'open_only']) {
     const r = J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer');
@@ -60,25 +60,23 @@ test('the referral question comes right after the first report, once, in every m
     assert.equal(r.json.referral, undefined, `${mode}: nothing is asked at setup`);
     assert.doesNotMatch(r.json.next, /referral/i);
   }
-  assert.equal(qs.referralQuestion().plain, ref.REFERRAL_QUESTION);
   reset([], {});
   assert.doesNotMatch(J('start', 'status').json.next, /referral/i, 'the first message asks only for the resume');
-  const a = job(1, 'Acme');
+  const a = job(1, 'Acme', { openConfirmed: true });
   for (const applyMode of ['attended', 'fill_only', 'auto_write']) {
     reset([a], { applyMode });
     store.updateState((s) => { s.jobs[a.key].sheet = { hash: 'h1', passed: true, fields: [], answers: [] }; s.start = {}; });
     assert.equal(J('ask', 'approval', '--key', a.key).json.referral, undefined, `${applyMode}: no approval asks it`);
     assert.equal(J('ask', 'approve').json.referral, undefined);
-    const first = J('report').stdout;
-    assert.ok(first.includes(ref.REFERRAL_QUESTION), `${applyMode}: the first report asks it`);
-    assert.doesNotMatch(first, /Auto apply waits for one answer/, 'asked once, not also as the waiting line');
-    assert.ok(store.loadState().start.referralAskedAt, 'recorded');
-    assert.ok(!J('report').stdout.includes(ref.REFERRAL_QUESTION), `${applyMode}: once`);
+    assert.doesNotMatch(J('report').stdout, /Which companies can you get a referral at/, `${applyMode}: the report asks nothing`);
+    const page = J('ask', 'after-pick').json.cards[0].questions.find((q) => q.header === 'Referrals');
+    assert.deepEqual(page.options.map((o) => o.label), ['Acme', 'None of them'], `${applyMode}: the companies of the jobs being got ready`);
+    assert.equal(page.multiSelect, true);
   }
   reset([a], {});
   store.updateState((s) => { s.start = {}; });
   J('referral', 'list', 'set', '--words', 'none', '--json', '[]');
-  assert.ok(!J('report').stdout.includes(ref.REFERRAL_QUESTION), 'answered: never asked');
+  assert.deepEqual(J('ask', 'after-pick').json.cards, [], 'answered: never asked again');
 });
 
 test('auto apply is blocked until the list is answered: no handout, no may-submit, 30 days later too, and one waiting item that never wakes the model', () => {
@@ -96,7 +94,7 @@ test('auto apply is blocked until the list is answered: no handout, no may-submi
   assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
   assert.match(items[0].gate, /J referral list set/);
   assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /which companies you can get a referral at/);
-  assert.match(require_report(), /Auto apply waits for one answer: which companies can you get a referral at, or none\?/);
+  assert.match(require_report(), /Sending on my own waits for one answer: which companies can refer you, or none\?/);
   J('batch', 'open', '--unattended');
   store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'unattended', submit: true, sheetHash: 'h2', at: new Date().toISOString() }; });
   assert.equal(J('may-submit', a.key, 'h2').json.why, 'referral_list_unanswered');

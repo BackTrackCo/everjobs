@@ -49,10 +49,8 @@ export const delayDays = (overlay) => { const v = Number(ruleValue(overlay || { 
 export const referralListAnswered = (profile) => Boolean(profile && profile.referralList && profile.referralList.answeredAt);
 // An auto mode with the list unanswered waits for the person, with no time limit; the other modes never wait on it.
 export const referralListWaiting = (profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
-export const REFERRAL_LIST_LINE = 'Auto apply waits for one answer: which companies can you get a referral at, or none?';
-
-// The plain question right after the first report, in every apply mode: no options, a normal message.
-export const REFERRAL_QUESTION = 'Which companies can you get a referral at? List each one, with the name of the person who can refer you if you like, for example: Company A (their name); Company B. Say none if there are none. You can add or remove one any time by telling me.';
+export const REFERRAL_LIST_LINE = 'Sending on my own waits for one answer: which companies can refer you, or none?';
+// The question itself is the Referrals page of the card after the pick (J ask after-pick, facts.mjs referralPages).
 
 // The list the model read from the person's own words: [{company, referrer}] with the referrer's name only when they gave one, and []
 // for none. Which part of their message is a company and which a name is the model's reading; code checks the shape and dedupes.

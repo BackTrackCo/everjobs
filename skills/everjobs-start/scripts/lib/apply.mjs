@@ -180,7 +180,7 @@ export function applyNext(ctx) {
     // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
     // but nothing is submitted without a yes until they pick an auto mode again.
     if (profile.applyMode && !AUTO_MODES.includes(profile.applyMode)) return out({ refused: 'not_auto_mode' });
-    // An auto mode waits, with no time limit, for the person's answer to the one referral question at the start (a list or none).
+    // An auto mode waits, with no time limit, for the person's answer to the one referral question (the card after the pick: a list or none).
     if (!referralListAnswered(profile)) return out({ refused: 'referral_list_unanswered' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
