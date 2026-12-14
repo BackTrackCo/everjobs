@@ -60,7 +60,7 @@ const stubCli = (dir, name, log) => {
 };
 const names = (log) => (fs.existsSync(log) ? [...new Set(fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(' ')[0]))] : []);
 
-test('findTenjin takes eververb when it is installed, else tenjin; eververb anywhere comes before tenjin on PATH', () => {
+test('findTenjin takes eververb when it is installed, else tenjin; PATH comes before ~/.local/bin for both names', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
   const bin = path.join(dir, 'bin');
   const local = path.join(dir, '.local', 'bin');
@@ -79,7 +79,15 @@ test('findTenjin takes eververb when it is installed, else tenjin; eververb anyw
   fs.rmSync(path.join(bin, 'eververb'));
   stubCli(bin, 'tenjin', log);
   stubCli(local, 'eververb', log);
-  assert.equal(find(), path.join(local, 'eververb'), 'eververb in ~/.local/bin comes before tenjin on PATH');
+  assert.equal(find(), path.join(bin, 'tenjin'), 'tenjin on PATH comes before eververb in a ~/.local/bin that is not on PATH');
+  assert.equal(t.cliName(find()), 'tenjin', 'so the printed command names one the shell can run');
+  const later = path.join(dir, 'later');
+  stubCli(later, 'eververb', log);
+  assert.equal(t.findTenjin({ env: { PATH: [bin, later].join(path.delimiter) }, home: dir }), path.join(later, 'eververb'), 'on PATH, eververb in a later entry comes before tenjin in an earlier one');
+  fs.rmSync(path.join(bin, 'tenjin'));
+  assert.equal(find(), path.join(local, 'eververb'), 'neither on PATH: ~/.local/bin');
+  stubCli(local, 'tenjin', log);
+  assert.equal(find(), path.join(local, 'eververb'), 'neither on PATH: eververb in ~/.local/bin comes before tenjin there');
   assert.equal(t.cliName(null), 'tenjin', 'no CLI: commands read as before');
 });
 
@@ -96,6 +104,13 @@ test('the commands Job Search prints name the CLI that is installed', async () =
       assert.equal(money.perCallCommand(2), `${want} config set maxAutoSpend 2`, installed.join(' and '));
       assert.equal(money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' }).command, `${want} fund 5`, installed.join(' and '));
     }
+    // eververb only in a ~/.local/bin that is not on PATH, tenjin on PATH: the commands name tenjin, the one the shell can run by name
+    const local = path.join(home, '.local', 'bin');
+    stubCli(local, 'eververb', path.join(dir, 'log'));
+    process.env.PATH = path.join(dir, 'tenjin');
+    assert.equal(money.budgetCommand(4), 'tenjin config set sessionBudget 4');
+    assert.equal(money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' }).command, 'tenjin fund 5');
+    fs.rmSync(local, { recursive: true, force: true });
   } finally {
     process.env.PATH = saved;
   }
@@ -149,6 +164,15 @@ test('after a refresh, the fund step runs the CLI the installer left: eververb, 
     }
     for (const n of ['eververb', 'tenjin']) fs.rmSync(path.join(bin, n), { force: true });
   }
+  // eververb left only in a ~/.local/bin that is not on PATH, tenjin still on PATH: the fund step runs tenjin, as findTenjin picks it
+  fs.rmSync(log, { force: true });
+  stubCli(bin, 'tenjin', log);
+  const local = path.join(dir, '.local', 'bin');
+  fs.writeFileSync(path.join(dir, 'installer.sh'), `echo "installer $*" >> "${log}"\nmkdir -p "${local}"\ncp "${store}/eververb" "${local}/eververb"\n`);
+  const off = spawnSync('/bin/sh', ['-c', command], { env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir }, encoding: 'utf8' });
+  assert.equal(off.status, 0, off.stderr);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), ['installer --refresh --yes', `tenjin fund ${amount}`]);
+  assert.equal(t.findTenjin({ env: { PATH: `${bin}:/usr/bin:/bin` }, home: dir }), path.join(bin, 'tenjin'), 'the same pick as the printed commands');
   // PowerShell picks the name the same way when the command runs (not run here: no PowerShell on the test machines)
   assert.match(money.installInfo({ features: ['sources'], status: 'outdated', platform: 'win32' }).command, /install\.ps1\)\)\) --refresh --yes && & \$\(if \(Get-Command eververb -ErrorAction SilentlyContinue\) \{ 'eververb' \} else \{ 'tenjin' \}\) fund \d+$/);
 });

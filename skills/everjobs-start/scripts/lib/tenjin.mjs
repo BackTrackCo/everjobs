@@ -37,15 +37,19 @@ export function defaultRun(cmd, args) {
 // command, so a machine has one or the other; one that has both (only during the move) uses eververb. Subcommands and output stay the same.
 export const CLI_NAMES = ['eververb', 'tenjin'];
 
+// Every PATH entry first, for both names, so the name found is one the shell can run by name; ~/.local/bin (where the installer puts the
+// CLI) only when neither is on PATH.
 export function findTenjin({ env = process.env, home = os.homedir() } = {}) {
-  const dirs = [...String(env.PATH || '').split(path.delimiter), path.join(home, '.local', 'bin')].filter(Boolean);
-  for (const name of CLI_NAMES) {
-    for (const d of dirs) {
-      const f = path.join(d, name);
-      try {
-        fs.accessSync(f, fs.constants.X_OK);
-        return f;
-      } catch {}
+  const onPath = String(env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dirs of [onPath, [path.join(home, '.local', 'bin')]]) {
+    for (const name of CLI_NAMES) {
+      for (const d of dirs) {
+        const f = path.join(d, name);
+        try {
+          fs.accessSync(f, fs.constants.X_OK);
+          return f;
+        } catch {}
+      }
     }
   }
   return null;
@@ -54,7 +58,8 @@ export function findTenjin({ env = process.env, home = os.homedir() } = {}) {
 // The name in a command the agent runs while the CLI is installed: the one findTenjin finds, and `tenjin` when there is none.
 export const cliName = (bin = findTenjin()) => (bin && path.basename(bin) === 'eververb' ? 'eververb' : 'tenjin');
 // A command that runs right after the installer, which may have just put `eververb` in the place of `tenjin` (tenjin.sh installs eververb
-// from the release on): the shell picks the name when the command runs, not when Job Search prints it.
+// from the release on): the shell picks the name when the command runs, not when Job Search prints it. It follows findTenjin's PATH rule,
+// eververb on PATH first, then tenjin; like the names above, it has no ~/.local/bin fallback, because a command runs only what PATH finds.
 export const cliAfterInstall = (args, platform = process.platform) => (platform === 'win32'
   ? `& $(if (Get-Command eververb -ErrorAction SilentlyContinue) { 'eververb' } else { 'tenjin' }) ${args}`
   : `"$(command -v eververb || echo tenjin)" ${args}`);
