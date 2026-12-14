@@ -19,7 +19,7 @@ const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
-const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_write', unattended: U, ...extra });
+const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', unattended: U, ...extra });
 const reset = (jobs = [], profile = prof()) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
@@ -54,7 +54,7 @@ test('the list is the model\'s reading of the person\'s words: code checks its s
 
 test('the referral question is the Referrals page of the card after the pick, in every mode: setup, the report and the approvals ask none', () => {
   reset([], {});
-  for (const mode of ['attended', 'auto_no_new', 'auto_write', 'fill_only', 'open_only']) {
+  for (const mode of ['attended', 'auto_no_new', 'fill_only', 'open_only']) {
     const r = J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer');
     assert.equal(r.code, 0, r.stdout);
     assert.equal(r.json.referral, undefined, `${mode}: nothing is asked at setup`);
@@ -63,7 +63,7 @@ test('the referral question is the Referrals page of the card after the pick, in
   reset([], {});
   assert.doesNotMatch(J('start', 'status').json.next, /referral/i, 'the first message asks only for the resume');
   const a = job(1, 'Acme', { openConfirmed: true });
-  for (const applyMode of ['attended', 'fill_only', 'auto_write']) {
+  for (const applyMode of ['attended', 'fill_only', 'auto_no_new']) {
     reset([a], { applyMode });
     store.updateState((s) => { s.jobs[a.key].sheet = { hash: 'h1', passed: true, fields: [], answers: [] }; s.start = {}; });
     assert.equal(J('ask', 'approval', '--key', a.key).json.referral, undefined, `${applyMode}: no approval asks it`);
@@ -242,7 +242,7 @@ test('a referral hold a round stored ends when the person switches to fill-only:
   assert.equal(fill.json.handout.submit, false);
   assert.equal(store.loadState().jobs[a.key].parked, null, 'and it is cleared');
   store.updateState((s) => { delete s.jobs[a.key].inFlight; });
-  J('profile', 'set', JSON.stringify({ applyMode: 'auto_write' }));
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new' }));
   assert.deepEqual(handout().json.queue, [{ key: a.key, reason: 'referral_pending' }], 'the referral still holds a submit');
   clean();
 });

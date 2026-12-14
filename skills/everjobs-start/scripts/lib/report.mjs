@@ -153,7 +153,7 @@ const loopLine = (state, profile, now) => {
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
-// true", or terms that fully auto agrees to), so a yes for many sheets at once never covers one the person did not see.
+// true", or terms the person agreed to), so a yes for many sheets at once never covers one the person did not see.
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${f.src === 'legal' ? 'terms' : 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';

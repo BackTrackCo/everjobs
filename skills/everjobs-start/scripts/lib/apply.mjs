@@ -169,7 +169,6 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 // A handed-out job counts as in flight for 20 minutes (a little longer than the slowest browser step) until it is submitted,
 // filled, stopped or withdrawn. `all` hands out the whole set, one job per host: two jobs on the same host wait for each other, so
 // no site sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
-export const AUTO_MODES = ['auto_no_new', 'auto_write'];
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
 export function applyNext(ctx) {
@@ -182,7 +181,7 @@ export function applyNext(ctx) {
   if (mode === 'unattended') {
     // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
     // but nothing is submitted without a yes until they pick an auto mode again.
-    if (profile.applyMode && !AUTO_MODES.includes(profile.applyMode)) return out({ refused: 'not_auto_mode' });
+    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
