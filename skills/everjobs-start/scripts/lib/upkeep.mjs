@@ -43,6 +43,8 @@ const profileCodeFixes = (p) => {
   const fixes = [];
   if (p && p.careerOps !== undefined) fixes.push('careerOps');
   if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
+  // Fully auto apply (auto_write) is gone: it becomes sending automatically, where a new answer and a legal term wait for the person's yes.
+  if (p && p.applyMode === 'auto_write') fixes.push('applyMode');
   if (p && p.eeo !== undefined && eeoWords(p) === null && !declineAll(p) && !eeoAnswersText(p)) fixes.push('eeo');
   return fixes;
 };
@@ -66,6 +68,7 @@ export const ITEMS = [
       const next = { ...profile };
       for (const f of fixes) {
         if (f === 'apply.where') next.apply = { ...next.apply, where: 'site' };
+        else if (f === 'applyMode') next.applyMode = 'auto_no_new';
         else delete next[f];
       }
       writeJsonAtomic(profileFile(), next);

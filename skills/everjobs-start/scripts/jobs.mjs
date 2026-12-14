@@ -20,7 +20,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { AUTO_MODES, WRITING_HOLDS, applyNext, applyPathOf, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
+import { WRITING_HOLDS, applyNext, applyPathOf, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, findTenjin, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -832,7 +832,7 @@ const commands = {
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
           return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
         }
-        // A live field the sheet answers itself (an agreement fully auto accepts or the person agreed to, a saved EEO answer) joins the
+        // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
         // reads the same hash. A yes covers only the sheet the person saw: the old yes is dropped, so the job is asked again.
         if (r.ok && job.sheet.hash !== before) {
@@ -1983,7 +1983,7 @@ const commands = {
     if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--no-pick] [--later "<words>"] [--words text]' }, 2);
     if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
     if (flags.where !== undefined && !['employer', 'site', 'ask'].includes(flags.where)) return out({ error: 'where must be employer, site or ask' }, 2);
-    if (!['attended', 'auto_no_new', 'auto_write', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, auto_write, fill_only or open_only' }, 2);
+    if (!['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, fill_only or open_only' }, 2);
     // The cadence is any interval the person names (daily, twice_daily, weekly, or for example "every 3 hours"), stored as an interval.
     const askedEvery = flags.frequency !== undefined ? flags.frequency : flags.every;
     const parsedEvery = askedEvery === undefined || askedEvery === true ? null : parseInterval(askedEvery);
@@ -2024,14 +2024,14 @@ const commands = {
     });
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
-    const auto = AUTO_MODES.includes(mode);
+    const auto = mode === 'auto_no_new';
     const overlay = loadOverlay();
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words.
     const say = qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm: auto && !dryRunDone(stAfter, nextProfile, overlay), reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${auto ? ', show the unattended rules back for consent' : ''}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${auto ? ', and show the unattended rules back for consent if they are not set' : ''}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, say, loop, next, note: auto ? 'an auto mode also needs the unattended rules shown back, a clear yes, then consent record (and consent record writing for an older auto_write profile)' : 'no consent is needed for this mode' });
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, say, loop, next, note: auto ? 'an auto mode also needs the unattended rules shown back, a clear yes, then consent record' : 'no consent is needed for this mode' });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   async ask([kind], flags) {

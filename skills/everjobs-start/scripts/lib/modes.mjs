@@ -20,7 +20,7 @@ export const MODES = {
     say: 'fill them out, show you, and send each one after your yes',
     back: ({ ownSite }) => `I'll fill each one in, show you, and send it after your yes${ownSite ? OWN_SITE : ''}.`,
   },
-  // auto_no_new; an older auto_write profile reads as this one too. Before the first unattended send there is a test form (a dry run).
+  // auto_no_new. Before the first unattended send there is a test form (a dry run).
   auto: {
     name: 'Send on my own',
     say: "send them on my own, and ask you when I'm missing something",
