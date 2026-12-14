@@ -61,6 +61,15 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.equal(store.loadState().approvals[a.key].changed, true, 'a yes after a change is not one with nothing changed');
+  // "Submit it now" on a filled form keeps that too
+  const b = ready(2, { fillReady: { at: new Date().toISOString() }, fillOnly: true });
+  store.updateState((s) => { s.jobs[b.key] = b; });
+  J('ask', 'approval', '--key', b.key);
+  store.updateState((s) => { s.jobs[b.key].sheet = { ...s.jobs[b.key].sheet, hash: 'h2b' }; });
+  J('ask', 'approval', '--key', b.key);
+  const now = J('approve', b.key, '--submit-now');
+  assert.equal(now.code, 0, now.stdout);
+  assert.equal(store.loadState().approvals[b.key].changed, true, 'a "Submit it now" after a change is not one with nothing changed');
 });
 
 test('after a send, one line names what went out, once; a send in a woken round gets none', () => {

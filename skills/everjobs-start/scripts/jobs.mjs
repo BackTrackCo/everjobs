@@ -1111,10 +1111,10 @@ const commands = {
     if (flags['submit-now'] === true) for (const k of list) if (!st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
     // `changed`: the person changed an answer after the page first showed it. The offer to send on their own counts only yeses with none.
     const res = applyOps(list.map((key) => ({ op: 'approve', key, sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
-    // "Submit it now" on a filled form: the yes for the unchanged sheet hash lifts fill-only for that job; `J may-submit` checks it and
+    // "Submit it now" on a filled form: the yes above, for the unchanged sheet hash, lifts fill-only for that job; `J may-submit` checks it and
     // the browser subagent presses submit, filling again first (in one pass) when the tab was closed or the form lost its values.
     if (flags['submit-now'] === true) {
-      updateState((s) => { for (const k of list) { s.approvals[k] = { sheetHash: s.jobs[k].sheet.hash, at: new Date().toISOString() }; s.jobs[k].submitNow = { sheetHash: s.jobs[k].sheet.hash, fillRules: fillRulesKey(loadOverlay()), at: new Date().toISOString() }; s.jobs[k].fillOnly = false; bump(s.jobs[k]); } });
+      updateState((s) => { for (const k of list) { s.jobs[k].submitNow = { sheetHash: s.jobs[k].sheet.hash, fillRules: fillRulesKey(loadOverlay()), at: new Date().toISOString() }; s.jobs[k].fillOnly = false; bump(s.jobs[k]); } });
       const fin = loadState();
       return out({ submitNow: list.length, state: `Submitted: none yet. Submitting after one last check: ${[...new Set(list.map((k) => fin.jobs[k].company))].join(', ')}.${fin.chrome === 'off' ? ` Waiting: Claude in Chrome is off in this session. ${CHROME_STEPS}` : ''}`, next: 'start the browser subagent with J apply next --all (fromFilled): it runs J may-submit, then presses submit, or fills again and submits when the tab is gone' });
     }
