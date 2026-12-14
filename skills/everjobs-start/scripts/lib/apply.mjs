@@ -8,7 +8,7 @@ import { hostOf, isNeverAutomated } from './platforms.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
-import { referralHold, referralListAnswered } from './referral.mjs';
+import { referralHold, referralListHolds } from './referral.mjs';
 import { companyExcludedBy } from './employer.mjs';
 import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
 
@@ -183,8 +183,6 @@ export function applyNext(ctx) {
     // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
     // but nothing is submitted without a yes until they pick an auto mode again.
     if (profile.applyMode && !AUTO_MODES.includes(profile.applyMode)) return out({ refused: 'not_auto_mode' });
-    // An auto mode waits, with no time limit, for the person's answer to the one referral question (the card after the pick: a list or none).
-    if (!referralListAnswered(profile)) return out({ refused: 'referral_list_unanswered' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
@@ -287,6 +285,8 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (reviewStale(job)) return 'review_due';
+  // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
+  if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
   // New writing needs its own consent. Optional writing follows the recorded skip or wait.
