@@ -29,7 +29,10 @@ export const MODES = {
     name: 'Send on my own',
     say: "send them on my own, and ask you when I'm missing something",
     back: ({ ownSite, pick, testForm }) => `${pick === true ? "After you pick, I'll send the ones you keep on my own" : pick === false ? "I'll skip the pick and send the best matches for the roles and places you gave me" : "I'll send the best matches for the roles and places you gave me on my own"}, whenever I can${ownSite ? OWN_SITE : ''}. When a form asks something I don't know, I'll ask you first.${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`,
-    kept: ({ testForm }) => (testForm ? "Before the first one goes out, I'll show you one filled form." : "I'll send each one on my own, and ask you first when a form needs something I don't know."),
+    // `waits` names the kept jobs that wait for the person's yes ("Acme and Beta"), `all` is true when every kept job does.
+    kept: ({ testForm, waits = '', all = false }) => (all
+      ? "I'll show you each one before I send it."
+      : `${waits ? `${waits} will wait for your yes. ` : ''}${testForm ? "Before the first one goes out, I'll show you one filled form." : `I'll send ${waits ? 'the others' : 'each one'} on my own, and ask you first when a form needs something I don't know.`}`),
   },
 };
 // The order the setup message lists them in: the least first.

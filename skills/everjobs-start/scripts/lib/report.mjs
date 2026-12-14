@@ -92,7 +92,11 @@ export function keptState(j, profile = {}) {
   if (path === 'ask') return "I'll ask you where to apply";
   return j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) ? 'reading the form' : "finding the company's own page";
 }
+// Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
+const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
+// In an auto mode a kept job the unattended gate never takes (a possible job, a score under the bar, a warning) is named: it waits
+// for the person's yes, so the line promises a send only for the others.
 export function keptSay(kept, gone, profile = {}, { testForm = false } = {}) {
   const L = [];
   if (kept.length) {
@@ -100,14 +104,14 @@ export function keptSay(kept, gone, profile = {}, { testForm = false } = {}) {
     for (const j of kept) L.push(`${j.company}: ${keptState(j, profile)}`);
   }
   for (const j of gone) L.push(`${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}, so I skipped it.`);
-  if (kept.length) L.push(modeOf(profile.applyMode).kept({ testForm }));
+  const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => unattendedNeedsYes(j, profile)) : [];
+  if (kept.length) L.push(modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length }));
   else if (!gone.length) L.push("Got it. I won't go after any of these. I'll keep looking and show you new ones.");
   return L.join('\n');
 }
 // The line after the card is answered: the jobs being filled in now, the ones that wait for a referral, and the ones that wait for an
 // answer the person left for later.
 export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
-  const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
   const refWait = jobs.filter((j) => referralHold(profile, j) && referralHeld(j, profile, overlay, { submitNow: true }));
   const factWait = jobs.filter((j) => !refWait.includes(j) && waitingFacts.has(j.key));
   const going = jobs.filter((j) => !refWait.includes(j) && !factWait.includes(j));

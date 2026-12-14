@@ -130,6 +130,9 @@ export const UNATTENDED_FIT_BAR = 90;
 // keeps the job for the person. One helper for the gate and for the yes the person is asked for.
 export const unattendedWarning = (job) => Boolean((job.holdWarnings || []).length || (job.warnings || []).includes('injection_suspected'));
 export const unattendedNeedsYes = (job, profile = {}) => job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR || unattendedWarning(job);
+// Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own. A job the person kept at
+// the first-run pick skips the floor, because they chose it; every other gate still holds.
+export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !job.kept && !(typeof job.fit === 'number' && job.fit >= floor); };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
@@ -143,7 +146,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if ((u.excludeLevels || []).some((l) => title.includes(String(l).toLowerCase()))) return 'level_excluded';
   const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
   if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
-  if (typeof job.fit !== 'number' || job.fit < u.minScore) return 'score_below_rule';
+  if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
   // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
   if (job.mark === 'possible') return 'possible_job';

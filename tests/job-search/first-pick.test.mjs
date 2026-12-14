@@ -13,6 +13,7 @@ const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
+const report = await import(`${S}report.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -27,7 +28,8 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   for (const f of ['rules.json', 'profile.json', 'answers.json']) fs.rmSync(path.join(dir(), f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   J('profile', 'set', JSON.stringify(profile));
-  assert.equal(J('start', 'record', '--mode', profile.applyMode === 'fill_only' ? 'fill_only' : 'attended', '--frequency', 'daily', '--where', 'employer', ...record).code, 0);
+  const mode = profile.applyMode === 'fill_only' ? 'fill_only' : String(profile.applyMode).startsWith('auto') ? 'auto_no_new' : 'attended';
+  assert.equal(J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer', ...record).code, 0);
   return profile;
 }
 const status = (n) => store.loadState().jobs[key(n)].status;
@@ -71,6 +73,18 @@ test('the numbers stay fixed: a better job checked after the list was shown does
   assert.match(r.json.say, /^On it\. I'm getting these 2 ready:\nCo1: reading the form\nCo3: reading the form\n/);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty).map((j) => j.key).sort(), [key(0), key(1), key(3)].sort(), 'the kept jobs, and the job checked after the pick, as for anyone');
   assert.equal(J('keep', '9').code, 4, 'a number the list does not have lands nothing');
+});
+
+test('a kept job skips the score floor; in an auto mode the reply names the kept jobs that wait for a yes and promises a send only for the others', () => {
+  const unattended = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['*'] };
+  fresh([checked(1, { fit: 95 }), checked(2, { fit: 60 }), checked(3, { fit: 55 })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
+  J('report');
+  const r = J('keep', '1', '2');
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/);
+  store.updateState((s) => { s.jobs[key(4)] = checked(4, { fit: 50, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
+  assert.deepEqual(work.plannedJobs(store.loadState(), profileNow(), empty).map((j) => j.key), [key(1), key(2)], 'Co2 is under the floor and kept; Co4, found later under it, is not planned');
+  assert.equal(report.keptSay([store.loadState().jobs[key(2)]], [], profileNow()), "On it. I'm getting this one ready:\nCo2: reading the form\nI'll show you each one before I send it.", 'when every kept job waits for a yes, no send is promised');
 });
 
 test('"all" keeps every job on the list when one has closed since: it skips that one and says so', () => {

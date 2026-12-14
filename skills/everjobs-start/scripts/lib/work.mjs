@@ -3,7 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
-import { applyPathOf, consentStatus, parkedNow, periodLimit, referralHeld, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, consentStatus, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { dollars, featureMonths, hintLines, outdatedLine } from './prices.mjs';
 import { employerName } from './employer.mjs';
@@ -231,12 +231,11 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 }
 
 // Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and above the person's score floor when they set one. `periodSetOf` ranks once
-// for every job of one state; the ranking is made only when a job asks.
+// positions rule (all of them when there is no limit), and above the person's score floor when they set one (a kept job skips it).
+// `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
-  const floor = (profile.unattended || {}).minScore;
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const above = (j) => !awaitsKeep(state, j) && (typeof floor !== 'number' || (typeof j.fit === 'number' && j.fit >= floor));
+  const above = (j) => !awaitsKeep(state, j) && !underFloor(j, profile);
   const limit = periodLimit(overlay, { profile, now });
   if (limit === null) return above;
   let ranked = null;
@@ -244,16 +243,15 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set, best fit first,
-// within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to reviewed
-// jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
+// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set (a kept job skips it),
+// best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
+// reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
-  const floor = (profile.unattended || {}).minScore;
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) && j.openConfirmed === true) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !(typeof floor === 'number' && !(typeof j.fit === 'number' && j.fit >= floor));
+  const ok = (j) => !awaitsKeep(state, j) && ((j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) && j.openConfirmed === true) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !appliedBefore(state, j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now });
   if (limit === null) return all;
