@@ -285,7 +285,7 @@ test('catch-up: the first round takes the catch-up, then the number counts for e
 
 test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {
   reset();
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
+  const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
   assert.equal(r.code, 0, r.stdout);
   const [rule] = J('rules').json;
   assert.deepEqual([rule.effect, rule.value.catchUp, rule.value.perRound, rule.words], ['period_max', 50, 10, '50 now, 10 each round']);

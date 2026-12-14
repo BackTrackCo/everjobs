@@ -53,7 +53,7 @@ test('the list is the model\'s reading of the person\'s words: code checks its s
 });
 
 test('the referral question is the Referrals page of the card after the pick, in every mode: setup, the report and the approvals ask none', () => {
-  reset([], {});
+  reset([], { unattended: U });
   for (const mode of ['attended', 'auto_no_new', 'fill_only', 'open_only']) {
     const r = J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer');
     assert.equal(r.code, 0, r.stdout);
