@@ -5,6 +5,9 @@ export const YC_ROLES = ['software-engineer', 'science', 'designer', 'product-ma
 const isStr = (v) => typeof v === 'string';
 const strList = (v) => Array.isArray(v) && v.every(isStr);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
+// Where the person wants to work: the cities setup saves in `places` (`[]` for a person who works only remote). Every reader takes them
+// from here. An older profile kept one city in `search.place`; this reads it as that list.
+export const placesOf = (profile = {}) => (Array.isArray(profile.places) ? profile.places : (profile.search || {}).place ? [profile.search.place] : []);
 
 // The voluntary demographic answers (gender, race or ethnicity, veteran status, disability) are the person's own text, never a
 // choice: `eeoText`.
@@ -48,7 +51,7 @@ export function validateProfile(p) {
   }
   if (has('search')) {
     const s = p.search;
-    need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer", "place": "Berlin"}');
+    need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer"}');
     if (s && typeof s === 'object') {
       if (s.place !== undefined) need(isStr(s.place), 'search.place must be text');
       if (s.remote !== undefined) need(typeof s.remote === 'boolean', 'search.remote must be true or false');
