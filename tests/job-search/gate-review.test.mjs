@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -77,6 +77,26 @@ test('1: sending automatically never agrees to terms a live check adds: the job 
   assert.notEqual(J('may-submit', a.key, 'h3').code, 0, 'nothing goes out');
 });
 
+test('1: with the terms permission, sending automatically agrees to terms a live check adds: the handout moves to the checked sheet', () => {
+  const a = job(4);
+  reset([a], profileOf({ autoAllow: ['terms'] }));
+  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('dryrun', 'record', a.key, '{}');
+  J('dryrun', 'confirm');
+  J('batch', 'open', '--unattended');
+  assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
+  store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4' }; }); // a yes for the sheet before the live check
+  const PRIVACY = 'I have read and agree to the Privacy Notice';
+  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const c = J('sheet', 'check', a.key, '--live', JSON.stringify(live));
+  assert.equal(c.code, 0, c.stdout);
+  assert.deepEqual(c.json.alsoFill, [{ label: PRIVACY, value: 'I agree' }]);
+  assert.equal(store.loadState().approvals[a.key], undefined, 'a yes covers only the sheet the person saw');
+  assert.equal(J('may-submit', a.key, 'h4').json.why, 'sheet_changed', 'the hash from before the check no longer counts');
+  const ok = J('may-submit', a.key, c.json.sheetHash);
+  assert.equal(ok.code, 0, ok.stdout);
+});
+
 test('1: apply next --unattended reads profile.applyMode: an attended mode hands out nothing', () => {
   const a = job(2);
   reset([a], profileOf());
@@ -92,9 +112,46 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
   function require_hash() { return store.loadState().consent.unattended.rulesHash; }
 });
 
-test('1: under auto_no_new a job with a new written answer waits for the person', () => {
-  const a = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: false }] } });
-  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: { optionalWriting: 'skip' } }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
+// What Send automatically may also do, each permission on its own (`autoAllow`): a legal box on the form, and a new answer.
+const TERMS = 'I have read and agree to the Privacy Notice';
+const termsQ = { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] };
+const termsJob = (n) => job(n, { questions: [termsQ], fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+const ticked = (sheet) => sheet.fields.some((f) => f.label === TERMS && f.tag === 'ack');
+test('1: Send automatically, each permission on its own: terms ticks a legal box, answers sends a new answer, neither does the other', () => {
+  const answer = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
+  const state = Object.assign(store.emptyState(), { consent: { unattended: { optionalWriting: 'skip' } }, jobs: {} });
+  const fails = (profile, writingOk = true) => ap.jobFailure({ job: answer, state, profile, overlay: empty, mode: 'unattended', now: Date.now(), writingOk });
+  // no autoAllow at all (sending automatically as main saved it) is neither
+  for (const autoAllow of [undefined, [], ['terms'], ['answers'], ['terms', 'answers']]) {
+    const profile = profileOf(autoAllow ? { autoAllow } : {});
+    const on = autoAllow || [];
+    const sheet = sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile });
+    assert.equal(ticked(sheet), on.includes('terms'), `[${autoAllow}]: the legal box is ticked only with terms`);
+    assert.equal(sheet.unanswered.some((u) => u.label === TERMS), !on.includes('terms'), `[${autoAllow}]: else it waits for the person`);
+    assert.equal(fails(profile), on.includes('answers') ? null : 'new_answer_needs_yes', `[${autoAllow}]: the new answer goes only with answers`);
+  }
+  assert.equal(fails(profileOf({ autoAllow: ['answers'] }), false), 'writing_needs_yes', 'the answers it writes still need the writing consent');
+  assert.equal(ticked(sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile: profileOf({ applyMode: 'attended', autoAllow: ['terms'] }) })), false, 'a permission counts only under Send automatically');
+});
+test('1: the terms permission ticks only the legal boxes the form requires; an optional one stays empty and is not asked', () => {
+  const MARKETING = 'I consent to receive marketing emails';
+  const questions = [termsQ, { label: MARKETING, required: false, type: 'checkbox' }];
+  const j = job(5, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' }, [store.normLabel(MARKETING)]: { source: 'legal' } } });
+  const sheet = sheetLib.buildSheet({ job: j, questions, profile: profileOf({ autoAllow: ['terms'] }) });
+  assert.equal(ticked(sheet), true);
+  assert.equal(sheet.fields.some((f) => f.label === MARKETING), false);
+  assert.equal(sheet.unanswered.some((u) => u.label === MARKETING), false);
+});
+
+test('1: turning off the terms permission builds each ready sheet again: a legal box it ticked waits for the person', () => {
+  const terms = profileOf({ autoAllow: ['terms'] });
+  const a = termsJob(6);
+  a.sheet = { ...sheetLib.buildSheet({ job: a, questions: [termsQ], profile: terms }), passed: true };
+  assert.ok(ticked(a.sheet));
+  reset([a], terms);
+  assert.equal(J('start', 'record', '--mode', 'auto_no_new', '--also', 'none').code, 0);
+  const after = store.loadState().jobs[a.key].sheet;
+  assert.deepEqual([ticked(after), after.passed, after.unanswered.map((u) => u.label)], [false, false, [TERMS]]);
 });
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------
@@ -343,7 +400,7 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
 test('an optional draft the unattended fill leaves blank is not expected back: the fill and the read-back use one list', () => {
   const fields = [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }, { label: 'Anything else?', value: 'Happy to talk.', tag: 'new_writing', required: false }];
   const a = job(60, { sheet: { hash: 'h60', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields } });
-  reset([a], profileOf({ applyMode: undefined })); // sending automatically holds every new answer; only a profile with no mode skips one
+  reset([a], profileOf({ autoAllow: ['answers'] })); // only a person who let it send the answers it writes gets an optional one skipped
   assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
   J('dryrun', 'record', a.key, '{}');
   assert.equal(J('dryrun', 'confirm').code, 0);

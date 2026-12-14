@@ -14,6 +14,7 @@ import { liveRules } from './overlay.mjs';
 import { checkBacklog } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
 const scoreOf = (j) => (j.mark === 'possible' ? `${j.fit ?? '?'} possible` : j.fit ?? '?');
@@ -108,7 +109,7 @@ export function keptSay(kept, gone, profile = {}, { testForm = false, open = fal
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
     ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),
     ...goneLines,
-    modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length }),
+    modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length, allow: profile.autoAllow || [] }),
   ].join('\n');
 }
 // The line after the card is answered: the jobs being filled in now, the ones that wait for a referral, and the ones that wait for an
@@ -153,18 +154,20 @@ const loopLine = (state, profile, now) => {
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
-// true", or terms the person agreed to), so a yes for many sheets at once never covers one the person did not see.
+// true", or terms the person agreed to or let it agree to), so a yes for many sheets at once never covers one the person did not see.
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${f.src === 'legal' ? 'terms' : 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
 const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;
+// Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
+const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
   if (profile.search && profile.search.role) {
     const sr = profile.search;
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${sr.place ? ` in ${sr.place}${sr.remote ? ' and remote' : ''}` : sr.remote ? ', remote' : ''}${fl}.`, '');
+    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
   }
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
@@ -266,9 +269,8 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     const sr = profile.search;
     const src = (k) => (sr.sources && sr.sources[k]) || 'person';
     const words = (sr.roleWords || []).length ? ` (${sr.roleWords.join(', ')})` : '';
-    const place = sr.place ? ` in ${sr.place}${sr.remote ? ' and remote' : ''}` : sr.remote ? ', remote' : '';
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${words}${place}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
+    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
   L.push(`## New jobs (${fresh.length})`);
   for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);

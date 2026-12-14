@@ -165,7 +165,8 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.equal((r.json.first.match(/^\d\. .*\?$/gm) || []).length, 3, 'the first message asks three typed questions');
   assert.match(r.json.first, /<[^>]+>/, 'the agent writes what it read from the resume in place of the placeholder');
   assert.deepEqual(Object.keys(r.json.modes), ['open_only', 'fill_only', 'attended', 'auto_no_new'], 'what each --mode means; no lookup from a phrase to a mode');
-  for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.includes(`- ${say}`), 'the second message lists every way');
+  assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
+  for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').includes(say), 'the second message lists every way with its number');
   assert.match(r.json.record, /--catch-up 20 --per-round 5/);
   for (const part of ['mode', 'frequency', 'positions', 'where']) {
     const p = J('ask', 'plan', '--part', part);
@@ -329,7 +330,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   const r = J('start', 'status').json;
   assert.deepEqual(r.missing, []);
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
-  assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say}`), 'the saved mode, not the default');
+  assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
   assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
@@ -432,4 +433,35 @@ test('the remote choice, saved where setup saves it, reaches the YC search and t
   const plan = ws.webPlan(remoteOnly, null, NOW);
   assert.ok(plan.queries[0].includes(' remote'));
   assert.equal(plan.query.remote, true);
+});
+
+test('the report says where it searched from the places and the remote choice as setup saves them', async () => {
+  const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+  const stepFour = { search: { role: 'backend engineer', remote: true }, places: ['Berlin', 'Munich'] }; // as setup step 4 saves it: no search.place
+  for (const short of [true, false]) assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: stepFour, short }), /Searched for backend engineer in Berlin, Munich and remote\b/, `short: ${short}`);
+  assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: { ...stepFour, places: [] }, short: true }), /Searched for backend engineer, remote\./);
+});
+
+test('Send automatically: J ask auto is one short card whose answer is the saved permissions; the say-back and the saved plan name each one only when it is on', () => {
+  const card = J('ask', 'auto');
+  assert.equal(card.code, 0, card.stdout);
+  assert.deepEqual(q.validateAsk(card.json), []);
+  assert.deepEqual([card.json.questions.length, card.json.questions[0].multiSelect], [1, true]);
+  const says = (on, text, why) => {
+    assert.equal(text.includes('tick the legal checkboxes'), on.includes('terms'), `${why}: ${text}`);
+    assert.equal(text.includes('answers I write'), on.includes('answers'), `${why}: ${text}`);
+  };
+  fresh({ ...profile, resumeText: 'x' });
+  const none = record('--mode', 'auto_no_new');
+  assert.deepEqual([J('profile', 'get').json.autoAllow, none.json.recorded.also], [undefined, []], 'no answer saved: neither, as sending automatically was on main');
+  says([], none.json.say, 'no autoAllow');
+  for (const [picks, on] of [['Keep that', ['terms']], ['Also send my answers', ['terms', 'answers']], ['Ask me about terms too', []], ['Also send my answers + Ask me about terms too', ['answers']]]) {
+    fresh({ ...profile, resumeText: 'x' });
+    const r = record('--mode', 'auto_no_new', '--also', card.json.also[picks]);
+    assert.equal(r.code, 0, r.stdout);
+    assert.deepEqual(J('profile', 'get').json.autoAllow, on, picks);
+    for (const text of [r.json.say, J('start', 'status').json.plan.find((l) => l.startsWith('Applying:'))]) says(on, text, picks);
+  }
+  assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['answers'], 'a record that does not name them keeps them');
+  for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });
