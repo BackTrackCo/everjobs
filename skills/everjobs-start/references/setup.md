@@ -29,7 +29,7 @@ Setup asks only what it needs now; the rest comes when it matters. `J tenjin` se
 
 ## The pick and the card after it
 
-The first search stops at a pick: no job is prepared, filled or sent before the person picks it. With `--no-pick` there is no pick, and the first jobs go on as in every later round.
+The first search stops at a pick: no job from its list is prepared, filled or sent until the person picks. Jobs found later follow the apply mode. With `--no-pick` there is no pick, and the first jobs go on as in every later round.
 
 - **The pick (plain message):** while it waits, `J report` prints only the pick: the numbered jobs (company, title, place, pay), how many more are saved, and the question. Say it as printed, with nothing before or after it. The list is saved when it is first shown, so its numbers stay fixed. If the person stepped away, the next wake of `J watch` carries one push for it.
 - **Nothing fits:** when the report starts with "I found no good fits yet", say only that line, with each `<...>` filled from the reasons the check gave (listed under it): what most of the skipped jobs were, and one change that would find more (more cities, other levels, a wider role). On a yes, save the change (`J profile set`, `J prefs set` or a rule); the pick waits for the next search's jobs. While jobs still wait for the check, the report says so instead: say it as printed.

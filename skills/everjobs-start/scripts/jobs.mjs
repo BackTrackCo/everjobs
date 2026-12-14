@@ -2085,7 +2085,7 @@ const commands = {
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
       const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
-      // PR 4 adds one more page here, last: the paid extras page, only when the free search came up short. Nothing else goes after it.
+      // A later change adds one more page here, last: the paid extras page, only when the free search came up short. Nothing else goes after it.
       const extras = [];
       const pages = [...referrals, ...answers, ...extras];
       const cards = cardsOf(pages);
