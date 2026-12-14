@@ -53,10 +53,10 @@ test('findTenjin looks on PATH, then in ~/.local/bin', () => {
 
 // ---- eververb or tenjin, whichever is installed -----------------------------------------------------------------------------------
 // tenjin-cli moves itself to the eververb package, which has no `tenjin` command. Stub CLIs only: each logs its own name and arguments,
-// says it is a release with --fund, and holds no balance (unfunded). Nothing here runs the real CLI.
-const stubCli = (dir, name, log) => {
+// says it is a release with --fund, and holds the given balance (none by default: unfunded). Nothing here runs the real CLI.
+const stubCli = (dir, name, log, usd = 0) => {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\ncase "$1" in --version) echo "0.1.0";; install) echo "  --fund <usd>";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"0","usd":"0"}}}';; esac\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\ncase "$1" in --version) echo "0.1.0";; install) echo "  --fund <usd>";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"${Math.round(usd * 1e6)}","usd":"${usd}"}}}';; esac\n`, { mode: 0o755 });
 };
 const names = (log) => (fs.existsSync(log) ? [...new Set(fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(' ')[0]))] : []);
 
@@ -114,6 +114,23 @@ test('the commands Job Search prints name the CLI that is installed', async () =
   } finally {
     process.env.PATH = saved;
   }
+});
+
+test('the runway ask on J tenjin names the installed CLI in its fund command', async () => {
+  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const local = path.join(home, '.local', 'bin');
+  for (const [installed, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb']]) {
+    fs.rmSync(local, { recursive: true, force: true });
+    for (const n of installed) stubCli(local, n, path.join(home, 'runway-log'), 0.05);
+    store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status: 'ready' }, money: { answer: 'pick', features: ['sources'] } }); });
+    runJobs(home, ['profile', 'set', JSON.stringify({ frequency: 'daily' })]);
+    const r = runJobs(home, ['tenjin']).json;
+    const label = installed.join(' and ');
+    assert.deepEqual([r.status, r.kind], ['ready', 'runway'], label);
+    assert.ok(r.install.amount > 0, label);
+    assert.equal(r.install.command, `${want} fund ${r.install.amount}`, label);
+  }
+  fs.rmSync(local, { recursive: true, force: true });
 });
 
 test('J tenjin reads the installed CLI and J money pick prints its fund command: eververb, tenjin, both, or neither', () => {

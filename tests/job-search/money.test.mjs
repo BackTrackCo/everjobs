@@ -821,7 +821,9 @@ test('each feature has an on command with its own amount and an off command that
       const r = J(...cmd.length === 1 ? [cmd[0], 'on'] : cmd).json;
       const amount = money.fundAmount({ frequency: 'daily' }, ovl.loadOverlay(), [feature], Date.now());
       assert.equal(r.amount, amount, `${feature} ${status}`);
-      assert.match(r.install.command, status === 'missing' ? new RegExp(`--session-budget [1-9]\\d* --fund ${amount} --no-router$`) : new RegExp(`tenjin\\)?"? fund ${amount}$`));
+      if (status === 'missing') assert.match(r.install.command, new RegExp(`--session-budget [1-9]\\d* --fund ${amount} --no-router$`));
+      // after a refresh the shell picks the name when the fund step runs; an installed CLI is named outright
+      else assert.equal(r.install.command, status === 'outdated' ? `${money.refreshCommand()} && "$(command -v eververb || echo tenjin)" fund ${amount}` : `tenjin fund ${amount}`, `${feature} ${status}`);
       assert.deepEqual(store.loadState().money.features, [feature]);
       assert.ok(store.loadState().held.some((h) => h.reason === 'tenjin_setup'));
       plain();
