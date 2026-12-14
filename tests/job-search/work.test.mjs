@@ -8,7 +8,7 @@ const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 const overlay = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-const NOW = Date.parse('2026-11-23T12:00:00Z');
+const NOW = new Date(2026, 10, 23, 12).getTime(); // local noon: the push day is the machine's day
 const reset = (jobs = []) => { store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
 test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
