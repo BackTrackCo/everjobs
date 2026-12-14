@@ -166,7 +166,7 @@ test('the intros for a round\'s new leads come from one writer call, fit their c
   const text = report.renderReport(store.loadState(), empty, { now: NOW });
   assert.match(text, /## People hiring \(2\)/);
   assert.match(text, /ada_dev.*Intro to copy \(x\)\. Open https:\/\/x\.com\/ada_dev, press Message, paste, and send it yourself: Hi, I build compilers/);
-  assert.equal(store.loadState().held.length, 0, 'no writing_needs_yes, no consent gate');
+  assert.equal(store.loadState().held.length, 0, 'no hold, no consent gate');
   assert.equal(store.loadState().leads.filter((l) => l.status === 'new').length, 2);
   // not counted in period_max, which counts applications
   assert.equal(work.buildWorkList(store.loadState(), rule('period_max', 1), NOW, {}).items.filter((i) => i.reason === 'apply_ready').length, 0);

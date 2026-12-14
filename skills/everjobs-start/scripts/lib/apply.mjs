@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { graph } from './graph.mjs';
-import { duplicateWithin, reviewStale, sha } from './dedupe.mjs';
+import { duplicateWithin, reviewStale } from './dedupe.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -10,12 +10,11 @@ import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
 import { companyExcludedBy } from './employer.mjs';
-import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
+import { activeLessons, rulesHash, ruleValue } from './overlay.mjs';
 
-export const WRITING_SCOPE = 'application_free_text';
-// The holds on a new answer that waits for the person's yes: no current writing consent, or "only saved answers" (auto_no_new).
-// `J writing approve` saves the answer, which ends either one.
-export const WRITING_HOLDS = ['writing_needs_yes', 'new_answer_needs_yes'];
+// The hold on a new answer that waits for the person's yes when sending automatically sends only saved answers. `J writing approve`
+// saves the answer, which ends it.
+export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
 
 const HOUR = 3600000;
 
@@ -62,21 +61,10 @@ export function recordConsent(state, profile, overlay, now = Date.now()) {
   return state.consent.unattended;
 }
 
-// Writing consent is separate from the unattended consent: it covers new writing in an unattended submit.
-// It is bound to the writing scope and the person's writing rules, so a changed rule makes it stale.
-export const writingHash = (rulesText = '') => sha(canonical({ scope: WRITING_SCOPE, rules: String(rulesText).trim() }));
-export function recordWritingConsent(state, rulesText = '', now = Date.now()) {
-  state.consent.writing = { at: new Date(now).toISOString(), hash: writingHash(rulesText) };
-  return state.consent.writing;
-}
-export function writingConsentCurrent(state, rulesText = '') {
-  return Boolean(state.consent.writing && state.consent.writing.hash === writingHash(rulesText));
-}
 export function revokeConsent(state, which) {
   if (which === 'unattended') state.consent.unattended = null;
-  else if (which === 'writing') state.consent.writing = null;
   else if (which === 'email') state.consent.email = null;
-  else throw new Error('revoke unattended, writing or email');
+  else throw new Error('revoke unattended or email');
 }
 
 export function limitsOf(overlay) {
@@ -177,16 +165,15 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
 export function applyNext(ctx) {
-  const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, writingRulesText = '', all = false, workingFolder: folder } = ctx;
-  const writingOk = writingConsentCurrent(state, writingRulesText);
+  const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
   const queue = [];
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
   let dry = false;
   if (mode === 'unattended') {
-    // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
-    // but nothing is submitted without a yes until they pick an auto mode again.
-    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
+    // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
+    // file, but nothing is submitted without a yes until they turn it on again; a profile with no mode is attended, as everywhere else.
+    if (profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
@@ -211,7 +198,7 @@ export function applyNext(ctx) {
   const handouts = [];
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
-    const why = jobFailure({ job, state, profile, overlay, mode, now, writingOk });
+    const why = jobFailure({ job, state, profile, overlay, mode, now });
     if (why) {
       queue.push({ key: job.key, reason: why });
       continue;
@@ -257,7 +244,7 @@ export const referralHeld = (job, profile = {}, overlay = { rules: [] }, { submi
 export const parkReasons = (job, profile = {}, overlay = { rules: [] }) => ((job.parked && job.parked.reasons) || []).filter((r) => r !== 'referral_pending' || referralHeld(job, profile, overlay));
 export const parkedNow = (job, profile = {}, overlay = { rules: [] }) => parkReasons(job, profile, overlay).length > 0;
 
-export function jobFailure({ job, state, profile, overlay, mode, now, writingOk = false }) {
+export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
   const path = applyPathOf(job, profile);
   if (path === 'site') return 'site_path'; // opened for the person, who applies there
@@ -294,9 +281,8 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
-  // New writing, required or optional, needs the person's yes or its own consent.
-  if (profile.applyMode === 'auto_no_new' && (job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return 'new_answer_needs_yes';
-  if (!writingOk && (job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return 'writing_needs_yes';
+  // New writing, required or optional, waits for the person's yes.
+  if ((job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return NEW_ANSWER_HOLD;
   return null;
 }
 

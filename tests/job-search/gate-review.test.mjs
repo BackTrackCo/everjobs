@@ -30,7 +30,7 @@ const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) 
 const hashOf = (k) => store.loadState().jobs[k].sheet.hash;
 
 // ---- 1 ------------------------------------------------------------------------------------------------------------
-test('1: an auto mode passes may-submit only through its own checks: consent, rules hash, dry run, writing consent, period limit, apply mode', () => {
+test('1: an auto mode passes may-submit only through its own checks: consent, rules hash, dry run, period limit, apply mode', () => {
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
@@ -92,9 +92,32 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
   function require_hash() { return store.loadState().consent.unattended.rulesHash; }
 });
 
+test('1: a profile with no mode is attended: with consent, rules and a confirmed dry run on file, nothing goes out by itself', () => {
+  const a = job(4);
+  const { applyMode, ...noMode } = profileOf();
+  assert.equal(applyMode, 'auto_no_new');
+  reset([a], noMode);
+  assert.equal(J('consent', 'record', 'unattended').code, 0);
+  J('dryrun', 'record', a.key, '{}');
+  assert.equal(J('dryrun', 'confirm').code, 0);
+  J('batch', 'open', '--unattended');
+  const r = J('apply', 'next', '--unattended');
+  assert.equal(r.json.refused, 'not_auto_mode');
+  assert.equal(r.json.handout, null);
+  // a job handed out for a submit while the mode was on is refused at may-submit once the profile has no mode
+  J('batch', 'close');
+  setProfile({ applyMode: 'auto_no_new' });
+  J('batch', 'open', '--unattended');
+  assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
+  const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
+  fs.writeFileSync(file, JSON.stringify(noMode));
+  assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'not_auto_mode');
+  assert.ok(!store.loadState().jobs[a.key].mayAt, 'the one pass is not used');
+});
+
 test('1: under auto_no_new a job with a new written answer waits for the person', () => {
   const a = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: false }] } });
-  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
+  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now() }), 'new_answer_needs_yes');
 });
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------
