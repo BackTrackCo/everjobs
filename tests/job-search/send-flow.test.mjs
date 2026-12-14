@@ -185,6 +185,16 @@ test('the offer to send on their own needs 3 sends in a row okayed with nothing 
   assert.equal(laterOf(), null);
 });
 
+test('3 applications the person okayed that went out count as the test form; fewer do not', () => {
+  const yes = (s, key) => { s.approvals[key] = { sheetHash: 'h', at: new Date().toISOString() }; };
+  const jobs = [sent(1), sent(2), sent(3)];
+  reset(jobs, { ...BASE, applyMode: 'attended' }, (s) => { yes(s, jobs[0].key); yes(s, jobs[1].key); });
+  assert.deepEqual(J('start', 'record', '--mode', 'auto_no_new').json.consent, { ok: true, testForm: true }, 'two okayed sends: the test form still comes');
+  assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
+  store.updateState((s) => yes(s, jobs[2].key));
+  assert.deepEqual(J('start', 'record', '--mode', 'auto_no_new').json.consent, { ok: true, testForm: false });
+});
+
 test('turning off sending on its own stays off when a later record changes only the schedule, count or where', () => {
   reset([], { ...BASE, applyMode: 'attended' });
   const on = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');

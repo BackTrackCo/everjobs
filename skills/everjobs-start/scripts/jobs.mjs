@@ -68,7 +68,7 @@ function loopStatus(st, missing = [], now = Date.now()) {
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
 const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search.";
-// "Send on my own" with no rules of the person's own: the search's role words, the places the reviews judge against, remote as they said
+// Sending automatically with no rules of the person's own: the search's role words, the places the reviews judge against, remote as they said
 // it, any hiring system, and no score floor of its own (the unattended fit bar of 90 still holds). A job outside them waits for the person.
 const derivedUnattended = (profile) => {
   const s = profile.search || {};
@@ -2112,9 +2112,9 @@ const commands = {
       if (!switching) return;
       recordConsent(s, nextProfile, overlay, Date.now(), 'wait');
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
-      // Applications the person said yes to already went out: they have seen how it answers, so there is no test form. Before any, the
-      // first form it fills on its own waits for their yes (J ask dryrun).
-      const seen = approvedSent(s).approved > 0;
+      // 3 applications the person said yes to already went out (as many as the offer to send on their own needs): they have seen how it
+      // answers, so these count as the test form. Before that, the first form it fills on its own waits for their yes (J ask dryrun).
+      const seen = approvedSent(s).approved >= LATER_FLOOR;
       if (seen) s.consent.dryRun = { records: [], confirmedAt: now, rulesHash: rulesHash(nextProfile, overlay), from: 'approved_sent' };
       // the offer to send on their own is answered by this switch
       if (s.start.later && !s.start.later.doneAt) s.start.later = { ...s.start.later, doneAt: now };
@@ -2136,7 +2136,7 @@ const commands = {
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending on my own is on: the first form it fills on its own waits for the person\'s yes unless they already okayed sent applications (J ask dryrun)' : `sending on my own is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   async ask([kind], flags) {
