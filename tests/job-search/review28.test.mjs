@@ -129,7 +129,7 @@ test('the whole path: the gate refuses it with no person, the report waits for a
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/12', title: 'Engineer', status: 'apply_ready', fit: 95, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW2 - 3600000).toISOString(), warnings: ['layoff announced'], holdWarnings: ['layoff announced'] });
   const state = store.emptyState();
   state.jobs[job.key] = job;
-  apply.recordConsent(state, prof, empty, NOW2, 'skip');
+  apply.recordConsent(state, prof, empty, NOW2);
   state.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW2).toISOString(), rulesHash: ov.rulesHash(prof, empty) };
   const next = (mode) => apply.applyNext({ state, profile: prof, overlay: empty, mode, now: NOW2, batchOpen: true });
   // no person: refused, and the reason is one that never parks it

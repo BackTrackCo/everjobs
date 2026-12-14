@@ -58,6 +58,23 @@ test('an old profile field no longer stops the skill; a write that saves one is 
   assert.match(again.json.error, /old field/);
 });
 
+test('an update moves a fully auto (auto_write) profile to sending automatically, keeps its consent, and the mode cannot be set again', () => {
+  reset();
+  const unattended = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
+  writeProfile({ applyMode: 'auto_no_new', unattended, facts: { first_name: 'Ana' } });
+  J('consent', 'record', 'unattended');
+  const consentBefore = store.loadState().consent.unattended;
+  writeProfile({ ...readProfile(), applyMode: 'auto_write' }); // a profile saved by the version that had fully auto
+  patchState((s) => { delete s.upkeepStamp; }); // as after an update
+  const r = J('start', 'status');
+  assert.equal(r.code, 0);
+  assert.match(r.json.upkeep.did.join(' '), /profile fields/);
+  assert.equal(readProfile().applyMode, 'auto_no_new');
+  assert.deepEqual(readProfile().unattended, unattended, 'the rules stay');
+  assert.deepEqual(store.loadState().consent.unattended, consentBefore, 'the consent stays: the move only takes power away');
+  for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
+});
+
 test('the missing name is an agent item that names the command, and it leaves when the name is saved', () => {
   reset();
   writeProfile({ resumeText: 'Ana Rivera\nProduct manager' });

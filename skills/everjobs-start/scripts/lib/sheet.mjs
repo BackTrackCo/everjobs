@@ -34,8 +34,6 @@ const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: n
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
 const AGREE = /^(yes|i agree|agree|i accept|accept|i acknowledge|acknowledged?|i consent|consent|confirmed?|i confirm|i understand)\b/i;
-// Fully auto apply agrees to privacy notices and terms for the person; the mode's own description says so.
-export const autoAgrees = (profile = {}) => profile.applyMode === 'auto_write';
 export function ackOf(q) {
   if (/check|boolean|bool/i.test(q.type || 'checkbox')) return { value: 'checked', decline: null };
   const opts = (q.options || []).filter(Boolean);
@@ -175,8 +173,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       const kind = ackKindOf(m, q);
       const { value: yes, decline } = ackOf(q);
       src = kind;
-      // Fully auto (auto_write) agrees to legal terms too, under the person's choice of that mode; every other mode asks them.
-      const needsAsk = (kind === 'legal' && !autoAgrees(profile)) || attestAsked(job, profile, overlay);
+      // A legal term is always the person's own yes; an attestation is asked when attestAsked says so.
+      const needsAsk = kind === 'legal' || attestAsked(job, profile, overlay);
       if (!needsAsk || (job.acks || {})[nl]) {
         value = yes;
         tag = 'ack';
@@ -315,15 +313,13 @@ export function checkSheet(sheet, live = null) {
   return { ok: problems.length === 0, problems };
 }
 
-// Before submit: the values read back from the page must equal the sheet, less the fields the fill left empty (`skip`: the handout's
-// skipFields, kept on the job while it is handed out), so the fill and the read-back use one list of fields. A ticked box (an ack of
-// value "checked") reads back as true, checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly.
-export function checkReadBack(sheet, read, skip = []) {
+// Before submit: the values read back from the page must equal the sheet. A ticked box (an ack of value "checked") reads back as true,
+// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly.
+export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];
   const by = new Map(read.map((r) => [normLabel(r.label), String(r.value ?? '').trim()]));
-  const filled = sheet.fields.filter((f) => !skip.includes(f.label));
-  for (const f of filled) {
+  for (const f of sheet.fields) {
     if (f.value === '<resume>') continue;
     if (Array.isArray(f.parts) && f.parts.length) {
       // Each part's control is compared with its own value; a read of the whole field is compared with the parts joined.
@@ -340,7 +336,7 @@ export function checkReadBack(sheet, read, skip = []) {
     if (got !== String(f.value).trim() && !(f.tag === 'ack' && f.value === 'checked' && /^(true|checked|yes|on)$/i.test(got || ''))) { problems.push(`read-back differs: ${f.label}`); fields.push({ label: f.label, value: got === undefined ? null : got }); }
   }
   // A field the form holds that the fill did not write, with a value in it, was filled by something other than the sheet.
-  const known = new Set(filled.map((f) => normLabel(f.label)));
+  const known = new Set(sheet.fields.map((f) => normLabel(f.label)));
   for (const r of read) if (r && !known.has(normLabel(r.label)) && String(r.value ?? '').trim() !== '') { problems.push(`a field the sheet does not hold has a value: ${r.label}`); fields.push({ label: r.label, value: String(r.value).trim(), extra: true }); }
   return { ok: problems.length === 0, problems, fields };
 }
@@ -371,7 +367,7 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     }
     const ack = AGREEMENT.test(f.label) ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;
-    if (kind && ((job.acks || {})[nl] || (autoAgrees(profile) && !attestAsked(job, profile, overlay)))) {
+    if (kind && (job.acks || {})[nl]) {
       sheet.fields.push({ label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
       changed = true;
     } else {

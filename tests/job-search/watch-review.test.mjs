@@ -53,7 +53,7 @@ test('8: an approved job with no Chrome tools, an auto mode with no consent, and
   reset({ jobs: { [j.key]: j }, approvals: { [j.key]: { sheetHash: 'h2' } } }, { applyMode: 'attended' });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).waitsForPerson, true);
   const k = ready(3);
-  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_write', unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === k.key).waitsForPerson, true, 'no consent');
   // a second draft to an address already approached: not due, and J leave email works for what is left
   reset({ leads: [lead(1)] });
@@ -149,7 +149,7 @@ test('43: reports and pushes say a yes is needed only when one is', () => {
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
   assert.match(attended.push, /waits for your yes/);
-  for (const mode of ['fill_only', 'auto_write', 'auto_no_new']) {
+  for (const mode of ['fill_only', 'auto_no_new']) {
     const v = view({ applyMode: mode });
     assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
     assert.doesNotMatch(v.short, /waiting for your yes/, mode);

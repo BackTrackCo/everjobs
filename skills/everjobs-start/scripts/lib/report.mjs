@@ -74,8 +74,10 @@ export function pickMessage(state, list) {
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
-// from the reasons the check gave (most common first, under the line).
+// from the reasons the check gave (most common first, under the line). While jobs still wait for the check, it says that instead.
 export function nothingFits(state) {
+  const waiting = Object.values(checkBacklog(state)).reduce((a, b) => a + b, 0);
+  if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to pick from yet.`;
   const counts = {};
   for (const j of Object.values(state.jobs)) if (j.status === 'skipped' && j.skipReason) counts[j.skipReason] = (counts[j.skipReason] || 0) + 1;
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);
@@ -92,22 +94,26 @@ export function keptState(j, profile = {}) {
   if (path === 'ask') return "I'll ask you where to apply";
   return j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) ? 'reading the form' : "finding the company's own page";
 }
+// Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
+const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
-export function keptSay(kept, gone, profile = {}, { testForm = false } = {}) {
-  const L = [];
-  if (kept.length) {
-    L.push(kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`);
-    for (const j of kept) L.push(`${j.company}: ${keptState(j, profile)}`);
-  }
-  for (const j of gone) L.push(`${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}, so I skipped it.`);
-  if (kept.length) L.push(modeOf(profile.applyMode).kept({ testForm }));
-  else if (!gone.length) L.push("Got it. I won't go after any of these. I'll keep looking and show you new ones.");
-  return L.join('\n');
+// In an auto mode a kept job the unattended gate never takes (a possible job, a score under the bar, a warning) is named: it waits
+// for the person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays
+// open (`open`) and the reply asks for the others.
+export function keptSay(kept, gone, profile = {}, { testForm = false, open = false } = {}) {
+  const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
+  if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
+  const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => unattendedNeedsYes(j, profile)) : [];
+  return [
+    kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
+    ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),
+    ...goneLines,
+    modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length }),
+  ].join('\n');
 }
 // The line after the card is answered: the jobs being filled in now, the ones that wait for a referral, and the ones that wait for an
 // answer the person left for later.
 export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
-  const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
   const refWait = jobs.filter((j) => referralHold(profile, j) && referralHeld(j, profile, overlay, { submitNow: true }));
   const factWait = jobs.filter((j) => !refWait.includes(j) && waitingFacts.has(j.key));
   const going = jobs.filter((j) => !refWait.includes(j) && !factWait.includes(j));
@@ -145,7 +151,7 @@ const loopLine = (state, profile, now) => {
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
-// true", or terms that fully auto agrees to), so a yes for many sheets at once never covers one the person did not see.
+// true", or terms the person agreed to), so a yes for many sheets at once never covers one the person did not see.
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${f.src === 'legal' ? 'terms' : 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
@@ -204,7 +210,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
       }
     }
   }
-  if (referralListWaiting(profile)) L.push('', REFERRAL_LIST_LINE);
+  if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
@@ -362,7 +368,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
       }
     }
   }
-  if (referralListWaiting(profile)) L.push('', REFERRAL_LIST_LINE);
+  if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob);
   if (leads.length) {

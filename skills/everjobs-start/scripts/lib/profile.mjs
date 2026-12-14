@@ -5,6 +5,9 @@ export const YC_ROLES = ['software-engineer', 'science', 'designer', 'product-ma
 const isStr = (v) => typeof v === 'string';
 const strList = (v) => Array.isArray(v) && v.every(isStr);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
+// Where the person wants to work: the cities setup saves in `places` (`[]` for a person who works only remote). Every reader takes them
+// from here. An older profile kept one city in `search.place`; this reads it as that list.
+export const placesOf = (profile = {}) => (Array.isArray(profile.places) ? profile.places : (profile.search || {}).place ? [profile.search.place] : []);
 
 // The voluntary demographic answers (gender, race or ethnicity, veteran status, disability) are the person's own text, never a
 // choice: `eeoText`.
@@ -36,7 +39,7 @@ export function validateProfile(p) {
   for (const k of ['remote', 'includeOld', 'updates', 'hn', 'yc', 'events']) if (has(k)) need(typeof p[k] === 'boolean', `${k} must be true or false`);
   if (has('frequency')) need(isFrequency(p.frequency), 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days (every_<minutes>m, for example every_180m)');
   if (has('freelance')) need(['off', 'also', 'only'].includes(p.freelance), 'freelance must be off, also or only');
-  if (has('applyMode')) need(['attended', 'auto_no_new', 'auto_write', 'fill_only', 'open_only'].includes(p.applyMode), 'applyMode must be attended, auto_no_new, auto_write, fill_only or open_only');
+  if (has('applyMode')) need(['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(p.applyMode), 'applyMode must be attended, auto_no_new, fill_only or open_only');
   if (has('apply')) need(p.apply && typeof p.apply === 'object' && ['employer', 'site', 'ask'].includes(p.apply.where) && p.apply.source === 'person', 'apply must be {"where": "employer"|"site"|"ask", "source": "person"}');
   if (has('referrals')) need(p.referrals && typeof p.referrals === 'object' && !Array.isArray(p.referrals) && Object.values(p.referrals).every((r) => r && ['pending', 'in', 'without'].includes(r.status)), 'referrals must be an object of {status: pending|in|without, referrer} by company');
   if (has('referralList')) need(p.referralList && typeof p.referralList === 'object' && isStr(p.referralList.answeredAt) && typeof p.referralList.words === 'string', 'referralList must be {answeredAt, words}');
@@ -48,7 +51,7 @@ export function validateProfile(p) {
   }
   if (has('search')) {
     const s = p.search;
-    need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer", "place": "Berlin"}');
+    need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer"}');
     if (s && typeof s === 'object') {
       if (s.place !== undefined) need(isStr(s.place), 'search.place must be text');
       if (s.remote !== undefined) need(typeof s.remote === 'boolean', 'search.remote must be true or false');

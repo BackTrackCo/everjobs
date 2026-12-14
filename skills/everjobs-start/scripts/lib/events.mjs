@@ -3,6 +3,7 @@ import { guardedFetch } from './net.mjs';
 import { employerName } from './employer.mjs';
 import { normalizeUrl } from './dedupe.mjs';
 import { ruleValue } from './overlay.mjs';
+import { placesOf } from './profile.mjs';
 
 // Coming events by the companies the person wants to work at: meetups, talks, hackathons, office hours, demo days, recruiting events.
 // Code does the mechanics (reading the public pages, the window, dedupe, cancelled and past events dropped); the model judges whether an
@@ -158,7 +159,7 @@ export async function runEvents({ state, profile, overlay, fetch, sleep, now = D
   if (!targets.length) return { items: [], lines: ['events: no target company yet'], targets };
   const pace = { n: 0 };
   const pages = [];
-  const slug = citySlug((profile.search || {}).place);
+  const slug = citySlug(placesOf(profile)[0]); // one city page: the first city the person named
   if (slug) {
     const r = await readPage(`https://${graph().events.lumaHost}/${slug}`, 'luma', { fetch, sleep, state: pace });
     if (r.ok) pages.push(...r.parsed.events); else lines.push(`events: /${slug} skipped (${r.why})`);

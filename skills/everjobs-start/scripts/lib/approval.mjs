@@ -1,8 +1,8 @@
 import { isFillOnly } from './fillonly.mjs';
-import { AUTO_MODES, applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
-import { referralListAnswered } from './referral.mjs';
+import { referralListHolds } from './referral.mjs';
 import { reviewStale } from './dedupe.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
@@ -50,8 +50,8 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (h.mode !== 'unattended' || h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
     // A posting that changed after its review (also while the form was filled) is reviewed again before any automatic submit.
     if (reviewStale(job)) return { ok: false, why: 'review_due' };
-    if (profile.applyMode && !AUTO_MODES.includes(profile.applyMode)) return { ok: false, why: 'not_auto_mode' };
-    if (!referralListAnswered(profile)) return { ok: false, why: 'referral_list_unanswered' };
+    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' };
+    if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return { ok: false, why: cs.reason };
     if (!dryRunDone(state, profile, overlay)) return { ok: false, why: 'dry_run_not_confirmed' };
@@ -60,7 +60,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (rule) return { ok: false, why: rule };
     const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
     if (profile.applyMode === 'auto_no_new' && nw.length) return { ok: false, why: 'new_answer_needs_yes' };
-    if (nw.length && !writingConsentCurrent(state, writingRulesText) && (nw.some((f) => f.required) || state.consent.unattended.optionalWriting === 'wait')) return { ok: false, why: 'writing_needs_yes' };
+    if (nw.length && !writingConsentCurrent(state, writingRulesText)) return { ok: false, why: 'writing_needs_yes' };
     const limit = periodLimit(overlay, { profile, now });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;
