@@ -142,8 +142,19 @@ test('one push once the list is shown, which nothing rides on; a kept pick pushe
   J('report');
   const n = work.notifyLine(store.loadState(), empty, Date.now());
   assert.equal(n.line, '3 jobs found. Pick the ones you want.');
+  assert.equal(work.workList({ commit: true }).notify, n.line);
+  assert.equal(work.workList({ commit: true }).notify, null, 'it goes out once');
   J('keep', '--none');
   assert.equal(work.notifyLine(store.loadState(), empty, Date.now()).line, null);
+});
+
+test('the count of jobs to apply to yourself leaves out a job already sent and one the person applied to by hand', () => {
+  const own = (n, over = {}) => checked(n, { employerPosting: null, unresolved: true, ...over });
+  fresh([own(1), own(2, { status: 'submitted' }), own(3)], { record: ['--no-pick'] });
+  const imp = path.join(home, 'applied-own.json');
+  fs.writeFileSync(imp, JSON.stringify([{ company: 'Co3', title: 'Engineer 3', url: key(3), appliedAt: '2026-11-01' }]));
+  assert.equal(J('import', 'applied', '--file', imp).code, 0);
+  assert.match(J('report').stdout, /; 1 for you to apply to yourself \(best you can apply to yourself: Co1\)/);
 });
 
 test('a pick shown and not answered ends when the next period\'s search is handed out; its jobs stay out', () => {
