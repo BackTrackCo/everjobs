@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { tmpHome } from './helpers/env.mjs';
+import { spawnSync } from 'node:child_process';
+import { runJobs, tmpHome } from './helpers/env.mjs';
 
-tmpHome();
+const home = tmpHome();
 const t = await import('../../skills/everjobs-start/scripts/lib/tenjin.mjs');
 
 const fakeRun = (script) => {
@@ -48,6 +49,108 @@ test('findTenjin looks on PATH, then in ~/.local/bin', () => {
   fs.mkdirSync(path.join(home, '.local', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(home, '.local', 'bin', 'tenjin'), '#!/bin/sh\n', { mode: 0o755 });
   assert.equal(t.findTenjin({ env: { PATH: '' }, home }), path.join(home, '.local', 'bin', 'tenjin'));
+});
+
+// ---- eververb or tenjin, whichever is installed -----------------------------------------------------------------------------------
+// tenjin-cli moves itself to the eververb package, which has no `tenjin` command. Stub CLIs only: each logs its own name and arguments,
+// says it is a release with --fund, and holds no balance (unfunded). Nothing here runs the real CLI.
+const stubCli = (dir, name, log) => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\ncase "$1" in --version) echo "0.1.0";; install) echo "  --fund <usd>";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"0","usd":"0"}}}';; esac\n`, { mode: 0o755 });
+};
+const names = (log) => (fs.existsSync(log) ? [...new Set(fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(' ')[0]))] : []);
+
+test('findTenjin takes eververb when it is installed, else tenjin; eververb anywhere comes before tenjin on PATH', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
+  const bin = path.join(dir, 'bin');
+  const local = path.join(dir, '.local', 'bin');
+  const log = path.join(dir, 'log');
+  const find = () => t.findTenjin({ env: { PATH: bin }, home: dir });
+  assert.equal(find(), null, 'neither');
+  assert.equal(t.checkTenjin({ bin: find() }).status, 'missing', 'neither is the not-installed path');
+  stubCli(bin, 'tenjin', log);
+  assert.equal(find(), path.join(bin, 'tenjin'), 'only tenjin');
+  assert.equal(t.cliName(find()), 'tenjin');
+  stubCli(bin, 'eververb', log);
+  assert.equal(find(), path.join(bin, 'eververb'), 'both: eververb');
+  assert.equal(t.cliName(find()), 'eververb');
+  fs.rmSync(path.join(bin, 'tenjin'));
+  assert.equal(find(), path.join(bin, 'eververb'), 'only eververb');
+  fs.rmSync(path.join(bin, 'eververb'));
+  stubCli(bin, 'tenjin', log);
+  stubCli(local, 'eververb', log);
+  assert.equal(find(), path.join(local, 'eververb'), 'eververb in ~/.local/bin comes before tenjin on PATH');
+  assert.equal(t.cliName(null), 'tenjin', 'no CLI: commands read as before');
+});
+
+test('the commands Job Search prints name the CLI that is installed', async () => {
+  const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
+  const saved = process.env.PATH;
+  try {
+    for (const [installed, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb']]) {
+      const bin = path.join(dir, installed.join('-'));
+      for (const n of installed) stubCli(bin, n, path.join(dir, 'log'));
+      process.env.PATH = bin;
+      assert.equal(money.budgetCommand(4), `${want} config set sessionBudget 4`, installed.join(' and '));
+      assert.equal(money.perCallCommand(2), `${want} config set maxAutoSpend 2`, installed.join(' and '));
+      assert.equal(money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' }).command, `${want} fund 5`, installed.join(' and '));
+    }
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test('J tenjin reads the installed CLI and J money pick prints its fund command: eververb, tenjin, both, or neither', () => {
+  for (const [installed, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb'], [[], null]]) {
+    const local = path.join(home, '.local', 'bin');
+    fs.rmSync(local, { recursive: true, force: true });
+    const log = path.join(home, `log-${installed.join('-') || 'none'}`);
+    for (const n of installed) stubCli(local, n, log);
+    const label = installed.join(' and ') || 'neither';
+    const st = runJobs(home, ['tenjin']);
+    assert.equal(st.code, 0, st.stdout + st.stderr);
+    assert.equal(st.json.status, want ? 'unfunded' : 'missing', label);
+    const pick = runJobs(home, ['money', 'pick', 'sources']).json;
+    if (want) assert.equal(pick.install.command, `${want} fund ${pick.amount}`, label);
+    else assert.match(pick.install.command, /^curl -fsSL https:\/\/tenjin\.sh\/install\.sh \| sh -s -- .*--fund \d+/, 'neither: the installer, as before');
+    assert.deepEqual(names(log), want ? [want] : [], `${label}: only ${want || 'no CLI'} ran`);
+  }
+  fs.rmSync(path.join(home, '.local', 'bin'), { recursive: true, force: true });
+});
+
+test('after a refresh, the fund step runs the CLI the installer left: eververb, tenjin, both, or neither', async () => {
+  const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
+  const bin = path.join(dir, 'bin');
+  const store = path.join(dir, 'store');
+  const log = path.join(dir, 'log');
+  stubCli(store, 'eververb', log);
+  stubCli(store, 'tenjin', log);
+  // a stand-in for curl serves an installer that leaves the given CLIs in bin, as tenjin.sh does (eververb from the release on): no network
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\ncat "${dir}/installer.sh"\n`, { mode: 0o755 });
+  const { command, amount } = money.installInfo({ features: ['sources'], status: 'outdated', platform: 'darwin' });
+  for (const [left, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb'], [[], null]]) {
+    fs.rmSync(log, { force: true });
+    // tenjin is installed before every refresh; the installer replaces it with what it leaves
+    stubCli(bin, 'tenjin', log);
+    fs.writeFileSync(path.join(dir, 'installer.sh'), `echo "installer $*" >> "${log}"\nrm -f "${bin}/tenjin"\n${left.map((n) => `cp "${store}/${n}" "${bin}/${n}"`).join('\n')}\n`);
+    const r = spawnSync('/bin/sh', ['-c', command], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
+    const label = left.join(' and ') || 'neither';
+    const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
+    assert.equal(lines[0], 'installer --refresh --yes', label);
+    if (want) {
+      assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+      assert.deepEqual(lines.slice(1), [`${want} fund ${amount}`], label);
+    } else {
+      assert.notEqual(r.status, 0, 'neither: the fund step fails as a missing command, as before');
+      assert.deepEqual(lines.slice(1), [], 'neither: nothing else ran');
+    }
+    for (const n of ['eververb', 'tenjin']) fs.rmSync(path.join(bin, n), { force: true });
+  }
+  // PowerShell picks the name the same way when the command runs (not run here: no PowerShell on the test machines)
+  assert.match(money.installInfo({ features: ['sources'], status: 'outdated', platform: 'win32' }).command, /install\.ps1\)\)\) --refresh --yes && & \$\(if \(Get-Command eververb -ErrorAction SilentlyContinue\) \{ 'eververb' \} else \{ 'tenjin' \}\) fund \d+$/);
 });
 
 const balance = (atomic, usd) => ({ code: 0, stdout: JSON.stringify({ schemaVersion: 1, command: 'balance', ok: true, data: { address: '0x0', balance: { atomic: String(atomic), usd }, low: false } }) });
