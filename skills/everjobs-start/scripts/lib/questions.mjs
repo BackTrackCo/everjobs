@@ -94,8 +94,8 @@ A few quick ones before I start:
 1. Where do you want to work? Is remote OK?
 2. Where would you need a visa or sponsorship?
 3. Anything else? Pay, company size, things to skip?`;
-// What each `--mode` means, in the message's words. The agent reads the answer in the person's own words; this is no lookup.
-const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k) => [RECORD_MODE[k], MODES[k].say()]));
+// What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
+const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
 const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
@@ -128,7 +128,7 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
   // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
   const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
   const second = `Got it. Here's what I can do:
-${MODE_ORDER.map((k) => `- ${MODES[k].say()}`).join('\n')}
+${Object.values(PLAN_MODES).join('\n')}
 
 For the first search, I'd suggest I just show you the best jobs. You pick, and I get going on the ones you keep.
 

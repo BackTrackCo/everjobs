@@ -44,7 +44,7 @@ export const MODES = {
     back: ({ ownSite, pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll send the ones you keep that are strong fits" : `I'll ${pick === false ? 'skip the pick and ' : ''}send strong fits for the roles and places you gave me`}${ownSite ? OWN_SITE : ''}${[...p.also, p.when].filter(Boolean).map((x) => `, ${x}`).join('')}. The rest wait for your yes.${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
   },
 };
-// The order the setup message lists them in: the least first.
+// The order the setup message lists them in, numbered so the person can answer with a number: the least first.
 export const MODE_ORDER = ['open_only', 'fill_only', 'attended', 'auto'];
 // What `J start record --mode` takes for each one.
 export const RECORD_MODE = { open_only: 'open_only', fill_only: 'fill_only', attended: 'attended', auto: 'auto_no_new' };

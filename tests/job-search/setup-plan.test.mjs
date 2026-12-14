@@ -165,7 +165,8 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.equal((r.json.first.match(/^\d\. .*\?$/gm) || []).length, 3, 'the first message asks three typed questions');
   assert.match(r.json.first, /<[^>]+>/, 'the agent writes what it read from the resume in place of the placeholder');
   assert.deepEqual(Object.keys(r.json.modes), ['open_only', 'fill_only', 'attended', 'auto_no_new'], 'what each --mode means; no lookup from a phrase to a mode');
-  for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.includes(`- ${say}`), 'the second message lists every way');
+  assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
+  for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').includes(say), 'the second message lists every way with its number');
   assert.match(r.json.record, /--catch-up 20 --per-round 5/);
   for (const part of ['mode', 'frequency', 'positions', 'where']) {
     const p = J('ask', 'plan', '--part', part);
