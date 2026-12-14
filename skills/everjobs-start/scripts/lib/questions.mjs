@@ -11,7 +11,7 @@ import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
-import { placesOf } from './profile.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -140,9 +140,6 @@ I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAUL
 }
 // The person's name as setup saved it from the resume (the first_name and last_name facts); empty until then.
 const nameOf = (profile = {}) => [(profile.facts || {}).first_name, (profile.facts || {}).last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
-// Remote as the person said it: true takes remote jobs too (with no place, remote jobs only), false is in person or hybrid only, and
-// null is not said.
-const remoteOf = (profile = {}) => { const r = [(profile.search || {}).remote, profile.remote]; return r.includes(true) ? true : r.includes(false) ? false : null; };
 const workWords = (profile = {}) => { const r = remoteOf(profile); return r === false ? 'in person or hybrid' : r === true ? (placesOf(profile).length ? 'in person, hybrid or remote' : 'remote') : ''; };
 // The saved plan in lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
 // never the defaults. Shown at the start of a session as information; it asks nothing.

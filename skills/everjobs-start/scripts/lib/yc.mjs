@@ -4,7 +4,7 @@ import { planIngest, persistIngest } from './ingest.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
 import { sourceDue, frequencyOf } from './schedule.mjs';
-import { YC_ROLES, placesOf } from './profile.mjs';
+import { YC_ROLES, placesOf, remoteOf } from './profile.mjs';
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
 // the role page (and its place page) and the company page. The paths were checked against YC's robots.txt when they were chosen
@@ -70,7 +70,7 @@ export function placeSlug(places, profile) {
   const cities = placesOf(profile).map((p) => String(p).split(',')[0].trim().toLowerCase()).filter(Boolean);
   // YC's page takes one place: the first city of the person's that YC lists.
   if (cities.length) return (cities.map((c) => places.find((p) => p.name.toLowerCase() === c)).find(Boolean) || {}).slug || null;
-  return profile.remote ? (places.find((p) => p.slug === 'remote') || {}).slug || null : null;
+  return remoteOf(profile) === true ? (places.find((p) => p.slug === 'remote') || {}).slug || null : null;
 }
 
 // The pay range of a listing ("$100K - $150K CAD", "\u20b9800K - \u20b92M INR") as the posting's salary by the year; null when it is not a range.
@@ -144,7 +144,7 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
   const q = profile.search || {};
   const run = ingestImpl || (async (postings) => {
     const prev = loadState().routed;
-    const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: profile.remote !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
+    const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
     for (const h of plan.held) skip(h.detail.replace(/^routed:job_postings/, 'yc'));
     plan.held = [];
     plan.need = 'yc';
