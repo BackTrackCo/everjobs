@@ -643,7 +643,8 @@ const commands = {
 
 
   async ops([arg]) {
-    const ops = readJsonArg(arg);
+    let ops = readJsonArg(arg);
+    if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
     const r = applyOps(ops);
     // a staged resume goes only with a transition that landed (a superseded review's transition does not); the ops are saved, so a
@@ -2755,7 +2756,8 @@ function coerce(v) {
 }
 
 async function main() {
-  const [cmd, ...rest] = process.argv.slice(2);
+  let [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === undefined || cmd === '--help' || cmd === '-h') { cmd = 'help'; rest = []; }
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
   // A profile or a state that holds a field from an older version still runs: upkeep (lib/upkeep.mjs) lists what is left to do.

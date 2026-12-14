@@ -182,3 +182,24 @@ test('the setup numbers are multiples of 8: positions options, defaults, contact
   const labels = qs.contactsCountQuestion().questions[0].options.map((o) => o.label);
   assert.deepEqual(labels, ['8 jobs (Recommended)', '16 jobs', 'Every job that passed review']);
 });
+
+test('J --help, J -h and J with no command print the same as J help, exit 0', () => {
+  const h = runJobs(home, ['help']);
+  for (const args of [['--help'], ['-h'], []]) {
+    const r = runJobs(home, args);
+    assert.equal(r.code, 0, args.join(' '));
+    assert.deepEqual(r.json, h.json);
+  }
+});
+
+test('J ops takes one bare op object as a list of one, and refuses another non-array with a clear error', () => {
+  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/L1', status: 'shortlisted', mark: 'fit', layoffDue: true })]);
+  const bare = runJobs(home, ['ops', JSON.stringify({ op: 'layoff', key: 'https://boards.greenhouse.io/acme/jobs/L1' })]);
+  assert.equal(bare.code, 0, bare.stdout);
+  assert.equal(store.loadState().jobs['https://boards.greenhouse.io/acme/jobs/L1'].layoffDue, undefined);
+  const bad = runJobs(home, ['ops', JSON.stringify('nope')]);
+  assert.notEqual(bad.code, 0);
+  assert.match(bad.json.error, /ops must be a JSON array of op objects/);
+  const obj = runJobs(home, ['ops', JSON.stringify({ x: 1 })]);
+  assert.match(obj.json.error, /ops must be a JSON array of op objects/);
+});
