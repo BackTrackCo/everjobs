@@ -73,7 +73,8 @@ const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the appl
 const derivedUnattended = (profile) => {
   const s = profile.search || {};
   const roles = [...new Set([s.role, ...(s.roleWords || []), ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))];
-  return { roles, places: placesOf(profile), ...(typeof s.remote === 'boolean' ? { remote: s.remote } : {}), minScore: 0, hosts: ['*'] };
+  const remote = remoteOf(profile);
+  return { roles, places: placesOf(profile), ...(remote === null ? {} : { remote }), minScore: 0, hosts: ['*'] };
 };
 // A sheet as a page showed it. `first` keeps the first sheet shown, so a yes to a sheet the person changed since is recorded as changed.
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
