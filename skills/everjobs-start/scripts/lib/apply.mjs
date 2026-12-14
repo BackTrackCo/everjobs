@@ -50,8 +50,9 @@ export function unattendedProblems(profile) {
   return p;
 }
 
-// Only an attended yes records it, and only with the person's choice for optional writing fields:
-// skip leaves them out, wait holds the job for the person. There is no default.
+// Only an attended yes records it: `J consent record unattended` with the person's choice for optional writing fields (skip leaves
+// them out, wait holds the job for the person), or the switch into sending automatically (`J start record`), which holds them (wait).
+// Each caller names one: there is no default here.
 export function recordConsent(state, profile, overlay, now = Date.now(), optionalWriting) {
   const problems = unattendedProblems(profile);
   if (problems.length) throw new Error(`cannot record consent: ${problems.join('; ')}`);
