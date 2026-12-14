@@ -23,7 +23,7 @@ const profile = { eeoText: 'Decline every voluntary demographic question (test p
 
 // ---- fix 4: limits that loosen need a new consent ---------------------------------
 test('adding or lowering period_max, or adding fill_only, only tightens and keeps the consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW, 'skip'); return s; };
+  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
   const status = (s, o) => ap.consentStatus(s, profile, o).ok;
   const base = consentWith(empty);
   assert.equal(status(base, rule('period_max', 5)), true, 'adding a limit tightens');
@@ -34,7 +34,7 @@ test('adding or lowering period_max, or adding fill_only, only tightens and keep
 });
 
 test('removing or raising period_max, or removing fill_only, loosens an unattended run and needs a new consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW, 'skip'); return s; };
+  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
   const status = (s, o) => ap.consentStatus(s, profile, o);
   const limited = consentWith(rule('period_max', 10));
   for (const o of [empty, rule('period_max', 'none'), rule('period_max', 20)]) assert.deepEqual(status(limited, o), { ok: false, reason: 'rules_changed' });

@@ -4,7 +4,7 @@ import { planIngest, persistIngest } from './ingest.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
 import { sourceDue, frequencyOf } from './schedule.mjs';
-import { YC_ROLES } from './profile.mjs';
+import { YC_ROLES, placesOf } from './profile.mjs';
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
 // the role page (and its place page) and the company page. The paths were checked against YC's robots.txt when they were chosen
@@ -67,9 +67,9 @@ export function companyWebsite(html, name = null) {
 // The place: a YC place page whose name is the person's city, word for word, when it lists one; else the whole role page, and review
 // judges each posting's place.
 export function placeSlug(places, profile) {
-  const s = profile.search || {};
-  const city = String(s.place || '').split(',')[0].trim().toLowerCase();
-  if (city) return (places.find((p) => p.name.toLowerCase() === city) || {}).slug || null;
+  const cities = placesOf(profile).map((p) => String(p).split(',')[0].trim().toLowerCase()).filter(Boolean);
+  // YC's page takes one place: the first city of the person's that YC lists.
+  if (cities.length) return (cities.map((c) => places.find((p) => p.name.toLowerCase() === c)).find(Boolean) || {}).slug || null;
   return profile.remote ? (places.find((p) => p.slug === 'remote') || {}).slug || null : null;
 }
 

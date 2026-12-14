@@ -54,9 +54,9 @@ test('apply next refuses without an open batch', () => {
 });
 
 test('consent is refused until the unattended rules are set, and needs no EEO text', () => {
-  assert.equal(runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']).code, 2);
+  assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 2);
   runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
-  const r = runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  const r = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(r.code, 0);
   assert.match(r.json.rulesHash, /^[0-9a-f]{64}$/);
 });

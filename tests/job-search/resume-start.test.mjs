@@ -285,7 +285,7 @@ test('catch-up: the first round takes the catch-up, then the number counts for e
 
 test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {
   reset();
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
+  const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
   assert.equal(r.code, 0, r.stdout);
   const [rule] = J('rules').json;
   assert.deepEqual([rule.effect, rule.value.catchUp, rule.value.perRound, rule.words], ['period_max', 50, 10, '50 now, 10 each round']);
@@ -306,7 +306,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
   assert.match(ask.questions[0].question, /\nWhy us\? "Because compilers\."/, 'the answer it wrote is on its own page');
   assert.ok(!ask.questions[1].question.includes('Because compilers'));
   assert.deepEqual(qs.validateAsk(ask), []);
-  // more than 4 ready: one page lists them all, with the yes for each as shown, or 4 pages a card
+  // more than 4 ready: one page lists them all, with the yes for each listed sheet, or 4 pages a card
   store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
   const list = J('ask', 'approve').json;
   assert.equal(list.questions.length, 1);

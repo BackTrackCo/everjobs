@@ -90,7 +90,7 @@ test('a browser result with no Chrome tools holds the job: not handed out again,
 const consented = (extra = {}) => {
   const p = profile();
   const s = stateWith();
-  ap.recordConsent(s, p, empty(), NOW, 'skip');
+  ap.recordConsent(s, p, empty(), NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(p, empty()) };
   Object.assign(s, extra);
   return s;
@@ -258,9 +258,9 @@ test('a person who works only remote records consent with no city; an empty plac
   const remoteOnly = { ...U, places: [], remote: true };
   assert.deepEqual(ap.unattendedProblems({ unattended: remoteOnly }), []);
   const s = stateWith();
-  assert.ok(ap.recordConsent(s, { unattended: remoteOnly }, empty(), NOW, 'skip').at, 'consent recorded');
+  assert.ok(ap.recordConsent(s, { unattended: remoteOnly }, empty(), NOW).at, 'consent recorded');
   for (const u of [{ ...U, places: [] }, { ...U, places: [], remote: false }, { ...U, places: undefined, remote: true }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW, 'skip'), /no place/);
+    assert.throws(() => ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW), /no place/);
   }
   // the review judges a remote job against the empty list, and that verdict passes the place gate
   const p = { unattended: remoteOnly };

@@ -546,6 +546,18 @@ test('ask 2 is the last page of the card after the pick: only after Stay free wi
   assert.deepEqual(more(store.loadState()), [null, 'yes']);
 });
 
+test('a yes on the Paid extras page adds more job sources to what runs: a feature turned on after the card printed stays, and a fresh install sizes its limits for both', () => {
+  shortFirst('missing');
+  assert.ok(extrasPage(J('ask', 'after-pick').json));
+  J('writing', 'on');
+  const yes = J('money', 'more', 'yes').json;
+  assert.deepEqual(money.runningFeatures(store.loadState()), ['sources', 'writing']);
+  const both = money.budgetFor({ frequency: 'daily' }, empty, ['sources', 'writing'], Date.now());
+  assert.ok(both > money.budgetFor({ frequency: 'daily' }, empty, ['sources'], Date.now()), 'better writing raises the limit');
+  assert.deepEqual([yes.install.budget, money.moneyOf(store.loadState()).budget.usd], [both, both]);
+  assert.equal(yes.amount, money.fundAmount({ frequency: 'daily' }, empty, ['sources'], Date.now()), 'the amount is the one the page showed');
+});
+
 test('a person without Tenjin is asked about money at most twice: the setup card, the card after the first pick, then never again', () => {
   plain();
   reset({ ...eligible, tenjin: { status: 'missing' } });
@@ -673,7 +685,7 @@ test('the hiring managers feature is the 5 best jobs each week: the text, the ru
   plain();
 });
 
-test('an explicit "add paid extras" returns the paid extras card at once, after Stay free and No thanks', () => {
+test('an explicit "add paid extras" returns the paid extras card at once, after Stay free and No thanks, and on a ready Tenjin with no paid extra running', () => {
   reset({ ...eligible, tenjin: { status: 'missing' }, money: { answer: 'free', noDay: '2026-01-01', dontAsk: true, asks: [{ at: '2026-11-01T00:00:00.000Z', kind: 'more_sources', answer: 'no' }] } });
   for (let i = 1; i <= 3; i++) store.updateState((s) => { const j = fit(i); s.jobs[j.key] = j; });
   assert.equal(J('ask', 'money').json.asked, false, 'the asks nobody made stay closed');
@@ -686,9 +698,12 @@ test('an explicit "add paid extras" returns the paid extras card at once, after 
   assert.match(pick.install.command, /--session-budget [1-9]\d* --fund \d+ --no-router$/);
   assert.match(pick.install.steps, /Run no separate installer/);
   assert.equal(pick.install.say, money.paymentSay('missing', { features: ['sources'], searchNow: false }), 'a later pick: the search already runs');
-  // and when Tenjin is ready there is nothing to add
-  reset({ tenjin: { status: 'ready', balanceCents: 500 } });
-  assert.equal(J('money', 'add-tenjin').json.ready, true);
+  // a ready Tenjin is not a paid extra: with none running the card comes back; only paid extras that run leave nothing to add
+  reset({ tenjin: { status: 'ready', balanceCents: 500 }, money: { answer: 'free', features: [] } });
+  const ready = J('money', 'add-tenjin').json;
+  assert.deepEqual([ready.ready, ready.questions[0].header], [undefined, 'Paid extras']);
+  store.updateState((s) => { s.money = { ...s.money, answer: 'pick', features: ['sources'] }; });
+  assert.deepEqual([J('money', 'add-tenjin').json.ready, J('money', 'add-tenjin').json.features], [true, ['sources']]);
 });
 
 test('the paid-call log keeps the whole report window: 600 calls on one day cost 720 cents, and older days still count for the measured mode', () => {
@@ -1156,7 +1171,7 @@ test('in a woken (unattended) turn a change prints no month line and no ask', ()
   dailyOwn(['sources']);
   limitStub(1);
   J('profile', 'set', JSON.stringify({ frequency: 'daily', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] }, search: { role: 'engineer', place: 'Berlin' } }));
-  const consent = J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  const consent = J('consent', 'record', 'unattended');
   J('dryrun', 'record', 'k', '{}');
   J('dryrun', 'confirm');
   const open = J('batch', 'open', '--unattended', '--upload', '/r.pdf');

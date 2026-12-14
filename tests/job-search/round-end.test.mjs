@@ -17,7 +17,7 @@ const ago = (ms) => store.updateState((s) => { s.batch.touchedAt = new Date(Date
 
 test('an unattended round that ends closes the batch in code, and the search comes back', () => {
   setup();
-  runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  runJobs(home, ['consent', 'record', 'unattended']);
   runJobs(home, ['dryrun', 'record', 'k', '{}']);
   runJobs(home, ['dryrun', 'confirm']);
   open('unattended');
@@ -33,7 +33,7 @@ test('an unattended round that ends closes the batch in code, and the search com
 test('a round with a job left to submit stays open; held and parked jobs end it', () => {
   const j = mkJob({ status: 'apply_ready', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
   setup([j]);
-  runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  runJobs(home, ['consent', 'record', 'unattended']);
   runJobs(home, ['dryrun', 'record', 'k', '{}']);
   runJobs(home, ['dryrun', 'confirm']);
   open('unattended');

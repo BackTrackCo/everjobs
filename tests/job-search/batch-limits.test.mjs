@@ -17,7 +17,7 @@ const profile = { eeoText: 'Decline every voluntary demographic question (test p
 const LIMIT_COMMANDS = [
   ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'more'],
   ['rules', 'remove', 'r1'],
-  ['consent', 'record', 'unattended', '--optional-writing', 'skip'],
+  ['consent', 'record', 'unattended'],
   ['consent', 'record', 'writing'],
   ['writing', 'approve', 'k1'],
   ['answer', 'add', '--label', 'Q', '--value', 'A'],
@@ -85,7 +85,7 @@ test('end to end: in an unattended batch with no writing consent, a new-writing 
   fs.writeFileSync(q, JSON.stringify(Q));
   assert.equal(runJobs(home, ['sheet', 'build', j.key, '--questions', q]).code, 0);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
-  assert.equal(runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']).code, 0);
+  assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
   runJobs(home, ['dryrun', 'record', j.key, '{}']);
   assert.equal(runJobs(home, ['dryrun', 'confirm']).code, 0);
   assert.equal(runJobs(home, ['batch', 'open', '--unattended', '--upload', profile.resumePath]).code, 0);

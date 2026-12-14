@@ -19,7 +19,7 @@ const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50
 const ep = (n) => ({ url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' });
 const job = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), employerPosting: ep(n), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, ...over });
 const NO_REFERRAL = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
-const profileOf = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_write', unattended: U, ...NO_REFERRAL, ...extra });
+const profileOf = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', unattended: U, ...NO_REFERRAL, ...extra });
 const setProfile = (p) => J('profile', 'set', JSON.stringify(p));
 const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -34,7 +34,7 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
-  assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
+  assert.equal(J('consent', 'record', 'unattended').code, 0);
   assert.equal(J('batch', 'open', '--unattended').code, 0);
   // an unconfirmed dry run: handed out with no submit, and may-submit says no
   let r = J('apply', 'next', '--unattended');
@@ -58,10 +58,10 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'no_consent');
 });
 
-test('1: fully auto submits a form whose live check adds an agreement: the handout moves to the checked sheet', () => {
+test('1: sending automatically never agrees to terms a live check adds: the job holds for the person, and may-submit refuses', () => {
   const a = job(3);
   reset([a], profileOf());
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   J('batch', 'open', '--unattended');
@@ -70,18 +70,17 @@ test('1: fully auto submits a form whose live check adds an agreement: the hando
   const PRIVACY = 'I have read and agree to the Privacy Notice';
   const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
   const c = J('sheet', 'check', a.key, '--live', JSON.stringify(live));
-  assert.equal(c.code, 0, c.stdout);
-  assert.deepEqual(c.json.alsoFill, [{ label: PRIVACY, value: 'I agree' }]);
-  assert.equal(store.loadState().approvals[a.key], undefined, 'a yes covers only the sheet the person saw');
-  assert.equal(J('may-submit', a.key, 'h3').json.why, 'sheet_changed', 'the hash from before the check no longer counts');
-  const ok = J('may-submit', a.key, c.json.sheetHash);
-  assert.equal(ok.code, 0, ok.stdout);
+  assert.equal(c.json.ok, false);
+  assert.equal(c.json.held, 'needs_facts', 'the terms are the person\'s own yes');
+  assert.ok(c.json.problems.some((p) => p.includes(PRIVACY)));
+  assert.equal(c.json.alsoFill, undefined, 'nothing ticks the box');
+  assert.notEqual(J('may-submit', a.key, 'h3').code, 0, 'nothing goes out');
 });
 
 test('1: apply next --unattended reads profile.applyMode: an attended mode hands out nothing', () => {
   const a = job(2);
   reset([a], profileOf());
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   setProfile({ applyMode: 'attended' });
@@ -95,7 +94,7 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
 
 test('1: under auto_no_new a job with a new written answer waits for the person', () => {
   const a = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: false }] } });
-  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: { optionalWriting: 'skip' } }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
+  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
 });
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------
@@ -311,14 +310,14 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   const resume = path.join(home, 'resume-round.pdf');
   fs.writeFileSync(resume, 'x');
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/777', url: 'https://boards.greenhouse.io/acme/jobs/777', status: 'prepared', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], title: 'Software Engineer', city: 'Berlin', verifiedAt: new Date().toISOString() });
-  reset([j], { eeoText: EEO, applyMode: 'auto_write', ...NO_REFERRAL, resumePath: resume, facts: { first_name: 'Ada' }, unattended: U });
+  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', ...NO_REFERRAL, resumePath: resume, facts: { first_name: 'Ada' }, unattended: U });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), { force: true });
   const step = (label, args, want = 0) => { const r = J(...args); assert.equal(r.code, want, `${label}: ${r.stdout}`); return r; };
   const q = path.join(home, 'round-q.json');
   fs.writeFileSync(q, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Resume/CV', required: true, type: 'input_file' }]));
   // before the batch: the person's consent and dry run, and the prepare steps (build and check the sheet)
   step('rule', ['rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five']);
-  step('consent', ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  step('consent', ['consent', 'record', 'unattended']);
   step('dryrun record', ['dryrun', 'record', j.key, '{}']);
   step('dryrun confirm', ['dryrun', 'confirm']);
   step('sheet build', ['sheet', 'build', j.key, '--questions', q]);
@@ -339,22 +338,4 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   step('submitted', ['ops', JSON.stringify([{ op: 'transition', key: j.key, to: 'submitted' }])]);
   step('batch close', ['batch', 'close']);
   assert.equal(store.loadState().jobs[j.key].status, 'submitted');
-});
-
-test('an optional draft the unattended fill leaves blank is not expected back: the fill and the read-back use one list', () => {
-  const fields = [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }, { label: 'Anything else?', value: 'Happy to talk.', tag: 'new_writing', required: false }];
-  const a = job(60, { sheet: { hash: 'h60', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields } });
-  reset([a], profileOf());
-  assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
-  J('dryrun', 'record', a.key, '{}');
-  assert.equal(J('dryrun', 'confirm').code, 0);
-  J('batch', 'open', '--unattended');
-  const r = J('apply', 'next', '--unattended');
-  assert.deepEqual([r.json.handout.submit, r.json.handout.skipFields], [true, ['Anything else?']], r.stdout);
-  const read = (v) => { const f = path.join(home, 'read60.json'); fs.writeFileSync(f, JSON.stringify([{ label: 'Email', value: 'a@b.test' }, { label: 'Anything else?', value: v }])); return f; };
-  assert.equal(J('sheet', 'readback', a.key, '--read', read('')).code, 0, 'the blank optional field is what the fill wrote');
-  assert.equal(J('may-submit', a.key, hashOf(a.key)).code, 0);
-  store.updateState((s) => { s.jobs[a.key].mayAt = null; });
-  assert.equal(J('sheet', 'readback', a.key, '--read', read('Happy to talk.')).code, 4, 'a value the fill did not write stops the job');
-  J('batch', 'close');
 });

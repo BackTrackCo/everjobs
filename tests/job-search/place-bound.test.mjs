@@ -62,7 +62,7 @@ test('the sponsorship question is asked for each job, its answer fills only that
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {
   const CERTIFY = 'I certify the information in this application is true and complete';
-  reset({ places: ['Toronto'], applyMode: 'auto_write' });
+  reset({ places: ['Toronto'], applyMode: 'auto_no_new' });
   const build = (n, company) => {
     const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Backend Engineer', ...TORONTO });
     store.updateState((s) => { s.jobs[j.key] = j; });
@@ -87,7 +87,7 @@ test('fill-only set for a job or its company after its sheet was built: the atte
 });
 
 test('a browser stop stays when an answer builds the sheet again', () => {
-  for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_write']]) {
+  for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_no_new']]) {
     reset({ places: ['Toronto', 'New York'], applyMode });
     const a = prepared(n, 'Stopgap Placeholder', NEW_YORK);
     assert.equal(J('stop', a.key, '--kind', 'login').code, 0);

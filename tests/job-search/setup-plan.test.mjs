@@ -377,3 +377,31 @@ test('a person who works only remote finishes setup with no city, and the say-ba
   assert.match(r.json.say, /remote backend engineer jobs/);
   assert.doesNotMatch(r.json.say, /jobs in |undefined/);
 });
+
+test('the cities a new setup saves in places reach the free search: the web queries, the daily search item and the YC place', async () => {
+  const ws = await import('../../skills/everjobs-start/scripts/lib/websearch.mjs');
+  const stepFour = { search: { role: 'backend engineer', remote: false }, places: ['Berlin', 'Munich'] }; // as setup step 4 saves it: no search.place
+  const plan = ws.webPlan(stepFour, null, NOW);
+  for (const query of plan.queries) for (const city of stepFour.places) assert.ok(query.includes(`"${city}"`), `${city} in: ${query}`);
+  store.updateState((s) => { Object.assign(s, store.emptyState()); });
+  const daily = work.buildWorkList(store.loadState(), empty, NOW, stepFour).items.find((i) => i.reason === 'search_due');
+  assert.deepEqual(daily.query.places, stepFour.places, 'the board sweep gets every city');
+  assert.equal(yclib.placeSlug([{ name: 'Munich', slug: 'munich' }, { name: 'Remote', slug: 'remote' }], stepFour), 'munich', "the first of the person's cities that YC lists");
+  // an older profile kept one city in search.place: it still searches there
+  assert.ok(ws.webPlan({ search: { role: 'backend engineer', place: 'Berlin' } }, null, NOW).queries[0].includes('"Berlin"'));
+  // a person who works only remote: no city in any query
+  assert.doesNotMatch(ws.webPlan({ search: { role: 'backend engineer', remote: true }, places: [] }, null, NOW).queries.join(' '), /"Berlin"|\(\)/);
+});
+
+test('the say-back names the saved places, the job count and in person, hybrid or remote', () => {
+  const role = 'backend engineer';
+  for (const [p, work] of [[{ search: { role, remote: false }, places: ['Berlin', 'Munich'] }, 'in person or hybrid'], [{ search: { role, remote: true }, places: ['Lisbon'] }, 'in person, hybrid or remote']]) {
+    fresh(p);
+    const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '30', '--per-round', '7', '--where', 'employer');
+    assert.equal(r.code, 0, r.stdout);
+    const line = r.json.say.split('\n')[0];
+    for (const city of p.places) assert.ok(line.includes(city), `${city}: ${line}`);
+    assert.match(line, /\b30\b.*\b7\b/, 'the count that was recorded');
+    assert.ok(line.includes(`, ${work}:`), `${work}: ${line}`);
+  }
+});
