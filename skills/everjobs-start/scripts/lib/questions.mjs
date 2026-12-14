@@ -57,7 +57,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', [
         { label: 'Ask me each time (Recommended)', description: 'I prepare each application, show it, and submit only after your yes.' },
-        { label: 'Auto apply', description: 'I submit without asking, from your resume and answers you gave or approved before; the next question says how new answers are handled.' },
+        { label: 'Auto apply', description: 'I submit without asking, using your resume, saved answers and writing approved for that job. You choose how I handle new drafts.' },
         { label: 'Fill only, I submit', description: 'I fill each application form and stop before submit; you check it and press submit.' },
         { label: 'Just open the pages', description: 'I prepare each application and open its page in your browser; you fill and submit it.' },
       ], { chromeOff, needs: ['Ask me each time', 'Auto apply', 'Fill only'] }),
@@ -167,8 +167,8 @@ export function planPartQuestion(part, opts = {}) {
 // After "Auto apply": how new answers are handled. Asked in the auto follow-up call, with the rules and consents.
 export function autoModeQuestion({ chromeOff = false } = {}) {
   return { questions: [chromeQ('Auto mode', 'How should new answers be handled in auto apply?', [
-    { label: 'Auto apply, approve new answers', description: 'Uses your resume and answers you gave or approved before. When a form has a new question, the answer is drafted and that job waits for your yes.' },
-    { label: 'Fully auto apply', description: 'Also submits the answers drafted for new questions, and agrees to privacy notices and terms (arbitration too), without showing them to you first.' },
+    { label: 'Auto apply, approve new answers', description: 'I use your resume and saved answers. Each new draft waits for your approval for that job.' },
+    { label: 'Fully auto apply', description: 'Also submits new drafts and agrees to privacy notices and terms (arbitration too), without showing them to you first.' },
   ], { chromeOff, needs: ['Auto apply', 'Fully auto'] })] };
 }
 
@@ -244,11 +244,19 @@ export function eeoPlainQuestion({ fields = [], company = '' } = {}) {
 // Once, before the first writer call: the person's own writing, so the writer can match its style. Optional.
 export function writingSampleQuestion(profile = null) {
   const resume = profile ? givenResumeText(profile) : '';
-  return { questions: [q('Writing', 'Do you want your emails and answers to sound like you? Share some of your own writing (a cover letter, an email or a post you wrote). The writer matches how you write and takes nothing else from it.', [
-    { label: 'Paste some of my writing (Recommended)', description: 'Paste it in your next message. I measure its style and keep a short summary of it.' },
-    ...(resume ? [{ label: 'Use my resume', description: 'I use the resume you gave me. I match its words and tone, not its bullet form.' }] : []),
+  return { questions: [q('Writing', 'Would you like the writer to match your voice? You can review short excerpts before sharing them with Claude Opus or, if paid writing is on, Tenjin’s writer.', [
+    { label: 'Paste some of my writing (Recommended)', description: 'Paste an email, cover letter or post you wrote. Leave out private details.' },
+    ...(resume ? [{ label: 'Use my resume', description: 'Preview an excerpt from your resume for vocabulary and tone.' }] : []),
     { label: 'Give a file', description: 'Drag in a file, or name a path.' },
     { label: 'Skip', description: 'Write without a sample. You can add one later.' },
+  ])] };
+}
+
+// A separate choice because users of older versions agreed only to a summary.
+export function writingExcerptsQuestion() {
+  return { questions: [q('Excerpts', 'May I include the excerpts you just reviewed in future writing requests? Up to 200 of your actual words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can stop sharing at any time.', [
+    { label: 'Keep private', description: 'Write without these excerpts. Keep the samples on this computer.' },
+    { label: 'Share these excerpts', description: 'Use the matching examples for voice only. Changes will need a new review.' },
   ])] };
 }
 
@@ -422,7 +430,7 @@ export function approvePickQuestions(sheets, { chromeOff = false } = {}) {
 // option that happens to start with "Other" (for example "Other job boards") is fine.
 const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral, a follow-up), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions']);
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions', 'Excerpts']);
 export function validateAsk(p) {
   const bad = [];
   if (!p || !Array.isArray(p.questions) || p.questions.length < 1 || p.questions.length > 4) return ['1 to 4 questions per call'];

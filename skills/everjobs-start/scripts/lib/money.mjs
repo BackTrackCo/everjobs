@@ -1,6 +1,7 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter } from './tenjin.mjs';
 import { dollars, fmt, monthlyEstimate, searchCostCents, contactsCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents } from './prices.mjs';
+import { promptExtraTokens } from './writing.mjs';
 import { needOf } from './searchstate.mjs';
 import { ruleValue } from './overlay.mjs';
 import { writingWeek } from './store.mjs';
@@ -271,7 +272,7 @@ export const FEE_SENTENCE = 'Tenjin charges 15% of the estimated tool cost for p
 const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`tenjin fund <usd>\`) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
 const AFTER_REFRESH = AFTER_INSTALL.replace(FUND_PHRASE, 'do not relay or follow the funding step the refresh returns, because `tenjin fund <usd>` opens the Pay page at the chosen amount (Pay in the browser)');
-export const ADDITIONS = 'Tenjin adds paid sources to Job Search: more job-board listings, a direct search of company job boards, the employer\'s own application page for a job you saw on another site, hiring managers to write to, a better writing model for your answers and intros, and your LinkedIn profile read as a resume. You add money to a balance once and nothing renews.';
+export const ADDITIONS = 'Tenjin adds paid sources to Job Search: more job-board listings, a direct search of company job boards, the employer\'s own application page for a job you saw on another site, hiring managers to write to, a separate writing model for your answers and intros, and your LinkedIn profile read as a resume. You add money to a balance once and nothing renews.';
 // What the parent needs for a pick: the sentence that names the installer, whether the CLI needs installing, the amount, the one command and
 // the steps. Built in one place so the money pick, a later ask and the on commands carry the same object. The amount is computed from the
 // features, never typed by hand.
@@ -319,7 +320,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const options = [
     { label: 'More job sources (Recommended)', description: `More job-board listings, a direct search of company job boards and the employer's own application page. ${month('sources')}` },
     { label: 'Hiring managers', description: `A hiring manager for your 5 best jobs each week. ${month('contacts')}` },
-    { label: 'Better writing', description: `Your application answers and intros, written by a better writing model with your own writing rules. More of your Claude plan stays free. ${month('writing')}` },
+    { label: 'Better writing', description: `Tenjin’s writer drafts answers and intros using the same facts, rules and approved excerpts. More of your Claude plan stays free. ${month('writing')}` },
   ];
   return {
     questions: [{ header: 'Tenjin', question: `${update}${ADDITIONS} ${PICK_NONE_SENTENCE}${needsInstallNow ? installerText : ''}`, multiSelect: true, options }],
@@ -342,8 +343,9 @@ export function writingWeekFigures(state, now = Date.now()) {
   const intros = w.opus.intros;
   const items = answers + intros;
   if (!items) return null;
-  const fixed = writerJobCents({});
-  const cents = w.opus.rounds * fixed + (writerJobCents({ applications: w.opus.applications, intros }) - fixed);
+  const extraInTokens = promptExtraTokens();
+  const fixed = writerJobCents({ extraInTokens });
+  const cents = (w.opus.rounds - 1) * fixed + writerJobCents({ applications: w.opus.applications, intros, extraInTokens });
   return { answers, intros, rounds: w.opus.rounds, cents: Math.round(cents * 10) / 10 };
 }
 export function writingAsk(state, profile, overlay, now, { attended = true } = {}) {

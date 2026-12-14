@@ -2,7 +2,7 @@ import { graph } from './graph.mjs';
 import { intervalMsOf, intervalWords, frequencyOf } from './schedule.mjs';
 import { periodLimit } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
-import { promptExtraTokens } from './writing.mjs';
+import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 
 // What each Tenjin capability costs, as estimates: the recorded provider price, plus the routing fee (15%) for a routed query only,
 // rounded up to a tenth of a cent, kept in graph.json under `prices` with the date they were checked and how each need goes (`via`:
@@ -39,7 +39,7 @@ export function hintLines() {
     contacts: `With Tenjin, I can search for a hiring manager or team lead for the jobs where I found nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when I first need to look up the company's website.`,
     events: `With Tenjin, I can also search the web, public X posts and public LinkedIn posts (also your contacts' own posts) for events by these companies, for about ${fmt(price('board_search') + price('event_posts_x') + price('event_posts_linkedin'))} a company, and a little more for each contact.`,
     linkedin_resume: `With Tenjin, I can read your LinkedIn profile from this link, once, for about ${fmt(price('linkedin_profile'))}.`,
-    writing: `With Tenjin, a better writing model can write these answers with your own writing rules, for about ${fmt(Math.round(writerJobCents({ applications: 3, intros: 1 }) / 3))} an application at the default pace. More of your Claude plan stays free.`,
+    writing: `Tenjin’s writer can draft these answers with the same facts, rules and approved excerpts for about ${fmt(Math.round(writerJobCents({ applications: 3, intros: 1 }) / 3))} an application at the default pace. More of your Claude plan stays free.`,
   };
 }
 export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})` : ''} is out of date. Update it to turn these on again.`;
@@ -137,7 +137,7 @@ const writer = () => graph().prices.writing;
 const tokenCents = (inTokens, outTokens) => ((inTokens * writer().inPerMillionUsd) + (outTokens * writer().outPerMillionUsd)) / 1e4;
 // One writer job is one round: a fixed part for the job, a part for each application that needs new writing and a part for each intro. The model's
 // reasoning is a fixed part plus one term for each text it writes (an application or an intro).
-// `extraInTokens`: input tokens of prompt text that the measured fixed part holds none of (the person's writing rules and the default rules).
+// Extra input covers the current brief, personal rules, approved examples and any posting supplied for contact outreach.
 export const writerJobCents = ({ applications = 0, intros = 0, extraInTokens = 0 } = {}) => {
   const w = writer();
   return tenth(tokenCents(w.job.inTokens + extraInTokens, w.job.reasoningTokens + (applications + intros) * w.job.reasoningPerItem) + applications * tokenCents(w.application.inTokens, w.application.outTokens) + intros * tokenCents(w.intro.inTokens, w.intro.outTokens));
@@ -150,7 +150,7 @@ const weeklyIntros = (overlay, jobsPerRound, rounds, days) => {
   const perWeek = v === 'all' ? jobsPerRound * ((rounds * 7) / days) : Number(v);
   return Number.isFinite(perWeek) && perWeek > 0 ? (perWeek * writer().introsPerContactJob.value * days) / 7 / rounds : 0;
 };
-const writingRound = (jobs, extraIntros = 0) => writerJobCents({ applications: jobs * writer().newWritingShare.value, intros: writer().introsPerRound.value + extraIntros, extraInTokens: promptExtraTokens() });
+const writingRound = (jobs, extraIntros = 0) => writerJobCents({ applications: jobs * writer().newWritingShare.value, intros: writer().introsPerRound.value + extraIntros, extraInTokens: promptExtraTokens() + extraIntros * Math.ceil(WRITER_TEXT_KEEP / 4) });
 export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const m = model();
   const rounds = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(frequencyOf(profile))));
@@ -165,7 +165,7 @@ export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.no
   const withC = busiestDay(profile, withContacts(overlay), now);
   const { first, next } = planModel(profile, overlay, now);
   const intros = weeklyIntros(overlay, next.jobs, day.rounds, 1);
-  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs, 0) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens() })) };
+  return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs, 0) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens(undefined, { intros: 1, referral: true }) })) };
 }
 export const dollars = (cents) => `$${(Math.round(cents) / 100).toFixed(2)}`;
 export const monthText = (est) => `about ${dollars(est.cents)} a month with Tenjin`;

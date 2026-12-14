@@ -135,9 +135,8 @@ const NO_DASH = 'Do not use em dashes.';
 const LEAD1 = { url: 'https://x.com/someone/status/1', key: 'x:1', channel: 'x', author: 'someone', employer: 'Acme', role: 'Engineer', excerpt: 'hiring', status: 'new', intro: null };
 const resetRules = () => { for (const f of [paths.writingRulesPath(), w.removedDefaultsPath()]) fs.rmSync(f, { force: true }); };
 
-const DEFAULT_IDS = ['no_em_dashes', 'humanizer', 'fit_not_gaps', 'point_first', 'job_words', 'one_ask'];
-const GUIDE = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'vendor', 'humanizer', 'humanizer.md'), 'utf8');
-const SHORT_BLOCK = `Default writing rules (the person can remove them):\n${w.DEFAULT_RULES.filter((r) => !r.file).map((r) => `- ${r.text}`).join('\n')}`;
+const DEFAULT_IDS = ['no_em_dashes', 'fit_not_gaps', 'point_first', 'job_words', 'one_ask'];
+const SHORT_BLOCK = `Default writing rules (the person can remove them):\n${w.DEFAULT_RULES.map((r) => `- ${r.text}`).join('\n')}`;
 const writerPrompts = () => {
   const jj = mkJob();
   return [
@@ -154,25 +153,20 @@ const referralPrompt = () => {
   return runJobs(homeDir, ['referral', 'draft', 'acme placeholder']).json.prompt;
 };
 
-test('a fresh setup: six defaults, every writer prompt carries the guide with its framing and the short rules, and J writing rules lists each as a default without the guide text', () => {
+test('the five removable defaults reach every writer without a guide or an additional writer call', () => {
   resetRules();
   assert.deepEqual(w.DEFAULT_RULES.map((r) => r.id), DEFAULT_IDS);
   assert.equal(w.DEFAULT_RULES.find((r) => r.id === 'no_em_dashes').text, NO_DASH);
-  const guideBlock = `${w.HUMANIZER_FRAMING}\n<writing_guide>\n${GUIDE}\n</writing_guide>`;
   for (const p of [...writerPrompts(), referralPrompt()]) {
-    assert.ok(p.includes(guideBlock), 'the framing and the whole guide, byte for byte');
-    assert.ok(p.includes(SHORT_BLOCK), 'the five short rules in order');
+    assert.ok(p.includes(SHORT_BLOCK));
+    assert.doesNotMatch(p, /humanizer|writing_guide|writing_style/);
   }
-  assert.equal(w.defaultRulesBlock(), `${guideBlock}\n\n${SHORT_BLOCK}`);
+  assert.equal(w.defaultRulesBlock(), SHORT_BLOCK);
   const run = runJobs(homeDir, ['writing', 'rules']);
   const shown = run.json;
   assert.deepEqual(shown.defaults.map((d) => d.id), DEFAULT_IDS);
   assert.ok(shown.defaults.every((d) => d.default === true));
-  const hz = shown.defaults.find((d) => d.id === 'humanizer');
-  assert.deepEqual(Object.keys(hz).sort(), ['default', 'file', 'id', 'text']);
-  assert.match(hz.text, /humanizer guide against AI writing patterns, version 4\.0\.0, vendored/);
-  assert.match(hz.file, /vendor\/humanizer\/humanizer\.md$/);
-  assert.doesNotMatch(run.stdout, /Wikipedia|<writing_guide>|Signs of AI writing/, 'the listing never prints the guide');
+  assert.ok(shown.defaults.every((d) => !d.file));
   assert.equal(shown.rules, '', 'the person\'s own rules stay separate and empty');
   assert.equal(fs.existsSync(paths.writingRulesPath()), false, 'the defaults are not written into the person\'s file');
 });
@@ -210,47 +204,53 @@ test('the person\'s own rules work beside the default, and a file of any size re
   assert.ok(w.buildWritingRequest({ job, profile, questions: qs, rulesText: full }).prompt.includes(full));
 });
 
-test('removing humanizer takes the framing and the guide out of every prompt and changes no other default; a removal holds after a reload', () => {
+test('old removal settings stay valid and an unknown default cannot be activated', () => {
   resetRules();
-  runJobs(homeDir, ['writing', 'rules', 'add', '--words', 'short sentences']);
-  const before = writerPrompts();
-  const r = runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'humanizer']);
-  assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json.defaults.map((d) => d.id), DEFAULT_IDS.filter((i) => i !== 'humanizer'));
-  for (const p of [...writerPrompts(), referralPrompt(), w.buildRoundRequest({ sheets: [], leads: [LEAD1], intros: [], profile }).prompt]) {
-    assert.ok(!p.includes(w.HUMANIZER_FRAMING));
-    assert.doesNotMatch(p, /<writing_guide>|<\/writing_guide>/);
-    assert.ok(!p.includes(GUIDE.split('\n')[10]), 'no line of the guide');
-    assert.ok(p.includes(SHORT_BLOCK), 'the other five defaults keep their text and order');
-    assert.match(p, /own writing rules[\s\S]*short sentences/);
-  }
-  assert.ok(before.every((p, i) => p.includes(SHORT_BLOCK) && writerPrompts()[i].length < p.length));
-  // it stays removed: another rule added, another list, and a new process all read the same file
-  runJobs(homeDir, ['writing', 'rules', 'add', '--words', 'plain words']);
-  assert.deepEqual(runJobs(homeDir, ['writing', 'rules']).json.defaults.map((d) => d.id), DEFAULT_IDS.filter((i) => i !== 'humanizer'));
-  assert.doesNotMatch(runJobs(homeDir, ['write-prompt', '--leads', 'x']).stdout, /writing_guide/);
-  // every other default is removable on its own, and an unknown id is refused
+  fs.mkdirSync(path.dirname(w.removedDefaultsPath()), { recursive: true });
+  fs.writeFileSync(w.removedDefaultsPath(), JSON.stringify(['humanizer', 'one_ask']));
+  assert.deepEqual(runJobs(homeDir, ['writing', 'rules']).json.defaults.map((d) => d.id), DEFAULT_IDS.slice(0, -1));
+  assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'humanizer']).code, 2);
   assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'job_words']).code, 0);
-  assert.equal(w.defaultRulesBlock().includes('Do not use: passionate'), false);
-  assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'something_else']).code, 2, 'only a known default can be removed');
+  for (const p of writerPrompts()) assert.doesNotMatch(p, /Do not use: passionate|End a message with one specific ask|writing_guide/);
   resetRules();
 });
 
-test('the paid writer\'s estimate counts the rules text and the active defaults, and drops when humanizer is removed', () => {
+test('the estimate counts the current brief, the remaining defaults and every character of personal rules', () => {
   resetRules();
-  const prices = w.promptExtraTokens('');
-  const defaultsChars = w.defaultRulesBlock().length;
-  assert.equal(prices, Math.ceil(defaultsChars / 4));
-  assert.ok(prices > 8000, `the guide is about 8,400 tokens: ${prices}`);
-  const extra = w.promptExtraTokens('x'.repeat(40000));
-  assert.equal(extra - prices, 10000, 'the rules text counts, characters divided by 4');
-  const work = { sheets: [], leads: [LEAD1], intros: [] };
-  const withGuide = w.splitRound(work, 1e9, prices)[0].estimateCents;
-  const bigger = w.splitRound(work, 1e9, extra)[0].estimateCents;
-  assert.ok(bigger > withGuide);
-  runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'humanizer']);
-  const without = w.promptExtraTokens('');
-  assert.ok(without < prices / 10);
-  assert.ok(w.splitRound(work, 1e9, without)[0].estimateCents < withGuide);
+  const base = w.promptExtraTokens('');
+  assert.ok(base < 1200 && base >= w.defaultRulesBlock().length / 4);
+  const extra = w.promptExtraTokens('x'.repeat(40001));
+  assert.equal(extra - w.promptExtraTokens('x'), 10000, '40,000 more characters under the same personal rules heading');
+  const work = { leads: [LEAD1] };
+  assert.ok(w.splitRound(work, 1e9, extra)[0].estimateCents > w.splitRound(work, 1e9, base)[0].estimateCents);
+  for (const id of DEFAULT_IDS) w.removeDefault(id);
+  assert.ok(w.promptExtraTokens('') < base);
   resetRules();
+});
+
+test('give the same project evidence to the writer in every application path, with distinct instructions for each format', () => {
+  const applicant = { ...profile, facts: { ...profile.facts, project_ledger: 'I built the import preview. Accounting checked the first file.' } };
+  const job = mkJob({ desc: 'Help store staff recover from interrupted imports.' });
+  const questions = [{ label: 'Cover letter' }, { label: 'What did you build?', maxLength: 200 }];
+  const contacts = [{ name: 'Bo', channel: 'email', cares: 'reliable imports' }];
+  const form = w.buildWritingRequest({ job, profile: applicant, questions }).prompt;
+  const intro = w.buildIntroRequest({ job, profile: applicant, contacts }).prompt;
+  const round = w.buildRoundRequest({ sheets: [{ job, fields: questions }], intros: [{ job, contacts }], profile: applicant }).prompt;
+  const messages = w.buildContactMessageRequest({ jobs: [job], profile: applicant, contacts }).prompt;
+  for (const p of [form, round, intro, messages]) {
+    assert.ok(p.includes(applicant.facts.project_ledger));
+    assert.ok(p.includes(job.desc));
+    assert.match(p, /separate facts without evidence/);
+    assert.match(p, /Do not invent motives/);
+  }
+  for (const p of [form, round]) {
+    assert.match(p, /Application answer: answer the exact question first/);
+    assert.match(p, /use STAR privately/);
+    assert.match(p, /Cover letter:.*beyond a resume recap/);
+    assert.match(p, /Resume text: only when explicitly requested/);
+    assert.match(p, /"limit":200/);
+  }
+  for (const p of [round, intro, messages]) assert.match(p, /one specific reason to reply/);
+  assert.doesNotMatch(form, /Keep outreach brief/);
+  assert.doesNotMatch(intro, /Cover letter:/);
 });

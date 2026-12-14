@@ -239,9 +239,8 @@ test('a profile with the removed careerOps field is refused with the field named
 test('no file in the skill or the README mentions the removed feature', () => {
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
   const files = [...walk(path.join(ROOT, 'skills', 'everjobs-start')), path.join(ROOT, 'README.md')].filter((f) => /\.(md|mjs|json)$/.test(f));
-  // NOTICE.md, and the two source files that point to it, credit the career-ops project whose writing wording and style code the writer
-  // uses; that credit is not the removed feature, which had its own script, setup step and pipeline command
-  const credit = (f) => path.basename(f) === 'NOTICE.md' || ['writing.mjs', 'style.mjs'].includes(path.basename(f)) && /NOTICE\.md/.test(fs.readFileSync(f, 'utf8'));
+  // NOTICE.md credits the source of the wording in writing.mjs.
+  const credit = (f) => path.basename(f) === 'NOTICE.md' || path.basename(f) === 'writing.mjs' && /NOTICE\.md/.test(fs.readFileSync(f, 'utf8'));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), credit(f) ? /careerops\.mjs|setup careerops|pipeline add/i : /career[- ]ops|careerops\.mjs|setup careerops|pipeline add/i, f);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'careerops.mjs')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'references', 'careerops.md')), false);

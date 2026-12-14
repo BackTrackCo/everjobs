@@ -363,12 +363,12 @@
       "priceCheckedAt": "2026-11-26",
       "inPerMillionUsd": 3.15,
       "outPerMillionUsd": 15.75,
-      "note": "the seller's price for the Neon writer, its 5% included; Tenjin charges no routing fee on a Neon job. One writer job is one round. Fitted to two round shapes measured live on 2026-12-09 on the shipped prompt; see job.basis.",
+      "note": "the seller's price for the Neon writer, its 5% included; Tenjin charges no routing fee on a Neon job. One writer job is one round. The fixed and reasoning estimates use the earlier prompt measured on 2026-12-09. The current brief, rules, examples and contact posting text are estimated separately at four characters per input token.",
       "job": {
         "inTokens": 17714,
         "reasoningTokens": 7319,
         "reasoningPerItem": 784,
-        "basis": "measured 2026-12-09 on the shipped prompt (the default rules and the humanizer guide in it), set to fit the reasoning of two round shapes at effort low: 2 sheets and 1 intro (3 texts) gave 9,671 reasoning tokens in one run ($0.264737), and the mean of three runs of 5 sheets and 13 messages (18 texts) gave 21,436 (spread 22%; $0.467 to $0.537, mean $0.506). A fixed part and one term for each text through those two points: 784 tokens a text and 7,319 fixed. Two shapes cannot separate an application from an intro, so the term is the same for both"
+        "basis": "measured 2026-12-09 with the previous writing guide and defaults, set to fit the reasoning of two round shapes at effort low: 2 sheets and 1 intro (3 texts) gave 9,671 reasoning tokens in one run ($0.264737), and the mean of three runs of 5 sheets and 13 messages (18 texts) gave 21,436 (spread 22%; $0.467 to $0.537, mean $0.506). A fixed part and one term for each text through those two points: 784 tokens a text and 7,319 fixed. Two shapes cannot separate an application from an intro, so the term is the same for both"
       },
       "application": {
         "inTokens": 1800,

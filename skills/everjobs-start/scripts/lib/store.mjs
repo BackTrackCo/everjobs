@@ -256,7 +256,7 @@ export function applyOp(state, op) {
       } else if (text.length > 300) throw new Error('an X or LinkedIn intro is under 300 characters');
       // The draft check: `op.facts` is the profile's facts, set by the callers that have the profile. A contact made from a post has only a
       // username, so its greeting names no one.
-      const bad = checkMessage(text, { channel: c.channel, profile: { facts: op.facts || {} }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
+      const bad = checkMessage(text, { channel: c.channel, subject: op.subject, profile: { facts: op.facts || {}, resumeText: op.resumeText }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
       if (bad.length) throw new Error(`the intro is refused: ${bad.join('; ')}`);
       c.intro = { channel: c.channel, subject: c.channel === 'email' ? String(op.subject) : null, text, writtenAt: op.at || new Date().toISOString(), sources: [c.sourceUrl] };
       break;

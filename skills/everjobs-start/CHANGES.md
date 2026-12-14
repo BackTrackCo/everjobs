@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
+- Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
+- Keep approved drafts with their original application. Check generated answers and messages for unsupported figures and copied passages.
+- Estimate paid calls using the current instructions, approved excerpts and contact posting text.
+
 ## 0.1.0
 
 First release of Job Search.
