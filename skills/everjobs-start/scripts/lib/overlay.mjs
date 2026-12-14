@@ -4,6 +4,7 @@ import { graph } from './graph.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 import { companyExcludedBy } from './employer.mjs';
+import { placesOf } from './profile.mjs';
 
 const DAY = 86400000;
 export const rulesFile = () => path.join(stateDir(), 'rules.json');
@@ -147,10 +148,9 @@ export function applyRulesToJob(job, overlay, now = Date.now()) {
 }
 
 export function effectiveProfile(profile, overlay) {
-  const p = { ...profile, places: [...(profile.places || [])] };
+  const p = { ...profile, places: [...placesOf(profile)] };
   for (const r of overlay.rules || []) {
     if (r.effect === 'place' && r.value) p.places.push(String(r.value));
-    if (r.effect === 'remote') p.remote = r.value !== false && r.value !== 'false';
   }
   return p;
 }
