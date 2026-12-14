@@ -74,8 +74,10 @@ export function pickMessage(state, list) {
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
-// from the reasons the check gave (most common first, under the line).
+// from the reasons the check gave (most common first, under the line). While jobs still wait for the check, it says that instead.
 export function nothingFits(state) {
+  const waiting = Object.values(checkBacklog(state)).reduce((a, b) => a + b, 0);
+  if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to pick from yet.`;
   const counts = {};
   for (const j of Object.values(state.jobs)) if (j.status === 'skipped' && j.skipReason) counts[j.skipReason] = (counts[j.skipReason] || 0) + 1;
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 8);

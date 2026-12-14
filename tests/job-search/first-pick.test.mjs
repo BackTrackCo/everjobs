@@ -129,6 +129,13 @@ test('nothing fits: the report says so and gives the check\'s reasons for the on
   assert.equal(store.loadState().start.pick.status, 'pending');
 });
 
+test('nothing passed the check yet while jobs still wait for it: the report says they wait, not that nothing fits', () => {
+  fresh([checked(1, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(2, { status: 'new', mark: null, fit: null }), checked(3, { status: 'new', mark: null, fit: null })]);
+  const out = J('report').stdout;
+  assert.equal(out, '2 jobs still wait for the check, so there is nothing to pick from yet.\n');
+  assert.equal(store.loadState().start.pick.status, 'pending');
+});
+
 test('one push once the list is shown, which nothing rides on; a kept pick pushes nothing', () => {
   fresh([checked(1), checked(2), checked(3)]);
   assert.equal(work.notifyLine(store.loadState(), empty, Date.now()).line, null, 'not before the list is shown');
