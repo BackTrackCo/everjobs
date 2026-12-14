@@ -5,7 +5,7 @@
 // later change; `testForm` is true while no test form (dry run) is confirmed; `allow` is what sending automatically may also do (below).
 const OWN_SITE = ", on the company's own site";
 // What sending automatically may also do without showing the person first, as they answered `J ask auto` (`profile.autoAllow`): 'terms'
-// agrees to legal terms (privacy notices, terms, arbitration), 'answers' sends the answers it writes to new questions (with the writing
+// ticks the legal checkboxes a form requires (privacy notices, terms, arbitration), 'answers' sends the answers it writes to new questions (with the writing
 // consent). The card's default answer is terms alone; a profile with no `autoAllow` has neither. Each counts only while the mode is auto_no_new.
 export const AUTO_ALLOW = ['terms', 'answers'];
 export const allows = (profile = {}, what) => profile.applyMode === 'auto_no_new' && (profile.autoAllow || []).includes(what);

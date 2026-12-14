@@ -133,6 +133,15 @@ test('1: Send automatically, each permission on its own: terms ticks a legal box
   assert.equal(fails(profileOf({ autoAllow: ['answers'] }), false), 'writing_needs_yes', 'the answers it writes still need the writing consent');
   assert.equal(ticked(sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile: profileOf({ applyMode: 'attended', autoAllow: ['terms'] }) })), false, 'a permission counts only under Send automatically');
 });
+test('1: the terms permission ticks only the legal boxes the form requires; an optional one stays empty and is not asked', () => {
+  const MARKETING = 'I consent to receive marketing emails';
+  const questions = [termsQ, { label: MARKETING, required: false, type: 'checkbox' }];
+  const j = job(5, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' }, [store.normLabel(MARKETING)]: { source: 'legal' } } });
+  const sheet = sheetLib.buildSheet({ job: j, questions, profile: profileOf({ autoAllow: ['terms'] }) });
+  assert.equal(ticked(sheet), true);
+  assert.equal(sheet.fields.some((f) => f.label === MARKETING), false);
+  assert.equal(sheet.unanswered.some((u) => u.label === MARKETING), false);
+});
 
 test('1: turning off the terms permission builds each ready sheet again: a legal box it ticked waits for the person', () => {
   const terms = profileOf({ autoAllow: ['terms'] });
