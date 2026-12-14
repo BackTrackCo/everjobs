@@ -448,7 +448,7 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   assert.deepEqual(q.validateAsk(card.json), []);
   assert.deepEqual([card.json.questions.length, card.json.questions[0].multiSelect], [1, true]);
   const says = (on, text, why) => {
-    assert.equal(text.includes('agree to privacy terms for you'), on.includes('terms'), `${why}: ${text}`);
+    assert.equal(text.includes('tick the legal checkboxes'), on.includes('terms'), `${why}: ${text}`);
     assert.equal(text.includes('answers I write'), on.includes('answers'), `${why}: ${text}`);
   };
   fresh({ ...profile, resumeText: 'x' });

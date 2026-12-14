@@ -40,7 +40,7 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 Say how at setup, in your own words, or ask to change it later.
 
 - **Fill and send after your yes (default):** you see the prepared answers, then it fills and submits.
-- **Send automatically:** after your consent and a dry run, it submits jobs that match your rules, score 90 or more and are marked fit. By default it agrees to privacy terms, and new answers wait for your yes.
+- **Send automatically:** after your consent and a dry run, it submits jobs that match your rules, score 90 or more and are marked fit. By default it ticks the legal checkboxes on forms, and new answers wait for your yes.
 - **Fill them, you press submit:** it fills the form.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 

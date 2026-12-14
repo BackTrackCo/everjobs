@@ -184,14 +184,14 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
-// After the person picks Send automatically (in setup or as a later change): one short card. Its default answer agrees to privacy terms and
+// After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
-    questions: [q('On my own', 'By default, I agree to privacy terms for you, and new answers wait for your yes. Want to change that?', [
-      { label: 'Keep that (Recommended)', description: 'Terms agreed, answers wait.' },
+    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you, and new answers wait for your yes. Want to change that?', [
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
       { label: 'Also send my answers', description: 'No yes for new answers.' },
-      { label: 'Ask me about terms too', description: 'Each term waits for your yes.' },
+      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
     ], true)],
     also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
     next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',

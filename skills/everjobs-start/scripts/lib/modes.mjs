@@ -14,8 +14,8 @@ const permits = (allow = []) => {
   const terms = allow.includes('terms');
   const answers = allow.includes('answers');
   return {
-    also: answers ? `, with answers I write${terms ? ', and agree to privacy terms for you' : ''}` : terms ? ' and agree to privacy terms for you' : '',
-    waits: answers ? (terms ? '' : 'Privacy terms wait for your yes') : terms ? 'New answers wait for your yes' : 'Privacy terms and new answers wait for your yes',
+    also: answers ? `, with answers I write${terms ? ', and tick the legal checkboxes for you' : ''}` : terms ? ' and tick the legal checkboxes for you' : '',
+    waits: answers ? (terms ? '' : 'Legal checkboxes wait for your yes') : terms ? 'New answers wait for your yes' : 'Legal checkboxes and new answers wait for your yes',
   };
 };
 export const MODES = {
