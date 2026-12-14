@@ -20,7 +20,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { AUTO_MODES, WRITING_HOLDS, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent, testFormWaiting } from './lib/apply.mjs';
+import { AUTO_MODES, WRITING_HOLDS, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent, testFormWaiting, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, findTenjin, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -2067,6 +2067,14 @@ const commands = {
     if (flags.freelance !== undefined && !['off', 'also', 'only'].includes(flags.freelance)) return out({ error: 'freelance must be off, also or only' }, 2);
     // A later record changes only the parts it is given: the rest stay as the person set them (the first record fills in the defaults).
     const mode = flags.mode || profile.applyMode || 'attended';
+    // The switch into sending automatically is the one record that turns it on: the person's yes ("Apply for me from the start", or
+    // "Yes, send them") is the consent, under their own unattended rules or, with none, the ones their search gives. A record that keeps
+    // an auto mode (a new schedule, count or place) never records it again, so a consent the person took back stays off. A switch the
+    // rules cannot cover saves nothing, so a failed switch leaves no rules and no mode behind.
+    const switching = AUTO_MODES.includes(mode) && !AUTO_MODES.includes(profile.applyMode);
+    const unattended = switching && !profile.unattended ? derivedUnattended(profile) : profile.unattended;
+    const needs = switching ? unattendedProblems({ unattended }) : [];
+    if (needs.length) return out({ error: `nothing is saved: sending automatically needs rules it cannot get (${needs.join('; ')})`, needs, next: 'Finish the search (a role, and a place or remote: references/setup.md steps 2 and 4) or set complete unattended rules (step 8), then record again.' }, 4);
     const frequency = parsedEvery || profile.frequency || 'daily';
     // No answer to the count means no limit: nothing is recorded. A catch-up and the number for each round are one rule.
     let positions = 'skip';
@@ -2088,13 +2096,7 @@ const commands = {
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
-    // The switch into sending on their own is the one record that turns it on: the person's yes ("Apply for me from the start", or
-    // "Yes, send them") is the consent, under their own unattended rules or, with none, the ones their search gives. A record that keeps
-    // an auto mode (a new schedule, count or place) never records it again, so a consent the person took back stays off.
-    const switching = AUTO_MODES.includes(mode) && !AUTO_MODES.includes(profile.applyMode);
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(switching && !profile.unattended ? { unattended: derivedUnattended(profile) } : {}) };
-    writeJsonAtomic(profileFile(), nextProfile);
-    if (fillOnlyFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
+    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(unattended ? { unattended } : {}) };
     const now = new Date().toISOString();
     // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode. The freelance question comes
     // after a post review reports a freelance or contract offer (J work carries askFreelance). Neither is asked at setup. `--later` keeps
@@ -2108,13 +2110,8 @@ const commands = {
     updateState((s) => {
       s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
-      try {
-        recordConsent(s, nextProfile, overlay, Date.now(), 'wait');
-      } catch (e) {
-        consent = { ok: false, needs: e.message };
-        return;
-      }
-      (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send on my own)' });
+      recordConsent(s, nextProfile, overlay, Date.now(), 'wait');
+      (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
       // Applications the person said yes to already went out: they have seen how it answers, so there is no test form. Before any, the
       // first form it fills on its own waits for their yes (J ask dryrun).
       const seen = approvedSent(s).approved > 0;
@@ -2123,13 +2120,16 @@ const commands = {
       if (s.start.later && !s.start.later.doneAt) s.start.later = { ...s.start.later, doneAt: now };
       consent = { ok: true, testForm: !seen };
     });
+    // The rules are saved only after the consent that covers them is recorded.
+    writeJsonAtomic(profileFile(), nextProfile);
+    if (fillOnlyFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
     const auto = AUTO_MODES.includes(mode);
     const consentNow = auto ? consentStatus(stAfter, nextProfile, overlay) : null;
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
     // yes to the offer to send on their own gets that card's own line.
-    const fromOffer = switching && !first && laterArmed && consent && consent.ok;
+    const fromOffer = switching && !first && laterArmed;
     const say = fromOffer ? qs.LATER_SAY : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm: auto && !dryRunDone(stAfter, nextProfile, overlay), reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back, or the rules changed since) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';

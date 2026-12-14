@@ -167,6 +167,18 @@ test('turning off sending on its own stays off when a later record changes only 
   assert.equal(J('start', 'record', '--mode', 'auto_no_new').json.consent.ok, true);
 });
 
+test('a switch to sending on its own that the rules cannot cover saves nothing: no rules, no mode, no count, no consent', () => {
+  const { places, ...noPlace } = BASE;
+  reset([], { ...noPlace, search: { role: 'software engineer' }, applyMode: 'attended' });
+  const rulesFile = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json');
+  const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+  const before = [read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())];
+  const r = J('start', 'record', '--mode', 'auto_no_new', '--catch-up', '20', '--per-round', '5', '--words', 'Yes, send them');
+  assert.equal(r.code, 4, r.stdout);
+  assert.match(r.json.needs.join(), /no place/);
+  assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
+});
+
 test('a new plan record takes no auto_write; an older profile that has it keeps working', () => {
   reset([], { ...BASE, applyMode: 'attended' });
   const before = fs.readFileSync(profileFile(), 'utf8');
