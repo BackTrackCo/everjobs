@@ -85,7 +85,7 @@ test('record: a saved answer wins, a free-text field gets the phrase of where th
   assert.equal(build(board, HEAR(null, 'input_text')).fields[0].value, 'Greenhouse job board');
   assert.equal(build({ ...board, via: 'hn' }, HEAR(null, 'input_text')).fields[0].value, 'Hacker News');
   assert.ok(sheet.TAGS.includes('record'));
-  assert.deepEqual(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))), { ok: true, problems: [] }, 'a record field needs no writing consent');
+  assert.deepEqual(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))), { ok: true, problems: [] }, 'a record field is not new writing');
 });
 
 // ---- fill it, I submit; the mode; may-submit; withdraw; the state line ---------------------------------

@@ -157,9 +157,10 @@ test('the work-list commit marks the sheets as brought, once', () => {
 test('auto: the count limits the applications of one period; the rest wait and none is dropped', () => {
   const jobs = readyJobs(4);
   const s = stateOf(jobs);
-  ap.recordConsent(s, profile, empty, NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(profile, empty) };
-  const next = (o) => ap.applyNext({ state: s, profile: { ...profile, frequency: 'daily' }, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
+  const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
+  ap.recordConsent(s, auto, empty, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
   for (const j of jobs) j.fit = 90;
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
@@ -171,9 +172,9 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const third = next(o);
   assert.equal(third.refused, 'period_max');
   assert.equal(Object.values(s.jobs).filter((j) => j.status === 'apply_ready').length, 2, 'the rest are waiting, not dropped');
-  const later = ap.applyNext({ state: s, profile: { ...profile, frequency: 'daily' }, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
+  const later = ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
   assert.ok(later.handout, 'the next period');
-  assert.ok(ap.applyNext({ state: s, profile, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
+  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
 });
 
 test('the positions rule keeps the words and date, and is a number or none', () => {

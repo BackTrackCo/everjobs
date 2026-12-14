@@ -11,14 +11,13 @@ const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, unattended: U };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', unattended: U };
 
 // Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
 const LIMIT_COMMANDS = [
   ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'more'],
   ['rules', 'remove', 'r1'],
   ['consent', 'record', 'unattended'],
-  ['consent', 'record', 'writing'],
   ['writing', 'approve', 'k1'],
   ['answer', 'add', '--label', 'Q', '--value', 'A'],
   ['fact', 'set', 'phone', '+49123'],
@@ -54,7 +53,7 @@ test('each of those commands refuses while a batch is open, changes nothing, and
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   assert.deepEqual(ov.loadOverlay(), { rules: [], lessons: [] });
   assert.deepEqual(ans.loadAnswers(), { entries: [] });
-  assert.equal(store.loadState().consent.writing, null);
+  assert.equal(store.loadState().consent.unattended, null);
   b.closeBatch();
 });
 
@@ -75,7 +74,7 @@ test('a batch is a record in state.json, not a file or a hook', () => {
   assert.equal(store.loadState().batch, null);
 });
 
-test('end to end: in an unattended batch with no writing consent, a new-writing job reaches no submit by any of those commands', () => {
+test('end to end: in an unattended batch, a new-writing job reaches no submit by any of those commands', () => {
   const Q = [{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Resume/CV', required: true, type: 'input_file' }, { label: 'Why us?', required: true, type: 'textarea', maxLength: 300 }];
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', url: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], drafts: { 'Why us?': 'I enjoy building tools.' } });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
@@ -90,14 +89,13 @@ test('end to end: in an unattended batch with no writing consent, a new-writing 
   assert.equal(runJobs(home, ['dryrun', 'confirm']).code, 0);
   assert.equal(runJobs(home, ['batch', 'open', '--unattended', '--upload', profile.resumePath]).code, 0);
   for (const c of LIMIT_COMMANDS) assert.equal(runJobs(home, c).code, 4, c.join(' '));
-  assert.equal(runJobs(home, ['ops', '[{"op":"consent","which":"writing"}]']).code, 2);
+  assert.equal(runJobs(home, ['ops', '[{"op":"consent","which":"unattended"}]']).code, 2);
   const next = runJobs(home, ['apply', 'next', '--unattended']);
   assert.equal(next.code, 4);
   assert.equal(next.json.handout, null);
-  assert.deepEqual(next.json.queue, [{ key: j.key, reason: 'writing_needs_yes' }]);
+  assert.deepEqual(next.json.queue, [{ key: j.key, reason: 'new_answer_needs_yes' }]);
   assert.equal(next.json.batchClosed, true);
   assert.equal(store.loadState().applications.length, 0);
-  assert.equal(store.loadState().consent.writing, null);
   assert.deepEqual(ans.loadAnswers().entries, []);
   // the person, outside the batch, approves the text: now it is an earlier answer
   assert.equal(runJobs(home, ['writing', 'approve', j.key]).code, 0);

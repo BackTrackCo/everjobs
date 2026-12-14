@@ -224,6 +224,14 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
 });
 
+test('the switch reads remote as every reader does: an older profile that kept it at the top level gets remote-only rules', () => {
+  const { places, ...noPlace } = BASE;
+  reset([], { ...noPlace, places: [], remote: true, search: { role: 'software engineer' }, applyMode: 'attended' });
+  const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual([profileNow().unattended.places, profileNow().unattended.remote], [[], true]);
+});
+
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {
   const a = ready(1);
   const b = ready(2);

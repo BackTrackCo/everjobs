@@ -334,10 +334,10 @@ test('a form that needs a file holds the job when the resume is text only, and n
 });
 
 test('the middle mode still writes: a draft held for the yes shows in full in the report, and only the submit waits', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['writing_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['new_answer_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: writing_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
+  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
 });
 
 test('the host is resolved before every hop: a name that resolves inside is refused, and so is a failed lookup', async () => {

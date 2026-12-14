@@ -67,7 +67,7 @@ export function emptyState() {
     repairs: { seq: 0, requests: {}, replays: {} },
     lease: null,
     update: { lastCheckAt: null, status: null, installed: null, waiting: null },
-    consent: { unattended: null, writing: null, dryRun: { records: [], confirmedAt: null } },
+    consent: { unattended: null, dryRun: { records: [], confirmedAt: null } },
     notified: {},
     shown: {},
     lastReportAt: null, // the last message the person got (J report): a later one covers what is new since then

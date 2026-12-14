@@ -238,7 +238,7 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Intro to copy \(x\), you send it yourself: Hi Bo/);
 });
 
-test('intro length checks per channel; no consent gate and no writing_needs_yes', () => {
+test('intro length checks per channel; no consent gate and no hold', () => {
   reset();
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/71' });
   store.updateState((s) => { s.jobs[j.key] = j; });
@@ -258,19 +258,18 @@ test('intro length checks per channel; no consent gate and no writing_needs_yes'
 test('every consent change and writing approval gets a notification and a report line', () => {
   reset();
   runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
-  runJobs(home, ['consent', 'record', 'writing']);
   runJobs(home, ['consent', 'record', 'unattended']);
   const w = runJobs(home, ['work', '--commit', '--unattended']);
-  assert.match(w.json.notify, /consent changed: writing consent recorded; unattended consent recorded/);
+  assert.match(w.json.notify, /consent changed: unattended consent recorded/);
   assert.equal(runJobs(home, ['work', '--commit', '--unattended']).json.notify, null, 'once');
-  runJobs(home, ['consent', 'revoke', 'writing']);
+  runJobs(home, ['consent', 'revoke', 'unattended']);
   assert.equal(runJobs(home, ['work', '--commit', '--unattended']).json.notify, null, 'one push a day');
   store.updateState((s) => { s.pushDay = null; }); // the next day
-  assert.match(runJobs(home, ['work', '--commit', '--unattended']).json.notify, /writing consent revoked/);
+  assert.match(runJobs(home, ['work', '--commit', '--unattended']).json.notify, /unattended consent revoked/);
   const text = runJobs(home, ['report']).stdout;
   assert.match(text, /## Consent changes/);
-  assert.match(text, /writing consent recorded/);
-  assert.match(text, /writing consent revoked/);
+  assert.match(text, /unattended consent recorded/);
+  assert.match(text, /unattended consent revoked/);
   assert.doesNotMatch(runJobs(home, ['report']).stdout, /## Consent changes/, 'shown once, then acknowledged');
 });
 

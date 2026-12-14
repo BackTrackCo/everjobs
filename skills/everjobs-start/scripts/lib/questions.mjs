@@ -11,7 +11,7 @@ import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { MODES, MODE_ORDER, RECORD_MODE, modeKey } from './modes.mjs';
-import { placesOf } from './profile.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -128,9 +128,6 @@ I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAUL
     next: PLAN_NEXT,
   };
 }
-// Remote as the person said it: true takes remote jobs too (with no place, remote jobs only), false is in person or hybrid only, and
-// null is not said.
-const remoteOf = (profile = {}) => { const r = [(profile.search || {}).remote, profile.remote]; return r.includes(true) ? true : r.includes(false) ? false : null; };
 const workWords = (profile = {}) => { const r = remoteOf(profile); return r === false ? 'in person or hybrid' : r === true ? (placesOf(profile).length ? 'in person, hybrid or remote' : 'remote') : ''; };
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,

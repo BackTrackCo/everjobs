@@ -405,3 +405,15 @@ test('the say-back names the saved places, the job count and in person, hybrid o
     assert.ok(line.includes(`, ${work}:`), `${work}: ${line}`);
   }
 });
+
+test('the remote choice, saved where setup saves it, reaches the YC search and the web search; an older top-level remote still counts', async () => {
+  const ws = await import('../../skills/everjobs-start/scripts/lib/websearch.mjs');
+  const yc = [{ name: 'Munich', slug: 'munich' }, { name: 'Remote', slug: 'remote' }];
+  const remoteOnly = { search: { role: 'backend engineer', remote: true }, places: [] }; // as setup step 4 saves it
+  assert.equal(yclib.placeSlug(yc, remoteOnly), 'remote');
+  assert.equal(yclib.placeSlug(yc, { ...remoteOnly, search: { role: 'backend engineer', remote: false } }), null, 'in person or hybrid: no remote page');
+  assert.equal(yclib.placeSlug(yc, { search: { role: 'backend engineer' }, remote: true, places: [] }), 'remote');
+  const plan = ws.webPlan(remoteOnly, null, NOW);
+  assert.ok(plan.queries[0].includes(' remote'));
+  assert.equal(plan.query.remote, true);
+});
