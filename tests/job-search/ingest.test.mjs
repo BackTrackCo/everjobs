@@ -152,7 +152,7 @@ test('search_due: with Tenjin it is the plan of the round, due at the first run;
   assert.match(plan.gate, /model: "haiku"/);
   s.held.push({ reason: 'tenjin_missing', detail: 'missing' });
   const [due] = items(s, NOW);
-  assert.deepEqual(due.query, { role: 'software engineer', place: 'Berlin', remote: false, since: '2026-11-09' });
+  assert.deepEqual(due.query, { role: 'software engineer', places: ['Berlin'], remote: false, since: '2026-11-09' });
   assert.equal(due.routed, false, 'the free web searches run without Tenjin');
   s.routed.lastSearchAt = new Date(NOW - 3600000).toISOString();
   assert.equal(items(s, NOW).length, 0);

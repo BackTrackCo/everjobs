@@ -11,6 +11,7 @@ import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { placesOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -139,7 +140,6 @@ I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAUL
 }
 // The person's name as setup saved it from the resume (the first_name and last_name facts); empty until then.
 const nameOf = (profile = {}) => [(profile.facts || {}).first_name, (profile.facts || {}).last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
-const placesOf = (profile = {}) => (profile.places && profile.places.length ? profile.places : (profile.search || {}).place ? [profile.search.place] : []);
 // Remote as the person said it: true takes remote jobs too (with no place, remote jobs only), false is in person or hybrid only, and
 // null is not said.
 const remoteOf = (profile = {}) => { const r = [(profile.search || {}).remote, profile.remote]; return r.includes(true) ? true : r.includes(false) ? false : null; };
