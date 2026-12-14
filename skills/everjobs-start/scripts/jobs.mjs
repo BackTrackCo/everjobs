@@ -12,11 +12,11 @@ import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNoti
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
+import { applyProjectDraft, applyRoundDrafts, checkJobSheet, keepDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, projectTokens, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
@@ -48,7 +48,8 @@ import { addWatch, removeWatch } from './lib/watchlist.mjs';
 import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, storeOne } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
-import { applyFactAnswer, buildFactQuestions, collectFacts, splitByOptions } from './lib/facts.mjs';
+import { applyFactAnswer, buildFactQuestions, collectFacts, recordProjectReply, splitByOptions } from './lib/facts.mjs';
+import { isProject, nextProject, projectsOf, withProject } from './lib/projects.mjs';
 import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/profile.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
@@ -142,6 +143,12 @@ const out = (o, code = 0) => {
 };
 const readJsonArg = (arg) => JSON.parse(arg === '-' ? fs.readFileSync(0, 'utf8') : fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : arg);
 const profileFile = () => path.join(stateDir(), 'profile.json');
+// Call inside updateState so parallel project replies preserve each other's changes.
+function saveProjectProfile(profile) {
+  const bad = validateProfile(profile);
+  if (bad.length) throw new Error(bad.join('; '));
+  writeJsonAtomic(profileFile(), profile);
+}
 
 function parseArgs(argv) {
   const pos = [];
@@ -190,7 +197,7 @@ function chooseWriter(req, counts = {}, partial = false) {
   if (!featuresOf(st).includes('writing')) return partial ? {} : req;
   const body = partial ? {} : req;
   if ((st.tenjin || {}).status !== 'ready') return { writer: 'opus', fallback: 'not_ready', ...body, next: 'make the Opus call as printed, then record it with --writer opus --fallback not_ready on the result command' };
-  const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens(undefined, counts) + Math.ceil((counts.postingChars || 0) / 4) });
+  const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens(undefined, counts) + (partial ? 0 : projectTokens(readProfile())) + Math.ceil((counts.postingChars || 0) / 4) });
   if (estimateCents > liveRoundLimit()) return { writer: 'opus', fallback: 'needs_approval', ...body, next: 'this one call is over the paid writer\'s per-call share: make the Opus call as printed, then record it with --writer opus --fallback needs_approval' };
   return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
 }
@@ -205,6 +212,14 @@ function writerFlags(flags) {
 // The work a round asks of its writer: the sheets that need writing (their free-text fields and unmapped fields), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
+  // No other application or message can see a one-time detail. The opaque job key
+  // also prevents a delayed result for the original question from filling this one.
+  const retry = nextProject(st);
+  if (retry) {
+    const { job, question, id } = retry;
+    const sheet = { job: { ...job, key: id }, fields: [{ ...question, required: true }], map: [], context: companyContextFor(st, job), retry };
+    return { sheets: [sheet], leads: [], intros: [] };
+  }
   const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions).map((j) => {
     const want = new Set(writableFields(j.sheet).map((u) => u.label));
     const unmapped = new Set(j.sheet.unmapped || []);
@@ -234,8 +249,9 @@ function roundGaps(st, r, part, rec = null) {
   if (rec) work = rec.work;
   else {
     // no record of the parts (a round made before it was kept, or no part named): the work as it stands now
-    const all = roundWork(st, readProfile());
-    const parts = splitRound(all, liveRoundLimit());
+    const profile = readProfile();
+    const all = roundWork(st, profile);
+    const parts = splitRound({ ...all, profile }, liveRoundLimit());
     let cur = all;
     if (part !== undefined && parts[part - 1]) cur = parts[part - 1];
     else if (parts.length > 1) {
@@ -1228,11 +1244,20 @@ const commands = {
     const q = ((job && job.questions) || []).find((x) => x.label === flags.label) || {};
     // An answer to a work question holds for this job only, and goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, { ...q, label: flags.label });
-    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: work });
+    // A complete answer the applicant supplies in place of a project clarification stays with this job.
+    const project = job?.sheet?.unanswered?.some((u) => u.label === flags.label && (u.project || u.rewrite));
+    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: work || project });
     if (work) writeJsonAtomic(profileFile(), withWorkNote(readProfile(), job, flags.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.
-    if (job) updateState((s) => refreshSheets(s, readProfile(), [flags.key], { always: true }));
+    if (job) updateState((s) => {
+      refreshSheets(s, readProfile(), [flags.key], { always: true });
+      const current = s.jobs[flags.key];
+      if (project && current.sheet.fields.some((f) => f.label === flags.label && f.tag === 'answer')) {
+        delete current.projectGaps?.[flags.label];
+        delete current.projectReplies?.[flags.label];
+      }
+    });
     return out(entry);
   },
   async dryrun([sub, key, json]) {
@@ -1345,10 +1370,9 @@ const commands = {
       // One writer call per round: the sheets that need writing, the new leads and the contacts that can be messaged.
       const st = loadState();
       const profile = readProfile();
-      const { sheets } = roundWork(st, profile);
+      const { sheets, leads, intros } = roundWork(st, profile);
       // The context a mapped choice rests on is kept as it was shown, so the result is checked against what the writer saw.
       if (sheets.some((x) => x.map.length)) updateState((s) => { for (const x of sheets) if (x.map.length && s.jobs[x.job.key]) s.jobs[x.job.key].mapContext = x.mapContext; });
-      const { leads, intros } = roundWork(st, profile);
       const waits = namePending(st, profile);
       const outN = (o) => emit(waits && o.writer ? { ...o, next: o.next ? `${o.next}. Also: ${NAME_NEXT}` : NAME_NEXT } : o);
       try {
@@ -1359,7 +1383,7 @@ const commands = {
         if (!featuresOf(st).includes('writing')) return outN({ writer: 'opus', ...req });
         if ((st.tenjin || {}).status !== 'ready') return outN({ writer: 'opus', fallback: 'not_ready', ...req, next: 'make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback not_ready' });
         const limit = liveRoundLimit();
-        const split = splitRound({ sheets, leads, intros }, limit);
+        const split = splitRound({ sheets, leads, intros, profile }, limit);
         if (split.some((w) => w.estimateCents > limit)) return outN({ writer: 'opus', fallback: 'needs_approval', ...req, next: 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback needs_approval' });
         const ids = issueParts(split);
         const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
@@ -1423,7 +1447,14 @@ const commands = {
         const issued = rec && issuedPart(s, { 'part-id': rec.id });
         if (rec && !issued) return { error: 'unknown writer part id' };
         if (issued?.done) return alreadySavedPart(issued);
-        const sheets = applyRoundDrafts(s, r.answers, profile, r.map);
+        const retry = nextProject(s);
+        const request = issued ? issued.work.sheets[0]?.key : retry?.id || Object.keys(r.answers).find((k) => k.startsWith('rewrite:'));
+        const rewriting = request?.startsWith('rewrite:');
+        if (rewriting && (request !== retry?.id || !Object.hasOwn(r.answers, request))) return { error: 'This project rewrite is no longer pending or the job key changed. Run J write-prompt --round.' };
+        const sheets = rewriting
+          ? applyProjectDraft(retry.job, retry, r.answers[request], profile)
+          : applyRoundDrafts(s, r.answers, profile, r.map);
+        if (rewriting) { r.leads = {}; r.intros = {}; }
         if (issued) issued.done = true;
         const leads = saveLeadIntros(s, r.leads, { strict: false });
         let refused = s.__refusedLeadIntros || 0;
@@ -1443,7 +1474,8 @@ const commands = {
         // Only checked answers count as drafts. The full settled spend still belongs to this call.
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}) };
+        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}),
+          ...(rewriting ? { next: nextProject(s) ? 'Run J write-prompt --round for the next project reply.' : 'The sheet has been rechecked. Run J ask facts for any remaining questions and resume the round.' } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {
@@ -1468,7 +1500,7 @@ const commands = {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
-      job.drafts = keptDrafts(job.drafts, r);
+      keepDrafts(job, r);
       if (unread) {
         job.status === 'shortlisted' && (job.status = 'stopped');
         const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
@@ -2047,10 +2079,15 @@ const commands = {
       }
       const profile = readProfile();
       updateState((s) => refreshSheets(s, profile));
+      const retry = nextProject(loadState());
+      if (retry) return out({ count: 0, calls: [], plain: null, rewrite: true, next: 'Run J write-prompt --round and save the result, then J ask facts again.' });
       const built = buildFactQuestions(collectFacts(loadState()));
       updateState((s) => { s.factPlan = built.plan; });
       for (const c of built.calls) { const bad = qs.validateAsk({ questions: c.questions }); if (bad.length) return out({ error: bad.join('; ') }, 2); }
-      return out({ count: built.count, calls: built.calls, plain: built.plain, next: built.count ? 'make each call with the question tool, one after another, then send the plain message; record each answer with J facts answer <id> <the chosen option or their words>, or J facts skip <id> for a skip; facts and approvals never share a call' : 'no fact is missing: nothing to ask' });
+      const projects = Object.entries(built.plan).filter(([, p]) => p.project).map(([id, p]) => ({ id, project: p.project.key, missing: p.project.missing, fields: p.jobs.map(({ key, label }) => ({ job: key, label })) }));
+      const first = projects.length ? 'Check the resume and J fact projects first. For an answer already there, run J facts answer <id> --reuse and the rewrite step in prepare.md, then refresh J ask facts before asking. Project replies save the person’s factual detail automatically. ' : '';
+      return out({ count: built.count, calls: built.calls, plain: built.plain, ...(projects.length ? { projects } : {}),
+        next: built.count ? first + 'Make each call with the question tool, then send the plain message. Record each answer with J facts answer <id> <the chosen option or their words>, or J facts skip <id> for a skip. Keep facts and approvals separate.' : 'no fact is missing: nothing to ask' });
     }
     if (kind === 'referral') {
       // Only the follow-up for a referral that is due ("Is your referral at <company> in?"): the list itself is a plain question at the start,
@@ -2349,10 +2386,11 @@ const commands = {
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
   },
   // The answer to one merged fact question, recorded for every job it names (and as the profile fact when it is one).
-  async facts([sub, id, ...rest]) {
+  async facts([sub, id, ...rest], flags) {
     const plan = loadState().factPlan || {};
-    if (!['answer', 'skip'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id>' }, 2);
-    if (!plan[id]) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
+    const reviewing = sub === 'clarify';
+    if (!['answer', 'skip', 'clarify'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id> | clarify <job> <detail> --label <field> --project project_<name>' }, 2);
+    if (!reviewing && !Object.hasOwn(plan, id)) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
     if (sub === 'skip') {
       return out(updateState((s) => {
         for (const jb of plan[id].jobs) { try { applyOp(s, { op: 'transition', key: jb.key, to: 'skipped', reason: 'the person skipped it at a missing fact' }); } catch {} }
@@ -2361,7 +2399,21 @@ const commands = {
       }));
     }
     const value = rest.join(' ').trim();
-    if (!value) return out({ error: 'facts answer <id> <value>' }, 2);
+    if (!value && flags.reuse !== true) return out({ error: 'facts answer <id> <value>' }, 2);
+    if (reviewing || plan[id].project || flags.project !== undefined || flags.once !== undefined || flags.reuse !== undefined) {
+      if (flags.unattended || (flags.once !== undefined && flags.once !== true) || (flags.reuse !== undefined && flags.reuse !== true)) return out({ error: 'Use project details in an attended turn. Put --once or --reuse last.' }, 2);
+      return out(updateState((s) => {
+        const reply = recordProjectReply(s, readProfile(), id, value, flags, reviewing);
+        const jobs = [...new Set(reply.targets.map((t) => t.key))];
+        refreshSheets(s, reply.profile, jobs, { always: true });
+        for (const t of reply.targets) {
+          if (!s.jobs[t.key].sheet.unanswered.some((u) => u.label === t.label && u.rewrite)) throw new Error('That field changed. Check the sheet again.');
+        }
+        if (!flags.once && !flags.reuse) saveProjectProfile(reply.profile);
+        return { saved: flags.once || flags.reuse ? null : reply.key, rewrite: true, jobs,
+          next: 'Run J write-prompt --round now. Save the result with J write-result --round using the usual writer and spend flags. This is evidence for a draft, never an approval.' };
+      }));
+    }
     const profile = readProfile();
     if (plan[id].factKey) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: value } };
@@ -2379,7 +2431,16 @@ const commands = {
     });
     return out({ recorded: r.jobs.length, jobs: left, needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
   },
-  async fact([sub, name, ...rest]) {
+  async fact([sub, name, ...rest], flags) {
+    if (sub === 'projects') return out({ projects: projectsOf(readProfile()) });
+    if (sub === 'remove' || (sub === 'set' && name?.startsWith('project_'))) {
+      if (!isProject(name) || flags.once !== undefined || flags.unattended) return out({ error: 'Only reusable project facts belong here. Use J facts for a one-time detail.' }, 2);
+      return out(updateState(() => {
+        const next = withProject(readProfile(), name, rest.join(' '), { replace: flags.replace, remove: sub === 'remove' });
+        saveProjectProfile(next);
+        return sub === 'remove' ? { removed: name } : { saved: name };
+      }));
+    }
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
     const profile = readProfile();
     // `account` is a list of hosts where the person has an account: each call adds one.
@@ -2749,7 +2810,7 @@ async function main() {
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
     if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.
-    if (!process.exitCode && (['fact set', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
+    if (!process.exitCode && (['fact set', 'fact remove', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
   } catch (e) {
     out({ error: e.message }, 2);
   }

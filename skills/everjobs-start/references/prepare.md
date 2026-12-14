@@ -12,11 +12,20 @@ Planned jobs (`exact` or `confirmed` employer posting, above any score floor, wi
 
 ## Writing for this job
 
-Give the selected writer the printed prompt directly. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice, or run a rewriting pass. Handle resume uploads with the person's selected file. Cover letters and resume text belong in their own requested fields.
-
-When the person wants to save project details for future applications, use `J fact set project_<short_name> "<approved facts>"`. Keep one entry per project, with the person's role, decisions and actual result in their own terms. Save only details they want both writers to see. Never turn a writing sample, a generated draft or a description of the job into a profile fact.
+Give the selected writer the printed prompt directly. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice or run an extra style pass. Handle resume uploads with the person's selected file. Cover letters and resume text belong in their own requested fields.
 
 Keep claims within the supplied evidence. A feature reaching a product's audience does not establish how many people used it. Two facts about a project do not establish a causal link. Check the company, role, personal motivation and any claims about results during review. For a missing personal reason, ask the person what part of the work they want to do and why.
+
+## Remember project details automatically
+
+Start with the resume and `J fact projects`. Reuse the matching project key even when the employer phrases the question differently. For work listed only on the resume, use its project title to name the key. Ask which project only if the match is ambiguous. Keep team results separate from the person's own work. Checking a measure does not establish who wrote it.
+
+In an attended conversation, automatically save new project facts the person supplies, including factual corrections during review. No save question. Use only the person's factual words, one detail per line. Leave out private material, credentials, logistics, job-specific motives and anything the person says to withhold. Never extract facts from a model's draft, an employer's wording, approval alone or a writing sample.
+
+- **Missing detail.** `J ask facts` identifies project questions in `projects`. Check existing notes before asking. If the resume or a saved project already answers the question, use `J facts answer <id> --project project_<short_name> --reuse` and skip the question. For a project reply use `J facts answer <id> "<detail>"`. The command adds the detail once. Different applications missing the same fact share one question and get separate drafts. If the person identifies a different project, pass `--project project_<short_name>`. Use the same flag for a project clarification to an ordinary unanswered writing field. When the person supplies a finished answer to use verbatim instead, use `J answer add --key <job> --label "<field>" --value "<answer>"` for that job.
+- **During draft review.** If a person clarifies an existing draft, use `J facts clarify <job> "<detail>" --label "<field>" --project project_<short_name>`. If the applicant points to a project already on file, omit the detail and add `--reuse`. For a resume project without notes, use `--project "<exact resume title>" --reuse`. The previous yes no longer applies. For either command, add `--once` when the person limits the detail to this application. For a question covering several fields, select the exact one with `--job <job> --label "<field>"` before `--once`. Never save that detail separately.
+- **Rewrite.** When a command returns `rewrite: true`, run `J write-prompt --round` and `J write-result --round` as in step 3. A rewrite runs alone, uses its printed job identifier and rechecks the sheet. Follow `next` for other pending replies. If the new draft still falls short, ask for the answer once and leave the field open until resolved. Resume the rest of the round. Saving evidence never approves a draft or submission.
+- **Outside a pending answer.** `J fact set project_<short_name> "<detail>"` adds a fact without replacing earlier details. For a correction to a saved fact, add `--replace "<exact earlier line>"` to the relevant command above. To forget an entire project at the person's request, run `J fact remove project_<short_name>`. Rebuild prompts after a change.
 
 ## The paid writer (`writer: "neon"`)
 

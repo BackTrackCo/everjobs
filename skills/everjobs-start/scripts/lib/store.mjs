@@ -221,6 +221,8 @@ export function applyOp(state, op) {
       const allowed = g.transitions[job.status] || [];
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (mark it possible and name the reason in line)'}`);
       job.status = op.to;
+      // A one-time clarification is useful only while its draft is pending.
+      if (g.terminal.includes(op.to) || op.to === 'submitted') delete job.projectReplies;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
       // A fit job that enters a set of 10 gets its layoff search before it is prepared (a `layoff` op ends it).

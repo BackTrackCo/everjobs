@@ -37,7 +37,9 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 
 ## How writing works
 
-Both writers get the same job details, resume, profile facts and writing rules. Tell everjobs about a project you want to draw on again, including what you did and what changed. Keep confidential details out. The writer selects relevant work for each job.
+Both writers start with your resume and saved project details. When you explain what you did on a project, everjobs automatically adds that detail to the project for future applications. You can ask to see, correct or forget it. Say “just for this application” to keep a clarification out of your reusable profile. Keep confidential details out.
+
+If a form asks how you checked a report, for example, everjobs can ask just that question. Your reply helps the writer draft the complete answer for that job. You can also point out a project the writer missed while reviewing a draft.
 
 - A cover letter connects one example to a specific task in the posting. An application answer goes straight to the question. An intro email gives the recipient a reason to reply.
 - For a resume upload, everjobs uses the file you chose. It can tailor text when a form asks you to paste it.
@@ -65,7 +67,7 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 - Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer. Plugin updates leave them as they are.
 - Searches send search terms, companies and location. Tenjin, if you use it, also receives LinkedIn links, past employers and candidate profiles. If Tenjin is ready and your resume is a LinkedIn link, Tenjin reads it without asking first.
-- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
+- Writing sends the relevant job and contact information, your resume text, profile facts (including saved project details), answers and writing rules to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
 - Samples saved under the old summary system stay private until you approve excerpts. Each writing request can include up to 200 actual words from the examples you review, including in unattended runs. Editing a sample requires a new review. Ask to stop sharing or remove your samples at any time.
 - Each application sends what the form asks for to that employer.
 - Intro emails go from your Gmail, and only to an address published in the hiring post. By default, you see each batch and tick the ones to send. You can let it send them without asking, within your rules.
