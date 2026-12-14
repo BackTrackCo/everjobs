@@ -36,7 +36,7 @@ test('each source tag is set correctly', () => {
   assert.equal(tagOf(sh, 'Gender'), 'fact', 'the EEO choice is a fact');
   assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
   assert.deepEqual([tagOf(sh, 'Preferred start date'), sh.fields.find((f) => f.label === 'Preferred start date').value], ['fact', 'Immediately'], 'a stored fact fills a choice only as one of the form\'s own options');
-  const earlier = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', type: 'textarea', options: null }];
+  const earlier = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', source: 'k1', type: 'textarea', options: null }];
   assert.equal(tagOf(build({ answers: earlier }), 'Why do you want to work here?'), 'answer');
   assert.ok(sheet.checkSheet(sh).ok);
 });
@@ -99,10 +99,30 @@ test('writing_needs_yes: no submit without the writing consent', () => {
 test('a fact-only and an earlier-answer-only job go through with no writing consent', () => {
   const factOnly = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k2', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k2' });
   assert.ok(next(consentedState(factOnly)).handout);
-  const entries = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', type: 'textarea', options: null }, { q: 'preferred start date', answer: 'Immediately', how: 'approved', type: 'select', options: ['Immediately', 'In a month'] }];
-  const reuse = readyJob(build({ answers: entries, drafts: {} }), { key: 'k3' });
+  const entries = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', source: 'k1', type: 'textarea', options: null }, { q: 'preferred start date', answer: 'Immediately', how: 'approved', type: 'select', options: ['Immediately', 'In a month'] }];
+  const reuse = readyJob(build({ answers: entries, drafts: {} }), { key: 'k1' });
   assert.ok(reuse.sheet.fields.every((f) => f.tag !== 'new_writing'));
-  assert.ok(next(consentedState(reuse)).handout, 'a later unattended run reuses an approved draft');
+  assert.ok(next(consentedState(reuse)).handout, 'a later unattended run reuses an approved draft on the same job');
+});
+
+test('identical cover letter fields at different employers never exchange approved drafts, including older approvals', () => {
+  const q = { label: 'Cover letter', type: 'textarea', required: true };
+  const a = mkJob({ key: 'a', company: 'Copper', questions: [q] });
+  const b = mkJob({ key: 'b', company: 'Tin', questions: [q] });
+  const buildFor = (job, answers) => sheet.buildSheet({ job, questions: [q], profile, answers });
+  const old = { q: 'cover letter', type: 'textarea', how: 'approved', source: 'a', answer: 'For Copper.' };
+  assert.equal(buildFor(a, [old]).fields[0].value, old.answer);
+  assert.equal(buildFor(b, [old]).fields.length, 0);
+  assert.equal(buildFor(b, [{ ...old, source: null }]).fields.length, 0);
+  for (const job of [a, b]) {
+    const value = `For ${job.company}.`;
+    job.sheet = sheet.buildSheet({ job, questions: [q], profile, drafts: { [q.label]: value }, answers: [] });
+    ans.approveWriting(job, profile);
+  }
+  const saved = ans.loadAnswers().entries.filter((a) => a.q === 'cover letter');
+  assert.equal(saved.length, 2);
+  for (const job of [a, b]) assert.equal(buildFor(job, saved).fields[0].value, `For ${job.company}.`);
+  assert.equal(buildFor(mkJob({ key: 'c' }), saved).fields.length, 0);
 });
 
 test('writing_needs_yes sends one notification and the job stays out of the queue', () => {
