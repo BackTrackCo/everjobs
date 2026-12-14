@@ -363,7 +363,7 @@
       "priceCheckedAt": "2026-11-26",
       "inPerMillionUsd": 3.15,
       "outPerMillionUsd": 15.75,
-      "note": "the seller's price for the Neon writer, its 5% included; Tenjin charges no routing fee on a Neon job. One writer job is one round. The fixed and reasoning estimates use the earlier prompt measured on 2026-12-09. The current brief, rules, examples and contact posting text are estimated separately at four characters per input token.",
+      "note": "the seller's price for the Neon writer, its 5% included; Tenjin charges no routing fee on a Neon job. One writer job is one round. The fixed and reasoning estimates use the earlier prompt measured on 2026-12-09. The current brief, rules, examples, project facts and contact posting text are estimated separately at four characters per input token.",
       "job": {
         "inTokens": 17714,
         "reasoningTokens": 7319,

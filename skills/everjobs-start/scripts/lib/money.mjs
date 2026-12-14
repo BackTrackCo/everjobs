@@ -1,7 +1,7 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter } from './tenjin.mjs';
 import { dollars, fmt, monthlyEstimate, searchCostCents, contactsCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents } from './prices.mjs';
-import { promptExtraTokens } from './writing.mjs';
+import { projectTokens, promptExtraTokens } from './writing.mjs';
 import { needOf } from './searchstate.mjs';
 import { ruleValue } from './overlay.mjs';
 import { writingWeek } from './store.mjs';
@@ -336,14 +336,14 @@ const KIND_OF_MOMENT = { daily_search: 'shortfall', employer_posting: 'noPage', 
 const sameKind = (a, k) => a.filter((x) => x.kind === k);
 
 // ---- the writing ledger's reading: what Opus wrote this week, and what the paid writer would have cost for it ---------------------
-export function writingWeekFigures(state, now = Date.now()) {
+export function writingWeekFigures(state, now = Date.now(), profile = {}) {
   const w = writingWeek(state, now);
   if (!w.opus.rounds) return null;
   const answers = w.opus.answers;
   const intros = w.opus.intros;
   const items = answers + intros;
   if (!items) return null;
-  const extraInTokens = promptExtraTokens();
+  const extraInTokens = promptExtraTokens() + projectTokens(profile);
   const fixed = writerJobCents({ extraInTokens });
   const cents = (w.opus.rounds - 1) * fixed + writerJobCents({ applications: w.opus.applications, intros, extraInTokens });
   return { answers, intros, rounds: w.opus.rounds, cents: Math.round(cents * 10) / 10 };
@@ -357,7 +357,7 @@ export function writingAsk(state, profile, overlay, now, { attended = true } = {
   if (asks.length && now - Date.parse(asks[asks.length - 1].at) < GAP_DAYS * DAY) return null;
   if (m.noDay === dayOf(now)) return null;
   if (featuresOf(state).length && NOT_READY.includes(statusOf(state))) return null; // an install is under way
-  const w = writingWeekFigures(state, now);
+  const w = writingWeekFigures(state, now, profile);
   if (!w) return null;
   const month = featureMonths(profile, overlay, now).writing;
   return { kind: 'writing', moment: 'writing', feature: 'writing', figures: w, line: { kind: 'writing', text: `This week I wrote ${w.answers} answer${w.answers === 1 ? '' : 's'} and ${w.intros} intro${w.intros === 1 ? '' : 's'} for you on your Claude plan. Better writing would cost about ${dollars(w.cents)} for them, about ${dollars(month)} a month.` } };
