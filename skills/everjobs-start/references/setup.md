@@ -16,7 +16,7 @@ Setup asks only what it needs now; the rest comes when it matters. `J tenjin` se
    - **The suggested start**, a yes to it, or no clear answer ("whatever you think"): `--mode attended`. This is the default.
    - **Only jobs** ("just find jobs for now"): `--mode open_only`.
    - **You press submit** ("fill them in, I'll press submit"): `--mode fill_only`.
-   - **Apply for me from the start:** `J ask auto` (one card), then `--mode auto_no_new --also <its IDs> --no-pick`, then step 8.
+   - **Apply for me from the start:** `J ask auto` (one card), then `--mode auto_no_new --also <its value> --no-pick`, then step 8.
    - `--no-pick` only when they want to fill or send from the very start. `--later "<their words>"` when their words leave room for more later: a yes to the suggestion does, and so do "after a few" or "maybe on your own later". Nothing when they want only the search, or say no.
    - **A different amount or schedule** goes in the same record: "more jobs" is the next size, `--catch-up 40 --per-round 10`; "every few hours" is `--every "3 hours"`. Any interval from every hour to every 30 days works: `--frequency daily|twice_daily|weekly` or `--every "<interval>"` (also `J frequency set "every 2 days"`). Paid sources run on every round, and Tenjin's own daily limit stays the guard.
    - **Positions count for each round**, whatever the interval: "20 now, 5 each round" means up to 5 new jobs in every round, hourly, daily or weekly (`--catch-up <n> --per-round <n>|none`). The number sizes each round's search and, in unattended mode, also caps the applications of a round; the rest stay ranked for the next round. It is a maximum, not a target. The catch-up applies once, to the first round.

@@ -121,12 +121,14 @@ test('1: Send automatically, each permission on its own: terms ticks a legal box
   const answer = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
   const state = Object.assign(store.emptyState(), { consent: { unattended: { optionalWriting: 'skip' } }, jobs: {} });
   const fails = (profile, writingOk = true) => ap.jobFailure({ job: answer, state, profile, overlay: empty, mode: 'unattended', now: Date.now(), writingOk });
-  for (const autoAllow of [[], ['terms'], ['answers'], ['terms', 'answers']]) {
-    const profile = profileOf({ autoAllow });
+  // no autoAllow at all (sending automatically as main saved it) is neither
+  for (const autoAllow of [undefined, [], ['terms'], ['answers'], ['terms', 'answers']]) {
+    const profile = profileOf(autoAllow ? { autoAllow } : {});
+    const on = autoAllow || [];
     const sheet = sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile });
-    assert.equal(ticked(sheet), autoAllow.includes('terms'), `[${autoAllow}]: the legal box is ticked only with terms`);
-    assert.equal(sheet.unanswered.some((u) => u.label === TERMS), !autoAllow.includes('terms'), `[${autoAllow}]: else it waits for the person`);
-    assert.equal(fails(profile), autoAllow.includes('answers') ? null : 'new_answer_needs_yes', `[${autoAllow}]: the new answer goes only with answers`);
+    assert.equal(ticked(sheet), on.includes('terms'), `[${autoAllow}]: the legal box is ticked only with terms`);
+    assert.equal(sheet.unanswered.some((u) => u.label === TERMS), !on.includes('terms'), `[${autoAllow}]: else it waits for the person`);
+    assert.equal(fails(profile), on.includes('answers') ? null : 'new_answer_needs_yes', `[${autoAllow}]: the new answer goes only with answers`);
   }
   assert.equal(fails(profileOf({ autoAllow: ['answers'] }), false), 'writing_needs_yes', 'the answers it writes still need the writing consent');
   assert.equal(ticked(sheetLib.buildSheet({ job: termsJob(5), questions: [termsQ], profile: profileOf({ applyMode: 'attended', autoAllow: ['terms'] }) })), false, 'a permission counts only under Send automatically');

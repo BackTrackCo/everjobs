@@ -137,7 +137,7 @@ I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAUL
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <IDs from J ask auto, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
@@ -156,7 +156,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
-    `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow)}`,
+    `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
     rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
@@ -180,21 +180,21 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const when = everyWords(frequency);
   const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
-  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
+  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
-// After the person picks Send automatically (in setup or as a later change): what it may also do without showing them first. One card, any
-// or neither; `J start record --also` takes the picked IDs (modes.mjs, AUTO_ALLOW).
+// After the person picks Send automatically (in setup or as a later change): one short card. Its default answer agrees to privacy terms and
+// holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
-    questions: [q('On my own', 'Should I also do either of these on my own, without showing you first? Pick any, or neither.', [
-      { label: 'Neither, ask me first (Recommended)', description: 'Each legal term and each new answer waits for your yes.' },
-      { label: 'Agree to legal terms for you', description: 'Privacy notices and terms on a form, arbitration too. Without this, each one waits for your yes.' },
-      { label: 'Send answers I write', description: 'Answers to new questions on a form. Without this, that job waits for your yes.' },
+    questions: [q('On my own', 'By default, I agree to privacy terms for you, and new answers wait for your yes. Want to change that?', [
+      { label: 'Keep that (Recommended)', description: 'Terms agreed, answers wait.' },
+      { label: 'Also send my answers', description: 'No yes for new answers.' },
+      { label: 'Ask me about terms too', description: 'Each term waits for your yes.' },
     ], true)],
-    ids: { 'Agree to legal terms for you': 'terms', 'Send answers I write': 'answers' },
-    next: 'record the picked IDs with J start record --also terms,answers|terms|answers, or --also none for "Neither" or no tick; ask once if "Neither" comes with another pick',
+    also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
+    next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
   };
 }
 export function planPartQuestion(part, opts = {}) {
