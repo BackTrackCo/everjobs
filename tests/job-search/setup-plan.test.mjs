@@ -433,3 +433,10 @@ test('the remote choice, saved where setup saves it, reaches the YC search and t
   assert.ok(plan.queries[0].includes(' remote'));
   assert.equal(plan.query.remote, true);
 });
+
+test('the report says where it searched from the places and the remote choice as setup saves them', async () => {
+  const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
+  const stepFour = { search: { role: 'backend engineer', remote: true }, places: ['Berlin', 'Munich'] }; // as setup step 4 saves it: no search.place
+  for (const short of [true, false]) assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: stepFour, short }), /Searched for backend engineer in Berlin, Munich and remote\b/, `short: ${short}`);
+  assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: { ...stepFour, places: [] }, short: true }), /Searched for backend engineer, remote\./);
+});
