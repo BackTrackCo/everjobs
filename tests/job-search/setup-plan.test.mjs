@@ -329,7 +329,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   const r = J('start', 'status').json;
   assert.deepEqual(r.missing, []);
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
-  assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say}`), 'the saved mode, not the default');
+  assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
   assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
@@ -439,4 +439,25 @@ test('the report says where it searched from the places and the remote choice as
   const stepFour = { search: { role: 'backend engineer', remote: true }, places: ['Berlin', 'Munich'] }; // as setup step 4 saves it: no search.place
   for (const short of [true, false]) assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: stepFour, short }), /Searched for backend engineer in Berlin, Munich and remote\b/, `short: ${short}`);
   assert.match(report.renderReport(store.emptyState(), empty, { now: NOW, profile: { ...stepFour, places: [] }, short: true }), /Searched for backend engineer, remote\./);
+});
+
+test('Send automatically: J ask auto is one card of any or neither; the say-back and the saved plan name each permission only when it is on', () => {
+  const card = J('ask', 'auto');
+  assert.equal(card.code, 0, card.stdout);
+  assert.deepEqual(q.validateAsk(card.json), []);
+  assert.deepEqual([card.json.questions.length, card.json.questions[0].multiSelect, Object.values(card.json.ids).sort()], [1, true, ['answers', 'terms']]);
+  for (const also of ['none', 'terms', 'answers', 'terms,answers']) {
+    fresh({ ...profile, resumeText: 'x' });
+    const r = record('--mode', 'auto_no_new', '--also', also);
+    assert.equal(r.code, 0, r.stdout);
+    const on = also === 'none' ? [] : also.split(',');
+    assert.deepEqual(J('profile', 'get').json.autoAllow, on);
+    const plan = J('start', 'status').json.plan.find((l) => l.startsWith('Applying:'));
+    for (const text of [r.json.say, plan]) {
+      assert.equal(text.includes('agree to legal terms for you'), on.includes('terms'), `${also}: ${text}`);
+      assert.equal(text.includes('answers I write'), on.includes('answers'), `${also}: ${text}`);
+    }
+  }
+  assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['terms', 'answers'], 'a record that does not name them keeps them');
+  for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });

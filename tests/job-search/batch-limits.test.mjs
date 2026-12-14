@@ -11,7 +11,8 @@ const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, unattended: U };
+// The writing consent counts for a person who let Send automatically send the answers it writes.
+const profile = { applyMode: 'auto_no_new', autoAllow: ['answers'], eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, unattended: U };
 
 // Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
 const LIMIT_COMMANDS = [

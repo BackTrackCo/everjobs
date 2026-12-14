@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -58,7 +58,7 @@ test('an old profile field no longer stops the skill; a write that saves one is 
   assert.match(again.json.error, /old field/);
 });
 
-test('an update moves a fully auto (auto_write) profile to sending automatically, keeps its consent, and the mode cannot be set again', () => {
+test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
   const unattended = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
   writeProfile({ applyMode: 'auto_no_new', unattended, facts: { first_name: 'Ana' } });
@@ -69,9 +69,19 @@ test('an update moves a fully auto (auto_write) profile to sending automatically
   const r = J('start', 'status');
   assert.equal(r.code, 0);
   assert.match(r.json.upkeep.did.join(' '), /profile fields/);
-  assert.equal(readProfile().applyMode, 'auto_no_new');
-  assert.deepEqual(readProfile().unattended, unattended, 'the rules stay');
-  assert.deepEqual(store.loadState().consent.unattended, consentBefore, 'the consent stays: the move only takes power away');
+  const p = readProfile();
+  assert.deepEqual([p.applyMode, [...p.autoAllow].sort()], ['auto_no_new', ['answers', 'terms']]);
+  assert.deepEqual(p.unattended, unattended, 'the rules stay');
+  assert.deepEqual(store.loadState().consent.unattended, consentBefore, 'the consent stays');
+  // as fully auto did: it agrees to a legal term on the form, and a new answer goes with the writing consent and waits without it
+  const { buildSheet } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+  const { writingHold } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const TERMS = 'I have read and agree to the Privacy Notice';
+  const job = mkJob({ status: 'prepared', fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+  const sheet = buildSheet({ job, questions: [{ label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }], profile: p });
+  assert.deepEqual([sheet.unanswered, sheet.fields.map((f) => [f.label, f.tag])], [[], [[TERMS, 'ack']]]);
+  const answer = { sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } };
+  assert.deepEqual([writingHold(answer, store.loadState(), p, true), writingHold(answer, store.loadState(), p, false)], [null, 'writing_needs_yes']);
   for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
 });
 

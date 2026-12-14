@@ -1,5 +1,5 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent, writingHold } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
 import { referralListAnswered } from './referral.mjs';
@@ -58,9 +58,8 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };
-    const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
-    if (profile.applyMode === 'auto_no_new' && nw.length) return { ok: false, why: 'new_answer_needs_yes' };
-    if (nw.length && !writingConsentCurrent(state, writingRulesText) && (nw.some((f) => f.required) || state.consent.unattended.optionalWriting === 'wait')) return { ok: false, why: 'writing_needs_yes' };
+    const held = writingHold(job, state, profile, writingConsentCurrent(state, writingRulesText));
+    if (held) return { ok: false, why: held };
     const limit = periodLimit(overlay, { profile, now });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;
