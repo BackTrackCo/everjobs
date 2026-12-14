@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -41,6 +41,17 @@ test('an old state field no longer stops the skill: code removes it and says so 
   assert.equal(st.found, undefined);
   assert.equal(st.jobs.a.siteShownAt, 5);
   assert.equal(st.jobs.a.applyVia, 'site');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
+});
+
+test('a job held for the old writing consent waits for the person\'s yes on its answer, which ends the hold', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  const j = mkJob({ key: 'a', status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'a@h', reasons: ['writing_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  patchState((s) => { s.jobs = { a: j }; });
+  assert.match(J('start', 'status').json.upkeep.did[0], /moved saved job records/);
+  assert.deepEqual(store.loadState().jobs.a.parked.reasons, ['new_answer_needs_yes']);
+  assert.match(J('report').stdout, /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
   assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
 });
 

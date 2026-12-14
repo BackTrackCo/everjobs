@@ -1,5 +1,5 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent } from './apply.mjs';
+import { NEW_ANSWER_HOLD, applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
@@ -25,9 +25,9 @@ export function stateLine(state, profile, overlay, keys) {
 // stop recorded, the job already submitted or already past this check, a read-back that failed, a company since excluded, or the
 // job site chosen as the place to apply.
 // In an unattended batch there is no yes on file; the job must have been handed out for a submit, and the consent, its rules
-// hash, the dry run, the writing consent, the period limit and the apply mode must all still hold, and the job must still pass the
+// hash, the dry run, the period limit and the apply mode must all still hold, and the job must still pass the
 // unattended rules that its handout passed (a board refresh after the handout can clear its place verdict).
-export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended', writingRulesText = '' } = {}) {
+export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended' } = {}) {
   const job = state.jobs[key];
   if (!job) return { ok: false, why: 'unknown_job' };
   if (!batchActive) return { ok: false, why: 'batch_closed' };
@@ -50,7 +50,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (h.mode !== 'unattended' || h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
     // A posting that changed after its review (also while the form was filled) is reviewed again before any automatic submit.
     if (reviewStale(job)) return { ok: false, why: 'review_due' };
-    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' };
+    if (profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' }; // a profile with no mode is attended
     if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return { ok: false, why: cs.reason };
@@ -58,9 +58,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };
-    const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
-    if (profile.applyMode === 'auto_no_new' && nw.length) return { ok: false, why: 'new_answer_needs_yes' };
-    if (nw.length && !writingConsentCurrent(state, writingRulesText)) return { ok: false, why: 'writing_needs_yes' };
+    if ((job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return { ok: false, why: NEW_ANSWER_HOLD };
     const limit = periodLimit(overlay, { profile, now });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;

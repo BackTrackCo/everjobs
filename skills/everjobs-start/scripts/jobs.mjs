@@ -20,7 +20,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { WRITING_HOLDS, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent, testFormWaiting, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -48,7 +48,7 @@ import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, stor
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, referralPages, splitByOptions, workingNow } from './lib/facts.mjs';
-import { eeoTextOf, oldFieldError, oldFields, placesOf, validateProfile } from './lib/profile.mjs';
+import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
@@ -73,7 +73,8 @@ const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the appl
 const derivedUnattended = (profile) => {
   const s = profile.search || {};
   const roles = [...new Set([s.role, ...(s.roleWords || []), ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))];
-  return { roles, places: placesOf(profile), ...(typeof s.remote === 'boolean' ? { remote: s.remote } : {}), minScore: 0, hosts: ['*'] };
+  const remote = remoteOf(profile);
+  return { roles, places: placesOf(profile), ...(remote === null ? {} : { remote }), minScore: 0, hosts: ['*'] };
 };
 // A sheet as a page showed it. `first` keeps the first sheet shown, so a yes to a sheet the person changed since is recorded as changed.
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
@@ -633,7 +634,7 @@ const commands = {
     if (sub === 'set') {
       ensureDir(stateDir());
       const given = readJsonArg(arg);
-      if (!given || typeof given !== 'object' || Array.isArray(given)) return out({ error: 'profile set takes a JSON object, for example {"remote": true}' }, 2);
+      if (!given || typeof given !== 'object' || Array.isArray(given)) return out({ error: 'profile set takes a JSON object, for example {"places": ["Berlin"]}' }, 2);
       // A field from an older version: upkeep (lib/upkeep.mjs) converts or removes it, and `J profile` refuses a write that saves it again.
       const prev = readProfile();
       const next = { ...prev, ...given };
@@ -714,11 +715,10 @@ const commands = {
     const profile = readProfile();
     const unknown = keys.filter((k) => !st.jobs[k]);
     if (unknown.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
-    const s = profile.search || {};
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
-      person: { ...roleOf(profile), remote: s.remote === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
+      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
     };
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
@@ -897,7 +897,7 @@ const commands = {
     if (batch.isActive(Date.now(), loadState())) batch.touchBatch();
     const profile = readProfile();
     const overlay = loadOverlay();
-    const ctx = { profile, overlay, mode, writingRulesText: readWritingRules(), all: flags.all === true, workingFolder: workingFolder() };
+    const ctx = { profile, overlay, mode, all: flags.all === true, workingFolder: workingFolder() };
     let res;
     let batchClosed = false;
     let told = null;
@@ -1142,7 +1142,7 @@ const commands = {
         return { revoked: which };
       }));
     }
-    if (sub !== 'record' || !['unattended', 'writing', 'email'].includes(which)) return out({ error: 'consent record unattended | record writing | record email | revoke unattended|writing|email' }, 2);
+    if (sub !== 'record' || !['unattended', 'email'].includes(which)) return out({ error: 'consent record unattended | record email | revoke unattended|email' }, 2);
     return out(updateState((s) => {
       if (which === 'email') {
         const c = em.recordEmailConsent(s, readProfile(), loadOverlay());
@@ -1150,15 +1150,8 @@ const commands = {
         (s.consentLog ||= []).push({ at: c.at, what: 'email consent recorded (sends to published addresses without a yes each batch)' });
         return c;
       }
-      if (which === 'unattended') {
-        const c = recordConsent(s, readProfile(), loadOverlay(), Date.now());
-        (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'unattended consent recorded' });
-        return c;
-      }
-      const c = recordWritingConsent(s, readWritingRules());
-      (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'writing consent recorded' });
-      // jobs that only waited for this consent go back to the queue
-      for (const j of Object.values(s.jobs)) if (j.parked && j.parked.reasons.length === 1 && j.parked.reasons[0] === 'writing_needs_yes') unpark(j);
+      const c = recordConsent(s, readProfile(), loadOverlay(), Date.now());
+      (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'unattended consent recorded' });
       return c;
     }));
   },
@@ -1265,7 +1258,7 @@ const commands = {
       const j = s.jobs[key];
       const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: loadAnswers().entries, drafts: j.drafts || {} });
       j.sheet = { ...sheet, passed: checkSheet(sheet).ok };
-      if (j.parked && j.parked.reasons.some((r) => WRITING_HOLDS.includes(r))) unpark(j);
+      if (j.parked && j.parked.reasons.includes(NEW_ANSWER_HOLD)) unpark(j);
       return { approved: approved.length, tags: sheet.fields.filter((f) => f.tag === 'new_writing').length, passed: j.sheet.passed };
     }));
   },
@@ -1741,7 +1734,7 @@ const commands = {
     if (!key || !hash) return out({ error: 'may-submit <key> <sheet hash>' }, 2);
     releaseStage(key);
     const r = updateState((s) => {
-      const res = maySubmit(s, readProfile(), loadOverlay(), key, hash, batch.isActive(Date.now(), s), { mode: batch.batchMode(s) === 'unattended' ? 'unattended' : 'attended', writingRulesText: readWritingRules() });
+      const res = maySubmit(s, readProfile(), loadOverlay(), key, hash, batch.isActive(Date.now(), s), { mode: batch.batchMode(s) === 'unattended' ? 'unattended' : 'attended' });
       if (res.ok) s.jobs[key].mayAt = new Date().toISOString(); // the one pass: a second check or a second handout is refused
       return res;
     });

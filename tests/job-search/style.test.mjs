@@ -190,12 +190,12 @@ test('the question passes validateAsk, write-prompt asks until the person answer
   assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'state.json'), 'utf8')).writingSample.status, 'skipped');
 });
 
-test('the writing consent hash does not change when a sample or a summary is saved', () => {
+test('the writing rules do not change when a sample or a summary is saved', () => {
   reset();
-  const before = apply.writingHash(w.readWritingRules());
+  const before = w.readWritingRules();
   J('writing', 'sample', 'add', '--text', BODY);
   save(SUMMARY);
-  assert.equal(apply.writingHash(w.readWritingRules()), before);
+  assert.equal(w.readWritingRules(), before);
 });
 
 test('the paid writer\'s estimate counts the style block, and it stays the same whatever the sample\'s length', () => {

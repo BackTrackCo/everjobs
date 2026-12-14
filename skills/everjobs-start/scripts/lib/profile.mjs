@@ -8,6 +8,9 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 // Where the person wants to work: the cities setup saves in `places` (`[]` for a person who works only remote). Every reader takes them
 // from here. An older profile kept one city in `search.place`; this reads it as that list.
 export const placesOf = (profile = {}) => (Array.isArray(profile.places) ? profile.places : (profile.search || {}).place ? [profile.search.place] : []);
+// Whether the person takes remote jobs: `search.remote` as setup saves it (true takes remote jobs too, false is in person or hybrid only),
+// null when not said. Every reader takes it from here. An older profile kept it in a top-level `remote`; this reads it as the same choice.
+export const remoteOf = (profile = {}) => { const s = (profile.search || {}).remote; return typeof s === 'boolean' ? s : typeof profile.remote === 'boolean' ? profile.remote : null; };
 
 // The voluntary demographic answers (gender, race or ethnicity, veteran status, disability) are the person's own text, never a
 // choice: `eeoText`.
