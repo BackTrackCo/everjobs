@@ -24,7 +24,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 - **Finds people to contact:** hiring managers or team leads for jobs that fit, and authors of hiring posts. It drafts short X DMs and LinkedIn notes for you to send, and intro emails.
 - **Helps with referrals:** it asks which companies you can get a referral at and drafts the request for you to send.
 - **Finds events** (if you turn it on): meetups, talks, hackathons and recruiting events your target companies host, sponsor or speak at in the next 60 days, near you or online. It never registers for you.
-- **Tracks applications** and asks what happened 14 days after you apply.
+- **Tracks applications** and asks what happened 14 days after you apply, and again 14 days after each "no reply yet".
 
 | | Free | With Tenjin (optional, paid per search) |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 | Events | Public event pages | Also the web, and posts on X and LinkedIn |
 | Writing | Claude Opus writes your answers using your writing rules | Tenjin's writer writes them instead, so you use less of your Claude plan |
 
-To watch a company, ask for it by name or careers link. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
+To watch a company, ask for it by name or careers link. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message. After the first report, each day with news brings one short message with only what is new, and your phone gets at most one notification a day.
 
 ## How you apply
 

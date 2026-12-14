@@ -69,7 +69,6 @@ export function emptyState() {
     notified: {},
     shown: {},
     lastReportAt: null, // the last message the person got (J report): a later one covers what is new since then
-    seenAt: null, // the person's last attended turn: a woken report holds while they have not read the last message
     pushDay: null, // the day of the last push handed out: at most one a day
     chrome: null,
     uploadLines: [],

@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { PAUSED, blockedLine, searchDue, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { PAUSED, blockedLine, searchItem, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -1542,27 +1542,19 @@ const commands = {
       return process.stdout.write(`${pickMessage(s, list)}\n`);
     }
     const attended = attendedTurn(flags);
-    // After the first report, each message covers only what is new since the last one (renderDaily).
+    // After the first report, each message covers only what is new since the last one (renderDaily): one on each day with news.
     const daily = !all && Boolean(s.lastReportAt);
-    // The person is away: a push reached them after their last turn, and a message from after that turn is still unread. A woken
-    // report then holds and keeps the last message's time, so a person back after days gets one message for all of it.
-    const seen = Date.parse(s.seenAt || 0);
-    const w = s.watcher || {};
-    if (daily && !attended && Date.parse(s.lastReportAt) > seen && w.notifyResult === 'sent' && Date.parse(w.notifyAt) > seen) return out({ held: true, next: 'Say nothing: the person has not read the last message yet. When they write, run J report first: it covers all of it.' });
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
     const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
     const full = renderReport(s, loadOverlay(), base);
     const notes = notesText(s); // what changed in an update, shown after the report until the agent runs `J notes seen`
     // The later message carries no money line: only what is new for the person's search.
-    const day = daily ? renderDaily(s, loadOverlay(), { since: s.lastReportAt, profile: base.profile, card: attended }) : null;
-    const text = all ? full : daily ? day && day.text : renderReport(s, loadOverlay(), { ...base, short: true });
+    const text = all ? full : daily ? renderDaily(s, loadOverlay(), { since: s.lastReportAt, profile: base.profile, card: attended }) : renderReport(s, loadOverlay(), { ...base, short: true });
     // A day with nothing new: no message, and the next one still starts from the last message. The asks below still come.
-    if (!text) process.stdout.write('quiet (for you, not the person): nothing is new since the last message, so say nothing about it.\n');
-    else {
-      const dir = ensureDir(path.join(stateDir(), 'reports'));
-      fs.appendFileSync(path.join(dir, `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
-      updateState((st) => {
+    if (text) fs.appendFileSync(path.join(ensureDir(path.join(stateDir(), 'reports')), `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
+    updateState((st) => {
+      if (text) {
         st.lastReportAt = new Date().toISOString();
         if (all) {
           st.updateLines = [];
@@ -1570,14 +1562,17 @@ const commands = {
           st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
         }
         markWritingLines(st, text);
-        for (const c of st.consentLog || []) c.acked = true;
-        markShown(st, daily ? day.shown : null); // the person is shown the waiting items now: no push repeats them
         (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];
-        // the short report does not list the update lines, so they stay unshown for the full report and the push
-        if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
-      });
-      process.stdout.write(text + '\n');
-    }
+      }
+      // What the person saw: only a turn they started marks it (the messages so far are in the chat), so a woken message never takes
+      // an item out of the push that still owes it.
+      if (!attended) return;
+      for (const c of st.consentLog || []) c.acked = true;
+      markShown(st);
+      // the short report does not list the update lines, so they stay unshown for the full report and the push
+      if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
+    });
+    process.stdout.write(text ? `${text}\n` : 'quiet (for you, not the person): nothing is new since the last message, so say nothing about it.\n');
     if (notes) process.stdout.write(`\n${notes}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     const updateAsk = attended ? autoUpdateAsk() : null;
@@ -2048,10 +2043,11 @@ const commands = {
             ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
             : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
-      // The session was closed: the lease still names a watcher whose process is gone, and the search came due after its last beat.
-      // Said once, first. A watcher that ended normally gave its lease back, so a round in a session that stays open never says it.
+      // The session was closed: the lease still names a watcher whose process is gone, and the search came due after its last beat (the
+      // work list's own search item). Said once, first. A watcher that ended normally gave its lease back, so an open session never says it.
       const l = st.lease;
-      const off = !missing.length && Boolean(l && l.pid && !pidAlive(l.pid) && !l.offSaid) && !searchDue(st, profile, Date.parse(l.alive || l.heartbeat)) && searchDue(st, profile, Date.now(), { unattendedOpen: batch.isActive() && batch.batchMode() === 'unattended' });
+      const searchAt = (t, opts) => Boolean(searchItem(st, loadOverlay(), t, profile, opts));
+      const off = !missing.length && Boolean(l && l.pid && !pidAlive(l.pid) && !l.offSaid) && !searchAt(Date.parse(l.alive || l.heartbeat)) && searchAt(Date.now(), { unattendedOpen: batch.isActive() && batch.batchMode() === 'unattended' });
       if (off) updateState((s) => { if (s.lease) s.lease.offSaid = true; });
       const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
@@ -2994,8 +2990,7 @@ async function main() {
     await commands[cmd](pos, flags);
     if (cmd !== 'watch') touchLease();
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
-    // In an attended turn the person is here: the time is kept (`seenAt`), so a woken report knows whether they read the last message.
-    if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; if (attendedTurn(flags)) st.seenAt = new Date().toISOString(); });
+    if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.
     if (!process.exitCode && (['fact set', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
   } catch (e) {

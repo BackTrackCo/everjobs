@@ -1,4 +1,4 @@
-import { notifyLine, plainReason, plannedJobs, stillLeft, waitingSet } from './work.mjs';
+import { notifyLine, plainReason, plannedJobs, stillLeft, waitingSetRaw } from './work.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents, unseenEvents } from './events.mjs';
@@ -250,44 +250,48 @@ function newJobsLine(fresh, started) {
   return `${head} I started on ${which}, ${jobNames(started)}. Say if you don't want ${k === 1 ? 'it' : 'one'}.`;
 }
 
-// The message after a later daily check (every `J report` after the first): only what applies, each since the last message (`since`),
-// so a person back after days gets one message for all of it. What was sent, what waits for the person (a referral, a stop, a filled
-// form), the new jobs and the ones started on, new events, consent changes, then how many wait for a yes: the approval card follows
-// it in an attended turn (`card`). A stop or a filled form is new while the person has not been shown it (`waitingSet`). Returns the
-// text and the waiting keys it shows (for `markShown`), or null on a day with nothing new: no message.
+// The message after a later daily check (every `J report` after the first): only what is new since the last message (`since`), so
+// there is one message on each day with news. What was sent, what waits for the person (a referral, a stop, a filled form), the new
+// jobs and the ones started on, new people hiring, new events, consent changes, then how many wait for a yes: the approval card
+// follows it in an attended turn (`card`). Returns the text, or null on a day with nothing new: no message.
 export function renderDaily(state, overlay, { since, now = Date.now(), profile = {}, card = true }) {
   const from = Date.parse(since);
   const after = (t) => Boolean(t) && Date.parse(t) >= from;
   const jobs = Object.values(state.jobs);
-  const unshown = Object.keys(waitingSet(state));
-  const shown = [];
-  const keyed = (kind) => unshown.filter((k) => k.startsWith(`${kind}:`)).map((k) => state.jobs[k.slice(kind.length + 1)]).filter(Boolean);
+  const waiting = (kind) => Object.keys(waitingSetRaw(state)).filter((k) => k.startsWith(`${kind}:`)).map((k) => state.jobs[k.slice(kind.length + 1)]).filter(Boolean);
   const sent = (state.applications || []).filter((a) => after(a.at)).map((a) => state.jobs[a.key]).filter(Boolean);
   const referral = jobs.filter((j) => j.status === 'apply_ready' && referralHeld(j, profile, overlay)); // shown while it waits; new when it became ready since
-  const stuck = keyed('park').filter((j) => parkedNow(j, profile, overlay));
-  const filled = keyed('fill');
+  const stuck = waiting('park').filter((j) => after(j.parked.at) && parkedNow(j, profile, overlay));
+  const filled = waiting('fill').filter((j) => after(j.fillReady.at));
   // a job checked before `checkedAt` was kept is new by when it was found
   const fresh = jobs.filter((j) => passedCheck(j) && after(j.checkedAt || j.firstSeen)).sort(byMarkThenScore);
   const planned = new Set(plannedJobs(state, profile, overlay, now).map((j) => j.key));
   const started = fresh.filter((j) => planned.has(j.key) || SENT_STATUSES.includes(j.status));
+  const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob && after(l.foundAt));
   const ready = readyForYes(state, profile, overlay);
-  const consent = (state.consentLog || []).filter((c) => !c.acked);
+  const consent = (state.consentLog || []).filter((c) => after(c.at));
   const events = unseenEvents(state).sort((a, b) => String(a.event.start).localeCompare(String(b.event.start)));
-  if (!sent.length && !referral.some((j) => after(j.statusAt)) && !stuck.length && !filled.length && !fresh.length && !ready.some((j) => after(j.statusAt)) && !consent.length && !events.length) return null;
+  if (!sent.length && !referral.some((j) => after(j.statusAt)) && !stuck.length && !filled.length && !fresh.length && !leads.length && !ready.some((j) => after(j.statusAt)) && !consent.length && !events.length) return null;
   const L = [`${new Date(now).getHours() < 12 ? 'Morning. ' : ''}Since ${sinceWords(from, now)}:`];
   if (sent.length) L.push(`Sent: ${jobNames(sent)}`);
   if (referral.length) L.push(`Waiting on your referral: ${jobNames(referral)}`);
   for (const j of stuck) L.push(`Waiting on you: ${j.company}, ${[...new Set(parkReasons(j, profile, overlay).map(plainReason))].join(', ')}`);
   for (const j of filled) L.push(filledLine(j, profile, overlay).slice(2)); // what to do: press submit, or "Submit it now"
   if (fresh.length) L.push(newJobsLine(fresh, started));
+  if (leads.length) L.push(leadsLine(leads));
   for (const x of events) L.push(`New event by ${x.matches[0].company}: ${String(x.event.start || '').slice(0, 10)}, ${x.event.online ? 'online' : x.event.place || 'place not stated'}: ${x.event.url}`);
   for (const c of consent) L.push(`Consent change, check that it was yours: ${c.what} (${c.at.slice(0, 16).replace('T', ' ')}).`);
   if (ready.length) {
     const both = ready.length === 2 && ready.every((j) => started.some((x) => x.key === j.key));
     L.push(`${ready.length === 1 ? `${ready[0].company} is` : both ? 'Both are' : `${ready.length} jobs are`} ready for your yes${card ? ':' : '.'}`);
   }
-  shown.push(...stuck.map((j) => `park:${j.key}`), ...filled.map((j) => `fill:${j.key}`), ...ready.map((j) => `yes:${j.key}`), ...unshown.filter((k) => /^(events|consent):/.test(k)));
-  return { text: L.join('\n'), shown };
+  return L.join('\n');
+}
+// New people hiring, in one line: how many, the first two by name (company, role), and where the rest are.
+function leadsLine(leads) {
+  const n = leads.length;
+  const who = leads.slice(0, 2).map((l) => { const at = [l.employer, l.role].filter(Boolean).join(', '); return `${l.author || l.handle || l.email}${at ? ` (${at})` : ''}`; });
+  return `${n} ${n === 1 ? 'person' : 'people'} hiring: ${andList([...who, ...(n > 2 ? [`${n - 2} more`] : [])])}. Ask for the full report to see ${n === 1 ? 'the post' : 'all of them'}.`;
 }
 
 // The first application on a host shows once in the full report, so a maintainer can look at a new site's terms. Never a check

@@ -73,11 +73,12 @@ export function gatesOnce(wl) {
 }
 
 
+// A stop keeps when it began (`at`), so the daily message names it in the first message after it.
 export function park(job, reasons) {
   const key = `${job.key}@${job.hash}`;
   const sorted = [...reasons].sort();
   if (job.parked && job.parked.key === key && JSON.stringify(job.parked.reasons) === JSON.stringify(sorted)) return false;
-  job.parked = { key, reasons: sorted };
+  job.parked = { key, reasons: sorted, at: new Date().toISOString() };
   return true;
 }
 export function unpark(job) {
@@ -422,34 +423,39 @@ function jobItems(state, overlay, now, profile) {
   }
   return { items, inventory };
 }
+// The search item, or null when no search is due: the one answer to "is a search due?", for the work list and for J start status.
+export function searchItem(state, overlay, now, profile, opts = {}) {
+  const routed = !sourcesOff(state) && !state.held.some((h) => h.reason === 'tenjin_missing') && !['missing', 'outdated', 'unfunded'].includes((state.tenjin || {}).status);
+  // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on.
+  if (itemStillLeft(state, 'search', profile, now)) return null;
+  const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
+  if (routed) {
+    // With Tenjin you plan the round (`J search facts`). It is due when the person's number (or the recommended size) is not met by the
+    // fit jobs that wait, and no search ran yet in this period of the search frequency.
+    const need = needOf(state, profile, overlay, now);
+    const start = periodStart(now, frequencyOf(profile));
+    const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
+    if (profile.search && profile.search.role && !opts.unattendedOpen && need.need > 0 && !roundOfPeriod(state, start) && hourOk) {
+      return { ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` };
+    }
+  } else if (searchDue(state, profile, now, opts)) {
+    const last = state.routed.lastSearchAt;
+    const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
+    // The sweep and the web searches store jobs with no finder's number, which the check takes only with a count: the round's room.
+    const only = profile.freelance === 'only';
+    const need = needOf(state, profile, overlay, now);
+    return { ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, ...(!only && Number.isFinite(need.need) ? { check: need.need } : {}), query: { role: profile.search.role, place: profile.search.place || '', remote: profile.search.remote === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` };
+  }
+  return null;
+}
+
 // The work list's items before the positions rule (`periodSplit`), with the jobs left as inventory.
 function workItems(state, overlay, now, profile, opts) {
   const items = [];
   const inventory = [];
   let withheldNew = 0;
   let checkHint = null;
-  const routed = !sourcesOff(state) && !state.held.some((h) => h.reason === 'tenjin_missing') && !['missing', 'outdated', 'unfunded'].includes((state.tenjin || {}).status);
-  // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on.
-  if (!itemStillLeft(state, 'search', profile, now)) {
-    const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
-    if (routed) {
-      // With Tenjin you plan the round (`J search facts`). It is due when the person's number (or the recommended size) is not met by the
-      // fit jobs that wait, and no search ran yet in this period of the search frequency.
-      const need = needOf(state, profile, overlay, now);
-      const start = periodStart(now, frequencyOf(profile));
-      const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
-      if (profile.search && profile.search.role && !opts.unattendedOpen && need.need > 0 && !roundOfPeriod(state, start) && hourOk) {
-        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` });
-      }
-    } else if (searchDue(state, profile, now, opts)) {
-      const last = state.routed.lastSearchAt;
-      const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
-      // The sweep and the web searches store jobs with no finder's number, which the check takes only with a count: the round's room.
-      const only = profile.freelance === 'only';
-      const need = needOf(state, profile, overlay, now);
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, ...(!only && Number.isFinite(need.need) ? { check: need.need } : {}), query: { role: profile.search.role, place: profile.search.place || '', remote: profile.search.remote === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
-    }
-  }
+  { const search = searchItem(state, overlay, now, profile, opts); if (search) items.push(search); }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.
   // A routed need that code could not run (no offer, an unknown service it could not fill or read) is one Haiku item in the round's wake.
   for (const n of state.search.needPending || []) if (!itemStillLeft(state, `need:${n.kind}`, profile, now)) items.push({ key: `need:${n.kind}`, reason: 'need_due', title: `Search: ${n.kind.replace(/_/g, ' ')}`, company: '', gate: n.routerAnswered ? GATES.need_due_answered : GATES.need_due, query: { ...n.query, kind: n.kind, text: n.text, round: n.round } });
@@ -608,18 +614,18 @@ export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ')
 // Chrome being closed is not about one job, so its phrase names no company.
 const HELD_PHRASE = { chrome_disconnected: 'Chrome is closed', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail && reason !== 'chrome_disconnected' ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
-// The lines said once when the search stopped, each with its one fix. `J start status` says `off`, the watcher's wake line says `asleep`,
-// and `J stop` says the Chrome line and the blocked-form line.
+// The lines said once when the search stopped, each with its one fix. `J start status` says `off`, and `J stop` says the Chrome line and
+// the blocked-form line.
 export const PAUSED = {
-  asleep: 'Your laptop was asleep, so I paused. I\'m checking for new jobs now.',
   off: 'I only run while this session is open, so I was off. I\'m checking for new jobs now.',
   chrome: 'Paused: Chrome is closed, so I can\'t fill forms. Run /chrome to reconnect, and I\'ll pick up where I stopped.',
 };
 export const blockedLine = (job) => `I couldn't fill ${job.company}'s form: the site blocked me. Here's the posting, so you can apply yourself: ${(job.employerPosting && job.employerPosting.url) || job.url}`;
 // The phone gets at most one push a day, and only for what needs the person: a yes, a filled form, a stop, a question, a referral, emails
-// to approve, Chrome, a consent change, the first-run pick. New events and update lines never push: the next message carries them. After a push is handed
-// out (`pushDay`, set by `J work --commit`), a later change that day waits for the next day's push, as in quiet hours, unless a message
-// shows it first. An attended turn hands out no push: the person is in the chat (workList).
+// to approve, Chrome, a consent change, the first-run pick. New events and update lines never push: the next message carries them. After
+// a push is handed out (`pushDay`, set by `J work --commit`), a later change that day waits for the next day's push, as in quiet hours,
+// unless the person sees it first in a turn they started (`J report` marks it shown only then). An attended turn hands out no push: the
+// person is in the chat (workList).
 const NEEDS_YOU = /^(pick|yes|fill|park|facts|referral|ask|held|consent):/;
 export const pushDay = (t) => new Date(t).toDateString();
 export function notifyLine(state, overlay, now = Date.now()) {
