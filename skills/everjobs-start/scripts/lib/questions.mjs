@@ -167,7 +167,7 @@ export function planPartQuestion(part, opts = {}) {
 // After "Auto apply": how new answers are handled. Asked in the auto follow-up call, with the rules and consents.
 export function autoModeQuestion({ chromeOff = false } = {}) {
   return { questions: [chromeQ('Auto mode', 'How should new answers be handled in auto apply?', [
-    { label: 'Auto apply, approve new answers', description: 'I use your resume and saved answers. Each new draft waits for your approval for that job.' },
+    { label: 'Auto apply, approve new answers', description: 'I use your resume and saved answers. If I draft a new answer, I wait for your approval before I submit that application.' },
     { label: 'Fully auto apply', description: 'Also submits new drafts and agrees to privacy notices and terms (arbitration too), without showing them to you first.' },
   ], { chromeOff, needs: ['Auto apply', 'Fully auto'] })] };
 }

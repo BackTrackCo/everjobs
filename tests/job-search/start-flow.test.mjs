@@ -229,7 +229,8 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   assert.match(req.prompt, /"name":"Cy"/);
   assert.doesNotMatch(req.prompt, /"name":"Di"/, 'a contact with no channel gets no intro');
   assert.match(req.prompt, /under 300 characters/);
-  assert.match(req.prompt, /subject line and about 120 words/);
+  assert.match(req.prompt, /email has a specific subject/);
+  assert.match(req.prompt, /at most 120 words/);
   assert.throws(() => writing.buildIntroRequest({ job: j, profile, contacts: [{ name: 'Di' }], rulesText: '' }), /no contact with a channel/);
   const r = writing.parseIntroResult('```json\n{"Bo": {"text": "Hi Bo, I like your dev tools work."}, "Cy": {"subject": "Dev tools", "text": "Hello Cy, a short note."}}\n```');
   const ops = Object.entries(r).map(([name, v]) => ({ op: 'intro', key: j.key, name, subject: v.subject, text: v.text }));

@@ -252,7 +252,7 @@ export function applyOp(state, op) {
       if (!text) throw new Error('an intro needs text');
       if (c.channel === 'email') {
         if (!String(op.subject || '').trim()) throw new Error('an email intro needs a subject line');
-        if (text.split(/\s+/).length > 120) throw new Error('an email intro is about 120 words at most');
+        if (text.split(/\s+/).length > 120) throw new Error('an email intro must be at most 120 words');
       } else if (text.length > 300) throw new Error('an X or LinkedIn intro is under 300 characters');
       // The draft check: `op.facts` is the profile's facts, set by the callers that have the profile. A contact made from a post has only a
       // username, so its greeting names no one.

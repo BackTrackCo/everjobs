@@ -196,7 +196,7 @@ const leadPost = (l) => l.postText || l.excerpt;
 const contactData = (c) => ({ name: c.name, title: c.title, channel: c.channel, cares: c.cares, source: c.sourceUrl, ...(c.fromPost ? { fromPost: true } : {}) });
 
 // One writer call per round writes the intros for the round's new leads. An X lead gets a DM under 300 characters; an
-// HN lead with an email gets a subject line and about 120 words. Never sent.
+// HN lead with an email gets a subject line and at most 120 words. Never sent.
 export function buildLeadIntroRequest({ leads, profile, rulesText = readWritingRules(), resumeText = '' }) {
   const fresh = leads.filter((l) => !l.intro);
   if (!fresh.length) throw new Error('no new leads without an intro');
