@@ -535,11 +535,11 @@ export function contactsOfferQuestion() {
 // in a row that went out after a yes with nothing changed). A yes is the switch itself, with no second question.
 export const LATER_YES = 'Yes, send them';
 // What `J start record` says back when that yes switches it on.
-export const LATER_SAY = 'Done. I\'ll send the ones that only use answers you\'ve already okayed, and ask about anything new. Say "ask me again" anytime to go back.';
+export const LATER_SAY = 'Done. I\'ll send strong fits that only use answers you\'ve already okayed, and ask about anything new.';
 export function laterQuestion({ unchanged = 0 } = {}) {
   return {
     questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
-      { label: LATER_YES, description: 'I send the ones that only use answers you\'ve already okayed, and ask about anything new.' },
+      { label: LATER_YES, description: 'I send strong fits that only use answers you\'ve already okayed, and ask about anything new.' },
       { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
       { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
     ])],
