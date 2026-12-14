@@ -29,6 +29,17 @@ test('new metrics need the same quantity and unit in applicant evidence, never t
   assert.match(msg.checkMessage(email('Hi, I improved it by 83%.'), { profile: facts, channel: 'email', record: msg.recordOf({ text: 'Our goal is 83%.' }) }).join(), /number or unit missing/);
 });
 
+test('a count can omit a product name while keeping its original scope', () => {
+  const profile = { resumeText: 'Shipped to over 10 million Example Android users. Reached 1,200 lifetime Atlas Mobile users.' };
+  const check = (text) => msg.checkWriterDraft(text, { profile });
+  assert.deepEqual(check('Shipped to 10M+ users.'), []);
+  assert.deepEqual(check('Shipped to 10 million Android users.'), []);
+  assert.deepEqual(check('Reached 1,200 lifetime users.'), []);
+  for (const text of ['Shipped to 30M Example Android users.', 'Reached 1,200 users.', 'Reached 1200 monthly active users.', 'Reached 1,200 Atlas Mobile Active Users.']) {
+    assert.match(check(text).join(), /number or unit missing/, text);
+  }
+});
+
 test('an email subject passes the same content checks as the intro', () => {
   const check = (subject) => msg.checkMessage(email('Hi, I built the import tool.'), { channel: 'email', subject, profile });
   assert.deepEqual(check('Import tools'), []);
