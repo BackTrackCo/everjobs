@@ -20,7 +20,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { WRITING_HOLDS, applyNext, applyPathOf, inFlight, confirmDryRun, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
+import { WRITING_HOLDS, applyNext, applyPathOf, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, recordWritingConsent, referralHeld, revokeConsent } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, findTenjin, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -48,7 +48,8 @@ import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, stor
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { applyFactAnswer, buildFactQuestions, collectFacts, splitByOptions } from './lib/facts.mjs';
-import { eeoTextOf, oldFieldError, oldFields, validateProfile } from './lib/profile.mjs';
+import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
+import { AUTO_ALLOW, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
@@ -64,6 +65,10 @@ function loopStatus(st, missing = [], now = Date.now()) {
   if (missing.length) return { running: false, state: 'setup_incomplete', why: ws.why, detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
   return { running: false, state: 'stopped', why: ws.why, detail: 'Loop is not running yet (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a recurring schedule).' };
 }
+// The setup task list, named word for word while setup is not finished.
+const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
+// The first thing a new person reads.
+const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search.";
 
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
@@ -390,9 +395,9 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     if (job.sheet.hash !== before) { job.fillReady = null; job.submitNow = null; }
   }
 }
-// A switch into or out of the fill_only mode changes who says yes to a form's attestation (that mode has no approval for each job), so
-// every ready sheet is built again.
-const fillOnlyFlip = (prev, next) => (prev.applyMode === 'fill_only') !== (next.applyMode === 'fill_only');
+// A switch into or out of the fill_only mode changes who says yes to a form's attestation (that mode has no approval for each job), and a
+// switch of the permission to agree to legal terms changes who says yes to a legal term, so every ready sheet is built again.
+const ackFlip = (prev, next) => (prev.applyMode === 'fill_only') !== (next.applyMode === 'fill_only') || allows(prev, 'terms') !== allows(next, 'terms');
 
 // The contacts call also asks about events, once: "Also find events by these companies?" (the second question in the same call).
 function withEventsQuestion(p, profile) {
@@ -607,7 +612,7 @@ const commands = {
     if (sub === 'set') {
       ensureDir(stateDir());
       const given = readJsonArg(arg);
-      if (!given || typeof given !== 'object' || Array.isArray(given)) return out({ error: 'profile set takes a JSON object, for example {"remote": true}' }, 2);
+      if (!given || typeof given !== 'object' || Array.isArray(given)) return out({ error: 'profile set takes a JSON object, for example {"places": ["Berlin"]}' }, 2);
       // A field from an older version: upkeep (lib/upkeep.mjs) converts or removes it, and `J profile` refuses a write that saves it again.
       const prev = readProfile();
       const next = { ...prev, ...given };
@@ -619,7 +624,7 @@ const commands = {
       const bad = validateProfile(next);
       if (bad.length) return out({ error: `the profile was not saved: ${bad.join('; ')}` }, 2);
       writeJsonAtomic(profileFile(), next);
-      if (fillOnlyFlip(prev, next)) updateState((s) => refreshSheets(s, next, null, { always: true }));
+      if (ackFlip(prev, next)) updateState((s) => refreshSheets(s, next, null, { always: true }));
       return out({ saved: Object.keys(next), resumed: resumeHeld(next) });
     }
     return out({ error: 'profile get | set <json>' }, 2);
@@ -688,11 +693,10 @@ const commands = {
     const profile = readProfile();
     const unknown = keys.filter((k) => !st.jobs[k]);
     if (unknown.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
-    const s = profile.search || {};
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
-      person: { ...roleOf(profile), place: s.place || null, remote: s.remote === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
+      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
     };
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
@@ -828,7 +832,7 @@ const commands = {
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
           return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
         }
-        // A live field the sheet answers itself (an agreement fully auto accepts or the person agreed to, a saved EEO answer) joins the
+        // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
         // reads the same hash. A yes covers only the sheet the person saw: the old yes is dropped, so the job is asked again.
         if (r.ok && job.sheet.hash !== before) {
@@ -1945,8 +1949,8 @@ const commands = {
     return out({ error: 'search facts | paid --file <file> | mark --file <file> | jobs --search <id> | input <id> | round --done | plan | done <need kind>' }, 2);
   },
 
-  // The start: the resume (a file, a link or the text), then one question-tool call (apply mode, search frequency,
-  // positions), then the `/rc` reminder line. Remote Control is not a question.
+  // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
+  // can do and how many jobs), then `J start record`. Its `say` is the message after setup, with the `/rc` tip. Remote Control is not a question.
   async start([sub], flags) {
     const profile = readProfile();
     const st = loadState();
@@ -1974,11 +1978,15 @@ const commands = {
         : '';
       const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? 'Job Search is set up and watching, and this is the first run, so I need one thing to start: can you share your resume? Drop the file here, paste a link, or paste the text. I\'ll take your role, location and remote preference from it, then show one plan for you to confirm or change, and run the first search.' : missing.length ? 'Do not stop mid-setup: run J ask plan, then J start record, and tell the person the loop is not running yet until setup finishes.' : afterStart + planNext, ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
-    if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--words text]' }, 2);
+    if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text]' }, 2);
+    if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
     if (flags.where !== undefined && !['employer', 'site', 'ask'].includes(flags.where)) return out({ error: 'where must be employer, site or ask' }, 2);
-    if (!['attended', 'auto_no_new', 'auto_write', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, auto_write, fill_only or open_only' }, 2);
+    if (!['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, fill_only or open_only' }, 2);
+    // What sending automatically may also do, as the person answered `J ask auto`: kept as saved when not given again.
+    const also = flags.also === undefined ? null : String(flags.also).split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
+    if (also && (flags.mode !== 'auto_no_new' || also.some((x) => !AUTO_ALLOW.includes(x)))) return out({ error: '--also terms,answers|terms|answers|none goes with --mode auto_no_new: the value J ask auto gives for the person\'s answer' }, 2);
     // The cadence is any interval the person names (daily, twice_daily, weekly, or for example "every 3 hours"), stored as an interval.
     const askedEvery = flags.frequency !== undefined ? flags.frequency : flags.every;
     const parsedEvery = askedEvery === undefined || askedEvery === true ? null : parseInterval(askedEvery);
@@ -2006,22 +2014,27 @@ const commands = {
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || 'employer';
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}) };
+    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : {}) };
     writeJsonAtomic(profileFile(), nextProfile);
-    if (fillOnlyFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
+    if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
     const now = new Date().toISOString();
     // The referral question is a plain message that comes once, right after the first report (J report), in every apply mode. The
     // freelance question comes after a post review reports a freelance or contract offer (J work carries askFreelance). Neither is asked
-    // at setup.
+    // at setup. `--later` keeps the person's words about doing more later (for the offer that comes after the first jobs).
+    const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
     updateState((s) => {
-      s.start = { ...(s.start || {}), ...(!(s.start || {}).firstAt && !(s.start || {}).positionsAt ? { moneyEligible: true } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now };
+      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
     });
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
-    const next = ['attended', 'fill_only', 'open_only'].includes(mode)
-      ? `Do not stop after recording start choices: run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end with an explicit Loop status line.`
-      : `Do not stop after recording start choices: show the unattended rules back for consent, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end with an explicit Loop status line.`;
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}) }, reminder: qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }), loop, next, note: ['attended', 'fill_only', 'open_only'].includes(mode) ? 'no consent is needed for this mode' : 'an auto mode also needs the unattended rules shown back, a clear yes, then consent record (and consent record writing for Fully auto apply)' });
+    const auto = mode === 'auto_no_new';
+    const overlay = loadOverlay();
+    // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words.
+    const say = qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm: auto && !dryRunDone(stAfter, nextProfile, overlay), reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    const next = (first
+      ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${auto ? ', set the unattended rules from the setup answers and record the consent with no new question (references/setup.md step 8)' : ''}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
+      : `The change is saved. Say the \`say\` line${auto ? ', and set the unattended rules from the setup answers and record the consent if they are not set (references/setup.md step 8)' : ''}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
+    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, say, loop, next, note: auto ? `sending automatically also needs the unattended rules and consent record${allows(nextProfile, 'answers') ? ', and consent record writing for the answers it writes' : ''}; the person's yes in setup is the yes` : 'no consent is needed for this mode' });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   async ask([kind], flags) {
@@ -2073,9 +2086,11 @@ const commands = {
     if (kind === 'plan') {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
       const chromeOff = loadState().chrome === 'off';
-      const p = flags.part !== undefined ? qs.planPartQuestion(String(flags.part), { chromeOff, rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }) : qs.planQuestion({ profile: readProfile(), overlay: loadOverlay(), note: loadPrefs().note || '', chromeOff });
+      // With no part: the two setup messages, plain messages the agent says as printed (not a question-tool call).
+      if (flags.part === undefined) return out(qs.planQuestion({ overlay: loadOverlay(), chromeOff }));
+      const p = qs.planPartQuestion(String(flags.part), { chromeOff, rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() });
       if (!p) return out({ error: 'ask plan [--part mode|frequency|positions|where]' }, 2);
-      const months = flags.part !== undefined ? partMonths(String(flags.part), loadState(), readProfile(), loadOverlay(), Date.now()) : null;
+      const months = partMonths(String(flags.part), loadState(), readProfile(), loadOverlay(), Date.now());
       if (months) p.questions[0].options.forEach((o, i) => { if (months[i] !== undefined) o.description = `${o.description} About ${dollars(months[i])} a month with Tenjin.`; });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
@@ -2099,7 +2114,7 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), auto: () => qs.autoModeQuestion({ chromeOff: loadState().chrome === 'off' }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion() }[kind];
+    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
     if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve | approve-pick | approval --key <job>' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
@@ -2130,7 +2145,7 @@ const commands = {
   async events([sub, id, ...rest], flags) {
     const profile = readProfile();
     const overlay = loadOverlay();
-    const place = (profile.search || {}).place || '';
+    const place = placesOf(profile)[0] || ''; // events are looked up for one city: the first one the person named
     const save = (items) => updateState((s) => saveEvents(s, items));
     if (sub === 'on' || sub === 'off') {
       const next = { ...profile, events: sub === 'on' };
@@ -2625,7 +2640,7 @@ const commands = {
     const profile = readProfile();
     let r;
     if (flags.file) r = rs.setFile(String(flags.file));
-    else if (flags.url) r = await rs.setFromLink({ url: String(flags.url), state: loadState(), unattended: flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended') });
+    else if (flags.url) r = await rs.setFromLink({ url: String(flags.url), state: loadState() });
     else if (flags.text !== undefined) {
       const text = flags.text === true ? fs.readFileSync(0, 'utf8') : String(flags.text);
       r = { read: true, ...rs.setText(text, { source: profile.resumeNeedsText ? profile.resumeSource || 'file' : 'text' }) };
@@ -2647,7 +2662,7 @@ const commands = {
     if (r.url) next.resumeUrl = r.url;
     else if (!r.keepFile) delete next.resumeUrl;
     writeJsonAtomic(profileFile(), next);
-    return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read role, role words, place and remote from the resume' });
+    return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read the name, the role and the role words from the resume, then go on with references/setup.md step 3' });
   },
 
   // The person's answer to `J ask old-copy`: yes prints the removal commands, no is remembered for 7 days. Refused in an unattended run.

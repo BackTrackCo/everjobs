@@ -254,6 +254,20 @@ test('consent needs complete rules, and no EEO text; no rule or lesson can recor
   assert.throws(() => ov.addLesson({ effect: 'unattended_consent', subject: 'x' }), /tighten-only/);
 });
 
+test('a person who works only remote records consent with no city; an empty place list without remote is still refused', () => {
+  const remoteOnly = { ...U, places: [], remote: true };
+  assert.deepEqual(ap.unattendedProblems({ unattended: remoteOnly }), []);
+  const s = stateWith();
+  assert.ok(ap.recordConsent(s, { unattended: remoteOnly }, empty(), NOW, 'skip').at, 'consent recorded');
+  for (const u of [{ ...U, places: [] }, { ...U, places: [], remote: false }, { ...U, places: undefined, remote: true }]) {
+    assert.throws(() => ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW, 'skip'), /no place/);
+  }
+  // the review judges a remote job against the empty list, and that verdict passes the place gate
+  const p = { unattended: remoteOnly };
+  assert.notEqual(ap.unattendedRuleFailure(ready({ placeFitFor: [] }), p, empty(), NOW), 'place_not_in_rules');
+  assert.equal(ap.unattendedRuleFailure(ready({ placeFitFor: ['Berlin'] }), p, empty(), NOW), 'place_not_in_rules', 'a verdict judged for another list does not count');
+});
+
 test('hand-out order: a host with a "go last" lesson comes after the others', () => {
   const a = ready({ ats: 'lever' });
   const b = ready();

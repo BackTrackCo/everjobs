@@ -12,6 +12,7 @@ const sched = await import('../../skills/everjobs-start/scripts/lib/schedule.mjs
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -31,10 +32,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
   assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
-  assert.deepEqual(p.questions[0].options.map((o) => o.label), ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit', 'Just open the pages']);
+  const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
+  assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
+  assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
   assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
-  assert.match(q.autoModeQuestion().questions[0].options[0].description, /the answer is drafted and that job waits for your yes/);
-  assert.deepEqual(q.autoModeQuestion().questions[0].options.map((o) => o.label), ['Auto apply, approve new answers', 'Fully auto apply']);
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 
@@ -64,7 +65,7 @@ test('start record: the mode, the frequency and the count are kept; no answer to
   assert.deepEqual([prof.applyMode, prof.frequency, prof.frequencySource], ['attended', 'twice_daily', 'person']);
   const rules = runJobs(home, ['rules']).json;
   assert.deepEqual(rules.map((x) => [x.effect, x.value, x.words]), [['period_max', 5, 'up to 5 per period']]);
-  assert.match(r.json.reminder, /\/rc/, 'a reminder line, not a question; nothing recorded');
+  assert.match(r.json.say, /\/rc/, 'the /rc tip is a line of the message after setup, not a question; nothing recorded');
   assert.equal(store.loadState().start.rcOfferedAt, undefined);
   // no answer to the count: nothing is recorded, so there is no limit
   store.updateState((s) => { Object.assign(s, store.emptyState()); });

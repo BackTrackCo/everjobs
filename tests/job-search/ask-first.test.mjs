@@ -137,9 +137,10 @@ test('Tenjin outdated: the money choice names the update', () => {
   assert.equal(l.hint, null, 'the update line shows once: it was printed above');
 });
 
-test('SKILL.md sends money and LinkedIn install offers to setup', () => {
+test('SKILL.md sends the money ask to setup, and names no LinkedIn install offer', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.includes('For `ask: money` or a LinkedIn resume install offer, follow setup.md.'));
+  assert.ok(skill.includes('For `ask: money`, follow setup.md.'));
+  assert.doesNotMatch(skill, /LinkedIn resume install|linkedin_install/);
 });
 
 // ---- the ask lists everything, with each price ---------------------------------------------------

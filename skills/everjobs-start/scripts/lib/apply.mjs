@@ -11,11 +11,21 @@ import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListAnswered } from './referral.mjs';
 import { companyExcludedBy } from './employer.mjs';
 import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
+import { allows } from './modes.mjs';
 
 export const WRITING_SCOPE = 'application_free_text';
-// The holds on a new answer that waits for the person's yes: no current writing consent, or "only saved answers" (auto_no_new).
-// `J writing approve` saves the answer, which ends either one.
+// The holds on a new answer that waits for the person's yes (writingHold below). `J writing approve` saves the answer, which ends either one.
 export const WRITING_HOLDS = ['writing_needs_yes', 'new_answer_needs_yes'];
+// A new answer in an unattended submit waits for the person unless they let Send automatically send the answers it writes ('answers'), and
+// then still waits without a current writing consent (optional writing follows the consent's skip or wait). The handout and the last check
+// before the submit both ask here.
+export function writingHold(job, state, profile, writingOk) {
+  const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
+  if (!nw.length) return null;
+  if (!allows(profile, 'answers')) return 'new_answer_needs_yes';
+  if (!writingOk && (nw.some((f) => f.required) || state.consent.unattended.optionalWriting === 'wait')) return 'writing_needs_yes';
+  return null;
+}
 
 const HOUR = 3600000;
 
@@ -43,7 +53,8 @@ export function unattendedProblems(profile) {
   const p = [];
   if (!u) return ['the unattended rules are not set'];
   if (!Array.isArray(u.roles) || !u.roles.length) p.push('no role terms');
-  if (!Array.isArray(u.places) || !u.places.length) p.push('no place');
+  // A person who works only remote names no city: an empty list with remote true, and the review judges each remote job by where they live.
+  if (!Array.isArray(u.places) || (!u.places.length && u.remote !== true)) p.push('no place (a person who works only remote: places [] and remote true)');
   if (typeof u.minScore !== 'number') p.push('no lowest fit score');
   if (!Array.isArray(u.hosts) || !u.hosts.length || u.hosts.some((h) => typeof h !== 'string' || !h.trim())) p.push('no hiring systems (a list, or "*" for any)');
   return p;
@@ -165,7 +176,6 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 // A handed-out job counts as in flight for 20 minutes (a little longer than the slowest browser step) until it is submitted,
 // filled, stopped or withdrawn. `all` hands out the whole set, one job per host: two jobs on the same host wait for each other, so
 // no site sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
-export const AUTO_MODES = ['auto_no_new', 'auto_write'];
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
 export function applyNext(ctx) {
@@ -178,7 +188,7 @@ export function applyNext(ctx) {
   if (mode === 'unattended') {
     // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
     // but nothing is submitted without a yes until they pick an auto mode again.
-    if (profile.applyMode && !AUTO_MODES.includes(profile.applyMode)) return out({ refused: 'not_auto_mode' });
+    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
     // An auto mode waits, with no time limit, for the person's answer to the one referral question at the start (a list or none).
     if (!referralListAnswered(profile)) return out({ refused: 'referral_list_unanswered' });
     const cs = consentStatus(state, profile, overlay);
@@ -285,13 +295,6 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   if (reviewStale(job)) return 'review_due';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
-  // New writing needs its own consent. Optional writing follows the recorded skip or wait.
-  if (profile.applyMode === 'auto_no_new' && (job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return 'new_answer_needs_yes';
-  if (!writingOk) {
-    const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
-    const needs = nw.some((f) => f.required) || (nw.length > 0 && state.consent.unattended.optionalWriting === 'wait');
-    if (needs) return 'writing_needs_yes';
-  }
-  return null;
+  return writingHold(job, state, profile, writingOk);
 }
 
