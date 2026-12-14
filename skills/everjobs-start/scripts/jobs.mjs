@@ -443,12 +443,12 @@ function dropFeature(s, feature) {
   const next = runningFeatures(s).filter((f) => f !== feature);
   s.money = { ...m, features: next, featuresAt: { ...(m.featuresAt || {}), [feature]: new Date().toISOString() }, ...(feature === 'sources' ? { sourcesOff: true } : {}) };
 }
-// A pick of paid extras: the features turn on, and the install or the fund step is printed for the parent. When it needs a payment, the
-// search goes on with the free sources and the paid ones join once J tenjin says ready; `state.tenjinSetup` lets J tenjin say once if the
-// payment did not finish. The limits a fresh install sets are Job Search's own.
-function pickFeatures(features, { searchNow }) {
+// The payment for paid extras the caller just turned on (the setup card sets the whole list; a yes on the page after the pick adds sources):
+// the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
+// sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
+// says ready; `state.tenjinSetup` lets J tenjin say once if the payment did not finish.
+function payFor(features, { searchNow }) {
   const now = Date.now();
-  featureOn(features, { replace: true });
   updateState((s) => { clearQueuedLookups(s); });
   // The balance is read again at pick time (read-only), saved, and used: the one saved by an earlier `J tenjin` may be old. A Tenjin that
   // cannot be read now keeps its saved state.
@@ -457,7 +457,7 @@ function pickFeatures(features, { searchNow }) {
     if (live.status === 'ready' || live.status === 'unfunded') updateState((s) => { s.tenjin = { ...(s.tenjin || {}), status: live.status, version: live.version || null, checkedAt: new Date().toISOString(), balanceCents: Number.isFinite(live.balanceCents) ? live.balanceCents : null }; });
   }
   const status = (loadState().tenjin || {}).status;
-  const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features, status, balanceCents: (loadState().tenjin || {}).balanceCents, now, searchNow });
+  const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features, budgetFeatures: runningFeatures(loadState()), status, balanceCents: (loadState().tenjin || {}).balanceCents, now, searchNow });
   const waits = NOT_READY.includes(status);
   updateState((s) => {
     s.money = { ...moneyOf(s), answer: 'pick', answeredAt: new Date(now).toISOString(), amount: install.amount };
@@ -573,17 +573,21 @@ const commands = {
         return out({ recorded: 'none', features: [], next: 'the free search runs' });
       }
       // The setup pick comes before the first search, so the free search starts right after it; a later pick ("add paid extras") says only that the extras join.
-      return out(pickFeatures(features, { searchNow: !hasChoice(loadState()) }));
+      const searchNow = !hasChoice(loadState());
+      featureOn(features, { replace: true });
+      return out(payFor(features, { searchNow }));
     }
     if (sub === 'more') {
-      // The answer to ask 2 of 2. A yes turns on more job sources as a pick does; either answer is recorded, so the ask never comes again.
+      // The answer to ask 2 of 2. A yes adds more job sources to what runs (a feature turned on since the card printed stays) and prints its
+      // payment; either answer is recorded, so the ask never comes again.
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no money answer in an unattended turn: nobody can answer' }, 4);
       const answer = words[0];
       if (!['yes', 'no'].includes(answer)) return out({ error: 'money more yes|no' }, 2);
       if (!moreSourcesPending(loadState())) return out({ recorded: false, why: 'no Paid extras page waits for an answer: it was not shown, or it was answered' });
       updateState((s) => { s.money = recordAnswer(s, answer, Date.now(), 'more_sources'); });
       if (answer === 'no') return out({ recorded: 'no', next: 'the free search runs; nothing else asks about money' });
-      return out(pickFeatures(['sources'], { searchNow: false }));
+      featureOn(['sources']);
+      return out(payFor(['sources'], { searchNow: false }));
     }
     if (sub === 'budget') {
       // After the person turns on a feature that spends more: print the raise (if any) for the parent to run in this attended turn.
@@ -600,12 +604,13 @@ const commands = {
       }));
     }
     if (sub === 'add-tenjin') {
-      // "add paid extras" (or "add Tenjin"): the person asks for it themselves, so the paid extras card comes back right here, whatever the ledger says.
+      // "add paid extras" (or "add Tenjin"): the person asks for it themselves, so the paid extras card comes back right here, whatever the ledger
+      // says: after Stay free, and after a payment that did not finish. Only paid extras that already run on a ready Tenjin leave nothing to add.
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
       updateState((s) => { s.money = { ...moneyOf(s), dontAsk: false }; });
       const st = loadState();
       const status = (st.tenjin || {}).status;
-      if (status === 'ready') return out({ reset: true, ready: true, why: 'Tenjin is already set up and funded' });
+      if (status === 'ready' && runningFeatures(st).length) return out({ reset: true, ready: true, features: runningFeatures(st), why: 'paid extras already run on a ready Tenjin', next: 'another one goes on with J sources on, J contacts on or J writing on' });
       const p = moneyQuestion({ profile: readProfile(), overlay: loadOverlay(), status, version: (st.tenjin || {}).version, now: Date.now() });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out({ reset: true, ...p });

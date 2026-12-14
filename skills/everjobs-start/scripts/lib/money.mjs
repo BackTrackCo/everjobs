@@ -191,8 +191,8 @@ export function perCallNeed(state, overlay) {
 }
 // A person whose limits are their own (Tenjin was ready before setup, or they changed a limit Job Search set) is asked and never changed: the
 // ask names the limit that is too low and what the running features need. Job Search's own unchanged budget is raised by budgetRaise instead.
-// `live` and `livePerCall` are Tenjin's live values (a number, null when none, undefined when unreadable). The rules of the other asks: attended
-// turns only, none after "Don't ask again", none on the day of a no, at least 7 days apart, two at most. Code never lowers a limit.
+// `live` and `livePerCall` are Tenjin's live values (a number, null when none, undefined when unreadable). The limit ask's own rules: attended
+// turns only, none on the day of a no, at least 7 days apart, two at most, and none after an old "Don't ask again". Code never lowers a limit.
 export function limitAsk(state, profile, overlay, now, { attended = true, live, livePerCall } = {}) {
   if (!attended || statusOf(state) !== 'ready') return null;
   const m = moneyOf(state);
@@ -310,8 +310,8 @@ export function firstSearchShort(state, profile = {}, overlay = { rules: [] }) {
   const found = Object.values(state.jobs || {}).filter((j) => j.mark === 'fit' && inFirst(j.firstSeen)).length;
   return found < aimed ? { found, aimed } : null;
 }
-// Ask 2 of 2, the last page of the card after the pick (`J ask after-pick`): only for a person who picked none at setup and turned nothing on
-// since, whose first search found fewer jobs than it aimed for, in an attended turn, once. Printing the card records it as asked
+// Ask 2 of 2, the last page of the card after the pick (`J ask after-pick`): only for a person who picked none at setup and has no feature
+// running, whose first search found fewer jobs than it aimed for, in an attended turn, once. Printing the card records it as asked
 // (`moreSourcesShown`), so it never shows twice; the answer (`J money more yes|no`) goes in the same ledger, and after it nothing asks a person
 // without Tenjin for money. The amount is the pick's own (about 3 months of more job sources, never below $5); a covering balance asks nothing.
 export const MORE_SOURCES = 'more_sources';
