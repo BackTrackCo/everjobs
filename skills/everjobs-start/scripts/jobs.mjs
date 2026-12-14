@@ -2743,14 +2743,18 @@ const commands = {
     });
     if (r.refused) return out({ refused: r.refused, next: "read the person's answer again against the numbered list the report showed; ask once if it is unclear" }, 4);
     const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState(), profile, loadOverlay());
+    // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
+    const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({
       kept: r.kept.map((j) => ({ key: j.key, company: j.company, title: j.title })),
       ...(r.gone.length ? { gone: r.gone } : {}),
       ...(r.pick ? { pick: r.pick } : {}),
-      say: keptSay(r.kept, r.gone, profile, { testForm }),
-      next: r.kept.length
-        ? "say the say line as printed and mark the task 'You pick the jobs' done. Then run J work --commit: the kept jobs are prepared from it. Once their forms are read, run J ask after-pick for the one card of this moment."
-        : "say the say line as printed and mark the task 'You pick the jobs' done.",
+      say: keptSay(r.kept, r.gone, profile, { testForm, open }),
+      next: open
+        ? 'say the say line as printed. The pick stays open: record their next answer with J keep.'
+        : r.kept.length
+          ? "say the say line as printed and mark the task 'You pick the jobs' done. Then run J work --commit: the kept jobs are prepared from it. Once their forms are read, run J ask after-pick for the one card of this moment."
+          : "say the say line as printed and mark the task 'You pick the jobs' done.",
     });
   },
   // Items shown to the person in a reply: they leave the notify set until their version changes.

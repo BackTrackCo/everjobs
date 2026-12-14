@@ -99,6 +99,18 @@ test('"all" keeps every job on the list when one has closed since: it skips that
   assert.equal(store.loadState().start.pick.how, 'all');
 });
 
+test('when every job the person named has closed, nothing is kept: the pick stays open and the reply asks for the others', () => {
+  fresh([checked(1), checked(2), checked(3)]);
+  J('report');
+  store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
+  const r = J('keep', '2');
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(r.json.say, 'Co2 has closed. Want any of the others?');
+  assert.deepEqual(r.json.pick, { status: 'pending', how: null });
+  assert.doesNotMatch(r.json.next, /done/, 'the task stays open with the pick');
+  assert.equal(J('keep', '1').json.pick.status, 'done', 'the next answer ends it');
+});
+
 test('a job the person applied to themselves is not on the list, and one job found under two links shows once', () => {
   const twin = checked(4, { company: 'Co1', title: 'Engineer 1', key: 'https://jobs.lever.co/co1/engineer-1', fit: 85 });
   fresh([checked(1), checked(2), checked(3), twin]);
