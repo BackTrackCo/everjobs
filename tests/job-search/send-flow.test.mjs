@@ -113,7 +113,7 @@ test('after a send, one line names what went out, once; a send in a woken round 
   // sending on its own, while the person is away: the morning message tells it, not this line
   const d = ready(4);
   reset([d], { ...BASE, applyMode: 'auto_no_new', unattended: { roles: ['software engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString(), rulesHash: s.consent.unattended.rulesHash }; });
   J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.handouts.length, 1);
@@ -222,18 +222,6 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.equal(r.code, 4, r.stdout);
   assert.match(r.json.needs.join(), /no place/);
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
-});
-
-test('a new plan record takes no auto_write; an older profile that has it keeps working', () => {
-  reset([], { ...BASE, applyMode: 'attended' });
-  const before = fs.readFileSync(profileFile(), 'utf8');
-  assert.equal(J('start', 'record', '--mode', 'auto_write').code, 2);
-  assert.equal(fs.readFileSync(profileFile(), 'utf8'), before, 'nothing saved');
-  reset([], { ...BASE, applyMode: 'auto_write' });
-  const r = J('start', 'record', '--frequency', 'weekly');
-  assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual([profileNow().applyMode, profileNow().frequency], ['auto_write', 'weekly']);
-  assert.equal(r.json.consent, undefined, 'no consent is recorded for a mode that did not change');
 });
 
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {

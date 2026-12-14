@@ -39,11 +39,11 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 
-test('the other questions go through the same tool: resume choice, Tenjin ask, EEO, optional writing, facts, the yes', () => {
-  const all = [q.resumeChoiceQuestion({ header: 'Role', question: 'Which role?', guess: 'Backend engineer', next: 'Data engineer' }), money.moneyQuestion({ status: 'missing' }), money.freePathQuestion({ line: { text: 'Tenjin adds X.' }, month: 'About $1 a month.', status: 'unfunded' }), q.optionalWritingQuestion(), q.factQuestion({ label: 'Work authorization', options: ['Yes', 'No'] }), q.sheetYesQuestion({ company: 'Acme', title: 'Engineer' })];
+test('the other questions go through the same tool: resume choice, Tenjin ask, EEO, facts, the yes', () => {
+  const all = [q.resumeChoiceQuestion({ header: 'Role', question: 'Which role?', guess: 'Backend engineer', next: 'Data engineer' }), money.moneyQuestion({ status: 'missing' }), money.freePathQuestion({ line: { text: 'Tenjin adds X.' }, month: 'About $1 a month.', status: 'unfunded' }), q.factQuestion({ label: 'Work authorization', options: ['Yes', 'No'] }), q.sheetYesQuestion({ company: 'Acme', title: 'Engineer' })];
   for (const p of all) assert.deepEqual(q.validateAsk(p), [], JSON.stringify(p).slice(0, 80));
   assert.match(all[0].questions[0].options[0].label, /\(from your resume\)$/);
-  assert.equal(all[4].questions[0].options.at(-1).label, 'Skip this job');
+  assert.equal(all[3].questions[0].options.at(-1).label, 'Skip this job');
   assert.deepEqual(q.validateAsk({ questions: [] }), ['1 to 4 questions per call']);
   assert.ok(q.validateAsk({ questions: [{ header: 'A', question: 'q', options: [{ label: 'only', description: 'one' }] }] }).length);
 });
@@ -157,7 +157,7 @@ test('the work-list commit marks the sheets as brought, once', () => {
 test('auto: the count limits the applications of one period; the rest wait and none is dropped', () => {
   const jobs = readyJobs(4);
   const s = stateOf(jobs);
-  ap.recordConsent(s, profile, empty, NOW, 'skip');
+  ap.recordConsent(s, profile, empty, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(profile, empty) };
   const next = (o) => ap.applyNext({ state: s, profile: { ...profile, frequency: 'daily' }, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
   for (const j of jobs) j.fit = 90;

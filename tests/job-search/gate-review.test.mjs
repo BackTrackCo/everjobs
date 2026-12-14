@@ -34,7 +34,7 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
-  assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
+  assert.equal(J('consent', 'record', 'unattended').code, 0);
   assert.equal(J('batch', 'open', '--unattended').code, 0);
   // an unconfirmed dry run: handed out with no submit, and may-submit says no
   let r = J('apply', 'next', '--unattended');
@@ -61,7 +61,7 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
 test('1: sending automatically never agrees to terms a live check adds: the job holds for the person, and may-submit refuses', () => {
   const a = job(3);
   reset([a], profileOf());
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   J('batch', 'open', '--unattended');
@@ -80,7 +80,7 @@ test('1: sending automatically never agrees to terms a live check adds: the job 
 test('1: apply next --unattended reads profile.applyMode: an attended mode hands out nothing', () => {
   const a = job(2);
   reset([a], profileOf());
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   setProfile({ applyMode: 'attended' });
@@ -94,7 +94,7 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
 
 test('1: under auto_no_new a job with a new written answer waits for the person', () => {
   const a = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: false }] } });
-  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: { optionalWriting: 'skip' } }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
+  assert.equal(ap.jobFailure({ job: a, state: Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} }), profile: profileOf({ applyMode: 'auto_no_new' }), overlay: empty, mode: 'unattended', now: Date.now(), writingOk: true }), 'new_answer_needs_yes');
 });
 
 // ---- 2 ------------------------------------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   fs.writeFileSync(q, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Resume/CV', required: true, type: 'input_file' }]));
   // before the batch: the person's consent and dry run, and the prepare steps (build and check the sheet)
   step('rule', ['rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five']);
-  step('consent', ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  step('consent', ['consent', 'record', 'unattended']);
   step('dryrun record', ['dryrun', 'record', j.key, '{}']);
   step('dryrun confirm', ['dryrun', 'confirm']);
   step('sheet build', ['sheet', 'build', j.key, '--questions', q]);
@@ -338,22 +338,4 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   step('submitted', ['ops', JSON.stringify([{ op: 'transition', key: j.key, to: 'submitted' }])]);
   step('batch close', ['batch', 'close']);
   assert.equal(store.loadState().jobs[j.key].status, 'submitted');
-});
-
-test('an optional draft the unattended fill leaves blank is not expected back: the fill and the read-back use one list', () => {
-  const fields = [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }, { label: 'Anything else?', value: 'Happy to talk.', tag: 'new_writing', required: false }];
-  const a = job(60, { sheet: { hash: 'h60', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields } });
-  reset([a], profileOf({ applyMode: undefined })); // sending automatically holds every new answer; only a profile with no mode skips one
-  assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0);
-  J('dryrun', 'record', a.key, '{}');
-  assert.equal(J('dryrun', 'confirm').code, 0);
-  J('batch', 'open', '--unattended');
-  const r = J('apply', 'next', '--unattended');
-  assert.deepEqual([r.json.handout.submit, r.json.handout.skipFields], [true, ['Anything else?']], r.stdout);
-  const read = (v) => { const f = path.join(home, 'read60.json'); fs.writeFileSync(f, JSON.stringify([{ label: 'Email', value: 'a@b.test' }, { label: 'Anything else?', value: v }])); return f; };
-  assert.equal(J('sheet', 'readback', a.key, '--read', read('')).code, 0, 'the blank optional field is what the fill wrote');
-  assert.equal(J('may-submit', a.key, hashOf(a.key)).code, 0);
-  store.updateState((s) => { s.jobs[a.key].mayAt = null; });
-  assert.equal(J('sheet', 'readback', a.key, '--read', read('Happy to talk.')).code, 4, 'a value the fill did not write stops the job');
-  J('batch', 'close');
 });

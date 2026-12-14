@@ -60,7 +60,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (rule) return { ok: false, why: rule };
     const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
     if (profile.applyMode === 'auto_no_new' && nw.length) return { ok: false, why: 'new_answer_needs_yes' };
-    if (nw.length && !writingConsentCurrent(state, writingRulesText) && (nw.some((f) => f.required) || state.consent.unattended.optionalWriting === 'wait')) return { ok: false, why: 'writing_needs_yes' };
+    if (nw.length && !writingConsentCurrent(state, writingRulesText)) return { ok: false, why: 'writing_needs_yes' };
     const limit = periodLimit(overlay, { profile, now });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;

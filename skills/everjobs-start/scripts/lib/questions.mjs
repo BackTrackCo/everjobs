@@ -271,13 +271,6 @@ export function writingSampleQuestion(profile = null) {
   ])] };
 }
 
-export function optionalWritingQuestion() {
-  return { questions: [q('Optional', 'For optional free-text fields (such as an optional cover letter), what should an unattended run do?', [
-    { label: 'Skip them', description: 'Leave optional free-text fields empty and go on.' },
-    { label: 'Wait for me', description: 'Hold the job in your queue until you have written or approved the text.' },
-  ])] };
-}
-
 // A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
 // word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
 // (a phone number, pay) is always a plain question.
@@ -581,7 +574,7 @@ export function validateAsk(p, { marker = true } = {}) {
         if (!o.label || !o.description || o.description.includes('\n')) bad.push(`${at}: each option needs a label and a one-line description`);
         if (NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
       }
-      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Skip them|Yes|Install|Send|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
+      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Yes|Install|Send|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
     }
   }
   return bad;

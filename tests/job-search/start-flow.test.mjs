@@ -263,7 +263,7 @@ test('every consent change and writing approval gets a notification and a report
   reset();
   runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
   runJobs(home, ['consent', 'record', 'writing']);
-  runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'wait']);
+  runJobs(home, ['consent', 'record', 'unattended']);
   const w = runJobs(home, ['work', '--commit']);
   assert.match(w.json.notify, /consent changed: writing consent recorded; unattended consent recorded/);
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'once');

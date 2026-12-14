@@ -80,10 +80,10 @@ test('the earlier-answer store keeps question, answer, how, date and source appl
 
 // ---- apply next -------------------------------------------------------
 const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
-const consentedState = (job, optionalWriting = 'skip') => {
+const consentedState = (job) => {
   const s = store.emptyState();
   s.jobs[job.key] = job;
-  ap.recordConsent(s, profile, empty, NOW, optionalWriting);
+  ap.recordConsent(s, profile, empty, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(profile, empty) };
   return s;
 };
@@ -147,27 +147,15 @@ test('revoking writing stops only submits with new writing; revoking unattended 
   assert.throws(() => ap.revokeConsent(s, 'everything'), /revoke unattended, writing or email/);
 });
 
-test('optional writing fields skip or wait as recorded', () => {
+test('an optional new answer waits like a required one, until the writing consent', () => {
   const sh = sheet.buildSheet({ job: mkJob({ key: 'k6', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: Q.filter((q) => ['First Name', 'Resume/CV', 'Anything else?'].includes(q.label)), profile, answers: [], drafts: DRAFTS });
   const j = readyJob(sh, { key: 'k6' });
-  const skip = next(consentedState(j, 'skip'));
-  assert.deepEqual(skip.handout.skipFields, ['Anything else?']);
-  const wait = next(consentedState(j, 'wait'));
+  const wait = next(consentedState(j));
   assert.equal(wait.handout, null);
   assert.equal(wait.queue[0].reason, 'writing_needs_yes');
-  const s = consentedState(j, 'wait');
+  const s = consentedState(j);
   ap.recordWritingConsent(s, '', NOW);
-  assert.deepEqual(next(s).handout.skipFields, [], 'with the writing consent the optional text is filled');
-});
-
-test('consent record unattended refuses without the choice; there is no default', () => {
-  const s = store.emptyState();
-  for (const c of [undefined, '', 'default', 'yes']) assert.throws(() => ap.recordConsent(s, profile, empty, NOW, c), /skip or wait/);
-  assert.equal(s.consent.unattended, null);
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const r = runJobs(home, ['consent', 'record', 'unattended']);
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /skip or wait/);
+  assert.ok(next(s).handout, 'with the writing consent the optional text is filled');
 });
 
 test('attended mode is unchanged: the person sees the draft and says yes', () => {

@@ -36,7 +36,7 @@ const ANSWERED = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words
 function auto(jobs, profile = prof()) {
   reset(jobs, profile);
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   for (const j of jobs) J('dryrun', 'record', j.key, '{}');
   J('dryrun', 'confirm');
 }

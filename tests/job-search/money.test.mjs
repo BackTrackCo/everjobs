@@ -1125,7 +1125,7 @@ test('in a woken (unattended) turn a change prints no month line and no ask', ()
   dailyOwn(['sources']);
   limitStub(1);
   J('profile', 'set', JSON.stringify({ frequency: 'daily', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] }, search: { role: 'engineer', place: 'Berlin' } }));
-  const consent = J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  const consent = J('consent', 'record', 'unattended');
   J('dryrun', 'record', 'k', '{}');
   J('dryrun', 'confirm');
   const open = J('batch', 'open', '--unattended', '--upload', '/r.pdf');

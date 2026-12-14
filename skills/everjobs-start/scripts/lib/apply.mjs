@@ -50,16 +50,14 @@ export function unattendedProblems(profile) {
   return p;
 }
 
-// Only an attended yes records it: `J consent record unattended` with the person's choice for optional writing fields (skip leaves
-// them out, wait holds the job for the person), or the switch into sending automatically (`J start record`), which holds them (wait).
-// Each caller names one: there is no default here.
-export function recordConsent(state, profile, overlay, now = Date.now(), optionalWriting) {
+// Only an attended yes records it: the switch into sending automatically (`J start record`), or `J consent record unattended` after
+// the rules were shown back.
+export function recordConsent(state, profile, overlay, now = Date.now()) {
   const problems = unattendedProblems(profile);
   if (problems.length) throw new Error(`cannot record consent: ${problems.join('; ')}`);
-  if (!['skip', 'wait'].includes(optionalWriting)) throw new Error('the person picks skip or wait for optional writing fields; there is no default');
   // Limits that only tighten stay out of the hash, but the consent remembers the limits it was given under: removing or
   // raising the positions rule, or removing a fill-only rule, loosens an unattended run and needs a new consent.
-  state.consent.unattended = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString(), optionalWriting, limits: limitsOf(overlay) };
+  state.consent.unattended = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString(), limits: limitsOf(overlay) };
   state.consent.dryRun = { records: [], confirmedAt: null, rulesHash: null };
   return state.consent.unattended;
 }
@@ -223,12 +221,11 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: 'host_busy' }); // waits for its host to free up; never parked
       continue;
     }
-    const skipFields = mode === 'unattended' && !writingOk && state.consent.unattended.optionalWriting === 'skip' ? (job.sheet.fields || []).filter((f) => f.tag === 'new_writing' && !f.required).map((f) => f.label) : [];
     const fillOnly = isFillOnly(job, overlay, profile);
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
-    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, skipFields, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
+    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
     busy.add(host);
     if (!all || dry || handouts.length >= room) break;
   }
@@ -297,13 +294,9 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
-  // New writing needs its own consent. Optional writing follows the recorded skip or wait.
+  // New writing, required or optional, needs the person's yes or its own consent.
   if (profile.applyMode === 'auto_no_new' && (job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return 'new_answer_needs_yes';
-  if (!writingOk) {
-    const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
-    const needs = nw.some((f) => f.required) || (nw.length > 0 && state.consent.unattended.optionalWriting === 'wait');
-    if (needs) return 'writing_needs_yes';
-  }
+  if (!writingOk && (job.sheet.fields || []).some((f) => f.tag === 'new_writing')) return 'writing_needs_yes';
   return null;
 }
 

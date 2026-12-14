@@ -62,7 +62,7 @@ test('an update moves a fully auto (auto_write) profile to sending automatically
   reset();
   const unattended = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
   writeProfile({ applyMode: 'auto_no_new', unattended, facts: { first_name: 'Ana' } });
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   const consentBefore = store.loadState().consent.unattended;
   writeProfile({ ...readProfile(), applyMode: 'auto_write' }); // a profile saved by the version that had fully auto
   patchState((s) => { delete s.upkeepStamp; }); // as after an update

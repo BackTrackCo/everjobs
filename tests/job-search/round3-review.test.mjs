@@ -67,7 +67,7 @@ const mkReadyJob = (n, company, over = {}) => mkJob({
 function setupAuto(jobs, extraProf = {}) {
   reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', unattended: U, ...extraProf });
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   for (const j of jobs) J('dryrun', 'record', j.key, '{}');
   J('dryrun', 'confirm');
 }
