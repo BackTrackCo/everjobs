@@ -408,3 +408,16 @@ test('the cities a new setup saves in places reach the free search: the web quer
   // a person who works only remote: no city in any query
   assert.doesNotMatch(ws.webPlan({ search: { role: 'backend engineer', remote: true }, places: [] }, null, NOW).queries.join(' '), /"Berlin"|\(\)/);
 });
+
+test('the say-back names the saved places, the job count and in person, hybrid or remote', () => {
+  const role = 'backend engineer';
+  for (const [p, work] of [[{ search: { role, remote: false }, places: ['Berlin', 'Munich'] }, 'in person or hybrid'], [{ search: { role, remote: true }, places: ['Lisbon'] }, 'in person, hybrid or remote']]) {
+    fresh(p);
+    const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '30', '--per-round', '7', '--where', 'employer');
+    assert.equal(r.code, 0, r.stdout);
+    const line = r.json.say.split('\n')[0];
+    for (const city of p.places) assert.ok(line.includes(city), `${city}: ${line}`);
+    assert.match(line, /\b30\b.*\b7\b/, 'the count that was recorded');
+    assert.ok(line.includes(`, ${work}:`), `${work}: ${line}`);
+  }
+});
