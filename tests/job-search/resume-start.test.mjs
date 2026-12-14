@@ -306,7 +306,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
   assert.match(ask.questions[0].question, /\nWhy us\? "Because compilers\."/, 'the answer it wrote is on its own page');
   assert.ok(!ask.questions[1].question.includes('Because compilers'));
   assert.deepEqual(qs.validateAsk(ask), []);
-  // more than 4 ready: one page lists them all, with the yes for each as shown, or 4 pages a card
+  // more than 4 ready: one page lists them all, with the yes for each listed sheet, or 4 pages a card
   store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
   const list = J('ask', 'approve').json;
   assert.equal(list.questions.length, 1);

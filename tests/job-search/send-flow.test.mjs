@@ -72,6 +72,32 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   assert.equal(store.loadState().approvals[b.key].changed, true, 'a "Submit it now" after a change is not one with nothing changed');
 });
 
+test('with more than 4 ready, the one page shows what goes out: shared answers once, written answers first and marked, the rest counted', () => {
+  const work = { label: 'Work authorization', value: 'EU citizen', tag: 'answer', required: true };
+  const start = (v) => ({ label: 'When can you start?', value: v, tag: 'answer', required: true });
+  const sheet = (n, extra) => ({ hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [work, ...extra] });
+  const jobs = [
+    ready(1, { fit: 99, sheet: sheet(1, [start('In 2 weeks')]) }),
+    ready(2, { fit: 98, sheet: sheet(2, [start('Right away')]) }),
+    ready(3, { fit: 97, sheet: sheet(3, [start('In 2 weeks')]) }),
+    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks')]) }),
+    ready(5, { fit: 91, sheet: sheet(5, [start('In 2 weeks'), { label: 'Why us?', value: 'Your inference work.', tag: 'new_writing', required: true }]) }),
+  ];
+  reset(jobs);
+  const card = J('ask', 'approve').json;
+  assert.deepEqual(qs.validateAsk(card), []);
+  const text = card.questions[0].question;
+  assert.equal(text.split('Work status, "Work authorization": EU citizen').length, 2, 'an answer every one gives is said once');
+  assert.ok(text.indexOf('Co5 · Software Engineer') < text.indexOf('Co1 · Software Engineer'), 'the one with an answer it wrote comes first');
+  assert.match(text, /Co5 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Why us\? "Your inference work\."/);
+  assert.match(text, /Co2 · Software Engineer\n.*Start date: Right away/, 'an answer that differs is on its own job\'s line');
+  assert.match(text, /\n4 use only answers you've okayed:/);
+  const yes = card.questions[0].options[0].label;
+  assert.equal(yes, 'Send all 5');
+  assert.equal(card.record[yes], 'J approve --all');
+  assert.equal(J('approve', '--all').json.approved, 5, 'the yes covers every job the page lists');
+});
+
 test('after a send, one line names what went out, once; a send in a woken round gets none', () => {
   const a = ready(1);
   const b = ready(2);

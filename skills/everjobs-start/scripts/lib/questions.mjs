@@ -421,17 +421,23 @@ const PAGE_OPTIONS = [
   { label: 'Not this one', description: 'I skip this job and send nothing.' },
 ];
 const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
+// `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
   const kindOf = (f) => KINDS[(sourceOf(job, { label: f.label }) || {}).source] || null;
   const said = [];
+  const drafted = [];
   for (const kind of ['Work status', 'Start date', 'Pay']) {
     // a form can ask more than one work question, so each work answer names its question
-    for (const f of fields.filter((x) => kindOf(x) === kind)) said.push(kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}`);
+    for (const f of fields.filter((x) => kindOf(x) === kind)) {
+      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}`;
+      said.push(line);
+      if (f.tag === 'new_writing') drafted.push(line);
+    }
   }
   for (const f of fields.filter((x) => x.tag === 'ack')) said.push(`Your yes also ticks: ${oneLine(f.label)}`);
   const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
-  return { said, wrote };
+  return { said, wrote, drafted };
 }
 export function approvalPage(job, { chromeOff = false, header = null, intro = '' } = {}) {
   const { said, wrote } = approvalLines(job);
@@ -448,19 +454,42 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
 // What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
 const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
 const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
-// The card for the applications ready now. Up to 4: one page each. More than 4: one page lists them all, with "Send all N as shown"
-// (the yes for each listed sheet as it is, `J approve --all`) or "Go one by one" (`--group 0`, then 1 and on: 4 pages a card).
+// More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
+// one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
+// drafted come first, marked, and the rest are counted as using only answers the person okayed.
+function listPage(jobs, chromeOff) {
+  const n = jobs.length;
+  const all = jobs.map((j) => ({ j, ...approvalLines(j) }));
+  const shared = all[0].said.filter((l) => all.every((x) => x.said.includes(l) && !x.drafted.includes(l)));
+  const entry = ({ j, said, drafted, wrote }) => {
+    const mine = [...drafted, ...wrote];
+    return [`- ${j.company} · ${j.title}`, ...said.filter((l) => !shared.includes(l) && !drafted.includes(l)).map((l) => `  ${l}`), ...(mine.length ? ['  I wrote this, check it:', ...mine.map((l) => `  ${l}`)] : [])];
+  };
+  const written = all.filter((x) => x.drafted.length || x.wrote.length);
+  const okayed = all.filter((x) => !written.includes(x));
+  const okayedLine = okayed.length === n ? `All ${n} use only answers you've okayed:` : okayed.length === 1 ? 'One uses only answers you\'ve okayed:' : `${okayed.length} use only answers you've okayed:`;
+  const text = [
+    `${n} applications are ready.`,
+    ...(shared.length ? ['', `In all ${n}:`, ...shared] : []),
+    ...(written.length ? ['', ...written.flatMap(entry)] : []),
+    ...(okayed.length ? ['', okayedLine, ...okayed.flatMap(entry)] : []),
+    '',
+    `Send all ${n}?`,
+  ].join('\n');
+  return chromeQ('Applications', text, [
+    { label: `Send all ${n}`, description: 'I send each one with the answers above, on the company\'s own site.' },
+    { label: 'Go one by one', description: 'I show you each one, up to 4 at a time.' },
+  ], { chromeOff, needs: ['Send all'] });
+}
+// The card for the applications ready now. Up to 4: one page each. More than 4: the list page, with "Send all N" (the yes for each
+// listed sheet as it is, `J approve --all`) or "Go one by one" (`--group 0`, then 1 and on: 4 pages a card).
 export function approveCard(jobs, { chromeOff = false, group = null } = {}) {
   if (jobs.length > 4 && group === null) {
     const n = jobs.length;
-    const lines = jobs.map((j) => { const w = approvalLines(j).wrote.length; return `- ${j.company} · ${j.title}${w ? ` (${w === 1 ? 'one answer' : `${w} answers`} I wrote)` : ''}`; });
     return {
-      questions: [chromeQ('Applications', `${n} applications are ready:\n${lines.join('\n')}\n\nThe report shows what goes out in your name in each one.`, [
-        { label: `Send all ${n} as shown`, description: 'I send each one as it is now, on the company\'s own site.' },
-        { label: 'Go one by one', description: 'I show you each one, up to 4 at a time.' },
-      ], { chromeOff, needs: ['Send all'] })],
+      questions: [listPage(jobs, chromeOff)],
       keys: jobs.map((j) => j.key),
-      record: { [`Send all ${n} as shown`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
+      record: { [`Send all ${n}`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
       next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
     };
   }

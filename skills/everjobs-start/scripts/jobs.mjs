@@ -2225,7 +2225,7 @@ const commands = {
       const card = qs.approveCard(own.map((r) => st.jobs[r.key]), { chromeOff: st.chrome === 'off', group });
       const at = new Date().toISOString();
       updateState((s) => {
-        // the list page: "Send all N as shown" covers these sheets as they are now, and only them
+        // the list page: "Send all N" covers these sheets as they are now, and only them
         s.shownApprove = { at, sheets: Object.fromEntries(own.map((r) => [r.key, s.jobs[r.key].sheet.hash])) };
         // each page shows its application: the yes counts for that sheet only, and no push repeats it
         for (const p of card.pages || []) s.jobs[p.key].approvalShown = shownNow(s.jobs[p.key], at);

@@ -238,7 +238,7 @@ test('with Chrome off every option that needs it carries the note, once in the q
   const plainApproval = qs.approvalQuestions(job, 'employer', { chromeOff: true }).questions[0].options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
   assert.deepEqual(plainApproval, [qs.SEND_IT], 'only the send needs Chrome');
   const list = qs.approveCard([31, 32, 33, 34, 35].map((n) => ready(n)), { chromeOff: true }).questions[0].options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(list, ['Send all 5 as shown']);
+  assert.deepEqual(list, ['Send all 5']);
   assert.deepEqual(qs.validateAsk(qs.startQuestions({ chromeOff: true })), []);
   reset([ready(32)]);
   J('chrome', 'set', 'off');
