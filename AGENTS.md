@@ -47,19 +47,21 @@ An earlier cleanup set this rule, but only in a PR description, and the special 
 
 ## Keep it small
 
-There is one user today. Code for a case that has not happened is bloat, and bloat is how this repo broke before: each review added one more guard, and each guard needed one more test and one more doc line.
+There is one user today. Code for a case that does not occur is extra code, and extra code broke this repo before: each review added one more special case, and each special case needed one more test and one more doc line.
+
+A case occurs today when the current code can reach it with real data or a real page. An older copy, a rollback, another install or data that nobody has does not make a case occur. This section never removes or weakens a guard: a guard is for a wrong model or a page that tries to trick it, so its case always occurs.
 
 When you build:
-- Add no migration, fallback, compatibility with an older version, or guard for a case that does not occur today. Write one line in the PR instead: "Not handled: <case>, because <why it does not occur>."
-- A fix that deletes code beats a fix that adds code. When a fix adds more than about 20 lines, say in the PR why a smaller one does not work.
-- Before you build, read the backlog (BackTrackCo/everjobs#30) and the open PRs that touch the same files. Build on them. Never build a second way to do one thing, and never extend what another open PR removes.
-- Each PR says what it adds and what it deletes: characters of docs, lines of code and commands.
+- Add no migration, fallback, compatibility with an older version, or special case for a case that does not occur. Write one line in the PR description instead: "Not handled: <case>, because <why it does not occur>."
+- A fix that deletes code is better than a fix that adds code. When a fix adds more than 20 lines of code, not counting tests, say in the PR description why a smaller fix does not work.
+- Before you build, read the backlog (BackTrackCo/everjobs#30) and the open PRs that touch the same files. Reuse what they add. Never build a second way to do one thing, and never extend what another open PR removes.
+- Each PR description says what it adds and deletes: characters of the docs under `skills/`, lines of code, lines of tests and `J` commands.
 
 When you review:
-- Review the open PRs as one change. Read the backlog and the other open PRs that touch the same files. A change that builds what another open PR removes, or a second way to do one thing, is a finding.
-- A finding needs a trigger that happens today. "An older copy", "a rollback" or "another install" is a trigger only when it happens.
+- Read the backlog first. Review this PR as one change with the other open PRs that touch the same files. A change that builds what another open PR removes, or a second way to do one thing, is a should-fix finding.
+- A finding about a failure needs a trigger that occurs today. A finding about design (meaning in code, a special case, a second way to do one thing) needs no trigger.
 - Code that a change adds for a case that does not occur is a should-fix finding: ask for it to be deleted. Do not ask for code for such a case.
-- Only a blocking finding holds a merge. A real finding that is not for this PR goes to the backlog as one line.
+- Only a blocking finding stops a merge. A should-fix finding that is still open at merge goes to the backlog as one line, and so does a real finding for another PR.
 - Start each review with one line: what this change could delete.
 
 ## When you change code
