@@ -16,7 +16,7 @@ import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
-import { validateProfile } from './profile.mjs';
+import { placesOf, validateProfile } from './profile.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
@@ -36,6 +36,10 @@ const excludedInSettings = (p) => (((p || {}).unattended || {}).excludeCompanies
 const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
 const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
+// An old verdict is stamped with the wants as they are now only when that is true: it judged the places that are saved now (its `placeFitFor`,
+// when it has one), and no level words are set (an old verdict made no level judgment). Any other stays unstamped, so it is reviewed again.
+const sameList = (a, b) => JSON.stringify([...a].map(String).sort()) === JSON.stringify([...b].map(String).sort());
+const stampable = (j, profile) => unstamped(j) && ((((profile.unattended || {}).excludeLevels) || []).length === 0) && (!Array.isArray(j.placeFitFor) || sameList(j.placeFitFor, placesOf(profile)));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -127,11 +131,13 @@ export const ITEMS = [
     // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
     // job goes back to review for the upgrade alone.
     id: 'verdict_wants', kind: 'code',
-    needed: ({ raw }) => jobsOf(raw).some(unstamped),
+    needed: ({ raw, profile }) => jobsOf(raw).some((j) => stampable(j, profile || {})),
     run: () => {
-      const wv = wantsVersion(readProfile());
-      updateState((s) => { for (const j of jobsOf(s)) if (unstamped(j)) j.wantsFor = wv; });
-      return 'I marked the reviewed jobs with the wants they were reviewed against.';
+      const profile = readProfile();
+      const wv = wantsVersion(profile);
+      let left = 0;
+      updateState((s) => { for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; else if (unstamped(j)) left++; } });
+      return `I marked the reviewed jobs with the wants they were reviewed against.${left ? ` ${left} reviewed against other places, or before your level words, will be reviewed again.` : ''}`;
     },
   },
   {

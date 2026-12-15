@@ -144,7 +144,9 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a layoff, a stealth
 // company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
 // review's to judge, from the posting and the person's note.
-export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (job.levelHold === true && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
+// With level words set, a verdict must say `levelHold: true|false`: a rank that left it out holds the job for the person's yes (a guard fails closed).
+export const levelHeld = (job, profile = {}) => (((profile.unattended || {}).excludeLevels || []).length ? job.levelHold !== false : job.levelHold === true);
+export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
 // Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
 export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
@@ -166,7 +168,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if (job.placeFit !== 'yes') return 'place_not_in_rules';
   // The levels the person never wants sent on their own are their words (`unattended.excludeLevels`). The review judges each job against them
   // and says so on its verdict (`levelHold`): such a job waits for the person's yes. Code never looks for those words in a title.
-  if (job.levelHold === true) return 'level_excluded';
+  if (levelHeld(job, profile)) return 'level_excluded';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check

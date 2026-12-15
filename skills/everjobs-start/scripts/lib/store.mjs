@@ -216,7 +216,7 @@ export function applyOp(state, op) {
       // The review's judgment of the level against the words the person set for sending on their own (`person.neverAutoLevels`): true makes the
       // job wait for the person's yes. A new rank replaces it.
       if (op.levelHold !== undefined && typeof op.levelHold !== 'boolean') throw new Error('rank levelHold must be true or false');
-      job.levelHold = op.levelHold === true;
+      job.levelHold = op.levelHold === undefined ? null : op.levelHold;
       // The wants the review read (`J review show` saved their version on the job): the verdict names them. A rank with no show before it
       // names the wants as the caller read them now (`op.wants`: state holds no profile).
       job.wantsFor = (job.reviewRead && job.reviewRead.wants) || op.wants || null;

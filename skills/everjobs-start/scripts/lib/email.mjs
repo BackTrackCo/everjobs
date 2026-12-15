@@ -1,6 +1,7 @@
 import { sha } from './dedupe.mjs';
 import { canonical, rulesHash, ruleValue } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
+import { verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
@@ -71,6 +72,8 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
     const floor = (profile.unattended || {}).minScore;
     const job = state.jobs[c.job];
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
+    // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.
+    if (job && verdictStale(job, profile)) return 'review_due';
   }
   return null;
 }

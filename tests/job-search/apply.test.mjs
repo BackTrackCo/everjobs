@@ -15,7 +15,7 @@ const empty = () => ({ rules: [], lessons: [] });
 const guarded = () => ({ rules: [{ id: 'g', effect: 'exclude_company', value: 'Evilcorp' }], lessons: [] });
 const U = { roles: ['engineer'], places: ['Berlin'], remote: false, excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', levelHold: false, wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 const run = (state, o = {}) => ap.applyNext({ state, profile: profile(), overlay: empty(), mode: 'attended', now: NOW, batchOpen: true, ...o });
 
@@ -272,7 +272,12 @@ test('a level the person never wants sent on their own waits for their yes, in t
   const held = ready({ levelHold: true });
   assert.equal(ap.unattendedRuleFailure(held, profile(), empty()), 'level_excluded');
   assert.equal(ap.unattendedNeedsYes(held), true);
-  assert.equal(ap.unattendedNeedsYes(ready()), false);
+  assert.equal(ap.unattendedNeedsYes(ready(), profile()), false);
+  // with level words set, a verdict that did not say true or false holds the job: a guard fails closed
+  const silent = ready({ levelHold: null });
+  assert.equal(ap.unattendedRuleFailure(silent, profile(), empty()), 'level_excluded');
+  assert.equal(ap.unattendedNeedsYes(silent, profile()), true);
+  assert.equal(ap.unattendedRuleFailure(silent, { ...profile(), unattended: { ...U, excludeLevels: [] } }, empty()), null, 'no level words, nothing to judge');
   assert.equal(ap.unattendedNeedsYes({ ...held, kept: true }), false, 'a job the person picked is their own choice');
   assert.equal(ap.unattendedRuleFailure({ ...held, kept: true }, profile(), empty()), null);
   // an attended path sends it after the yes: the level words limit automatic sending only
