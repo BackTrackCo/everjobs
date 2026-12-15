@@ -8,7 +8,6 @@
 import { graph } from './graph.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { REFERRAL_QUESTION } from './referral.mjs';
 import { ackOf, isWork } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
@@ -25,8 +24,6 @@ export function chromeQ(header, question, options, { chromeOff = false, needs = 
   return q(header, noted ? `${question} ${CHROME_SENTENCE}` : question, options.map((o) => (chromeOff && needing(o.label, needs) ? { ...o, description: `${o.description} ${CHROME_NOTE}` } : o)), multiSelect);
 }
 const plain = (text) => ({ plain: text });
-// The referral question right after the first report: a plain message in every apply mode, never part of the question call, with no options.
-export const referralQuestion = () => plain(REFERRAL_QUESTION);
 
 // The four parts of the plan as choices: one alone for a later change (`J ask plan --part`), or all four (`J ask start`). Remote Control
 // is a reminder line, not a question.
@@ -82,7 +79,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
 }
 
 // Setup, after the resume: two plain messages, never question-tool calls (`J ask plan`). `first` says what the agent read from the resume
-// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the suggested start
+// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the default start
 // and how many jobs it looks for. The person answers each in their own words. The agent records the way their answer fits with `record`
 // (`modes` says what each `--mode` means; there is no lookup from a phrase to a mode). A part is changed later with its own question
 // (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
@@ -128,11 +125,13 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
   // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
   const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
   const second = `Got it. Here's what I can do:
-${Object.values(PLAN_MODES).join('\n')}
+${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
-For the first search, I'd suggest I just show you the best jobs. You pick, and I get going on the ones you keep.
+By default:
+- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
+- I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
-I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}. Want something different? Just say so.`;
+Please let me know what you prefer and if you like to change any default behavior`;
   return {
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
@@ -455,7 +454,9 @@ export function approvePickQuestions(sheets, { chromeOff = false } = {}) {
 const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral, a follow-up), and Positions, whose first option is the default, mark no option.
 const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions']);
-export function validateAsk(p) {
+// `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
+// with no marker, because only the person knows the answer.
+export function validateAsk(p, { marker = true } = {}) {
   const bad = [];
   if (!p || !Array.isArray(p.questions) || p.questions.length < 1 || p.questions.length > 4) return ['1 to 4 questions per call'];
   for (const [i, x] of p.questions.entries()) {
@@ -469,7 +470,7 @@ export function validateAsk(p) {
         if (!o.label || !o.description || o.description.includes('\n')) bad.push(`${at}: each option needs a label and a one-line description`);
         if (NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
       }
-      if (!x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Skip them|Yes|Install|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
+      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Skip them|Yes|Install|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
     }
   }
   return bad;

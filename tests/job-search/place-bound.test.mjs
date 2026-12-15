@@ -31,7 +31,7 @@ function prepared(n, company, place) {
   return j;
 }
 const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === SPONSOR);
-const asked = (r) => r.json.calls.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
+const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
 const profileFacts = () => JSON.parse(fs.readFileSync(path.join(dir(), 'profile.json'), 'utf8')).facts;
 
 test('the sponsorship question is asked for each job, its answer fills only that job, and it goes into the person\'s note', () => {
@@ -42,8 +42,8 @@ test('the sponsorship question is asked for each job, its answer fills only that
   assert.equal(r.code, 0, r.stdout);
   const qs = asked(r);
   assert.equal(qs.length, 2, 'one question per job, never one answer for both');
-  const caQ = qs.find((q) => /Maple Placeholder, Backend Engineer, Toronto/.test(q.text));
-  assert.ok(caQ, 'each question names the job title and place');
+  const caQ = qs.find((q) => /Maple Placeholder asks, for its job in Toronto/.test(q.text));
+  assert.ok(caQ, 'each question names the company and the job\'s place');
   assert.doesNotMatch(caQ.text, /Hudson/);
   assert.equal(J('facts', 'answer', caQ.id, 'No').code, 0);
   assert.deepEqual([field(ca).value, field(ca).tag], ['No', 'answer']);

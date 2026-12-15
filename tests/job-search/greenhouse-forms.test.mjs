@@ -128,8 +128,8 @@ test('a required field the writer cannot answer (a zip code) is asked of the per
   assert.equal(prep.needsWriter(st.jobs[j.key].sheet), false, 'not sent back to the writer');
   const asked = J('ask', 'facts').json;
   assert.equal(asked.count, 1);
-  assert.match(asked.plain.message, /zip code of your primary residence\? \(For: Samsara/);
-  assert.equal(J('facts', 'answer', asked.plain.ids[0], 'M5V 2T6').code, 0);
+  assert.match(asked.cards[0].questions[0].question, /zip code of your primary residence\? Samsara/);
+  assert.equal(J('facts', 'answer', asked.cards[0].ids[0], 'M5V 2T6').code, 0);
   const after = store.loadState().jobs[j.key].sheet;
   assert.equal(after.fields.find((f) => f.label === ZIP).value, 'M5V 2T6');
   assert.equal(after.passed, true);

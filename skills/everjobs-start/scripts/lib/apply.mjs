@@ -8,7 +8,7 @@ import { hostOf, isNeverAutomated } from './platforms.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
-import { referralHold, referralListAnswered } from './referral.mjs';
+import { referralHold, referralListHolds } from './referral.mjs';
 import { companyExcludedBy } from './employer.mjs';
 import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
@@ -134,18 +134,34 @@ export function companyExcluded(job, profile, overlay) {
 // ---- the unattended rules against one job ---------------------------------
 // The lowest score of a fit job that an unattended submit takes with no yes from the person. One place, one number.
 export const UNATTENDED_FIT_BAR = 90;
-// A job the unattended gate will never take (not a fit job, or a score under the bar): in an auto mode it waits for the person's yes,
-// and that yes sends it through the attended path. Pay is the review's to judge, from the posting and the person's note.
-// A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment), or a suspected injection the browser reported,
-// keeps the job for the person. One helper for the gate and for the yes the person is asked for.
-export const unattendedWarning = (job) => Boolean((job.holdWarnings || []).length || (job.warnings || []).includes('injection_suspected'));
-export const unattendedNeedsYes = (job, profile = {}) => job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR || unattendedWarning(job);
+// A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their rules (role words, place, level,
+// excluded company, score floor) or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
+// the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, and outside this file
+// the consent, the test form, the yes tied to its form and the legal and new-answer permissions. The gate and the yes the person is asked
+// for read this one rule, so they agree.
+const ownChoice = (job) => job.kept === true;
+const injected = (job) => (job.warnings || []).includes('injection_suspected');
+// A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a layoff, a stealth
+// company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
+// review's to judge, from the posting and the person's note.
+export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
+// Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
+export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   const u = profile.unattended;
   const title = job.title.toLowerCase();
   if (!u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
+  if (injected(job)) return 'warning_blocks_unattended';
+  // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment) keeps the job for the person.
+  if (job.layoffDue) return 'layoff_check_pending';
+  if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
+  for (const l of activeLessons(overlay, now)) {
+    if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
+    if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
+  }
+  if (ownChoice(job)) return null;
   if (!u.roles.some((r) => title.includes(String(r).toLowerCase()))) return 'role_not_in_rules';
   // Fail closed: only a review verdict of "yes" judged against exactly the current unattended places counts, for a remote job too
   // (a "Remote - US only" job is not a yes for a person in Canada). No verdict, "no", "unsure" or another place list goes to attended.
@@ -153,20 +169,12 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if ((u.excludeLevels || []).some((l) => title.includes(String(l).toLowerCase()))) return 'level_excluded';
   const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
   if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
-  if (typeof job.fit !== 'number' || job.fit < u.minScore) return 'score_below_rule';
+  if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
   // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
   if (job.mark === 'possible') return 'possible_job';
   if (job.mark !== 'fit') return 'no_fit_mark';
   if (job.fit < UNATTENDED_FIT_BAR) return 'score_below_unattended_bar';
-  // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment), or a suspected injection the browser
-  // reported, keeps the job for the person.
-  if (job.layoffDue) return 'layoff_check_pending';
-  if (unattendedWarning(job)) return 'warning_blocks_unattended';
-  for (const l of activeLessons(overlay, now)) {
-    if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
-    if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
-  }
   return null;
 }
 
@@ -189,8 +197,6 @@ export function applyNext(ctx) {
     // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
     // but nothing is submitted without a yes until they pick an auto mode again.
     if (profile.applyMode && profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
-    // An auto mode waits, with no time limit, for the person's answer to the one referral question at the start (a list or none).
-    if (!referralListAnswered(profile)) return out({ refused: 'referral_list_unanswered' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
@@ -293,6 +299,8 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (reviewStale(job)) return 'review_due';
+  // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
+  if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
   return writingHold(job, state, profile, writingOk);
