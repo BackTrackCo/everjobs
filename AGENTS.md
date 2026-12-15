@@ -18,7 +18,7 @@ To sort any piece of code, ask: **does it decide what something means, or what t
 When the model decides, it hands code a plan, for example job keys with a reason for each. Code checks the plan against the guards and then runs it.
 
 Here is what goes wrong when code decides meaning. Each of these followed its code rule and still did the wrong thing for the person:
-- A title word check held a fit-95 "Member of Technical Staff" job for a person who searched for "software engineer". The person was never asked about it.
+- A person searched for "software engineer". The model scored a "Member of Technical Staff" job 95, because it is the same job under another title. A title word check in code held it anyway, because the title does not contain "software engineer", and the person was never asked about it.
 - A fill-only rule for "Meta" matched "Metabase", so the browser filled a form the person never approved.
 - "I may start in June 2027" went onto a form as May 2027.
 
