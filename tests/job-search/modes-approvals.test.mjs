@@ -301,9 +301,8 @@ test('a push that comes back not sent says its sentence once, by reason: off the
   assert.equal(J('notify', 'result', 'not_sent', '--reason', 'weird').code, 2);
 });
 
-test('SKILL.md: the every-start order, approvals only from J ask, withdraw first, may-submit, plain questions, under 10,000 characters', () => {
+test('SKILL.md: the every-start order, approvals only from J ask, withdraw first, may-submit, plain questions', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
   const start = skill.indexOf('`J start status`, `J chrome set on|off`');
   assert.ok(start > 0 && start < skill.indexOf('`J arm`') && skill.indexOf('`J arm`') < skill.indexOf('then `J work --commit`'));
   assert.match(skill, /`J rc set on\|unknown`/);

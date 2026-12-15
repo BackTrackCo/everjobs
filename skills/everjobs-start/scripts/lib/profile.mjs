@@ -45,7 +45,7 @@ export function validateProfile(p) {
   if (has('freelance')) need(['off', 'also', 'only'].includes(p.freelance), 'freelance must be off, also or only');
   if (has('applyMode')) need(['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(p.applyMode), 'applyMode must be attended, auto_no_new, fill_only or open_only');
   if (has('autoAllow')) need(Array.isArray(p.autoAllow) && p.autoAllow.every((a) => AUTO_ALLOW.includes(a)), `autoAllow must be a list of ${AUTO_ALLOW.join(' and ')} (or [])`);
-  if (has('apply')) need(p.apply && typeof p.apply === 'object' && ['employer', 'site', 'ask'].includes(p.apply.where) && p.apply.source === 'person', 'apply must be {"where": "employer"|"site"|"ask", "source": "person"}');
+  if (has('apply')) need(p.apply && typeof p.apply === 'object' && ['employer', 'site', 'ask'].includes(p.apply.where) && ['person', 'default'].includes(p.apply.source), 'apply must be {"where": "employer"|"site"|"ask", "source": "person" or "default"}');
   if (has('referrals')) need(p.referrals && typeof p.referrals === 'object' && !Array.isArray(p.referrals) && Object.values(p.referrals).every((r) => r && ['pending', 'in', 'without'].includes(r.status)), 'referrals must be an object of {status: pending|in|without, referrer} by company');
   if (has('referralList')) need(p.referralList && typeof p.referralList === 'object' && isStr(p.referralList.answeredAt) && typeof p.referralList.words === 'string', 'referralList must be {answeredAt, words}');
   if (has('windowDays')) need(num(p.windowDays) && p.windowDays > 0, 'windowDays must be a positive number');

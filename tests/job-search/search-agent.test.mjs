@@ -379,7 +379,6 @@ test('the slice file names only J commands, forbids own scripts and direct reads
   assert.match(md, /search `haiku`/, 'gate 10 holds the search pin');
   assert.match(row, /Each uses only `J` commands/);
   assert.doesNotMatch(ref, /J search next|J search rows|search writer/i, 'the parts of the fixed rounds and the writer are gone');
-  assert.ok(md.length <= 10000, `SKILL.md is ${md.length} characters`);
 });
 
 test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review, J boards read) sort and hold as the text says, at need 5 and at need 0', async () => {

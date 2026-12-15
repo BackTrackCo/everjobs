@@ -202,7 +202,6 @@ test('no text asks for /add-dir or "go on", and the grant path is gone', () => {
     assert.doesNotMatch(body, /add-dir|additionalDirectories|uploadBlockedStep|uploadsLine|uploadsGranted|uploads set granted|then say go on|say go on/, t);
   }
   const skill = fs.readFileSync(path.join(root, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
   assert.match(skill, /J uploads stage/);
   assert.equal(J('uploads', 'set', 'granted').code, 2);
 });

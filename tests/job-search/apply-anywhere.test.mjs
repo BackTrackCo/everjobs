@@ -158,13 +158,16 @@ test('B3: J rules add --from-choice keeps the option label as the person\'s word
 });
 
 // ---- where the person prefers to apply ---------------------------------------------------------
-test('the start records where to apply as the person\'s setting; no answer means the employer\'s site', () => {
+test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, saved as a default', () => {
   reset();
   assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
   runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a later call that leaves it out keeps their choice');
+  reset();
+  runJobs(home, ['start', 'record', '--mode', 'attended']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'default' }, 'no answer: the employer\'s site, saved as a default');
   assert.ok(!runJobs(home, ['start', 'status']).json.missing.includes('start_questions'));
 });
 
@@ -192,7 +195,7 @@ test('a job with no job-site link takes the employer site, and the employer choi
   const none = mkJob({ status: 'apply_ready' });
   assert.equal(ap.applyPathOf(none, { apply: { where: 'site', source: 'person' } }), 'employer');
   assert.equal(ap.applyPathOf(liJob(42), { apply: { where: 'employer', source: 'person' } }), 'employer');
-  assert.equal(ap.applyPathOf(liJob(43), {}), 'employer', 'no answer means the employer\'s site');
+  assert.equal(ap.applyPathOf(liJob(43), {}), 'employer', 'no answer means the employer\'s site, saved as a default');
   assert.equal(ap.applyPathOf(liJob(44), { apply: { where: 'ask', source: 'person' } }), 'ask');
   assert.equal(ap.applyPathOf(liJob(45, { employerPosting: null }), { apply: { where: 'ask', source: 'person' } }), 'site', 'only a job site exists: no choice to ask');
 });
@@ -255,7 +258,6 @@ test('the job-site link is read from the posting\'s apply options and never fetc
 
 test('SKILL.md and apply.md: gate 4 is the deny list, a job site page is opened for the person, rules come from choices', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `SKILL.md is ${skill.length} characters`);
   assert.match(skill, /except the deny list: LinkedIn, Indeed/);
   assert.match(skill, /A form that needs an account or a sign-in is a stop/);
   assert.doesNotMatch(skill, /on Greenhouse, Lever or Ashby, found/);

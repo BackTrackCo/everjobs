@@ -416,7 +416,7 @@ function withEventsQuestion(p, profile) {
 function featureOn(list, { replace = false } = {}) {
   const iso = new Date().toISOString();
   // hiring managers: the weekly rule of 5 unless the person set a count
-  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: 5, words: 'hiring managers for the 5 best jobs each week' });
+  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: 5, words: 'hiring managers for the 5 best jobs each week (default, not their words)', source: 'default' });
   return updateState((s) => {
     const m = moneyOf(s);
     const cur = runningFeatures(s);
@@ -1353,7 +1353,7 @@ const commands = {
       const rule = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
       // The first request asks how many (J ask contacts); no answer means 5, and the answer is stored once.
       if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: 'J ask contacts, then J contacts count <n|all>; no answer means 5', default: 5 }, 4);
-      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? 5 : Number(flags.count), words: String(flags.words || 'contacts for 5 jobs (no answer, the default)') });
+      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? 5 : Number(flags.count), words: String(flags.words || 'contacts for 5 jobs (no answer, the default)'), ...(flags.count === 'default' ? { source: 'default' } : {}) });
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
       const n = cur.value === 'all' ? Infinity : Number(cur.value) || 5;
       const st = loadState(); // a job the first-run pick has not kept gets no contact search
@@ -2017,6 +2017,15 @@ const commands = {
       upkeepChecked = true;
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
+    if (sub === 'record') {
+      // Nothing is saved from a call with no option or with --help: it prints what each option is for.
+      const OPTIONS = ['mode', 'frequency', 'every', 'catch-up', 'per-round', 'per-day', 'positions', 'no-limit', 'where', 'also', 'freelance', 'later', 'no-pick', 'words'];
+      if (flags.help === true || !OPTIONS.some((o) => flags[o] !== undefined)) {
+        return out({ usage: 'start record --mode attended|auto_no_new|fill_only|open_only --frequency daily|twice_daily|weekly|--every "3 hours" [--catch-up n --per-round n|none | --positions n|none|skip | --no-limit] --where employer|site|ask [--also terms,answers|none] [--freelance off|also|only] [--no-pick] [--later "<words>"] [--words "<their words about the number of jobs>"]', saved: false, note: 'nothing was saved: give only the options the person chose. An option you leave out keeps what is saved, or the default, saved as a default and not as their choice. --words is the person\'s words about the number of jobs and goes with a number option only.' });
+      }
+      const COUNT = ['catch-up', 'per-round', 'per-day', 'positions', 'no-limit'];
+      if (flags.words !== undefined && !COUNT.some((o) => flags[o] !== undefined)) return out({ error: '--words saves the person\'s words about the number of jobs, so it goes with --catch-up, --per-round, --positions or --no-limit. Their words about another setting are saved under that setting.' }, 2);
+    }
     if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text]' }, 2);
     if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
     if (flags.where !== undefined && !['employer', 'site', 'ask'].includes(flags.where)) return out({ error: 'where must be employer, site or ask' }, 2);
@@ -2043,15 +2052,27 @@ const commands = {
       // "As many as possible": an explicit rule with no number, so the search is sized by what the sources hold (a skipped question records nothing).
       positions = 'no limit';
       addRule({ effect: 'period_max', value: 'none', words: String(flags.words || 'As many as possible: no number of positions') });
-    } else if (flags.positions === undefined || flags.positions === true || flags.positions === 'skip') {
+    } else if (flags.positions === 'skip' || flags.positions === true) {
       positions = 'skip'; // "No limit" and no answer record nothing
+    } else if (flags.positions === undefined) {
+      // No answer to the number: the recommended numbers are saved as the default, marked so, and a rule the person set stays.
+      positions = 'skip';
+      if (!loadOverlay().rules.some((r) => r.effect === 'period_max')) {
+        const rec = graph().search.recommended;
+        positions = `${rec.first} now, ${rec.perRound} each round`;
+        addRule({ effect: 'period_max', value: { catchUp: rec.first, perRound: rec.perRound, at: new Date().toISOString() }, words: `default: ${positions}`, source: 'default' });
+      }
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || 'employer';
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : {}) };
+    // A setting the person did not name is the default and says so: it never reads as their choice. One they named earlier stays theirs.
+    const frequencySource = parsedEvery ? 'person' : profile.frequencySource === 'person' && profile.frequency ? 'person' : 'default';
+    const keepFreq = !parsedEvery && profile.frequencySource === 'person' && profile.frequency;
+    const whereSource = flags.where !== undefined ? 'person' : profile.apply && profile.apply.source === 'person' ? 'person' : 'default';
+    const nextProfile = { ...profile, applyMode: mode, frequency: keepFreq ? profile.frequency : frequency, frequencySource, apply: { where: flags.where === undefined && profile.apply && profile.apply.source === 'person' ? profile.apply.where : where, source: whereSource }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : {}) };
     writeJsonAtomic(profileFile(), nextProfile);
     if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
     const now = new Date().toISOString();

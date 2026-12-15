@@ -19,6 +19,7 @@ const rule = (v) => ({ rules: [{ id: 'r', effect: 'period_max', value: v, words:
 const empty = { rules: [], lessons: [] };
 const profile = { search: { role: 'backend engineer', place: 'Berlin' }, places: ['Berlin'] };
 const J = (...a) => runJobs(home, a);
+const readProfileNow = () => J('profile', 'get').json;
 
 // ---- "As many as possible" ---------------------------------------------------------
 test('--no-limit records period_max none, a skipped question records nothing, a number still wins', () => {
@@ -167,7 +168,8 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.deepEqual(Object.keys(r.json.modes), ['open_only', 'fill_only', 'attended', 'auto_no_new'], 'what each --mode means; no lookup from a phrase to a mode');
   assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
   for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').some((l) => l.startsWith(say)), 'the second message lists every way with its number');
-  assert.match(r.json.record, /--catch-up 20 --per-round 5/);
+  assert.doesNotMatch(r.json.record, /--catch-up \d|--per-round \d/, 'the record template holds no numbers: the defaults are saved by code as defaults');
+  assert.doesNotMatch(r.json.record, /--words "<their words>"(?!\])/, 'no words are asked for a setting the person did not name');
   for (const part of ['mode', 'frequency', 'positions', 'where']) {
     const p = J('ask', 'plan', '--part', part);
     assert.equal(p.json.questions.length, 1);
@@ -176,14 +178,14 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.equal(J('ask', 'plan', '--part', 'nonsense').code, 2);
 });
 
-test('the job count in the setup message and its record come from graph.json, not from typed numbers', () => {
+test('the job count in the setup message comes from graph.json, not from typed numbers, and the record holds none', () => {
   const rec = gmod.graph().search.recommended; // the same cached object that the library reads
   const was = { ...rec };
   Object.assign(rec, { first: 30, perRound: 7 });
   try {
     const p = q.planQuestion({ overlay: empty });
     assert.match(p.second, /up to 30 jobs now, then up to 7 new ones a day/);
-    assert.match(p.record, /--catch-up 30 --per-round 7/);
+    assert.doesNotMatch(p.record, /--catch-up \d/);
   } finally { Object.assign(rec, was); }
 });
 
@@ -286,9 +288,8 @@ test('J ask plan keeps a positions rule from the setup: its message says that ru
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max').value.perRound, 4, 'control: the imported rule is there');
   const { record, second } = J('ask', 'plan').json;
   assert.match(second, /up to 20 jobs now, then up to 4 new ones a day/);
-  assert.doesNotMatch(record, /--catch-up|--per-round/);
-  const cmd = record.replace(/^J /, '').replace(/ \[[^\]]*\]/g, '').replace('<mode>', 'attended').replace(/"<their words>"/, 'fine').split(' ');
-  const r = J(...cmd);
+  assert.doesNotMatch(record, /--catch-up \d|--per-round \d/);
+  const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(ov.loadOverlay().rules.filter((x) => x.effect === 'period_max').map((x) => x.value.perRound), [4], 'the imported rule is still the only one');
 });
@@ -485,4 +486,41 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   }
   assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['answers'], 'a record that does not name them keeps them');
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
+});
+
+test('J start record with no option or --help prints usage and saves nothing; --words goes only with a number option', () => {
+  const before = JSON.stringify([ov.loadOverlay().rules, readProfileNow()]);
+  for (const args of [[], ['--help']]) {
+    const r = J('start', 'record', ...args);
+    assert.equal(r.code, 0, r.stdout);
+    assert.equal(r.json.saved, false);
+    assert.match(r.json.usage, /^start record --mode/);
+  }
+  assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'nothing was saved');
+  const bad = J('start', 'record', '--mode', 'attended', '--words', 'send anything that scores 80 or higher');
+  assert.equal(bad.code, 2);
+  assert.match(bad.json.error, /number of jobs/);
+  assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'a refused call saves nothing');
+});
+
+test('a setting the person did not name is saved as a default: where, how often, the number of jobs; their own stay theirs', () => {
+  for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
+  { const f = pathx.join(home, '.tenjin-skills', 'job-search', 'profile.json'); const cur = JSON.parse(fsx.readFileSync(f, 'utf8')); delete cur.frequency; delete cur.frequencySource; delete cur.apply; fsx.writeFileSync(f, JSON.stringify(cur)); }
+  const r = J('start', 'record', '--mode', 'attended');
+  assert.equal(r.code, 0, r.stdout);
+  const p = readProfileNow();
+  assert.deepEqual([p.frequencySource, p.apply], ['default', { where: 'employer', source: 'default' }]);
+  const rule = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
+  assert.equal(rule.source, 'default');
+  assert.match(rule.words, /^default: /, 'no words of the person are claimed');
+  // what they name is theirs, and a later call that leaves it out does not turn it into a default
+  assert.equal(J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'site', '--catch-up', '10', '--per-round', '3', '--words', 'ten now, three a day').code, 0);
+  assert.equal(J('start', 'record', '--mode', 'fill_only').code, 0);
+  const q2 = readProfileNow();
+  assert.deepEqual([q2.frequency, q2.frequencySource, q2.apply], ['every_180m', 'person', { where: 'site', source: 'person' }]);
+  const mine = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
+  assert.deepEqual([mine.source, mine.words, mine.value.perRound], [undefined, 'ten now, three a day', 3]);
+  // a contact count nobody answered is a default too
+  J('contacts', 'request', '--count', 'default');
+  assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'contact_count').source, 'default');
 });

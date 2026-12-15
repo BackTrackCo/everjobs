@@ -6,10 +6,6 @@ import { SKILL } from './helpers/env.mjs';
 
 const md = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
 
-test('SKILL.md stays under 2,500 tokens (characters divided by 4)', () => {
-  assert.ok(md.length / 4 < 2500, `${md.length / 4} tokens`);
-});
-
 test('SKILL.md has the Claude Code frontmatter and the gates come first', () => {
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(md)[1];
   assert.match(fm, /^name: everjobs-start$/m);

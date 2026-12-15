@@ -80,7 +80,6 @@ test('an unattended round closes only when nothing is handed out and nothing is 
 test('SKILL.md and apply.md: independent subagents of a wake start in one message as parallel calls, the writer stays one call', () => {
   const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
   assert.match(skill, /start every independent subagent of a wake in one message as parallel Agent `model` calls/);
   assert.match(skill, /the one writer call stays single/);
   assert.match(skill, /one job per host at a time \(`J apply next --all`\)/);

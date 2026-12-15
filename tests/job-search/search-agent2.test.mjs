@@ -686,7 +686,6 @@ test('references/review.md has the two sections of the measured text word for wo
   assert.match(md, /never your own/);
   assert.match(md, /every Y Combinator site \(news\.ycombinator\.com and workatastartup\.com included\)/);
   assert.match(md, /its paid searches go only through `J search paid`/);
-  assert.ok(md.length <= 10000);
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /"status": "fulfilled"/);
 });

@@ -93,7 +93,7 @@ A few quick ones before I start:
 3. Anything else? Pay, company size, things to skip?`;
 // What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
-const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
+const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Then step 5: when their answer is one of the ways, run `record`; when any part asks for something everjobs cannot do, say what you cannot do, name the closest way, and ask before saving anything.';
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;
@@ -122,8 +122,8 @@ export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = f
 export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
   const rule = positionsRuleOf(overlay);
   const rec = graph().search.recommended;
-  // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
-  const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
+  // The numbers `second` says are the defaults: `record` leaves them out, and code saves them as defaults, never as the person's words. A positions
+  // rule from the person's setup stays. Their own number goes with `--catch-up n --per-round n --words "<their words>"`.
   const second = `Got it. Here's what I can do:
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
@@ -136,7 +136,7 @@ Please let me know what you prefer and if you like to change any default behavio
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: 'J start record --mode <mode> [--frequency <only if they named how often>] [--catch-up <n> --per-round <n> --words "<their words about the number>"] [--where <only if they named it>] [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"]. Give only what they chose: what you leave out is saved as the default.',
     next: PLAN_NEXT,
   };
 }
