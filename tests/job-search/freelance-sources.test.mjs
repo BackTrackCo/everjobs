@@ -56,35 +56,35 @@ test('a read is GET, logged out, with no redirect followed', async () => {
   assert.equal(Object.keys(o.headers).some((k) => /cookie|authorization/i.test(k)), false);
 });
 
-test('the role-word filter keeps a project that holds a role word and drops the rest', async () => {
+const posts = (r) => r.items.map((i) => i.post);
+
+test('no project is dropped by what it says: the role words only give the order', async () => {
   const r = await fl.readFreelancer({ fetch: fetcher(), words: ['React developer', 'react'], since: 0, sleep: noSleep });
-  const titles = r.postings.map((p) => p.title);
-  assert.ok(titles.includes('React dashboard for a small shop'));
-  assert.equal(titles.includes('Logo design for a bakery'), false, 'a project with no role word is dropped');
-  assert.equal(titles.includes('Python script to clean spreadsheets'), false);
-  assert.ok(r.postings.every((p) => p.marketplace === 'Freelancer.com' && p.employer === 'Freelancer.com client' && p.applyLinks[0].url.startsWith('https://www.freelancer.com/projects/')));
-  assert.deepEqual(fl.matchesWords('Fix a Next.js page', ['react']), false);
-  assert.equal(fl.matchesWords('A reactive page', ['react developer']), false);
+  const titles = posts(r).map((p) => p.title);
+  assert.equal(titles.length, 8, 'every project the API returned is kept, the logo and the Python script too');
+  assert.ok(titles.includes('Logo design for a bakery') && titles.includes('Python script to clean spreadsheets'));
+  const hits = Object.fromEntries(r.items.map((i) => [i.post.title, i.hits]));
+  assert.ok(hits['React dashboard for a small shop'] > hits['Logo design for a bakery'], 'a project that holds more of the words ranks higher');
+  assert.ok(posts(r).every((p) => p.marketplace === 'Freelancer.com' && p.employer === 'Freelancer.com client' && p.applyLinks[0].url.startsWith('https://www.freelancer.com/projects/')));
+  assert.equal(fl.matchCount('Fix a Next.js page', ['react']), 0);
+  assert.equal(fl.matchCount('A reactive page', ['react developer']), 0);
 });
 
-test('Freelancer.com reads at most three words, a fixed budget is a project pay and an hourly one an hourly pay', async () => {
+test('Freelancer.com asks for at most three words, and a fixed budget is a project pay and an hourly one an hourly pay', async () => {
   const f = fetcher();
-  const r = await fl.readFreelancer({ fetch: f, words: ['zzz', 'yyy', 'xxx', 'react'], since: 0, sleep: noSleep });
+  await fl.readFreelancer({ fetch: f, words: ['zzz', 'yyy', 'xxx', 'react'], since: 0, sleep: noSleep });
   assert.equal(f.calls.length, 3);
   assert.ok(f.calls.every((c) => new URL(c.url).searchParams.get('limit') === '50'));
-  assert.ok(r.postings.length > 0, 'the filter still uses every word');
-  const g = await fl.readFreelancer({ fetch: fetcher(), words: ['react'], since: 0, sleep: noSleep });
-  const hourly = g.postings.find((p) => /Hourly React/.test(p.title));
-  assert.equal(hourly.salary.period, 'hour');
-  const fixed = g.postings.find((p) => /dashboard/.test(p.title));
-  assert.equal(fixed.salary.period, 'project');
+  const g = posts(await fl.readFreelancer({ fetch: fetcher(), words: ['react'], since: 0, sleep: noSleep }));
+  assert.equal(g.find((p) => /Hourly React/.test(p.title)).salary.period, 'hour');
+  assert.equal(g.find((p) => /dashboard/.test(p.title)).salary.period, 'project');
 });
 
 test('Guru: the list parses, and a page that parses zero titles on a 200 is a held layout change, never an empty list', async () => {
   assert.equal(fl.parseGuru(GURU, NOW).length, 3);
   const r = await fl.readGuru({ fetch: fetcher(), words: ['react', 'python'], since: 0, now: NOW });
-  assert.deepEqual(r.postings.map((p) => p.applyLinks[0].url), ['https://www.guru.com/jobs/react-dashboard-developer/9100001', 'https://www.guru.com/jobs/python-data-script/9100003']);
-  assert.match(r.postings[0].description, /Budget: Hourly \| \$45 - \$65/);
+  assert.deepEqual(posts(r).map((p) => p.applyLinks[0].url), ['https://www.guru.com/jobs/react-dashboard-developer/9100001', 'https://www.guru.com/jobs/logo-for-a-cafe/9100002', 'https://www.guru.com/jobs/python-data-script/9100003']);
+  assert.match(posts(r)[0].description, /Budget: Hourly \| \$45 - \$65/);
   await assert.rejects(fl.readGuru({ fetch: fetcher({ 'www.guru.com/d/jobs/': () => res('<html><body>changed</body></html>') }), words: ['react'], since: 0, now: NOW }), /layout changed/);
   reset();
   const out = await fl.runFreelance({ fetch: fetcher({ 'www.guru.com/d/jobs/': () => res('<html>changed</html>') }), profile, now: NOW, sleep: noSleep, only: ['guru'] });
@@ -93,18 +93,42 @@ test('Guru: the list parses, and a page that parses zero titles on a 200 is a he
   assert.equal(store.loadState().freelance.guru.lastAt, undefined, 'the cursor does not move on a held source');
 });
 
-test('We Work Remotely keeps contract roles only and sends the ETag back; Himalayas keeps contractors and links back to Himalayas', async () => {
+test('We Work Remotely and Himalayas drop nothing by words, and Himalayas checks its own employment type exactly', async () => {
   const f = fetcher();
   const r = await fl.readWwr({ fetch: f, words: ['react', 'designer'], since: 0, sleep: noSleep });
-  assert.deepEqual(r.postings.map((p) => p.employer), ['Example Co', 'Demo Ltd']);
-  assert.ok(r.postings.every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
+  assert.deepEqual(posts(r).map((p) => p.employer), ['Example Co', 'Sample Inc', 'Demo Ltd'], 'the permanent role is kept too: whether it is contract work is the review\'s call');
+  assert.ok(posts(r).every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
   assert.equal(f.calls.length, graph().freelanceRead.wwrCategories.length);
   assert.equal(r.etags['remote-back-end-programming-jobs'], 'W/"abc"');
   const f2 = fetcher({ 'weworkremotely.com/categories/remote-back-end-programming-jobs.rss': (o) => { assert.equal(o.headers['if-none-match'], 'W/"abc"'); return res('', 304); } });
   const again = await fl.readWwr({ fetch: f2, words: ['react'], since: 0, sleep: noSleep, etags: r.etags });
-  assert.equal(again.postings.length, 0);
-  const h = await fl.readHimalayas({ fetch: fetcher(), words: ['role'], since: 0, sleep: noSleep });
-  assert.ok(h.postings.length > 0 && h.postings.every((p) => p.employmentType === 'Contract' && /Source: Himalayas, https:\/\/himalayas\.app\//.test(p.description) && p.applyLinks[0].publisher === 'Himalayas'));
+  assert.equal(again.items.length, 0);
+  const h = posts(await fl.readHimalayas({ fetch: fetcher(), words: ['zzz'], since: 0, sleep: noSleep }));
+  assert.ok(h.length > 0, 'no word match is needed');
+  assert.ok(h.every((p) => p.employmentType === 'Contract' && /Source: Himalayas, https:\/\/himalayas\.app\//.test(p.description) && p.applyLinks[0].publisher === 'Himalayas'));
+});
+
+test('a run takes the first projects in order and carries the rest, so none is dropped or lost', async () => {
+  reset();
+  const per = graph().freelanceRead.perRun;
+  graph().freelanceRead.perRun = 3;
+  try {
+    const p = { ...profile, freelance: 'also' };
+    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['freelancer'] });
+    assert.equal(first.kept, 3);
+    assert.equal(first.sources.freelancer.waiting, 5);
+    const st = store.loadState();
+    assert.equal(st.freelance.freelancer.carry.length, 5, 'the rest is in state');
+    const firstTitles = Object.values(st.jobs).map((j) => j.title);
+    assert.ok(firstTitles.some((t) => /React/.test(t)), 'the projects that hold the words come first');
+    // the person changes their words: the carried projects stay
+    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['freelancer'] });
+    assert.equal(second.kept, 3);
+    const third = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 2000, sleep: noSleep, only: ['freelancer'] });
+    assert.equal(third.kept, 2);
+    assert.equal(Object.keys(store.loadState().jobs).length, 8, 'all eight projects are stored');
+    assert.equal(store.loadState().freelance.freelancer.carry, undefined);
+  } finally { graph().freelanceRead.perRun = per; }
 });
 
 test('a project is stored once with its own link; a second read stores nothing new; two same-title projects stay two jobs', async () => {

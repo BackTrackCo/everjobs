@@ -4,6 +4,7 @@ import { planIngest, persistIngest } from './ingest.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
 import { sourceDue, frequencyOf } from './schedule.mjs';
+import { normalizeUrl } from './dedupe.mjs';
 import { remoteOf } from './profile.mjs';
 import { cleanWords } from './hn.mjs';
 import { iso, marketplacePosting, plainText } from './marketplace.mjs';
@@ -11,14 +12,15 @@ import { iso, marketplacePosting, plainText } from './marketplace.mjs';
 // The free freelance readers, run by the watcher when each is due (like Hacker News and the YC pages), only for a person whose
 // `freelance` is `also` or `only`. Four sources, each read through guardedFetch with the `freelance` option (one host and one path each,
 // GET only, logged out, no redirect followed): the Freelancer.com project API, Guru's list of the newest projects, We Work Remotely's
-// category feeds and Himalayas' jobs feed. Code keeps a project only when a role word of the person matches its title or text (and, for
-// the two job boards, when it is contract work), stores each project once, and keeps a cursor for each source (the newest time seen),
-// so a second read stores nothing new. Whether a project fits is the check's call. Upwork is the one paid source (paid.mjs).
+// category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit, or contract work, is the
+// review's call. The role words only put the projects in order (the ones that hold more of the person's words come first), and a run
+// takes the first of them, the rest wait for the next run with the cursor held back, so none is dropped or lost. Code stores each project
+// once and keeps a cursor for each source. Exact fields of an API (Himalayas' employment type) are still checked. Upwork is the one paid
+// source (paid.mjs).
 export const SOURCES = ['freelancer', 'guru', 'wwr', 'himalayas'];
 const NAMES = { freelancer: 'Freelancer.com', guru: 'Guru', wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-const CONTRACT = /\b(contract|contractor|freelance|freelancer|part[- ]time)\b/i;
 
 // The words a project must match: the person's own role, role words and variants (the same words Hacker News reads by), or the caller's.
 export function wordsOf(profile, given) {
@@ -28,13 +30,13 @@ export function wordsOf(profile, given) {
   return cleanWords([s.role, ...(Array.isArray(s.roleWords) ? s.roleWords : []), ...(Array.isArray(s.variants) ? s.variants : [])]);
 }
 const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// One entry matches when each of its words is in the text; the text matches when any entry does.
-export function matchesWords(text, words) {
+// How many of the person's entries a text holds (an entry holds when each of its words is in the text). Used only to put projects in order.
+export function matchCount(text, words) {
   const t = String(text || '');
-  return words.some((w) => w.split(/\s+/).filter(Boolean).every((tok) => new RegExp(`(^|[^a-z0-9])${esc(tok)}`, 'i').test(t)));
+  return words.filter((w) => w.split(/\s+/).filter(Boolean).every((tok) => new RegExp(`(^|[^a-z0-9])${esc(tok)}`, 'i').test(t))).length;
 }
 
-// ---- the four readers: each returns {postings, newest} and throws a short reason when the source did not answer or changed shape ----
+// ---- the four readers: each returns {items: [{post, hits}], newest} and throws a short reason when the source did not answer or changed shape ----
 
 async function get(url, fetch, accept, etag) {
   const res = await guardedFetch(url, { headers: { accept, ...(etag ? { 'if-none-match': etag } : {}) } }, fetch, { freelance: true });
@@ -60,17 +62,16 @@ export async function readFreelancer({ fetch, words, since, sleep = sleepMs }) {
       newest = Math.max(newest, at);
       const skills = (p.jobs || []).map((j) => j && j.name).filter(Boolean);
       const text = `${p.title} ${p.description || ''} ${skills.join(' ')}`;
-      if (!matchesWords(text, words)) continue; // the API matches loosely: code keeps only a project that holds a role word
       const b = p.budget || {};
       const min = typeof b.minimum === 'number' ? b.minimum : null;
       const max = typeof b.maximum === 'number' ? b.maximum : null;
       const cur = (p.currency && p.currency.code) || 'USD';
       const salary = min === null && max === null ? null : { min, max, currency: cur, period: p.type === 'hourly' ? 'hour' : 'project' };
       const post = marketplacePosting({ site: NAMES.freelancer, title: p.title, url: `https://www.freelancer.com/projects/${p.seo_url}`, postedAt: iso(at), description: p.description, salary, employmentType: p.type === 'hourly' ? 'Freelance, hourly' : 'Freelance, fixed price', note: skills.length ? `Skills: ${skills.join(', ')}.` : '' });
-      if (post) found.set(post.sourceUrl, post);
+      if (post) found.set(post.sourceUrl, { post, hits: matchCount(text, words) });
     }
   }
-  return { postings: [...found.values()], newest };
+  return { items: [...found.values()], newest };
 }
 
 const AGO = { min: 60000, hr: 3600000, hour: 3600000, day: 86400000, week: 604800000, month: 2592000000 };
@@ -98,14 +99,13 @@ export async function readGuru({ fetch, words, since, now }) {
   const rows = parseGuru(await res.text(), now);
   if (!rows.length) throw new Error('the layout changed: no project title was found');
   let newest = since;
-  const postings = [];
+  const items = [];
   for (const r of rows) {
     if (r.at !== null) { if (r.at <= since) continue; newest = Math.max(newest, r.at); }
-    if (!matchesWords(`${r.title} ${r.desc}`, words)) continue;
     const post = marketplacePosting({ site: NAMES.guru, title: r.title, url: `https://www.guru.com${r.path}`, postedAt: r.at === null ? null : iso(r.at), description: r.desc, employmentType: /hourly/i.test(r.budget) ? 'Freelance, hourly' : 'Freelance', note: r.budget ? `Budget: ${r.budget}.` : '' });
-    if (post) postings.push(post);
+    if (post) items.push({ post, hits: matchCount(`${r.title} ${r.desc}`, words) });
   }
-  return { postings, newest };
+  return { items, newest };
 }
 
 const tag = (xml, name) => { const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml); return m ? m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim() : ''; };
@@ -138,13 +138,11 @@ export async function readWwr({ fetch, words, since, sleep = sleepMs, etags = {}
     if (tagv) newTags[cat] = tagv;
     for (const r of rows) {
       if (r.at !== null) { if (r.at <= since) continue; newest = Math.max(newest, r.at); }
-      const text = `${r.title} ${r.text}`;
-      if (!CONTRACT.test(text) || !matchesWords(text, words)) continue; // the feed has no contract field: a contract word must be in the title or text
-      found.set(r.url, { title: r.title, employer: r.company || 'We Work Remotely employer', city: '', region: '', country: '', remote: true, postedAt: r.at === null ? null : iso(r.at), employmentType: 'Contract', salary: null, applyLinks: [{ url: r.url, publisher: NAMES.wwr }], description: r.text.slice(0, 4000), sourceUrl: r.url });
+      found.set(r.url, { hits: matchCount(`${r.title} ${r.text}`, words), post: { title: r.title, employer: r.company || 'We Work Remotely employer', city: '', region: '', country: '', remote: true, postedAt: r.at === null ? null : iso(r.at), employmentType: '', salary: null, applyLinks: [{ url: r.url, publisher: NAMES.wwr }], description: r.text.slice(0, 4000), sourceUrl: r.url } });
     }
   }
   if (!answered) throw new Error(failed[0] || 'no feed answered');
-  return { postings: [...found.values()], newest, etags: newTags, failed };
+  return { items: [...found.values()], newest, etags: newTags, failed };
 }
 
 // Himalayas' terms ask for a visible link to the job on Himalayas as the source and the job's own applicationLink for the apply action.
@@ -167,15 +165,14 @@ export async function readHimalayas({ fetch, words, since, sleep = sleepMs }) {
       newest = Math.max(newest, at);
       if (!/contract/i.test(String(j.employmentType))) continue;
       const desc = plainText(j.description || j.excerpt || '');
-      if (!matchesWords(`${j.title} ${desc} ${(j.categories || []).join(' ')}`, words)) continue;
       const salary = typeof j.minSalary === 'number' || typeof j.maxSalary === 'number' ? { min: j.minSalary ?? null, max: j.maxSalary ?? null, currency: j.currency || 'USD', period: String(j.salaryPeriod || 'year').replace(/^annual$/, 'year') } : null;
       const place = Array.isArray(j.locationRestrictions) && j.locationRestrictions.length ? `Open to: ${j.locationRestrictions.join(', ')}. ` : '';
-      found.set(j.applicationLink, { title: j.title, employer: j.companyName || 'Himalayas employer', city: '', region: '', country: '', remote: true, postedAt: iso(at), employmentType: 'Contract', salary, applyLinks: [{ url: j.applicationLink, publisher: NAMES.himalayas }], description: `${place}${desc.slice(0, 3800)}\n\nSource: Himalayas, ${String(j.guid || j.applicationLink).split('?')[0]}`, sourceUrl: j.applicationLink });
+      found.set(j.applicationLink, { hits: matchCount(`${j.title} ${desc} ${(j.categories || []).join(' ')}`, words), post: { title: j.title, employer: j.companyName || 'Himalayas employer', city: '', region: '', country: '', remote: true, postedAt: iso(at), employmentType: 'Contract', salary, applyLinks: [{ url: j.applicationLink, publisher: NAMES.himalayas }], description: `${place}${desc.slice(0, 3800)}\n\nSource: Himalayas, ${String(j.guid || j.applicationLink).split('?')[0]}`, sourceUrl: j.applicationLink } });
     }
     cursor = body.nextCursor;
     if (reached || !cursor) break;
   }
-  return { postings: [...found.values()], newest };
+  return { items: [...found.values()], newest };
 }
 
 // ---- one run ----
@@ -219,19 +216,31 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
     if (only && !only.includes(source)) continue;
     if (i > 0 && Object.keys(results).length) await sleep(graph().freelanceRead.paceMs);
     const mine = (!slice && same && prev[source]) || {};
+    const carried = (!slice && prev[source] && prev[source].carry) || []; // kept when the person's words change too: none is lost
     const since = mine.lastAt ? Date.parse(mine.lastAt) : first;
     try {
       const r = await READERS[source]({ fetch, words, since: Math.max(since, first), now, sleep, etags: same ? mine.etags || {} : {} });
-      fetched += r.postings.length;
-      const out = r.postings.length ? await run(r.postings, source) : { added: 0 };
+      // The projects this read found and the ones an earlier run carried, minus the ones already stored: put in order (more of the
+      // person's words first, then the newest), take the first of them, and carry the rest to the next run. None is dropped.
+      const have = new Set(Object.keys(loadState().jobs || {}));
+      const pool = new Map();
+      for (const it of [...carried.map((c) => ({ post: c.post, hits: matchCount(`${c.post.title} ${c.post.description}`, words) })), ...r.items]) {
+        const k = normalizeUrl(it.post.applyLinks[0].url);
+        if (!have.has(k) && !pool.has(k)) pool.set(k, it);
+      }
+      const ordered = [...pool.values()].sort((a, b) => b.hits - a.hits || Date.parse(b.post.postedAt || 0) - Date.parse(a.post.postedAt || 0));
+      const take = ordered.slice(0, graph().freelanceRead.perRun);
+      const rest = ordered.slice(graph().freelanceRead.perRun);
+      fetched += take.length;
+      const out = take.length ? await run(take.map((x) => x.post), source) : { added: 0 };
       kept += out.added || 0;
-      results[source] = { found: r.postings.length, added: out.added || 0 };
+      results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length };
       if (r.failed && r.failed.length) lines.push(`freelance:${source}: ${r.failed.length} feed${r.failed.length > 1 ? 's' : ''} did not answer (${r.failed[0]})`);
-      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}) };
+      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...(rest.length && !slice ? { carry: rest.map((x) => ({ post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
     } catch (e) {
       lines.push(`freelance:${source}: ${e.message}`);
       results[source] = { error: e.message };
-      next[source] = mine.lastAt ? { ...mine } : {};
+      next[source] = mine.lastAt || carried.length ? { ...mine, ...(carried.length ? { carry: carried } : {}) } : {};
     }
   }
   if (!slice) {
