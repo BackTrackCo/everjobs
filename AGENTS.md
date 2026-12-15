@@ -47,9 +47,9 @@ An earlier cleanup set this rule, but only in a PR description, and the special 
 
 ## Keep it small
 
-There is one user today. Code for a case that does not occur is extra code, and extra code broke this repo before: each review added one more special case, and each special case needed one more test and one more doc line.
+Code for a case that does not occur is extra code, and extra code broke this repo before: each review added one more special case, and each special case needed one more test and one more doc line.
 
-A case occurs today when the current code can reach it with real data or a real page. An older copy, a rollback, another install or data that nobody has does not make a case occur. This section never removes or weakens a guard: a guard is for a wrong model or a page that tries to trick it, so its case always occurs.
+A case occurs today when the current code can reach it with real data or a real page. An older copy, a rollback, or data that no user has does not make a case occur. This section never removes or weakens a guard: a guard is for a wrong model or a page that tries to trick it, so its case always occurs.
 
 When you build:
 - Add no migration, fallback, compatibility with an older version, or special case for a case that does not occur. Write one line in the PR description instead: "Not handled: <case>, because <why it does not occur>."
