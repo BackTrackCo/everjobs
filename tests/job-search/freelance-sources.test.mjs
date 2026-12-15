@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, tmpHome } from './helpers/env.mjs';
+import { FIX, runJobs, tmpHome } from './helpers/env.mjs';
 
-tmpHome();
+const HOME = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const net = await import(`${S}/net.mjs`);
@@ -227,4 +227,26 @@ test('when one We Work Remotely feed fails, the cursor stays, so its older posts
   const up = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res(rss(Date.parse('2026-12-14T10:00:00Z'))) });
   const r2 = await fl.readWwr({ fetch: up, words: ['react'], since: r1.newest, sleep: noSleep });
   assert.ok(posts(r2).some((p) => p.employer === 'Later Co'), 'the older post of the feed that failed is read');
+});
+
+test('the projects of the watcher\'s free read can be listed and marked by a slice, and then reach the check in score order', async () => {
+  reset();
+  await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'] });
+  const keys = Object.keys(store.loadState().jobs);
+  assert.equal(keys.length, 2);
+  const listed = runJobs(HOME, ['search', 'jobs', '--search', 'freelance', '--unmarked']);
+  assert.equal(listed.code, 0, listed.stdout);
+  assert.deepEqual([listed.json.total, listed.json.listed], [2, 2]);
+  assert.ok(listed.json.lines.every((l) => keys.some((k) => l.includes(k))), 'each line ends with the job key');
+  assert.equal(runJobs(HOME, ['search', 'jobs', '--search', 'nosuch']).code, 2, 'any other id that is no search is still refused');
+  const file = path.join(HOME, 'marks.json');
+  fs.writeFileSync(file, JSON.stringify([{ key: keys[1], fit: 88, why: 'matches the role' }]));
+  const marked = runJobs(HOME, ['search', 'mark', '--file', file]);
+  assert.equal(marked.json.stored, 1, marked.stdout);
+  const after = runJobs(HOME, ['search', 'jobs', '--search', 'freelance', '--unmarked']);
+  assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [2, 1, 1]);
+  const work = await import(`${S}/work.mjs`);
+  const wl = work.workList({ now: NOW, check: 1 });
+  const order = wl.items.filter((i) => i.reason === 'new_job').map((i) => i.key);
+  assert.deepEqual(order, [keys[1]], 'the scored project reaches the check first, the one with no number waits');
 });
