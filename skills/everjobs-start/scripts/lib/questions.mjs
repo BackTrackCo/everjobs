@@ -442,7 +442,7 @@ export function approvePickQuestions(sheets, { chromeOff = false } = {}) {
 // is its words, and one such question must never refuse the others. A form's own option that starts with "Other" is fine too.
 export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions']);
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions']);
 // `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
 export function validateAsk(p, { marker = true, own = true } = {}) {

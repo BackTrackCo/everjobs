@@ -28,8 +28,8 @@ const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines
 // A job record's LinkedIn-only fields, now the job-site fields; code moves them.
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
-// A job's due marks of the layoff check and the 14-day follow-up, which are gone: nothing waits for them.
-const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
+// A job's due mark of the layoff check, which is gone: nothing waits for it. `followUpAsked` stays in the saved data: an older copy reads it.
+const DEAD_JOB_FIELDS = ['layoffDue'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin');
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 

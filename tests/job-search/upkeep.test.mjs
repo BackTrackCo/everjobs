@@ -154,7 +154,7 @@ test('note 4 says what #28 changed in plain statements, and note 1 no longer ask
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });
 
-test('a stored job with the mark of the removed layoff check is cleared by upkeep and is prepared', () => {
+test('a stored job with the mark of the removed layoff check is cleared by upkeep', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' } });
   patchState((s) => { s.jobs = { a: { key: 'a', status: 'shortlisted', layoffDue: true, layoffCheckedAt: '2026-11-01T00:00:00Z' } }; });
@@ -163,11 +163,11 @@ test('a stored job with the mark of the removed layoff check is cleared by upkee
   assert.match(r.json.upkeep.did[0], /moved saved job records/);
   const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
   assert.equal(st.jobs.a.layoffDue, undefined, 'nothing waits for a layoff search');
-  assert.equal(st.jobs.a.status, 'shortlisted');
+  assert.equal(st.jobs.a.status, 'shortlisted', 'upkeep changes no status');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
 });
 
-test('a stored job with the old follow-up mark is cleared by upkeep, and a recorded outcome from before is still read', () => {
+test('a stored job keeps its old follow-up mark for an older copy, and a recorded outcome from before is still read', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' } });
   patchState((s) => {
@@ -177,7 +177,7 @@ test('a stored job with the old follow-up mark is cleared by upkeep, and a recor
   const r = J('start', 'status');
   assert.equal(r.code, 0, r.stdout);
   const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
-  assert.equal(st.jobs.a.followUpAsked, undefined);
+  assert.equal(st.jobs.a.followUpAsked, '2026-11-01T00:00:00Z', 'the saved field stays: an older copy reads it');
   assert.equal(st.jobs.a.status, 'interview', 'the recorded outcome stays');
   assert.equal(st.signals.counts.interview, 2, 'the recorded counts stay');
   const w = J('work');
