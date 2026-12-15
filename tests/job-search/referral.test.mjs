@@ -172,6 +172,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   J('referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'referral_pending');
   assert.equal(J('approve', a.key).json.why, 'referral_pending');
+  J('ask', 'approve');
   assert.equal(J('approve', '--all').code, 2, 'nothing to approve');
   const list = work.buildWorkList(store.loadState(), empty, Date.now(), profileFile());
   assert.ok(!list.items.some((i) => i.key === a.key), 'no apply_ready item asks the model for a yes');

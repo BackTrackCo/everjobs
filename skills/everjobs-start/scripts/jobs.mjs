@@ -1065,8 +1065,10 @@ const commands = {
     }
     if (flags.all === true || flags['no-new'] === true) {
       // Bound to what was shown: only the sheets the last `ask approve` listed, and only while each still has the shown hash.
+      // "All" means the forms that were just shown. With none shown, nothing is approved: the person sees the forms first.
       const shown = st.shownApprove ? st.shownApprove.sheets : null;
-      list = readySheets(st).filter((r) => !r.missingFacts.length && (flags.all === true || !r.newAnswers.length) && (!shown || (r.key in shown && st.jobs[r.key].sheet.hash === shown[r.key]))).map((r) => r.key);
+      if (!shown) return out({ error: 'no forms were shown for a yes: run J ask approve first, then approve what it showed', why: 'nothing_shown' }, 4);
+      list = readySheets(st).filter((r) => !r.missingFacts.length && (flags.all === true || !r.newAnswers.length) && r.key in shown && st.jobs[r.key].sheet.hash === shown[r.key]).map((r) => r.key);
     }
     if (!list.length) return out({ error: 'approve <key...> | --all | --no-new (nothing to approve)' }, 2);
     for (const k of list) if (st.jobs[k] && applyPathOf(st.jobs[k], readProfile()) === 'ask') {

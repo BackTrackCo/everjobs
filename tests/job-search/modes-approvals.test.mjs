@@ -106,6 +106,7 @@ test('"Fill it, I submit" is in every approval and records fill-only for that jo
   assert.deepEqual(qs.approveListQuestion(7).questions[0].options.map((o) => o.label), ['Approve all 7 listed (Recommended)', 'Fill all 7, I submit', 'Pick in groups of 12', 'Not now']);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
+  J('ask', 'approve');
   assert.equal(J('approve', '--all', '--fill-only').json.fillOnly, true);
   assert.equal(store.loadState().jobs[c.key].fillOnly, true);
 });

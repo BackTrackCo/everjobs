@@ -285,6 +285,17 @@ test('14: approve --all covers only the sheets that were shown, and approve <key
   assert.equal(store.loadState().approvals[d.key], undefined);
 });
 
+test('14b: approve --all with no list shown records no yes for any form', () => {
+  const a = job(40, { status: 'apply_ready' }); const b = job(41);
+  reset([a, b], { eeoText: EEO });
+  store.updateState((s) => { delete s.shownApprove; });
+  const r = J('approve', '--all');
+  assert.equal(r.code, 4);
+  assert.equal(r.json.why, 'nothing_shown');
+  assert.deepEqual(Object.keys(store.loadState().approvals), []);
+  assert.equal(J('approve', '--no-new').code, 4);
+});
+
 // ---- 15 -----------------------------------------------------------------------------------------------------------
 test('15: an unattended batch refuses every command that records a yes or loosens a stop', () => {
   const a = job(18);
