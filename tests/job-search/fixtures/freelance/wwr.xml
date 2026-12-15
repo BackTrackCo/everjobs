@@ -5,6 +5,7 @@
     <item>
       <title>Example Co: Senior React Developer (12 month contract)</title>
       <region>Anywhere in the World</region>
+      <type>Contract</type>
       <category>Front-End Programming</category>
       <description>&lt;p&gt;Contract role for a React developer. Made up for the test.&lt;/p&gt;</description>
       <pubDate>Mon, 14 Dec 2026 12:00:00 +0000</pubDate>
@@ -14,6 +15,7 @@
     <item>
       <title>Sample Inc: Staff Backend Engineer</title>
       <region>Anywhere in the World</region>
+      <type>Full-Time</type>
       <category>Back-End Programming</category>
       <description>&lt;p&gt;Permanent role. Made up for the test.&lt;/p&gt;</description>
       <pubDate>Mon, 14 Dec 2026 11:00:00 +0000</pubDate>

@@ -116,7 +116,7 @@ export function parseWwr(xml) {
     const link = unxml(tag(item, 'link'));
     const cut = title.indexOf(': ');
     const date = Date.parse(tag(item, 'pubDate'));
-    return { company: cut > 0 ? title.slice(0, cut) : '', title: cut > 0 ? title.slice(cut + 2) : title, url: link.split('?')[0], at: Number.isNaN(date) ? null : date, text: plainText(unxml(tag(item, 'description'))), category: unxml(tag(item, 'category')) };
+    return { company: cut > 0 ? title.slice(0, cut) : '', title: cut > 0 ? title.slice(cut + 2) : title, url: link.split('?')[0], at: Number.isNaN(date) ? null : date, text: plainText(unxml(tag(item, 'description'))), category: unxml(tag(item, 'category')), type: unxml(tag(item, 'type')).trim() };
   }).filter((r) => r.title && /^https:\/\/weworkremotely\.com\/remote-jobs\//.test(r.url));
 }
 // One feed for each category, read in turn. A feed answers with an ETag: the next read sends it back, and a 304 costs nothing.
@@ -138,7 +138,8 @@ export async function readWwr({ fetch, words, since, sleep = sleepMs, etags = {}
     if (tagv) newTags[cat] = tagv;
     for (const r of rows) {
       if (r.at !== null) { if (r.at <= since) continue; newest = Math.max(newest, r.at); }
-      found.set(r.url, { hits: matchCount(`${r.title} ${r.text}`, words), post: { title: r.title, employer: r.company || 'We Work Remotely employer', city: '', region: '', country: '', remote: true, postedAt: r.at === null ? null : iso(r.at), employmentType: '', salary: null, applyLinks: [{ url: r.url, publisher: NAMES.wwr }], description: r.text.slice(0, 4000), sourceUrl: r.url } });
+      if (r.type.toLowerCase() === 'full-time') continue; // the feed's own job type field: an exact check, and a post with no type is kept
+      found.set(r.url, { hits: matchCount(`${r.title} ${r.text}`, words), post: { title: r.title, employer: r.company || 'We Work Remotely employer', city: '', region: '', country: '', remote: true, postedAt: r.at === null ? null : iso(r.at), employmentType: r.type, salary: null, applyLinks: [{ url: r.url, publisher: NAMES.wwr }], description: r.text.slice(0, 4000), sourceUrl: r.url } });
     }
   }
   if (!answered) throw new Error(failed[0] || 'no feed answered');

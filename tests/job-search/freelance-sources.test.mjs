@@ -93,10 +93,11 @@ test('Guru: the list parses, and a page that parses zero titles on a 200 is a he
   assert.equal(store.loadState().freelance.guru.lastAt, undefined, 'the cursor does not move on a held source');
 });
 
-test('We Work Remotely and Himalayas drop nothing by words, and Himalayas checks its own employment type exactly', async () => {
+test('We Work Remotely and Himalayas drop nothing by words, and each checks its own job type field exactly', async () => {
   const f = fetcher();
   const r = await fl.readWwr({ fetch: f, words: ['react', 'designer'], since: 0, sleep: noSleep });
-  assert.deepEqual(posts(r).map((p) => p.employer), ['Example Co', 'Sample Inc', 'Demo Ltd'], 'the permanent role is kept too: whether it is contract work is the review\'s call');
+  assert.deepEqual(posts(r).map((p) => p.employer), ['Example Co', 'Demo Ltd'], 'the feed\'s own type field drops Full-Time exactly, and a post with no type (Demo Ltd) is kept');
+  assert.equal(posts(r)[0].employmentType, 'Contract');
   assert.ok(posts(r).every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
   assert.equal(f.calls.length, graph().freelanceRead.wwrCategories.length);
   assert.equal(r.etags['remote-back-end-programming-jobs'], 'W/"abc"');
