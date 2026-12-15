@@ -77,12 +77,33 @@ test('a move that loosens a limit the consent was given under is not bound again
   assert.equal(status().reason, 'rules_changed');
 });
 
-test('upkeep keeps the consent valid when its code items change the saved data', async () => {
-  setup({ ...base, careerOps: true });
+test('upkeep keeps the consent valid when it moves an excluded company: the limits are the same', async () => {
+  setup(base);
   consent();
+  assert.equal(status().ok, true);
   const { upkeep } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
   const r = upkeep({ save: false });
-  assert.match(r.did.join(' '), /profile fields/);
-  assert.equal(readProfile().careerOps, undefined);
+  assert.match(r.did.join(' '), /moved the company you said to skip \(Acme\)/);
+  assert.equal(readProfile().unattended.excludeCompanies, undefined);
   assert.equal(status().ok, true);
+});
+
+test('a widening inside the wrapper is not bound again: an excluded company dropped, the score floor lowered', () => {
+  setup();
+  consent();
+  keepConsentThrough(() => {
+    moveExcluded();
+    for (const r of ov.loadOverlay().rules) ov.removeRule(r.id);
+    const p = readProfile();
+    writeProfile({ ...p, unattended: { ...p.unattended, minScore: 10 } });
+  });
+  assert.equal(status().reason, 'rules_changed');
+  setup();
+  consent();
+  keepConsentThrough(() => { const p = readProfile(); writeProfile({ ...p, unattended: { ...p.unattended, hosts: ['greenhouse', 'lever'] } }); });
+  assert.equal(status().reason, 'rules_changed', 'a host added');
+  setup();
+  consent();
+  keepConsentThrough(() => { moveExcluded(); const p = readProfile(); writeProfile({ ...p, unattended: { ...p.unattended, minScore: 10 } }); });
+  assert.equal(status().reason, 'rules_changed', 'a move that also lowers the floor');
 });
