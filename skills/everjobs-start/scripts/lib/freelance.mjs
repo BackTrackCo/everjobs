@@ -10,15 +10,15 @@ import { cleanWords } from './hn.mjs';
 import { iso, marketplacePosting, plainText } from './marketplace.mjs';
 
 // The free freelance readers, run by the watcher when each is due (like Hacker News and the YC pages), only for a person whose
-// `freelance` is `also` or `only`. Three sources, each read through guardedFetch with the `freelance` option (one host and one path each,
-// GET only, logged out, no redirect followed): Guru's list of the newest projects, We Work Remotely's
+// `freelance` is `also` or `only`. Two sources, each read through guardedFetch with the `freelance` option (one host and one path each,
+// GET only, logged out, no redirect followed): We Work Remotely's
 // category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit, or contract work, is the
 // review's call. The role words only put the projects in order (the ones that hold more of the person's words come first), and a run
 // takes the first of them, the rest wait for the next run with the cursor held back, so none is dropped or lost. Code stores each project
 // once and keeps a cursor for each source. Exact fields of an API (Himalayas' employment type) are still checked. Upwork is the one paid
 // source (paid.mjs).
-export const SOURCES = ['guru', 'wwr', 'himalayas'];
-const NAMES = { guru: 'Guru', wwr: 'We Work Remotely', himalayas: 'Himalayas' };
+export const SOURCES = ['wwr', 'himalayas'];
+const NAMES = { wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -41,40 +41,6 @@ export function matchCount(text, words) {
 async function get(url, fetch, accept, etag) {
   const res = await guardedFetch(url, { headers: { accept, ...(etag ? { 'if-none-match': etag } : {}) } }, fetch, { freelance: true });
   return res;
-}
-
-const AGO = { min: 60000, hr: 3600000, hour: 3600000, day: 86400000, week: 604800000, month: 2592000000 };
-// "Posted 1 hr ago" as a time, against the read time.
-export function guruAgo(text, now) {
-  const m = /(\d+)\s*(min|hr|hour|day|week|month)/i.exec(String(text || ''));
-  return m ? now - Number(m[1]) * AGO[m[2].toLowerCase()] : null;
-}
-// The list is server-rendered: one `jobRecord` block for each project. A page with no title in it is a changed layout, not an empty list.
-export function parseGuru(html, now) {
-  const out = [];
-  for (const block of String(html).split(/<div class="record jobRecord"/).slice(1)) {
-    const a = /<h2 class="jobRecord__title[^"]*">\s*<a [^>]*href="(\/jobs\/([^"/]+)\/(\d+))[^"]*"[^>]*>([^<]*)<\/a>/.exec(block);
-    if (!a) continue;
-    const posted = /Posted\s*<strong>([^<]*)<\/strong>/.exec(block);
-    const budget = /<div class="jobRecord__budget">([\s\S]*?)<\/div>/.exec(block);
-    const desc = /<p class="jobRecord__desc"[^>]*>([\s\S]*?)<\/p>/.exec(block);
-    out.push({ id: a[3], path: a[1], title: plainText(a[4]), at: guruAgo(posted && posted[1], now), budget: budget ? plainText(budget[1]).replace(/\s*\|\s*/g, ' | ') : '', desc: desc ? plainText(desc[1]) : '' });
-  }
-  return out;
-}
-export async function readGuru({ fetch, words, since, now }) {
-  const res = await get('https://www.guru.com/d/jobs/', fetch, 'text/html');
-  if (res.status !== 200) throw new Error(`http ${res.status}`);
-  const rows = parseGuru(await res.text(), now);
-  if (!rows.length) throw new Error('the layout changed: no project title was found');
-  let newest = since;
-  const items = [];
-  for (const r of rows) {
-    if (r.at !== null) { if (r.at <= since) continue; newest = Math.max(newest, r.at); }
-    const post = marketplacePosting({ site: NAMES.guru, title: r.title, url: `https://www.guru.com${r.path}`, postedAt: r.at === null ? null : iso(r.at), description: r.desc, employmentType: /hourly/i.test(r.budget) ? 'Freelance, hourly' : 'Freelance', note: r.budget ? `Budget: ${r.budget}.` : '' });
-    if (post) items.push({ post, hits: matchCount(`${r.title} ${r.desc}`, words) });
-  }
-  return { items, newest };
 }
 
 const tag = (xml, name) => { const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml); return m ? m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim() : ''; };
@@ -146,7 +112,7 @@ export async function readHimalayas({ fetch, words, since, sleep = sleepMs }) {
 }
 
 // ---- one run ----
-const READERS = { guru: readGuru, wwr: readWwr, himalayas: readHimalayas };
+const READERS = { wwr: readWwr, himalayas: readHimalayas };
 
 export const freelanceDue = (state, profile, now) => {
   if (!(profile.search && profile.search.role) || !['also', 'only'].includes(profile.freelance)) return false;

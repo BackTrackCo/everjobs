@@ -22,14 +22,12 @@ const NOW = Date.parse('2026-12-15T00:00:00Z');
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 const profile = { search: { role: 'React developer', roleWords: ['react'], place: '' }, remote: true, freelance: 'only' };
 const res = (body, status = 200, headers = {}) => ({ ok: status < 400, status, headers: { get: (k) => headers[k.toLowerCase()] || null }, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)), json: async () => (typeof body === 'string' ? JSON.parse(body) : body) });
-const GURU = rd('guru.html');
 function fetcher(over = {}) {
   const calls = [];
   const f = async (url, opts = {}) => {
     calls.push({ url, opts });
     const u = new URL(url);
     if (over[u.host + u.pathname]) return over[u.host + u.pathname](opts);
-    if (u.host === 'www.guru.com') return res(GURU);
     if (u.host === 'himalayas.app') return res(rd('himalayas.json'));
     if (u.host === 'weworkremotely.com') return u.pathname.includes('back-end') ? res(rd('wwr.xml'), 200, { etag: 'W/"abc"' }) : res('<rss><channel></channel></rss>');
     return res('', 404);
@@ -40,7 +38,7 @@ function fetcher(over = {}) {
 const noSleep = async () => {};
 
 test('each curated path passes; any other path or host on these sites is refused; upwork and fiverr stay refused', () => {
-  for (const ok of ['https://www.guru.com/d/jobs/', 'https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api?limit=20&cursor=x']) assert.doesNotThrow(() => net.assertAllowed(ok, { freelance: true }), ok);
+  for (const ok of ['https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api?limit=20&cursor=x']) assert.doesNotThrow(() => net.assertAllowed(ok, { freelance: true }), ok);
   for (const bad of ['https://www.freelancer.com/api/users/0.1/users/', 'https://www.freelancer.com/api/projects/0.1/projects/active/?query=a&owner=1', 'https://www.freelancer.com/projects/x/y', 'https://freelancer.com/api/projects/0.1/projects/active/', 'https://www.guru.com/d/jobs/?q=react', 'https://www.guru.com/d/search/jobs/', 'https://weworkremotely.com/categories/other.rss', 'https://weworkremotely.com/remote-jobs/x', 'https://himalayas.app/jobs?q=react', 'https://himalayas.app/jobs/api/search?q=react', 'http://himalayas.app/jobs/api', 'https://www.upwork.com/nx/search/jobs/', 'https://www.fiverr.com/', 'https://www.freelancer.com:8443/api/projects/0.1/projects/active/']) assert.throws(() => net.assertAllowed(bad, { freelance: true }), /not a readable freelance page/, bad);
   // without the option the sites stay refused
   for (const u of ['https://www.freelancer.com/api/projects/0.1/projects/active/', 'https://www.guru.com/d/jobs/', 'https://www.upwork.com/', 'https://www.fiverr.com/']) assert.throws(() => net.assertAllowed(u), /never-automated host refused/);
@@ -49,7 +47,7 @@ test('each curated path passes; any other path or host on these sites is refused
 
 test('a read is GET, logged out, with no redirect followed', async () => {
   const f = fetcher();
-  await net.guardedFetch('https://www.guru.com/d/jobs/', { headers: { accept: 'text/html', cookie: 'a=b', authorization: 'x' }, method: 'POST' }, f, { freelance: true });
+  await net.guardedFetch('https://weworkremotely.com/categories/remote-programming-jobs.rss', { headers: { accept: 'text/html', cookie: 'a=b', authorization: 'x' }, method: 'POST' }, f, { freelance: true });
   const o = f.calls[0].opts;
   assert.equal(o.method, 'GET');
   assert.equal(o.redirect, 'manual');
@@ -60,38 +58,24 @@ test('a read is GET, logged out, with no redirect followed', async () => {
 const posts = (r) => r.items.map((i) => i.post);
 
 test('no project is dropped by what it says: the role words only give the order', async () => {
-  const r = await fl.readGuru({ fetch: fetcher(), words: ['React developer', 'react'], since: 0, now: NOW, sleep: noSleep });
-  const titles = posts(r).map((p) => p.title);
-  assert.equal(titles.length, 3, 'every project the page lists is kept, the logo and the Python script too');
-  const hits = Object.fromEntries(r.items.map((i) => [i.post.title, i.hits]));
-  assert.ok(Math.max(...Object.values(hits)) > Math.min(...Object.values(hits)), 'a project that holds more of the words ranks higher');
-  assert.ok(posts(r).every((p) => p.marketplace === 'Guru' && p.employer === 'Guru, client not named' && p.applyLinks[0].url.startsWith('https://www.guru.com/jobs/')));
+  const r = await fl.readWwr({ fetch: fetcher(), words: ['React developer'], since: 0, sleep: noSleep });
+  assert.equal(posts(r).length, 2, 'both the project that holds the words and the one that does not are kept');
+  const hits = Object.fromEntries(r.items.map((i) => [i.post.employer, i.hits]));
+  assert.ok(hits['Example Co'] > hits['Demo Ltd'], 'a project that holds more of the words ranks higher');
   assert.equal(fl.matchCount('Fix a Next.js page', ['react']), 0);
   assert.equal(fl.matchCount('A reactive page', ['react developer']), 0);
 });
 
-test('no code path sends a request to www.freelancer.com: a full free read and the guard', async () => {
+test('no code path sends a request to www.freelancer.com or www.guru.com: a full free read and the guard', async () => {
   reset();
   const f = fetcher();
   await fl.runFreelance({ fetch: f, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep });
-  assert.ok(f.calls.length > 0 && f.calls.every((c) => !/freelancer\.com/.test(new URL(c.url).hostname)));
-  assert.deepEqual(fl.SOURCES, ['guru', 'wwr', 'himalayas']);
+  assert.ok(f.calls.length > 0 && f.calls.every((c) => !/(freelancer|guru)\.com/.test(new URL(c.url).hostname)));
+  assert.deepEqual(fl.SOURCES, ['wwr', 'himalayas']);
+  assert.throws(() => net.assertAllowed('https://www.guru.com/d/jobs/', { freelance: true }), /not a readable freelance page/);
   assert.throws(() => net.assertAllowed('https://www.freelancer.com/api/projects/0.1/projects/active/', { freelance: true }), /not a readable freelance page/);
-  for (const f2 of ['freelance.mjs', 'net.mjs']) assert.ok(!/www\.freelancer\.com/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', f2), 'utf8')), `${f2} names no Freelancer.com host`);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('freelancer.com'), 'it stays on the never-automated list');
-});
-
-test('Guru: the list parses, and a page that parses zero titles on a 200 is a held layout change, never an empty list', async () => {
-  assert.equal(fl.parseGuru(GURU, NOW).length, 3);
-  const r = await fl.readGuru({ fetch: fetcher(), words: ['react', 'python'], since: 0, now: NOW });
-  assert.deepEqual(posts(r).map((p) => p.applyLinks[0].url), ['https://www.guru.com/jobs/react-dashboard-developer/9100001', 'https://www.guru.com/jobs/logo-for-a-cafe/9100002', 'https://www.guru.com/jobs/python-data-script/9100003']);
-  assert.match(posts(r)[0].description, /Budget: Hourly \| \$45 - \$65/);
-  await assert.rejects(fl.readGuru({ fetch: fetcher({ 'www.guru.com/d/jobs/': () => res('<html><body>changed</body></html>') }), words: ['react'], since: 0, now: NOW }), /layout changed/);
-  reset();
-  const out = await fl.runFreelance({ fetch: fetcher({ 'www.guru.com/d/jobs/': () => res('<html>changed</html>') }), profile, now: NOW, sleep: noSleep, only: ['guru'] });
-  assert.match(out.lines[0], /^freelance:guru: the layout changed/);
-  assert.ok(store.loadState().held.some((h) => h.detail.startsWith('freelance:guru: the layout changed')));
-  assert.equal(store.loadState().freelance.guru.lastAt, undefined, 'the cursor does not move on a held source');
+  for (const f2 of ['freelance.mjs', 'net.mjs']) assert.ok(!/www\.(freelancer|guru)\.com/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', f2), 'utf8')), `${f2} names no Freelancer.com or Guru host`);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('freelancer.com') && JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('guru.com'), 'both stay on the never-automated list');
 });
 
 test('We Work Remotely and Himalayas drop nothing by words, and each checks its own job type field exactly', async () => {
@@ -116,37 +100,33 @@ test('a run takes the first projects in order and carries the rest, so none is d
   graph().freelanceRead.perRun = 1;
   try {
     const p = { ...profile, freelance: 'also' };
-    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['guru'] });
+    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'] });
     assert.equal(first.kept, 1);
-    assert.equal(first.sources.guru.waiting, 2);
+    assert.equal(first.sources.wwr.waiting, 1);
     const st = store.loadState();
-    assert.equal(st.freelance.guru.carry.length, 2, 'the rest is in state');
+    assert.equal(st.freelance.wwr.carry.length, 1, 'the rest is in state');
     assert.ok(Object.values(st.jobs).some((j) => /React/.test(j.title)), 'the project that holds the words comes first');
     // the person changes their words: the carried projects stay
-    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['guru'] });
+    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['wwr'] });
     assert.equal(second.kept, 1);
-    const third = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 2000, sleep: noSleep, only: ['guru'] });
-    assert.equal(third.kept, 1);
-    assert.equal(Object.keys(store.loadState().jobs).length, 3, 'all three projects are stored');
-    assert.equal(store.loadState().freelance.guru.carry, undefined);
+    assert.equal(Object.keys(store.loadState().jobs).length, 2, 'both projects are stored');
+    assert.equal(store.loadState().freelance.wwr.carry, undefined);
   } finally { graph().freelanceRead.perRun = per; }
 });
 
-test('a project is stored once with its own link; a second read stores nothing new; two same-title projects stay two jobs', async () => {
+test('a project is stored once with its own link, a second read stores nothing new, and two same-title projects of a marketplace stay two jobs', async () => {
   reset();
   const p = { ...profile, freelance: 'also' };
-  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['guru'] });
-  assert.ok(first.kept >= 2);
+  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'] });
+  assert.equal(first.kept, 2);
   const jobs = Object.values(store.loadState().jobs);
-  assert.ok(jobs.every((j) => j.marketplace && j.unresolved === 'marketplace' && !j.employerPosting && j.openConfirmed === false));
-  assert.ok(jobs.every((j) => j.key === j.url && j.applyLinks.length === 1));
-  assert.ok(jobs.some((j) => j.siteLinks.some((s) => s.site === 'Guru')), 'the project is a job-site link: apply yourself');
+  assert.ok(jobs.every((j) => j.key === j.url.split('?')[0] && j.applyLinks.length === 1));
   const n = jobs.length;
-  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, only: ['guru'] });
+  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, only: ['wwr'] });
   assert.equal(second.kept, 0);
   assert.equal(Object.keys(store.loadState().jobs).length, n);
   // two projects with the same title and the same client label never merge
-  const posting = (id) => ({ title: 'React developer', employer: 'Guru, client not named', marketplace: 'Guru', city: '', region: '', country: '', remote: true, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: `https://www.guru.com/jobs/react-developer/${id}`, publisher: 'Guru' }], description: 'x', sourceUrl: `https://www.guru.com/jobs/react-developer/${id}` });
+  const posting = (id) => ({ title: 'React developer', employer: 'Upwork, client not named', marketplace: 'Upwork', city: '', region: '', country: '', remote: true, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: `https://www.upwork.com/jobs/react-developer-${id}`, publisher: 'Upwork' }], description: 'x', sourceUrl: `https://www.upwork.com/jobs/react-developer-${id}` });
   reset();
   const ingest = await import(`${S}/ingest.mjs`);
   for (const id of [1, 2]) await ingest.ingest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: 'r', place: '', remote: true, since: null }, postings: [posting(id)] }, state: store.loadState(), profile, overlay: { rules: [] }, fetch: async () => { throw new Error('no network'); }, now: NOW });
@@ -155,7 +135,7 @@ test('a project is stored once with its own link; a second read stores nothing n
 
 test('a carried project leaves by age only: an old one goes, a fresh one and a dated-by-entry one stay', async () => {
   reset();
-  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), post: { title: `Carried ${id}`, employer: 'Guru, client not named', marketplace: 'Guru', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.guru.com/jobs/carried-${id}`, publisher: 'Guru' }], description: 'x', sourceUrl: `https://www.guru.com/jobs/carried-${id}` } });
+  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), post: { title: `Carried ${id}`, employer: 'Upwork, client not named', marketplace: 'Upwork', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.upwork.com/jobs/carried-${id}`, publisher: 'Upwork' }], description: 'x', sourceUrl: `https://www.upwork.com/jobs/carried-${id}` } });
   const day = 86400000;
   const p = { ...profile, freelance: 'also' };
   const emptyFeed = fetcher({ 'weworkremotely.com/categories/remote-back-end-programming-jobs.rss': () => res('<rss><channel></channel></rss>') });
@@ -209,28 +189,26 @@ test('Upwork: the recorded answer reads into marketplace postings, drops jobs ol
 
 test('a marketplace row is never a twin of a later job', async () => {
   const dd = await import(`${S}/dedupe.mjs`);
-  const job = (o) => ({ title: 'React developer', company: 'Acme', place: 'remote', url: 'https://www.guru.com/jobs/a/1', ...o });
+  const job = (o) => ({ title: 'React developer', company: 'Acme', place: 'remote', url: 'https://www.upwork.com/jobs/a/1', ...o });
   const state = { jobs: {} };
-  dd.mergeJobs(state, [job({ marketplace: 'Guru' })], new Date(NOW).toISOString());
+  dd.mergeJobs(state, [job({ marketplace: 'Upwork' })], new Date(NOW).toISOString());
   const later = dd.mergeJobs(state, [job({ url: 'https://boards.example.com/acme/react' })], new Date(NOW).toISOString());
   assert.equal(later.length, 1, 'a job of the same company, title and place does not become a twin of the marketplace row');
   assert.equal(Object.keys(state.jobs).length, 2);
 });
 
-test('an unnamed client has one form in the reader and in review.md, so the review hold fires for Guru and Upwork projects', async () => {
+test('an unnamed client has one form in the reader and in review.md, so the review hold fires for Upwork projects', async () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
   const review = fs.readFileSync(path.join(dir, 'review.md'), 'utf8');
   const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
   assert.ok(form, 'review.md names the form of an unnamed client');
-  const g = await fl.readGuru({ fetch: fetcher(), words: ['react'], since: 0, sleep: noSleep, now: NOW });
   const named = (site) => `${site}${form[1]}`;
-  assert.ok(posts(g).every((p) => p.employer === named('Guru')));
   assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
 });
 
 test('projects of the free freelance read are lines of a slice: no number, read last, a number sorts them', async () => {
   reset();
-  await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['guru'] });
+  await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'] });
   const st = store.loadState();
   const jobs = Object.values(st.jobs);
   assert.ok(jobs.length > 0 && jobs.every((j) => j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');

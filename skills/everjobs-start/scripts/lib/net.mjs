@@ -87,9 +87,8 @@ export function assertEventRead(url) {
   throw new Error(`not a readable event page: ${host}${u.pathname}`);
 }
 
-// The free freelance readers (freelance.mjs): one host and one path each, GET only, logged out, no redirect followed. Guru's
-// list of the newest projects, We Work Remotely's category feeds and Himalayas'
-// jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying; `upwork.com` and `fiverr.com`
+// The free freelance readers (freelance.mjs): one host and one path each, GET only, logged out, no redirect followed. We Work Remotely's
+// category feeds and Himalayas' jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying; `upwork.com` and `fiverr.com`
 // have no path here at all.
 export const FREELANCE_KEYS = {
   'himalayas.app': ['limit', 'cursor'],
@@ -101,7 +100,6 @@ export function assertFreelanceRead(url) {
   if (u.protocol !== 'https:' || u.hash || u.username || u.password || u.port) throw new Error(`not a readable freelance page: ${url}`);
   const keys = [...u.searchParams.keys()];
   const only = (allowed) => keys.every((k) => allowed.includes(k)) && new Set(keys).size === keys.length;
-  if (host === 'www.guru.com' && u.pathname === '/d/jobs/' && !keys.length) return;
   if (host === 'weworkremotely.com' && !keys.length) {
     const m = /^\/categories\/([a-z-]+)\.rss$/.exec(u.pathname);
     if (m && graph().freelanceRead.wwrCategories.includes(m[1])) return;
