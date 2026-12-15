@@ -107,3 +107,19 @@ test('the review hands J review show the level words and answers with levelHold;
   assert.equal(store.loadState().jobs[j.key].levelHold, false, 'a new rank replaces the old judgment');
   assert.equal(ap.unattendedRuleFailure({ ...store.loadState().jobs[j.key], ats: 'greenhouse' }, profile(), empty), null, '"Internal Tools" is not an intern: no title word holds it');
 });
+
+test('the version is the hash of the person block the review is shown: freelance, role words and the resume start are in it', () => {
+  reset();
+  const job = { ...reviewed(), wantsFor: wantsNow() };
+  const stale = (p) => wants.wantsStale(job, wants.wantsVersion(profile(p)));
+  assert.equal(stale({ freelance: 'only' }), true, 'J freelance set only');
+  assert.equal(stale({ search: { role: 'engineer', roleWords: ['golang'] } }), true, 'role words');
+  assert.equal(stale({ resumeText: 'A different resume.' }), true);
+  assert.equal(stale({ freelance: 'off' }), false, 'off is the default');
+  // `J review show` hands out the very block the version hashes
+  const j = mkJob({ status: 'new', hash: 'h9' });
+  store.updateState((s) => { s.jobs[j.key] = j; });
+  const shown = J('review', 'show', j.key);
+  const file = JSON.parse(fs.readFileSync(shown.json.file, 'utf8'));
+  assert.deepEqual(file.person, wants.reviewPerson(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'))));
+});

@@ -10,7 +10,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
-import { wantsVersion } from './lib/wants.mjs';
+import { reviewPerson, roleOf, wantsVersion } from './lib/wants.mjs';
 import { makeTemp, removeUsed } from './lib/tempdirs.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
@@ -83,7 +83,6 @@ const heldForReferral = (j) => `${j.company}: the referral is pending, so this j
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
 const REVIEW_MAX = 20;
 // The person's role as the job check file and the post review batch file state it: one helper, so both files say it alike.
-const roleOf = (profile) => { const s = profile.search || {}; return { role: s.role || null, roleWords: [...(s.roleWords || []), ...(s.variants || [])] }; };
 // The check reads the jobs from a file, not from the command's output: 20 whole postings are more than one tool result shows (about
 // 30,000 characters in Claude Code). The file holds the person's part once, then each job with its whole text in lines of at most 160
 // characters, because a file reader can cut a long line. The output names the file and lists the jobs.
@@ -99,7 +98,6 @@ const wrapText = (t) => {
   }
   return line ? [...out, line] : out;
 };
-const RESUME_EXCERPT = 1500;
 export function reviewView(j) {
   return {
     key: j.key,
@@ -730,7 +728,7 @@ const commands = {
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
-      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), ...(((profile.unattended || {}).excludeLevels || []).length ? { neverAutoLevels: profile.unattended.excludeLevels } : {}), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
+      person: reviewPerson(profile),
     };
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
