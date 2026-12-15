@@ -1,6 +1,7 @@
 // The four ways the skill applies, each described once. The setup message, the question that changes it, the saved plan and the line
 // said back after setup read these. `name` labels the option in the question; `say(allow)` finishes "I ..." and lists the way in the setup
-// message; `back` is how the line said back after setup tells the person what happens next. `ownSite` is true when they apply on the
+// message; `back` is how the line said back after setup tells the person what happens next; `kept` ends the reply to the pick ("On it.
+// I'm getting these 3 ready: ..."). `ownSite` is true when they apply on the
 // employer's own site; `pick` is true when setup ends at a pick, false when they skipped it (`J start record --no-pick`) and null on a
 // later change; `testForm` is true while no test form (dry run) is confirmed; `allow` is what sending automatically may also do (below).
 const OWN_SITE = ", on the company's own site";
@@ -23,16 +24,19 @@ export const MODES = {
     name: 'Find the jobs',
     say: () => 'find the jobs that fit and show them to you',
     back: () => "I'll find jobs and show them to you, and I won't bring up applying again. Just ask when you want me to.",
+    kept: () => "I'll open each one's page for you, and you apply there.",
   },
   fill_only: {
     name: 'Fill them, you press submit',
     say: () => 'fill out the forms in your browser, and you press submit',
     back: ({ ownSite }) => `I'll fill each form in your browser${ownSite ? " on the company's own site" : ''} and stop before submit. You check it and press submit.`,
+    kept: () => "I'll fill each one in your browser and stop before submit.",
   },
   attended: {
     name: 'Fill and send after your yes',
     say: () => 'fill them out, show you, and send each one after your yes',
     back: ({ ownSite }) => `I'll fill each one in, show you, and send it after your yes${ownSite ? OWN_SITE : ''}.`,
+    kept: () => "I'll show you each one before I send it.",
   },
   // auto_no_new. Only a strong fit (a fit job at the unattended bar) inside the rules goes out with no yes, and only when its form needs nothing
   // the permissions leave to the person (a new answer, a legal term); every other job waits for the person, a picked one too. Before the first
@@ -41,6 +45,13 @@ export const MODES = {
     name: 'Send automatically',
     say: (allow) => { if (!allow) return 'send strong fits on my own'; const p = permits(allow); return `send strong fits on my own${p.also}${p.waits ? `. ${p.waits}` : ''}`; },
     back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll send the strong fits you keep on my own" : `I'll ${pick === false ? 'skip the pick and ' : ''}send strong fits on my own`}${p.also}.${p.waits ? ` ${p.waits}.` : ''}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
+    // `waits` names the kept jobs that wait for the person's yes ("Acme and Beta"), `all` is true when every kept job does. The send it
+    // promises names what the permissions leave to the person, as `back` does.
+    kept: ({ testForm, waits = '', all = false, allow = [] }) => {
+      if (all) return "I'll show you each one before I send it.";
+      const p = permits(allow);
+      return `${waits ? `${waits} will wait for your yes. ` : ''}${testForm ? "Before the first one goes out, I'll show you one filled form." : `I'll send ${waits ? 'the others' : 'each one'} on my own${p.also}.${p.waits ? ` ${p.waits}.` : ''}`}`;
+    },
   },
 };
 // The order the setup message lists them in, numbered so the person can answer with a number: the least first.

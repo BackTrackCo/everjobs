@@ -31,7 +31,7 @@ The score orders the jobs inside a mark: the person sees fit jobs first, then po
 - **50 to 59:** two small doubts of the kinds above that the text shows (for example the level one step off and the remote terms not clear). Such a job is `possible`, with both doubts in `line`: the person decides.
 - **Below 50:** three or more doubts that the text shows, or one condition of the person that the text shows is probably not met. A condition that the text does not show is not a doubt that counts toward `no`. Such a job is `no`, unless the note says the person wants it.
 
-An unattended submit goes only to a `fit` job at a score of 90 or more, so give 90 or more only when the text shows every part. A `possible` job never goes unattended.
+Besides the jobs the person kept at the pick, an unattended submit goes only to a `fit` job at a score of 90 or more, so give 90 or more only when the text shows every part.
 
 ## Place verdict and contact titles
 
@@ -42,7 +42,7 @@ An unattended submit goes only to a `fit` job at a score of 90 or more, so give 
 
 A warning never changes the mark (a `fit` job with a layoff stays `fit`, with the warning and hold).
 
-- **Layoff or hiring freeze (last 3 months):** not searched in the review. Code emits `layoff_due` when a `fit` job enters a set of 8, before it is prepared: one free `WebSearch` call (never a Tenjin tool), then one `layoff` op, with `"warning"` when you find one (code sets the hold) and without it when you find none. `possible` jobs are checked only if the person says yes later.
+- **Layoff or hiring freeze (last 3 months):** not searched in the review. Code emits `layoff_due` when a `fit` job, or one kept at the pick, enters a set of 8, before it is prepared: one free `WebSearch` call (never a Tenjin tool), then one `layoff` op, with `"warning"` when you find one (code sets the hold) and without it when you find none. Other `possible` jobs are checked only if the person says yes later.
 - **Unnamed client:** if employer is `<Site>, client not named`, add warning `unnamed company` with `"hold": true`. A listing with an apply link is a job; a post asking for a DM or email is a lead, not a job.
 - **Other warnings:** stealth or unnamed company, recruiter post, contract role (only when `person.freelance` is `off`), or vague responsibilities.
 - **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (a `layoff` op with a warning sets it for a layoff or freeze) (code checks the flag, not warning text, to block unattended submits).

@@ -14,7 +14,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 Or, in a Claude Code session: `/plugin install everjobs --marketplace BackTrackCo/eververb`.
 
-Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search and report run in the same session.
+Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search runs in the same session. It ends with the jobs it likes most, and you pick the ones to go after: nothing is filled or sent until you pick. Jobs found later follow the way you chose to apply.
 
 ## What it does
 
@@ -40,7 +40,7 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 Say how at setup, in your own words, or ask to change it later.
 
 - **Fill and send after your yes (default):** you see the prepared answers, then it fills and submits.
-- **Send automatically:** after your consent and a dry run, it submits jobs that match your rules, score 90 or more and are marked fit. By default it ticks the legal checkboxes on forms, and new answers wait for your yes.
+- **Send automatically:** after your consent and a dry run, it submits jobs you pick or that match your rules, score 90 or more and are marked fit. By default it ticks the legal checkboxes on forms, and new answers wait for your yes.
 - **Fill them, you press submit:** it fills the form.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 
@@ -61,7 +61,7 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 ## Update and uninstall
 
-After the first report, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb` and start a new session.
+After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb` and start a new session.
 
 To uninstall, run `claude plugin uninstall everjobs@eververb`. To remove the catalog too, run `claude plugin marketplace remove eververb`, which also uninstalls every plugin from it. If the catalog comes back at the next start, remove its `extraKnownMarketplaces` entry for eververb from your settings file.
 
