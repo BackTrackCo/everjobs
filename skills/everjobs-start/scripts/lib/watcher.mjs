@@ -16,7 +16,7 @@ import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
 import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
 import { RELOAD_LINE, REASONS, UPDATED_LINE, handover, orphaned } from './handover.mjs';
-import { checkDue, clearReload, keepDid, reloadToSay, runUpdateCheck } from './updates.mjs';
+import { checkDue, clearReload, reloadToSay, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
@@ -179,8 +179,7 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
     // After an update, upkeep runs here and never blocks the loop. The code items run now (they wait while a batch is open) and what they did goes
     // into the next report, once. The agent items wake the model in the first tick. The update notes ride the next report too.
     if (stampChanged()) {
-      const u = upkeep();
-      if (u && u.did) keepDid(u.did);
+      upkeep();
     }
     if (open.length) {
       const names = {};

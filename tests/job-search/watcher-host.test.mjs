@@ -199,11 +199,10 @@ test('one path: no Monitor call, no Monitor branch, no persistent branch, and al
   assert.doesNotMatch(code, /Monitor command|--holder|Run this with Monitor/);
 });
 
-test('after an update J watch starts at once: the notes wait for the next report and J notes seen is not needed', async () => {
+test('after an update J watch starts without waiting for the notes: they wait for the person\'s turn', async () => {
   reset();
   store.updateState((s) => { s.notesSeen = 0; }); // a state from before the update
-  const r = await run({ maxTicks: 1, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.notEqual(r.reason, 'notes_unseen');
-  assert.ok(r.out.includes('watching; exits when work is due'), r.out.join('|'));
-  assert.equal(store.loadState().notesSeen, 0, 'the report says the notes, then marks them seen');
+  const first = await run({ maxTicks: 1, tickImpl: async () => ({ lines: [], stop: false }) });
+  assert.ok(first.out.includes('watching; exits when work is due'), first.out.join('|'));
+  assert.match(runJobs(home, ['work']).json.notes, /^What changed in this update:\n- I now answer visa/);
 });

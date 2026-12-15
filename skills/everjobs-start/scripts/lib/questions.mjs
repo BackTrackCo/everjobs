@@ -8,9 +8,9 @@
 import { graph } from './graph.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { ackOf, isWork } from './sheet.mjs';
+import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
-import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
@@ -165,7 +165,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
-const listWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
 export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
@@ -283,13 +283,6 @@ export function writingSampleQuestion(profile = null) {
   ])] };
 }
 
-export function optionalWritingQuestion() {
-  return { questions: [q('Optional', 'For optional free-text fields (such as an optional cover letter), what should an unattended run do?', [
-    { label: 'Skip them', description: 'Leave optional free-text fields empty and go on.' },
-    { label: 'Wait for me', description: 'Hold the job in your queue until you have written or approved the text.' },
-  ])] };
-}
-
 // A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
 // word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
 // (a phone number, pay) is always a plain question.
@@ -310,7 +303,8 @@ export function roleQuestion({ guess = '' } = {}) {
 }
 
 // A form's own legal acknowledgement (a privacy notice, terms to accept): its own question, with the form's whole text and link,
-// because accepting terms needs the person's own yes. Never part of an approval. It can also be declined with the form's own decline
+// because accepting terms needs the person's own yes. Never part of an approval. A box Send automatically ticks with the terms permission
+// never reaches it (sheet.mjs termsTick). It can also be declined with the form's own decline
 // option (`decline`, such as "No"), required or not; an optional one with no such option can be left blank.
 // A list's agreeing option is named word for word: a yes picks exactly that answer on the form.
 export function acknowledgeQuestion({ company, text, link = null, optional = false, decline = null, agree = null }) {
@@ -373,8 +367,9 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     ...(job.warnings || []).map((w) => `warning: ${w}`),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
-  const needs = ['Yes, apply', 'Fill it', 'Employer\'s site'];
+  const needs = ['Fill it', 'Employer\'s site'];
   const fill = { label: 'Fill it, I submit', description: 'I fill the form and stop before submit; you check it and press submit.' };
+  // An application for the employer's site is one page of the approval card (approvalPage below), the same page `J ask approve` shows.
   const asks = [path === 'ask'
     ? chromeQ('Apply', `Where should ${job.title} at ${job.company} go, with the application shown above?`, [
       { label: 'Employer\'s site (I apply)', description: 'Records your yes for this exact application, then I fill it and submit it on the employer\'s page.' },
@@ -382,11 +377,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
       { label: `${siteName(job)} (you apply)`, description: `I open the job\'s page on ${siteName(job)} in your browser and give you the answers; you apply there. I do nothing on that site.` },
       { label: 'Skip this job', description: 'Do not apply to this job.' },
     ], { chromeOff, needs })
-    : chromeQ('Apply', `Apply to ${job.title} at ${job.company} with the application shown above?`, [
-      { label: 'Yes, apply (Recommended)', description: 'Records your yes for this exact application, then fills it and submits it in one pass.' },
-      fill,
-      { label: 'Not this one', description: 'Skip this job.' },
-    ], { chromeOff, needs })];
+    : approvalPage(job, { chromeOff })];
   // A fact the form needs: its own options word for word (at most 3, plus Skip) in a choice, else a plain question listing them.
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];
@@ -405,7 +396,9 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
     return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
-  return { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> [--fill-only|--via employer|site]; say the state line it prints as given' };
+  return path === 'ask'
+    ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
+    : { application, questions: asks, plain: [], record: pageRecord(job.key), next: `${PAGE_NEXT} The page holds what goes out in their name: show nothing else first (\`application\` is the whole form, for a person who asks to see it).` };
 }
 
 // The job site a job was found on first, by name.
@@ -421,30 +414,152 @@ export function appliedQuestion(job) {
   ])] };
 }
 
-// Attended, many sheets at once: the report lists every ready sheet in rank order, then one question asks how to approve them.
-export function approveListQuestion(n, { chromeOff = false } = {}) {
-  return { questions: [chromeQ('Approve', `${n} application sheets are listed in the report. How should I approve them?`, [
-    { label: `Approve all ${n} listed (Recommended)`, description: 'Records your yes for each listed sheet as it is shown; nothing is submitted without it.' },
-    { label: `Fill all ${n}, I submit`, description: 'I fill each form and stop before submit; you check each one and press submit.' },
-    { label: 'Pick in groups of 12', description: 'Tick the sheets to approve, 12 at a time.' },
-    { label: 'Not now', description: 'Approve nothing yet; the sheets stay listed.' },
-  ], { chromeOff, needs: ['Approve all', 'Fill all'] })] };
-}
-// Groups of 12: three multi-select questions of 4 options each, plus one question for how to go on (the tool's limit of 4).
-export function approvePickQuestions(sheets, { chromeOff = false } = {}) {
-  const groups = [];
-  for (let i = 0; i < sheets.length; i += 12) {
-    const g = sheets.slice(i, i + 12);
-    const chunks = [];
-    for (let k = 0; k < g.length; k += 4) chunks.push(g.slice(k, k + 4));
-    const picks = chunks.map((c, n) => q(`Sheets ${i / 4 + n + 1}`, 'Tick the applications to approve.', [...c.map((x) => ({ label: `${x.company}`.slice(0, 40), description: `${x.title}${x.fitLine ? `: ${x.fitLine}` : ''}`.replace(/\n/g, ' ').slice(0, 90) })), ...(c.length < 2 ? [{ label: 'None of these', description: 'Tick this, or nothing, to approve none of the above.' }] : [])], true));
-    const how = chromeQ('How', 'Apply the ones you picked, or fill them for you to submit?', [
-      { label: 'Apply them (Recommended)', description: 'Records your yes for each ticked sheet, then fills and submits it.' },
-      { label: 'Fill them, I submit', description: 'I fill each ticked form and stop before submit; you press submit.' },
-    ], { chromeOff, needs: ['Apply them', 'Fill them'] });
-    groups.push({ questions: [...picks, how], keys: g.map((x) => x.key) });
+// The approval card: one page for each application ready for the person's yes, at most 4 in a card (the tool's limit), answered in any
+// order. A page shows only what goes out in the person's name: the work status, start date and pay answers the form asks, each box the
+// same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
+// get an application turned down. A work answer is the writer's too, but it shows as the work status. The yes counts only for the sheet
+// shown (its hash, as `J approve` checks).
+const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', salary_expectation: 'Pay' };
+export const SEND_IT = 'Send it';
+const PAGE_OPTIONS = [
+  { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
+  { label: 'Change something', description: 'Tell me what, in your words. I show it again.' },
+  { label: 'Not this one', description: 'I skip this job and send nothing.' },
+];
+const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
+// `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
+export function approvalLines(job) {
+  const fields = (job.sheet && job.sheet.fields) || [];
+  const kindOf = (f) => KINDS[(sourceOf(job, { label: f.label }) || {}).source] || null;
+  const said = [];
+  const drafted = [];
+  for (const kind of ['Work status', 'Start date', 'Pay']) {
+    // a form can ask more than one work question, so each work answer names its question
+    for (const f of fields.filter((x) => kindOf(x) === kind)) {
+      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}`;
+      said.push(line);
+      if (f.tag === 'new_writing') drafted.push(line);
+    }
   }
-  return groups;
+  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(`Your yes also ticks: ${oneLine(f.label)}`);
+  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
+  return { said, wrote, drafted };
+}
+export function approvalPage(job, { chromeOff = false, header = null, intro = '' } = {}) {
+  const { said, wrote } = approvalLines(job);
+  const body = [
+    ...(intro ? [intro, ''] : []),
+    `${job.company} · ${job.title}`,
+    ...said,
+    ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
+    '',
+    'Send it?',
+  ].join('\n');
+  return chromeQ(header || String(job.company).slice(0, 12), body, PAGE_OPTIONS, { chromeOff, needs: [SEND_IT] });
+}
+// What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
+const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
+const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
+// More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
+// one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
+// drafted come first, marked, and the rest are counted as using only answers the person okayed.
+function listPage(jobs, chromeOff) {
+  const n = jobs.length;
+  const all = jobs.map((j) => ({ j, ...approvalLines(j) }));
+  const shared = all[0].said.filter((l) => all.every((x) => x.said.includes(l) && !x.drafted.includes(l)));
+  const entry = ({ j, said, drafted, wrote }) => {
+    const mine = [...drafted, ...wrote];
+    return [`- ${j.company} · ${j.title}`, ...said.filter((l) => !shared.includes(l) && !drafted.includes(l)).map((l) => `  ${l}`), ...(mine.length ? ['  I wrote this, check it:', ...mine.map((l) => `  ${l}`)] : [])];
+  };
+  const written = all.filter((x) => x.drafted.length || x.wrote.length);
+  const okayed = all.filter((x) => !written.includes(x));
+  const okayedLine = okayed.length === n ? `All ${n} use only answers you've okayed:` : okayed.length === 1 ? 'One uses only answers you\'ve okayed:' : `${okayed.length} use only answers you've okayed:`;
+  const text = [
+    `${n} applications are ready.`,
+    ...(shared.length ? ['', `In all ${n}:`, ...shared] : []),
+    ...(written.length ? ['', ...written.flatMap(entry)] : []),
+    ...(okayed.length ? ['', okayedLine, ...okayed.flatMap(entry)] : []),
+    '',
+    `Send all ${n}?`,
+  ].join('\n');
+  return chromeQ('Applications', text, [
+    { label: `Send all ${n}`, description: 'I send each one with the answers above, on the company\'s own site.' },
+    { label: 'Go one by one', description: 'I show you each one, up to 4 at a time.' },
+  ], { chromeOff, needs: ['Send all'] });
+}
+// The card for the applications ready now. Up to 4: one page each. More than 4: the list page, with "Send all N" (the yes for each
+// listed sheet as it is, `J approve --all`) or "Go one by one" (`--group 0`, then 1 and on: 4 pages a card).
+export function approveCard(jobs, { chromeOff = false, group = null } = {}) {
+  if (jobs.length > 4 && group === null) {
+    const n = jobs.length;
+    return {
+      questions: [listPage(jobs, chromeOff)],
+      keys: jobs.map((j) => j.key),
+      record: { [`Send all ${n}`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
+      next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+    };
+  }
+  const page = jobs.slice((group || 0) * 4, (group || 0) * 4 + 4);
+  const seen = {};
+  const questions = page.map((j) => {
+    const base = String(j.company).slice(0, 12);
+    seen[base] = (seen[base] || 0) + 1;
+    return approvalPage(j, { chromeOff, header: seen[base] > 1 ? `${base.slice(0, 9)} ${seen[base]}` : base });
+  });
+  return {
+    say: page.length === 1 ? 'One application is ready. The page shows what goes out in your name.' : `${page.length} applications are ready. Each page shows what goes out in your name.`,
+    questions,
+    pages: page.map((j, i) => ({ key: j.key, company: j.company, title: j.title, header: questions[i].header })),
+    record: Object.fromEntries(page.map((j) => [j.key, pageRecord(j.key)])),
+    ...(group !== null && (group + 1) * 4 < jobs.length ? { more: `J ask approve --group ${group + 1}` } : {}),
+    next: PAGE_NEXT,
+  };
+}
+
+// The line said after an application went out after the person's yes. It says what was done and nothing it might not do.
+export function sentLine(companies) {
+  const names = [...new Set(companies)];
+  return companies.length === 1
+    ? `Sent your application to ${names[0]}. I marked it as applied.`
+    : `Sent your applications to ${listWords(names)}. I marked them as applied.`;
+}
+
+// Once, right after the first application goes out, and only when finding people runs with no new payment (paid extras are on and
+// Tenjin is ready): the offer to find someone to write to at the best jobs each week, and the company events.
+export const CONTACTS_YES = 'Yes, for my 5 best jobs each week';
+export function contactsOfferQuestion() {
+  return {
+    questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft each message, and you send it. I can also look for events these companies host.', [
+      { label: CONTACTS_YES, description: 'Each week, people to write to at your 5 best jobs, and their companies\' events.' },
+      { label: 'Not now', description: 'Ask me anytime.' },
+    ])],
+    record: { [CONTACTS_YES]: 'J contacts on, then J events on', 'Not now': 'nothing to run' },
+  };
+}
+
+// The offer to send on the person's own, when their words say it is time (`J report` prints `later` only after at least 3 applications
+// in a row that went out after a yes with nothing changed). A yes is the switch itself, with no second question.
+export const LATER_YES = 'Yes, send them';
+export function laterQuestion({ unchanged = 0 } = {}) {
+  return {
+    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
+      { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
+      { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
+    ])],
+    record: { [LATER_YES]: 'J start record --mode auto_no_new --words "<their words>", then say its `say` line as printed', 'Keep asking me': 'J start later done', 'Don\'t ask again': 'J start later done' },
+  };
+}
+
+// Before the first application goes out on the person's own: the one form the test fill (dry run) filled, as an approval page.
+export const TEST_FORM_INTRO = 'Here is one filled form, so you can see how I answer. Nothing goes out on my own until you say yes.';
+export function testFormQuestion(job, { chromeOff = false } = {}) {
+  return {
+    questions: [approvalPage(job, { chromeOff, intro: TEST_FORM_INTRO })],
+    key: job.key,
+    record: { [SEND_IT]: `J dryrun confirm, then J approve ${job.key}: this one goes out now, and the next ones on my own`, 'Change something': `make the change they name (J answer add --key ${job.key} --label "<field>" --value "<their words>"), then J ask dryrun again`, 'Not this one': `J approve ${job.key} --withdraw --skip "<their words, or not this one>": the next round fills another form for them to see` },
+    next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+  };
 }
 
 // A payload is valid when it fits the question tool: 1 to 4 questions, 2 to 4 options each, labels and descriptions
@@ -470,7 +585,7 @@ export function validateAsk(p, { marker = true } = {}) {
         if (!o.label || !o.description || o.description.includes('\n')) bad.push(`${at}: each option needs a label and a one-line description`);
         if (NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
       }
-      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Skip them|Yes|Install|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
+      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Yes|Install|Send|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
     }
   }
   return bad;

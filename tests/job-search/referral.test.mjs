@@ -17,9 +17,10 @@ const router = await import(`${S}router.mjs`);
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
+// What the person said for sending automatically; the places are the search's.
+const U = { minScore: 50 };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
-const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', unattended: U, ...extra });
+const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extra });
 const reset = (jobs = [], profile = prof()) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
@@ -36,7 +37,7 @@ const ANSWERED = { referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words
 function auto(jobs, profile = prof()) {
   reset(jobs, profile);
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  J('consent', 'record', 'unattended');
   for (const j of jobs) J('dryrun', 'record', j.key, '{}');
   J('dryrun', 'confirm');
 }
@@ -53,7 +54,7 @@ test('the list is the model\'s reading of the person\'s words: code checks its s
 });
 
 test('the referral question is the Referrals page of the card after the pick, in every mode: setup, the report and the approvals ask none', () => {
-  reset([], {});
+  reset([], { places: ['Berlin'], unattended: U });
   for (const mode of ['attended', 'auto_no_new', 'fill_only', 'open_only']) {
     const r = J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer');
     assert.equal(r.code, 0, r.stdout);
@@ -162,7 +163,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   clean();
   const q = qs.approvalQuestions(a, 'employer', { referral: ref.recordOf(profileFile(), a.company) });
   assert.ok(q.application.includes('referral pending at Acme Placeholder: Pat Placeholder'));
-  assert.deepEqual(q.questions[0].options.map((o) => o.label), ['Yes, apply (Recommended)', 'Fill it, I submit', 'Not this one'], 'no option to wait: the hold is the referral\'s own');
+  assert.ok(!q.questions[0].options.some((o) => /wait|referral/i.test(o.label)), 'no option to wait: the hold is the referral\'s own');
   for (const applyMode of ['fill_only', 'open_only']) {
     const p = { ...profileFile(), applyMode };
     assert.equal(ref.referralNote(p, a), 'referral pending at Acme Placeholder: Pat Placeholder', applyMode);
