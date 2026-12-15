@@ -217,7 +217,12 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
     if (only && !only.includes(source)) continue;
     if (i > 0 && Object.keys(results).length) await sleep(graph().freelanceRead.paceMs);
     const mine = (!slice && same && prev[source]) || {};
-    const carried = (!slice && prev[source] && prev[source].carry) || []; // kept when the person's words change too: none is lost
+    // Kept when the person's words change too. A carried project leaves only by age: when it is older than the look-back window (its post
+    // date), or, with no post date, when it entered the carry that many days ago. No count limit.
+    const carried = ((!slice && prev[source] && prev[source].carry) || []).filter((c) => {
+      const at = c.post.postedAt ? Date.parse(c.post.postedAt) : Date.parse(c.since || '');
+      return Number.isNaN(at) || at >= first;
+    });
     const since = mine.lastAt ? Date.parse(mine.lastAt) : first;
     try {
       const r = await READERS[source]({ fetch, words, since: Math.max(since, first), now, sleep, etags: same ? mine.etags || {} : {} });
@@ -225,7 +230,7 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
       // person's words first, then the newest), take the first of them, and carry the rest to the next run. None is dropped.
       const have = new Set(Object.keys(loadState().jobs || {}));
       const pool = new Map();
-      for (const it of [...carried.map((c) => ({ post: c.post, hits: matchCount(`${c.post.title} ${c.post.description}`, words) })), ...r.items]) {
+      for (const it of [...carried.map((c) => ({ since: c.since, post: c.post, hits: matchCount(`${c.post.title} ${c.post.description}`, words) })), ...r.items]) {
         const k = normalizeUrl(it.post.applyLinks[0].url);
         if (!have.has(k) && !pool.has(k)) pool.set(k, it);
       }
@@ -237,7 +242,7 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
       kept += out.added || 0;
       results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length };
       if (r.failed && r.failed.length) lines.push(`freelance:${source}: ${r.failed.length} feed${r.failed.length > 1 ? 's' : ''} did not answer (${r.failed[0]})`);
-      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...(rest.length && !slice ? { carry: rest.map((x) => ({ post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
+      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...(rest.length && !slice ? { carry: rest.map((x) => ({ since: x.since || iso(now), post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
     } catch (e) {
       lines.push(`freelance:${source}: ${e.message}`);
       results[source] = { error: e.message };

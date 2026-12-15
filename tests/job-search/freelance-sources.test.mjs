@@ -153,6 +153,23 @@ test('a project is stored once with its own link; a second read stores nothing n
   assert.equal(Object.keys(store.loadState().jobs).length, 2);
 });
 
+test('a carried project leaves by age only: an old one goes, a fresh one and a dated-by-entry one stay', async () => {
+  reset();
+  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), post: { title: `Carried ${id}`, employer: 'Freelancer.com client', marketplace: 'Freelancer.com', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.freelancer.com/projects/carried-${id}`, publisher: 'Freelancer.com' }], description: 'x', sourceUrl: `https://www.freelancer.com/projects/carried-${id}` } });
+  const day = 86400000;
+  const p = { ...profile, freelance: 'also' };
+  const emptyFeed = fetcher({ 'www.freelancer.com/api/projects/0.1/projects/active/': () => res(JSON.stringify({ status: 'success', result: { projects: [] } }), 200) });
+  store.updateState((st) => { st.freelance = { lastRunAt: null, freelancer: { carry: [
+    mk('old', new Date(NOW - 30 * day).toISOString()),
+    mk('fresh', new Date(NOW - 2 * day).toISOString()),
+    mk('undated-old', null, new Date(NOW - 30 * day).toISOString()),
+    mk('undated-new', null, new Date(NOW - day).toISOString()),
+  ] } }; });
+  await fl.runFreelance({ fetch: emptyFeed, profile: p, now: NOW, sleep: noSleep, only: ['freelancer'] });
+  const titles = Object.values(store.loadState().jobs).map((j) => j.title).sort();
+  assert.deepEqual(titles, ['Carried fresh', 'Carried undated-new']);
+});
+
 test('freelanceDue: only for also and only, and once the source interval has passed', () => {
   const st = { freelance: { lastRunAt: new Date(NOW - 3600000).toISOString() } };
   assert.equal(fl.freelanceDue({}, { ...profile, freelance: 'off' }, NOW), false);
@@ -188,4 +205,14 @@ test('Upwork: the recorded answer reads into marketplace postings, drops jobs ol
   // paymentVerified null never drops a job
   const nulls = { output: { found: true, data: { items: answer.output.data.items.map((i) => ({ ...i, paymentVerified: null })) } } };
   assert.equal(reader.readResult('freelance_jobs', nulls, {}).ingest.postings.length, 6);
+});
+
+test('a marketplace row is never a twin of a later job', async () => {
+  const dd = await import(`${S}/dedupe.mjs`);
+  const job = (o) => ({ title: 'React developer', company: 'Acme', place: 'remote', url: 'https://www.guru.com/jobs/a/1', ...o });
+  const state = { jobs: {} };
+  dd.mergeJobs(state, [job({ marketplace: 'Guru' })], new Date(NOW).toISOString());
+  const later = dd.mergeJobs(state, [job({ url: 'https://boards.example.com/acme/react' })], new Date(NOW).toISOString());
+  assert.equal(later.length, 1, 'a job of the same company, title and place does not become a twin of the marketplace row');
+  assert.equal(Object.keys(state.jobs).length, 2);
 });

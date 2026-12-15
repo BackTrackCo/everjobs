@@ -149,7 +149,7 @@ export function mergeJobs(state, swept, nowIso) {
     // The same posting found again under another link: a job whose employer posting is this link, or the same company, title and
     // place already live. A different opening on the same board (another job id) and a repost after a close are separate jobs.
     // A marketplace project is its own link: two projects with the same title and the same client label are two jobs.
-    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && (x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId)));
+    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
     if (twin) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];
