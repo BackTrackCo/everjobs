@@ -528,7 +528,7 @@ test('the claim of the plan item that starts a round stays until the round ends:
   assert.equal(store.loadState().search.planClaimAt, new Date(after + 7200000).toISOString(), 'a claim after the round ended starts the next one');
 });
 
-test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given); the text names the real skill path, the disk search ban and the countries rule', () => {
+test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given); the text names the real skill path, the disk search ban and the sweep place rule', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
@@ -558,7 +558,7 @@ test('J work writes each post review batch to a file with its gate and prints on
   assert.match(search, /Write the real path of the skill folder in the prompt in place of `\$\{CLAUDE_SKILL_DIR\}`/);
   assert.match(search, /Read the post review batch <path>/);
   assert.match(search, /a need of 0 means stop: `J search round --done`/);
-  assert.match(search, /`countries` only judges a job that stays because it is remote/);
+  assert.match(search, /No country is judged here: the review gives the place verdict/);
   assert.match(search, /`--groups` may be added to a `J work --commit` that you already ran without it/);
   for (const f of ['slice.md', 'review.md']) assert.match(fs.readFileSync(path.join(dir, f), 'utf8'), /Never search the disk for a file: if a path in your prompt does not exist, stop and say so/);
 });

@@ -117,14 +117,14 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
 });
 
-test('the voluntary demographic answers are asked at the first form that has them, and the held job resumes once the person\'s text is saved', () => {
+test('the required voluntary demographic answers are asked at the first form that has them, and the held job resumes once the person\'s text is saved', () => {
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/62', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' } })]);
   const qf = path.join(home, 'qe.json');
-  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Gender', required: false, type: 'input_text' }]));
+  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Gender', required: true, type: 'input_text' }]));
   runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 4);
   assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);

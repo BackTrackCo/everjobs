@@ -1937,7 +1937,8 @@ const commands = {
     if (sub === 'round') {
       if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
-      const r = updateState((st) => endRound(st, { waves: flags.waves === undefined ? null : Number(flags.waves), frequency: frequencyOf(profile) }));
+      // The round ends the period's search for the free path too: the free search item is due again only in the next period.
+      const r = updateState((st) => { const e = endRound(st, { waves: flags.waves === undefined ? null : Number(flags.waves), frequency: frequencyOf(profile) }); st.routed = { ...(st.routed || {}), lastSearchAt: e.at }; return e; });
       return out({ round: r, next: 'the plan item for this period is closed; the history keeps what ran' });
     }
     if (sub === 'input') {
@@ -2532,7 +2533,7 @@ const commands = {
       return out({ search: sid, added: r.added.map((b) => ({ name: b.name, board: b.board })), already: r.already, noBoard: r.noBoard, boards: r.boards });
     }
     if (sub === 'sweep') {
-      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "countries": [...], "text": [...], "perCompany": 3}; add --show for one short line per job, --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
+      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...], "perCompany": 3}; add --show for one short line per job, --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
       const t0 = Date.now();
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
@@ -2564,7 +2565,7 @@ const commands = {
       const keys = p.jobs.map((j) => normalizeUrl(j.url));
       const SHOW_UNREAD = 5;
       return out({
-        ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, leftOutByCountry: p.countryOut || 0, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
+        ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
         ...(p.line ? { line: p.line } : {}), boards: p.counts, boardsWithNoMatch: p.noMatch,
         unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
         ...(flags.show ? { jobs: p.jobs.map((j, i) => showLine({ ...j, key: keys[i] })) } : {}),

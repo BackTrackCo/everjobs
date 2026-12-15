@@ -120,3 +120,55 @@ test('J retry writes a job again that the writer stopped, and says so', () => {
   assert.equal(st.held.length, 0, 'the stop line is gone');
   assert.deepEqual(J('retry', 'https://boards.greenhouse.io/nope/jobs/1').json.unknown, ['https://boards.greenhouse.io/nope/jobs/1']);
 });
+
+// ---- the free search runs the scored round, and no country is dropped before the review --------------------------------------------
+const work = await import(`${S}work.mjs`);
+const ss = await import(`${S}searchstate.mjs`);
+const bs = await import(`${S}boardsearch.mjs`);
+const boardsLib = await import(`${S}boards.mjs`);
+const NOW = Date.parse('2026-12-01T10:00:00Z');
+const empty = { rules: [], lessons: [] };
+const person = { places: ['Toronto'], includeOld: true, hn: false, yc: false, sweepHour: 0, search: { role: 'software engineer', place: 'Toronto' } };
+const freeState = () => ({ ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] });
+
+test('50 Berlin and 10 Toronto jobs with room for 10 reviews: the scored free search sends the Toronto jobs to the review', () => {
+  const st = freeState();
+  st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 60, new: 60 });
+  const marks = [];
+  for (let k = 0; k < 60; k++) {
+    const toronto = k >= 50;
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 100}`, status: 'new', foundBy: 's1', slice: true, city: toronto ? 'Toronto' : 'Berlin' });
+    st.jobs[j.key] = j;
+    marks.push({ key: j.key, fit: toronto ? 90 : 20, why: toronto ? 'place and role fit' : 'another city' });
+  }
+  // stored order, no scores: the first jobs come, which are Berlin
+  const unscored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
+  assert.ok(unscored.every((i) => st.jobs[i.key].city === 'Berlin'));
+  const r = ss.markFinder(st, marks, NOW);
+  assert.equal(r.stored, 60);
+  const scored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
+  assert.equal(scored.length, 10);
+  assert.ok(scored.every((i) => st.jobs[i.key].city === 'Toronto'), 'the 10 Toronto jobs reach the review');
+  const free = work.buildWorkList(st, empty, NOW, person).items.find((i) => i.reason === 'search_due');
+  assert.match(free.gate, /J search mark/, 'the free round scores what the slices found');
+  assert.match(free.gate, /J search round --done/);
+});
+
+test('J search round --done closes the free search for the period', () => {
+  reset();
+  J('profile', 'set', JSON.stringify({ ...person, applyMode: 'attended' }));
+  store.updateState((s) => { s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); });
+  const due = () => (J('work').json.items || []).some((i) => i.reason === 'search_due');
+  assert.equal(due(), true);
+  const done = J('search', 'round', '--done');
+  assert.equal(done.code, 0, done.stdout);
+  assert.equal(due(), false, 'closed');
+});
+
+test('"Remote (India)" and "Remote - North America" reach the review: the sweep judges no country', () => {
+  const box = bs.parseWords({ title: ['engineer'], remote: true, countries: ['IN'] });
+  for (const loc of ['Remote (India)', 'Remote - North America', 'Remote, Ontario, Canada']) {
+    const [j] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 1, title: 'Software Engineer', company_name: 'Co', location: { name: loc } }] }, { token: 'x', region: 'us', name: 'Co' });
+    assert.equal(bs.jobMatches(j, box), true, loc);
+  }
+});
