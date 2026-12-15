@@ -34,7 +34,8 @@ export function defaultRun(cmd, args) {
 }
 
 // The CLI's command names, newest first. On the EverVerb release, tenjin-cli moves itself to the eververb package, which has no `tenjin`
-// command, so a machine has one or the other; one that has both (only during the move) uses eververb. Subcommands and output stay the same.
+// command, so a machine has one or the other; one that has both (only during the move) uses eververb. Both read the same wallet and
+// limits in ~/.tenjin, and subcommands and output stay the same.
 export const CLI_NAMES = ['eververb', 'tenjin'];
 
 export function findTenjin({ env = process.env, home = os.homedir() } = {}) {
