@@ -12,3 +12,5 @@ npm run check:dashes
 Tests use recorded board responses in `tests/job-search/fixtures/` and a temporary `HOME`. They never touch real settings, state or Tenjin config.
 
 `skills/everjobs-start/NOTICE.md` credits the third-party material the skill builds on.
+
+A release reaches a running loop by itself: the old `J` passes calls to the installed version. When a release removes a kind of hold, it ships an upkeep item that clears that hold (see `lib/upkeep.mjs`), because saved holds stay until something clears them.

@@ -42,22 +42,6 @@ export function writeJsonAtomic(file, value) {
 
 export function codeHash() {
   const h = crypto.createHash('sha256');
-  for (const f of ['scripts/jobs.mjs', 'scripts/lib/watcher.mjs', 'scripts/lib/sweep.mjs', 'scripts/lib/work.mjs', 'scripts/lib/routed.mjs', 'scripts/lib/prepare.mjs', 'scripts/lib/ingest.mjs', 'scripts/lib/notes.mjs', 'scripts/lib/upkeep.mjs', 'scripts/lib/handover.mjs', 'scripts/lib/updates.mjs', 'scripts/lib/recheck.mjs']) h.update(fs.readFileSync(path.join(SKILL_DIR, f)));
+  for (const f of ['scripts/jobs.mjs', 'scripts/lib/watcher.mjs', 'scripts/lib/sweep.mjs', 'scripts/lib/work.mjs', 'scripts/lib/routed.mjs', 'scripts/lib/prepare.mjs', 'scripts/lib/ingest.mjs', 'scripts/lib/notes.mjs', 'scripts/lib/upkeep.mjs', 'scripts/lib/handover.mjs', 'scripts/lib/updates.mjs']) h.update(fs.readFileSync(path.join(SKILL_DIR, f)));
   return h.digest('hex');
-}
-
-// The hash of every file under scripts/, once for each process: a release that changes any of them is a new version (the mark of the hold re-check).
-let allHash = null;
-export function scriptsHash() {
-  if (allHash) return allHash;
-  const h = crypto.createHash('sha256');
-  const walk = (dir, rel) => {
-    for (const n of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const r = path.posix.join(rel, n.name);
-      if (n.isDirectory()) walk(path.join(dir, n.name), r);
-      else { h.update(r); h.update(fs.readFileSync(path.join(dir, n.name))); }
-    }
-  };
-  walk(path.join(SKILL_DIR, 'scripts'), '');
-  return (allHash = h.digest('hex'));
 }

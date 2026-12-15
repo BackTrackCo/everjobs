@@ -59,7 +59,6 @@ import { resumeHeld } from './lib/held.mjs';
 import { RELOAD_LINE, REASONS, handover, passes } from './lib/handover.mjs';
 import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay, takeDid } from './lib/updates.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
-import { recheckForReport } from './lib/recheck.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
@@ -1541,8 +1540,6 @@ const commands = {
     if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; }); }
     const did = takeDid();
     if (did.length) process.stdout.write(`\nWhat I did for the update:\n${did.map((l) => `- ${l}`).join('\n')}\n`);
-    const recheck = recheckForReport();
-    if (recheck) process.stdout.write(`\n${recheck}\n`);
     const reloadWhy = reloadForReport();
     if (reloadWhy) process.stdout.write(`\n${RELOAD_LINE(REASONS[reloadWhy])}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).

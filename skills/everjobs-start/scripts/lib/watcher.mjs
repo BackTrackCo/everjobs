@@ -18,7 +18,6 @@ import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
 import { RELOAD_LINE, REASONS, UPDATED_LINE, handover, orphaned } from './handover.mjs';
 import { checkDue, clearReload, keepDid, reloadToSay, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
-import { recheckDue, runRecheck } from './recheck.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
 
@@ -59,8 +58,6 @@ export async function tick(ctx) {
     }
   }
   const profile = readProfile();
-  // The running version changed (a handover, or a reload): every hold is looked at once more, once for each change. It waits for an open batch.
-  if (!batchOpen(now)) { try { const mark = recheckDue(); if (mark) runRecheck({ profile, mark, now }); } catch {} }
   const state = loadState();
   if ((profile.watch || []).length && sweepDue(state, now, { hour: profile.sweepHour, firstTick, frequency: frequencyOf(profile) })) {
     const payload = await runSweep({ state, profile, overlay: loadOverlay(), fetch: fetchImpl, now });

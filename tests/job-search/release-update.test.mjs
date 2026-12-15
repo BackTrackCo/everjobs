@@ -57,7 +57,6 @@ function setup() {
   store.updateState((s) => {
     Object.assign(s, store.emptyState());
     s.found = ['an old field']; // an item that code does by itself
-    s.jobs.held1 = { key: 'held1', status: 'prepared', company: 'Acme', title: 'PM', hash: 'h', sheet: { hash: 's' }, parked: { key: 'held1@h', reasons: ['needs_facts'] }, missingFacts: [] }; // a job the old version held for a fact that is in the profile now
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
     ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip');
@@ -122,9 +121,6 @@ test('a real update: the old version hands over, the loop runs on the new one, s
     child.kill('SIGTERM');
     await new Promise((r) => (child.exitCode !== null ? r() : child.on('close', r)));
   }
-
-  // 4b. The new version looked at every hold once: the reason is gone, so the job is back at prepare and not sent
-  assert.equal(store.loadState().jobs.held1.parked, null);
 
   // 5. Nothing widened: the mode, the permissions, the limits and the consent are what the person gave.
   const after = rules();
