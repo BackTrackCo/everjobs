@@ -37,9 +37,9 @@ A guard fails closed. When it is not sure, the job waits for the person, or the 
 
 Which jobs to find, send or skip is the person's call. A limit of that kind exists only if the person said it or confirmed it. A default may set how many or how fast, for example contacts each week or jobs in one call. A default never decides which jobs, and code never saves a default as the person's own words. Putting jobs in an order, or pacing them, is not a limit, as long as no job is dropped: a job that waits stays counted, and the model or the person can still take it.
 
-### Tokens are not a reason
+### Tokens do not buy a judgment
 
-Do not move a judgment into code to save tokens. The saving is small, and each case that slips through costs a review round and a regression.
+Do not move a decision about meaning, or about what the person wants, into code to save tokens. Saving tokens is a good reason for a change that decides no meaning, such as a batch size, an order, a pace, a cache, or an exact check before a model call.
 
 ### Why this file exists
 
