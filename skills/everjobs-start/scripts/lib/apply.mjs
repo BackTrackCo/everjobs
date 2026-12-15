@@ -115,10 +115,10 @@ export function companyExcluded(job, profile, overlay) {
 // ---- the unattended rules against one job ---------------------------------
 // The lowest score of a fit job that an unattended submit takes with no yes from the person. One place, one number.
 export const UNATTENDED_FIT_BAR = 90;
-// A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, excluded companies or score
-// floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
-// the review's holds keep it, as do the hard limits: a suspected injection, a lesson, and outside this function the deny list, the
-// consent, the test form, the yes tied to its form and the legal and new-answer permissions. The gate and the yes the person is asked
+// A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
+// companies or score floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
+// the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
+// this function the deny list, the consent, the test form, the yes tied to its form and the legal and new-answer permissions. The gate and the yes the person is asked
 // for read this one rule, so they agree.
 const ownChoice = (job) => job.kept === true;
 const injected = (job) => (job.warnings || []).includes('injection_suspected');
@@ -130,8 +130,12 @@ export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings ||
 export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
-// The role is the review's to judge: its fit mark reads the job against the person's own words, so no title words are checked here.
+// The role is the review's to judge: its fit mark reads the job against the person's own words, so no role words are checked here. The
+// person's own settings for sending automatically (unattended: hiring systems, level words, companies, a lowest score) each check
+// nothing when they are not set.
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
+  const u = profile.unattended || {};
+  if ((u.hosts || []).length && !u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
   if (injected(job)) return 'warning_blocks_unattended';
   // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment) keeps the job for the person.
   if (job.layoffDue) return 'layoff_check_pending';
@@ -144,6 +148,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   // Fail closed: only a review verdict of "yes" judged against exactly the places the person wants now counts, for a remote job too
   // (a "Remote - US only" job is not a yes for a person in Canada). No verdict, "no", "unsure" or another place list goes to attended.
   if (job.placeFit !== 'yes' || !samePlaces(job.placeFitFor, placesOf(profile))) return 'place_not_in_rules';
+  if ((u.excludeLevels || []).some((l) => job.title.toLowerCase().includes(String(l).toLowerCase()))) return 'level_excluded';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check

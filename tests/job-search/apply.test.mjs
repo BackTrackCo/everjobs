@@ -12,7 +12,7 @@ const GUARD = { ok: true };
 const DS_OFF = { enabled: false };
 const empty = () => ({ rules: [], lessons: [] });
 // What the person said for sending automatically; the places are the search's.
-const U = { excludeCompanies: ['Evilcorp'], minScore: 70 };
+const U = { excludeCompanies: ['Evilcorp'], excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
 // Sending automatically is the only mode with unattended submits; the attended checks never read it.
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
 const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
@@ -101,7 +101,7 @@ const consented = (extra = {}) => {
 test('unattended: a table of rule cases, each to apply or to the attended queue', () => {
   const cases = [
     ['applies', {}, null],
-    ['any hiring system', { ats: 'ashby' }, null],
+    ['host not in the person\'s list', { ats: 'ashby' }, 'host_not_in_rules'],
     ['the role is the review\'s fit mark: no title words are checked', { title: 'Account Manager' }, null],
     ['placeFit no', { city: 'Paris, TX', placeFit: 'no' }, 'place_not_in_rules'],
     ['placeFit unsure (fail closed)', { city: 'Cambridge, MA', placeFit: 'unsure' }, 'place_not_in_rules'],
@@ -110,6 +110,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
     ['a yes judged against other places', { placeFitFor: ['San Francisco'] }, 'place_not_in_rules'],
     ['a yes with no place list', { placeFitFor: undefined }, 'place_not_in_rules'],
+    ['level', { title: 'Junior Engineer' }, 'level_excluded'],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
     ['excluded company', { company: 'Evilcorp' }, 'company_excluded'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
@@ -127,6 +128,10 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     const j = ready(over);
     assert.equal(ap.unattendedRuleFailure(j, profile(), empty()), expected, name);
   }
+  // the person's own settings check nothing when they are not set: any hiring system, any level
+  const unset = { ...profile(), unattended: { minScore: 70 } };
+  for (const over of [{ ats: 'ashby' }, { title: 'Junior Engineer' }]) assert.equal(ap.unattendedRuleFailure(ready(over), unset, empty()), null, JSON.stringify(over));
+  assert.equal(ap.unattendedRuleFailure(ready({ ats: 'ashby' }), { ...unset, unattended: { hosts: ['*'] } }, empty()), null, '"*" is any hiring system');
 });
 
 test('a pay line keeps its currency code next to the amount, so the review reads it', async () => {
@@ -232,12 +237,12 @@ test('unattended: the last submit check says no when a board refresh after the h
 });
 
 test('unattended: a job outside the rules goes to the attended queue with its reason', () => {
-  const j = ready({ company: 'Evilcorp' });
+  const j = ready({ title: 'Junior Engineer' });
   const s = consented();
   s.jobs[j.key] = j;
   const r = run(s, { mode: 'unattended' });
   assert.equal(r.handout, null);
-  assert.deepEqual(r.queue, [{ key: j.key, reason: 'company_excluded' }]);
+  assert.deepEqual(r.queue, [{ key: j.key, reason: 'level_excluded' }]);
 });
 
 test('unattended refuses to start without an open batch', () => {

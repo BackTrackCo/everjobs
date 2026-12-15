@@ -125,6 +125,8 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     [{ windowDays: 'ten' }, /windowDays/],
     [{ sweepHour: 25 }, /sweepHour/],
     [{ unattended: { excludeCompanies: 'Acme' } }, /unattended\.excludeCompanies/],
+    [{ unattended: { excludeLevels: 'junior' } }, /unattended\.excludeLevels/],
+    [{ unattended: { hosts: '*' } }, /unattended\.hosts/],
     [{ facts: { first_name: { a: 1 } } }, /facts/],
     [{ eeo: 'yes' }, /eeo/],
   ]) {
