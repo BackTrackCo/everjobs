@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay } from './overlay.mjs';
+import { keepConsentThrough } from './consentmove.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
@@ -220,11 +221,14 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
   const did = [];
-  for (const it of ITEMS.filter((i) => i.kind === 'code')) {
-    if (!it.needed(ctxNow())) continue;
-    const line = it.run();
-    if (line) did.push(line);
-  }
+  // The code items only move or convert what the person saved, so a consent that was current stays current after them.
+  keepConsentThrough(() => {
+    for (const it of ITEMS.filter((i) => i.kind === 'code')) {
+      if (!it.needed(ctxNow())) continue;
+      const line = it.run();
+      if (line) did.push(line);
+    }
+  });
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
