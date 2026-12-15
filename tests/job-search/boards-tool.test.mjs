@@ -164,7 +164,7 @@ test('rows of the file pick the boards: title word, place word, remote, a stale 
 test('the words file needs a title word and says what is wrong', () => {
   assert.throws(() => bs.parseWords({ place: ['berlin'] }), /at least one title word/);
   assert.throws(() => bs.parseWords({ title: 'designer' }), /list of words/);
-  assert.throws(() => bs.parseWords({ title: ['a'], perCompany: 0 }), /perCompany/);
+  assert.equal(bs.parseWords({ title: ['a'], perCompany: 1 }).perCompany, undefined, 'an old perCompany key is ignored');
   assert.throws(() => bs.parseWords([]), /one JSON object/);
   assert.deepEqual(bs.parseWords({ title: [' Designer ', 'designer'], remote: true }).title, ['designer']);
 });
@@ -271,7 +271,7 @@ test('a sweep never removes a job that the skill has, and a job that left its bo
   assert.equal(p.closedKeys, undefined);
 });
 
-test('remote keeps every remote job, the text filter reads the posting, and perCompany limits the matches', async () => {
+test('remote keeps every remote job, the text filter reads the posting, and an old perCompany key drops nothing', async () => {
   reset();
   const boards = {
     [`${GH}remoteco`]: gh([405, 'Product Designer', 'Remote - US', { company: 'Remote Co' }], [406, 'Product Designer', 'Remote - Germany', { company: 'Remote Co' }]),
@@ -292,7 +292,22 @@ test('remote keeps every remote job, the text filter reads the posting, and perC
   const textGh = await run({ ...base, text: ['text about'] });
   assert.ok(textGh.jobs.some((j) => j.sourceId === '405'));
   const per = await run({ ...base, perCompany: 1 });
-  assert.deepEqual(per.counts.map((c) => c.kept).sort(), [1, 1]);
+  assert.deepEqual(per.counts.map((c) => c.kept).sort(), [2, 3], 'perCompany no longer drops a job');
+});
+
+test('a company with more postings than any old cap keeps every posting, whatever the order of countries', async () => {
+  reset();
+  const rows = [];
+  for (let i = 0; i < 8; i++) rows.push([700 + i, 'Software Engineer', i < 6 ? 'Remote - UK' : 'Remote - Canada', { company: 'Big Co' }]);
+  const boards = { [`${GH}bigco`]: gh(...rows) };
+  const st = store.emptyState();
+  st.search.boards = [{ name: 'Big Co', ats: 'greenhouse', token: 'bigco', region: 'us', from: 'model', lastRead: null }];
+  const run = (words) => bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words, fetch: world({ boards, files: false, lists: false }), now: NOW, zstd: true });
+  const r1 = await run({ title: ['engineer'], remote: true, perCompany: 3 });
+  assert.equal(r1.jobs.length, 8, 'the Canada postings after six UK postings are kept');
+  const r2 = await run({ title: ['engineer'], remote: true, perCompany: 3 });
+  assert.deepEqual(r2.jobs.map((j) => j.sourceId).sort(), r1.jobs.map((j) => j.sourceId).sort(), 'a second round loses nothing either');
+  assert.equal(r1.jobs.filter((j) => /Canada/.test(JSON.stringify(j))).length, 2);
 });
 
 test('a demo board and a demo job are never read into the state: a listed board, a leverdemo token and a DEMO JOB title', async () => {

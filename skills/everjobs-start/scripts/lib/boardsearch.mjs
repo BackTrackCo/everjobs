@@ -44,7 +44,7 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "text": [...], "perCompany": 3}. Title words are required. See `jobMatches` for the
+// {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
 // place rule. No country is judged here: the review gives the place verdict, and the finder's number orders the jobs for it.
 export function parseWords(raw) {
   const list = (k) => {
@@ -56,10 +56,7 @@ export function parseWords(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
   const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
-  if (raw.perCompany !== undefined) {
-    if (!Number.isInteger(raw.perCompany) || raw.perCompany < 1) throw new Error('words.perCompany must be a whole number of 1 or more');
-    w.perCompany = raw.perCompany;
-  }
+  // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
 }
 // The place words read the whole place text of the board (`rawLocation`), as the index check reads `row.location`. A job stored before
@@ -272,14 +269,7 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
     if (screen.drop.length) { dropped.push({ title: j.title, company: j.company, url: j.url, reasons: screen.drop }); continue; }
     mine.push({ ...j, warnings: [...screen.warnings, ...(recruiter ? [RECRUITER_WARNING] : [])] });
   }
-  const perCompany = new Map();
-  const take = [];
-  for (const j of mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0))) {
-    const n = perCompany.get(j.company) || 0;
-    if (w.perCompany && n >= w.perCompany) continue;
-    perCompany.set(j.company, n + 1);
-    take.push(j);
-  }
+  const take = mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0));
   return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped, recruiter };
 }
 
