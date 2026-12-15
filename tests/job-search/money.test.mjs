@@ -30,7 +30,7 @@ const plain = () => { for (const r of J('rules').json || []) J('rules', 'remove'
 const FEATURE_LIST = ['sources', 'contacts', 'writing'];
 const put = (s, ...jobs) => { for (const j of jobs) s.jobs[j.key] = j; return s; };
 // ---- the setup choice ----------------------------------------------------------------------------------------------------
-test('J ask money: the paid extras card, an option for each feature with its own month, and Stay free; no amount, no total', () => {
+test('J ask money: the paid extras card, an option for each feature with its own month, and none picked is free; no amount, no total', () => {
   reset({ ...eligible, tenjin: { status: 'missing' } });
   plain();
   const r = J('ask', 'money');
@@ -39,16 +39,14 @@ test('J ask money: the paid extras card, an option for each feature with its own
   const [x] = r.json.questions;
   assert.equal(x.multiSelect, true);
   assert.equal(x.header, 'Paid extras');
-  assert.deepEqual(x.options.map((o) => o.label), ['More job sources (Recommended)', 'Hiring managers', 'Better writing', 'Stay free']);
+  assert.deepEqual(x.options.map((o) => o.label), ['More job sources (Recommended)', 'Hiring managers', 'Better writing']);
   const months = prices.featureMonths({ frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   x.options.slice(0, 3).forEach((o, i) => {
     assert.ok(o.description.endsWith(`About ${prices.dollars(months[FEATURE_LIST[i]])} a month.`), o.description);
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
-  assert.doesNotMatch(x.options[3].description, /\$/, 'Stay free costs nothing');
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
   assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE, 'a missing Tenjin: the card says a pick installs it');
-  assert.deepEqual(money.parseFeatures(['Stay free']), { features: [], unrecognized: [] }, 'the Stay free label is the free path');
   assert.doesNotMatch(JSON.stringify(r.json), /neon/i, 'nothing the person sees names Neon');
   assert.equal(r.json.install, undefined, 'no amount before the pick');
   assert.equal(r.json.budgets, undefined);
@@ -86,8 +84,8 @@ test('J ask money asks a ready Tenjin and an older state too, asks nothing once 
   assert.equal(J('ask', 'money').json.asked, false, 'the choice is made once');
 });
 
-test('Stay free, the empty answer, "none" and "free" typed in Other are the free path; text that is not feature IDs, or Stay free with a paid extra, is refused and records nothing', () => {
-  for (const words of [[], ['none'], ['free'], ['Free for now'], ['No'], ['Stay', 'free'], ['Stay free']]) {
+test('the empty answer, "none" and "free" typed in Other are the free path; text that is not feature IDs is refused and records nothing', () => {
+  for (const words of [[], ['none'], ['free'], ['Free for now'], ['No']]) {
     reset({ ...eligible, tenjin: { status: 'missing' } });
     const r = J('money', 'pick', ...words);
     assert.equal(r.code, 0, r.stdout);
@@ -106,11 +104,6 @@ test('Stay free, the empty answer, "none" and "free" typed in Other are the free
     const s = store.loadState();
     assert.deepEqual([money.hasChoice(s), money.runningFeatures(s), s.tenjinSetup || null], [false, [], null], words.join(' '));
   }
-  // "Stay free" with a paid extra is neither: nothing is recorded, and the agent asks which they meant
-  reset({ ...eligible, tenjin: { status: 'missing' } });
-  const mixed = J('money', 'pick', 'sources', 'Stay free');
-  assert.deepEqual([mixed.code, money.hasChoice(store.loadState()), money.runningFeatures(store.loadState())], [2, false, []]);
-  assert.match(mixed.json.next, /"Stay free" with a paid extra, or an unclear answer: ask them which they meant, and record nothing until they answer/);
   // IDs in any order, comma or space separated
   assert.deepEqual(money.parseFeatures(['writing,', 'sources']).features, ['sources', 'writing']);
   assert.deepEqual(money.parseFeatures(['sources,contacts,writing']).features, FEATURE_LIST);
@@ -1163,7 +1156,7 @@ test('a person whose Tenjin is ready is asked the same multi-select question, wi
   assert.deepEqual(qs.validateAsk(r.json), []);
   const [x] = r.json.questions;
   assert.equal(x.multiSelect, true);
-  assert.deepEqual(x.options.map((o) => o.label.replace(' (Recommended)', '')), ['More job sources', 'Hiring managers', 'Better writing', 'Stay free']);
+  assert.deepEqual(x.options.map((o) => o.label.replace(' (Recommended)', '')), ['More job sources', 'Hiring managers', 'Better writing']);
   assert.ok(x.options.slice(0, 3).every((o) => /About \$\d/.test(o.description)), 'each feature shows its month');
   assert.doesNotMatch(x.question, /installer/, 'no install for a ready Tenjin');
   assert.equal(J('search', 'plan').json.ask, 'money', 'the next attended turn asks it before the search');

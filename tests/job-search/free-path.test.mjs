@@ -14,7 +14,7 @@ const START = new Date(2026, 11, 1, 9, 0, 0).getTime(); // 2026-12-01, local mor
 const empty = { rules: [], lessons: [] };
 const profile = { search: { role: 'backend engineer', place: 'Berlin' }, frequency: 'daily' };
 const fit = (i, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'reviewed', mark: 'fit', company: `Co${i}`, employerPosting: null, ...over });
-// A person who picked "Stay free" at setup on day 0; the first free search found 4 fit jobs with no application page, short of the 20 it aimed for.
+// A person who picked none at setup on day 0; the first free search found 4 fit jobs with no application page, short of the 20 it aimed for.
 const person = () => {
   const s = store.emptyState();
   s.tenjin = { status: 'missing' };

@@ -555,10 +555,10 @@ const commands = {
   async money([sub, ...words], flags = {}) {
     if (sub === 'pick') {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no money pick in an unattended turn: nobody can answer' }, 4);
-      // Only feature IDs, or an empty answer, "none", "free" or "Stay free" (the free path). Other words are refused and nothing is recorded: a
+      // Only feature IDs, or an empty answer, "none" or "free" (the free path). Other words are refused and nothing is recorded: a
       // guess from free text could turn on a feature the person declined.
       const { features, unrecognized } = parseFeatures(words);
-      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined. "Stay free" with a paid extra, or an unclear answer: ask them which they meant, and record nothing until they answer' }, 2);
+      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
       const now = Date.now();
       if (!features.length) {
         updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
@@ -585,7 +585,7 @@ const commands = {
     }
     if (sub === 'add-tenjin') {
       // "add paid extras" (or "add Tenjin"): the person asks for it themselves, so the paid extras card comes back right here, whatever the ledger
-      // says: after Stay free, and after a payment that did not finish. Only paid extras that already run on a ready Tenjin leave nothing to add.
+      // says: after the free path, and after a payment that did not finish. Only paid extras that already run on a ready Tenjin leave nothing to add.
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
       updateState((s) => { s.money = { ...moneyOf(s), dontAsk: false }; });
       const st = loadState();

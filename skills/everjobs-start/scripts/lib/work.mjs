@@ -337,7 +337,7 @@ export function tenjinHint(state, moment) {
 // turn never asks. No other money ask rides on the work list (lib/money.mjs has the setup card and the runway and limit asks).
 export function askFirst(state, moment, { unattended = false } = {}) {
   if (!setupDue(state, { attended: !unattended })) return null;
-  return { ask: 'money', kind: 'setup', moment, next: 'ask it with J ask money (one card, once, several options can be picked), then record J money pick <features> ("Stay free" alone or no option is none)' };
+  return { ask: 'money', kind: 'setup', moment, next: 'ask it with J ask money (one card, once, several options can be picked), then record J money pick <features> (no option picked is none)' };
 }
 
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.

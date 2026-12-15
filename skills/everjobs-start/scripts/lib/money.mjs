@@ -33,12 +33,12 @@ export const hasChoice = (state) => Boolean(moneyOf(state).answer) || Array.isAr
 export const sourcesOff = (state) => !runningFeatures(state).includes('sources');
 // Whether paid job sources can run: Tenjin is funded and ready, and the person has 'sources' running.
 export const paidSourcesReady = (state) => statusOf(state) === 'ready' && !sourcesOff(state);
-// What the parent passes for the money answer: feature IDs, comma or space separated; nothing, "none", "free" or "Stay free" is the free path.
+// What the parent passes for the money answer: feature IDs, comma or space separated; nothing, "none" or "free" is the free path.
 // Free text is never guessed: "Just job sources, no hiring managers" names two features and declines one. Each word that is not an ID
 // comes back in `unrecognized`, and the pick refuses it.
 export function parseFeatures(words) {
   const text = (Array.isArray(words) ? words : [words]).filter((w) => w !== undefined && w !== true).join(' ').toLowerCase().trim();
-  if (!text || /^\W*(none|free|no|nothing|free for now|stay free)\W*$/.test(text)) return { features: [], unrecognized: [] };
+  if (!text || /^\W*(none|free|no|nothing|free for now)\W*$/.test(text)) return { features: [], unrecognized: [] };
   const tokens = text.split(/[\s,]+/).filter(Boolean);
   return { features: FEATURES.filter((f) => tokens.includes(f)), unrecognized: tokens.filter((t) => !FEATURES.includes(t)) };
 }
@@ -270,11 +270,10 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
 }
 
 // ---- the paid extras card at setup -----------------------------------------------------------------------------------------------
-// One multi-select question: an option for each feature with its own month at the person's pace, and "Stay free". Nothing else about money
+// One multi-select question: an option for each feature with its own month at the person's pace; none picked is free. Nothing else about money
 // (no amount, total or tier): the Pay page shows the amount after a pick.
-export const MONEY_QUESTION = 'The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews.';
+export const MONEY_QUESTION = 'The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews. Pick none to keep everything free.';
 export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
-export const STAY_FREE = 'Stay free';
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
   const month = (f) => `About ${dollars(months[f])} a month.`;
@@ -284,11 +283,10 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
     { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
     { label: 'Hiring managers', description: `Someone to write to at your 5 best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
-    { label: STAY_FREE, description: 'Keep the free search. You can add these anytime.' },
   ];
   return {
     questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}`, multiSelect: true, options }],
-    record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); "Stay free" alone, no option, or "none" typed in Other is `J money pick none`; "Stay free" with a paid extra: ask which they meant, and record nothing until they answer',
+    record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); no option, or "none" or "free" typed in Other, is `J money pick none`',
   };
 }
 
