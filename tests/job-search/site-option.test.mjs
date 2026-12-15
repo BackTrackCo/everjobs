@@ -173,14 +173,14 @@ test('an old linkedin value or old job fields in state no longer stop the skill:
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify({ apply: { where: 'linkedin', source: 'person' } }));
   const r = runJobs(home, ['start', 'status']);
   assert.equal(r.code, 0);
-  assert.match(r.json.upkeep.did.join(' '), /profile fields/);
+  assert.match(r.json.upkeep.notes, /profile fields/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8')).apply.where, 'site');
   assert.equal(runJobs(home, ['start', 'record', '--where', 'linkedin']).code, 2);
   const j = siteJob(68);
   reset([{ ...j, linkedinUrl: LI }]);
   const o = runJobs(home, ['start', 'status']);
   assert.equal(o.code, 0);
-  assert.match(o.json.upkeep.did.join(' '), /moved saved job records/);
+  assert.match(o.json.upkeep.notes, /moved saved job records/);
   const kept = store.loadState().jobs[j.key];
   assert.equal(kept.linkedinUrl, undefined);
   assert.ok(kept.siteLinks.some((l) => l.url === LI));

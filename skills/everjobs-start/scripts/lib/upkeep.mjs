@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { keepConsentThrough } from './consentmove.mjs';
 import { wantsVersion } from './wants.mjs';
@@ -16,7 +16,9 @@ import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
-import { placesOf, validateProfile } from './profile.mjs';
+import { placesOf, remoteOf, validateProfile } from './profile.mjs';
+import { consentStatus, samePlaces } from './apply.mjs';
+import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
@@ -30,8 +32,11 @@ const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null 
 const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads'];
 // A job record's LinkedIn-only fields, now the job-site fields; code moves them.
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
+// The writing consent is gone: a job held for it waits for the person's yes on the new answer, which `J writing approve` ends.
+const OLD_HOLD = 'writing_needs_yes';
+const oldHold = (j) => ((j.parked && j.parked.reasons) || []).includes(OLD_HOLD);
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
-const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin');
+const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j));
 const excludedInSettings = (p) => (((p || {}).unattended || {}).excludeCompanies || []).map((x) => String(x).trim()).filter(Boolean);
 const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
@@ -61,6 +66,23 @@ const profileCodeFixes = (p) => {
   return fixes;
 };
 
+// An older setup copied the search into the unattended rules (places, roles, remote). Sending automatically reads the search now, so code
+// deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line
+// that names each difference (null when there is none).
+const SEARCH_COPY = ['places', 'roles', 'remote'];
+const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
+const copyOffLine = (p, u = p.unattended) => {
+  const now = listWords(placesOf(p)) || 'remote jobs';
+  const role = String((p.search || {}).role || '');
+  const places = u.places !== undefined && !samePlaces(u.places, placesOf(p));
+  const roles = u.roles !== undefined && !(u.roles || []).some((r) => String(r).toLowerCase() === role.toLowerCase());
+  const before = [...new Set([places && (u.places.length ? `it only sent jobs in ${listWords(u.places)}` : 'it only sent remote jobs'),
+    u.remote !== undefined && (u.remote === true) !== (remoteOf(p) === true) && (u.remote === true ? 'it only sent remote jobs' : "it didn't send remote jobs"),
+    roles && `it only sent ${listWords(u.roles, 'or')} jobs`].filter(Boolean))];
+  if (!before.length) return null;
+  return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
+};
+
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
 const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
 
@@ -85,6 +107,22 @@ export const ITEMS = [
       }
       writeJsonAtomic(profileFile(), next);
       return 'I removed or renamed profile fields that the skill no longer reads.';
+    },
+  },
+  {
+    id: 'unattended_search_copy', kind: 'code',
+    needed: ({ profile }) => hasSearchCopy(profile),
+    run: () => {
+      const before = readProfile();
+      const { unattended, ...profile } = before;
+      const off = before.applyMode === 'auto_no_new' ? copyOffLine(before) : null;
+      const kept = Object.fromEntries(Object.entries(unattended).filter(([k]) => !SEARCH_COPY.includes(k)));
+      const next = { ...profile, ...(Object.keys(kept).length ? { unattended: kept } : {}), ...(off ? { applyMode: 'attended' } : {}) };
+      const consentOk = !off && consentStatus(loadState(), before, loadOverlay()).ok;
+      writeJsonAtomic(profileFile(), next);
+      // The same yes, for the same jobs: the consent follows the rules without the copy.
+      if (consentOk) updateState((s) => { s.consent.unattended.rulesHash = rulesHash(next, loadOverlay()); });
+      return off;
     },
   },
   {
@@ -150,6 +188,7 @@ export const ITEMS = [
           if (j.linkedinUrl !== undefined) { if (!(j.siteLinks || []).length) j.siteLinks = siteLinksOf([j.linkedinUrl]); delete j.linkedinUrl; }
           for (const [from, to] of Object.entries(JOB_MOVES)) if (j[from] !== undefined) { if (j[to] === undefined) j[to] = j[from]; delete j[from]; }
           if (j.applyVia === 'linkedin') j.applyVia = 'site';
+          if (oldHold(j)) j.parked.reasons = [...new Set(j.parked.reasons.map((r) => (r === OLD_HOLD ? 'new_answer_needs_yes' : r)))].sort();
         }
       });
       return 'I moved saved job records from an older version to the current fields.';
@@ -263,7 +302,7 @@ export const skillStamp = codeHash;
 
 const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: readJson(stateFile(), null) });
 
-// Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
+// Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
   const did = [];
@@ -271,7 +310,8 @@ export function upkeep({ save = true, attended = false } = {}) {
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
     const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
-    if (line) did.push(line);
+    // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
+    if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
@@ -281,14 +321,13 @@ export function upkeep({ save = true, attended = false } = {}) {
     const stamp = skillStamp();
     if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
   }
-  if (!did.length && !todo.length) return null;
-  return { ...(did.length ? { did } : {}), ...(todo.length ? { todo } : {}) };
+  return todo.length ? { todo } : null;
 }
 
 // True when the installed skill is not the one that last found nothing to do.
 export const stampChanged = () => (loadState().upkeepStamp || null) !== skillStamp();
 
-const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it.';
+const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait, then run J start status again: each item you did is gone from it.';
 const UPKEEP_OWN_WORDS = ' An item whose own words name a condition or a question follows those words.';
 const UPKEEP_UPDATED = ' Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
 // The "updated" sentence is for an update only: the saved stamp differs from the code's hash, or, for a state with no stamp (saved before the
@@ -300,11 +339,12 @@ export function isUpdate() {
 export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy' || t.id === 'auto_update') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
 
 // What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
-// items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
-export function updateBlock({ attended = false } = {}) {
+// items (work for the agent; each leaves by itself when its check passes). Null when there is neither. The notes are for the person's
+// turn: an unattended command gets none, and they wait for the next one.
+export function updateBlock({ attended = false, notes: forPerson = true } = {}) {
   const u = upkeep({ attended });
   const st = loadState();
-  const notes = notesUnseen(st) ? notesText(st) : null;
+  const notes = forPerson && notesUnseen(st) ? notesText(st) : null;
   if (!u && !notes) return null;
   return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: upkeepNext({ todo: u.todo }) } : {}) };
 }

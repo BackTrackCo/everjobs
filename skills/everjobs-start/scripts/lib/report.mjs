@@ -4,9 +4,9 @@ import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore } from './store.mjs';
+import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
 import { nearLine } from './guards.mjs';
-import { WRITING_HOLDS, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
+import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -127,8 +127,6 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   if (factWait.length) L.push(`${names(factWait)} wait${factWait.length === 1 ? 's' : ''} for an answer you left for later. Tell me anytime.`);
   return L.join(' ');
 }
-
-export const CONTACTS_LINE = 'Contacts: I can find someone to write to for the jobs above (a hiring manager, team lead or founder); messages are drafts you send.';
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
@@ -210,7 +208,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of stuck) {
       const why = parkReasons(j, profile, overlay);
       L.push(`- ${j.company}, ${j.title}: ${why.join(', ')}`);
-      if (why.some((r) => WRITING_HOLDS.includes(r))) {
+      if (why.includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
       }
     }
@@ -236,7 +234,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (consent.length) { L.push('', '## Consent changes (check that each one was yours)'); for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}.`); }
   if (moneyText.length) L.push('', ...moneyText);
   L.push('', loopLine(state, profile, now));
-  if (planned.length) L.push('', CONTACTS_LINE);
   L.push('', ALL_LINE);
   return L.join('\n');
 }
@@ -370,7 +367,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of stuck) {
       L.push(`- ${j.company}, ${j.title}: ${why(j).length ? why(j).join(', ') : 'needs your yes'}`);
       // a draft held for the person's yes is shown in full: only the submit waits, the answer is already written
-      if (why(j).some((r) => WRITING_HOLDS.includes(r))) {
+      if (why(j).includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
       }
     }
@@ -439,7 +436,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     }
   }
   L.push('', loopLine(state, profile || {}, now));
-  if (plannedJobs(state, profile || {}, overlay, now).length) L.push('', CONTACTS_LINE);
   return L.join('\n');
 }
 

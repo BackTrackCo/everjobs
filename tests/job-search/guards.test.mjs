@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -17,10 +18,10 @@ const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-12-14' }], lessons: [] });
-const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { minScore: 0, hosts: ['*'] }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
-const setProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); };
+const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 0, hosts: ['*'] }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
+const setProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(p); }); };
 const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'));
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', wantsFor: wantsLib.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 test('a fill-only rule for "Meta" fills Meta, never Metabase; "Meta Platforms, Inc." waits for the person', () => {
@@ -74,7 +75,7 @@ test('upkeep turns each company in the settings into a rule, keeps every name, a
   store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
   assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).ok, true);
   const r = J('start', 'status');
-  assert.match(JSON.stringify(r.json.upkeep.did), /moved the companies you said to skip \(Acme, Meta\)/);
+  assert.match(JSON.stringify(store.loadState().upkeepSaid || []), /moved the companies you said to skip \(Acme, Meta\)/);
   assert.equal(readProfile().unattended.excludeCompanies, undefined);
   const names = ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company').map((x) => x.value).sort();
   assert.deepEqual(names, ['Acme', 'Meta']);

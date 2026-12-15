@@ -25,8 +25,10 @@ test('with nothing needed, start status prints no upkeep', () => {
 test('an email in the resume is saved as a fact by code, once', () => {
   reset();
   writeProfile({ resumeText: 'Ana Rivera\nana@example.com', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  assert.match(J('start', 'status').json.upkeep.did[0], /ana@example\.com/);
+  assert.match(J('start', 'status').json.upkeep.notes, /ana@example\.com/);
   assert.equal(readProfile().facts.email, 'ana@example.com');
+  assert.match(J('start', 'status').json.upkeep.notes, /ana@example\.com/, 'the line stays until it is said');
+  J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined);
 });
 
@@ -36,11 +38,24 @@ test('an old state field no longer stops the skill: code removes it and says so 
   patchState((s) => { s.found = ['x']; s.uploads = true; s.jobs = { a: { key: 'a', linkedinShownAt: 5, applyVia: 'linkedin' } }; });
   const r = J('start', 'status');
   assert.equal(r.code, 0);
-  assert.match(r.json.upkeep.did[0], /moved saved job records/);
+  assert.match(r.json.upkeep.notes, /moved saved job records/);
   const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
   assert.equal(st.found, undefined);
   assert.equal(st.jobs.a.siteShownAt, 5);
   assert.equal(st.jobs.a.applyVia, 'site');
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
+});
+
+test('a job held for the old writing consent waits for the person\'s yes on its answer, which ends the hold', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  const j = mkJob({ key: 'a', status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'a@h', reasons: ['writing_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  patchState((s) => { s.jobs = { a: j }; });
+  assert.match(J('start', 'status').json.upkeep.notes, /moved saved job records/);
+  assert.deepEqual(store.loadState().jobs.a.parked.reasons, ['new_answer_needs_yes']);
+  assert.match(J('report').stdout, /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
+  J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
 });
 
@@ -49,7 +64,7 @@ test('an old profile field no longer stops the skill; a write that saves one is 
   writeProfile({ careerOps: true, apply: { where: 'linkedin', source: 'person' }, facts: { first_name: 'Ana' } });
   const r = J('start', 'status');
   assert.equal(r.code, 0);
-  assert.match(r.json.upkeep.did.join(' '), /profile fields/);
+  assert.match(r.json.upkeep.notes, /profile fields/);
   const p = readProfile();
   assert.equal(p.careerOps, undefined);
   assert.equal(p.apply.where, 'site');
@@ -58,22 +73,74 @@ test('an old profile field no longer stops the skill; a write that saves one is 
   assert.match(again.json.error, /old field/);
 });
 
+test('an old copy of the search in the unattended rules is deleted: a copy that matched keeps sending automatically and its consent, one that differed turns it off with a line in the notes until J notes seen', async () => {
+  const { consentStatus, recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+  const base = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' } };
+  const saved = (copy) => {
+    reset();
+    const p = { ...base, unattended: { ...copy, minScore: 70 } };
+    writeProfile(p);
+    store.updateState((s) => { recordConsent(s, p, loadOverlay()); }); // the yes on file, given under the copy
+    assert.deepEqual(consentStatus(store.loadState(), readProfile(), loadOverlay()), { ok: true });
+    patchState((s) => { delete s.upkeepStamp; }); // as after an update
+  };
+  // as main's setup wrote it: the same places, remote and role as the search
+  saved({ roles: ['software engineer', 'backend'], places: ['Munich', 'Berlin'], remote: false });
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'no line');
+  assert.deepEqual([readProfile().applyMode, readProfile().unattended], ['auto_no_new', { minScore: 70 }]);
+  assert.deepEqual(consentStatus(store.loadState(), readProfile(), loadOverlay()), { ok: true }, 'the consent stays');
+  // narrower than the search ("only Berlin"): jobs in Munich would now go out with no yes
+  saved({ roles: ['software engineer'], places: ['Berlin'], remote: false });
+  const notes = `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.`;
+  assert.equal(J('start', 'status').json.upkeep.notes, notes);
+  assert.deepEqual([readProfile().applyMode, readProfile().unattended], ['attended', { minScore: 70 }]);
+  assert.equal(J('work').json.notes, notes, 'a later command still shows it');
+  assert.equal(J('notes', 'seen').code, 0);
+  assert.equal(J('work').json.notes, undefined, 'said, then gone');
+  // other roles than the search's: the line names them
+  saved({ roles: ['backend'], places: ['Munich', 'Berlin'], remote: false });
+  assert.equal(J('start', 'status').json.upkeep.notes, `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent backend jobs. Your search is Software Engineer, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me what to change.`);
+  assert.equal(readProfile().applyMode, 'attended');
+});
+
+test('a woken round that reads the update first turns sending automatically off but leaves the line for the person\'s turn', async () => {
+  const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  reset();
+  const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
+  writeProfile(p);
+  store.updateState((s) => { recordConsent(s, p, loadOverlay()); });
+  patchState((s) => { delete s.upkeepStamp; }); // as after an update
+  const woken = J('batch', 'open', '--unattended');
+  assert.equal(woken.code, 0, woken.stdout);
+  assert.equal((woken.json.upkeep || {}).notes, undefined, 'nobody reads a woken turn');
+  assert.equal(readProfile().applyMode, 'attended');
+  J('batch', 'close');
+  const w = await watcher.runWatcher({ holder: 'h1', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
+  assert.notEqual(w.reason, 'notes_unseen');
+  assert.equal(J('work').json.notes, `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.`, 'the person\'s next turn says it');
+  J('notes', 'seen');
+  assert.equal(J('work').json.notes, undefined);
+});
+
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
-  const unattended = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
-  writeProfile({ applyMode: 'auto_no_new', unattended, facts: { first_name: 'Ana' } });
-  J('consent', 'record', 'unattended', '--optional-writing', 'skip');
+  const unattended = { minScore: 70 };
+  writeProfile({ applyMode: 'auto_no_new', places: ['Berlin'], unattended, facts: { first_name: 'Ana' } });
+  J('consent', 'record', 'unattended');
   const consentBefore = store.loadState().consent.unattended;
   writeProfile({ ...readProfile(), applyMode: 'auto_write' }); // a profile saved by the version that had fully auto
   patchState((s) => { delete s.upkeepStamp; }); // as after an update
   const r = J('start', 'status');
   assert.equal(r.code, 0);
-  assert.match(r.json.upkeep.did.join(' '), /profile fields/);
+  assert.match(r.json.upkeep.notes, /profile fields/);
   const p = readProfile();
   assert.deepEqual([p.applyMode, [...p.autoAllow].sort()], ['auto_no_new', ['answers', 'terms']]);
   assert.deepEqual(p.unattended, unattended, 'the rules stay');
   assert.deepEqual(store.loadState().consent.unattended, consentBefore, 'the consent stays');
-  // as fully auto did: it agrees to a legal term on the form, and a new answer goes with the writing consent and waits without it
+  // as fully auto did: it agrees to a legal term on the form, and a new answer goes with no yes
   const { buildSheet } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
   const { writingHold } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const TERMS = 'I have read and agree to the Privacy Notice';
@@ -81,7 +148,7 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   const sheet = buildSheet({ job, questions: [{ label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }], profile: p });
   assert.deepEqual([sheet.unanswered, sheet.fields.map((f) => [f.label, f.tag])], [[], [[TERMS, 'ack']]]);
   const answer = { sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } };
-  assert.deepEqual([writingHold(answer, store.loadState(), p, true), writingHold(answer, store.loadState(), p, false)], [null, 'writing_needs_yes']);
+  assert.equal(writingHold(answer, p), null);
   for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
 });
 
@@ -117,7 +184,7 @@ test('saved work answers reused across jobs are removed by code', () => {
     { q: 'favourite colour', answer: 'Blue', how: 'typed', type: 'input_text' },
   ] }));
   const r = J('start', 'status');
-  assert.match(r.json.upkeep.did.join(' '), /removed 1 saved answer about the right to work/);
+  assert.match(r.json.upkeep.notes, /removed 1 saved answer about the right to work/);
   const kept = JSON.parse(fs.readFileSync(path.join(dir, 'answers.json'), 'utf8')).entries;
   assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
 });

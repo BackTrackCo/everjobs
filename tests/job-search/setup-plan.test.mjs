@@ -488,7 +488,7 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });
 
-test('J start record with no option or --help prints usage and saves nothing; --words goes only with a number option', () => {
+test('J start record with no option or --help prints usage and saves nothing; --words with no number option is never the number\'s words', () => {
   const before = JSON.stringify([ov.loadOverlay().rules, readProfileNow()]);
   for (const args of [[], ['--help']]) {
     const r = J('start', 'record', ...args);
@@ -497,10 +497,10 @@ test('J start record with no option or --help prints usage and saves nothing; --
     assert.match(r.json.usage, /^start record --mode/);
   }
   assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'nothing was saved');
-  const bad = J('start', 'record', '--mode', 'attended', '--words', 'send anything that scores 80 or higher');
-  assert.equal(bad.code, 2);
-  assert.match(bad.json.error, /number of jobs/);
-  assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'a refused call saves nothing');
+  // --words with no number option is not saved as the words of a positions rule
+  const words = J('start', 'record', '--mode', 'attended', '--words', 'send anything that scores 80 or higher');
+  assert.equal(words.code, 0, words.stdout);
+  assert.equal(ov.loadOverlay().rules.some((x) => /send anything that scores/.test(x.words || '')), false, 'no rule carries a sentence about something else');
 });
 
 test('a setting the person did not name is saved as a default: where, how often, the number of jobs; their own stay theirs', () => {
@@ -544,7 +544,7 @@ test('the limit with a default, a named number and a named no-limit; the consent
   // the consent of a person with nothing saved shows the default as the limit, and a widening fails it
   const lim = ap.limitsOf(none);
   assert.deepEqual([lim.periodMax, lim.catchUp], [rec.perRound, rec.first]);
-  const prof = { eeoText: 'x', applyMode: 'auto_no_new', unattended: { minScore: 0, hosts: ['*'] } };
+  const prof = { eeoText: 'x', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0, hosts: ['*'] } };
   const st = store.emptyState();
   ap.recordConsent(st, prof, none, NOW2, 'skip');
   assert.equal(ap.consentStatus(st, prof, none).ok, true);

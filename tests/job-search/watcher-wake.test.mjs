@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -147,9 +148,10 @@ test('items that wait for the person never wake the model; they keep their one n
   assert.doesNotMatch(woke[0], /Run: jobs\.mjs work/);
   // in an auto mode a ready sheet is work the model can act on
   reset([sheet({})]);
-  runJobs(home, ['profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] } })]);
+  runJobs(home, ['profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } })]);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'))); }); // the verdict judged this profile
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, true, 'an auto mode with no consent on file waits for the person');
-  assert.equal(runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']).code, 0);
+  assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, false);
 });
 

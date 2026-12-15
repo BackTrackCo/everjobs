@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -15,9 +16,9 @@ const g = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-// The writing consent counts for a person who let Send automatically send the answers it writes.
-const profile = { applyMode: 'auto_no_new', autoAllow: ['answers'], eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', facts: { first_name: 'Ada', email: 'ada@example.com', work_status: 'US citizen', start_date: 'immediately' }, unattended: U };
+// What the person said for sending automatically; the places are the search's.
+const U = { minScore: 70 };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', facts: { first_name: 'Ada', email: 'ada@example.com', work_status: 'US citizen', start_date: 'immediately' }, places: ['Berlin'], unattended: U };
 const Q = [
   { label: 'First Name', required: true, type: 'input_text' },
   { label: 'Resume/CV', required: true, type: 'input_file' },
@@ -80,24 +81,26 @@ test('the earlier-answer store keeps question, answer, how, date and source appl
 });
 
 // ---- apply next -------------------------------------------------------
-const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
-const consentedState = (job, optionalWriting = 'skip') => {
+// Sending automatically sends only answers the person already okayed: every new answer waits for their yes.
+const auto = { ...profile, applyMode: 'auto_no_new' };
+const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', wantsFor: wantsLib.wantsVersion(auto), sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const consentedState = (job) => {
   const s = store.emptyState();
   s.jobs[job.key] = job;
-  ap.recordConsent(s, profile, empty, NOW, optionalWriting);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(profile, empty) };
+  ap.recordConsent(s, auto, empty, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
   return s;
 };
-const next = (s, o = {}) => ap.applyNext({ state: s, profile, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true, writingRulesText: '', ...o });
+const next = (s, o = {}) => ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true, ...o });
 
-test('writing_needs_yes: no submit without the writing consent', () => {
+test('new_answer_needs_yes: no unattended submit with a new answer in it', () => {
   const j = readyJob(build());
   const r = next(consentedState(j));
   assert.equal(r.handout, null);
-  assert.deepEqual(r.queue, [{ key: j.key, reason: 'writing_needs_yes' }]);
+  assert.deepEqual(r.queue, [{ key: j.key, reason: 'new_answer_needs_yes' }]);
 });
 
-test('a fact-only and an earlier-answer-only job go through with no writing consent', () => {
+test('a fact-only and an earlier-answer-only job go through', () => {
   const factOnly = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k2', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k2' });
   assert.ok(next(consentedState(factOnly)).handout);
   const entries = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', type: 'textarea', options: null }, { q: 'preferred start date', answer: 'Immediately', how: 'approved', type: 'select', options: ['Immediately', 'In a month'] }];
@@ -106,7 +109,7 @@ test('a fact-only and an earlier-answer-only job go through with no writing cons
   assert.ok(next(consentedState(reuse)).handout, 'a later unattended run reuses an approved draft');
 });
 
-test('writing_needs_yes sends one notification and the job stays out of the queue', () => {
+test('new_answer_needs_yes sends one notification and the job stays out of the queue', () => {
   const j = readyJob(build());
   const s = consentedState(j);
   s.jobs[j.key].company = 'Globex';
@@ -118,57 +121,24 @@ test('writing_needs_yes sends one notification and the job stays out of the queu
   assert.match(a.line, /a written answer waiting for your yes/);
   s.notified = a.next;
   assert.equal(work.notifyLine(s, ov0, NOW).line, null, 'one notification');
-  assert.equal(work.buildWorkList(s, ov0, NOW, profile).items.length, 0);
+  assert.equal(work.buildWorkList(s, ov0, NOW, auto).items.length, 0);
 });
 
-test('a submit goes through once the writing consent exists; a changed writing rule makes it stale', () => {
-  const j = readyJob(build());
-  const s = consentedState(j);
-  ap.recordWritingConsent(s, '- short sentences', NOW);
-  assert.ok(next(s, { writingRulesText: '- short sentences' }).handout);
-  assert.equal(next(s, { writingRulesText: '- short sentences\n- no adverbs' }).queue[0].reason, 'writing_needs_yes', 'stale after a rule change');
-  assert.equal(next(s, { writingRulesText: '' }).queue[0].reason, 'writing_needs_yes');
-  ap.recordWritingConsent(s, '- short sentences\n- no adverbs', NOW);
-  assert.ok(next(s, { writingRulesText: '- short sentences\n- no adverbs' }).handout);
-});
-
-test('revoking writing stops only submits with new writing; revoking unattended stops every unattended submit', () => {
-  const nw = readyJob(build(), { key: 'k4' });
+test('revoking the unattended consent stops every unattended submit', () => {
   const fact = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k5', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k5' });
-  const s = consentedState(nw);
-  s.jobs[fact.key] = fact;
-  ap.recordWritingConsent(s, '', NOW);
-  assert.equal(next(s).handout.key, nw.key.length ? next(s).handout.key : null);
-  ap.revokeConsent(s, 'writing');
-  const r = next(s);
-  assert.equal(r.handout.key, 'k5', 'fact-only submits go on');
-  assert.deepEqual(r.queue, [{ key: 'k4', reason: 'writing_needs_yes' }]);
+  const s = consentedState(fact);
+  assert.equal(next(s).handout.key, 'k5');
   ap.revokeConsent(s, 'unattended');
   assert.equal(next(s).refused, 'no_consent');
-  assert.throws(() => ap.revokeConsent(s, 'everything'), /revoke unattended, writing or email/);
+  assert.throws(() => ap.revokeConsent(s, 'everything'), /revoke unattended or email/);
 });
 
-test('optional writing fields skip or wait as recorded', () => {
+test('an optional new answer waits like a required one', () => {
   const sh = sheet.buildSheet({ job: mkJob({ key: 'k6', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: Q.filter((q) => ['First Name', 'Resume/CV', 'Anything else?'].includes(q.label)), profile, answers: [], drafts: DRAFTS });
   const j = readyJob(sh, { key: 'k6' });
-  const skip = next(consentedState(j, 'skip'));
-  assert.deepEqual(skip.handout.skipFields, ['Anything else?']);
-  const wait = next(consentedState(j, 'wait'));
+  const wait = next(consentedState(j));
   assert.equal(wait.handout, null);
-  assert.equal(wait.queue[0].reason, 'writing_needs_yes');
-  const s = consentedState(j, 'wait');
-  ap.recordWritingConsent(s, '', NOW);
-  assert.deepEqual(next(s).handout.skipFields, [], 'with the writing consent the optional text is filled');
-});
-
-test('consent record unattended refuses without the choice; there is no default', () => {
-  const s = store.emptyState();
-  for (const c of [undefined, '', 'default', 'yes']) assert.throws(() => ap.recordConsent(s, profile, empty, NOW, c), /skip or wait/);
-  assert.equal(s.consent.unattended, null);
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const r = runJobs(home, ['consent', 'record', 'unattended']);
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /skip or wait/);
+  assert.equal(wait.queue[0].reason, 'new_answer_needs_yes');
 });
 
 test('attended mode is unchanged: the person sees the draft and says yes', () => {
@@ -187,7 +157,7 @@ test('approving the text, as it is or edited, makes each field an earlier answer
   fs.writeFileSync(q, JSON.stringify(Q));
   store.updateState((s) => { s.jobs[j.key].drafts = DRAFTS; });
   runJobs(home, ['sheet', 'build', j.key, '--questions', q]);
-  store.updateState((s) => { s.jobs[j.key].parked = { key: `${j.key}@${s.jobs[j.key].hash}`, reasons: ['writing_needs_yes'] }; });
+  store.updateState((s) => { s.jobs[j.key].parked = { key: `${j.key}@${s.jobs[j.key].hash}`, reasons: ['new_answer_needs_yes'] }; });
   const edits = path.join(home, 'edits.json');
   fs.writeFileSync(edits, JSON.stringify({ 'Why do you want to work here?': 'I like small teams.' }));
   const r = runJobs(home, ['writing', 'approve', j.key, '--edits', edits]);
@@ -204,38 +174,16 @@ test('approving the text, as it is or edited, makes each field an earlier answer
 });
 
 test('consent record is refused while a batch is open; revoke is always allowed', () => {
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
+  runJobs(home, ['profile', 'set', JSON.stringify(auto)]);
   g.openBatch({ mode: 'attended', uploadPath: '/r.pdf' });
-  const refused = runJobs(home, ['consent', 'record', 'writing']);
+  const refused = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(refused.code, 4);
-  assert.equal(store.loadState().consent.writing, null);
-  assert.equal(runJobs(home, ['consent', 'revoke', 'writing']).code, 0);
+  assert.equal(store.loadState().consent.unattended, null);
+  assert.equal(runJobs(home, ['consent', 'revoke', 'unattended']).code, 0);
   g.closeBatch();
-  const ok = runJobs(home, ['consent', 'record', 'writing']);
-  assert.equal(ok.code, 0);
-  assert.ok(store.loadState().consent.writing.hash);
-  assert.equal(runJobs(home, ['consent', 'revoke', 'writing']).json.revoked, 'writing');
-  assert.equal(store.loadState().consent.writing, null);
-});
-
-test('recording the writing consent returns jobs that only waited for it', () => {
-  const j = mkJob({ status: 'apply_ready' });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; work.park(s.jobs[j.key], ['writing_needs_yes']); });
-  runJobs(home, ['consent', 'record', 'writing']);
-  assert.equal(store.loadState().jobs[j.key].parked, null);
-});
-
-test('nothing else grants the writing consent: no rule, lesson, op, profile field or command in a batch', () => {
-  for (const effect of ['writing_consent', 'consent', 'new_writing', 'allow_new_writing']) {
-    assert.throws(() => ov.addRule({ effect, value: true, words: 'sure' }), /vocabulary/);
-    assert.throws(() => ov.addLesson({ effect, subject: 'x' }), /tighten-only/);
-  }
-  assert.throws(() => store.applyOps([{ op: 'consent', which: 'writing' }]), /unknown op/);
-  runJobs(home, ['profile', 'set', JSON.stringify({ consent: { writing: { at: 'x', hash: 'y' } } })]);
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  assert.equal(store.loadState().consent.writing, null);
-  g.openBatch({ mode: 'attended', uploadPath: '/r.pdf' });
-  assert.equal(runJobs(home, ['consent', 'record', 'writing']).code, 4, 'the CLI refuses it in a batch');
-  g.closeBatch();
-  assert.equal(ap.writingConsentCurrent(store.emptyState(), ''), false);
+  const ok = runJobs(home, ['consent', 'record', 'unattended']);
+  assert.equal(ok.code, 0, ok.stdout);
+  assert.ok(store.loadState().consent.unattended.rulesHash);
+  assert.equal(runJobs(home, ['consent', 'revoke', 'unattended']).json.revoked, 'unattended');
+  assert.equal(store.loadState().consent.unattended, null);
 });

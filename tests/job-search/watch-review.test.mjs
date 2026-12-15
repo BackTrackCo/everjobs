@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
@@ -22,6 +23,7 @@ const reset = (extra = {}, profile = {}) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState(), extra); });
   J('profile', 'set', JSON.stringify(profile));
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profile); });
 };
 const lead = (i, over = {}) => ({ url: `hn:${i}`, key: `hn:${i}`, source: 'hn', channel: 'email', author: `poster${i}`, handle: null, email: `hire${i}@acme${i}.test`, emailFromPost: true, employer: `Acme${i}`, role: 'Engineer', place: '', excerpt: 'x', status: 'new', intro: { channel: 'email', subject: 'Hello', text: 'hi' }, ...over });
 const ready = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, fit: 90, verifiedAt: new Date(NOW).toISOString(), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] }, ...over });
@@ -53,7 +55,7 @@ test('8: an approved job with no Chrome tools, an auto mode with no consent, and
   reset({ jobs: { [j.key]: j }, approvals: { [j.key]: { sheetHash: 'h2' } } }, { applyMode: 'attended' });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).waitsForPerson, true);
   const k = ready(3);
-  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', places: ['x'], unattended: { minScore: 0 } });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === k.key).waitsForPerson, true, 'no consent');
   // a second draft to an address already approached: not due, and J leave email works for what is left
   reset({ leads: [lead(1)] });
@@ -135,7 +137,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
 test('42: the email wording follows the email consent under the real profile', () => {
-  reset({ leads: [lead(1)] }, { unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
   store.updateState((s) => em.recordEmailConsent(s, profile, empty));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);

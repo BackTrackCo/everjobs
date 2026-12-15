@@ -239,7 +239,7 @@ test('J search mark stores the finder\'s number and reason on a job, refuses an 
 });
 
 test('the finder\'s number never opens an unattended submit: only the mark and the score of the check do', () => {
-  const profileU = { unattended: { roles: ['engineer'], places: ['Toronto'], hosts: ['*'], minScore: 80 } };
+  const profileU = { places: ['Toronto'], unattended: { minScore: 80 } };
   const base = job({ placeFit: 'yes', placeFitFor: ['Toronto'], finder: { fit: 100, why: 'x', at: 'x' } });
   assert.equal(apply.unattendedRuleFailure({ ...base }, profileU, empty), 'score_below_rule', 'no score of the check');
   assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'possible', fit: 95 }, profileU, empty), 'possible_job');

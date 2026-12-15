@@ -13,7 +13,7 @@ const { keepConsentThrough } = await import('../../skills/everjobs-start/scripts
 
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
-const base = { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'], excludeCompanies: ['Acme'] } };
+const base = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70, hosts: ['greenhouse'], excludeCompanies: ['Acme'] } };
 const writeProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(profileFile, JSON.stringify(p)); };
 const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
 const setup = (profile = base) => {
@@ -83,7 +83,7 @@ test('upkeep keeps the consent valid when it moves an excluded company: the limi
   assert.equal(status().ok, true);
   const { upkeep } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
   const r = upkeep({ save: false });
-  assert.match(r.did.join(' '), /moved the company you said to skip \(Acme\)/);
+  assert.match((store.loadState().upkeepSaid || []).join(' '), /moved the company you said to skip \(Acme\)/);
   assert.equal(readProfile().unattended.excludeCompanies, undefined);
   assert.equal(status().ok, true);
 });

@@ -68,7 +68,7 @@ test('the only rule that drops a job is a company the person named, on an exact 
   assert.equal(ap.guardNearMatch(mkJob({ company: 'Acmetron' }), overlay), false);
   // The person excluded "Meta": Meta is never applied to, "Meta Platforms, Inc." waits for a yes in every mode, Metabase is another company.
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { unattended: { minScore: 50, hosts: ['*'] } };
+  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
   for (const [company, exact, near] of [['Meta', true, false], ['Meta Platforms, Inc.', false, true], ['Metabase', false, false]]) {
     const job = mkJob({ company, fit: 95, placeFit: 'yes' });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, exact, `screen: ${company}`);
