@@ -47,7 +47,9 @@ test('handover: current, replaced, removed and reload are told apart by files al
   install(path.join(cache, 'missing'));
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'removed');
   fs.rmSync(path.join(config, 'plugins', 'installed_plugins.json'));
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'removed', 'no installed_plugins.json: removed');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'unknown', 'no installed_plugins.json: the old version stays, and the next tick looks again');
+  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), '{ not json');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'unknown');
   install(b);
   // a new hook or agent file needs a reload; the same file does not
   fs.mkdirSync(path.join(b, 'agents'), { recursive: true });
@@ -59,6 +61,30 @@ test('handover: current, replaced, removed and reload are told apart by files al
   // the old folder is near its removal
   const old = ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW + 13 * 86400000 });
   assert.deepEqual([old.state, old.why], ['reload', 'near_removal']);
+  assert.equal(ho.passes(old), true, 'near the removal the calls still pass to the new version');
+  assert.equal(ho.passes({ state: 'reload', why: 'hooks_or_agents' }), false);
+});
+
+test('only the everjobs@eververb entry of this user or project, inside the plugin cache, and the newest one, is a target', () => {
+  const a = plugin('7.0.0');
+  const newer = plugin('7.2.0');
+  const older = plugin('7.1.0');
+  const outside = fs.mkdtempSync(path.join(home, 'outside-'));
+  fs.mkdirSync(path.join(outside, 'skills', 'everjobs-start', 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(outside, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), '//');
+  const entry = (root, extra = {}) => ({ scope: 'user', installPath: root, version: path.basename(root), ...extra });
+  const write = (plugins) => fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins }));
+  const target = () => (ho.installedTarget({ skillDir: skillOf(a), configDir: config, cwd: '/work/mine' }) || {}).version;
+  write({ 'everjobs@eververb': [entry(older, { lastUpdated: '2026-12-01T00:00:00Z' }), entry(newer, { lastUpdated: '2026-12-10T00:00:00Z' })] });
+  assert.equal(target(), '7.2.0', 'the newest');
+  write({ 'everjobs@eververb': [entry(newer, { scope: 'project', projectPath: '/work/other' }), entry(older)] });
+  assert.equal(target(), '7.1.0', 'another project\'s copy is not a target');
+  write({ 'everjobs@eververb': [entry(newer, { scope: 'project', projectPath: '/work', lastUpdated: '2026-12-10T00:00:00Z' }), entry(older, { lastUpdated: '2026-12-01T00:00:00Z' })] });
+  assert.equal(target(), '7.2.0', 'a copy of this project is');
+  write({ 'everjobs@everjobs-dev': [entry(newer)] });
+  assert.equal(target(), undefined, 'a dev-catalog copy is not');
+  write({ 'everjobs@eververb': [entry(outside)] });
+  assert.equal(target(), undefined, 'a path outside the plugin cache is not');
 });
 
 test('the watcher exits with "updated" and not with the stop line when a new version is installed; a removed plugin still stops it', async () => {
@@ -69,7 +95,7 @@ test('the watcher exits with "updated" and not with the stop line when a new ver
   fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
   const r = await tickAt(a);
   assert.deepEqual(r, { lines: [ho.UPDATED_LINE], stop: true });
-  assert.match(ho.UPDATED_LINE, /^updated, start J watch again/);
+  assert.match(ho.UPDATED_LINE, /^updated: .*Run J start status, follow its `instructions` from now on, then start J watch again$/);
   assert.doesNotMatch(ho.UPDATED_LINE, /new Claude Code session/);
   install();
   const gone = await tickAt(a);
@@ -206,4 +232,31 @@ test('a state from a newer release is read by this code, and its unknown fields 
 
 test('the skill folder of this repo is a plugin copy that hands nothing over', () => {
   assert.equal(ho.handover({ skillDir: SKILL, configDir: config }).state, 'current');
+});
+
+test('the watcher run ends with the reload line and the step to start J watch again, and J watch started again keeps running', async () => {
+  reset();
+  const a = plugin('8.0.0');
+  const b = plugin('8.1.0', { 'agents/review.md': 'x' });
+  install(b);
+  fs.writeFileSync(path.join(a, '.orphaned_at'), String(Date.now()));
+  const run = async (maxTicks) => { const out = []; const r = await watcher.runWatcher({ holder: 'rw', write: (l) => out.push(l), sleep: async () => {}, maxTicks, ctx: { skillDir: skillOf(a), configDir: config } }); return { r, out }; };
+  const first = await run(5);
+  assert.equal(first.r.reason, 'due');
+  assert.match(first.out.join('\n'), /\/reload-plugins.*Then start J watch again\./s);
+  const again = await run(3);
+  assert.equal(again.r.reason, 'max_ticks', 'the second start keeps running on the old version');
+});
+
+test('near the removal the watcher says the reload line once and hands over', async () => {
+  reset();
+  const a = plugin('9.0.0');
+  const b = plugin('9.1.0');
+  install(b);
+  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW - 13 * 86400000));
+  const first = await tickAt(a);
+  assert.equal(first.stop, true);
+  assert.match(first.lines[0], /^reload: .*about to be removed/);
+  assert.equal(first.lines[1], ho.UPDATED_LINE);
+  assert.deepEqual((await tickAt(a)).lines, [ho.UPDATED_LINE], 'the reload line is said once');
 });

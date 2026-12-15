@@ -56,7 +56,7 @@ import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as pers
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
-import { RELOAD_LINE, REASONS, handover } from './lib/handover.mjs';
+import { RELOAD_LINE, REASONS, handover, passes } from './lib/handover.mjs';
 import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay, takeDid } from './lib/updates.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { recheckForReport } from './lib/recheck.mjs';
@@ -140,6 +140,7 @@ const out = (o, code = 0) => {
   if (code === 0 && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined && process.argv[2] !== 'watch') {
     try { const h = handover(); if (h.state === 'reload' && !batch.isActive() && reloadToSay(h.why)) o = { ...o, reload: RELOAD_LINE(REASONS[h.why]) }; } catch {}
   }
+  if (code === 0 && process.env.JOB_SEARCH_RELOAD && REASONS[process.env.JOB_SEARCH_RELOAD] && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined) o = { ...o, reload: RELOAD_LINE(REASONS[process.env.JOB_SEARCH_RELOAD]) };
   // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
   if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
     try {
@@ -2851,8 +2852,10 @@ async function handedOver() {
   if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
   try {
     const h = handover();
-    if (h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere())) return undefined;
-    const code = await passCall(h.target.script, process.argv.slice(2));
+    if (!passes(h) || (batch.isActive() && batch.batchOwnedHere())) return undefined;
+    // Near the removal of the old folder the reload line is said once, with the first answer of the new version.
+    const say = h.state === 'reload' && reloadToSay(h.why);
+    const code = await passCall(h.target.script, process.argv.slice(2), { env: say ? { ...process.env, JOB_SEARCH_RELOAD: h.why } : process.env });
     return code === null ? undefined : code;
   } catch { return undefined; }
 }

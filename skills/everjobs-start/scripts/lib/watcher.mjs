@@ -51,7 +51,12 @@ export async function tick(ctx) {
   if (h.state === 'current') clearReload();
   else if (!(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) {
     if (h.state === 'replaced') return { lines: [UPDATED_LINE], stop: true };
-    if (h.state === 'reload' && reloadToSay(h.why)) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
+    if (h.state === 'reload') {
+      const said = reloadToSay(h.why);
+      // Near the removal of the old folder the calls still pass to the new version, and the reload line is said once with it.
+      if (h.why === 'near_removal') return { lines: said ? [RELOAD_LINE(REASONS[h.why]), UPDATED_LINE] : [UPDATED_LINE], stop: true };
+      if (said) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
+    }
   }
   const profile = readProfile();
   // The running version changed (a handover, or a reload): every hold is looked at once more, once for each change. It waits for an open batch.
