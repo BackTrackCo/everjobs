@@ -10,8 +10,9 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
-import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { wantsVersion } from './lib/wants.mjs';
+import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
+import { setupActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -650,6 +651,8 @@ const commands = {
   async ops([arg]) {
     const ops = readJsonArg(arg);
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
+    // The wants a rank judged: the review's own read (`J review show` saved it on the job), else the wants as they are now.
+    if (Array.isArray(ops)) { const wv = wantsVersion(readProfile()); for (const o of ops) if (o && o.op === 'rank') o.wants = wv; }
     const r = applyOps(ops);
     // a staged resume goes only with a transition that landed (a superseded review's transition does not); the ops are saved, so a
     // cleanup that fails is reported, not an error
@@ -696,11 +699,13 @@ const commands = {
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
-      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
+      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
     };
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const jobs = keys.map((k) => { const v = reviewView(st.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st.jobs[k].hash || null }; });
+    // The review judges the jobs against the wants as they are now: each job keeps that version until its rank (a rank names it).
+    { const wv = wantsVersion(profile); updateState((s) => { for (const k of keys) if (s.jobs[k]) s.jobs[k].reviewRead = { wants: wv, at: new Date().toISOString() }; }); }
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
@@ -712,9 +717,10 @@ const commands = {
     if (sub === 'history') return out({ versions: noteHistory() });
     if (sub === 'set') {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
-      return out(setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8')));
+      if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
+      return out(setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants));
     }
-    return out({ error: 'prefs show | set --file <file> | history' }, 2);
+    return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
   async lessons([sub, ...rest], flags) {
     if (sub === 'derive') return out(deriveLessons(loadState()));

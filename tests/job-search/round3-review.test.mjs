@@ -16,6 +16,7 @@ const work = await import(`${S}work.mjs`);
 const up = await import(`${S}uploads.mjs`);
 const verify = await import(`${S}verify.mjs`);
 const apply = await import(`${S}apply.mjs`);
+const wants = await import(`${S}wants.mjs`);
 const approval = await import(`${S}approval.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const report = await import(`${S}report.mjs`);
@@ -413,20 +414,21 @@ test('R3 #9: unattended place guard fails closed on review placeFit verdict, val
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(13, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'unsure' }), parisRule, empty, NOW), 'place_not_in_rules');
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(14, 'Acme', { city: 'London, ON', country: 'CA', placeFit: undefined }), londonRule, empty, NOW), 'place_not_in_rules');
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(15, 'Acme', { city: 'Cambridge, MA', country: 'US', placeFit: 'unsure' }), cambridgeRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes', placeFitFor: ['Paris, France'] }), parisRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined, placeFitFor: undefined }), { unattended: { ...parisRule.unattended, remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
+  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes' }), parisRule, empty, NOW), null);
+  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined }), { unattended: { ...parisRule.unattended, remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
 
-  // rank op records and validates placeFit with the place list it was judged against; a later unattended.places makes it count for nothing.
-  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, placeFitFor: undefined });
-  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['United States'], remote: false, minScore: 50, hosts: ['*'] } });
+  // rank op records and validates placeFit and the wants it judged; a later change of the person's places makes the verdict stale.
+  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
+  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: { roles: ['engineer'], places: ['United States'], remote: false, minScore: 50, hosts: ['*'] } });
   assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'yes', placeFitFor: 'United States', line: 'x' }])).code, 2, 'placeFitFor is a list');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'yes', placeFitFor: ['United States'], line: 'US match' }])).code, 0);
-  assert.equal(store.loadState().jobs[j.key].placeFit, 'yes');
-  assert.deepEqual(store.loadState().jobs[j.key].placeFitFor, ['United States']);
-  const usRule = { unattended: { roles: ['engineer'], places: ['United States'], remote: false, minScore: 50, hosts: ['*'] } };
-  assert.equal(apply.unattendedRuleFailure({ ...store.loadState().jobs[j.key], fit: 92 }, usRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure({ ...store.loadState().jobs[j.key], fit: 92 }, parisRule, empty, NOW), 'place_not_in_rules', 'a verdict for other places counts for nothing');
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'yes', line: 'US match' }])).code, 0);
+  const ranked = store.loadState().jobs[j.key];
+  assert.equal(ranked.placeFit, 'yes');
+  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');
+  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'] }), 'other places are other wants');
+  const usRule = { places: ['United States'], unattended: { roles: ['engineer'], places: ['United States'], remote: false, minScore: 50, hosts: ['*'] } };
+  assert.equal(apply.unattendedRuleFailure({ ...ranked, fit: 92 }, usRule, empty, NOW), null);
+  assert.equal(apply.jobFailure({ job: { ...ranked, fit: 92 }, state: store.loadState(), profile: { ...usRule, places: ['Paris, France'] }, overlay: empty, mode: 'unattended', now: NOW }), 'review_due', 'a verdict judged for other places waits for a new review');
 });
 
 // ---- Finding 10: company context in writing prompts & generic draft specificity flag -----------------------------

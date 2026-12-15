@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { mkJob, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
+
+const home = tmpHome();
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const wants = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
+const J = (...a) => runJobs(home, a);
+const dir = path.join(home, '.tenjin-skills', 'job-search');
+const NOW = Date.parse('2026-12-14T10:00:00Z');
+const empty = { rules: [], lessons: [] };
+const U = { roles: ['engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] };
+const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
+const setProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); };
+const noteFile = (text) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, text); return f; };
+const reviewed = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
+const reset = (...jobs) => { fs.rmSync(dir, { recursive: true, force: true }); setProfile(profile()); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); };
+const failure = (j) => ap.jobFailure({ job: j, state: store.loadState(), profile: profile(), overlay: empty, mode: 'unattended', now: NOW });
+
+test('a verdict names the wants it judged: a new note with no word about it sends the job back to review', () => {
+  const j = reviewed();
+  reset(j);
+  assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only.'), '--wants', 'changed').code, 0);
+  const job = { ...reviewed(), wantsFor: wantsNow() };
+  assert.notEqual(failure(job), 'review_due', 'a verdict at the current wants is not stale');
+  // the person adds "no junior roles": the model rewrites the note and says nothing about wants
+  assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. No junior roles.')).code, 0);
+  assert.equal(failure(job), 'review_due', 'no word means a want changed');
+  const items = work.buildWorkList({ ...store.loadState(), jobs: { [job.key]: { ...job, status: 'apply_ready' } } }, empty, NOW, profile()).items;
+  assert.ok(items.some((i) => i.key === job.key && i.reason === 'review_due'), 'the job is reviewed again before it is sent');
+});
+
+test('a note rewrite that the model says changed no want keeps the verdicts', () => {
+  reset();
+  J('prefs', 'set', '--file', noteFile('Senior backend roles only.'), '--wants', 'changed');
+  const job = { ...reviewed(), wantsFor: wantsNow() };
+  assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. Skipped a Stripe job: pay was low.'), '--wants', 'same').json.wantsChanged, false);
+  assert.notEqual(failure(job), 'review_due');
+  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
+  assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. Skipped a Stripe job: pay was low. Remote only.'), '--wants', 'maybe').code, 2, 'only changed or same');
+});
+
+test('a change of places or of the level words makes the verdict stale; the same wants do not', () => {
+  reset();
+  const job = { ...reviewed(), wantsFor: wantsNow() };
+  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
+  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Vancouver'] }))), true, 'a move from Berlin to Vancouver');
+  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Berlin'] }))), false);
+  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ unattended: { ...U, excludeLevels: ['intern'] } }))), true);
+  assert.equal(wants.wantsStale({ key: 'x' }, wants.wantsVersion(profile({ places: ['Vancouver'] }))), false, 'a job with no verdict is not stale, it is not reviewed yet');
+});
+
+test('a rank names the wants that J review show read, also when the wants changed before the rank', () => {
+  const j = mkJob({ status: 'new', hash: 'h1' });
+  reset(j);
+  J('prefs', 'set', '--file', noteFile('Backend.'), '--wants', 'changed');
+  const before = wantsNow();
+  assert.equal(J('review', 'show', j.key).code, 0);
+  J('prefs', 'set', '--file', noteFile('Backend. No junior roles.'));
+  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h1', fit: 91, mark: 'fit', placeFit: 'yes', line: 'ok' }]));
+  assert.equal(r.code, 0, r.stdout);
+  const saved = store.loadState().jobs[j.key];
+  assert.equal(saved.wantsFor, before, 'the verdict judged the note the review read');
+  assert.equal(wants.wantsStale(saved, wantsNow()), true);
+});
+
+test('a low score that was left comes back when a want changes, and stays left when only the note was reworded', () => {
+  const j = reviewed({ status: 'reviewed', fit: 40, mark: 'possible' });
+  reset(j);
+  J('prefs', 'set', '--file', noteFile('Backend roles.'), '--wants', 'changed');
+  const leave = () => store.updateState((s) => { s.jobs[j.key].left = work.leaveRecord(s, s.jobs[j.key], empty, 'low_score', profile()); });
+  leave();
+  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), true);
+  J('prefs', 'set', '--file', noteFile('Reworded.'), '--wants', 'same');
+  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), true, 'a rewrite with no want changed');
+  J('prefs', 'set', '--file', noteFile('Reworded. No junior roles.'), '--wants', 'changed');
+  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), false, 'a changed want brings it back');
+});
+
+test('upkeep marks a verdict from before this change with the current wants, so the upgrade alone reviews nothing again', () => {
+  const j = { ...reviewed(), wantsFor: undefined };
+  reset(j);
+  assert.equal(failure(store.loadState().jobs[j.key]), 'review_due');
+  const r = J('start', 'status');
+  assert.match(JSON.stringify(r.json.upkeep), /reviewed against/);
+  assert.equal(store.loadState().jobs[j.key].wantsFor, wantsNow());
+  assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
+});

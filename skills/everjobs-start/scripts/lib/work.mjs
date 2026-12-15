@@ -11,6 +11,7 @@ import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { resolveWatchList } from './sweep.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
+import { wantsStale, wantsVersion } from './wants.mjs';
 import { checkRank, needOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
@@ -45,7 +46,7 @@ const GATES = {
   search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the free web searches (references/search.md, "Free web searches"): `J search plan`, one ingest file, `J ingest`. Then the check: `J work --commit --check <n> --groups` with the number of jobs they added as n. The count takes the highest-ranked jobs that wait for review, old or new: jobs with a finder\'s number come before the jobs these searches added. One check subagent for each group file (references/search.md, "Check wave").',
   search_plan: 'You plan this round (references/search.md): read `J search facts`; check first the jobs that already wait with a finder\'s number of 70 or more (`J work --check <n>`). Then a search wave (Agent `model: "haiku"` subagents, one slice each, each changing state only through `J` commands; a web slice also uses the web search tool), then a check wave on the top of the list, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A file with a post that has no outcome is refused.',
-  new_job: 'Review: `J review show <keys>` writes each job\'s text, place, pay, open state and warnings, the person\'s facts and their note to a file, and prints its path: read the whole file. Mark each job fit, possible (one real doubt or two small ones, named) or no (skipped, with a reason), score it 0 to 100, set placeFit to "yes", "no" or "unsure" against `person.places` in `J review show`, and copy that list as placeFitFor. Give contactTitles for the job\'s own team (references/review.md).',
+  new_job: 'Review: `J review show <keys>` writes each job\'s text, place, pay, open state and warnings, the person\'s facts and their note to a file, and prints its path: read the whole file. Mark each job fit, possible (one real doubt or two small ones, named) or no (skipped, with a reason), score it 0 to 100, and set placeFit to "yes", "no" or "unsure" against `person.places` in `J review show`. Give contactTitles for the job\'s own team (references/review.md).',
   review_due: 'Review again: the posting changed, or the job was ranked before marks existed (it has a score and no mark). Same steps as new_job. A job that is already reviewed or further gets a rank op and any warn op it needs (a warning with its hold), never a transition. If it does not fit now, mark it possible and name the reason in line: the person decides.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the turn\'s Agent calls at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   layoff_due: 'Layoff search for a job that entered the set of 10: one free `WebSearch` call (never a Tenjin tool) for a layoff or hiring freeze at the company in the last 3 months. Hand in one `layoff` op: with `warning` (a short text) when you find one, without it when you find none.',
@@ -128,7 +129,7 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   const search = profile.search || {};
   let parts;
   if (reason === 'low_score') {
-    parts = { ...base, role: search.role || '', variants: search.variants || [], place: placesOf(profile).join(', '), remote: remoteOf(profile) === true, rules: rulesVersion(overlay), note: sha(noteOf()).slice(0, 12), levels: (profile.unattended || {}).excludeLevels || [], floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
+    parts = { ...base, role: search.role || '', variants: search.variants || [], wants: wantsVersion(profile), rules: rulesVersion(overlay), floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
   } else if (reason === 'other_system') {
     parts = { ...base, host: signInHost(job), denied: sha(JSON.stringify([...graph().neverHosts].sort())).slice(0, 8) };
   } else if (reason === 'sign_in') {
@@ -370,9 +371,6 @@ export const setupActive = (state, profile, now = Date.now()) => {
   return Boolean(r && (state.tenjin || {}).status !== 'ready' && r.period === periodStart(now, frequencyOf(profile)));
 };
 
-// The places a review's place verdict is judged against: the unattended places when set, else the person's places. The verdict
-// records this list, and an unattended submit counts it only while it equals the unattended places exactly.
-export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
 function jobItems(state, overlay, now, profile, holdSetup) {
@@ -380,6 +378,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
   const inventory = [];
   const add = (j, reason) => items.push({ key: j.key, reason, title: j.title, company: j.company, gate: GATES[reason] });
   const matchesImport = importMatcher(state);
+  const wv = wantsVersion(profile);
   const inPeriod = periodSetOf(state, profile, overlay, now);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
@@ -392,7 +391,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     // A job ranked before marks existed has a score and no mark, and a job whose posting text changed after its review lost its place
     // verdict in the merge: the check reads it once more, so the unattended gate and the lists can use its mark and verdict. The rank
     // op is accepted at any status.
-    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = verdictPlaces(profile); }
+    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j) || wantsStale(j, wv))) { add(j, 'review_due'); items[items.length - 1].places = placesOf(profile); }
     // A job that waits for the person's keep (the first-run pick) gets its check and nothing more: no page opens, no employer page
     // lookup and no job-site step until they keep it.
     const waits = awaitsKeep(state, j);
@@ -432,7 +431,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     }
     if (j.layoffDue && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status)) { add(j, 'layoff_due'); continue; }
     if (j.status === 'new') {
-      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = verdictPlaces(profile); }
+      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).

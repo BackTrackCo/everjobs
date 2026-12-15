@@ -140,7 +140,6 @@ export function mergeJobs(state, swept, nowIso) {
       if (j.slice === false) existing.slice = false; else if (prevSlice === undefined) delete existing.slice; else existing.slice = prevSlice;
       if (changed) {
         delete existing.placeFit;
-        delete existing.placeFitFor;
         if (existing.reviewedHash) existing.reviewAgain = true;
         bump(existing); // new data for this job: a changed posting
       }

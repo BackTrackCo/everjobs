@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { graph } from './graph.mjs';
-import { duplicateWithin, reviewStale, sha } from './dedupe.mjs';
+import { duplicateWithin, sha } from './dedupe.mjs';
+import { verdictStale } from './wants.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -147,8 +148,6 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
 // Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
 export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
-const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
-export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   const u = profile.unattended;
   const title = job.title.toLowerCase();
@@ -163,9 +162,9 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   }
   if (ownChoice(job)) return null;
   if (!u.roles.some((r) => title.includes(String(r).toLowerCase()))) return 'role_not_in_rules';
-  // Fail closed: only a review verdict of "yes" judged against exactly the current unattended places counts, for a remote job too
-  // (a "Remote - US only" job is not a yes for a person in Canada). No verdict, "no", "unsure" or another place list goes to attended.
-  if (job.placeFit !== 'yes' || !samePlaces(job.placeFitFor, u.places)) return 'place_not_in_rules';
+  // Fail closed: only a review verdict of "yes" counts, for a remote job too (a "Remote - US only" job is not a yes for a person in Canada).
+  // No verdict, "no" or "unsure" goes to attended. A verdict judged against other places is stale and never gets here (`verdictStale`).
+  if (job.placeFit !== 'yes') return 'place_not_in_rules';
   if ((u.excludeLevels || []).some((l) => title.includes(String(l).toLowerCase()))) return 'level_excluded';
   const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
   if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
@@ -298,7 +297,7 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   }
   // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
-  if (reviewStale(job)) return 'review_due';
+  if (verdictStale(job, profile)) return 'review_due';
   // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);

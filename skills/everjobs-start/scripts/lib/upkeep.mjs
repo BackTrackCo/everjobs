@@ -10,6 +10,7 @@ import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay } from './overlay.mjs';
 import { keepConsentThrough } from './consentmove.mjs';
+import { wantsVersion } from './wants.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
@@ -30,6 +31,7 @@ const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
 const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin');
+const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -99,6 +101,17 @@ export const ITEMS = [
       writeJsonAtomic(profileFile(), next);
       resumeHeld(next);
       return 'I kept your saved EEO answers in the current format.';
+    },
+  },
+  {
+    // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
+    // job goes back to review for the upgrade alone.
+    id: 'verdict_wants', kind: 'code',
+    needed: ({ raw }) => jobsOf(raw).some(unstamped),
+    run: () => {
+      const wv = wantsVersion(readProfile());
+      updateState((s) => { for (const j of jobsOf(s)) if (unstamped(j)) j.wantsFor = wv; });
+      return 'I marked the reviewed jobs with the wants they were reviewed against.';
     },
   },
   {

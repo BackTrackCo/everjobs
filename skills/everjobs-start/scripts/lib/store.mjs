@@ -212,9 +212,11 @@ export function applyOp(state, op) {
       job.contactTitles = op.contactTitles ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
       // The place verdict and the exact place list it was judged against; a new rank replaces both, so an old verdict never outlives it.
       if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw new Error('rank placeFit must be yes, no or unsure');
-      if (op.placeFitFor !== undefined && !(Array.isArray(op.placeFitFor) && op.placeFitFor.every((x) => typeof x === 'string'))) throw new Error('rank placeFitFor must be the list of places the verdict was judged against');
       job.placeFit = op.placeFit || null;
-      job.placeFitFor = op.placeFitFor || null;
+      // The wants the review read (`J review show` saved their version on the job): the verdict names them. A rank with no show before it
+      // names the wants as the caller read them now (`op.wants`: state holds no profile).
+      job.wantsFor = (job.reviewRead && job.reviewRead.wants) || op.wants || null;
+      delete job.reviewRead;
       // The review covers the text it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // text). A job due again takes a rank only with its `rev`.
       if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');

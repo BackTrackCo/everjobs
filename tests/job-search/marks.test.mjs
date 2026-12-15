@@ -12,6 +12,7 @@ const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
+const prof = () => { try { return JSON.parse(fs.readFileSync(`${home}/.tenjin-skills/job-search/profile.json`, 'utf8')); } catch { return {}; } };
 const ops = (list) => runJobs(home, ['ops', JSON.stringify(list)]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });
 
@@ -111,7 +112,7 @@ test('review show refuses an unknown key (naming it), no key, and more than 20 k
 
 test('the new_job item points to review show and the check text names the three results', () => {
   reset(job(60, { status: 'new' }));
-  const item = work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'new_job');
+  const item = work.buildWorkList(store.loadState(), empty, NOW, prof()).items.find((i) => i.reason === 'new_job');
   assert.match(item.gate, /J review show/);
   assert.match(item.gate, /fit, possible .* or no/);
 });
@@ -161,7 +162,7 @@ test('a reviewed job with a score and no mark gets one more check, and the rank 
   const old = (n, status) => job(n, { status, fit: 80, fitLine: 'old line', reviewedHash: `h${n}`, mark: undefined, contactTitles: undefined });
   const fresh = job(81, { status: 'reviewed', fit: 80, mark: 'fit' });
   reset(old(80, 'reviewed'), fresh, old(82, 'apply_ready'));
-  const due = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.filter((i) => i.reason === 'review_due').map((i) => i.key.split('/').pop()).sort();
+  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof()).items.filter((i) => i.reason === 'review_due').map((i) => i.key.split('/').pop()).sort();
   assert.deepEqual(due(), ['80', '82'], 'the job that has a mark is not asked again');
   const k = Object.keys(store.loadState().jobs).find((x) => x.endsWith('/82'));
   const r = ops([{ op: 'rank', key: k, mark: 'fit', fit: 91, line: 'ok', contactTitles: ['Head of Design'] }]);
@@ -174,7 +175,7 @@ test('a job past review whose posting text changed is reviewed again, and an unc
   const base = job(95, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], desc: 'Build the editor. Long legal text.' });
   base.hash = base.reviewedHash = dedupe.contentHash(base);
   reset(base);
-  const due = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.filter((i) => i.reason === 'review_due').map((i) => i.key);
+  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof()).items.filter((i) => i.reason === 'review_due').map((i) => i.key);
   const refresh = (desc) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, desc }], new Date(NOW).toISOString()); });
   refresh(base.desc);
   assert.deepEqual(due(), [], 'the same text keeps the review and its place verdict');
@@ -284,7 +285,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   assert.equal(ops([{ op: 'rank', key: old.key, mark: 'possible', fit: 55, line: 'level is one step above the person', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
   const j = store.loadState().jobs[old.key];
   assert.deepEqual([j.status, j.mark, j.fitLine], ['apply_ready', 'possible', 'level is one step above the person']);
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.some((i) => i.reason === 'review_due'), false);
+  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), prof()).items.some((i) => i.reason === 'review_due'), false);
   const text = report.renderReport(store.loadState(), ov.loadOverlay(), { now: Date.now(), profile, short: true });
   const need = text.split('## Need your yes')[1] || '';
   assert.match(need, /Co90/);
