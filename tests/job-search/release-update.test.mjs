@@ -57,6 +57,7 @@ function setup() {
   store.updateState((s) => {
     Object.assign(s, store.emptyState());
     s.found = ['an old field']; // an item that code does by itself
+    s.jobs.held1 = { key: 'held1', status: 'prepared', company: 'Acme', title: 'PM', hash: 'h', sheet: { hash: 's' }, parked: { key: 'held1@h', reasons: ['a_reason_of_the_old_version'] } }; // a job the old version held
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
     ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip');
@@ -90,7 +91,7 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   assert.equal(w1.code, 0, w1.stderr);
   assert.match(w1.stdout, /^watching; exits when work is due$/m);
   assert.doesNotMatch(w1.stdout, /not started/);
-  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 3 upkeep/);
+  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 1 prepare_due, 3 upkeep/);
   assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
@@ -101,6 +102,8 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   assert.equal(consentOk().ok, true, 'automatic sending is still on after the old rule is removed');
   const left = J(oldRoot, ['start', 'status']).json.upkeep.todo.map((t) => t.id);
   assert.deepEqual(left, ['name'], 'only the item that needs the person is left');
+
+  assert.equal(J(oldRoot, ['work', '--commit', '--unattended']).code, 0, 'the round hands out its work, as the wake line says');
 
   // 4. The loop still runs: a watcher on the new version stays up with no output, and ends with the command that started it.
   const child = spawn(process.execPath, [jobsOf(oldRoot), 'watch'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -119,6 +122,10 @@ test('a real update: the old version hands over, the loop runs on the new one, s
     child.kill('SIGTERM');
     await new Promise((r) => (child.exitCode !== null ? r() : child.on('close', r)));
   }
+
+  // 4b. The new version looked at every hold once: the reason is gone, so the job is back at prepare and not sent
+  assert.equal(store.loadState().jobs.held1.parked, null);
+  assert.equal(store.loadState().jobs.held1.status, 'shortlisted');
 
   // 5. Nothing widened: the mode, the permissions, the limits and the consent are what the person gave.
   const after = rules();
