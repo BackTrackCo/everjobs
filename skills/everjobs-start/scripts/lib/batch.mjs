@@ -1,4 +1,6 @@
 import { graph } from './graph.mjs';
+import fs from 'node:fs';
+import { SKILL_DIR } from './paths.mjs';
 import { loadState, updateState } from './store.mjs';
 
 // The batch: a record in state.json, under the store's lock. There is no hook. What stays in code:
@@ -44,10 +46,15 @@ export function isActive(now = Date.now(), state) {
 }
 export const batchMode = (state) => (batchOf(state) || {}).mode || null;
 
+// The folder of the plugin version that opened the batch. After an update the old `J` hands calls to the new version, except in a batch that
+// the old version opened: that one finishes there. A batch opened by the new version stays with it, so one batch never runs on two versions.
+const here = (dir = SKILL_DIR) => { try { return fs.realpathSync(dir); } catch { return dir; } };
+export const batchOwnedHere = (state = loadState(), dir = SKILL_DIR) => { const b = batchOf(state); return Boolean(b) && (!b.opener || b.opener === here(dir)); };
+
 // Hosts only from graph.json, so a page cannot widen them.
 export function openBatch({ mode = 'attended', uploadPath = null, now = Date.now() } = {}) {
   const g = graph();
-  const batch = { mode, uploadPath, denied: g.neverHosts, openedAt: new Date(now).toISOString(), touchedAt: new Date(now).toISOString() };
+  const batch = { mode, uploadPath, denied: g.neverHosts, opener: here(), openedAt: new Date(now).toISOString(), touchedAt: new Date(now).toISOString() };
   updateState((s) => { s.batch = batch; });
   return batch;
 }

@@ -83,9 +83,12 @@ test('an open batch keeps the old watcher running, and it hands over when the ba
   install(b);
   fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
   batch.openBatch({ mode: 'unattended' });
+  store.updateState((s) => { s.batch.opener = fs.realpathSync(skillOf(a)); });
   const during = await tickAt(a);
   assert.equal(during.stop, false, 'the batch finishes on the old version');
   assert.deepEqual(during.lines, []);
+  store.updateState((s) => { s.batch.opener = fs.realpathSync(skillOf(b)); });
+  assert.equal((await tickAt(a)).stop, true, 'a batch that the new version opened does not hold the old one');
   batch.closeBatch();
   assert.equal((await tickAt(a)).stop, true);
 });

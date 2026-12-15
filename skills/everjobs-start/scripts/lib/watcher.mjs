@@ -14,7 +14,7 @@ import { prepareInCode } from './prepare.mjs';
 import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
-import { isActive as batchOpen } from './batch.mjs';
+import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
 import { RELOAD_LINE, REASONS, UPDATED_LINE, handover, orphaned } from './handover.mjs';
 import { checkDue, clearReload, keepDid, reloadToSay, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
@@ -49,7 +49,7 @@ export async function tick(ctx) {
   const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir, now });
   if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
   if (h.state === 'current') clearReload();
-  else if (!batchOpen(now)) {
+  else if (!(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) {
     if (h.state === 'replaced') return { lines: [UPDATED_LINE], stop: true };
     if (h.state === 'reload' && reloadToSay(h.why)) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
   }

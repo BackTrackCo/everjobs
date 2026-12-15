@@ -2851,7 +2851,7 @@ async function handedOver() {
   if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
   try {
     const h = handover();
-    if (h.state !== 'replaced' || batch.isActive()) return undefined;
+    if (h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere())) return undefined;
     const code = await passCall(h.target.script, process.argv.slice(2));
     return code === null ? undefined : code;
   } catch { return undefined; }

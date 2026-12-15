@@ -147,12 +147,19 @@ test('an open batch finishes on the old version: no handover until it closes', (
   fs.writeFileSync(path.join(oldRoot, '.orphaned_at'), String(Date.now()));
   store.updateState((s) => { s.batch = null; });
   batch.openBatch({ mode: 'unattended' });
+  const openedBy = (root) => store.updateState((s) => { s.batch.opener = root ? fs.realpathSync(path.join(root, 'skills', 'everjobs-start')) : undefined; });
+  openedBy(oldRoot);
   const during = J(oldRoot, ['start', 'status']);
   assert.equal(during.code, 0, during.stderr);
   assert.equal(during.json.instructions, undefined, 'the old version answers while the batch is open');
   assert.equal((during.json.upkeep || {}).todo, undefined, 'upkeep waits for the batch');
   assert.equal((during.json.upkeep || {}).did, undefined);
   assert.equal(store.loadState().found.length, 1, 'the code item has not run');
+  openedBy(null);
+  assert.equal(J(oldRoot, ['start', 'status']).json.instructions, undefined, 'a batch with no opener is the old version\'s');
+  // a batch that the new version opened stays with it: the old path hands its calls over, so one batch never runs on two versions
+  openedBy(newRoot);
+  assert.match(J(oldRoot, ['start', 'status']).json.instructions, /NEW-VERSION-MARK/);
   batch.closeBatch();
   const after = J(oldRoot, ['start', 'status']);
   assert.match(after.json.instructions, /NEW-VERSION-MARK/);
