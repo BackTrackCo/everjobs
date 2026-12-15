@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, tmpHome } from './helpers/env.mjs';
+import { FIX, runJobs, tmpHome } from './helpers/env.mjs';
 
-tmpHome();
+const HOME = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const net = await import(`${S}/net.mjs`);
@@ -84,44 +84,41 @@ test('We Work Remotely and Himalayas drop nothing by words, and each checks its 
   assert.equal(posts(r)[0].employmentType, 'Contract');
   assert.ok(posts(r).every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
   assert.equal(f.calls.length, graph().freelanceRead.wwrCategories.length);
-  assert.equal(r.etags['remote-back-end-programming-jobs'], 'W/"abc"');
-  const f2 = fetcher({ 'weworkremotely.com/categories/remote-back-end-programming-jobs.rss': (o) => { assert.equal(o.headers['if-none-match'], 'W/"abc"'); return res('', 304); } });
-  const again = await fl.readWwr({ fetch: f2, words: ['react'], since: 0, sleep: noSleep, etags: r.etags });
-  assert.equal(again.items.length, 0);
   const h = posts(await fl.readHimalayas({ fetch: fetcher(), words: ['zzz'], since: 0, sleep: noSleep }));
   assert.ok(h.length > 0, 'no word match is needed');
   assert.ok(h.every((p) => p.employmentType === 'Contract' && /Source: Himalayas, https:\/\/himalayas\.app\//.test(p.description) && p.applyLinks[0].publisher === 'Himalayas'));
 });
 
-test('a run takes the first projects in order and carries the rest, so none is dropped or lost', async () => {
+test('a run takes the first projects in order, and the next run takes the rest, so none is dropped or lost', async () => {
   reset();
   const per = graph().freelanceRead.perRun;
   graph().freelanceRead.perRun = 1;
   try {
     const p = { ...profile, freelance: 'also' };
-    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'] });
+    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
     assert.equal(first.kept, 1);
     assert.equal(first.sources.wwr.waiting, 1);
-    const st = store.loadState();
-    assert.equal(st.freelance.wwr.carry.length, 1, 'the rest is in state');
-    assert.ok(Object.values(st.jobs).some((j) => /React/.test(j.title)), 'the project that holds the words comes first');
-    // the person changes their words: the carried projects stay
-    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['wwr'] });
+    assert.ok(Object.values(store.loadState().jobs).some((j) => /React/.test(j.title)), 'the project that holds the words comes first');
+    // the person changes their words: the stored project is skipped and the other one is taken
+    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['wwr'], foundBy: 's2' });
     assert.equal(second.kept, 1);
+    assert.equal(second.sources.wwr.waiting, 0);
     assert.equal(Object.keys(store.loadState().jobs).length, 2, 'both projects are stored');
-    assert.equal(store.loadState().freelance.wwr.carry, undefined);
+    const third = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 2000, sleep: noSleep, only: ['wwr'], foundBy: 's3' });
+    assert.equal(third.kept, 0);
+    assert.equal(store.loadState().freelance, undefined, 'a run keeps no cursor and no carry in state');
   } finally { graph().freelanceRead.perRun = per; }
 });
 
 test('a project is stored once with its own link, a second read stores nothing new, and two same-title projects of a marketplace stay two jobs', async () => {
   reset();
   const p = { ...profile, freelance: 'also' };
-  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'] });
+  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
   assert.equal(first.kept, 2);
   const jobs = Object.values(store.loadState().jobs);
   assert.ok(jobs.every((j) => j.key === j.url.split('?')[0] && j.applyLinks.length === 1));
   const n = jobs.length;
-  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, only: ['wwr'] });
+  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, only: ['wwr'], foundBy: 's2' });
   assert.equal(second.kept, 0);
   assert.equal(Object.keys(store.loadState().jobs).length, n);
   // two projects with the same title and the same client label never merge
@@ -130,33 +127,6 @@ test('a project is stored once with its own link, a second read stores nothing n
   const ingest = await import(`${S}/ingest.mjs`);
   for (const id of [1, 2]) await ingest.ingest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: 'r', place: '', remote: true, since: null }, postings: [posting(id)] }, state: store.loadState(), profile, overlay: { rules: [] }, fetch: async () => { throw new Error('no network'); }, now: NOW });
   assert.equal(Object.keys(store.loadState().jobs).length, 2);
-});
-
-test('a carried project leaves by age only: an old one goes, a fresh one and a dated-by-entry one stay', async () => {
-  reset();
-  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), post: { title: `Carried ${id}`, employer: 'Upwork, client not named', marketplace: 'Upwork', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.upwork.com/jobs/carried-${id}`, publisher: 'Upwork' }], description: 'x', sourceUrl: `https://www.upwork.com/jobs/carried-${id}` } });
-  const day = 86400000;
-  const p = { ...profile, freelance: 'also' };
-  const emptyFeed = fetcher({ 'weworkremotely.com/categories/remote-back-end-programming-jobs.rss': () => res('<rss><channel></channel></rss>') });
-  store.updateState((st) => { st.freelance = { lastRunAt: null, wwr: { carry: [
-    mk('old', new Date(NOW - 30 * day).toISOString()),
-    mk('fresh', new Date(NOW - 2 * day).toISOString()),
-    mk('undated-old', null, new Date(NOW - 30 * day).toISOString()),
-    mk('undated-new', null, new Date(NOW - day).toISOString()),
-  ] } }; });
-  await fl.runFreelance({ fetch: emptyFeed, profile: p, now: NOW, sleep: noSleep, only: ['wwr'] });
-  const titles = Object.values(store.loadState().jobs).map((j) => j.title).sort();
-  assert.deepEqual(titles, ['Carried fresh', 'Carried undated-new']);
-});
-
-test('freelanceDue: only for also and only, and once the source interval has passed', () => {
-  const st = { freelance: { lastRunAt: new Date(NOW - 3600000).toISOString() } };
-  assert.equal(fl.freelanceDue({}, { ...profile, freelance: 'off' }, NOW), false);
-  assert.equal(fl.freelanceDue({}, { search: profile.search }, NOW), false);
-  assert.equal(fl.freelanceDue({}, { ...profile, freelance: 'only' }, NOW), true);
-  assert.equal(fl.freelanceDue({}, { ...profile, freelance: 'also' }, NOW), true);
-  assert.equal(fl.freelanceDue(st, profile, NOW), false);
-  assert.equal(fl.freelanceDue(st, profile, NOW + 24 * 3600000), true);
 });
 
 test('Upwork: the mapper sends the query with the fixed inputs, the file check takes only a query, and the price is 0.8 cents', () => {
@@ -205,26 +175,32 @@ test('an unnamed client has one form in the reader and in review.md, so the revi
   assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
 });
 
-test('projects of the free freelance read are lines of a slice: no number, read last, a number sorts them', async () => {
+test('a slice that runs the free read owns its projects: it lists them, marks them, and they reach the check in score order', async () => {
   reset();
-  await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'] });
-  const st = store.loadState();
-  const jobs = Object.values(st.jobs);
-  assert.ok(jobs.length > 0 && jobs.every((j) => j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');
-  const keys = Object.keys(st.jobs);
-  store.updateState((s) => { ss.markFinder(s, [{ key: keys[0], fit: 90, why: 'matches' }]); });
-  assert.equal(ss.checkRank(store.loadState().jobs[keys[0]]), 90);
+  const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));
+  const out = await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: sid });
+  const jobs = Object.values(store.loadState().jobs);
+  assert.equal(jobs.length, 2);
+  assert.ok(jobs.every((j) => j.foundBy === sid && j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');
+  assert.deepEqual([...out.sources.wwr.keys].sort(), Object.keys(store.loadState().jobs).sort(), 'the output carries the job keys');
+  const keys = Object.keys(store.loadState().jobs);
+  const listed = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
+  assert.equal(listed.code, 0, listed.stdout);
+  assert.deepEqual([listed.json.total, listed.json.listed], [2, 2]);
+  const file = path.join(HOME, 'marks.json');
+  fs.writeFileSync(file, JSON.stringify([{ key: keys[1], fit: 88, why: 'matches the role' }]));
+  assert.equal(runJobs(HOME, ['search', 'mark', '--file', file]).json.stored, 1);
+  const after = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
+  assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [2, 1, 1]);
+  const work = await import(`${S}/work.mjs`);
+  const order = work.workList({ now: NOW, check: 1 }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
+  assert.deepEqual(order, [keys[1]], 'the scored project reaches the check first, the one with no number waits');
 });
 
-test('when one We Work Remotely feed fails, the cursor stays, so its older posts are read in the next run', async () => {
-  const rss = (at) => `<rss><channel><item><title>Later Co: Older project</title><type>Contract</type><pubDate>${new Date(at).toUTCString()}</pubDate><description>x</description><guid>https://weworkremotely.com/remote-jobs/later-co-older</guid><link>https://weworkremotely.com/remote-jobs/later-co-older</link></item></channel></rss>`;
+test('a feed that does not answer writes one held line and the other feeds are still read', async () => {
+  reset();
   const down = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res('', 503) });
-  const since = Date.parse('2026-12-14T00:00:00Z');
-  const r1 = await fl.readWwr({ fetch: down, words: ['react'], since, sleep: noSleep });
-  assert.equal(r1.failed.length, 1);
-  assert.equal(r1.newest, since, 'a failed feed holds the cursor back');
-  assert.ok(posts(r1).length > 0, 'the other feeds are still read');
-  const up = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res(rss(Date.parse('2026-12-14T10:00:00Z'))) });
-  const r2 = await fl.readWwr({ fetch: up, words: ['react'], since: r1.newest, sleep: noSleep });
-  assert.ok(posts(r2).some((p) => p.employer === 'Later Co'), 'the older post of the feed that failed is read');
+  const out = await fl.runFreelance({ fetch: down, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
+  assert.equal(out.kept, 2);
+  assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });

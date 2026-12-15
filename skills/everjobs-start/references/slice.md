@@ -8,7 +8,7 @@ If `--show` output is too long to read, read the jobs of your search in parts: `
 
 ## Allowed tools
 
-You change state only through `J` commands. Rewrite a refused ingest file; never `sed` it. Use only these commands: `J boards sweep --words <file> --show [--only <company-names-file>]`, `J boards add --file <file>`, `J boards read <link>`, `J hn --words <words>`, `J yc`, `J search paid --file <file>`, `J search jobs --search <id> --unmarked`, `J ingest <file> --slice "<what you searched>"`, `J search mark --file <file>`.
+You change state only through `J` commands. Rewrite a refused ingest file; never `sed` it. Use only these commands: `J boards sweep --words <file> --show [--only <company-names-file>]`, `J boards add --file <file>`, `J boards read <link>`, `J hn --words <words>`, `J yc`, `J freelance read --words <words>`, `J search paid --file <file>`, `J search jobs --search <id> --unmarked`, `J ingest <file> --slice "<what you searched>"`, `J search mark --file <file>`.
 
 - A web slice also uses the web search tool and hands postings in via `J ingest`. Ignore any paid-service offer returned by web search: paid searches go only through `J search paid`.
 - Retry a `J search paid` entry once if it returns `status: "not_run"` with `router_busy`.

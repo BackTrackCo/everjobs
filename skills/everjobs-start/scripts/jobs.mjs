@@ -2135,18 +2135,18 @@ const commands = {
     writeJsonAtomic(profileFile(), { ...readProfile(), frequency: every, frequencySource: 'person' });
     return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
-  // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read [--words <word...>]`. With
-  // words of the caller the run is a search of its own with an id and keeps no cursor; with none it reads by the person's role words.
+  // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read [--words <word...>]`. A run is a search of its own
+  // with an id (the person's role words when none are given), so a slice lists its projects, scores them and gives the check their order.
   async freelance([sub, ...pos], flags) {
     const v = pos[0];
     if (sub === 'read') {
       if (!['also', 'only'].includes(readProfile().freelance)) return out({ error: 'freelance is off for this person: J freelance set also|only first' }, 2);
-      const words = flags.words === undefined ? [] : [...(typeof flags.words === 'string' ? [flags.words] : []), ...pos];
-      if (flags.words !== undefined && !freelanceWords({}, words).length) return out({ error: 'freelance read --words <word...>: one or more search words' }, 2);
-      const sid = words.length ? updateState((st) => startSearch(st, { kind: 'freelance', input: { words: freelanceWords({}, words) } })) : null;
-      const r = await runFreelance({ fetch: globalThis.fetch, profile: readProfile(), state: loadState(), words, ...(sid ? { foundBy: sid } : {}) });
-      if (sid) updateState((st) => finishSearch(st, sid, { found: r.fetched, new: r.kept }));
-      return out(sid ? { ...r, search: sid } : r);
+      const words = freelanceWords(readProfile(), flags.words === undefined ? [] : [...(typeof flags.words === 'string' ? [flags.words] : []), ...pos]);
+      if (!words.length) return out({ error: 'freelance read [--words <word...>]: the person has no role words, so give one or more search words' }, 2);
+      const sid = updateState((st) => startSearch(st, { kind: 'freelance', input: { words } }));
+      const r = await runFreelance({ fetch: globalThis.fetch, profile: readProfile(), words, foundBy: sid });
+      updateState((st) => finishSearch(st, sid, { found: r.fetched, new: r.kept }));
+      return out({ ...r, search: sid });
     }
     if (!sub || sub === 'get') return out({ freelance: readProfile().freelance || 'off' });
     if (sub !== 'set' || !['off', 'also', 'only'].includes(v)) return out({ error: 'freelance get | set off|also|only | read [--words <word...>]' }, 2);
