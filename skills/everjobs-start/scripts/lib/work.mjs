@@ -232,7 +232,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 }
 
 // Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and above the person's score floor when they set one (a kept job skips it).
+// positions rule (all of them when there is no limit), and above the person's score floor when they set one.
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
@@ -244,7 +244,7 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set (a kept job skips it),
+// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set,
 // best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
 // reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
@@ -280,27 +280,23 @@ export const pickShown = (state) => {
   const shown = ((state.start || {}).pick || {}).shown;
   return shown ? shown.map((k) => state.jobs[k]).filter(Boolean) : pickList(state);
 };
+// Every job the pick counts: the list shown, then the saved ones, one per company and title. `J report` gives their keys.
+export const pickJobs = (state) => { const shown = pickShown(state); const seen = new Set(shown.map(companyTitleKey)); return [...shown, ...pickList(state, Infinity).filter((j) => !seen.has(companyTitleKey(j)))]; };
 // The push once the pick is shown, for a person who stepped away (the push itself is not sent to a person at the terminal).
 export const pickPush = (n) => `${n} job${n === 1 ? '' : 's'} found. Pick the ${n === 1 ? 'one' : 'ones'} you want.`;
-// The pick's end: `how` is picked, all, none (the person's answer) or no_answer (it lapsed: shown, then a new period began).
+// The pick's end: `how` is picked, none (the person's answer) or no_answer (it lapsed: shown, then a new period began).
 export function endPick(state, how, now = Date.now()) {
   Object.assign(state.start.pick, { status: 'done', doneAt: new Date(now).toISOString(), how });
 }
-// `J keep <number|key...> | --all | --none`: the person's answer to the pick, or later one more job kept. A number is that line of the
-// list they saw. A job on it that closed since (or that they applied to themselves) cannot be kept: it is left out and named in `gone`,
-// and the others are kept, so "all" still works. While the pick is pending an answer that keeps a job, or "none", ends it. Every other
-// refusal lands nothing.
-export function keepJobs(state, { keys = [], all = false, none = false } = {}, now = Date.now()) {
+// `J keep <key...> | --none`: the person's answer to the pick, or later one more job kept. The model reads their words ("all", "the first
+// 3", "all but Acme") and passes the keys of the jobs they mean. A job that closed since (or that they applied to themselves) cannot be
+// kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
+// lands nothing.
+export function keepJobs(state, { keys = [], none = false } = {}, now = Date.now()) {
   const pick = (state.start || {}).pick;
-  if ((all || none) && !pick) return { refused: 'There is no list of jobs to pick from. Keep a job by its key.' };
-  const list = pickShown(state);
-  const numbered = (k) => /^\d+$/.test(String(k)) && !state.jobs[k];
-  const bad = keys.find((k) => numbered(k) && !(Number(k) >= 1 && Number(k) <= list.length));
-  if (bad !== undefined) return { refused: `There is no job number ${bad} on the list.` };
-  const named = keys.map((k) => (numbered(k) ? list[Number(k) - 1] : state.jobs[k]));
-  const missing = named.findIndex((j) => !j);
-  if (missing >= 0) return { refused: `There is no job with the key ${keys[missing]}.` };
-  const chosen = all ? list : none ? [] : named;
+  const missing = keys.find((k) => !state.jobs[k]);
+  if (missing !== undefined) return { refused: `There is no job with the key ${missing}.` };
+  const chosen = keys.map((k) => state.jobs[k]);
   const gone = chosen.filter((j) => !passedCheck(j));
   const kept = chosen.filter((j) => passedCheck(j));
   const at = new Date(now).toISOString();
@@ -310,7 +306,7 @@ export function keepJobs(state, { keys = [], all = false, none = false } = {}, n
     j.keptAt = at;
     bump(j); // the person's answer is news about the job: its work comes due
   }
-  if (pickPending(state) && (none || kept.length)) endPick(state, all ? 'all' : none ? 'none' : 'picked', now);
+  if (pickPending(state) && (none || kept.length)) endPick(state, none ? 'none' : 'picked', now);
   const brief = (j) => ({ key: j.key, company: j.company, title: j.title });
   return { kept: kept.map(brief), gone: gone.map((j) => ({ ...brief(j), why: j.status === 'closed' ? 'closed' : 'skipped' })), ...(pick ? { pick: { status: pick.status, how: pick.how || null } } : {}) };
 }
@@ -344,9 +340,6 @@ export function askFirst(state, moment, { unattended = false } = {}) {
   return { ask: 'money', kind: 'setup', moment, next: 'ask it with J ask money (one card, once, several options can be picked), then record J money pick <features> ("Stay free" or no option is none)' };
 }
 
-// The places a review's place verdict is judged against: the unattended places when set, else the person's places. The verdict
-// records this list, and an unattended submit counts it only while it equals the unattended places exactly.
-export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
 function jobItems(state, overlay, now, profile) {
@@ -366,7 +359,7 @@ function jobItems(state, overlay, now, profile) {
     // A job ranked before marks existed has a score and no mark, and a job whose posting text changed after its review lost its place
     // verdict in the merge: the check reads it once more, so the unattended gate and the lists can use its mark and verdict. The rank
     // op is accepted at any status.
-    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = verdictPlaces(profile); }
+    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = placesOf(profile); }
     // A job that waits for the person's keep (the first-run pick) gets its check and nothing more: no page opens, no employer page
     // lookup and no job-site step until they keep it.
     const waits = awaitsKeep(state, j);
@@ -406,7 +399,7 @@ function jobItems(state, overlay, now, profile) {
     }
     if (j.layoffDue && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status)) { add(j, 'layoff_due'); continue; }
     if (j.status === 'new') {
-      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = verdictPlaces(profile); }
+      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).

@@ -6,12 +6,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
+const sheetLib = await import(`${S}sheet.mjs`);
+const { MODES } = await import(`${S}modes.mjs`);
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
@@ -112,7 +114,7 @@ test('after a send, one line names what went out, once; a send in a woken round 
   assert.equal(sendApproved([c.key]).say, 'Sent your application to Co3. I marked it as applied.');
   // sending on its own, while the person is away: the morning message tells it, not this line
   const d = ready(4);
-  reset([d], { ...BASE, applyMode: 'auto_no_new', unattended: { roles: ['software engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
+  reset([d], { ...BASE, applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
   J('consent', 'record', 'unattended');
   store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString(), rulesHash: s.consent.unattended.rulesHash }; });
   J('batch', 'open', '--unattended');
@@ -179,10 +181,20 @@ test('the offer to send on their own needs 3 sends in a row okayed with nothing 
   const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.consent, { ok: true, testForm: false });
-  assert.equal(r.json.say, qs.LATER_SAY);
+  assert.deepEqual(profileNow().autoAllow, ['terms'], 'the yes turns on the J ask auto default with it');
+  assert.equal(r.json.say, MODES.auto.back({ pick: null, testForm: false, allow: ['terms'] }), 'said back as that way and its permissions');
   assert.equal(profileNow().frequency, 'daily', 'the rest of the plan stays');
   assert.ok(store.loadState().start.later.doneAt, 'offered once');
   assert.equal(laterOf(), null);
+});
+
+test('with the terms permission a required legal box asks no Terms question before the yes; without it the question comes', () => {
+  const TERMS = 'I have read and agree to the Privacy Notice';
+  const questions = [{ label: 'Email', required: true, type: 'input_text' }, { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const j = ready(7, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+  const termsAsked = (profile) => (qs.approvalQuestions({ ...j, sheet: sheetLib.buildSheet({ job: j, questions, profile }) }).questions || []).some((x) => x.header === 'Terms');
+  assert.equal(termsAsked({ ...BASE, applyMode: 'auto_no_new', autoAllow: ['terms'] }), false);
+  for (const off of [{ applyMode: 'auto_no_new', autoAllow: ['answers'] }, { applyMode: 'auto_no_new' }, { applyMode: 'attended', autoAllow: ['terms'] }]) assert.equal(termsAsked({ ...BASE, ...off }), true, JSON.stringify(off));
 });
 
 test('3 applications the person okayed that went out count as the test form; fewer do not', () => {
@@ -224,12 +236,18 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
 });
 
-test('the switch reads remote as every reader does: an older profile that kept it at the top level gets remote-only rules', () => {
+test('the switch copies nothing from the search: an older profile that kept remote at the top level switches, and a search the person changes later needs no new yes', async () => {
+  const ap = await import(`${S}apply.mjs`);
+  const ov = await import(`${S}overlay.mjs`);
   const { places, ...noPlace } = BASE;
   reset([], { ...noPlace, places: [], remote: true, search: { role: 'software engineer' }, applyMode: 'attended' });
   const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual([profileNow().unattended.places, profileNow().unattended.remote], [[], true]);
+  assert.equal(profileNow().unattended, undefined, 'no rules are copied from the search');
+  assert.equal(J('profile', 'set', JSON.stringify({ places: ['Munich'], remote: false, search: { role: 'data engineer' } })).code, 0);
+  assert.deepEqual(ap.consentStatus(store.loadState(), profileNow(), ov.loadOverlay()), { ok: true }, 'the consent stands');
+  const munich = ready(1, { city: 'Munich', mark: 'fit', fit: 95, placeFit: 'yes', placeFitFor: ['Munich'] });
+  assert.equal(ap.unattendedRuleFailure(munich, profileNow(), ov.loadOverlay()), null, 'the gate reads the new place');
 });
 
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {

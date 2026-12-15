@@ -70,7 +70,7 @@ test('claims and may-submit work per job; a stop on one job leaves the others ha
 test('an unattended round closes only when nothing is handed out and nothing is still running', () => {
   const a = job(31, 'jobs.one.test');
   reset([a]);
-  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] } }));
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 70 } }));
   store.updateState((s) => { s.batch = { mode: 'unattended', uploadPath: null, denied: [], openedAt: new Date().toISOString(), touchedAt: new Date().toISOString() }; s.jobs[a.key].inFlight = { at: new Date().toISOString(), host: 'jobs.one.test' }; });
   const r = J('apply', 'next', '--all', '--unattended');
   assert.equal(r.json.batchClosed, false, 'a job still running keeps the round open');

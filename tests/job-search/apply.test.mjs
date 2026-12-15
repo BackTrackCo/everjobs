@@ -11,9 +11,10 @@ const NOW = Date.parse('2026-11-23T12:00:00Z');
 const GUARD = { ok: true };
 const DS_OFF = { enabled: false };
 const empty = () => ({ rules: [], lessons: [] });
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, excludeCompanies: ['Evilcorp'], excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
+// What the person said for sending automatically; the places are the search's.
+const U = { excludeCompanies: ['Evilcorp'], excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
 // Sending automatically is the only mode with unattended submits; the attended checks never read it.
-const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
+const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
 const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 const run = (state, o = {}) => ap.applyNext({ state, profile: profile(), overlay: empty(), mode: 'attended', now: NOW, batchOpen: true, ...o });
@@ -100,8 +101,8 @@ const consented = (extra = {}) => {
 test('unattended: a table of rule cases, each to apply or to the attended queue', () => {
   const cases = [
     ['applies', {}, null],
-    ['host not in the rules', { ats: 'ashby' }, 'host_not_in_rules'],
-    ['role', { title: 'Account Manager' }, 'role_not_in_rules'],
+    ['host not in the person\'s list', { ats: 'ashby' }, 'host_not_in_rules'],
+    ['the role is the review\'s fit mark: no title words are checked', { title: 'Account Manager' }, null],
     ['placeFit no', { city: 'Paris, TX', placeFit: 'no' }, 'place_not_in_rules'],
     ['placeFit unsure (fail closed)', { city: 'Cambridge, MA', placeFit: 'unsure' }, 'place_not_in_rules'],
     ['placeFit missing (fail closed)', { city: 'Berlin', placeFit: undefined }, 'place_not_in_rules'],
@@ -127,6 +128,10 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     const j = ready(over);
     assert.equal(ap.unattendedRuleFailure(j, profile(), empty()), expected, name);
   }
+  // the person's own settings check nothing when they are not set: any hiring system, any level
+  const unset = { ...profile(), unattended: { minScore: 70 } };
+  for (const over of [{ ats: 'ashby' }, { title: 'Junior Engineer' }]) assert.equal(ap.unattendedRuleFailure(ready(over), unset, empty()), null, JSON.stringify(over));
+  assert.equal(ap.unattendedRuleFailure(ready({ ats: 'ashby' }), { ...unset, unattended: { hosts: ['*'] } }, empty()), null, '"*" is any hiring system');
 });
 
 test('a pay line keeps its currency code next to the amount, so the review reads it', async () => {
@@ -160,18 +165,16 @@ test('a posting keeps all of its pay ranges, each with its own currency, for the
 test('unattended place verdicts: a remote job needs a yes, and a verdict judged against other places counts for nothing', () => {
   // (a) a "Remote - US only" job the review judged no for a person in Canada: allowing remote work never skips the verdict
   const usOnly = ready({ city: '', region: '', remote: true, placeFit: 'no', placeFitFor: ['Toronto'] });
-  assert.equal(ap.unattendedRuleFailure(usOnly, { unattended: { ...U, places: ['Toronto'], remote: true } }, empty()), 'place_not_in_rules');
-  // (b) a yes judged against the person's places before unattended places existed, then a first New York-only rule
+  assert.equal(ap.unattendedRuleFailure(usOnly, { places: ['Toronto'], search: { remote: true }, unattended: U }, empty()), 'place_not_in_rules');
+  // (b) a yes judged against San Francisco, then the person moves their search to New York: the old verdict counts for nothing
   const sf = ready({ city: 'San Francisco', placeFit: 'yes', placeFitFor: ['San Francisco'] });
-  assert.equal(ap.unattendedRuleFailure(sf, { unattended: { ...U, places: ['New York'] } }, empty()), 'place_not_in_rules');
-  assert.equal(ap.unattendedRuleFailure(ready({ city: 'New York', placeFit: 'yes', placeFitFor: ['New York'] }), { unattended: { ...U, places: ['New York'] } }, empty()), null);
-  // the review is handed the exact list to judge against: the unattended places when set, else the person's places
-  const wk = work;
-  assert.deepEqual(wk.verdictPlaces({ places: ['San Francisco'] }), ['San Francisco']);
-  assert.deepEqual(wk.verdictPlaces({ places: ['San Francisco'], unattended: { places: ['New York'] } }), ['New York']);
+  assert.equal(ap.unattendedRuleFailure(sf, { places: ['New York'], unattended: U }, empty()), 'place_not_in_rules');
+  assert.equal(ap.unattendedRuleFailure(ready({ city: 'New York', placeFit: 'yes', placeFitFor: ['New York'] }), { places: ['New York'], unattended: U }, empty()), null);
+  // the review is handed the places as the person set them last, never a list an older setup copied into the unattended rules
   const st = stateWith(mkJob({ status: 'new' }));
-  const item = wk.buildWorkList(st, empty(), NOW, { unattended: { ...U, places: ['New York'] } }).items.find((i) => i.reason === 'new_job');
-  assert.deepEqual(item.places, ['New York']);
+  const stale = { places: ['New York'], unattended: { ...U, places: ['Berlin'] } };
+  assert.deepEqual(work.buildWorkList(st, empty(), NOW, stale).items.find((i) => i.reason === 'new_job').places, ['New York']);
+  assert.equal(ap.unattendedRuleFailure(ready({ city: 'New York', placeFit: 'yes', placeFitFor: ['New York'] }), stale, empty()), null);
 });
 
 test('unattended: rules and lessons from the person and the skill', () => {
@@ -194,6 +197,9 @@ test('unattended: a changed rules hash needs a new consent', () => {
   assert.ok(run(s, { mode: 'unattended' }).handout);
   const changed = { ...profile(), unattended: { ...U, minScore: 50 } };
   assert.equal(run(s, { mode: 'unattended', profile: changed }).refused, 'rules_changed');
+  // the person changing their own search needs no new yes: the gate reads the new places, and the Berlin verdict no longer counts
+  const moved = run(s, { mode: 'unattended', profile: { ...profile(), places: ['Munich'] } });
+  assert.deepEqual([moved.refused, moved.queue], [null, [{ key: j.key, reason: 'place_not_in_rules' }]]);
   const withRule = { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] };
   assert.equal(run(s, { mode: 'unattended', overlay: withRule }).refused, 'rules_changed');
 });
@@ -245,26 +251,25 @@ test('unattended refuses to start without an open batch', () => {
   assert.equal(run(s, { mode: 'unattended', batchOpen: false }).refused, 'no_batch');
 });
 
-test('consent needs complete rules, and no EEO text; no rule or lesson can record it', () => {
+test('consent needs a place in the search, and no EEO text or rules of its own; no rule or lesson can record it', () => {
   const s = stateWith();
-  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, empty()), /not set/);
-  assert.deepEqual(ap.unattendedProblems({ unattended: U }), [], 'the unattended consent needs no EEO text');
-  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { ...U, hosts: [] } }, empty()), /hiring systems/);
+  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: U }, empty()), /no place/);
   assert.equal(s.consent.unattended, null);
+  assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'the unattended consent needs no EEO text and no unattended rules');
   for (const effect of ['unattended_consent', 'consent']) assert.throws(() => ov.addRule({ effect, value: true, words: 'yes do it' }), /vocabulary/);
   assert.throws(() => ov.addLesson({ effect: 'unattended_consent', subject: 'x' }), /tighten-only/);
 });
 
 test('a person who works only remote records consent with no city; an empty place list without remote is still refused', () => {
-  const remoteOnly = { ...U, places: [], remote: true };
-  assert.deepEqual(ap.unattendedProblems({ unattended: remoteOnly }), []);
+  const remoteOnly = { places: [], search: { remote: true }, unattended: U };
+  assert.deepEqual(ap.unattendedProblems(remoteOnly), []);
   const s = stateWith();
-  assert.ok(ap.recordConsent(s, { unattended: remoteOnly }, empty(), NOW).at, 'consent recorded');
-  for (const u of [{ ...U, places: [] }, { ...U, places: [], remote: false }, { ...U, places: undefined, remote: true }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW), /no place/);
+  assert.ok(ap.recordConsent(s, remoteOnly, empty(), NOW).at, 'consent recorded');
+  for (const p of [{ places: [] }, { places: [], search: { remote: false } }]) {
+    assert.throws(() => ap.recordConsent(stateWith(), { ...p, unattended: U }, empty(), NOW), /no place/);
   }
   // the review judges a remote job against the empty list, and that verdict passes the place gate
-  const p = { unattended: remoteOnly };
+  const p = remoteOnly;
   assert.notEqual(ap.unattendedRuleFailure(ready({ placeFitFor: [] }), p, empty(), NOW), 'place_not_in_rules');
   assert.equal(ap.unattendedRuleFailure(ready({ placeFitFor: ['Berlin'] }), p, empty(), NOW), 'place_not_in_rules', 'a verdict judged for another list does not count');
 });

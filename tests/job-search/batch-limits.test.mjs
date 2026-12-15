@@ -10,8 +10,9 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', unattended: U };
+// What the person said for sending automatically; the places are the search's.
+const U = { minScore: 70 };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U };
 
 // Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
 const LIMIT_COMMANDS = [

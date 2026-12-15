@@ -251,9 +251,8 @@ export function applyOp(state, op) {
       job.status = op.to;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
-      // A fit job that enters a set of 10 gets its layoff search before it is prepared (a `layoff` op ends it). So does a possible job
-      // the person kept: their keep is the yes that references/review.md waits for.
-      if (op.to === 'shortlisted' && (job.mark === 'fit' || job.kept) && !job.layoffCheckedAt) job.layoffDue = true;
+      // A fit or kept job entering a set of 10 gets its layoff search before it is prepared (a `layoff` op ends it).
+      if (op.to === 'shortlisted' && (job.mark === 'fit' || job.kept === true) && !job.layoffCheckedAt) job.layoffDue = true;
       if (op.to === 'submitted') { job.fillReady = null; job.submitNow = null; job.inFlight = null; }
       if (op.to === 'skipped') job.skipReason = String(op.reason || 'no reason given').slice(0, 160);
       if (op.to === 'submitted') {

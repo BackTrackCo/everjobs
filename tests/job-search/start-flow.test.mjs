@@ -257,7 +257,7 @@ test('intro length checks per channel; no consent gate and no hold', () => {
 // ---- consent changes are visible (safety without a hook) -----------------------------------
 test('every consent change and writing approval gets a notification and a report line', () => {
   reset();
-  runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
+  runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } })]);
   runJobs(home, ['consent', 'record', 'unattended']);
   const w = runJobs(home, ['work', '--commit']);
   assert.match(w.json.notify, /consent changed: unattended consent recorded/);

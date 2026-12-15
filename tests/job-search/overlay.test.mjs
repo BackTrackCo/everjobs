@@ -66,7 +66,7 @@ test('the only rule that drops a job is a company the person named: whole words 
   assert.deepEqual(drops('Pacme Labs'), []);
   // Meta, Meta Platforms and Metabase: the screen and apply give the same answer
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
+  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
   for (const [company, excluded] of [['Meta', true], ['Meta Platforms', true], ['Metabase', false]]) {
     const job = mkJob({ company, fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'] });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, excluded, `screen: ${company}`);

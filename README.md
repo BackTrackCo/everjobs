@@ -14,7 +14,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 Or, in a Claude Code session: `/plugin install everjobs --marketplace BackTrackCo/eververb`.
 
-Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search runs in the same session. It ends with the jobs it likes most, and you pick the ones to go after: nothing from this list is filled or sent until you pick. Jobs found later follow the way you chose to apply.
+Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search runs in the same session. It ends with the jobs it likes most, and you pick the ones to go after: nothing is filled or sent until you pick. Jobs found later follow the way you chose to apply.
 
 ## What it does
 
@@ -40,8 +40,8 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 Say how at setup, in your own words, or ask to change it later.
 
 - **Fill and send after your yes (default):** you see what goes out in your name, with each answer it wrote marked for you to check, then it fills and submits after your yes.
-- **Send automatically:** after your yes, and after you see one filled form, it submits on its own, only for jobs that match the roles and places you gave at setup, score 90 or more and are marked fit. A new answer waits for your yes. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
-- **Fill them, you press submit:** it fills the form and you press submit.
+- **Send automatically:** after your yes, and after you see one filled form, it submits on its own the jobs you pick, and jobs marked fit that score 90 or more in the places you search, as your search stands when it runs. By default it ticks the legal checkboxes on forms, and new answers wait for your yes. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
+- **Fill them, you press submit:** it fills the form.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 
 It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the employer's own site, or lists the job for you when it cannot find the employer's posting. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.

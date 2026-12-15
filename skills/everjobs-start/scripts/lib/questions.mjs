@@ -10,7 +10,7 @@ import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
-import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
@@ -55,7 +55,7 @@ export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSen
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
   return {
     questions: [
-      chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
+      chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
         { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
@@ -79,7 +79,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
 }
 
 // Setup, after the resume: two plain messages, never question-tool calls (`J ask plan`). `first` says what the agent read from the resume
-// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the suggested start
+// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the default start
 // and how many jobs it looks for. The person answers each in their own words. The agent records the way their answer fits with `record`
 // (`modes` says what each `--mode` means; there is no lookup from a phrase to a mode). A part is changed later with its own question
 // (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
@@ -91,8 +91,8 @@ A few quick ones before I start:
 1. Where do you want to work? Is remote OK?
 2. Where would you need a visa or sponsorship?
 3. Anything else? Pay, company size, things to skip?`;
-// What each `--mode` means, in the message's words. The agent reads the answer in the person's own words; this is no lookup.
-const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k) => [RECORD_MODE[k], MODES[k].say]));
+// What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
+const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
 const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
 // What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
@@ -125,16 +125,18 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
   // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
   const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
   const second = `Got it. Here's what I can do:
-${MODE_ORDER.map((k) => `- ${MODES[k].say}`).join('\n')}
+${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
-For the first search, I'd suggest I just show you the best jobs. You pick, and I get going on the ones you keep.
+By default:
+- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
+- I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
-I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}. Want something different? Just say so.`;
+Please let me know what you prefer and if you like to change any default behavior`;
   return {
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
@@ -153,7 +155,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
-    `Applying: I ${modeOf(profile.applyMode).say}`,
+    `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
     rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
@@ -163,7 +165,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
-const listWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
 export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
@@ -177,9 +179,22 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const when = everyWords(frequency);
   const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
-  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
+  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
+}
+// After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
+// holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
+export function autoQuestion() {
+  return {
+    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you, and new answers wait for your yes. Want to change that?', [
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
+      { label: 'Also send my answers', description: 'No yes for new answers.' },
+      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
+    ], true)],
+    also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
+    next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
+  };
 }
 export function planPartQuestion(part, opts = {}) {
   const idx = { mode: 0, frequency: 1, positions: 2, where: 3 }[part];
@@ -288,7 +303,8 @@ export function roleQuestion({ guess = '' } = {}) {
 }
 
 // A form's own legal acknowledgement (a privacy notice, terms to accept): its own question, with the form's whole text and link,
-// because accepting terms needs the person's own yes. Never part of an approval. It can also be declined with the form's own decline
+// because accepting terms needs the person's own yes. Never part of an approval. A box Send automatically ticks with the terms permission
+// never reaches it (sheet.mjs termsTick). It can also be declined with the form's own decline
 // option (`decline`, such as "No"), required or not; an optional one with no such option can be left blank.
 // A list's agreeing option is named word for word: a yes picks exactly that answer on the form.
 export function acknowledgeQuestion({ company, text, link = null, optional = false, decline = null, agree = null }) {
@@ -524,12 +540,10 @@ export function contactsOfferQuestion() {
 // The offer to send on the person's own, when their words say it is time (`J report` prints `later` only after at least 3 applications
 // in a row that went out after a yes with nothing changed). A yes is the switch itself, with no second question.
 export const LATER_YES = 'Yes, send them';
-// What `J start record` says back when that yes switches it on.
-export const LATER_SAY = 'Done. I\'ll send strong fits that only use answers you\'ve already okayed, and ask about anything new.';
 export function laterQuestion({ unchanged = 0 } = {}) {
   return {
     questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
-      { label: LATER_YES, description: 'I send strong fits that only use answers you\'ve already okayed, and ask about anything new.' },
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
       { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
       { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
     ])],
