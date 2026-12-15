@@ -17,7 +17,7 @@ test('the pin moves for everjobs only, and the rest of the catalog stays as it w
   const next = JSON.parse(r.text);
   assert.equal(next.plugins[0].source.sha, NEW);
   assert.equal(next.plugins[1].source.sha, OLD);
-  assert.equal(r.text, catalog().replace(OLD, NEW).replace(`"sha": "${OLD}"`, `"sha": "${OLD}"`).replace(/^/, ''), 'same layout, one value changed');
+  assert.equal(r.text, catalog().replace(OLD, NEW), 'same layout, one value changed');
 });
 
 test('the same pin is unchanged, and a bad sha or a missing entry is an error', () => {
@@ -44,6 +44,8 @@ test('the workflow does nothing without its credential, writes only the pin bran
   assert.match(y, /if \[ -z "\$CATALOG_PIN_TOKEN" \]/);
   assert.match(y, /steps\.gate\.outputs\.go == 'true'/);
   assert.match(y, /push --force origin everjobs-pin/);
+  const jobEnv = y.slice(y.indexOf('    env:'), y.indexOf('    steps:'));
+  assert.doesNotMatch(jobEnv, /CATALOG_PIN_TOKEN/, 'the token is in the env of the steps that use it, not of the job');
   assert.doesNotMatch(y, /pr merge|--auto|gh pr review|approve/);
   assert.doesNotMatch(y, /\$\{\{ github\.event\.(?!workflow_run\.(head_sha|html_url|conclusion|event))/);
   assert.doesNotMatch(y, /head_commit|head_branch|pull_request\./);

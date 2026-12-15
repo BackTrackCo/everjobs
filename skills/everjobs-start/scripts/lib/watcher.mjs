@@ -142,9 +142,9 @@ export async function tick(ctx) {
   const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral|pick):/.test(k));
   const notifyOnly = !fresh.length && newNotify && gained && res !== 'not_sent' && (res !== 'unknown' || blocking) && (st.notifyMark || null) !== mark;
   if (hnPending || ycPending) return { lines, stop: false };
-  // The loop checks for a new plugin version at a quiet moment (nothing due, no open batch), after the person's yes to updates. A new version
+  // The loop checks for a new plugin version at a quiet moment (nothing new to wake for, no open batch; an item that waits for the person does not stop it), after the person's yes to updates. A new version
   // marks this folder as replaced, and the next tick hands over.
-  if (!actionable.length && !upkeepIds.length && !fresh.length && !batchOpen(now)) {
+  if (!fresh.length && !batchOpen(now)) {
     try {
       const cd = checkDue({ now, configDir: ctx.configDir, scriptDir: path.join(ctx.skillDir || SKILL_DIR, 'scripts', 'lib') });
       if (cd.due) await runUpdateCheck({ runner: ctx.updateRunner, now });

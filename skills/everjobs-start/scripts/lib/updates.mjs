@@ -77,12 +77,11 @@ export function instructionsOf(skillDir = SKILL_DIR) {
 const truthy = (v) => v !== undefined && v !== '' && !/^(0|false|no|off)$/i.test(String(v));
 
 // Whether the loop may check for a new version now. After the person's yes to updates (the catalog entry is on), at a quiet moment:
-// no open batch, nothing due, not checked within CHECK_EVERY_MS. DISABLE_AUTOUPDATER turns it off, and a dev install never checks.
-export function checkDue({ state = loadState(), now = Date.now(), env = process.env, configDir = configDirOf(env), scriptDir, quiet = true } = {}) {
+// no open batch, nothing new due (the caller checks), not checked within CHECK_EVERY_MS. DISABLE_AUTOUPDATER turns it off, and a dev install never checks.
+export function checkDue({ state = loadState(), now = Date.now(), env = process.env, configDir = configDirOf(env), scriptDir } = {}) {
   if (truthy(env.DISABLE_AUTOUPDATER)) return { due: false, why: 'disabled' };
   const c = autoUpdateCheck({ configDir, scriptDir });
   if (!['on', 'known-on'].includes(c.why)) return { due: false, why: c.why === 'dev' ? 'dev' : 'not_on' };
-  if (!quiet) return { due: false, why: 'busy' };
   const last = Date.parse(((state.release || {}).check || {}).lastAt);
   if (Number.isFinite(last) && now - last < CHECK_EVERY_MS) return { due: false, why: 'rest' };
   return { due: true, why: 'due' };

@@ -26,10 +26,11 @@ jobs:
       CATALOG_REPO: BackTrackCo/eververb
       SHA: ${{ github.event.workflow_run.head_sha }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
-      CATALOG_PIN_TOKEN: ${{ secrets.CATALOG_PIN_TOKEN }}
     steps:
       - name: Check for the credential
         id: gate
+        env:
+          CATALOG_PIN_TOKEN: ${{ secrets.CATALOG_PIN_TOKEN }}
         run: |
           if [ -z "$CATALOG_PIN_TOKEN" ]; then
             echo "::notice::CATALOG_PIN_TOKEN is not set, so the catalog pin is not moved."

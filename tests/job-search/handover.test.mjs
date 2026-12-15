@@ -173,7 +173,6 @@ test('the loop checks for updates only after the yes, at a quiet moment, once in
   assert.equal(up.checkDue(base).why, 'not_on', 'no yes, no check');
   eververb(a);
   assert.deepEqual(up.checkDue(base), { due: true, why: 'due' });
-  assert.equal(up.checkDue({ ...base, quiet: false }).why, 'busy');
   assert.equal(up.checkDue({ ...base, env: { DISABLE_AUTOUPDATER: '1' } }).why, 'disabled');
   assert.equal(up.checkDue({ ...base, env: { DISABLE_AUTOUPDATER: '0' } }).due, true, 'a zero is not a switch');
   assert.equal(up.checkDue({ ...base, scriptDir: scriptDirOf(plugin('dev-copy')) }).why, 'dev', 'a copy that is not the installed plugin never checks');
@@ -217,6 +216,10 @@ test('a quiet tick runs the check, a tick with work due or a batch open does not
   const busy = await tickAt(a, { updateRunner });
   assert.match(busy.lines.join(' '), /Due: 1 upkeep/);
   assert.equal(calls.length, 2);
+  // an item that cannot finish stays listed, but it woke the model once: it does not stop the check at the next rest
+  store.updateState((s) => { s.release.check = null; });
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 4, 'the check runs again with the upkeep item still open');
   fs.rmSync(profile);
 });
 
