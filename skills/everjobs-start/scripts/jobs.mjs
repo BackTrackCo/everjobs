@@ -1939,8 +1939,7 @@ const commands = {
       const id = flags.search;
       if (!id || id === true) return out({ error: 'search jobs --search <id> [--unmarked] [--offset <n>] [--limit <n>]: the jobs of one search, one short line each, with the key' }, 2);
       const st = loadState();
-      // `freelance` is the label of the watcher's own free freelance reads: it is no search in the history, but its projects are a slice's lines to score.
-      if (id !== 'freelance' && !searchOf(st).history.some((h) => h.id === id)) return out({ error: `no search has the id ${id}` }, 2);
+      if (!searchOf(st).history.some((h) => h.id === id)) return out({ error: `no search has the id ${id}` }, 2);
       const all = Object.values(st.jobs).filter((j) => (j.foundBy === id || (j.alsoFoundBy || []).includes(id)) && !['skipped', 'closed'].includes(j.status));
       const list = flags.unmarked === true ? all.filter((j) => !j.finder) : all;
       const offset = Math.max(0, Number(flags.offset) || 0);
