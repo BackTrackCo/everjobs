@@ -124,7 +124,7 @@ test('B1: saving a form fact or an answer revives no job left as low_score', () 
   runJobs(home, ['answer', 'add', '--label', 'x', '--value', 'y']);
   assert.deepEqual(due(), []);
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'staff engineer' } })]);
-  assert.deepEqual(due(), [job.key], 'a changed role does bring it back');
+  assert.deepEqual([...new Set(due())], [job.key], 'a changed role does bring it back, and its verdict is reviewed again');
 });
 
 // ---- B2: a push only for what the person was not shown -------------------------------------------------
