@@ -2425,7 +2425,7 @@ const commands = {
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
   },
   // The answer to one merged fact question, recorded for every job it names (and as the profile fact when it is one).
-  async facts([sub, id, ...rest]) {
+  async facts([sub, id, ...rest], flags) {
     const plan = loadState().factPlan || {};
     if (!['answer', 'skip'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id>' }, 2);
     if (!plan[id]) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
@@ -2450,7 +2450,13 @@ const commands = {
       if (bad.length) return out({ error: bad.join('; ') }, 2);
       writeJsonAtomic(profileFile(), next);
     }
-    const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer);
+    // A field made of several controls (a date): the model gives each part as one of its options, `--parts '[{"name":"Month","value":"March"}]'`.
+    let givenParts = null;
+    if (flags.parts !== undefined) {
+      try { givenParts = JSON.parse(flags.parts); } catch { return out({ error: '--parts is a JSON list: [{"name": "<the part>", "value": "<one of its options>"}]' }, 2); }
+      if (!Array.isArray(givenParts)) return out({ error: '--parts is a JSON list: [{"name": "<the part>", "value": "<one of its options>"}]' }, 2);
+    }
+    const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer, givenParts);
     // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
     if (plan[id].work) { const jb = plan[id].jobs[0]; writeJsonAtomic(profileFile(), withWorkNote(readProfile(), loadState().jobs[jb.key] || { company: jb.company }, jb.label, value)); }
     const left = updateState((s) => {

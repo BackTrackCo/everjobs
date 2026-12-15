@@ -1,5 +1,5 @@
 import { normalizeQuestion } from './answers.mjs';
-import { hasParts, matchParts, partsPhrase } from './parts.mjs';
+import { checkParts, hasParts, partsPhrase } from './parts.mjs';
 import { isWork } from './sheet.mjs';
 import { payShort } from './joblines.mjs';
 
@@ -182,7 +182,7 @@ export const waitingFactCount = (state) => collectFacts(state).flatMap(splitByOp
 // Records one answer for the merged question: the profile fact (when it is one) and each job's own question as an earlier answer (for
 // that job only, for a work question), then the sheets are rebuilt. A form whose own options do not hold the answer is named: its
 // browser step maps it, it is never guessed.
-export function applyFactAnswer(state, profile, plan, id, given, addAnswer) {
+export function applyFactAnswer(state, profile, plan, id, given, addAnswer, givenParts = null) {
   const g = plan[id];
   if (!g) throw new Error(`no such question: ${id}; run J ask facts again`);
   const needsMapping = [];
@@ -192,9 +192,9 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer) {
     const value = mapped === undefined ? given : typeof mapped === 'object' ? mapped[j.key] : mapped;
     // A typed answer is matched to the form's full list by the exact normalization; one that matches no option is never guessed.
     if (j.parts) {
-      // A field made of several controls: each part is matched to its own options and recorded as the form spells it; a part code cannot
-      // match sends the job to its form's own mapping, never a guess.
-      const pv = matchParts(j.parts, value);
+      // A field made of several controls: the model gives each part as one of its own options (--parts), and code checks that and records it
+      // as the form spells it. With no parts, or a value that is no option, the job goes to its form's own mapping, never a guess.
+      const pv = checkParts(j.parts, givenParts);
       if (!pv) { needsMapping.push(j.key); continue; }
       addAnswer({ question: j.label, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: Boolean(g.work) || typeof mapped === 'object' });
       continue;

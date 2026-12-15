@@ -41,9 +41,21 @@ Which jobs to find, send or skip is the person's call. A limit of that kind exis
 
 Do not move a decision about meaning, or about what the person wants, into code to save tokens. Saving tokens is a good reason for a change that decides no meaning, such as a batch size, an order, a pace, a cache, or an exact check before a model call.
 
+### Where things are kept
+
+Each thing the person says has one home, chosen by who reads it. A new setting gets one of these homes, never a copy.
+- **About the person:** name, contacts, resume, work-status words, demographic text and saved answers by exact question (`profile.facts`, `eeoText`, the resume, `answers.json`). Code fills forms only from here, and the model maps a value to the form's options.
+- **What the person wants:** role, level, places, remote, pay, companies they want and soft refusals, in their words, dated, with old versions (the note in `prefs.json`, `places`, `search.remote`, `writing/rules.md`). The model reads it with each judgment. Code never reads the words to decide.
+- **What everjobs may do:** the mode and its permissions, frequency, how many jobs, where to apply, hiring systems, money limits, the levels never to send on their own (in the person's words, judged by the review) and the exact guards: companies never to apply to and fill-only companies (`profile.json`, and `rules.json` for guards only). Code enforces these.
+- **What happened:** jobs, verdicts, approvals bound to a sheet hash, consents, applications and money spent (`state.json`). Code writes it.
+
+Two rules keep it that way:
+1. **One thing, one home.** A want never gets a copy in the settings, and code never writes a want from the search. One path turns words into a guard: the model turns them into the exact value (a name, aliases, a domain), everjobs says it back, and it is saved as a guard with the words beside it. A setting carries `source`: `person` when they said or confirmed it, `default` otherwise, and a default never decides which jobs.
+2. **A verdict names what it judged.** It saves the job's hash and one version of the wants, and code acts on it only while both still match. A note rewrite that changes no want keeps the verdicts: the model that rewrites the note says so (`J prefs set --wants same`), and no word means a want changed.
+
 ### Why this file exists
 
-An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main still break the rule, for example the title checks in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
+An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main may still break the rule. Do not copy them and do not extend them. Moving them to the model is separate work.
 
 ## When you change code
 

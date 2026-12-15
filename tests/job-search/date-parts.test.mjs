@@ -52,8 +52,11 @@ test('a start date offers likely dates that fill each part; a date with no likel
   const [page] = asked.cards[0].questions;
   assert.equal(page.header, 'Start date');
   assert.deepEqual(page.options.map((o) => o.label), ['Right away', 'In 2 weeks', 'In a month']);
-  const done = J('facts', 'answer', 'fact:start_date', 'In 2 weeks');
-  assert.deepEqual(done.json.needsMapping, [], 'the date code computed matches the form\'s own month and year');
+  const monthYear = (m, y) => JSON.stringify([{ name: 'Month', value: m }, { name: 'Year', value: y }]);
+  assert.deepEqual(J('facts', 'answer', 'fact:start_date', 'In 2 weeks').json.needsMapping.length, 1, 'with no parts the job goes to its form\'s own mapping: code never reads a date');
+  J('ask', 'facts');
+  const done = J('facts', 'answer', 'fact:start_date', 'In 2 weeks', '--parts', monthYear(DATE.parts[0].options[0], DATE.parts[1].options[0]));
+  assert.deepEqual(done.json.needsMapping, [], 'the model gave each part as one of the form\'s own options');
   const entry = loadAnswers()[0];
   assert.deepEqual(entry.parts.map((x) => x.name), ['Month', 'Year']);
   assert.ok(DATE.parts[0].options.includes(entry.parts[0].value) && DATE.parts[1].options.includes(entry.parts[1].value), JSON.stringify(entry.parts));
@@ -63,22 +66,22 @@ test('a start date offers likely dates that fill each part; a date with no likel
   assert.deepEqual(choice[0].question.options.map((o) => o.label), ['Immediately', 'In 2 weeks', 'Skip C'], 'the form\'s own options, word for word, then the skip');
 });
 
-test('the typed answer is matched to each part: a month by name or number, a 4-digit year, a day number; an unmatched part is never guessed', () => {
-  const m = (p, t) => parts.matchParts(p, t);
+test('the answer is checked part by part against the form\'s own options: code never reads a date out of the words', () => {
+  const c = (p, g) => parts.checkParts(p, g);
   const MY = DATE.parts;
-  assert.deepEqual(m(MY, 'March 2027'), [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]);
-  assert.deepEqual(m(MY, 'mar 2026'), [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2026' }]);
-  assert.deepEqual(m(MY, '3/2027').map((x) => x.value), ['March', '2027']);
-  assert.deepEqual(m(MY, '2027-03').map((x) => x.value), ['March', '2027']);
-  assert.equal(m(MY, 'March 1999'), null, 'a year the form does not offer');
-  assert.equal(m(MY, 'March'), null, 'no year');
-  assert.equal(m(MY, 'soon'), null);
+  assert.deepEqual(c(MY, [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]), [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]);
+  assert.deepEqual(c(MY, [{ name: 'year', value: '2027' }, { name: 'MONTH', value: 'march' }]).map((x) => x.value), ['March', '2027'], 'any order, the form\'s own spelling comes back');
+  assert.equal(c(MY, [{ name: 'Month', value: 'March' }, { name: 'Year', value: '1999' }]), null, 'a year the form does not offer');
+  assert.equal(c(MY, [{ name: 'Month', value: 'March' }]), null, 'a part with no value');
+  assert.equal(c(MY, [{ name: 'Month', value: 'Mar' }, { name: 'Year', value: '2027' }]), null, 'not one of the options: never guessed');
+  assert.equal(c(MY, null), null);
+  assert.equal(c(MY, 'March 2027'), null, 'words are not parts');
   const DMY = [{ name: 'Day', options: ['1', '2', '15', '31'] }, { name: 'Month', options: ['01', '02', '03'] }, { name: 'Year', options: ['2027'] }];
-  assert.deepEqual(m(DMY, '15 March 2027').map((x) => x.value), ['15', '03', '2027'], 'the form spells the month as a number');
-  assert.deepEqual(m(DMY, '15/3/2027').map((x) => x.value), ['15', '03', '2027']);
-  assert.equal(m(DMY, '16 March 2027'), null, 'a day the form does not offer');
+  assert.deepEqual(c(DMY, [{ name: 'Day', value: '15' }, { name: 'Month', value: '03' }, { name: 'Year', value: '2027' }]).map((x) => x.value), ['15', '03', '2027']);
+  assert.equal(c(DMY, [{ name: 'Day', value: '16' }, { name: 'Month', value: '03' }, { name: 'Year', value: '2027' }]), null, 'a day the form does not offer');
   assert.equal(parts.partsPhrase(DMY), 'a day, a month and a year');
   assert.equal(parts.partsPhrase([{ name: 'Year' }]), 'a year');
+  assert.equal(parts.matchParts, undefined, 'the date parser is gone');
 });
 
 test('J facts answer records each part as the form spells it, the sheet field carries the parts, and an unmatched answer goes to needsMapping', () => {
@@ -93,7 +96,8 @@ test('J facts answer records each part as the form spells it, the sheet field ca
   assert.deepEqual(bad.json.needsMapping, [j.key]);
   assert.equal(loadAnswers().length, 0, 'nothing is guessed');
   J('ask', 'facts');
-  const ok = J('facts', 'answer', id, 'March 2027');
+  assert.equal(J('facts', 'answer', id, 'March 2027', '--parts', 'not json').code, 2);
+  const ok = J('facts', 'answer', id, 'March 2027', '--parts', JSON.stringify([{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]));
   assert.deepEqual(ok.json.needsMapping, []);
   const entry = loadAnswers()[0];
   assert.deepEqual(entry.parts, [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }]);

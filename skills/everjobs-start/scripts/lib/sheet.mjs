@@ -6,7 +6,7 @@ import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
 import { normLabel } from './store.mjs';
 import { matchAnswer } from './answers.mjs';
-import { hasParts, matchParts } from './parts.mjs';
+import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
 
@@ -162,6 +162,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       continue;
     }
     const nl = normLabel(q.label);
+    let earlier = null;
     let value;
     let tag;
     let src = null;
@@ -221,7 +222,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       open = { label: q.label, why: 'a file field the skill has no file for', file: true };
     } else {
       const work = m && m.source === 'work';
-      const earlier = matchAnswer(q, answers, work ? job.key : null);
+      earlier = matchAnswer(q, answers, work ? job.key : null);
       const options = (q.options || []).filter(Boolean);
       // The referrer's name the person gave wins over an earlier answer, never a guess. A field nobody has mapped waits for the writer
       // before any earlier answer fills it: the writer says whether it is a work question, whose answer holds for its own job only.
@@ -284,7 +285,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     // A field made of several controls carries each part's value, as the form spells it; an answer that does not match every part's own
     // options is asked again, never guessed.
     if (Array.isArray(q.parts) && q.parts.length && tag !== 'upload' && tag !== 'ack') {
-      const pv = matchParts(q.parts, value);
+      const pv = checkParts(q.parts, earlier && earlier.parts);
       if (!pv) {
         if (q.required) unanswered.push({ label: q.label, why: 'the answer does not match the form\'s own parts', ...(m && FACT_KEYS.includes(m.source) ? { factKey: m.source } : { ask: true }), type: q.type, parts: q.parts });
         continue;
