@@ -30,7 +30,7 @@ Apply only on the employer's own page that `J apply next` hands out (`exact` or 
 
 The person may answer from their phone and cannot touch Chrome, so every required field has an answer before any fill.
 - **Unknown required field:** a required live field that the sheet lacks is added by `J sheet check --live`, which holds the job as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2.
-- **Optional fields:** fill optional fields the profile or resume already answers; new writing for one waits like any other.
+- **Optional fields:** fill optional fields the profile or resume already answers; new writing for one is a new answer like any other.
 
 ## The browser subagent (Agent `model: "haiku"`, one per application)
 

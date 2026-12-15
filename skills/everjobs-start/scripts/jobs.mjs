@@ -49,7 +49,7 @@ import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, events
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, referralPages, splitByOptions, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
-import { AUTO_ALLOW, allows } from './lib/modes.mjs';
+import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
@@ -2093,16 +2093,17 @@ const commands = {
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : {}), ...(unattended ? { unattended } : {}) };
-    const now = new Date().toISOString();
     // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode. The freelance question comes
     // after a post review reports a freelance or contract offer (J work carries askFreelance). Neither is asked at setup. `--later` keeps
     // the person's words about doing more later (for the offer that comes after the first jobs). The first record opens the first-run
     // pick: the first search stops at the list, and only the jobs the person keeps (`J keep`) are worked on. With --no-pick (they want to
     // fill or send from the start) there is no pick: the first search is worked on as every later one.
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
+    // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
+    const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
+    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}), ...(unattended ? { unattended } : {}) };
+    const now = new Date().toISOString();
     const overlay = loadOverlay();
-    const laterArmed = Boolean((st.start || {}).later && !st.start.later.doneAt);
     let consent = null;
     updateState((s) => {
       s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
@@ -2125,9 +2126,9 @@ const commands = {
     const auto = mode === 'auto_no_new';
     const consentNow = auto ? consentStatus(stAfter, nextProfile, overlay) : null;
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
-    // yes to the offer to send on their own gets that card's own line.
-    const fromOffer = switching && !first && laterArmed;
-    const say = fromOffer ? qs.LATER_SAY : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm: auto && !dryRunDone(stAfter, nextProfile, overlay), reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    // yes to the offer to send on their own gets the way's own line.
+    const testForm = auto && !dryRunDone(stAfter, nextProfile, overlay);
+    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back, or the rules changed since) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
     const next = (first

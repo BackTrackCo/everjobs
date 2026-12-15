@@ -6,12 +6,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
+const sheetLib = await import(`${S}sheet.mjs`);
+const { MODES } = await import(`${S}modes.mjs`);
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
@@ -179,10 +181,20 @@ test('the offer to send on their own needs 3 sends in a row okayed with nothing 
   const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.consent, { ok: true, testForm: false });
-  assert.equal(r.json.say, qs.LATER_SAY);
+  assert.deepEqual(profileNow().autoAllow, ['terms'], 'the yes turns on the J ask auto default with it');
+  assert.equal(r.json.say, MODES.auto.back({ pick: null, testForm: false, allow: ['terms'] }), 'said back as that way and its permissions');
   assert.equal(profileNow().frequency, 'daily', 'the rest of the plan stays');
   assert.ok(store.loadState().start.later.doneAt, 'offered once');
   assert.equal(laterOf(), null);
+});
+
+test('with the terms permission a required legal box asks no Terms question before the yes; without it the question comes', () => {
+  const TERMS = 'I have read and agree to the Privacy Notice';
+  const questions = [{ label: 'Email', required: true, type: 'input_text' }, { label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const j = ready(7, { questions, fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
+  const termsAsked = (profile) => (qs.approvalQuestions({ ...j, sheet: sheetLib.buildSheet({ job: j, questions, profile }) }).questions || []).some((x) => x.header === 'Terms');
+  assert.equal(termsAsked({ ...BASE, applyMode: 'auto_no_new', autoAllow: ['terms'] }), false);
+  for (const off of [{ applyMode: 'auto_no_new', autoAllow: ['answers'] }, { applyMode: 'auto_no_new' }, { applyMode: 'attended', autoAllow: ['terms'] }]) assert.equal(termsAsked({ ...BASE, ...off }), true, JSON.stringify(off));
 });
 
 test('3 applications the person okayed that went out count as the test form; fewer do not', () => {

@@ -10,7 +10,7 @@ import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
-import { MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
@@ -303,7 +303,8 @@ export function roleQuestion({ guess = '' } = {}) {
 }
 
 // A form's own legal acknowledgement (a privacy notice, terms to accept): its own question, with the form's whole text and link,
-// because accepting terms needs the person's own yes. Never part of an approval. It can also be declined with the form's own decline
+// because accepting terms needs the person's own yes. Never part of an approval. A box Send automatically ticks with the terms permission
+// never reaches it (sheet.mjs termsTick). It can also be declined with the form's own decline
 // option (`decline`, such as "No"), required or not; an optional one with no such option can be left blank.
 // A list's agreeing option is named word for word: a yes picks exactly that answer on the form.
 export function acknowledgeQuestion({ company, text, link = null, optional = false, decline = null, agree = null }) {
@@ -539,12 +540,10 @@ export function contactsOfferQuestion() {
 // The offer to send on the person's own, when their words say it is time (`J report` prints `later` only after at least 3 applications
 // in a row that went out after a yes with nothing changed). A yes is the switch itself, with no second question.
 export const LATER_YES = 'Yes, send them';
-// What `J start record` says back when that yes switches it on.
-export const LATER_SAY = 'Done. I\'ll send strong fits that only use answers you\'ve already okayed, and ask about anything new.';
 export function laterQuestion({ unchanged = 0 } = {}) {
   return {
     questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
-      { label: LATER_YES, description: 'I send strong fits that only use answers you\'ve already okayed, and ask about anything new.' },
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
       { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
       { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
     ])],
