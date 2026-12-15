@@ -5,7 +5,7 @@ import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
-import { NEW_ANSWER_HOLD, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
+import { NEW_ANSWER_HOLD, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -14,6 +14,7 @@ import { liveRules } from './overlay.mjs';
 import { checkBacklog } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
 const scoreOf = (j) => (j.mark === 'possible' ? `${j.fit ?? '?'} possible` : j.fit ?? '?');
@@ -58,19 +59,17 @@ export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reas
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
 // The pick message, and nothing else: the numbered jobs (company, title, place, pay; no scores), how many more are saved, and the
-// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so.
-export function pickMessage(state, list) {
-  const applied = importMatcher(state);
-  const shown = new Set(list.map((j) => j.key));
-  const listed = new Set(list.map(companyTitleKey));
-  const rest = Object.values(state.jobs).filter((j) => j.status === 'reviewed' && passedCheck(j) && !j.left && !applied(j) && !shown.has(j.key) && !listed.has(companyTitleKey(j)));
-  const fits = new Set(rest.filter((j) => j.mark === 'fit').map(companyTitleKey)).size;
-  const maybe = new Set(rest.filter((j) => j.mark === 'possible').map(companyTitleKey)).size;
+// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the
+// pick counts (work.mjs pickJobs), so "all" names as many jobs as the keys `J report` gives.
+export function pickMessage(state, list, jobs) {
+  const rest = jobs.slice(list.length);
+  const fits = rest.filter((j) => j.mark === 'fit').length;
+  const maybe = rest.filter((j) => j.mark === 'possible').length;
   const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
   list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}${j.status === 'closed' ? ' (closed now)' : ''}`));
   const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : 'Which ones should I go after? Say "all", or name them.');
+  L.push('', jobs.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${jobs.length}, or name them.`);
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
@@ -97,18 +96,18 @@ export function keptState(j, profile = {}) {
 // Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
 const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
-// In an auto mode a kept job the unattended gate never takes (a possible job, a score under the bar, a warning) is named: it waits
-// for the person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays
-// open (`open`) and the reply asks for the others.
-export function keptSay(kept, gone, profile = {}, { testForm = false, open = false } = {}) {
+// In an auto mode a kept job the unattended gate holds for a hard reason (apply.mjs unattendedRuleFailure) is named: it waits for the
+// person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays open
+// (`open`) and the reply asks for the others.
+export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [], lessons: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
   if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
-  const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => unattendedNeedsYes(j, profile)) : [];
+  const waits = String(profile.applyMode || '').startsWith('auto') && !unattendedProblems(profile).length ? kept.filter((j) => unattendedRuleFailure(j, profile, overlay)) : [];
   return [
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
     ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),
     ...goneLines,
-    modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length }),
+    modeOf(profile.applyMode).kept({ testForm, waits: names(waits), all: waits.length === kept.length, allow: profile.autoAllow || [] }),
   ].join('\n');
 }
 // The line after the card is answered: the jobs being filled in now, the ones that wait for a referral, and the ones that wait for an
@@ -151,18 +150,20 @@ const loopLine = (state, profile, now) => {
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
-// true", or terms the person agreed to), so a yes for many sheets at once never covers one the person did not see.
+// true", or terms the person agreed to or let it agree to), so a yes for many sheets at once never covers one the person did not see.
 const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${f.src === 'legal' ? 'terms' : 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
 const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;
+// Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
+const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
   if (profile.search && profile.search.role) {
     const sr = profile.search;
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${sr.place ? ` in ${sr.place}${sr.remote ? ' and remote' : ''}` : sr.remote ? ', remote' : ''}${fl}.`, '');
+    L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
   }
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
@@ -263,9 +264,8 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     const sr = profile.search;
     const src = (k) => (sr.sources && sr.sources[k]) || 'person';
     const words = (sr.roleWords || []).length ? ` (${sr.roleWords.join(', ')})` : '';
-    const place = sr.place ? ` in ${sr.place}${sr.remote ? ' and remote' : ''}` : sr.remote ? ', remote' : '';
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
-    L.push(`Searched for ${sr.role}${words}${place}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
+    L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
   L.push(`## New jobs (${fresh.length})`);
   for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);

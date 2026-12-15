@@ -56,10 +56,10 @@ Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then
 
 ## Unattended applying (opt-in)
 
-Needs rules, consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). Only matching `fit` jobs scored 90+ go unattended, never `possible`; the review judges pay from the posting and the note. New answers wait as `new_answer_needs_yes` (`J writing approve <key>`). `J consent revoke unattended|email`.
+Needs rules, consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). Only picked jobs and matching `fit` jobs scored 90+ go unattended; the review judges pay from the posting and the note. A new answer waits as `new_answer_needs_yes` unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
 
 ## Report, rules and data
 
-- `J report` gives the short report (`J report --all` for full); while the pick waits it prints only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md; Tenjin line last. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
+- `J report` gives the short report (`J report --all` for full); while the pick waits it gives only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md; Tenjin line last. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
 - `J rules`, `J rules remove <id>`; writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample`); note in `J prefs` (`references/setup.md`).
 - Data stays local in `~/.tenjin-skills/`; router receives LinkedIn links, past employers and candidate profiles. Searches send terms, companies and location; writing sends resume, job text and answers to the writer model; applications go to employers; email sends from your Gmail; Remote Control syncs transcripts.

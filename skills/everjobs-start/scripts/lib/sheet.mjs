@@ -8,6 +8,7 @@ import { normLabel } from './store.mjs';
 import { matchAnswer } from './answers.mjs';
 import { hasParts, matchParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
+import { allows } from './modes.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
 // it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value.
@@ -20,7 +21,7 @@ export const NEEDS_HISTORY = /work history|employment history|job titles?|previo
 
 // A box that can bind the person: terms, a consent, an attestation. What kind it is, is the writer's call (its map says "attest",
 // "legal" or "work"); these words only keep such a box from being filled from storage before the writer has said. A legal
-// acknowledgment always needs the person's own yes. An attestation (the application's own information is true, accurate or complete) is
+// acknowledgment needs the person's own yes, or termsTick's. An attestation (the application's own information is true, accurate or complete) is
 // covered by the approval in the submit modes; in fill-only (the mode, the job's switch or a fill_only rule), which has no per-job yes,
 // it is asked with the acknowledgments, because the person may submit later, or from the phone, without rereading. A box the writer has
 // not called attest or work is legal.
@@ -30,6 +31,9 @@ const ackKindOf = (m, q) => (m && ACK_KINDS.includes(m.source) ? m.source : m &&
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
+// Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
+// false leaves an optional one (marketing emails, keeping their data) empty, null (off, or a fill-only job) leaves it to the person.
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) ? f.required === true : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
@@ -173,8 +177,9 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       const kind = ackKindOf(m, q);
       const { value: yes, decline } = ackOf(q);
       src = kind;
-      // A legal term is always the person's own yes; an attestation is asked when attestAsked says so.
-      const needsAsk = kind === 'legal' || attestAsked(job, profile, overlay);
+      // A legal term is the person's own yes or termsTick's; an attestation is asked when attestAsked says so.
+      const terms = kind === 'legal' ? termsTick(job, profile, overlay, q) : null;
+      const needsAsk = kind === 'legal' ? !terms : attestAsked(job, profile, overlay);
       if (!needsAsk || (job.acks || {})[nl]) {
         value = yes;
         tag = 'ack';
@@ -183,6 +188,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         if (!decline) continue;
         value = decline;
         tag = 'ack';
+      } else if (terms === false) {
+        continue;
       } else {
         unanswered.push({ label: q.label, why: kind === 'legal' ? 'a legal acknowledgment needs the person\'s own yes' : 'the attestation is asked in fill-only', ack: kind });
         continue;
@@ -367,7 +374,7 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     }
     const ack = AGREEMENT.test(f.label) ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;
-    if (kind && (job.acks || {})[nl]) {
+    if (kind && ((job.acks || {})[nl] || termsTick(job, profile, overlay, f))) {
       sheet.fields.push({ label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
       changed = true;
     } else {
