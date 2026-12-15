@@ -90,20 +90,11 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'role words and the score floor do not hold the picked job, and it waits for no yes');
   assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
   assert.equal(gate(jobs[key(3)]), 'role_not_in_rules', 'the same job not picked is held by the rules');
-  assert.equal(gate({ ...jobs[key(1)], layoffDue: true }), 'layoff_check_pending', 'a pick is not a yes to a layoff check still due');
-  store.applyOps([{ op: 'layoff', key: key(1), warning: 'layoffs announced in November' }]);
+  store.applyOps([{ op: 'warn', key: key(1), warning: 'layoffs announced in November', hold: true }]);
   const warned = store.loadState().jobs[key(1)];
   assert.deepEqual([gate(warned), apply.unattendedNeedsYes(warned)], ['warning_blocks_unattended', true], 'a warning that lands after the pick holds the job until the person says yes');
   assert.equal(report.keptSay([jobs[key(2)]], [], profileNow()), "On it. I'm getting this one ready:\nCo2: reading the form\nI'll show you each one before I send it.", 'when every kept job waits for a yes, no send is promised');
   assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. New answers wait for your yes\.$/, 'the promised send names what the permissions leave to the person');
-});
-
-test('a possible job the person kept gets its layoff search before it is prepared, and the send waits for it', () => {
-  fresh([checked(1, { mark: 'possible', fitLine: 'pay unclear', layoffCheckedAt: null })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 0, hosts: ['*'] } } });
-  J('report');
-  assert.equal(J('keep', key(1)).code, 0);
-  store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]);
-  assert.equal(apply.unattendedRuleFailure(store.loadState().jobs[key(1)], profileNow(), empty), 'layoff_check_pending');
 });
 
 test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {

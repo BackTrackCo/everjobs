@@ -153,3 +153,16 @@ test('note 4 says what #28 changed in plain statements, and note 1 no longer ask
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });
+
+test('a stored job with the mark of the removed layoff check is cleared by upkeep and is prepared', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  patchState((s) => { s.jobs = { a: { key: 'a', status: 'shortlisted', layoffDue: true, layoffCheckedAt: '2026-11-01T00:00:00Z' } }; });
+  const r = J('start', 'status');
+  assert.equal(r.code, 0);
+  assert.match(r.json.upkeep.did[0], /moved saved job records/);
+  const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  assert.equal(st.jobs.a.layoffDue, undefined, 'nothing waits for a layoff search');
+  assert.equal(st.jobs.a.status, 'shortlisted');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
+});

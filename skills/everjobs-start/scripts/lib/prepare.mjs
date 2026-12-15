@@ -106,7 +106,6 @@ export async function prepareInCode({ fetch, profile }) {
     }
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'shortlisted') continue;
-      if (j.layoffDue) { out.waiting.push(j.key); continue; } // its layoff search comes before it is prepared
       if (!j.questions && fetched[j.key]) j.questions = fetched[j.key];
       if (!j.questions) {
         if (attempted.has(j.key)) j.questionsTried = true; // a failed fetch: the model step takes it
