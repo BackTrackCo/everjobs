@@ -79,7 +79,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
 }
 
 // Setup, after the resume: two plain messages, never question-tool calls (`J ask plan`). `first` says what the agent read from the resume
-// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the suggested start
+// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the default start
 // and how many jobs it looks for. The person answers each in their own words. The agent records the way their answer fits with `record`
 // (`modes` says what each `--mode` means; there is no lookup from a phrase to a mode). A part is changed later with its own question
 // (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
@@ -125,11 +125,13 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
   // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
   const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
   const second = `Got it. Here's what I can do:
-${Object.values(PLAN_MODES).join('\n')}
+${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
-For the first search, I'd suggest I just show you the best jobs. You pick, and I get going on the ones you keep.
+By default, for the first search I'll show you the best jobs to pick from. Then I'll fill out the ones you keep and send each one after your yes.
 
-I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}. Want something different? Just say so.`;
+I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
+
+Tell me which you'd like, or anything you want to change.`;
   return {
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
