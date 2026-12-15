@@ -142,17 +142,17 @@ test('when the handover cannot work, the loop keeps running, the person is told 
   assert.equal(store.loadState().release.reload, null);
 });
 
-test('J report says the update once: the notes, what upkeep did, and the reload line', () => {
+test('J report says the update once: the notes with the lines upkeep said, and the reload line', () => {
   const h = tmpHome();
   const dir = path.join(h, '.tenjin-skills', 'job-search');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, release: { did: ['I moved saved job records from an older version to the current fields.'], reload: { why: 'near_removal', said: true, reported: false } } }));
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], release: { reload: { why: 'near_removal', said: true, reported: false } } }));
   const first = runJobs(h, ['report']).stdout;
   assert.match(first, /What changed in this update/);
-  assert.match(first, /What I did for the update:\n- I moved saved job records/);
+  assert.match(first, /- I moved saved job records/);
   assert.match(first, /\/reload-plugins/);
   const second = runJobs(h, ['report']).stdout;
-  assert.doesNotMatch(second, /What changed in this update|What I did for the update|reload-plugins/);
+  assert.doesNotMatch(second, /What changed in this update|I moved saved job records|reload-plugins/);
   process.env.HOME = home;
   process.env.TENJIN_SKILLS_DIR = path.join(home, '.tenjin-skills');
 });

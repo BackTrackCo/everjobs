@@ -36,17 +36,6 @@ export function clearReload() {
   if (u && u.reload) updateState((s) => { upd(s).reload = null; });
 }
 
-// What upkeep did, for the next report. Said there once, then gone.
-export function keepDid(lines) {
-  if (!lines || !lines.length) return;
-  updateState((s) => { const u = upd(s); u.did = [...new Set([...(u.did || []), ...lines])]; });
-}
-export function takeDid() {
-  const had = (loadState().release || {}).did || [];
-  if (!had.length) return [];
-  return updateState((s) => { const u = upd(s); const out = u.did || []; u.did = []; return out; });
-}
-
 // Pass one J call to the version that took over. The child is the same command with the same input and output; the exit code is its own.
 // `from` names the folder that handed the call over, so the new version knows that this session still holds the old instructions.
 export function passCall(script, argv, { from = SKILL_DIR, env = process.env, spawnImpl = spawn } = {}) {

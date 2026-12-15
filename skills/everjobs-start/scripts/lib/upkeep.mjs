@@ -261,14 +261,17 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
   // Upkeep waits for an open batch of applications to end: nothing changes under a batch, and the stamp stays unsaved, so it runs after.
-  if (batchOpen()) return null;
+  // One item does not wait: the copy of the search in the sending rules. Code reads the search now, so a batch must not go on under a copy
+  // that differs from it, and the item only ever turns sending automatically off.
+  const waiting = batchOpen();
   // Only the move of a company to its rule keeps a current consent: it changes no limit. Any other code item that changed one would fail the consent.
-  for (const it of ITEMS.filter((i) => i.kind === 'code')) {
+  for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || i.id === 'unattended_search_copy'))) {
     if (!it.needed(ctxNow())) continue;
     const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
+  if (waiting) return null;
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp

@@ -57,7 +57,7 @@ import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlo
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { RELOAD_LINE, REASONS, handover, passes } from './lib/handover.mjs';
-import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay, takeDid } from './lib/updates.mjs';
+import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay } from './lib/updates.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
@@ -1534,7 +1534,10 @@ const commands = {
     const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
     const full = renderReport(s, loadOverlay(), base);
     const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
-    const notes = notesText(s); // what changed in an update, shown after this report once (the report marks it seen below)
+    // What changed in an update (the release notes and the lines upkeep said), for the person's turn: a woken or unattended report leaves them
+    // out, so they wait for the next attended one and the person sees them once.
+    const forPerson = attendedTurn(flags);
+    const notes = forPerson ? notesText(s) : '';
     const dir = ensureDir(path.join(stateDir(), 'reports'));
     fs.appendFileSync(path.join(dir, `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
     updateState((st) => {
@@ -1554,11 +1557,10 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
-    // An update's news rides this report once: the notes (then seen), what upkeep did, and the /reload-plugins line when the handover could not work.
-    if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; }); }
-    const did = takeDid();
-    if (did.length) process.stdout.write(`\nWhat I did for the update:\n${did.map((l) => `- ${l}`).join('\n')}\n`);
-    const reloadWhy = reloadForReport();
+    // An update's news rides an attended report once: the notes with the lines upkeep said (then seen), and the /reload-plugins line when the
+    // handover could not work. A woken turn marks none of it.
+    if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; delete st.upkeepSaid; }); }
+    const reloadWhy = forPerson ? reloadForReport() : null;
     if (reloadWhy) process.stdout.write(`\n${RELOAD_LINE(REASONS[reloadWhy])}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     const updateAsk = attendedTurn(flags) ? autoUpdateAsk() : null;

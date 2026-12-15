@@ -51,12 +51,14 @@ function setup() {
     resumeText: 'Product manager. Ten years of work in logistics.', // no name: an item that cannot finish
     eeo: 'I prefer not to say.', // an old field: an item for the agent
     applyMode: 'auto_no_new', autoAllow: ['terms'],
-    unattended: { roles: ['product manager'], places: ['Berlin'], minScore: 90, hosts: ['greenhouse'] },
+    search: { role: 'product manager', place: 'Berlin', remote: false },
+    unattended: { minScore: 90, hosts: ['greenhouse'] },
   }));
   fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'crypto', words: 'no crypto', date: '2026-11-20' }], lessons: [] }));
   store.updateState((s) => {
     Object.assign(s, store.emptyState());
     s.found = ['an old field']; // an item that code does by itself
+    s.routed = { ...(s.routed || {}), lastSearchAt: new Date().toISOString() }; // today's search ran: no search round is due
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
     ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip');
@@ -78,7 +80,7 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   assert.ok(status.json.instructions.includes(`${path.join(newRoot, 'skills', 'everjobs-start')}/references`), 'its own folder in the text');
   assert.match(status.json.instructionsNext, /replaces the SKILL\.md you hold/);
   // the update brought a code item (done by code), an agent item, an item that cannot finish, and a note
-  assert.match(status.json.upkeep.did.join(' '), /older version/);
+  assert.match(status.json.upkeep.notes, /older version/);
   assert.equal(store.loadState().found, undefined, 'the code item ran');
   assert.deepEqual(status.json.upkeep.todo.map((t) => t.id).sort(), ['name', 'old_profile_eeo', 'old_rules']);
   assert.match(status.json.upkeep.notes, /What changed in this update/);
@@ -94,7 +96,7 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
-  assert.equal(J(oldRoot, ['eeo', 'set', 'I prefer not to say.']).code, 0);
+  { const e = J(oldRoot, ["eeo", "set", "I prefer not to say."]); assert.equal(e.code, 0, e.stdout + e.stderr); }
   const oldRule = ov.loadOverlay().rules.find((r) => r.effect === 'exclude_term');
   assert.equal(J(oldRoot, ['rules', 'remove', oldRule.id]).code, 0);
   assert.equal(ov.loadOverlay().rules.length, 0, 'the old rule is gone');
@@ -148,7 +150,7 @@ test('an open batch finishes on the old version: no handover until it closes', (
   assert.equal(during.code, 0, during.stderr);
   assert.equal(during.json.instructions, undefined, 'the old version answers while the batch is open');
   assert.equal((during.json.upkeep || {}).todo, undefined, 'upkeep waits for the batch');
-  assert.equal((during.json.upkeep || {}).did, undefined);
+  assert.equal((during.json.upkeep || {}).notes, undefined);
   assert.equal(store.loadState().found.length, 1, 'the code item has not run');
   openedBy(null);
   assert.equal(J(oldRoot, ['start', 'status']).json.instructions, undefined, 'a batch with no opener is the old version\'s');
@@ -169,6 +171,22 @@ test('a removed plugin hands nothing over, and the old version still answers', (
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.json.instructions, undefined);
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
+});
+
+test('a report in a woken turn leaves the update lines in place, and the next attended report shows them once', () => {
+  setup();
+  const LINE = 'Sending automatically was turned off: it only sent jobs in Berlin. Say "send automatically" to turn it back on.';
+  store.updateState((s) => { s.upkeepStamp = store.loadState().upkeepStamp; s.upkeepSaid = [LINE]; s.notesSeen = 0; });
+  const woken = J(newRoot, ['report', '--unattended']);
+  assert.equal(woken.code, 0, woken.stderr);
+  assert.ok(!woken.stdout.includes(LINE), 'the woken report does not print the line');
+  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'and does not clear it');
+  assert.equal(store.loadState().notesSeen, 0);
+  const first = J(newRoot, ['report']);
+  assert.equal(first.code, 0, first.stderr);
+  assert.ok(first.stdout.includes(LINE), 'the attended report prints it');
+  assert.equal(store.loadState().upkeepSaid, undefined);
+  assert.ok(!J(newRoot, ['report']).stdout.includes(LINE), 'once');
 });
 
 test.after(() => { fs.rmSync(home, { recursive: true, force: true }); void os; });

@@ -13,7 +13,7 @@ const { keepConsentThrough } = await import('../../skills/everjobs-start/scripts
 
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
-const base = { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'], excludeCompanies: ['Acme'] } };
+const base = { eeoText: 'Decline every voluntary demographic question (test placeholder).', search: { role: 'engineer', place: 'Berlin', remote: false }, unattended: { minScore: 70, hosts: ['greenhouse'], excludeCompanies: ['Acme'] } };
 const writeProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(profileFile, JSON.stringify(p)); };
 const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
 const setup = (profile = base) => {
