@@ -90,3 +90,20 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   assert.equal(store.loadState().jobs[j.key].wantsFor, wantsNow());
   assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
 });
+
+test('the review hands J review show the level words and answers with levelHold; a later rank replaces it', () => {
+  const j = mkJob({ status: 'new', hash: 'h7', title: 'Internal Tools Engineer' });
+  reset(j);
+  setProfile(profile({ unattended: { ...U, excludeLevels: ['intern', 'junior'] } }));
+  const show = J('review', 'show', j.key);
+  assert.equal(show.code, 0);
+  const file = JSON.parse(fs.readFileSync(show.json.file, 'utf8'));
+  assert.deepEqual(file.person.neverAutoLevels, ['intern', 'junior']);
+  const rank = (extra) => J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h7', fit: 95, mark: 'fit', placeFit: 'yes', line: 'ok', ...extra }]));
+  assert.equal(rank({ levelHold: 'yes' }).code, 2, 'levelHold is true or false');
+  assert.equal(rank({ levelHold: true }).code, 0);
+  assert.equal(store.loadState().jobs[j.key].levelHold, true);
+  assert.equal(rank({}).code, 0);
+  assert.equal(store.loadState().jobs[j.key].levelHold, false, 'a new rank replaces the old judgment');
+  assert.equal(ap.unattendedRuleFailure({ ...store.loadState().jobs[j.key], ats: 'greenhouse' }, profile(), empty), null, '"Internal Tools" is not an intern: no title word holds it');
+});

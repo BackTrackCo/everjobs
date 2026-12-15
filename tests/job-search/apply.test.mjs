@@ -101,13 +101,15 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
   const cases = [
     ['applies', {}, null],
     ['host not in the rules', { ats: 'ashby' }, 'host_not_in_rules'],
-    ['role', { title: 'Account Manager' }, 'role_not_in_rules'],
+    ['a title with no role word: the review judged it, code never reads the title', { title: 'Member of Technical Staff' }, null],
+    ['a title that holds a level word: the review judged it, code never reads the title', { title: 'Internal Tools Engineer' }, null],
     ['placeFit no', { city: 'Paris, TX', placeFit: 'no' }, 'place_not_in_rules'],
     ['placeFit unsure (fail closed)', { city: 'Cambridge, MA', placeFit: 'unsure' }, 'place_not_in_rules'],
     ['placeFit missing (fail closed)', { city: 'Berlin', placeFit: undefined }, 'place_not_in_rules'],
     ['remote job, remote not said', { city: '', remote: true, placeFit: undefined }, 'place_not_in_rules'],
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
-    ['level', { title: 'Junior Engineer' }, 'level_excluded'],
+    ['the review judged the level to be one the person never sends on their own', { levelHold: true }, 'level_excluded'],
+    ['a job at that level the review did not hold', { title: 'Junior Engineer', levelHold: false }, null],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
     ['excluded company', { company: 'Evilcorp' }, 'company_excluded'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
@@ -229,7 +231,7 @@ test('unattended: the last submit check says no when a board refresh after the h
 });
 
 test('unattended: a job outside the rules goes to the attended queue with its reason', () => {
-  const j = ready({ title: 'Junior Engineer' });
+  const j = ready({ title: 'Junior Engineer', levelHold: true });
   const s = consented();
   s.jobs[j.key] = j;
   const r = run(s, { mode: 'unattended' });
@@ -253,17 +255,28 @@ test('consent needs complete rules, and no EEO text; no rule or lesson can recor
   assert.throws(() => ov.addLesson({ effect: 'unattended_consent', subject: 'x' }), /tighten-only/);
 });
 
-test('a person who works only remote records consent with no city; an empty place list without remote is still refused', () => {
-  const remoteOnly = { ...U, places: [], remote: true };
-  assert.deepEqual(ap.unattendedProblems({ unattended: remoteOnly }), []);
-  const s = stateWith();
-  assert.ok(ap.recordConsent(s, { unattended: remoteOnly }, empty(), NOW, 'skip').at, 'consent recorded');
-  for (const u of [{ ...U, places: [] }, { ...U, places: [], remote: false }, { ...U, places: undefined, remote: true }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW, 'skip'), /no place/);
+test('consent needs no role and no place: they are the review\'s call from the person\'s own words', () => {
+  for (const u of [{ minScore: 0, hosts: ['*'] }, { ...U, places: [], remote: true }, { ...U, roles: undefined, places: undefined }]) {
+    assert.deepEqual(ap.unattendedProblems({ unattended: u }), []);
+    assert.ok(ap.recordConsent(stateWith(), { unattended: u }, empty(), NOW, 'skip').at, 'consent recorded');
   }
-  // the review judges a remote job against the empty list, and that verdict passes the place gate
-  const p = { unattended: remoteOnly };
+  assert.deepEqual(ap.unattendedProblems({ unattended: { minScore: 0 } }), ['no hiring systems (a list, or "*" for any)']);
+  // the verdict, not a list of places in the rules, decides the place
+  const p = { unattended: { ...U, places: [], remote: true } };
   assert.notEqual(ap.unattendedRuleFailure(ready(), p, empty(), NOW), 'place_not_in_rules');
+});
+
+test('a level the person never wants sent on their own waits for their yes, in the report and at the gate, and a pick still goes through', () => {
+  const held = ready({ levelHold: true });
+  assert.equal(ap.unattendedRuleFailure(held, profile(), empty()), 'level_excluded');
+  assert.equal(ap.unattendedNeedsYes(held), true);
+  assert.equal(ap.unattendedNeedsYes(ready()), false);
+  assert.equal(ap.unattendedNeedsYes({ ...held, kept: true }), false, 'a job the person picked is their own choice');
+  assert.equal(ap.unattendedRuleFailure({ ...held, kept: true }, profile(), empty()), null);
+  // an attended path sends it after the yes: the level words limit automatic sending only
+  const s = stateWith(held);
+  s.approvals[held.key] = { sheetHash: 'sh1' };
+  assert.notEqual(ap.jobFailure({ job: held, state: s, profile: { ...profile(), applyMode: 'attended' }, overlay: empty(), mode: 'attended', now: NOW }), 'level_excluded');
 });
 
 test('hand-out order: a host with a "go last" lesson comes after the others', () => {

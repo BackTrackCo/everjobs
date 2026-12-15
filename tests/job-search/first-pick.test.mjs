@@ -87,9 +87,9 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/, 'the reply names only the job a hard limit holds');
   const { jobs } = store.loadState();
   const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
-  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'role words and the score floor do not hold the picked job, and it waits for no yes');
+  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'the score floor does not hold the picked job, and it waits for no yes');
   assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
-  assert.equal(gate(jobs[key(3)]), 'role_not_in_rules', 'the same job not picked is held by the rules');
+  assert.equal(gate(jobs[key(3)]), 'place_not_in_rules', 'the same job not picked is held: it has no place verdict');
   assert.equal(gate({ ...jobs[key(1)], layoffDue: true }), 'layoff_check_pending', 'a pick is not a yes to a layoff check still due');
   store.applyOps([{ op: 'layoff', key: key(1), warning: 'layoffs announced in November' }]);
   const warned = store.loadState().jobs[key(1)];

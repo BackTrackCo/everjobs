@@ -53,9 +53,7 @@ export function unattendedProblems(profile) {
   const u = profile.unattended;
   const p = [];
   if (!u) return ['the unattended rules are not set'];
-  if (!Array.isArray(u.roles) || !u.roles.length) p.push('no role terms');
-  // A person who works only remote names no city: an empty list with remote true, and the review judges each remote job by where they live.
-  if (!Array.isArray(u.places) || (!u.places.length && u.remote !== true)) p.push('no place (a person who works only remote: places [] and remote true)');
+  // The role and the place are the review's call, from the person's own words (the note, `places`, `search.remote`): nothing here repeats them.
   if (typeof u.minScore !== 'number') p.push('no lowest fit score');
   if (!Array.isArray(u.hosts) || !u.hosts.length || u.hosts.some((h) => typeof h !== 'string' || !h.trim())) p.push('no hiring systems (a list, or "*" for any)');
   return p;
@@ -145,12 +143,11 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a layoff, a stealth
 // company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
 // review's to judge, from the posting and the person's note.
-export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
+export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (job.levelHold === true && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
 // Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
 export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   const u = profile.unattended;
-  const title = job.title.toLowerCase();
   if (!u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
   if (injected(job)) return 'warning_blocks_unattended';
   // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment) keeps the job for the person.
@@ -161,11 +158,12 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
   }
   if (ownChoice(job)) return null;
-  if (!u.roles.some((r) => title.includes(String(r).toLowerCase()))) return 'role_not_in_rules';
   // Fail closed: only a review verdict of "yes" counts, for a remote job too (a "Remote - US only" job is not a yes for a person in Canada).
   // No verdict, "no" or "unsure" goes to attended. A verdict judged against other places is stale and never gets here (`verdictStale`).
   if (job.placeFit !== 'yes') return 'place_not_in_rules';
-  if ((u.excludeLevels || []).some((l) => title.includes(String(l).toLowerCase()))) return 'level_excluded';
+  // The levels the person never wants sent on their own are their words (`unattended.excludeLevels`). The review judges each job against them
+  // and says so on its verdict (`levelHold`): such a job waits for the person's yes. Code never looks for those words in a title.
+  if (job.levelHold === true) return 'level_excluded';
   const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
   if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
