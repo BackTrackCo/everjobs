@@ -14,7 +14,7 @@ import { iso, marketplacePosting, plainText } from './marketplace.mjs';
 // GET only, logged out, no redirect followed): We Work Remotely's
 // category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit, or contract work, is the
 // review's call. The role words only put the projects in order (the ones that hold more of the person's words come first), and a run
-// takes the first of them, the rest wait for the next run with the cursor held back, so none is dropped or lost. Code stores each project
+// takes the first of them, the rest go to a carry in state for the next run, so none is dropped or lost. Code stores each project
 // once and keeps a cursor for each source. Exact fields of an API (Himalayas' employment type) are still checked. Upwork is the one paid
 // source (paid.mjs).
 export const SOURCES = ['wwr', 'himalayas'];
@@ -22,7 +22,7 @@ const NAMES = { wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// The words a project must match: the person's own role, role words and variants (the same words Hacker News reads by), or the caller's.
+// The words that put the projects in order: the person's own role, role words and variants (the same words Hacker News reads by), or the caller's.
 export function wordsOf(profile, given) {
   const own = cleanWords(given);
   if (own.length) return own;
@@ -36,11 +36,10 @@ export function matchCount(text, words) {
   return words.filter((w) => w.split(/\s+/).filter(Boolean).every((tok) => new RegExp(`(^|[^a-z0-9])${esc(tok)}`, 'i').test(t))).length;
 }
 
-// ---- the four readers: each returns {items: [{post, hits}], newest} and throws a short reason when the source did not answer or changed shape ----
+// ---- the two readers: each returns {items: [{post, hits}], newest} and throws a short reason when the source did not answer or changed shape ----
 
 async function get(url, fetch, accept, etag) {
-  const res = await guardedFetch(url, { headers: { accept, ...(etag ? { 'if-none-match': etag } : {}) } }, fetch, { freelance: true });
-  return res;
+  return guardedFetch(url, { headers: { accept, ...(etag ? { 'if-none-match': etag } : {}) } }, fetch, { freelance: true });
 }
 
 const tag = (xml, name) => { const m = new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(xml); return m ? m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim() : ''; };
@@ -78,10 +77,11 @@ export async function readWwr({ fetch, words, since, sleep = sleepMs, etags = {}
     }
   }
   if (!answered) throw new Error(failed[0] || 'no feed answered');
-  return { items: [...found.values()], newest, etags: newTags, failed };
+  // The 11 feeds share one cursor: a feed that did not answer holds it back, so its older posts are read in the next run (the stored ones are skipped).
+  return { items: [...found.values()], newest: failed.length ? since : newest, etags: newTags, failed };
 }
 
-// Himalayas' terms ask for a visible link to the job on Himalayas as the source and the job's own applicationLink for the apply action.
+// Himalayas: a sample of the newest jobs (`himalayasPages` pages of 20) each run, and the cursor then passes the rest. Its terms ask for a visible link to the job on Himalayas as the source and the job's own applicationLink for the apply action.
 export async function readHimalayas({ fetch, words, since, sleep = sleepMs }) {
   const found = new Map();
   let newest = since;

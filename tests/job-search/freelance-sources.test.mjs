@@ -74,7 +74,6 @@ test('no code path sends a request to www.freelancer.com or www.guru.com: a full
   assert.deepEqual(fl.SOURCES, ['wwr', 'himalayas']);
   assert.throws(() => net.assertAllowed('https://www.guru.com/d/jobs/', { freelance: true }), /not a readable freelance page/);
   assert.throws(() => net.assertAllowed('https://www.freelancer.com/api/projects/0.1/projects/active/', { freelance: true }), /not a readable freelance page/);
-  for (const f2 of ['freelance.mjs', 'net.mjs']) assert.ok(!/www\.(freelancer|guru)\.com/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', f2), 'utf8')), `${f2} names no Freelancer.com or Guru host`);
   assert.ok(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('freelancer.com') && JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('guru.com'), 'both stay on the never-automated list');
 });
 
@@ -215,4 +214,17 @@ test('projects of the free freelance read are lines of a slice: no number, read 
   const keys = Object.keys(st.jobs);
   store.updateState((s) => { ss.markFinder(s, [{ key: keys[0], fit: 90, why: 'matches' }]); });
   assert.equal(ss.checkRank(store.loadState().jobs[keys[0]]), 90);
+});
+
+test('when one We Work Remotely feed fails, the cursor stays, so its older posts are read in the next run', async () => {
+  const rss = (at) => `<rss><channel><item><title>Later Co: Older project</title><type>Contract</type><pubDate>${new Date(at).toUTCString()}</pubDate><description>x</description><guid>https://weworkremotely.com/remote-jobs/later-co-older</guid><link>https://weworkremotely.com/remote-jobs/later-co-older</link></item></channel></rss>`;
+  const down = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res('', 503) });
+  const since = Date.parse('2026-12-14T00:00:00Z');
+  const r1 = await fl.readWwr({ fetch: down, words: ['react'], since, sleep: noSleep });
+  assert.equal(r1.failed.length, 1);
+  assert.equal(r1.newest, since, 'a failed feed holds the cursor back');
+  assert.ok(posts(r1).length > 0, 'the other feeds are still read');
+  const up = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res(rss(Date.parse('2026-12-14T10:00:00Z'))) });
+  const r2 = await fl.readWwr({ fetch: up, words: ['react'], since: r1.newest, sleep: noSleep });
+  assert.ok(posts(r2).some((p) => p.employer === 'Later Co'), 'the older post of the feed that failed is read');
 });

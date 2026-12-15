@@ -90,9 +90,6 @@ export function assertEventRead(url) {
 // The free freelance readers (freelance.mjs): one host and one path each, GET only, logged out, no redirect followed. We Work Remotely's
 // category feeds and Himalayas' jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying; `upwork.com` and `fiverr.com`
 // have no path here at all.
-export const FREELANCE_KEYS = {
-  'himalayas.app': ['limit', 'cursor'],
-};
 export function assertFreelanceRead(url) {
   const u = new URL(url);
   const host = u.hostname.toLowerCase();
@@ -104,7 +101,7 @@ export function assertFreelanceRead(url) {
     const m = /^\/categories\/([a-z-]+)\.rss$/.exec(u.pathname);
     if (m && graph().freelanceRead.wwrCategories.includes(m[1])) return;
   }
-  if (host === 'himalayas.app' && u.pathname === '/jobs/api' && only(FREELANCE_KEYS[host])) return;
+  if (host === 'himalayas.app' && u.pathname === '/jobs/api' && only(['limit', 'cursor'])) return;
   throw bad();
 }
 
