@@ -318,7 +318,7 @@ export function gettingReady(state, profile, overlay, now = Date.now()) {
 }
 
 // The one Tenjin line left: an outdated Tenjin stops the paid features the person picked, so it says so once. A person without Tenjin gets
-// no line about it (the paid extras card and the card after the first pick are the only times money comes up).
+// no line about it (the paid extras card is the only time money comes up).
 // The line is recorded in `state.money.hints` when a command prints it (`out` in jobs.mjs), so it shows once; within one command it is
 // returned once. Only the J command line records (`hintLedger.on`); a library call from a test or the watcher reads the ledger and records nothing.
 export const hintLedger = { on: false };
@@ -334,10 +334,10 @@ export function tenjinHint(state, moment) {
   return { moment, status: t.status, line };
 }
 // The paid extras card comes before the first search: every command that hands out a free path calls askFirst before it. An unattended
-// turn never asks. No other money ask rides on the work list (lib/money.mjs has the two asks and the runway and limit asks).
+// turn never asks. No other money ask rides on the work list (lib/money.mjs has the setup card and the runway and limit asks).
 export function askFirst(state, moment, { unattended = false } = {}) {
   if (!setupDue(state, { attended: !unattended })) return null;
-  return { ask: 'money', kind: 'setup', moment, next: 'ask it with J ask money (one card, once, several options can be picked), then record J money pick <features> ("Stay free" or no option is none)' };
+  return { ask: 'money', kind: 'setup', moment, next: 'ask it with J ask money (one card, once, several options can be picked), then record J money pick <features> ("Stay free" alone or no option is none)' };
 }
 
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.

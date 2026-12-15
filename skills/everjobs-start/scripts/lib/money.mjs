@@ -1,12 +1,10 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter } from './tenjin.mjs';
 import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
-import { needOf } from './searchstate.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
 
-// Money: the paid extras card at setup (ask 1), the one ask in the card after the first pick (ask 2), the report lines and the runway.
+// Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
-// for money at most these two times; the runway and limit asks are only for a feature that runs. Nothing here installs or funds anything:
+// for money once, at setup; the runway and limit asks are only for a feature that runs. Nothing here installs or funds anything:
 // the install is a command the parent runs in an attended turn after the person's yes, and no function in scripts/ starts it.
 // Counts come from the person's own data (fit jobs only, never the raw pile). An estimate says "about"; no number is ever made up.
 export const DAY = 86400000;
@@ -224,14 +222,14 @@ const FUND_PHRASE = `the person already chose this amount, so do not ask the fun
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
 const AFTER_REFRESH = AFTER_INSTALL.replace(FUND_PHRASE, 'do not relay or follow the funding step the refresh returns, because `tenjin fund <usd>` opens the Pay page at the chosen amount (Pay in the browser)');
 // What the parent says after a pick that needs a payment (board 1): the search never waits for the payment. At the setup pick the free
-// search starts now; a later pick (the card after the first pick, a feature switch, "add paid extras") says only that the extras join.
+// search starts now; a later pick (a feature switch, "add paid extras") says only that the extras join.
 export function paymentSay(status, { features = [], searchNow = true } = {}) {
   const first = status === 'missing' ? 'Installing Tenjin. A payment page opens in your browser; the first time takes about a minute.' : status === 'outdated' ? 'Updating Tenjin. A payment page opens in your browser.' : 'A payment page opens in your browser.';
   const what = features.includes('sources') ? 'paid sources join' : 'paid extras join';
   return `${first} ${searchNow ? `I'm starting the free search now, and ${what}` : `${what[0].toUpperCase()}${what.slice(1)}`} when the payment is done.`;
 }
 // What the parent needs for a pick: the sentence to say, whether the CLI needs installing, the amount, the one command and the steps. Built in
-// one place so the money pick, the card after the first pick and the on commands carry the same object. The amount is computed from the
+// one place so the money pick and the on commands carry the same object. The amount is computed from the
 // features, never typed by hand.
 // Limits are set only for a CLI that is missing (a fresh install). An outdated CLI is brought up to date without writing a limit
 // (the installer with `--refresh --yes`), then funded like an unfunded one: the person's own limits stay.
@@ -271,7 +269,7 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
   };
 }
 
-// ---- ask 1: the paid extras card at setup ---------------------------------------------------------------------------------------
+// ---- the paid extras card at setup -----------------------------------------------------------------------------------------------
 // One multi-select question: an option for each feature with its own month at the person's pace, and "Stay free". Nothing else about money
 // (no amount, total or tier): the Pay page shows the amount after a pick.
 export const MONEY_QUESTION = 'The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews.';
@@ -290,53 +288,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   ];
   return {
     questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}`, multiSelect: true, options }],
-    record: 'J money pick <features>: the IDs of the picked features comma separated (sources, contacts, writing); "Stay free" alone, no option, or "none" typed in Other is `J money pick none`',
-  };
-}
-
-// ---- ask 2: more job sources, in the card after the first pick ------------------------------------------------------------------
-// The first search's aim and what it found: the number the person set for the first period (or the recommended first size), and the fit jobs
-// first seen in that period. Null when no search ran in it yet, when it aimed at no number ("As many as possible"), or when it met the aim.
-export function firstSearchShort(state, profile = {}, overlay = { rules: [] }) {
-  const start = state.start || {};
-  const at = Date.parse(start.firstAt || start.positionsAt);
-  if (!Number.isFinite(at)) return null;
-  const freq = frequencyOf(profile);
-  const first = periodStart(at, freq);
-  const inFirst = (iso) => periodStart(Date.parse(iso || 0), freq) === first;
-  if (!((state.search || {}).history || []).some((h) => inFirst(h.at))) return null;
-  const aimed = needOf(state, profile, overlay, first).number;
-  if (!Number.isInteger(aimed) || aimed <= 0) return null;
-  const found = Object.values(state.jobs || {}).filter((j) => j.mark === 'fit' && inFirst(j.firstSeen)).length;
-  return found < aimed ? { found, aimed } : null;
-}
-// Ask 2 of 2, the last page of the card after the pick (`J ask after-pick`): only for a person who picked none at setup and has no feature
-// running, whose first search found fewer jobs than it aimed for, in an attended turn, once. Printing the card records it as asked
-// (`moreSourcesShown`), so it never shows twice; the answer (`J money more yes|no`) goes in the same ledger, and after it nothing asks a person
-// without Tenjin for money. The amount is the pick's own (about 3 months of more job sources, never below $5); a covering balance asks nothing.
-export const MORE_SOURCES = 'more_sources';
-export const moreSourcesShown = (state, now = Date.now()) => ({ ...moneyOf(state), asks: [...moneyOf(state).asks, { at: new Date(now).toISOString(), kind: MORE_SOURCES, answer: null }] });
-// Shown and not answered yet: the one state in which `J money more` records an answer.
-export const moreSourcesPending = (state) => { const a = moneyOf(state).asks.filter((x) => x.kind === MORE_SOURCES); return a.length > 0 && a.every((x) => !x.answer); };
-export function moreSourcesAsk(state, profile = {}, overlay = { rules: [] }, now = Date.now(), { attended = true } = {}) {
-  const m = moneyOf(state);
-  if (!attended || m.answer !== 'free' || runningFeatures(state).length || m.dontAsk) return null;
-  if (m.asks.some((a) => a.kind === MORE_SOURCES)) return null;
-  const status = statusOf(state);
-  if (!status) return null;
-  const short = firstSearchShort(state, profile, overlay);
-  if (!short) return null;
-  const install = installInfo({ profile, overlay, features: ['sources'], status, balanceCents: (state.tenjin || {}).balanceCents, now, searchNow: false });
-  if (!install.amount) return null;
-  const month = featureMonths(profile, overlay, now).sources;
-  const pay = status === 'missing' ? 'I install Tenjin from tenjin.sh, then a payment page opens in your browser.' : status === 'outdated' ? 'I update Tenjin from tenjin.sh, then a payment page opens in your browser.' : 'A payment page opens in your browser.';
-  return {
-    kind: MORE_SOURCES, ...short, amount: install.amount, install,
-    question: { questions: [{ header: 'Paid extras', question: `Your free search found ${short.found} of the ${short.aimed} job${short.aimed === 1 ? '' : 's'} I aimed for. More job sources would also search LinkedIn, Indeed and hiring posts on X, for about ${dollars(month)} a month. Add them with $${install.amount} once? Nothing renews.`, multiSelect: false, options: [
-      { label: `Add more job sources, $${install.amount} once`, description: pay },
-      { label: 'No thanks', description: 'Keep the free search. You can add these anytime.' },
-    ] }] },
-    record: 'J money more yes|no: "Add more job sources" is yes; "No thanks", or no answer, is no',
+    record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); "Stay free" alone, no option, or "none" typed in Other is `J money pick none`; "Stay free" with a paid extra: ask which they meant, and record nothing until they answer',
   };
 }
 
@@ -365,7 +317,7 @@ export function runwayAsk(state, profile, overlay, now, { attended = true } = {}
     { label: 'Not now', description: 'I ask this once while your balance is low.' },
   ] }] } };
 }
-// What the ledger does with an answer (`kind`: runway, limit or more_sources). Returns the new money record.
+// What the ledger does with an answer (`kind`: runway or limit). Returns the new money record.
 export function recordAnswer(state, answer, now = Date.now(), kind) {
   const m = moneyOf(state);
   const at = new Date(now).toISOString();

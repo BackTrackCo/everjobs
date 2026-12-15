@@ -29,16 +29,6 @@ const fit = (i, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jo
 const plain = () => { for (const r of J('rules').json || []) J('rules', 'remove', r.id); J('profile', 'set', JSON.stringify({ frequency: 'daily' })); };
 const FEATURE_LIST = ['sources', 'contacts', 'writing'];
 const put = (s, ...jobs) => { for (const j of jobs) s.jobs[j.key] = j; return s; };
-// A person who picked Stay free at setup today, whose first search found `found` fit jobs: the aim is the recommended 20 (no rule set).
-const shortFirst = (status, found = 2) => {
-  plain();
-  const now = new Date().toISOString();
-  reset({ tenjin: { status }, start: { firstAt: now }, money: { answer: 'free', features: [], noDay: money.dayOf(Date.now()) } });
-  store.updateState((s) => { s.search.history = [{ id: 's1', kind: 'sweep', at: now }]; for (let i = 0; i < found; i++) put(s, fit(900 + i, { firstSeen: now })); });
-};
-// The Paid extras page of the card after the pick (`J ask after-pick`), or null when the card has none.
-const extrasPage = (card) => { for (const c of card.cards || []) { const i = c.ids.indexOf('more_sources'); if (i >= 0) return c.questions[i]; } return null; };
-
 // ---- the setup choice ----------------------------------------------------------------------------------------------------
 test('J ask money: the paid extras card, an option for each feature with its own month, and Stay free; no amount, no total', () => {
   reset({ ...eligible, tenjin: { status: 'missing' } });
@@ -96,7 +86,7 @@ test('J ask money asks a ready Tenjin and an older state too, asks nothing once 
   assert.equal(J('ask', 'money').json.asked, false, 'the choice is made once');
 });
 
-test('Stay free, the empty answer, "none" and "free" typed in Other are the free path; text that is not feature IDs is refused and records nothing', () => {
+test('Stay free, the empty answer, "none" and "free" typed in Other are the free path; text that is not feature IDs, or Stay free with a paid extra, is refused and records nothing', () => {
   for (const words of [[], ['none'], ['free'], ['Free for now'], ['No'], ['Stay', 'free'], ['Stay free']]) {
     reset({ ...eligible, tenjin: { status: 'missing' } });
     const r = J('money', 'pick', ...words);
@@ -116,6 +106,11 @@ test('Stay free, the empty answer, "none" and "free" typed in Other are the free
     const s = store.loadState();
     assert.deepEqual([money.hasChoice(s), money.runningFeatures(s), s.tenjinSetup || null], [false, [], null], words.join(' '));
   }
+  // "Stay free" with a paid extra is neither: nothing is recorded, and the agent asks which they meant
+  reset({ ...eligible, tenjin: { status: 'missing' } });
+  const mixed = J('money', 'pick', 'sources', 'Stay free');
+  assert.deepEqual([mixed.code, money.hasChoice(store.loadState()), money.runningFeatures(store.loadState())], [2, false, []]);
+  assert.match(mixed.json.next, /"Stay free" with a paid extra, or an unclear answer: ask them which they meant, and record nothing until they answer/);
   // IDs in any order, comma or space separated
   assert.deepEqual(money.parseFeatures(['writing,', 'sources']).features, ['sources', 'writing']);
   assert.deepEqual(money.parseFeatures(['sources,contacts,writing']).features, FEATURE_LIST);
@@ -298,21 +293,11 @@ test('only a missing CLI gets limits; an outdated one is refreshed and funded wi
   assert.doesNotMatch(o.install.steps, /follow the funding step it returns/);
   assert.equal(o.install.budget, null);
   assert.equal(store.loadState().money.budget || null, null, 'no Job Search budget on an outdated CLI');
-  // a yes on the Paid extras page after the pick, on an outdated CLI, records none either
-  shortFirst('outdated');
-  J('ask', 'after-pick');
-  assert.equal(J('money', 'more', 'yes').json.recorded, 'pick');
-  assert.equal(store.loadState().money.budget || null, null);
   // a missing CLI: the limits are Job Search's own and are recorded
   reset({ ...eligible, tenjin: { status: 'missing' } });
   const fresh = J('money', 'pick', 'sources').json;
   assert.match(fresh.install.steps, /do not ask the funding question the install returns/, 'a fresh install: --fund names the amount, so the question is not asked again');
   assert.equal(store.loadState().money.budget.setBy, 'job-search');
-  shortFirst('missing');
-  J('ask', 'after-pick');
-  J('money', 'more', 'yes');
-  assert.equal(store.loadState().money.budget.setBy, 'job-search');
-  assert.deepEqual(store.loadState().money.features, ['sources'], 'a yes on the Paid extras page turns on more job sources');
 });
 
 test('the daily budget Job Search set is raised on a feature that spends more from the live value, never lowered, and never touched once the person owns it', () => {
@@ -478,87 +463,7 @@ test('after Stay free nothing at any moment asks for money: the application-page
   assert.deepEqual([first.ask.ask, first.ask.kind, first.gate], ['money', 'setup', undefined]);
 });
 
-test('ask 2 reads the first search: its aim for the first period, and the fit jobs first seen in that period', () => {
-  const prof = { search: { role: 'e', place: 'Berlin' }, frequency: 'daily' };
-  const today = new Date(NOW).toISOString();
-  const tomorrow = new Date(NOW + DAY).toISOString();
-  const base = () => { const s = store.emptyState(); s.start = { firstAt: today }; return s; };
-  const s = base();
-  put(s, fit(1, { firstSeen: today }), fit(2, { firstSeen: today }));
-  assert.equal(money.firstSearchShort(s, prof, empty), null, 'no search ran in the first period yet: no claim');
-  s.search.history = [{ id: 's1', kind: 'sweep', at: today }];
-  assert.deepEqual(money.firstSearchShort(s, prof, empty), { found: 2, aimed: 20 }, 'the recommended first size');
-  put(s, fit(3, { firstSeen: today, mark: 'possible' }), fit(4, { firstSeen: tomorrow }), fit(5, { firstSeen: today, status: 'skipped' }));
-  assert.deepEqual(money.firstSearchShort(s, prof, empty), { found: 3, aimed: 20 }, 'a possible job and a later one do not count; a fit job the person skipped was still found');
-  const at = new Date(NOW).toISOString().slice(0, 10);
-  const catchUp = { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 4, perRound: 2, at: today }, words: 'n', date: at }], lessons: [] };
-  assert.deepEqual(money.firstSearchShort(s, prof, catchUp), { found: 3, aimed: 4 }, 'the person\'s own number for the first period');
-  assert.equal(money.firstSearchShort(s, prof, { rules: [{ id: 'p', effect: 'period_max', value: 3, words: 'n', date: at }], lessons: [] }), null, 'the aim was met');
-  assert.equal(money.firstSearchShort(s, prof, { rules: [{ id: 'p', effect: 'period_max', value: 'none', words: 'n', date: at }], lessons: [] }), null, '"As many as possible" aims at no number');
-  assert.equal(money.firstSearchShort({ ...s, start: {} }, prof, empty), null, 'no start, no first search');
-});
-
-test('ask 2 is the last page of the card after the pick: only after Stay free with a short first search, in an attended turn, once; either answer ends it', () => {
-  const page = () => extrasPage(J('ask', 'after-pick').json);
-  const more = (s) => money.moneyOf(s).asks.filter((a) => a.kind === money.MORE_SOURCES).map((a) => a.answer);
-  shortFirst('missing');
-  const amount = money.fundAmount({ frequency: 'daily' }, empty, ['sources'], Date.now());
-  assert.ok(amount >= money.MIN_FUND);
-  assert.equal(J('money', 'more', 'yes').json.recorded, false, 'nothing to answer before the page was shown');
-  const card = J('ask', 'after-pick').json;
-  const last = card.cards.at(-1);
-  assert.equal(last.ids.at(-1), money.MORE_SOURCES, 'the last page of the card');
-  const x = last.questions.at(-1);
-  assert.deepEqual([x.header, x.multiSelect], ['Paid extras', false]);
-  assert.deepEqual(x.options.map((o) => o.label), [`Add more job sources, $${amount} once`, 'No thanks'], 'the pick\'s own amount');
-  assert.match(x.question, new RegExp(`^Your free search found 2 of the 20 jobs I aimed for\\..*about \\${prices.dollars(prices.featureMonths({ frequency: 'daily' }, empty, Date.now()).sources)} a month\\. Add them with \\$${amount} once\\?`));
-  assert.match(x.options[0].description, /tenjin\.sh/, 'a missing Tenjin: the option says it installs Tenjin');
-  assert.match(card.next, /J money more yes\|no/);
-  assert.deepEqual(more(store.loadState()), [null], 'printed, so asked');
-  assert.equal(page(), null, 'once: the card printed again has no such page, answered or not');
-  // no thanks: never again
-  assert.equal(J('money', 'more', 'no').json.recorded, 'no');
-  assert.equal(page(), null);
-  assert.equal(J('money', 'more', 'yes').json.recorded, false, 'a late yes to an ask that is over records nothing');
-  assert.deepEqual(money.runningFeatures(store.loadState()), []);
-  // who never sees it
-  const notDue = (label, setup) => { shortFirst('missing'); store.updateState(setup); assert.equal(page(), null, label); assert.deepEqual(more(store.loadState()), [], `${label}: nothing recorded`); };
-  notDue('paid extras picked at setup', (s) => { s.money = { answer: 'pick', features: ['sources'] }; });
-  notDue('the setup card not answered yet', (s) => { s.money = {}; });
-  notDue('more job sources turned on since', (s) => { s.money = { ...s.money, features: ['sources'] }; });
-  notDue('the first search met its aim', (s) => { for (let i = 0; i < 20; i++) put(s, fit(800 + i, { firstSeen: s.start.firstAt })); });
-  notDue('a ready Tenjin whose balance covers it adds nothing', (s) => { s.tenjin = { status: 'ready', balanceCents: 100000 }; });
-  shortFirst('missing');
-  store.updateState((s) => { s.batch = { mode: 'unattended', openedAt: new Date().toISOString(), touchedAt: new Date().toISOString(), denied: [] }; });
-  assert.equal(page(), null, 'never in an unattended turn');
-  assert.equal(J('money', 'more', 'yes').code, 4);
-  store.updateState((s) => { s.batch = null; });
-  assert.deepEqual(more(store.loadState()), [], 'a woken turn records nothing, so the page still comes in the next attended turn');
-  assert.equal(money.moreSourcesAsk(store.loadState(), {}, empty, Date.now(), { attended: false }), null);
-  // a yes turns on more job sources, with the install for them, and ends the ask
-  assert.ok(page());
-  const yes = J('money', 'more', 'yes').json;
-  assert.deepEqual([yes.recorded, yes.features, yes.amount], ['pick', ['sources'], amount]);
-  assert.equal(yes.install.say, money.paymentSay('missing', { features: ['sources'], searchNow: false }), 'after the first search it says only that the paid sources join');
-  assert.match(yes.install.command, new RegExp(`--fund ${amount}`));
-  assert.deepEqual(money.runningFeatures(store.loadState()), ['sources']);
-  assert.equal(page(), null);
-  assert.deepEqual(more(store.loadState()), [null, 'yes']);
-});
-
-test('a yes on the Paid extras page adds more job sources to what runs: a feature turned on after the card printed stays, and a fresh install sizes its limits for both', () => {
-  shortFirst('missing');
-  assert.ok(extrasPage(J('ask', 'after-pick').json));
-  J('writing', 'on');
-  const yes = J('money', 'more', 'yes').json;
-  assert.deepEqual(money.runningFeatures(store.loadState()), ['sources', 'writing']);
-  const both = money.budgetFor({ frequency: 'daily' }, empty, ['sources', 'writing'], Date.now());
-  assert.ok(both > money.budgetFor({ frequency: 'daily' }, empty, ['sources'], Date.now()), 'better writing raises the limit');
-  assert.deepEqual([yes.install.budget, money.moneyOf(store.loadState()).budget.usd], [both, both]);
-  assert.equal(yes.amount, money.fundAmount({ frequency: 'daily' }, empty, ['sources'], Date.now()), 'the amount is the one the page showed');
-});
-
-test('a person without Tenjin is asked about money at most twice: the setup card, the card after the first pick, then never again', () => {
+test('a person without Tenjin is asked about money once: the setup card, then never again, also after a short first search', () => {
   plain();
   reset({ ...eligible, tenjin: { status: 'missing' } });
   J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Berlin' }, frequency: 'daily' }));
@@ -570,10 +475,8 @@ test('a person without Tenjin is asked about money at most twice: the setup card
   look('ask money again', J('ask', 'money'));
   const now = new Date().toISOString();
   store.updateState((s) => { s.start = { ...(s.start || {}), firstAt: now }; s.search.history = [{ id: 's1', kind: 'sweep', at: now }]; put(s, fit(1, { firstSeen: now })); });
-  look('the card after the pick', J('ask', 'after-pick'));
-  J('money', 'more', 'no');
   for (const [label, args] of [['ask after-pick', ['ask', 'after-pick']], ['ask money', ['ask', 'money']], ['search plan', ['search', 'plan']], ['work', ['work']], ['tenjin', ['tenjin']], ['report', ['report']], ['report all', ['report', '--all']]]) look(label, J(...args));
-  assert.deepEqual(asks, ['ask money', 'the card after the pick'], 'the setup card and ask 2; nothing after');
+  assert.deepEqual(asks, ['ask money'], 'the setup card; nothing after');
 });
 
 test('a payment that did not finish is said once, in an attended turn, after the funds watch is over; Tenjin ready says nothing', () => {
@@ -685,8 +588,8 @@ test('the hiring managers feature is the 5 best jobs each week: the text, the ru
   plain();
 });
 
-test('an explicit "add paid extras" returns the paid extras card at once, after Stay free and No thanks, and on a ready Tenjin with no paid extra running', () => {
-  reset({ ...eligible, tenjin: { status: 'missing' }, money: { answer: 'free', noDay: '2026-01-01', dontAsk: true, asks: [{ at: '2026-11-01T00:00:00.000Z', kind: 'more_sources', answer: 'no' }] } });
+test('an explicit "add paid extras" returns the paid extras card at once, after Stay free and an old "Don\'t ask again", and on a ready Tenjin with no paid extra running', () => {
+  reset({ ...eligible, tenjin: { status: 'missing' }, money: { answer: 'free', noDay: '2026-01-01', dontAsk: true } });
   for (let i = 1; i <= 3; i++) store.updateState((s) => { const j = fit(i); s.jobs[j.key] = j; });
   assert.equal(J('ask', 'money').json.asked, false, 'the asks nobody made stay closed');
   const r = J('money', 'add-tenjin').json;

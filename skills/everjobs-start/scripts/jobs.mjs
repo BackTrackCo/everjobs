@@ -38,7 +38,7 @@ import { dollars, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
-import { FALLBACK_REASONS, FEATURES, MORE_SOURCES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, fundAmount, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moreSourcesAsk, moreSourcesPending, moreSourcesShown, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
+import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, fundAmount, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
@@ -73,7 +73,7 @@ const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the appl
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
 const changedSinceShown = (job) => Boolean(job.approvalShown && job.approvalShown.first && job.approvalShown.first !== job.sheet.hash);
 // The contacts offer comes once, right after the first send, and only when finding people each week asks for no new payment: paid extras
-// on, Tenjin ready, and hiring managers not on yet. Otherwise it never comes: paid extras are asked at most twice.
+// on, Tenjin ready, and hiring managers not on yet. Otherwise it never comes: paid extras are asked once, at setup.
 const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runningFeatures(st).length > 0 && !runningFeatures(st).includes('contacts');
 
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
@@ -437,8 +437,7 @@ function dropFeature(s, feature) {
   const next = runningFeatures(s).filter((f) => f !== feature);
   s.money = { ...m, features: next, featuresAt: { ...(m.featuresAt || {}), [feature]: new Date().toISOString() }, ...(feature === 'sources' ? { sourcesOff: true } : {}) };
 }
-// The payment for paid extras the caller just turned on (the setup card sets the whole list; a yes on the page after the pick adds sources):
-// the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
+// The payment for the paid extras a pick just turned on: the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
 // sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
 // says ready; `state.tenjinSetup` lets J tenjin say once if the payment did not finish.
 function payFor(features, { searchNow }) {
@@ -544,15 +543,14 @@ const commands = {
       ...(payment ? { payment } : {}),
       next: r.status === 'ready'
         ? readyNext
-        : 'Tenjin is not ready, so the free search runs. Money comes up only in the paid extras card at setup (J ask money) and, when it applies, once on the card after the pick (J ask after-pick); ask nothing else about it.',
+        : 'Tenjin is not ready, so the free search runs. Money comes up only in the paid extras card at setup (J ask money); ask nothing else about it.',
       ...(r.status === 'ready' ? budgetNote() : {}),
       ...(r.status === 'ready' ? (laterAskPayload(flags.unattended !== true) || {}) : {}),
     });
   },
 
 
-  // The paid extras and their ledger. `J ask money` is the card at setup (and the runway ask); `J money pick` records the picked features, and
-  // `J money more` the answer to the Paid extras page of the card after the pick (`J ask after-pick`).
+  // The paid extras and their ledger. `J ask money` is the card at setup (and the runway ask); `J money pick` records the picked features.
   // Nothing here installs or funds anything: the parent runs the install command it prints, in an attended turn, after the pick.
   async money([sub, ...words], flags = {}) {
     if (sub === 'pick') {
@@ -560,7 +558,7 @@ const commands = {
       // Only feature IDs, or an empty answer, "none", "free" or "Stay free" (the free path). Other words are refused and nothing is recorded: a
       // guess from free text could turn on a feature the person declined.
       const { features, unrecognized } = parseFeatures(words);
-      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
+      if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined. "Stay free" with a paid extra, or an unclear answer: ask them which they meant, and record nothing until they answer' }, 2);
       const now = Date.now();
       if (!features.length) {
         updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
@@ -570,18 +568,6 @@ const commands = {
       const searchNow = !hasChoice(loadState());
       featureOn(features, { replace: true });
       return out(payFor(features, { searchNow }));
-    }
-    if (sub === 'more') {
-      // The answer to ask 2 of 2. A yes adds more job sources to what runs (a feature turned on since the card printed stays) and prints its
-      // payment; either answer is recorded, so the ask never comes again.
-      if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no money answer in an unattended turn: nobody can answer' }, 4);
-      const answer = words[0];
-      if (!['yes', 'no'].includes(answer)) return out({ error: 'money more yes|no' }, 2);
-      if (!moreSourcesPending(loadState())) return out({ recorded: false, why: 'no Paid extras page waits for an answer: it was not shown, or it was answered' });
-      updateState((s) => { s.money = recordAnswer(s, answer, Date.now(), 'more_sources'); });
-      if (answer === 'no') return out({ recorded: 'no', next: 'the free search runs; nothing else asks about money' });
-      featureOn(['sources']);
-      return out(payFor(['sources'], { searchNow: false }));
     }
     if (sub === 'budget') {
       // After the person turns on a feature that spends more: print the raise (if any) for the parent to run in this attended turn.
@@ -615,7 +601,7 @@ const commands = {
       const overlay = loadOverlay();
       return out({ money: moneyOf(st), features: featuresOf(st), runway: runwayOf(st, profile, overlay, Date.now()), month: monthCents(st, profile, overlay, Date.now()) });
     }
-    return out({ error: 'money status | pick <features> | more yes|no | budget | budget-set <usd> | add-tenjin' }, 2);
+    return out({ error: 'money status | pick <features> | budget | budget-set <usd> | add-tenjin' }, 2);
   },
 
   // The features and their own switches. Off keeps the budget as it is; on, with Tenjin not ready, starts the install or the funding with that
@@ -2169,26 +2155,20 @@ const commands = {
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
       const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
-      // Ask 2 of 2, last: the Paid extras page, only for a person who chose Stay free and whose first search came up short (lib/money.mjs).
-      // Nothing goes after it.
-      const more = kind === 'after-pick' ? moreSourcesAsk(st, profile, overlay, Date.now()) : null;
-      const extras = more ? [{ id: MORE_SOURCES, question: more.question.questions[0] }] : [];
-      const pages = [...referrals, ...answers, ...extras];
+      const pages = [...referrals, ...answers];
       const cards = cardsOf(pages);
       for (const c of cards) { const bad = qs.validateAsk({ questions: c.questions }, { marker: false }); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       updateState((s) => {
         s.factPlan = Object.fromEntries(answers.map((p) => [p.id, p.plan]));
         if (kind === 'after-pick' && cards.length) s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } };
-        if (more) s.money = moreSourcesShown(s); // printed: asked, so it never shows again
       });
-      const moreIds = more ? `the Paid extras page with J money more yes|no ("No thanks", or no answer, is no; on a yes follow its install.steps); ` : '';
       const referralIds = referrals.length ? 'the Referrals pages: run J referral list set --words "<their answer>" --json \'[{"company","referrer"}]\' once for all of them, with each company they picked or typed and any referrer name they gave ([] for "None of them"); ' : '';
       return out({
         count: pages.length,
         ...(cards.length ? { intro: answers.length ? 'The forms need a few answers from you. Answer in any order:' : 'One question first:' } : {}),
         cards,
         next: cards.length
-          ? `say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}${moreIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
+          ? `say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
           : 'nothing to ask',
       });
     }

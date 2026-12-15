@@ -26,14 +26,13 @@ const person = () => {
 };
 const MOMENTS = ['daily_search', 'employer_posting', 'contacts', 'events', 'linkedin_resume', 'writing', 'notification'];
 
-// Every place money could come up for this person on one day: each moment's ask, the card after the pick, and the report lines.
+// Every place money could come up for this person on one day: each moment's ask and the report lines.
 const asksOn = (s, now, attended) => [
   ...MOMENTS.map((m) => work.askFirst(s, m, { unattended: !attended })).filter(Boolean).map((a) => a.kind),
-  ...(money.moreSourcesAsk(s, profile, empty, now, { attended }) ? [money.MORE_SOURCES] : []),
   ...money.moneyLines(s, profile, empty, now).lines.map(() => 'report line'),
 ];
 
-test('over 30 days after Stay free with a short first search: one ask, the card after the pick, then nothing at any moment', () => {
+test('over 30 days after Stay free with a short first search, nothing at any moment asks for money', () => {
   const s = person();
   const asked = [];
   for (let d = 0; d <= 30; d++) {
@@ -43,18 +42,7 @@ test('over 30 days after Stay free with a short first search: one ask, the card 
     assert.deepEqual(asksOn(s, now, false), [], `day ${d}: none in a woken turn`);
     for (const kind of asksOn(s, now, true)) { asked.push([d, kind]); s.money = money.recordAnswer(s, 'no', now, kind); }
   }
-  assert.deepEqual(asked, [[0, money.MORE_SOURCES]], 'after "No thanks" nothing asks again');
-});
-
-test('a person who said yes to the card after the pick, and a person whose first search met its aim, are never asked by it', () => {
-  const yes = person();
-  yes.money = money.recordAnswer(yes, 'yes', START, money.MORE_SOURCES);
-  yes.money = { ...yes.money, answer: 'pick', features: ['sources'] };
-  const met = person();
-  for (let i = 5; i <= 20; i++) met.jobs[fit(i).key] = fit(i, { firstSeen: new Date(START).toISOString() });
-  for (const [label, s] of [['yes', yes], ['aim met', met]]) {
-    for (let d = 0; d <= 30; d++) assert.deepEqual(asksOn(s, START + d * DAY, true), [], `${label}, day ${d}`);
-  }
+  assert.deepEqual(asked, []);
 });
 
 test('the report with Tenjin not installed has no money line and no Tenjin footer', () => {

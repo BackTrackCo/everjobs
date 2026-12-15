@@ -124,13 +124,13 @@ test('Tenjin outdated: the money choice names the update, with no separate updat
   assert.match(q.questions[0].question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
 });
 
-test('SKILL.md sends the money asks to setup.md, names no LinkedIn install offer, and setup.md names both paid extras answers', () => {
+test('SKILL.md sends the money asks to setup.md, names no LinkedIn install offer, and setup.md names the paid extras card and its answer', () => {
   const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', ...p), 'utf8');
   const skill = read('SKILL.md');
   assert.match(skill, /`ask: money`[^\n]*follow setup\.md/);
   assert.doesNotMatch(skill, /LinkedIn resume install|linkedin_install/);
   const setup = read('references', 'setup.md');
-  for (const cmd of ['J ask money', 'J money pick', 'J ask after-pick', 'J money more yes|no']) assert.ok(setup.includes(cmd), cmd);
+  for (const cmd of ['J ask money', 'J money pick']) assert.ok(setup.includes(cmd), cmd);
 });
 
 // ---- the ask lists everything, with each price ---------------------------------------------------
