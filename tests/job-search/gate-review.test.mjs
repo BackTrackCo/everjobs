@@ -87,7 +87,7 @@ test('1: with the terms permission, sending automatically agrees to terms a live
   assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4' }; }); // a yes for the sheet before the live check
   const PRIVACY = 'I have read and agree to the Privacy Notice';
-  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'], kind: 'legal' }];
   const c = J('sheet', 'check', a.key, '--live', JSON.stringify(live));
   assert.equal(c.code, 0, c.stdout);
   assert.deepEqual(c.json.alsoFill, [{ label: PRIVACY, value: 'I agree' }]);

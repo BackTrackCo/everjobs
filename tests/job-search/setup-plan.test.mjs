@@ -510,10 +510,13 @@ test('a setting the person did not name is saved as a default: where, how often,
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
   assert.deepEqual([p.frequencySource, p.apply], ['default', { where: 'employer', source: 'default' }]);
-  // no number named: the default is saved as a default, the numbers `main` saved in its record template (20 now, 5 a round)
-  const rule = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
-  assert.deepEqual([rule.source, rule.value.catchUp, rule.value.perRound], ['default', 20, 5]);
-  assert.match(rule.words, /^default: /, 'no words of the person are claimed');
+  // no number named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)
+  assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
+  const st0 = store.loadState();
+  const at0 = ap.startAtOf(st0);
+  assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 20, 'the first round');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
   // what they name is theirs, and a later call that leaves it out does not turn it into a default
   assert.equal(J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'site', '--catch-up', '10', '--per-round', '3', '--words', 'ten now, three a day').code, 0);
   assert.equal(J('start', 'record', '--mode', 'fill_only').code, 0);

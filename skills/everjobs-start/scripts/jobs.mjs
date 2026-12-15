@@ -2066,14 +2066,8 @@ const commands = {
     } else if (flags.positions === 'skip' || flags.positions === true) {
       positions = 'skip'; // "No limit" and no answer record nothing
     } else if (flags.positions === undefined) {
-      // No number named: the default of graph.json is saved as the default, marked so, and a rule the person set stays. `periodLimit` reads
-      // the same numbers when nothing is saved at all.
+      // No number named: nothing is saved. `periodLimit` and `limitsOf` read the default of graph.json (20 now, 5 a round), so no copy goes stale.
       positions = 'skip';
-      if (!loadOverlay().rules.some((r) => r.effect === 'period_max')) {
-        const rec = graph().search.recommended;
-        positions = `${rec.first} now, ${rec.perRound} each round`;
-        addRule({ effect: 'period_max', value: { catchUp: rec.first, perRound: rec.perRound, at: new Date().toISOString() }, words: `default: ${positions}`, source: 'default' });
-      }
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
