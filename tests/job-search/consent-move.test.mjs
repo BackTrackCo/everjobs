@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpHome } from './helpers/env.mjs';
+
+const home = tmpHome();
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const { emailConsentCurrent } = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
+const { keepConsentThrough } = await import('../../skills/everjobs-start/scripts/lib/consentmove.mjs');
+
+const dir = path.join(home, '.tenjin-skills', 'job-search');
+const profileFile = path.join(dir, 'profile.json');
+const base = { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'], excludeCompanies: ['Acme'] } };
+const writeProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(profileFile, JSON.stringify(p)); };
+const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
+const setup = (profile = base) => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  writeProfile(profile);
+  store.updateState((s) => { Object.assign(s, store.emptyState()); });
+};
+const status = () => ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay());
+const consent = () => store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip'); });
+// The move of one value: a company from the settings to a rule. The hash changes, the person's limits do not.
+const moveExcluded = () => {
+  const p = readProfile();
+  const { excludeCompanies, ...u } = p.unattended;
+  writeProfile({ ...p, unattended: u });
+  for (const c of excludeCompanies) ov.addRule({ effect: 'exclude_company', value: c, words: `never ${c}` });
+};
+
+test('a move that changes the hash alone leaves the unattended consent invalid', () => {
+  setup();
+  consent();
+  assert.equal(status().ok, true);
+  moveExcluded();
+  assert.deepEqual(status(), { ok: false, reason: 'rules_changed' });
+});
+
+test('keepConsentThrough keeps a current consent, the dry run and the email consent valid when only a value moves', () => {
+  setup();
+  consent();
+  store.updateState((s) => {
+    s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(readProfile(), ov.loadOverlay()) };
+    s.consent.email = { rulesHash: ov.rulesHash(readProfile(), ov.loadOverlay()), at: new Date().toISOString() };
+  });
+  const out = keepConsentThrough(() => { moveExcluded(); return 'moved'; });
+  assert.equal(out, 'moved');
+  assert.deepEqual(status(), { ok: true });
+  assert.equal(ap.dryRunDone(store.loadState(), readProfile(), ov.loadOverlay()), true);
+  assert.equal(emailConsentCurrent(store.loadState(), readProfile(), ov.loadOverlay()), true);
+});
+
+test('a consent that was not current before the move stays as it was', () => {
+  setup();
+  consent();
+  const p = readProfile();
+  writeProfile({ ...p, unattended: { ...p.unattended, minScore: 50 } });
+  assert.equal(status().reason, 'rules_changed');
+  keepConsentThrough(() => moveExcluded());
+  assert.equal(status().reason, 'rules_changed', 'a changed limit is still a change, upkeep does not hide it');
+});
+
+test('no consent stays no consent', () => {
+  setup();
+  keepConsentThrough(() => moveExcluded());
+  assert.equal(status().reason, 'no_consent');
+});
+
+test('a move that loosens a limit the consent was given under is not bound again', () => {
+  setup();
+  ov.addRule({ effect: 'period_max', value: 5, words: 'five a round' });
+  consent();
+  keepConsentThrough(() => { for (const r of ov.loadOverlay().rules) ov.removeRule(r.id); });
+  assert.equal(status().reason, 'rules_changed');
+});
+
+test('upkeep keeps the consent valid when its code items change the saved data', async () => {
+  setup({ ...base, careerOps: true });
+  consent();
+  const { upkeep } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
+  const r = upkeep({ save: false });
+  assert.match(r.did.join(' '), /profile fields/);
+  assert.equal(readProfile().careerOps, undefined);
+  assert.equal(status().ok, true);
+});
