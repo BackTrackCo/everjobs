@@ -45,6 +45,23 @@ Do not move a decision about meaning, or about what the person wants, into code 
 
 An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main still break the rule, for example the title checks in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
 
+## Keep it small
+
+There is one user today. Code for a case that has not happened is bloat, and bloat is how this repo broke before: each review added one more guard, and each guard needed one more test and one more doc line.
+
+When you build:
+- Add no migration, fallback, compatibility with an older version, or guard for a case that does not occur today. Write one line in the PR instead: "Not handled: <case>, because <why it does not occur>."
+- A fix that deletes code beats a fix that adds code. When a fix adds more than about 20 lines, say in the PR why a smaller one does not work.
+- Before you build, read the backlog (BackTrackCo/everjobs#30) and the open PRs that touch the same files. Build on them. Never build a second way to do one thing, and never extend what another open PR removes.
+- Each PR says what it adds and what it deletes: characters of docs, lines of code and commands.
+
+When you review:
+- Review the open PRs as one change. Read the backlog and the other open PRs that touch the same files. A change that builds what another open PR removes, or a second way to do one thing, is a finding.
+- A finding needs a trigger that happens today. "An older copy", "a rollback" or "another install" is a trigger only when it happens.
+- Code that a change adds for a case that does not occur is a should-fix finding: ask for it to be deleted. Do not ask for code for such a case.
+- Only a blocking finding holds a merge. A real finding that is not for this PR goes to the backlog as one line.
+- Start each review with one line: what this change could delete.
+
 ## When you change code
 
 - Ask the question above about your change. If the change decides meaning, hand that call to the model.
