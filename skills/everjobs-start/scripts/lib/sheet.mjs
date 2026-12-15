@@ -31,7 +31,7 @@ export const ACK_KINDS = ['attest', 'legal'];
 // words (AGREEMENT) are a loose check for a field the writer has not read: they may only make that field get asked, never fill it, and a field
 // the writer read as an ordinary question ("Do you consent to a background check?") is never a legal box because of its words.
 const ackKindOf = (m) => (m && ACK_KINDS.includes(m.source) ? m.source : null);
-const askedByWords = (m, q) => !m && AGREEMENT.test(q.label);
+const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.test(q.label);
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
@@ -184,7 +184,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       src = kind;
       // A legal term is the person's own yes or termsTick's; an attestation is asked when attestAsked says so.
       // A box only its words call legal (the writer has not read it) is never ticked by the terms setting: only the person's own yes fills it.
-      const terms = kind === 'legal' && m ? termsTick(job, profile, overlay, q) : null;
+      const terms = kind === 'legal' && ackKindOf(m) ? termsTick(job, profile, overlay, q) : null;
       const needsAsk = kind === 'legal' ? !terms : attestAsked(job, profile, overlay);
       if (!needsAsk || (job.acks || {})[nl]) {
         value = yes;
