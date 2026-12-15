@@ -11,7 +11,6 @@ import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { resolveWatchList } from './sweep.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
-import { freelancerStale } from './marketplace.mjs';
 import { checkRank, needOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
@@ -328,8 +327,6 @@ function jobItems(state, overlay, now, profile, holdSetup) {
   const inPeriod = periodSetOf(state, profile, overlay, now);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
-    // A Freelancer.com project not read from the API in the last 24 hours is held back until a refresh works (its terms, section 5).
-    if (freelancerStale(j, now)) continue;
     // A job that matches an import is treated as applied on every path (it is also marked once where it enters the store).
     if (matchesImport(j)) continue;
     if (stillLeft(state, j, overlay, profile)) {

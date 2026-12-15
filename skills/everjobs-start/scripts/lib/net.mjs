@@ -103,8 +103,6 @@ export function assertFreelanceRead(url) {
   const keys = [...u.searchParams.keys()];
   const only = (allowed) => keys.every((k) => allowed.includes(k)) && new Set(keys).size === keys.length;
   if (host === 'www.freelancer.com' && u.pathname === '/api/projects/0.1/projects/active/' && only(FREELANCE_KEYS[host])) return;
-  // One project by its id, for the 24 hour refresh of data that is kept.
-  if (host === 'www.freelancer.com' && /^\/api\/projects\/0\.1\/projects\/\d{1,12}\/$/.test(u.pathname) && only(['full_description', 'job_details'])) return;
   if (host === 'www.guru.com' && u.pathname === '/d/jobs/' && !keys.length) return;
   if (host === 'weworkremotely.com' && !keys.length) {
     const m = /^\/categories\/([a-z-]+)\.rss$/.exec(u.pathname);

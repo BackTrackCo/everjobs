@@ -58,7 +58,7 @@ import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, 
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
-import { refreshFreelancer, runFreelance, wordsOf as freelanceWords } from './lib/freelance.mjs';
+import { runFreelance, wordsOf as freelanceWords } from './lib/freelance.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
@@ -741,8 +741,6 @@ const commands = {
       } catch {}
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
-    // Freelancer.com projects kept for more than 24 hours are read again before the list is made (its API terms, section 5).
-    try { await refreshFreelancer({ fetch: globalThis.fetch, profile: readProfile() }); } catch {}
     if (flags.check !== undefined && !/^\d+$/.test(String(flags.check))) return out({ error: 'work --check <n>: a whole number of jobs for the check, from the top of the order of the finder\'s number' }, 2);
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : Number(flags.check) });
     // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.

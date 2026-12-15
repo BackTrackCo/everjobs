@@ -8,11 +8,6 @@ export const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : n
 
 // One marketplace project as an ingest posting. `salary` is {min, max, currency, period} or null.
 // The one form of an unnamed client: references/review.md names the same text, and the review holds a job with it.
-// Freelancer's API terms (section 5) ask that cached data is refreshed at least every 24 hours. A Freelancer.com project that everjobs keeps
-// carries the id of the project and the time of its last read from the API (`readAt`): one that was not read in the last 24 hours is stale.
-export const FREELANCER_FRESH_MS = 24 * 3600000;
-export const freelancerStale = (j, now) => Boolean(j && j.marketplace === 'Freelancer.com' && j.freelancerId && !(Date.parse(j.readAt) > now - FREELANCER_FRESH_MS));
-
 export const unnamedClient = (site) => `${site}, client not named`;
 
 export function marketplacePosting({ site, title, url, postedAt = null, description = '', salary = null, employmentType = '', note = '' }) {

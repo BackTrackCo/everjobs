@@ -41,8 +41,8 @@ function fetcher(over = {}) {
 const noSleep = async () => {};
 
 test('each curated path passes; any other path or host on these sites is refused; upwork and fiverr stay refused', () => {
-  for (const ok of ['https://www.freelancer.com/api/projects/0.1/projects/900000/?full_description=true&job_details=true', 'https://www.freelancer.com/api/projects/0.1/projects/active/?query=react&limit=50&full_description=true&job_details=true&sort_field=time_updated', 'https://www.guru.com/d/jobs/', 'https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api?limit=20&cursor=x']) assert.doesNotThrow(() => net.assertAllowed(ok, { freelance: true }), ok);
-  for (const bad of ['https://www.freelancer.com/api/users/0.1/users/', 'https://www.freelancer.com/api/projects/0.1/projects/abc/', 'https://www.freelancer.com/api/projects/0.1/projects/900000/?owner=1', 'https://www.freelancer.com/api/projects/0.1/projects/900000/extra/', 'https://www.freelancer.com/api/projects/0.1/projects/active/?query=a&owner=1', 'https://www.freelancer.com/projects/x/y', 'https://freelancer.com/api/projects/0.1/projects/active/', 'https://www.guru.com/d/jobs/?q=react', 'https://www.guru.com/d/search/jobs/', 'https://weworkremotely.com/categories/other.rss', 'https://weworkremotely.com/remote-jobs/x', 'https://himalayas.app/jobs?q=react', 'https://himalayas.app/jobs/api/search?q=react', 'http://himalayas.app/jobs/api', 'https://www.upwork.com/nx/search/jobs/', 'https://www.fiverr.com/', 'https://www.freelancer.com:8443/api/projects/0.1/projects/active/']) assert.throws(() => net.assertAllowed(bad, { freelance: true }), /not a readable freelance page/, bad);
+  for (const ok of ['https://www.freelancer.com/api/projects/0.1/projects/active/?query=react&limit=50&full_description=true&job_details=true&sort_field=time_updated', 'https://www.guru.com/d/jobs/', 'https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api?limit=20&cursor=x']) assert.doesNotThrow(() => net.assertAllowed(ok, { freelance: true }), ok);
+  for (const bad of ['https://www.freelancer.com/api/users/0.1/users/', 'https://www.freelancer.com/api/projects/0.1/projects/active/?query=a&owner=1', 'https://www.freelancer.com/projects/x/y', 'https://freelancer.com/api/projects/0.1/projects/active/', 'https://www.guru.com/d/jobs/?q=react', 'https://www.guru.com/d/search/jobs/', 'https://weworkremotely.com/categories/other.rss', 'https://weworkremotely.com/remote-jobs/x', 'https://himalayas.app/jobs?q=react', 'https://himalayas.app/jobs/api/search?q=react', 'http://himalayas.app/jobs/api', 'https://www.upwork.com/nx/search/jobs/', 'https://www.fiverr.com/', 'https://www.freelancer.com:8443/api/projects/0.1/projects/active/']) assert.throws(() => net.assertAllowed(bad, { freelance: true }), /not a readable freelance page/, bad);
   // without the option the sites stay refused
   for (const u of ['https://www.freelancer.com/api/projects/0.1/projects/active/', 'https://www.guru.com/d/jobs/', 'https://www.upwork.com/', 'https://www.fiverr.com/']) assert.throws(() => net.assertAllowed(u), /never-automated host refused/);
   for (const u of ['https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api']) assert.throws(() => net.assertAllowed(u), /host not allowed/);
@@ -157,7 +157,7 @@ test('a project is stored once with its own link; a second read stores nothing n
 
 test('a carried project leaves by age only: an old one goes, a fresh one and a dated-by-entry one stay', async () => {
   reset();
-  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), id: String(100 + id.length), readAt: new Date(NOW - 3600000).toISOString(), post: { title: `Carried ${id}`, employer: 'Freelancer.com client', marketplace: 'Freelancer.com', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.freelancer.com/projects/carried-${id}`, publisher: 'Freelancer.com' }], description: 'x', sourceUrl: `https://www.freelancer.com/projects/carried-${id}` } });
+  const mk = (id, postedAt, since) => ({ ...(since ? { since } : {}), post: { title: `Carried ${id}`, employer: 'Freelancer.com client', marketplace: 'Freelancer.com', city: '', region: '', country: '', remote: true, postedAt, employmentType: '', salary: null, applyLinks: [{ url: `https://www.freelancer.com/projects/carried-${id}`, publisher: 'Freelancer.com' }], description: 'x', sourceUrl: `https://www.freelancer.com/projects/carried-${id}` } });
   const day = 86400000;
   const p = { ...profile, freelance: 'also' };
   const emptyFeed = fetcher({ 'www.freelancer.com/api/projects/0.1/projects/active/': () => res(JSON.stringify({ status: 'success', result: { projects: [] } }), 200) });
@@ -241,126 +241,4 @@ test('projects of the free freelance read are lines of a slice: no number, read 
   const keys = Object.keys(st.jobs);
   store.updateState((s) => { ss.markFinder(s, [{ key: keys[0], fit: 90, why: 'matches' }]); });
   assert.equal(ss.checkRank(store.loadState().jobs[keys[0]]), 90);
-});
-
-// ---- the 24 hour refresh of Freelancer.com data (its API terms, section 5) ----
-const HOUR = 3600000;
-const listed = () => JSON.parse(rd('freelancer.json')).result.projects;
-// The API answer for one project by its id: the fixture project with the given changes, or a status code.
-function byId(over = {}) {
-  const calls = [];
-  const f = fetcher({});
-  const g = async (url, opts) => {
-    const u = new URL(url);
-    const m = /^\/api\/projects\/0\.1\/projects\/(\d+)\/$/.exec(u.pathname);
-    if (!m) return f(url, opts);
-    calls.push(m[1]);
-    const o = typeof over === 'function' ? over(m[1]) : over;
-    if (typeof o === 'number') return res('', o);
-    if (o === 'throw') throw new Error('network down');
-    const p = listed().find((x) => String(x.id) === m[1]);
-    return res({ status: 'success', result: { ...p, ...o } });
-  };
-  g.calls = calls;
-  return g;
-}
-const p1 = { ...profile, freelance: 'also' };
-const firstRun = async () => { reset(); await fl.runFreelance({ fetch: fetcher(), profile: p1, now: NOW, sleep: noSleep, only: ['freelancer'] }); return store.loadState(); };
-
-test('a fresh project is used as it is, and a first read stamps the id and the time of the read on each job', async () => {
-  const st = await firstRun();
-  const jobs = Object.values(st.jobs);
-  assert.equal(jobs.length, 8);
-  assert.ok(jobs.every((j) => /^\d+$/.test(j.freelancerId) && j.readAt === new Date(NOW).toISOString()));
-  const f = byId();
-  const r = await fl.refreshStored({ fetch: f, profile: p1, now: NOW + 23 * HOUR, sleep: noSleep });
-  assert.deepEqual([r.refreshed, r.ended, r.failed, f.calls.length], [0, 0, 0, 0], 'no request for a project read in the last 24 hours');
-});
-
-test('a stored project older than 24 hours is read again before the work list takes it, and a changed text asks for a new review', async () => {
-  const st = await firstRun();
-  const job = Object.values(st.jobs).find((j) => /React dashboard/.test(j.title));
-  store.updateState((s) => { s.jobs[job.key].status = 'reviewed'; s.jobs[job.key].reviewedHash = s.jobs[job.key].hash; });
-  const later = NOW + 25 * HOUR;
-  const work = await import(`${S}/work.mjs`);
-  assert.ok(!work.workList({ now: later }).items.some((i) => i.key === job.key), 'a stale project is not handed out');
-  const f = byId((id) => (id === job.freelancerId ? { title: 'React dashboard, new scope', description: 'A changed text.' } : {}));
-  const r = await fl.refreshFreelancer({ fetch: f, profile: p1, now: later, sleep: noSleep });
-  assert.equal(r.refreshed, 8);
-  assert.equal(f.calls.length, 8, 'one request for each stored project that was due');
-  const after = store.loadState().jobs[job.key];
-  assert.equal(after.title, 'React dashboard, new scope');
-  assert.equal(after.readAt, new Date(later).toISOString());
-  assert.equal(after.reviewAgain, true, 'a changed posting is read again by the review, as for any job');
-  assert.ok(work.workList({ now: later }).items.some((i) => i.key === job.key));
-  const again = byId();
-  await fl.refreshStored({ fetch: again, profile: p1, now: later + HOUR, sleep: noSleep });
-  assert.equal(again.calls.length, 0);
-});
-
-test('a project that is closed, deleted or not found ends, and one that does not answer is held back and kept', async () => {
-  const st = await firstRun();
-  const ids = Object.values(st.jobs).map((j) => j.freelancerId).sort();
-  const later = NOW + 25 * HOUR;
-  const f = byId((id) => (id === ids[0] ? 404 : id === ids[1] ? { status: 'closed' } : id === ids[2] ? { deleted: true } : id === ids[3] ? 500 : {}));
-  const r = await fl.refreshStored({ fetch: f, profile: p1, now: later, sleep: noSleep });
-  assert.deepEqual([r.ended, r.failed, r.refreshed], [3, 1, 4]);
-  const jobs = Object.values(store.loadState().jobs);
-  const by = (id) => jobs.find((j) => j.freelancerId === id);
-  for (const id of ids.slice(0, 3)) assert.equal(by(id).status, 'closed');
-  assert.equal(jobs.length, 8, 'nothing is deleted');
-  const held = by(ids[3]);
-  assert.equal(held.status, 'new');
-  assert.equal(held.readAt, new Date(NOW).toISOString(), 'still stale: not shown or reviewed until a read works');
-  assert.ok(r.lines.some((l) => /refresh of project .* failed/.test(l)));
-  const work = await import(`${S}/work.mjs`);
-  assert.ok(!work.workList({ now: later }).items.some((i) => i.key === held.key));
-  const ok = await fl.refreshStored({ fetch: byId(), profile: p1, now: later + HOUR, sleep: noSleep });
-  assert.equal(ok.refreshed, 1);
-});
-
-test('a pass stops after three failures in a row and a pass reads at most the refresh limit, none is dropped', async () => {
-  await firstRun();
-  const later = NOW + 25 * HOUR;
-  const down = byId('throw');
-  const r = await fl.refreshStored({ fetch: down, profile: p1, now: later, sleep: noSleep });
-  assert.equal(down.calls.length, 3);
-  assert.deepEqual([r.failed, r.waiting], [3, 5]);
-  assert.equal(Object.keys(store.loadState().jobs).length, 8);
-  const lim = graph().freelanceRead.refreshPerRun;
-  graph().freelanceRead.refreshPerRun = 5;
-  try {
-    const f = byId();
-    const a = await fl.refreshStored({ fetch: f, profile: p1, now: later, sleep: noSleep });
-    assert.deepEqual([f.calls.length, a.refreshed, a.waiting], [5, 5, 3]);
-    const b = await fl.refreshStored({ fetch: f, profile: p1, now: later, sleep: noSleep });
-    assert.equal(b.refreshed, 3);
-  } finally { graph().freelanceRead.refreshPerRun = lim; }
-});
-
-test('a carried Freelancer.com project older than 24 hours is read again or leaves, and other sources are untouched', async () => {
-  reset();
-  const per = graph().freelanceRead.perRun;
-  graph().freelanceRead.perRun = 3;
-  try {
-    await fl.runFreelance({ fetch: fetcher(), profile: p1, now: NOW, sleep: noSleep, only: ['freelancer'] });
-    const carry = store.loadState().freelance.freelancer.carry;
-    assert.equal(carry.length, 5);
-    assert.ok(carry.every((c) => c.id && c.readAt === new Date(NOW).toISOString()));
-    const gone = carry[0].id;
-    const later = NOW + 25 * HOUR;
-    const f = byId((id) => (id === gone ? 404 : id === carry[1].id ? 500 : id === carry[2].id ? { title: 'Carried and changed' } : {}));
-    const g = async (url, o) => (new URL(url).pathname.endsWith('/active/') ? res({ status: 'success', result: { projects: [] } }) : f(url, o));
-    await fl.runFreelance({ fetch: g, profile: p1, now: later, sleep: noSleep, only: ['freelancer'] });
-    const st = store.loadState();
-    const titles = Object.values(st.jobs).map((j) => j.title);
-    assert.ok(titles.includes('Carried and changed'), 'the refreshed carried project goes on with its new data');
-    assert.ok(![...Object.values(st.jobs)].some((j) => j.freelancerId === gone), 'a gone one leaves');
-    const left = (st.freelance.freelancer.carry || []).map((c) => c.id);
-    assert.ok(left.includes(carry[1].id), 'one that did not answer stays in the carry, held back');
-    // other sources are untouched: no request for them went to a project path
-    const other = fetcher();
-    await fl.runFreelance({ fetch: other, profile: p1, now: later, sleep: noSleep, only: ['guru', 'himalayas'] });
-    assert.ok(other.calls.every((c) => !/\/projects\/0\.1\/projects\/\d+\//.test(c.url)));
-  } finally { graph().freelanceRead.perRun = per; }
 });
