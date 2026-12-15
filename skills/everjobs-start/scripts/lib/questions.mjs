@@ -136,7 +136,7 @@ Please let me know what you prefer and if you like to change any default behavio
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: 'J start record --mode <mode> [--frequency <only if they named how often>] [--catch-up <n> --per-round <n> --words "<their words about the number>"] [--where <only if they named it>] [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"]. Give only what they chose: what you leave out is saved as the default.',
+    record: 'J start record --mode <mode> [--frequency <only if they named how often>] [--catch-up <n> --per-round <n> --words "<their words about the number>"] [--where <only if they named it>] [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"]. Give only what they chose: what you leave out is not saved as theirs.',
     next: PLAN_NEXT,
   };
 }

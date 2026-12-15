@@ -503,16 +503,17 @@ test('J start record with no option or --help prints usage and saves nothing; --
   assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'a refused call saves nothing');
 });
 
-test('a setting the person did not name is saved as a default: where, how often, the number of jobs; their own stay theirs', () => {
+test('a setting the person did not name is saved as a default: where, how often, how often; their own stay theirs', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   { const f = pathx.join(home, '.tenjin-skills', 'job-search', 'profile.json'); const cur = JSON.parse(fsx.readFileSync(f, 'utf8')); delete cur.frequency; delete cur.frequencySource; delete cur.apply; fsx.writeFileSync(f, JSON.stringify(cur)); }
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
   assert.deepEqual([p.frequencySource, p.apply], ['default', { where: 'employer', source: 'default' }]);
-  const rule = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
-  assert.equal(rule.source, 'default');
-  assert.match(rule.words, /^default: /, 'no words of the person are claimed');
+  // no number given: the same effective limits as before, so no cap is created
+  assert.equal(ov.loadOverlay().rules.some((x) => x.effect === 'period_max'), false, 'no default cap is saved');
+  assert.equal(ap.periodLimit(ov.loadOverlay()), null, 'sending has no limit');
+  assert.equal(ap.limitsOf(ov.loadOverlay()).periodMax, null);
   // what they name is theirs, and a later call that leaves it out does not turn it into a default
   assert.equal(J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'site', '--catch-up', '10', '--per-round', '3', '--words', 'ten now, three a day').code, 0);
   assert.equal(J('start', 'record', '--mode', 'fill_only').code, 0);

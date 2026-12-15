@@ -2055,13 +2055,9 @@ const commands = {
     } else if (flags.positions === 'skip' || flags.positions === true) {
       positions = 'skip'; // "No limit" and no answer record nothing
     } else if (flags.positions === undefined) {
-      // No answer to the number: the recommended numbers are saved as the default, marked so, and a rule the person set stays.
+      // No answer to the number records nothing: no rule means no cap on sending, and the search size falls back to the recommended numbers
+      // in code (searchstate.mjs). A rule the person set stays. No default cap is ever saved.
       positions = 'skip';
-      if (!loadOverlay().rules.some((r) => r.effect === 'period_max')) {
-        const rec = graph().search.recommended;
-        positions = `${rec.first} now, ${rec.perRound} each round`;
-        addRule({ effect: 'period_max', value: { catchUp: rec.first, perRound: rec.perRound, at: new Date().toISOString() }, words: `default: ${positions}`, source: 'default' });
-      }
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
