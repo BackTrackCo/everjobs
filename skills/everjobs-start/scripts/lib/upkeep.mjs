@@ -8,12 +8,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { isOldRule, loadOverlay } from './overlay.mjs';
+import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
-import { validateProfile } from './profile.mjs';
+import { placesOf, remoteOf, validateProfile } from './profile.mjs';
+import { consentStatus, samePlaces } from './apply.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
@@ -53,6 +54,14 @@ const profileCodeFixes = (p) => {
   return fixes;
 };
 
+// An older setup copied the search into the unattended rules (places, roles, remote). Sending automatically reads the search now, so code
+// deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line.
+const SEARCH_COPY = ['places', 'roles', 'remote'];
+const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
+const copyDiffers = (p, u = p.unattended) => (u.places !== undefined && !samePlaces(u.places, placesOf(p))) || (u.remote !== undefined && (u.remote === true) !== (remoteOf(p) === true))
+  || (u.roles !== undefined && !(u.roles || []).some((r) => String(r).toLowerCase() === String((p.search || {}).role || '').toLowerCase()));
+export const SEARCH_COPY_OFF = 'Sending automatically now follows your search. Your old auto-send limits were different, so I turned it off. Say "send automatically" to turn it back on.';
+
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
 const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
 
@@ -77,6 +86,22 @@ export const ITEMS = [
       }
       writeJsonAtomic(profileFile(), next);
       return 'I removed or renamed profile fields that the skill no longer reads.';
+    },
+  },
+  {
+    id: 'unattended_search_copy', kind: 'code',
+    needed: ({ profile }) => hasSearchCopy(profile),
+    run: () => {
+      const before = readProfile();
+      const { unattended, ...profile } = before;
+      const off = before.applyMode === 'auto_no_new' && copyDiffers(before);
+      const kept = Object.fromEntries(Object.entries(unattended).filter(([k]) => !SEARCH_COPY.includes(k)));
+      const next = { ...profile, ...(Object.keys(kept).length ? { unattended: kept } : {}), ...(off ? { applyMode: 'attended' } : {}) };
+      const consentOk = !off && consentStatus(loadState(), before, loadOverlay()).ok;
+      writeJsonAtomic(profileFile(), next);
+      // The same yes, for the same jobs: the consent follows the rules without the copy.
+      if (consentOk) updateState((s) => { s.consent.unattended.rulesHash = rulesHash(next, loadOverlay()); });
+      return off ? SEARCH_COPY_OFF : null;
     },
   },
   {
