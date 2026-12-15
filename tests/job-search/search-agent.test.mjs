@@ -76,7 +76,7 @@ test('J search facts: the note, the need, the paid tools, the history with its c
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.need.sizeFrom, 'recommended');
   assert.equal(r.json.need.number, 20);
-  assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
+  assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
   assert.equal(r.json.harness.subagentsAtOnce, 20);
   assert.deepEqual(r.json.history, []);
   assert.equal(runJobs(home, ['search', 'facts']).code, 2, 'no search role: an error line');

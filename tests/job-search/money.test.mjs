@@ -1158,7 +1158,7 @@ test('the part questions for frequency and job count show each option\'s month w
 // The cost inputs are what the month and the budget read: the profile's frequency and events, the rules period_max and contact_count, and
 // the running features. out() adds the line for any command that moves the month, so no writer needs its own code. This test lists the inputs
 // (and fails when prices.mjs reads one that is not listed) and runs a writer of each in a test home.
-const COST_INPUTS = { profile: ['events', 'frequency'], rules: ['contact_count', 'period_max'], features: ['contacts', 'sources', 'writing'] };
+const COST_INPUTS = { profile: ['events', 'freelance', 'frequency'], rules: ['contact_count', 'period_max'], features: ['contacts', 'sources', 'writing'] };
 
 test('guard: the cost inputs that prices.mjs reads are exactly the listed ones', () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'prices.mjs'), 'utf8');
@@ -1177,6 +1177,8 @@ test('guard: each writer of a cost input prints the new month, and a change that
     ['rules add contact_count', ['contacts', 'count', '40'], 'up'],
     ['rules add contact_count (generic)', ['rules', 'add', '--effect', 'contact_count', '--value', '40', '--words', 'forty contacts'], 'up'],
     ['events on', ['events', 'on'], 'up'],
+    ['freelance set also', ['freelance', 'set', 'also'], 'up'],
+    ['freelance set off', ['freelance', 'set', 'off'], 'down', { freelance: 'also' }],
     ['events off', ['events', 'off'], 'down', { events: true }],
     ['contacts count 0', ['contacts', 'count', '0'], 'down'],
     ['sources off', ['sources', 'off'], 'down'],

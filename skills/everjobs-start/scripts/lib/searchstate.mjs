@@ -20,7 +20,7 @@ export const searchOf = (state) => {
   se.seq ||= 0;
   return se;
 };
-export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'paid', 'web'];
+export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'freelance', 'paid', 'web'];
 const live = (j) => !['skipped', 'closed'].includes(j.status);
 const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 

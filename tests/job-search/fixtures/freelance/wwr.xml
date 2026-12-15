@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>We Work Remotely fixture</title>
+    <item>
+      <title>Example Co: Senior React Developer (12 month contract)</title>
+      <region>Anywhere in the World</region>
+      <category>Front-End Programming</category>
+      <description>&lt;p&gt;Contract role for a React developer. Made up for the test.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 12:00:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/example-co-senior-react-developer</guid>
+      <link>https://weworkremotely.com/remote-jobs/example-co-senior-react-developer?utm_source=rss&amp;utm_medium=feed</link>
+    </item>
+    <item>
+      <title>Sample Inc: Staff Backend Engineer</title>
+      <region>Anywhere in the World</region>
+      <category>Back-End Programming</category>
+      <description>&lt;p&gt;Permanent role. Made up for the test.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 11:00:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/sample-inc-staff-backend</guid>
+      <link>https://weworkremotely.com/remote-jobs/sample-inc-staff-backend?utm_source=rss&amp;utm_medium=feed</link>
+    </item>
+    <item>
+      <title>Demo Ltd: Freelance Product Designer</title>
+      <region>Anywhere in the World</region>
+      <category>Design</category>
+      <description>&lt;p&gt;Freelance designer wanted for a React design system. Made up.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 +0000</pubDate>
+      <guid>https://weworkremotely.com/remote-jobs/demo-ltd-freelance-product-designer</guid>
+      <link>https://weworkremotely.com/remote-jobs/demo-ltd-freelance-product-designer?utm_source=rss&amp;utm_medium=feed</link>
+    </item>
+  </channel>
+</rss>

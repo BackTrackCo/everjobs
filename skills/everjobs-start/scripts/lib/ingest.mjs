@@ -159,7 +159,7 @@ export function resultKind(url) {
   return { board, x, reddit, linkedin, post: x || reddit || linkedin, platform: isNeverAutomated(url) };
 }
 
-const salaryText = (s) => (s ? `${s.min ?? ''}-${s.max ?? ''} ${s.currency}/${s.period}` : null);
+const salaryText = (s) => (s ? `${s.min !== null && s.min === s.max ? s.min : `${s.min ?? ''}-${s.max ?? ''}`} ${s.currency}/${s.period}` : null);
 
 // Pure with respect to state: reads a snapshot, returns what to persist.
 // `foundBy` names the search that found each job (the job record keeps it), `windowDays` is the search's own look-back.
@@ -226,6 +226,13 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     }
     // Step 1: an apply link on Greenhouse, Lever or Ashby is exact. A platform link is never used or opened.
     const cl = classifyLinks(p.applyLinks);
+    // A project on a freelance marketplace has no employer name and no employer board: no probe, no careers lookup. It is keyed by its
+    // own link and stays "apply yourself": the person opens it and answers on the site.
+    if (isStr(p.marketplace)) {
+      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, unresolved: 'marketplace', otherSystem: null, workAtStartupUrl: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
+      plan.unresolved++;
+      return;
+    }
     let boardJob = null;
     let ep = null;
     let unresolved = null;

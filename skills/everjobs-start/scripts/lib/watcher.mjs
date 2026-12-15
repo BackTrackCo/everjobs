@@ -18,6 +18,7 @@ import { notesText, notesUnseen } from './notes.mjs';
 import { stampChanged, upkeep } from './upkeep.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
+import { freelanceDue, runFreelance } from './freelance.mjs';
 
 const DAY = 86400000;
 
@@ -66,6 +67,14 @@ export async function tick(ctx) {
       updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('yc:')), { reason: 'source_empty', detail: `yc: ${e.message}` }]; st.yc = { ...(st.yc || {}), lastAt: new Date(now).toISOString() }; });
     }
   }
+  // The free freelance sources (Freelancer.com, Guru, We Work Remotely, Himalayas), for a person who looks for freelance work.
+  if (fetchImpl && freelanceDue(loadState(), profile, now)) {
+    try {
+      await runFreelance({ fetch: fetchImpl, profile, state: loadState(), now, sleep: ctx.sleep });
+    } catch (e) {
+      updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('freelance:')), { reason: 'source_empty', detail: `freelance: ${e.message}` }]; st.freelance = { ...(st.freelance || {}), lastRunAt: new Date(now).toISOString() }; });
+    }
+  }
   // With Tenjin ready, the careers lookups and the kept paid results run in code, never inside an open unattended batch.
   if (fetchImpl && profile.search && profile.search.role && (loadState().tenjin || {}).status === 'ready' && !unattendedBatchOpen()) {
     try {
@@ -109,7 +118,7 @@ export async function tick(ctx) {
   // actionable wake. A wake for the line alone comes at most once per round, only for a changed waiting set, and never
   // after a push that came back "not sent" (until the person's next turn): then the line waits for the next wake and the report.
   const s1 = loadState();
-  const mark = `${s1.sweep.lastAt || ''}|${(s1.routed || {}).lastSearchAt || ''}|${(s1.hn || {}).lastAt || ''}|${(s1.yc || {}).lastAt || ''}`;
+  const mark = `${s1.sweep.lastAt || ''}|${(s1.routed || {}).lastSearchAt || ''}|${(s1.hn || {}).lastAt || ''}|${(s1.yc || {}).lastAt || ''}|${(s1.freelance || {}).lastRunAt || ''}`;
   const wsNow = waitingSet(s1);
   const wsPrev = st.waiting || {};
   // a set that only shrinks changes nothing, and an update line never wakes the session on its own (it rides on the next wake)

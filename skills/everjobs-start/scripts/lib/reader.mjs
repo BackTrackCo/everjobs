@@ -3,6 +3,8 @@ import path from 'node:path';
 import { SKILL_DIR } from './paths.mjs';
 import { canonInput } from './suppliers/index.mjs';
 import { nameMatches } from './company.mjs';
+import { graph } from './graph.mjs';
+import { upworkPosting } from './marketplace.mjs';
 
 // The one reader of routed answers, for every seller, and the input filler for unseen services. It takes each field the loop needs by
 // the usual names reads.json lists (a path, or the last key at any depth) where it clearly exists, and gives the rows the skill's own
@@ -155,6 +157,9 @@ export function normDate(v) {
   const m = /^([A-Za-z]{3})[A-Za-z]*\.?,?\s+(\d{4})$/.exec(s);
   return m && MONTHS[m[1].toLowerCase()] ? `${m[2]}-${MONTHS[m[1].toLowerCase()]}` : null;
 }
+// Upwork jobs: each one a marketplace posting. The search has no date input, so a job older than the search's look-back (the `since` the
+// search was made with) is dropped here.
+const UPWORK_SINCE = (fields) => (fields && fields.since ? Date.parse(fields.since) : NaN);
 const BOARD_URL = { greenhouse: (b) => `https://boards.greenhouse.io/${b}`, lever: (b) => `https://jobs.lever.co/${b}`, ashby: (b) => `https://jobs.ashbyhq.com/${b}` };
 const hostOf = (u) => { try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const liPath = (u) => str(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
@@ -175,6 +180,12 @@ const SHAPES = {
     const salary = r.salaryMin !== '' || r.salaryMax !== '' ? { min: r.salaryMin === '' ? null : r.salaryMin, max: r.salaryMax === '' ? null : r.salaryMax, currency, period: r.period.toLowerCase() || 'year' } : null;
     return { title: r.title, employer: r.employer, employerWebsite: r.employerWebsite || undefined, city: r.city, region: r.region, country: r.country, remote: r.remote === true, postedAt: r.postedAt || null, employmentType: r.employmentType, salary, applyLinks: links, description: String(r.description || ''), sourceUrl: links[0] ? links[0].url : r.pageLink || 'router:no-link' };
   }) }),
+  freelance_jobs: ({ rows }, k, result, fields) => {
+    const since = UPWORK_SINCE(fields);
+    const fresh = rows.filter((r) => { const t = isoOf(r.createdUtc); return Number.isNaN(since) || !t || Date.parse(t) >= since; });
+    // The tool can answer with more rows than the `limit` it was asked for (40 for 25 seen by another worker): the rows are capped in code.
+    return { postings: fresh.slice(0, graph().rows.tools['anyapi-upwork-jobs'].fixed.limit).map(upworkPosting).filter(Boolean) };
+  },
   // A post: its link, its text (a repost's text after it), the author handle, the date, and the links it carries: the service's own
   // expanded links when it has that field, else the https links in the text and any linked article.
   posts: ({ rows, recs }, k) => ({ posts: rows.map((r, i) => {
