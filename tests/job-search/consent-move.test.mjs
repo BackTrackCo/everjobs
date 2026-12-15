@@ -77,15 +77,18 @@ test('a move that loosens a limit the consent was given under is not bound again
   assert.equal(status().reason, 'rules_changed');
 });
 
-test('upkeep keeps the consent valid when it moves an excluded company: the limits are the same', async () => {
-  setup(base);
+test('removing an old rule, which does nothing now, keeps the consent: no limit differs', () => {
+  setup();
+  fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'crypto', words: 'no crypto', date: '2026-11-20' }], lessons: [] }));
   consent();
   assert.equal(status().ok, true);
-  const { upkeep } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
-  const r = upkeep({ save: false });
-  assert.match(r.did.join(' '), /moved the company you said to skip \(Acme\)/);
-  assert.equal(readProfile().unattended.excludeCompanies, undefined);
+  keepConsentThrough(() => ov.removeRule('r1'));
   assert.equal(status().ok, true);
+  // a live rule that is removed is a limit that differs
+  ov.addRule({ effect: 'place', value: 'Berlin', words: 'Berlin only' });
+  consent();
+  keepConsentThrough(() => ov.removeRule(ov.loadOverlay().rules[0].id));
+  assert.equal(status().reason, 'rules_changed');
 });
 
 test('a widening inside the wrapper is not bound again: an excluded company dropped, the score floor lowered', () => {

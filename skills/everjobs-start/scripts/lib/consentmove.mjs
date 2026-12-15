@@ -1,9 +1,8 @@
 import path from 'node:path';
 import { readJson, stateDir } from './paths.mjs';
 import { loadState, updateState } from './store.mjs';
-import { loadOverlay, rulesHash } from './overlay.mjs';
+import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { limitsOf } from './apply.mjs';
-import { guardOf } from './guards.mjs';
 
 // Upkeep may move a saved value to its new home (a company the person excluded, from the settings to a rule). That changes the hash that a
 // consent is bound to, though the person's limits stay the same, so the consent would fail as `rules_changed` and automatic sending would
@@ -19,10 +18,12 @@ const norm = (v) => String(v).toLowerCase().replace(/\s+/g, ' ').trim();
 export function effectiveLimits(profile, overlay) {
   const { excludeCompanies = [], ...unattended } = (profile && profile.unattended) || {};
   const rules = (overlay.rules || []);
-  const name = (r) => { const g = guardOf(r); return norm(g ? g.name : r.value); };
+  // A rule value is the company's name, or an object that holds it once the guard is resolved (the sibling change that adds guards.mjs reads it there).
+  const name = (r) => norm(r.value && typeof r.value === 'object' && r.value.name ? r.value.name : r.value);
   const excluded = [...new Set([...excludeCompanies.map(norm), ...rules.filter((r) => r.effect === 'exclude_company').map(name)])].sort();
   const l = limitsOf(overlay);
-  const other = rules.filter((r) => !['exclude_company', 'period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]);
+  // an old rule does nothing now (its words went to the note), so it is no limit
+  const other = rules.filter((r) => !isOldRule(r) && !['exclude_company', 'period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]);
   return JSON.stringify({ excluded, fillOnly: [...l.fillOnly].sort(), periodMax: l.periodMax, catchUp: l.catchUp, unattended, other });
 }
 
