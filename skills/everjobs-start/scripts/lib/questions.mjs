@@ -128,7 +128,7 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
 By default:
-- For the first search, I'll show you the best jobs to pick from. Then I'll fill out the ones you keep and send each one after your yes.
+- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
 - I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
 Tell me which you'd like, or anything you want to change.`;
