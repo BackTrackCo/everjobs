@@ -368,9 +368,6 @@ export const setupActive = (state, profile, now = Date.now()) => {
   return Boolean(r && (state.tenjin || {}).status !== 'ready' && r.period === periodStart(now, frequencyOf(profile)));
 };
 
-// The places a review's place verdict is judged against: the unattended places when set, else the person's places. The verdict
-// records this list, and an unattended submit counts it only while it equals the unattended places exactly.
-export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
 // A held job always names its next step. A reason that has no line of its own gets the general one.
@@ -407,7 +404,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     // A job ranked before marks existed has a score and no mark, and a job whose posting text changed after its review lost its place
     // verdict in the merge: the check reads it once more, so the unattended gate and the lists can use its mark and verdict. The rank
     // op is accepted at any status.
-    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = verdictPlaces(profile); }
+    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = placesOf(profile); }
     // A job that waits for the person's keep (the first-run pick) gets its check and nothing more: no page opens, no employer page
     // lookup and no job-site step until they keep it.
     const waits = awaitsKeep(state, j);
@@ -451,7 +448,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
       else if (j.siteShownAt) continue;
     }
     if (j.status === 'new') {
-      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = verdictPlaces(profile); }
+      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
@@ -653,7 +650,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', writing_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;

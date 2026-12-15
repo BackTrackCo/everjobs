@@ -15,9 +15,8 @@ export const WRITER_TEXT_KEEP = 2500;
 
 export const WRITER_MODEL = 'opus';
 
-// The default writing rules. They are kept apart from the person's own rules file: they are not in the writing consent hash (they only
-// restrict), the person sees each listed as a default and can remove any, and a removal stays removed (the ids of removed defaults are kept
-// in a small file next to the rules). Six rules: `no_em_dashes`; `humanizer`, the vendored humanizer guide, never edited, which is the only
+// The default writing rules. They are kept apart from the person's own rules file: the person sees each listed as a default and can
+// remove any, and a removal stays removed (the ids of removed defaults are kept in a small file next to the rules). Six rules: `no_em_dashes`; `humanizer`, the vendored humanizer guide, never edited, which is the only
 // default read from a file and the only one that adds a framing paragraph; and four short rules of ours, `fit_not_gaps`, `point_first`,
 // `job_words` and `one_ask`. The wording of `fit_not_gaps` (its last sentence), `point_first`, `job_words` and `one_ask` draws on
 // career-ops, an MIT project: the source and its licence are in NOTICE.md next to SKILL.md.

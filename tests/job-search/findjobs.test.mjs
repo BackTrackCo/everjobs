@@ -227,7 +227,7 @@ test('a profile with the removed careerOps field is refused with the field named
   fs.writeFileSync(pf, JSON.stringify({ search: { role: 'software engineer' }, careerOps: { dir: '/old/folder', pipeline: true } }));
   const ran = runJobs(home, ['start', 'status']);
   assert.notEqual(ran.code, 2, 'the skill runs with an old field in the profile');
-  assert.match(ran.json.upkeep.did.join(' '), /profile fields/);
+  assert.match(ran.json.upkeep.notes, /profile fields/);
   assert.equal(runJobs(home, ['profile', 'get']).json.careerOps, undefined, 'upkeep removed it');
   const set = runJobs(home, ['profile', 'set', JSON.stringify({ careerOps: { dir: '/x' } })]);
   assert.equal(set.code, 2);

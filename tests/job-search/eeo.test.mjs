@@ -129,11 +129,12 @@ test('an old decline_all is kept as the current EEO text; an answers object is k
   reset({ eeo: 'decline_all' });
   const r = J('start', 'status');
   assert.notEqual(r.code, 2, 'the skill runs');
-  assert.match(r.json.upkeep.did.join(' '), /I kept your choice to decline EEO questions in the current format\./);
+  assert.match(r.json.upkeep.notes, /I kept your choice to decline EEO questions in the current format\./);
   const p2 = J('profile', 'get').json;
   assert.equal(p2.eeo, undefined);
   assert.equal(p2.eeoText, 'Decline to answer every voluntary self-identification (EEO) question.');
   assert.equal(eeoTextOf(p2), p2.eeoText);
+  J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'not listed again');
   reset();
   J('eeo', 'set', 'Decline to answer every voluntary self-identification (EEO) question.');
@@ -220,8 +221,8 @@ test('a required field cannot be skipped, and nothing is guessed for it', () => 
 
 test('the unattended consent needs no EEO text; a woken turn holds the first unanswered EEO form as eeo_missing with one push, and the next attended turn asks the plain question', async () => {
   const work = await import(`${S}work.mjs`);
-  reset({ unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] } });
-  assert.equal(J('consent', 'record', 'unattended', '--optional-writing', 'skip').code, 0, 'no EEO text is needed');
+  reset({ places: ['Berlin'], unattended: { minScore: 70 } });
+  assert.equal(J('consent', 'record', 'unattended').code, 0, 'no EEO text is needed');
   const j = job(12);
   const qf = file([Q('First name'), GENDER]);
   J('sheet', 'build', j.key, '--questions', qf);

@@ -78,8 +78,8 @@ test('the numbers stay fixed: a better job checked after the list was shown does
 });
 
 test('a picked job is the person\'s own choice: their rules and the score floor do not hold it, a site sending automatically may not use or a later warning does', () => {
-  const unattended = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-  const designer = { title: 'Product Designer', fit: 60 };
+  const unattended = { minScore: 70, excludeLevels: ['designer'], hosts: ['greenhouse'] };
+  const designer = { title: 'Product Designer', fit: 60, placeFit: 'yes', placeFitFor: ['Berlin'] };
   fresh([checked(1, designer), checked(2, { ats: 'lever' }), checked(3, designer)], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
   J('report');
   const r = J('keep', key(1), key(2));
@@ -87,9 +87,9 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/, 'the reply names only the job a hard limit holds');
   const { jobs } = store.loadState();
   const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
-  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'role words and the score floor do not hold the picked job, and it waits for no yes');
+  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'level words and the score floor do not hold the picked job, and it waits for no yes');
   assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
-  assert.equal(gate(jobs[key(3)]), 'role_not_in_rules', 'the same job not picked is held by the rules');
+  assert.equal(gate(jobs[key(3)]), 'level_excluded', 'the same job not picked is held by the level words');
   store.applyOps([{ op: 'warn', key: key(1), warning: 'layoffs announced in November', hold: true }]);
   const warned = store.loadState().jobs[key(1)];
   assert.deepEqual([gate(warned), apply.unattendedNeedsYes(warned)], ['warning_blocks_unattended', true], 'a warning that lands after the pick holds the job until the person says yes');
