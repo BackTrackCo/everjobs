@@ -52,7 +52,8 @@ test('bad rows are refused with their place, and good rows still go in', () => {
   assert.equal(J('import', 'nonsense').code, 2);
 });
 
-test('dedupe: an imported applied job is never applied to again, by link or by company and title at any age', () => {
+test('dedupe: an imported applied job is never applied to again by its link, and the same company and title under another link waits for the person\'s yes', async () => {
+  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   reset();
   J('import', 'applied', '--file', write(ROWS));
   // the same job comes back from a search under its own link
@@ -62,11 +63,14 @@ test('dedupe: an imported applied job is never applied to again, by link or by c
   const fresh = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/222', status: 'apply_ready', company: 'Acme', title: 'Staff Engineer' });
   for (const j of [same, other, fresh]) j.sheet = { hash: 'h', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] };
   store.updateState((s) => { for (const j of [same, other, fresh]) s.jobs[j.key] = j; });
+  store.updateState((st) => dedupe.reconcileImports(st));
   const may = (j) => approval.maySubmit(store.loadState(), {}, empty, j.key, 'h', true);
   assert.equal(may(same).why, 'already_applied');
-  assert.equal(may(other).why, 'already_applied');
+  assert.notEqual(may(other).why, 'already_applied', 'a name is not a posting: the person decides');
   assert.notEqual(may(fresh).why, 'already_applied', 'a different title at the same company is a different job');
-  assert.equal(imp.importedBefore(store.loadState(), other), true);
+  assert.equal(imp.importedBefore(store.loadState(), other), false);
+  assert.ok(store.loadState().jobs[other.key].importLookalike, 'flagged for the person\'s yes, any age');
+  assert.equal(store.loadState().jobs[fresh.key].importLookalike, undefined);
   assert.equal(imp.importedBefore(store.loadState(), fresh), false);
 });
 
@@ -152,17 +156,17 @@ test('a submitted job of the skill\'s own keeps its follow-up question even thou
   assert.ok(work.workList({ now: NOW }).items.some((i) => i.reason === 'follow_up_due' && i.key === own.key), 'the ledger entry of its own submit does not hide the question');
   reset();
   const mine = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Hooli', title: 'SRE', v: 1 });
-  store.updateState((s) => { s.jobs[mine.key] = mine; s.applications.push(imported(store.companyTitleKey(mine))); });
-  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === mine.key), false, 'imported match: applied before');
+  store.updateState((s) => { s.jobs[mine.key] = mine; s.applications.push({ ...imported(store.companyTitleKey(mine)), key: mine.key }); });
+  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === mine.key), false, 'imported match of the same posting: applied before');
 });
 
-test('a later import marks a matching reviewed job once: it holds no slot of a positions rule and does not wait for a check; undo restores it', () => {
+test('a later import marks the same posting once: it holds no slot of a positions rule and does not wait for a check; undo restores it', () => {
   reset();
   const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/111', status: 'reviewed', company: 'Acme', title: 'Software Engineer', fit: 90, mark: 'fit' });
   const b = mkJob({ key: 'https://boards.greenhouse.io/zeta/jobs/222', status: 'reviewed', company: 'Zeta', title: 'Backend Engineer', fit: 80, mark: 'fit' });
   const c = mkJob({ key: 'https://boards.greenhouse.io/new/jobs/333', status: 'new', company: 'Globex', title: 'Backend Engineer' });
   store.updateState((s) => { for (const j of [a, b, c]) s.jobs[j.key] = j; });
-  const r = J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer' }, { company: 'Globex', title: 'Backend Engineer' }]));
+  const r = J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer', url: a.key }, { company: 'Globex', title: 'Backend Engineer', url: c.key }]));
   assert.equal(r.code, 0, r.stdout);
   const st = store.loadState();
   assert.equal(st.jobs[a.key].status, 'skipped');
@@ -247,4 +251,18 @@ test('a proven posting keeps its match whatever the title wording: two imports o
   const j = Object.values(store.loadState().jobs)[0];
   assert.equal(j.status, 'skipped');
   assert.ok(j.appliedImport);
+});
+
+test('a company-and-title match to an import is held in an unattended run until the person says yes, and the question warns about it', async () => {
+  const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+  const j = mkJob({ key: 'https://jobs.lever.co/globex/zzz', status: 'apply_ready', company: 'Globex', title: 'Backend Engineer', fit: 95, mark: 'fit', placeFit: 'yes', verifiedAt: new Date().toISOString() });
+  j.sheet = { hash: 'h', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] };
+  j.importLookalike = { importId: 'imp1', company: 'Globex', title: 'Backend Engineer' };
+  assert.equal(ap.unattendedNeedsYes(j), true);
+  const st = store.emptyState();
+  assert.equal(ap.jobFailure({ job: j, state: st, profile: { applyMode: 'auto_no_new' }, overlay: empty, mode: 'unattended', now: Date.now() }), 'import_lookalike');
+  st.approvals[j.key] = { sheetHash: 'h' };
+  assert.notEqual(ap.jobFailure({ job: j, state: st, profile: { applyMode: 'auto_no_new' }, overlay: empty, mode: 'unattended', now: Date.now() }), 'import_lookalike', 'their yes lifts it');
+  assert.ok(q.approvalQuestions(j).application.some((l) => /you imported an application to Globex/.test(l)));
 });

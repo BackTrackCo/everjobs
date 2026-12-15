@@ -371,6 +371,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const application = [
     ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
+    ...(job.importLookalike ? [`warning: you imported an application to ${job.company} for "${job.importLookalike.title}": this may be the same role under another link`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
   const needs = ['Yes, apply', 'Fill it', 'Employer\'s site'];
