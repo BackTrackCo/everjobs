@@ -86,6 +86,12 @@ test('J work prints counts by reason, --reason filters, --reason with --commit i
   const auto = runJobs(home, ['work', '--check', 'auto']);
   assert.equal(auto.json.checkAuto, 2);
   assert.equal(auto.json.counts.new_job, 2);
+  // a new job with an older review is review_due and goes out outside the count: it must not add a job under 70 to the check
+  reset([mkJob(fin(90)), mkJob(fin(75)), mkJob(fin(50)), mkJob(fin(50)), mkJob({ ...fin(90), status: 'new', hash: 'h2', reviewedHash: 'h1' })]);
+  const again = runJobs(home, ['work', '--check', 'auto']);
+  assert.equal(again.json.counts.review_due, 1);
+  assert.equal(again.json.checkAuto, 2);
+  assert.equal(again.json.counts.new_job, 2, 'the two jobs under 70 stay out');
 });
 
 test('J help gives the usage of every command the Every start line names', () => {
@@ -160,27 +166,29 @@ test('layoff and employer templates render the item fields and their gate text, 
 test('J work --commit puts layoff and employer items into calls after the files, 8 to a list; J work does not', () => {
   const jobs = [
     ...Array.from({ length: 6 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/L${i}`, status: 'shortlisted', mark: 'fit', layoffDue: true })),
-    ...Array.from({ length: 5 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90 })),
+    ...Array.from({ length: 5 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' })),
   ];
-  reset(jobs);
+  // a money choice is made: the employer items keep their gate and go into calls
+  store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, tenjin: { status: 'ready' } }); for (const j of jobs) s.jobs[j.key] = j; });
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   const r = runJobs(home, ['work', '--commit']);
   const flat = (r.json.calls || []).flat();
   assert.ok(flat.filter((x) => x.kind === 'layoff').length >= 1);
+  assert.ok(flat.filter((x) => x.kind === 'employer').length >= 1, 'employer items with a gate are in calls');
   assert.ok((r.json.calls || []).every((l) => l.length <= 8));
   for (const x of flat) assert.ok(['layoff', 'employer'].includes(x.kind) && x.key && x.company);
   assert.equal(flat.length, r.json.items.filter((i) => ['layoff_due', 'employer_page'].includes(i.reason)).length);
 });
 
-test('the setup numbers are multiples of 8: positions options, defaults, contacts options, set size', async () => {
-  const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-  const g = (await import('../../skills/everjobs-start/scripts/lib/sets.mjs')).setSize();
-  assert.equal(g, 8);
-  const rec = JSON.parse(fs.readFileSync(path.join(SKILL, 'graph.json'), 'utf8')).search.recommended;
-  assert.deepEqual([rec.first, rec.perRound], [24, 8], 'the default plan');
-  const labels = qs.contactsCountQuestion().questions[0].options.map((o) => o.label);
-  assert.deepEqual(labels, ['8 jobs (Recommended)', '16 jobs', 'Every job that passed review']);
+test('J work --commit with no money choice keeps employer items out of calls: the money ask replaced their gate', () => {
+  const jobs = Array.from({ length: 3 }, (_, i) => mkJob({ key: `https://example.test/N${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' }));
+  reset(jobs);
+  const r = runJobs(home, ['work', '--commit']);
+  const emp = r.json.items.filter((i) => i.reason === 'employer_page');
+  assert.ok(emp.length >= 1);
+  assert.ok(emp.every((i) => !i.gate && i.ask && i.ask.kind === 'setup'));
+  assert.equal((r.json.calls || []).flat().filter((x) => x.kind === 'employer').length, 0);
 });
 
 test('J --help, J -h and J with no command print the same as J help, exit 0', () => {

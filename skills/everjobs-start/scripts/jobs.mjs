@@ -54,7 +54,7 @@ import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { checkBacklog, dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
@@ -758,12 +758,10 @@ const commands = {
     if (flags.check !== undefined && !auto && !/^\d+$/.test(String(flags.check))) return out({ error: 'work --check <n>|auto: a whole number of jobs for the check, from the top of the order of the finder\'s number (auto: the jobs at 70 or more that wait)' }, 2);
     if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
     if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
-    const strong = auto ? (({ atLeast80, from70to79 }) => atLeast80 + from70to79)(checkBacklog(loadState())) : null;
-    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : auto ? strong : Number(flags.check) });
+    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : auto ? 'auto' : Number(flags.check) });
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
     wl.counts = counts;
-    if (auto) wl.checkAuto = strong;
     // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.
     let dir = null;
     if (flags.groups !== undefined) {
@@ -800,13 +798,13 @@ const commands = {
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
     }
-    { // every file this call wrote, as Workflow call lists of at most 8 agents (`{kind, file}` is an item of `args.agents`)
-      const files = [...(wl.groups || []).map((g) => ({ kind: 'check', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
+    { // every agent of the wave that this call prepared, as Workflow call lists of at most 8 (an item of `args.agents`)
+      const agents = [...(wl.groups || []).map((g) => ({ kind: 'check', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
       if (flags.commit === true) for (const i of wl.items) {
-        if (i.reason === 'layoff_due') files.push({ kind: 'layoff', key: i.key, title: i.title, company: i.company });
-        else if (i.reason === 'employer_page') files.push({ kind: 'employer', key: i.key, title: i.title, company: i.company, ...(i.website ? { website: i.website } : {}), ...(i.careersUrl ? { careersUrl: i.careersUrl } : {}), ...(i.reverify ? { reverify: true } : {}) });
+        if (i.reason === 'layoff_due') agents.push({ kind: 'layoff', key: i.key, title: i.title, company: i.company });
+        else if (i.reason === 'employer_page' && i.gate) agents.push({ kind: 'employer', key: i.key, title: i.title, company: i.company, ...(i.website ? { website: i.website } : {}), ...(i.careersUrl ? { careersUrl: i.careersUrl } : {}), ...(i.reverify ? { reverify: true } : {}) });
       }
-      if (files.length) wl.calls = chunkCalls(files);
+      if (agents.length) wl.calls = chunkCalls(agents);
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);

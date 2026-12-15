@@ -9,7 +9,7 @@ export const NOTES = [
     'When I send applications on my own, I agree to privacy notices and terms, arbitration too, only if you said I can.',
   ] },
   { id: 2, lines: [
-    'I now apply in sets of 8, best first, so the first goes in early. The sets only pace the work; the total stays the same.',
+    'I now apply in sets of 10, best first, so the first goes in early. The sets only pace the work; the total stays the same.',
     'I now write intros and emails only to people hiring for your kind of role.',
   ] },
   { id: 3, lines: [
