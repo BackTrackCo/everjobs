@@ -81,7 +81,7 @@ test('SKILL.md and apply.md: independent subagents of a wake start in one messag
   const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /start each wave of subagents with Workflow, at most 8 agents per call, all calls in one message, `model`, `effort` per agent in `args`/);
+  assert.match(skill, /run each subagent wave with Workflow, at most 8 agents per call, all calls in one message, `model`, `effort` per agent in `args`/);
   assert.match(skill, /else parallel Agent calls\. Writer, browser: Agent calls\./);
   assert.match(skill.split('\n')[4], /^allowed-tools: .* Workflow /);
   const search = fs.readFileSync(path.join(root, 'references', 'search.md'), 'utf8');

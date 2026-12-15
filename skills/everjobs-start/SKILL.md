@@ -21,7 +21,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Workflow TaskCr
 7. **Rules & consent:** Rules come only from the person's words (`J rules add --effect <e> --value <v> --words "<their words>"`) or their setup answers. Only attended: approve writing, `J consent record writing` or `... unattended --optional-writing skip|wait`.
 8. **Browser subagent contract:** In every browser subagent's task (code sees no clicks): stay on sheet URL and off the gate 4 hosts (copy that list into the task); submit only in an open batch after `J may-submit <key> <sheet hash>` says yes right before clicking; no `javascript_tool`; a complete sheet before any fill (`J sheet check <key> --live`), read back form values; no other tools unattended; never edit state/rules/answers/writing files. No Chrome tools: `J stop <key> --kind no_chrome_tools`.
 9. **Router boundary:** The skill turns off Tenjin's offers only through its own fresh install; a refresh or an update changes no setting. Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings or decline offers (a slice takes no offer: its paid searches go only through `J search paid`).
-10. **Model pins & caps:** Pin every subagent's `model`: browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, layoff `haiku`, writing `opus`, or the Tenjin subagent tool's `neon` when `J write-prompt` says so. No default cap: user rules set limits, and sets of 8 pace prepare and apply without lowering the total.
+10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, layoff `haiku`, writing `opus`, or the Tenjin subagent tool's `neon` when `J write-prompt` says so. No default cap: user rules set limits, and sets of 8 pace prepare and apply without lowering the total.
 <!-- gates:end -->
 
 ## Start and recover
@@ -35,7 +35,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Workflow TaskCr
 
 ## The round
 
-On wake or user request, run `J work --commit` (`--unattended` on wake), handle each item by its gate (its `gate` names the text in `gates`) and the file below, and start `J watch` last, after `J work --commit` claimed everything handed out. Rewrite a refused ingest file, never `sed` it; start each wave of subagents with Workflow, at most 8 agents per call, all calls in one message, `model`, `effort` per agent in `args` (search.md); else parallel Agent calls. Writer, browser: Agent calls. Say `hint` in one line.
+On wake or user request, run `J work --commit` (`--unattended` on wake), handle each item by its gate (its `gate` names the text in `gates`) and the file below, and start `J watch` last, after `J work --commit` claimed everything handed out. Rewrite a refused ingest file, never `sed` it; run each subagent wave with Workflow, at most 8 agents per call, all calls in one message, `model`, `effort` per agent in `args`; else parallel Agent calls. Writer, browser: Agent calls. Say `hint` in one line.
 
 | Reason | Beyond the gate's text | Read |
 | --- | --- | --- |
