@@ -380,10 +380,14 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       }
       continue;
     }
-    // A field found on the live form has no reading by the writer: its words only make it get asked, and only the person's own yes fills it.
-    const ack = AGREEMENT.test(f.label) ? ackOf(f) : null;
+    // A field found only on the live form: the model that read the form says what it is (`kind`: legal or attest for an agreement, anything else
+    // for a question). With no word from it, the label words decide that it is an agreement. An agreement is ticked when the person's terms
+    // setting is on and the box is required (an optional one stays blank), or after their own yes. A question about a fact is never ticked.
+    const reading = String(f.kind || '').toLowerCase();
+    const agreement = reading ? ACK_KINDS.includes(reading) : AGREEMENT.test(f.label);
+    const ack = agreement ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;
-    if (kind && (job.acks || {})[nl]) {
+    if (kind && ((job.acks || {})[nl] || termsTick(job, profile, overlay, f))) {
       sheet.fields.push({ label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
       changed = true;
     } else {
