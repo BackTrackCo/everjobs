@@ -5,6 +5,7 @@ import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore } from './store.mjs';
+import { nearLine } from './guards.mjs';
 import { WRITING_HOLDS, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
@@ -197,6 +198,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of readyYes) {
       L.push(`- ${j.company}, ${j.title}${j.mark === 'possible' && j.fitLine ? ` (possible: ${j.fitLine})` : ''}${j.awaitingApproval ? `: also needs ${(j.missingFacts || []).map((f) => f.replace(/_/g, ' ')).join(', ')}` : ''}`);
       L.push(...yesLines(j));
+      { const near = nearLine(j, overlay); if (near) L.push(`  ${near}`); }
     }
   }
   const filled = jobs.filter((j) => j.fillReady && live(j));
@@ -330,6 +332,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of readyYes) {
       L.push(`- ${scoreOf(j)} | ${j.company}, ${j.title}${j.fitLine ? ` | ${j.fitLine}` : ''}`);
       L.push(...yesLines(j));
+      { const near = nearLine(j, overlay); if (near) L.push(`  ${near}`); }
     }
   }
   const filled = jobs.filter((j) => j.fillReady && live(j));

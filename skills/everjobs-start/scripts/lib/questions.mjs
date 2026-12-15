@@ -357,7 +357,7 @@ export function emailModeQuestion() {
 // a fact (`J approve <key> --facts`), the sheet is completed, and the yes covers the completed sheet.
 // `path` is 'ask' when the job is on a job site and on an employer site and the person chose "Ask me each job": the choice joins
 // the approval call, and a job-site pick means the person applies there (the skill opens the page and does nothing on it).
-export function approvalQuestions(job, path = 'employer', { chromeOff = false, referral = null } = {}) {
+export function approvalQuestions(job, path = 'employer', { chromeOff = false, referral = null, near = null } = {}) {
   // A filled form waiting for the person (`fill_ready`): the person may be on the phone, so the notice offers "Submit it now",
   // checked by `J may-submit` on the unchanged sheet hash, next to "I'll submit in Chrome" and "Not this one".
   if (job.fillReady) {
@@ -371,6 +371,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const application = [
     ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
+    ...(near ? [`warning: ${near}`] : []),
     ...(job.importLookalike ? [`warning: you imported an application to ${job.company} for "${job.importLookalike.title}": this may be the same role under another link`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];

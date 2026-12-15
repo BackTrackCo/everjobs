@@ -8,6 +8,8 @@ const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+const { nearLine } = await import('../../skills/everjobs-start/scripts/lib/guards.mjs');
 const fo = await import('../../skills/everjobs-start/scripts/lib/fillonly.mjs');
 const em = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
@@ -83,7 +85,9 @@ test('upkeep turns each company in the settings into a rule, keeps every name, a
   // resolving a rule changes nothing the consent covered
   const add = J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta Platforms', '--aliases', 'Meta,Facebook', '--domain', 'meta.com', '--words', 'Skip Meta');
   assert.equal(add.code, 0, add.stdout);
-  assert.equal(ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company').length, 3, 'a different name is a new rule');
+  assert.equal(ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company').length, 2, '"Meta" resolved as "Meta Platforms" is the same rule, resolved');
+  const meta = ov.loadOverlay().rules.find((x) => x.value && x.value.name === 'Meta');
+  assert.deepEqual(meta.value.aliases.sort(), ['Facebook', 'Meta Platforms']);
 });
 
 test('resolving a text rule into aliases and a site leaves the consent valid and the list of open items shorter', () => {
@@ -95,4 +99,53 @@ test('resolving a text rule into aliases and a site leaves the consent valid and
   assert.equal(J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta', '--aliases', 'Meta Platforms,Facebook', '--domain', 'meta.com', '--words', 'never Meta').code, 0);
   assert.deepEqual(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()), { ok: true });
   assert.equal(J('start', 'status').json.upkeep, undefined);
+});
+
+test('a resolved fill-only rule counts by its name: removing one of two is a loosening, and resolving keeps the consent', () => {
+  reset();
+  setProfile(profile());
+  ov.addRule({ effect: 'fill_only', value: { name: 'Meta', aliases: [], domains: [] }, words: 'fill Meta' });
+  ov.addRule({ effect: 'fill_only', value: { name: 'Google', aliases: [], domains: [] }, words: 'fill Google' });
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
+  assert.deepEqual([...ap.limitsOf(ov.loadOverlay()).fillOnly].sort(), ['google', 'meta']);
+  assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).ok, true);
+  ov.removeRule(ov.loadOverlay().rules.find((x) => x.value.name === 'Meta').id);
+  assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).reason, 'rules_changed', 'Meta would be sent on its own');
+});
+
+test('a near match says why it waits on the card and in the report, and the answer covers the company, not one job', () => {
+  reset();
+  setProfile(profile({ applyMode: 'attended' }));
+  const added = J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta', '--words', 'never Meta');
+  assert.equal(added.code, 0, added.stdout);
+  const near = ready({ company: 'Meta Platforms, Inc.', sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [], unanswered: [] } });
+  const line = nearLine(near, ov.loadOverlay());
+  assert.match(line, /Meta Platforms, Inc\. may be Meta, which you asked me never to apply to: it waits for your yes/);
+  assert.ok(qs.approvalQuestions(near, 'employer', { near: line }).application.some((l) => l.startsWith('warning: Meta Platforms, Inc. may be Meta')));
+  // the answer for the company: "other" saves that exact name as not covered, and every posting there is free
+  const other = J('rules', 'cover', '--company', 'Meta Platforms, Inc.', '--answer', 'other');
+  assert.equal(other.code, 0, other.stdout);
+  assert.match(other.json.say, /another company/);
+  assert.equal(ap.guardNearMatch(near, ov.loadOverlay()), false);
+  assert.equal(ap.guardNearMatch(ready({ company: 'Meta Platforms Labs' }), ov.loadOverlay()), true, 'a third name still waits');
+  // "same" adds the name as an alias, said back, and the guard then drops it
+  const same = J('rules', 'cover', '--company', 'Meta Platforms Labs', '--answer', 'same');
+  assert.equal(same.code, 0, same.stdout);
+  assert.match(same.json.say, /same company/);
+  assert.equal(ap.companyExcluded(ready({ company: 'Meta Platforms Labs' }), {}, ov.loadOverlay()), true);
+  assert.equal(J('rules', 'cover', '--company', 'Unrelated Co', '--answer', 'same').code, 2);
+});
+
+test('a text rule resolved under its longer name stays one rule, the consent stays valid and the upkeep item closes', () => {
+  reset();
+  setProfile(profile());
+  ov.addRule({ effect: 'exclude_company', value: 'Meta', words: 'never Meta' });
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
+  assert.equal(J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta Platforms', '--aliases', 'Meta,Facebook', '--domain', 'meta.com', '--words', 'never Meta').code, 0);
+  const rules = ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company');
+  assert.equal(rules.length, 1);
+  assert.equal(rules[0].value.name, 'Meta', 'the saved name is kept: the consent is bound to it');
+  assert.deepEqual(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()), { ok: true });
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'the item is closed');
+  assert.equal(ap.companyExcluded(ready({ company: 'Meta Platforms, Inc.' }), {}, ov.loadOverlay()), true);
 });

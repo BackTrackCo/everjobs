@@ -16,17 +16,37 @@ const siteOf = (s) => { const h = hostOf(/^https?:/i.test(String(s || '')) ? Str
 export function guardOf(rule) {
   const v = rule && rule.value;
   if (v === true || v === 'all') return null;
-  if (typeof v === 'string') return v.trim() ? { name: v.trim(), aliases: [], domains: [] } : null;
-  if (v && typeof v === 'object' && typeof v.name === 'string' && v.name.trim()) return { name: v.name.trim(), aliases: list(v.aliases), domains: list(v.domains !== undefined ? v.domains : v.domain).map(siteOf).filter(Boolean) };
+  if (typeof v === 'string') return v.trim() ? { name: v.trim(), aliases: [], domains: [], notCovered: [] } : null;
+  if (v && typeof v === 'object' && typeof v.name === 'string' && v.name.trim()) return { name: v.name.trim(), aliases: list(v.aliases), domains: list(v.domains !== undefined ? v.domains : v.domain).map(siteOf).filter(Boolean), notCovered: list(v.notCovered) };
   return null;
 }
 export const isResolved = (rule) => Boolean(rule && rule.value && typeof rule.value === 'object' && !Array.isArray(rule.value));
+
+// The names a guard answers to, normalized.
+export const guardNames = (g) => [g.name, ...g.aliases].map(employerName).filter(Boolean);
+// A saved guard that an incoming one is the same company as: they share a name or an alias. Resolving "Meta" as "Meta Platforms" finds the rule
+// for "Meta", so it is one rule, never two.
+export const sameGuard = (a, b) => { const x = guardNames(a); return guardNames(b).some((n) => x.includes(n)); };
+// The saved guard keeps its name (the consent is bound to it), and gains the other name as an alias, the aliases, the sites and the companies
+// the person said are another company.
+export function mergeGuards(old, incoming) {
+  const uniq = (a) => [...new Set(a)];
+  const keep = employerName(old.name);
+  return {
+    name: old.name,
+    aliases: uniq([...old.aliases, ...(employerName(incoming.name) === keep ? [] : [incoming.name]), ...incoming.aliases]).filter((a) => employerName(a) !== keep),
+    domains: uniq([...old.domains, ...incoming.domains]),
+    notCovered: uniq([...(old.notCovered || []), ...(incoming.notCovered || [])]),
+  };
+}
 
 // 'exact', 'near' or null for one company against one guard.
 export function guardMatch(job, guard) {
   if (!guard) return null;
   const co = employerName(job.company);
   if (!co) return null;
+  // A company the person said is another company than the guard's: never matched by it.
+  if ((guard.notCovered || []).map(employerName).includes(co)) return null;
   const names = [guard.name, ...guard.aliases].map(employerName).filter(Boolean);
   if (names.includes(co)) return 'exact';
   const site = siteOf(job.employerWebsite || '');

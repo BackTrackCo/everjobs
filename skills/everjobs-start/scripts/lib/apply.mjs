@@ -10,7 +10,7 @@ import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
-import { guardExact, guardNear } from './guards.mjs';
+import { guardExact, guardNear, guardOf } from './guards.mjs';
 import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 
@@ -90,7 +90,7 @@ export function revokeConsent(state, which) {
 }
 
 export function limitsOf(overlay) {
-  const fill = (overlay.rules || []).filter((r) => r.effect === 'fill_only').map((r) => (r.value === true || r.value === 'all' ? '*' : String(r.value).toLowerCase()));
+  const fill = (overlay.rules || []).filter((r) => r.effect === 'fill_only').map((r) => { const g = guardOf(r); return g ? g.name.toLowerCase().replace(/\s+/g, ' ') : '*'; });
   const v = ruleValue(overlay, 'period_max');
   const catchUp = v && typeof v === 'object' && Number.isInteger(v.catchUp) ? v.catchUp : null;
   return { periodMax: periodLimit(overlay, { ignoreCatchUp: true }), catchUp, fillOnly: [...new Set(fill)] };

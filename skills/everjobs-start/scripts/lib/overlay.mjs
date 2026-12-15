@@ -3,7 +3,7 @@ import path from 'node:path';
 import { graph } from './graph.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
-import { guardExact, guardOf } from './guards.mjs';
+import { guardExact, guardOf, mergeGuards, sameGuard } from './guards.mjs';
 import { placesOf } from './profile.mjs';
 
 const DAY = 86400000;
@@ -58,6 +58,12 @@ export function addRule({ effect, value = null, words, date, source = 'person' }
   }
   const today = date || new Date().toISOString().slice(0, 10);
   return mutate((o) => {
+    // A company guard that names a company already guarded is that rule, resolved further: one rule keeps its name, and gains the rest.
+    if (['exclude_company', 'fill_only'].includes(effect) && guardOf({ value })) {
+      const inc = guardOf({ value });
+      const old = (o.rules || []).find((r) => r.effect === effect && guardOf(r) && sameGuard(guardOf(r), inc));
+      if (old) value = mergeGuards(guardOf(old), inc);
+    }
     const candidate = { effect, value, words: String(words) };
     const prior = [];
     const kept = [];
