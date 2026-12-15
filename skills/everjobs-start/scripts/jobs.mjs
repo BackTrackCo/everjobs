@@ -57,7 +57,7 @@ import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlo
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
-import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
+import { DEFAULT_YC_BUDGET_MS, runYc, ycRoleSlug } from './lib/yc.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
@@ -1646,25 +1646,28 @@ const commands = {
   // The public Y Combinator job pages, read in code for discovery only (the listed paths, slowly, robots.txt obeyed).
   async yc(_, flags) {
     const budgetMs = flags.budget ? Number(flags.budget) * 1000 : DEFAULT_YC_BUDGET_MS;
-    if (readProfile().yc === false) return out(await runYc({ fetch: globalThis.fetch, profile: readProfile(), state: loadState(), budgetMs }));
+    const profile = readProfile();
+    const off = profile.yc === false ? 'Y Combinator is off for this person' : profile.freelance === 'only' ? 'Y Combinator jobs are not read when the person wants freelance work only' : !ycRoleSlug(profile) ? 'no Y Combinator role page fits the person\'s role' : null;
+    if (off) return out({ asked: false, off });
     const sid = updateState((st) => startSearch(st, { kind: 'yc', input: {} }));
-    const r = await runYc({ fetch: globalThis.fetch, profile: readProfile(), state: loadState(), budgetMs, foundBy: sid });
+    const r = await runYc({ fetch: globalThis.fetch, profile, state: loadState(), budgetMs, foundBy: sid });
     const mineJobs = Object.values(loadState().jobs).filter((j) => j.foundBy === sid);
     const mine = mineJobs.length;
     updateState((st) => finishSearch(st, sid, { found: mine, new: mine }));
     return out({ ...r, search: sid, keys: mineJobs.map((j) => j.key) });
   },
   // The Hacker News hiring thread, searched by the words the caller gives (`J hn --words go "machine learning" platform`): only a
-  // comment that matches a word goes to review. With no words, the person's role words. The words stay for the watcher's reads.
+  // comment that matches a word goes to review. A search slice runs it and scores nothing here: the posts go to the post review.
   async hn(pos, flags) {
     const budgetMs = flags.budget ? Number(flags.budget) * 1000 : DEFAULT_BUDGET_MS;
+    if (readProfile().hn === false) return out({ asked: false, off: 'Hacker News is off for this person' });
     const words = flags.words === undefined ? [] : [...(typeof flags.words === 'string' ? [flags.words] : []), ...pos];
-    if (flags.words !== undefined && !cleanWords(words).length) return out({ error: 'hn --words <word...>: one or more search words, for example --words go "machine learning" platform' }, 2);
-    // A run with words of the caller is a search of its own: it gets an id, and the posts it keeps record it.
-    const sid = words.length ? updateState((st) => startSearch(st, { kind: 'hn', input: { words: cleanWords(words) } })) : null;
-    const r = await runHn({ fetch: globalThis.fetch, profile: readProfile(), state: loadState(), budgetMs, words, ...(sid ? { foundBy: sid } : {}) });
-    if (sid) updateState((st) => finishSearch(st, sid, { found: r.kept, new: 0, posts: r.kept }));
-    return out(sid ? { ...r, search: sid } : r);
+    if (!cleanWords(words).length) return out({ error: 'hn --words <word...>: one or more search words, for example --words go "machine learning" platform' }, 2);
+    // Each run is a search of its own: it gets an id, and the posts it keeps record it.
+    const sid = updateState((st) => startSearch(st, { kind: 'hn', input: { words: cleanWords(words) } }));
+    const r = await runHn({ fetch: globalThis.fetch, profile: readProfile(), state: loadState(), budgetMs, words, foundBy: sid });
+    updateState((st) => finishSearch(st, sid, { found: r.kept, new: 0, posts: r.kept }));
+    return out({ ...r, search: sid });
   },
   // Fill-only: per job, or with a fill_only rule. Fill, read back, never submit, leave the tab open.
   // The person applies on a job site (LinkedIn, Indeed, YC or another). In an attended turn the skill opens the job's page there

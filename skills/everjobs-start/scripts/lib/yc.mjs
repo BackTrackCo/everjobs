@@ -3,7 +3,6 @@ import { guardedFetch } from './net.mjs';
 import { planIngest, persistIngest } from './ingest.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
-import { sourceDue, frequencyOf } from './schedule.mjs';
 import { YC_ROLES, placesOf, remoteOf } from './profile.mjs';
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
@@ -90,8 +89,6 @@ export function toPosting(j, website) {
   const text = [j.type, j.minExperience && `Experience: ${j.minExperience}`, j.salaryRange && `Pay: ${j.salaryRange}`].filter(Boolean).join('. ');
   return { title: j.title, employer: j.company, employerWebsite: website || null, city: /^remote/i.test(first) ? '' : first, region: '', country: '', rawLocation: j.location, employmentType: j.type || '', remote: /\bremote\b/i.test(j.location), postedAt: null, salary: ycSalary(j.salaryRange), applyLinks: [{ url, publisher: 'Y Combinator' }], description: text ? `${text}.` : '', sourceUrl: url };
 }
-
-export const ycDue = (state, profile, now) => Boolean(profile.search && profile.search.role && profile.yc !== false && profile.freelance !== 'only' && ycRoleSlug(profile) && (!state.yc || !state.yc.lastAt || (state.yc.remaining || 0) > 0 || sourceDue(Date.parse(state.yc.lastAt), now, frequencyOf(profile))));
 
 // One run. One request at a time with the fixed pace between them; a page that fails or changes
 // shape is skipped with one line, never retried; the time budget leaves the rest for the next run.
