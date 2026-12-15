@@ -27,7 +27,11 @@ export const NEEDS_HISTORY = /work history|employment history|job titles?|previo
 // not called attest or work is legal.
 const AGREEMENT = /\b(arbitration|privacy (notice|policy|statement)|terms (of (use|service)|and conditions)|data (processing|protection)|i (agree|accept|consent|acknowledge)|consent to|acknowledg|i (confirm|certify|attest|declare|affirm)|accurate and complete|true and (correct|complete)|information (provided |given )?is (true|accurate))/i;
 export const ACK_KINDS = ['attest', 'legal'];
-const ackKindOf = (m, q) => (m && ACK_KINDS.includes(m.source) ? m.source : m && m.source === 'work' ? null : AGREEMENT.test(q.label) ? 'legal' : null);
+// The writer's reading of a field decides what it is: only a box the writer called attest or legal fills with the agreement's yes. The label
+// words (AGREEMENT) are a loose check for a field the writer has not read: they may only make that field get asked, never fill it, and a field
+// the writer read as an ordinary question ("Do you consent to a background check?") is never a legal box because of its words.
+const ackKindOf = (m) => (m && ACK_KINDS.includes(m.source) ? m.source : null);
+const askedByWords = (m, q) => !m && AGREEMENT.test(q.label);
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
@@ -174,12 +178,13 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     } else if (!m && preparing && AGREEMENT.test(q.label)) {
       unmapped.push(q.label); // the writer says what kind of box it is
       continue;
-    } else if (ackKindOf(m, q) && ackOf(q)) {
-      const kind = ackKindOf(m, q);
+    } else if ((ackKindOf(m) || askedByWords(m, q)) && ackOf(q)) {
+      const kind = ackKindOf(m) || 'legal';
       const { value: yes, decline } = ackOf(q);
       src = kind;
       // A legal term is the person's own yes or termsTick's; an attestation is asked when attestAsked says so.
-      const terms = kind === 'legal' ? termsTick(job, profile, overlay, q) : null;
+      // A box only its words call legal (the writer has not read it) is never ticked by the terms setting: only the person's own yes fills it.
+      const terms = kind === 'legal' && m ? termsTick(job, profile, overlay, q) : null;
       const needsAsk = kind === 'legal' ? !terms : attestAsked(job, profile, overlay);
       if (!needsAsk || (job.acks || {})[nl]) {
         value = yes;
@@ -195,7 +200,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         unanswered.push({ label: q.label, why: kind === 'legal' ? 'a legal acknowledgment needs the person\'s own yes' : 'the attestation is asked in fill-only', ack: kind });
         continue;
       }
-    } else if (ackKindOf(m, q)) {
+    } else if (ackKindOf(m) || askedByWords(m, q)) {
       open = ask('an agreement in a field the person fills themselves');
     } else if (isEeo(q)) {
       // The person's own text (profile.eeoText) is kept in code; matching it to this form's own options is judgment in the skill,
@@ -375,9 +380,10 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       }
       continue;
     }
+    // A field found on the live form has no reading by the writer: its words only make it get asked, and only the person's own yes fills it.
     const ack = AGREEMENT.test(f.label) ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;
-    if (kind && ((job.acks || {})[nl] || termsTick(job, profile, overlay, f))) {
+    if (kind && (job.acks || {})[nl]) {
       sheet.fields.push({ label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
       changed = true;
     } else {

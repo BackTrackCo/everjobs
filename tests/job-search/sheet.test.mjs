@@ -148,12 +148,19 @@ test('the writer says what kind each box is: an attestation is covered by the ap
   // the live form adds the same field: it is asked, never ticked
   const live = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: auto }) });
   assert.deepEqual(s.completeFromLive(live, [twilio], auto), [TWILIO_AI]);
-  // with the terms permission (all fully auto did, for an older profile), it agrees to legal terms for the person, on the prepared form and on the live form
+  // with the terms permission (all fully auto did, for an older profile), it agrees to legal terms the writer named, for the person
   const full = { ...auto, autoAllow: ['terms'] };
   const agreed = s.buildSheet({ job, questions: [twilio, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: full });
-  assert.deepEqual([agreed.unanswered, agreed.fields.map((f) => [f.label, f.value, f.src])], [[], [[TWILIO_AI, 'Acknowledge', 'legal'], [NEXTDOOR, 'Yes', 'attest'], [DATADOG, 'Yes', 'legal']]]);
+  assert.deepEqual([agreed.unanswered.map((u) => u.label), agreed.fields.map((f) => [f.label, f.value, f.src])], [[DATADOG], [[TWILIO_AI, 'Acknowledge', 'legal'], [NEXTDOOR, 'Yes', 'attest']]], 'a box the writer did not name is asked by its words, never ticked by the setting');
   const liveFull = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: full }) });
-  assert.deepEqual([s.completeFromLive(liveFull, [twilio], full), liveFull.sheet.fields.map((f) => [f.label, f.src])], [[], [[TWILIO_AI, 'legal']]]);
+  // a field only the live form shows has no reading by the writer: its words make it get asked, never filled, also with the terms permission
+  assert.deepEqual([s.completeFromLive(liveFull, [twilio], full), liveFull.sheet.fields.map((f) => [f.label, f.src])], [[TWILIO_AI], []]);
+  // and a box the writer read as an ordinary question is never a legal box because of its words
+  const consentWords = 'Do you consent to a background check?';
+  const ordinary = mkJobM({ status: 'prepared', fieldMap: await kinds({ [consentWords]: 'none' }) });
+  const plain = s.buildSheet({ job: ordinary, questions: [yesNo(consentWords)], profile: full });
+  assert.deepEqual(plain.fields.map((f) => f.src), [], 'not filled as a legal term');
+  assert.deepEqual(plain.unanswered.map((u) => u.ack), [undefined], 'asked as an ordinary question');
 });
 
 // Anthropic's arbitration list and Airbnb's privacy notices (live forms, 2026-12-08): one option, so choosing it is the only answer. On
