@@ -2172,8 +2172,8 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), follow_up_detail: () => qs.followUpDetail(arg), resume: () => qs.resumeChoiceQuestion(arg), follow_up: () => qs.followUpQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
-    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | follow_up --json {company,title} | follow_up_detail --json {company} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve | approve-pick | approval --key <job>' }, 2);
+    const make = { approve: () => { const rows = readySheets(loadState()); updateState((st) => { st.shownApprove = { at: new Date().toISOString(), sheets: Object.fromEntries(rows.map((r) => [r.key, st.jobs[r.key].sheet.hash])) }; }); return qs.approveListQuestion(rows.length, { chromeOff: loadState().chrome === 'off' }); }, start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'optional-writing': () => qs.optionalWritingQuestion(), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
+    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | optional-writing | writing-sample | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve | approve-pick | approval --key <job>' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
     const p = make();
@@ -2645,20 +2645,6 @@ const commands = {
         }
       }
       return { retried: keys.length - unknown.length, ...(restarted.length ? { written_again: restarted } : {}), ...(unknown.length ? { unknown } : {}) };
-    }));
-  },
-
-  // What happened with an application, from the person: the follow-up item's outcome command.
-  async outcome([key], flags) {
-    const to = { reply: null, interview: 'interview', rejected: 'rejected', offer: 'offer', no_reply: null, withdrawn: 'withdrawn' }[flags.status];
-    if (!key || flags.status === undefined || (to === undefined)) return out({ error: 'outcome <key> --status reply|interview|rejected|offer|no_reply|withdrawn' }, 2);
-    return out(updateState((s) => {
-      const job = s.jobs[key];
-      if (!job) throw new Error(`unknown job: ${key}`);
-      applyOp(s, { op: 'signal', kind: flags.status === 'no_reply' ? 'no_reply' : flags.status });
-      if (to) applyOp(s, { op: 'transition', key, to });
-      job.followUpAsked = new Date().toISOString(); // asked: not due again until something changes
-      return { recorded: flags.status, status: job.status };
     }));
   },
 

@@ -235,7 +235,7 @@ test('"I applied" said twice records one application and keeps a later status', 
 test('an offer can follow the application with no interview first', () => {
   const sent = readyJob(35, { status: 'submitted', statusAt: ago(DAY) });
   store.updateState((s) => { Object.assign(s, stateOf([sent], { applications: [{ key: sent.key, companyKey: 'co35|x', at: ago(DAY) }] })); });
-  const r = J('outcome', sent.key, '--status', 'offer');
+  const r = J('ops', JSON.stringify([{ op: 'transition', key: sent.key, to: 'offer' }]));
   assert.equal(r.code, 0, r.stdout);
   assert.equal(store.loadState().jobs[sent.key].status, 'offer');
 });

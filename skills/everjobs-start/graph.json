@@ -175,7 +175,6 @@
     "contacts_requested",
     "prepare_due",
     "apply_ready",
-    "follow_up_due",
     "need_due",
     "email_due",
     "referral_list",
@@ -238,7 +237,6 @@
     "verifiedHours": 24,
     "duplicateDays": 90
   },
-  "followUpDays": 14,
   "staleListingDays": 60,
   "prepare": {"setSize": 10},
   "search": {

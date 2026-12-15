@@ -166,3 +166,21 @@ test('a stored job with the mark of the removed layoff check is cleared by upkee
   assert.equal(st.jobs.a.status, 'shortlisted');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
 });
+
+test('a stored job with the old follow-up mark is cleared by upkeep, and a recorded outcome from before is still read', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  patchState((s) => {
+    s.signals = { counts: { interview: 2 }, observations: [] };
+    s.jobs = { a: { key: 'a', status: 'interview', followUpAsked: '2026-11-01T00:00:00Z' }, b: { key: 'b', status: 'submitted', statusAt: '2026-10-01T00:00:00Z', followUpAsked: '2026-11-01T00:00:00Z' } };
+  });
+  const r = J('start', 'status');
+  assert.equal(r.code, 0, r.stdout);
+  const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  assert.equal(st.jobs.a.followUpAsked, undefined);
+  assert.equal(st.jobs.a.status, 'interview', 'the recorded outcome stays');
+  assert.equal(st.signals.counts.interview, 2, 'the recorded counts stay');
+  const w = J('work');
+  assert.equal(w.code, 0, w.stdout.slice(0, 200));
+  assert.equal(w.json.items.some((i) => i.key === 'b' || i.reason === 'follow_up_due'), false, 'a job submitted long ago waits for nothing');
+});

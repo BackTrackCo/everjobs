@@ -119,17 +119,16 @@ test('items that wait for the person never wake the model; they keep their one n
   const sheet = (over) => mkJob({ status: 'apply_ready', company: 'Initech', fit: 90, verifiedAt: new Date(NOW).toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, v: 1, ...over });
   const waiting = sheet({});
   const filled = sheet({ key: 'https://boards.greenhouse.io/acme/jobs/50', fillReady: { at: new Date(NOW).toISOString() } });
-  const follow = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), v: 1, key: 'https://boards.greenhouse.io/acme/jobs/51' });
-  reset([waiting, filled, follow]);
+  reset([waiting, filled]);
   await arm();
   const wl = work.workList({ now: NOW });
-  assert.deepEqual(wl.items.map((i) => [i.reason, i.waitsForPerson]).sort(), [['apply_ready', true], ['fill_ready', true], ['follow_up_due', true]]);
+  assert.deepEqual(wl.items.map((i) => [i.reason, i.waitsForPerson]).sort(), [['apply_ready', true], ['fill_ready', true]]);
   // the first sight wakes once, for the notification only
   const first = await tick({ sig: null }, NOW + 1000);
   assert.equal(first.length, 1);
   assert.match(first[0], /^Job Search round: run J work --commit --unattended /);
   assert.match(first[0], /Due: waiting on you; notify: .*\.$/, 'the counts and the notify text still follow');
-  assert.doesNotMatch(first[0], /apply_ready|fill_ready|follow_up_due/);
+  assert.doesNotMatch(first[0], /apply_ready|fill_ready/);
   work.workList({ now: NOW, commit: true });
   for (let i = 2; i < 6; i++) assert.deepEqual(await tick({ sig: null }, NOW + i * 3600000), [], 'never again');
   // once the person says yes, the same sheet becomes work the model can act on

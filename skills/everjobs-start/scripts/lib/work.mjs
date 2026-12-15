@@ -53,7 +53,6 @@ const GATES = {
   open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; then show each job\'s sheet as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
   apply_ready: 'Attended: show the sheet, wait for a yes. Never submit without it.',
-  follow_up_due: 'Ask the person for the status. Do not contact the employer.',
 };
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 // The printed work list names each item's gate by its id and holds each gate's text once in `gates`: a list of 20 reviews
@@ -215,10 +214,10 @@ export function itemVersion(job) {
   return sha(canonical(rest)).slice(0, 10);
 }
 // What waits for the person never wakes the model: a sheet that needs their yes (unless they gave it, or the mode is auto),
-// a filled form waiting for their submit, a follow-up that asks them. Each keeps its one notification.
+// a filled form waiting for their submit. Each keeps its one notification.
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
-  if (item.reason === 'fill_ready' || item.reason === 'follow_up_due' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
+  if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
   if (item.reason === 'email_due') return !emailConsentCurrent(state, profile, overlay);
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
@@ -461,7 +460,6 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     // A job that waits for the person's referral brings no work and asks no yes until the referral is in or they apply without it.
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });
     else if (j.status === 'apply_ready') add(j, 'apply_ready');
-    else if (j.status === 'submitted' && !j.followUpAsked && now - Date.parse(j.statusAt) > graph().followUpDays * DAY) add(j, 'follow_up_due');
   }
   return { items, inventory };
 }
