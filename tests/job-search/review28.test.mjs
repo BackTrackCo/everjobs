@@ -75,16 +75,15 @@ test('a balance of 0 gets the plain amount line', () => {
   assert.match(money.fundSentence({ top: money.topUp(6, 200), balanceCents: 200, monthCents: 300, status: 'ready' }), /To make it last about 3 months, add \$\d+ once/);
 });
 
-// ---- 4: the watcher says the lines of upkeep, in the update notes ------------------------------------------------------------------
-test('after an update, J watch does not start until the lines of upkeep are said with the notes', async () => {
+// ---- 4: the lines of upkeep wait in the update notes for the person's turn ----------------------------------------------------------
+test('after an update, J watch runs upkeep and starts, and the lines of upkeep wait in the notes for the person\'s turn', async () => {
   reset();
   writeProfile({ resumeText: 'Ada Lovelace\nada@example.com\n', facts: { first_name: 'Ada', last_name: 'Lovelace' } });
   store.updateState((s) => { s.upkeepStamp = 'older'; s.notesSeen = 4; });
   const lines = [];
   const r = await watcher.runWatcher({ holder: 'h1', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {} });
-  assert.equal(r.reason, 'notes_unseen');
-  assert.match(lines.join('\n'), /Say this list in the chat as printed, run J notes seen, then start J watch again\./);
-  assert.match(lines.join('\n'), /- I use the email from your resume: ada@example\.com\./);
+  assert.notEqual(r.reason, 'notes_unseen');
+  assert.match(J('work').json.notes, /- I use the email from your resume: ada@example\.com\./);
   assert.equal(readProfile().facts.email, 'ada@example.com');
   assert.equal(store.loadState().upkeepStamp, paths.codeHash(), 'the stamp is saved: the next start goes on');
 });

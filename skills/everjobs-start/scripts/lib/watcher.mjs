@@ -14,7 +14,6 @@ import { prepareInCode } from './prepare.mjs';
 import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
-import { notesText, notesUnseen } from './notes.mjs';
 import { stampChanged, upkeep } from './upkeep.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
@@ -155,11 +154,6 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
         write(`not started: Job Search was updated and its setup needs ${u.todo.length} upkeep item${u.todo.length === 1 ? '' : 's'}. Run J start status, do the listed items, then start J watch again.`);
         return { exit: 0, reason: 'upkeep', todo: u.todo.map((t) => t.id) };
       }
-    }
-    // After an update (a running watcher stops when the code changes): the chat says what changed, once, before watching again.
-    if (notesUnseen(loadState())) { // read again: an upkeep step above may have added a line
-      write(`not started: Job Search was updated. Say this list in the chat as printed, run J notes seen, then start J watch again.\n${notesText(loadState())}`);
-      return { exit: 0, reason: 'notes_unseen' };
     }
     if (open.length) {
       const names = {};

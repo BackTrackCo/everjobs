@@ -290,11 +290,12 @@ export function isUpdate() {
 export const upkeepNext = ({ update = isUpdate(), todo = [] } = {}) => UPKEEP_BASE + (todo.some((t) => t.id === 'old_copy' || t.id === 'auto_update') ? UPKEEP_OWN_WORDS : '') + (update ? UPKEEP_UPDATED : '');
 
 // What an update puts in one output: the update notes (statements for the person, said in the chat, then `J notes seen`) and the upkeep
-// items (work for the agent; each leaves by itself when its check passes). Null when there is neither.
-export function updateBlock({ attended = false } = {}) {
+// items (work for the agent; each leaves by itself when its check passes). Null when there is neither. The notes are for the person's
+// turn: an unattended command gets none, and they wait for the next one.
+export function updateBlock({ attended = false, notes: forPerson = true } = {}) {
   const u = upkeep({ attended });
   const st = loadState();
-  const notes = notesUnseen(st) ? notesText(st) : null;
+  const notes = forPerson && notesUnseen(st) ? notesText(st) : null;
   if (!u && !notes) return null;
   return { ...(u || {}), ...(notes ? { notes, notesNext: NOTES_NEXT } : {}), ...(u && u.todo ? { next: upkeepNext({ todo: u.todo }) } : {}) };
 }

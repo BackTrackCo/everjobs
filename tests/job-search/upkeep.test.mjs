@@ -104,6 +104,27 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
   assert.equal(readProfile().applyMode, 'attended');
 });
 
+test('a woken round that reads the update first turns sending automatically off but leaves the line for the person\'s turn', async () => {
+  const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  reset();
+  const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
+  writeProfile(p);
+  store.updateState((s) => { recordConsent(s, p, loadOverlay()); });
+  patchState((s) => { delete s.upkeepStamp; }); // as after an update
+  const woken = J('batch', 'open', '--unattended');
+  assert.equal(woken.code, 0, woken.stdout);
+  assert.equal((woken.json.upkeep || {}).notes, undefined, 'nobody reads a woken turn');
+  assert.equal(readProfile().applyMode, 'attended');
+  J('batch', 'close');
+  const w = await watcher.runWatcher({ holder: 'h1', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
+  assert.notEqual(w.reason, 'notes_unseen');
+  assert.equal(J('work').json.notes, `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.`, 'the person\'s next turn says it');
+  J('notes', 'seen');
+  assert.equal(J('work').json.notes, undefined);
+});
+
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
   const unattended = { minScore: 70 };

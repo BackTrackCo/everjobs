@@ -136,7 +136,7 @@ const out = (o, code = 0) => {
   // needed, once they are needed; with none needed it prints nothing.
   if (code === 0 && !upkeepChecked && process.env.JOB_SEARCH_FROM_BOARD !== '1' && o && typeof o === 'object' && !Array.isArray(o) && o.upkeep === undefined && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
     upkeepChecked = true;
-    try { if (stampChanged()) { const u = updateBlock(); if (u) o = { ...o, upkeep: u }; } } catch {}
+    try { if (stampChanged()) { const u = updateBlock({ notes: attendedTurn({ unattended: process.argv.includes('--unattended') }) }); if (u) o = { ...o, upkeep: u }; } } catch {}
   }
   // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
   if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
@@ -2028,7 +2028,7 @@ const commands = {
           ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
           : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
         : '';
-      const upkeepNow = updateBlock({ attended: !unattendedNow });
+      const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
