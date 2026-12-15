@@ -47,9 +47,12 @@ const eeoWords = (p) => (p && typeof p.eeo === 'string' && p.eeo.trim() && p.eeo
 // text a person's own `J eeo set` of these words gives.
 export const DECLINE_TEXT = 'Decline to answer every voluntary self-identification (EEO) question.';
 const declineAll = (p) => Boolean(p) && typeof p.eeo === 'string' && p.eeo.trim() === 'decline_all' && !hasText(p.eeoText);
+// The companies of an old watch list, by the name the person gave, else the board's token.
+const watchedNames = (p) => (Array.isArray(p.watch) ? p.watch : []).map((w) => (w && (w.name || w.token)) || '').filter(Boolean);
 const profileCodeFixes = (p) => {
   const fixes = [];
   if (p && p.careerOps !== undefined) fixes.push('careerOps');
+  if (p && p.watch !== undefined) fixes.push('watch');
   if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
   // Fully auto apply (auto_write) is now Send automatically with both permissions on, so it does for that person what it did before.
   if (p && p.applyMode === 'auto_write') fixes.push('applyMode');
@@ -97,7 +100,8 @@ export const ITEMS = [
         else delete next[f];
       }
       writeJsonAtomic(profileFile(), next);
-      return 'I removed or renamed profile fields that the skill no longer reads.';
+      const names = watchedNames(profile);
+      return `I removed or renamed profile fields that the skill no longer reads.${names.length ? ` I stopped watching ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} for now. Name a company when you want me to search its board.` : ''}`;
     },
   },
   {

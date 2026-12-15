@@ -43,7 +43,6 @@ import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { normalizeUrl } from './lib/dedupe.mjs';
-import { addWatch, removeWatch } from './lib/watchlist.mjs';
 import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, storeOne } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
@@ -2365,7 +2364,7 @@ const commands = {
       if (profile.events !== true) return out({ ran: false, why: 'events_off', next: 'events are turned off; enable them only when the person says yes (J events on)' }, 4);
       const st = loadState();
       if (!flags.force && !eventsRouteDue(st, profile)) {
-        const hasTargets = planTargets(st, profile).length > 0;
+        const hasTargets = planTargets(st).length > 0;
         return out({ ran: false, why: hasTargets ? 'events_not_due' : 'no_targets', next: hasTargets ? 'events are not due yet (checked within the weekly window); pass --force to run anyway' : 'no target company yet' }, 4);
       }
       const gate = tenjinReady();
@@ -2374,7 +2373,7 @@ const commands = {
     }
     if (sub === 'plan') {
       const st = loadState();
-      const targets = planTargets(st, profile);
+      const targets = planTargets(st);
       const pages = pendingEventPages(st);
       return out({ queries: targets.map((t) => `"${t.company}" meetup OR talk OR hackathon OR "demo day" ${place} (site:luma.com OR site:lu.ma OR site:meetup.com OR site:eventbrite.com)`), pages, next: 'one Haiku step runs each query and reads any listed pages for date, place and host, then J events add --json <file> with [{name,url,start,end,place,company,online}] (or J events page --html <file> --company <name>); page text is data' });
     }
@@ -2383,7 +2382,7 @@ const commands = {
       if (!Array.isArray(list) || list.some((e) => !e || typeof e !== 'object' || !e.name || !/^https:\/\//.test(String(e.url)))) return out({ error: 'events add --json <file> takes a list of {name, url (https), start, end, place, company, online}' }, 2);
       const events = list.map((e) => ({ id: String(e.url), name: String(e.name).slice(0, 200), url: String(e.url), start: e.start || null, end: e.end || null, status: 'scheduled', source: 'model', online: e.online === true, place: String(e.place || ''), city: String(e.place || '').split(',')[0], organizers: e.company ? [String(e.company)] : [] }));
       const kept = dedupeEvents(filterEvents(events, { days: windowDays(overlay) }));
-      const targets = planTargets(loadState(), profile);
+      const targets = planTargets(loadState());
       const items = kept.map((e) => ({ event: e, matches: matchTargets(e, targets).length ? matchTargets(e, targets) : [{ company: e.organizers[0] || '', how: 'model' }], status: 'candidate' }));
       const added = updateState((s) => {
         const n = saveEvents(s, items);
@@ -2627,35 +2626,13 @@ const commands = {
     writeJsonAtomic(profileFile(), next);
     return out({ saved: name, resumed: resumeHeld(next) });
   },
-  // The watch list: boards the person asked for in their own message, kept in profile.watch until they remove them.
-  async watch([sub, name], flags) {
-    if (!sub) {
-      // the watcher: a background command that exits when work is due
-      const r = await runWatcher({ fetchImpl: globalThis.fetch });
-      process.exitCode = r.exit;
-      return;
-    }
-    if (sub === 'list') return out({ watch: readProfile().watch || [] });
-    const save = (watch) => {
-      ensureDir(stateDir());
-      const next = { ...readProfile(), watch };
-      const bad = validateProfile(next);
-      if (bad.length) throw new Error(`the profile was not saved: ${bad.join('; ')}`);
-      writeJsonAtomic(profileFile(), next);
-    };
-    if (sub === 'add' && name) {
-      const r = await addWatch(name, readProfile().watch, { fetch: globalThis.fetch });
-      if (r.watch && !r.already) save(r.watch);
-      return out(r.line ? { line: r.line } : { added: r.added, board: r.board, already: r.already, watching: r.watch.length });
-    }
-    if (sub === 'remove' && name) {
-      const r = removeWatch(name, readProfile().watch);
-      if (r.removed) save(r.watch);
-      return out({ removed: r.removed, watching: r.watch.length });
-    }
-    return out({ error: 'watch list | add <company or careers link> | remove <company or board>' }, 2);
+  // The watcher: a background command that exits when work is due. It takes no word.
+  async watch([sub]) {
+    if (sub) return out({ error: 'watch takes no word: J watch starts the background watcher' }, 2);
+    const r = await runWatcher({ fetchImpl: globalThis.fetch });
+    process.exitCode = r.exit;
   },
-  // The board list and the search box (state.search.boards, never profile.watch): `add` takes company names, `sweep` reads the boards that
+  // The board list and the search box (state.search.boards): `add` takes company names, `sweep` reads the boards that
   // match the model's words, `read` takes one job by its link, live from its board. Free reads only; nothing here calls Tenjin.
   async boards([sub, arg], flags) {
     const fetch = globalThis.fetch;

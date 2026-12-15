@@ -3,17 +3,16 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
 import { fetchBoard, parseBoardUrl } from './boards.mjs';
-import { employerName } from './employer.mjs';
+import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { guardedFetch } from './net.mjs';
 import { INDEX_HOSTS, NO_ZSTD, hasZstd, readJobIndex } from './jobindex.mjs';
-import { catchUpDays, isFakeBoard, isFakeJob } from './sweep.mjs';
+import { isFakeBoard, isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
-import { findBoardByName } from './watchlist.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 
-// The board read as a tool: a list of boards in the state (separate from profile.watch), a search box of title and place words, and
+// The board read as a tool: a list of boards in the state a search box of title and place words, and
 // a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that is stored
 // comes from the employer's own board, so its text and its open state are the board's.
 export const READ_AT_ONCE = 10;
@@ -92,7 +91,7 @@ export function rowMatches(row, w) {
 // ---- recruiter boards ----------------------------------------------------------------------------------------------------------
 export const isRecruiter = (token, company) => graph().recruiterBoards.some((r) => String(token || '').toLowerCase().includes(r) || String(company || '').toLowerCase().includes(r));
 const RECRUITER_WARNING = 'recruiter board: the company shown may not be the employer, and its remote mark may be wrong';
-// The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs, which the watched boards read too.
+// The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };
 
 // ---- the board lists (CSV) and the daily job file, each fetched at most one time a day, the last good copy kept ----------------
@@ -284,7 +283,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   if (only) for (const b of only) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });
   else for (const b of boardsOf(state)) if ((b.from === 'model' || b.from === 'found') && b.token && SLUG.test(b.token)) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });
   const eff = effectiveProfile(profile, overlay);
-  eff.windowDays = catchUpDays(state, now, profile.windowDays || 14);
+  eff.windowDays = profile.windowDays || 14;
   const at = new Date(now).toISOString();
   const all = [...boards.values()].filter((b) => !isFakeBoard(b.token));
   const estimate = sweepEstimate(all.length);
@@ -327,8 +326,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   };
 }
 
-// Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job, and it leaves profile.watch, the
-// watched sources and the sweep clock alone.
+// Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
   const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep', ...(part.foundBy ? { slice: true } : {}) })), part.at);
   const list = boardsOf(state);
@@ -355,6 +353,23 @@ export function noteFoundBoards(state, jobs) {
 }
 
 // ---- J boards add, read, list --------------------------------------------------------------------------------------------------
+const SYSTEMS = ['greenhouse', 'lever', 'ashby'];
+// A company name to a board: the employer's own board when its name matches (Greenhouse names its boards), or the one board that
+// answers alone. Up to nine free requests. Returns {pick: {ats, token, name}} or {reason: 'none' | 'ambiguous'}.
+export async function findBoardByName(text, fetch) {
+  const words = employerWords(text);
+  const answered = [];
+  for (const token of candidates(text, null)) {
+    for (const ats of SYSTEMS) {
+      const r = await fetchBoard({ ats, token, region: 'us', name: '' }, fetch);
+      if (r.ok) answered.push({ ats, token, owned: ats === 'greenhouse' && employerName(r.jobs[0].company) === words.join(' '), name: ats === 'greenhouse' ? r.jobs[0].company : text });
+    }
+  }
+  const owned = answered.filter((a) => a.owned);
+  const pick = owned.length ? owned[0] : answered.length === 1 ? answered[0] : null;
+  return pick ? { pick } : { reason: answered.length ? 'ambiguous' : 'none' };
+}
+
 // Each entry is a company name, or {name, board} with a guess: "ats:token" or a careers link. Code tries the guess, then the name step.
 export async function addBoards(entries, state, { fetch }) {
   const list = boardsOf(state);

@@ -80,7 +80,7 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   return n;
 };
 // A job with no finder's number from the search of a slice (a sweep, a boards command, a paid search or a web hand-in) counts as "no
-// match" and is read last. A job with no number from another source (a watched board, a link from the person, the watcher's own reads,
+// match" and is read last. A job with no number from another source (a link from the person, a job from `J boards read`,
 // the post review) is read first.
 export const isSliceFound = (j) => j.slice === true;
 export const checkRank = (j) => (j.finder ? j.finder.fit : isSliceFound(j) ? -1 : Infinity);

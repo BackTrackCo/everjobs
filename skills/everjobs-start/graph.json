@@ -229,7 +229,6 @@
     60
   ],
   "sweep": {
-    "catchUpAfterHours": 20,
     "maxCatchUpDays": 14,
     "defaultHour": 7
   },

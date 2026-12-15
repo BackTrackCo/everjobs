@@ -184,7 +184,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (need === 'company_lookup') return planCompany({ obj, state, plan });
   const eff = effectiveProfile(profile, overlay);
   // The routed window runs from the last routed search, never from the board sweep's clock; a window the person set holds.
-  eff.windowDays = profile.windowDays || windowDays || catchUpDays({ sweep: { lastAt: (state.routed || {}).lastSearchAt || null } }, now, 14);
+  eff.windowDays = profile.windowDays || windowDays || catchUpDays((state.routed || {}).lastSearchAt || null, now, 14);
   const boards = new Map();
   const getBoard = async (t) => {
     const id = `${t.ats}:${t.token}`;
