@@ -244,3 +244,19 @@ test('a required agreement found only on the live form: ticked with the terms se
   assert.deepEqual(s.completeFromLive(o, live.slice(0, 2), off).sort(), [BG, TWILIO_AI].sort());
   assert.equal(o.sheet.fields.length, 0);
 });
+
+test('a legal box the person declined is never ticked by the terms setting, on a prepared form or one found only live', () => {
+  const on = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
+  const LABEL = 'I consent to a background check';
+  const norm = (l) => String(l).toLowerCase().replace(/\s+/g, ' ').trim();
+  const q = { label: LABEL, required: true, type: 'multi_value_single_select', options: ['I agree', 'I do not agree'] };
+  const map = { [norm(LABEL)]: { source: 'legal' } };
+  const declined = mkJobM({ declined: { [norm(LABEL)]: 'at' }, fieldMap: map });
+  const sheet = s.buildSheet({ job: declined, questions: [q], profile: on });
+  assert.deepEqual(sheet.fields.map((f) => [f.label, f.value]), [[LABEL, 'I do not agree']], 'the form\'s own decline option, not a tick');
+  const ticked = s.buildSheet({ job: mkJobM({ fieldMap: map }), questions: [q], profile: on });
+  assert.deepEqual(ticked.fields.map((f) => f.value), ['I agree'], 'with no decline the setting ticks it');
+  const j = mkJobM({ status: 'prepared', declined: { [norm(LABEL)]: 'at' }, sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: on }) });
+  assert.deepEqual(s.completeFromLive(j, [{ label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
+  assert.equal(j.sheet.fields.length, 0);
+});

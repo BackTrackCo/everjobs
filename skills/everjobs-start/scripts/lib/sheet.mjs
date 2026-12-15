@@ -37,7 +37,8 @@ const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.tes
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
 // false leaves an optional one (marketing emails, keeping their data) empty, null (off, or a fill-only job) leaves it to the person.
-const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) ? f.required === true : null);
+// A box the person declined (`J agree --decline`) is never ticked by the setting: their own answer comes first.
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) ? f.required === true : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
