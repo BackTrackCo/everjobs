@@ -67,7 +67,7 @@ export async function tick(ctx) {
       updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('yc:')), { reason: 'source_empty', detail: `yc: ${e.message}` }]; st.yc = { ...(st.yc || {}), lastAt: new Date(now).toISOString() }; });
     }
   }
-  // The free freelance sources (Freelancer.com, Guru, We Work Remotely, Himalayas), for a person who looks for freelance work.
+  // The free freelance sources (Guru, We Work Remotely, Himalayas), for a person who looks for freelance work.
   if (fetchImpl && freelanceDue(loadState(), profile, now)) {
     try {
       await runFreelance({ fetch: fetchImpl, profile, state: loadState(), now, sleep: ctx.sleep });

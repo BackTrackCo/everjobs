@@ -2135,7 +2135,7 @@ const commands = {
     writeJsonAtomic(profileFile(), { ...readProfile(), frequency: every, frequencySource: 'person' });
     return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
-  // The free freelance sources, read in code (Freelancer.com, Guru, We Work Remotely, Himalayas): `J freelance read [--words <word...>]`. With
+  // The free freelance sources, read in code (Guru, We Work Remotely, Himalayas): `J freelance read [--words <word...>]`. With
   // words of the caller the run is a search of its own with an id and keeps no cursor; with none it reads by the person's role words.
   async freelance([sub, ...pos], flags) {
     const v = pos[0];

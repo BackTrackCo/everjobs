@@ -70,7 +70,6 @@
   },
   "freelanceRead": {
     "paceMs": 3000,
-    "maxApiWords": 3,
     "himalayasPages": 3,
     "perRun": 100,
     "wwrCategories": ["remote-programming-jobs", "remote-full-stack-programming-jobs", "remote-back-end-programming-jobs", "remote-front-end-programming-jobs", "remote-design-jobs", "remote-devops-sysadmin-jobs", "remote-product-jobs", "remote-customer-support-jobs", "remote-sales-and-marketing-jobs", "remote-management-and-finance-jobs", "all-other-remote-jobs"]

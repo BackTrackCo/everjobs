@@ -10,15 +10,15 @@ import { cleanWords } from './hn.mjs';
 import { iso, marketplacePosting, plainText } from './marketplace.mjs';
 
 // The free freelance readers, run by the watcher when each is due (like Hacker News and the YC pages), only for a person whose
-// `freelance` is `also` or `only`. Four sources, each read through guardedFetch with the `freelance` option (one host and one path each,
-// GET only, logged out, no redirect followed): the Freelancer.com project API, Guru's list of the newest projects, We Work Remotely's
+// `freelance` is `also` or `only`. Three sources, each read through guardedFetch with the `freelance` option (one host and one path each,
+// GET only, logged out, no redirect followed): Guru's list of the newest projects, We Work Remotely's
 // category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit, or contract work, is the
 // review's call. The role words only put the projects in order (the ones that hold more of the person's words come first), and a run
 // takes the first of them, the rest wait for the next run with the cursor held back, so none is dropped or lost. Code stores each project
 // once and keeps a cursor for each source. Exact fields of an API (Himalayas' employment type) are still checked. Upwork is the one paid
 // source (paid.mjs).
-export const SOURCES = ['freelancer', 'guru', 'wwr', 'himalayas'];
-const NAMES = { freelancer: 'Freelancer.com', guru: 'Guru', wwr: 'We Work Remotely', himalayas: 'Himalayas' };
+export const SOURCES = ['guru', 'wwr', 'himalayas'];
+const NAMES = { guru: 'Guru', wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -41,37 +41,6 @@ export function matchCount(text, words) {
 async function get(url, fetch, accept, etag) {
   const res = await guardedFetch(url, { headers: { accept, ...(etag ? { 'if-none-match': etag } : {}) } }, fetch, { freelance: true });
   return res;
-}
-
-const FREELANCER = 'https://www.freelancer.com/api/projects/0.1/projects/active/';
-export async function readFreelancer({ fetch, words, since, sleep = sleepMs }) {
-  const found = new Map();
-  let newest = since;
-  for (const [i, w] of words.slice(0, graph().freelanceRead.maxApiWords).entries()) {
-    if (i > 0) await sleep(graph().freelanceRead.paceMs);
-    const q = new URLSearchParams({ query: w, limit: '50', full_description: 'true', job_details: 'true', sort_field: 'time_updated' });
-    const res = await get(`${FREELANCER}?${q}`, fetch, 'application/json');
-    if (res.status !== 200) throw new Error(`http ${res.status}`);
-    const body = await res.json();
-    const list = body && body.result && body.result.projects;
-    if (!Array.isArray(list)) throw new Error('the answer changed shape');
-    for (const p of list) {
-      if (!p || !p.id || typeof p.title !== 'string' || typeof p.seo_url !== 'string' || p.deleted) continue;
-      const at = Number(p.time_submitted || p.submitdate) * 1000;
-      if (at <= since) continue;
-      newest = Math.max(newest, at);
-      const skills = (p.jobs || []).map((j) => j && j.name).filter(Boolean);
-      const text = `${p.title} ${p.description || ''} ${skills.join(' ')}`;
-      const b = p.budget || {};
-      const min = typeof b.minimum === 'number' ? b.minimum : null;
-      const max = typeof b.maximum === 'number' ? b.maximum : null;
-      const cur = (p.currency && p.currency.code) || 'USD';
-      const salary = min === null && max === null ? null : { min, max, currency: cur, period: p.type === 'hourly' ? 'hour' : 'project' };
-      const post = marketplacePosting({ site: NAMES.freelancer, title: p.title, url: `https://www.freelancer.com/projects/${p.seo_url}`, postedAt: iso(at), description: p.description, salary, employmentType: p.type === 'hourly' ? 'Freelance, hourly' : 'Freelance, fixed price', note: skills.length ? `Skills: ${skills.join(', ')}.` : '' });
-      if (post) found.set(post.sourceUrl, { post, hits: matchCount(text, words) });
-    }
-  }
-  return { items: [...found.values()], newest };
 }
 
 const AGO = { min: 60000, hr: 3600000, hour: 3600000, day: 86400000, week: 604800000, month: 2592000000 };
@@ -177,7 +146,7 @@ export async function readHimalayas({ fetch, words, since, sleep = sleepMs }) {
 }
 
 // ---- one run ----
-const READERS = { freelancer: readFreelancer, guru: readGuru, wwr: readWwr, himalayas: readHimalayas };
+const READERS = { guru: readGuru, wwr: readWwr, himalayas: readHimalayas };
 
 export const freelanceDue = (state, profile, now) => {
   if (!(profile.search && profile.search.role) || !['also', 'only'].includes(profile.freelance)) return false;
