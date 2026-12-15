@@ -802,7 +802,10 @@ const commands = {
         job.sheet = { ...sheet, passed: false };
         return sheet;
       });
-      return out(fromResume ? { ...built, resumeFacts: fromResume } : built);
+      // An optional demographic field that the person's saved words may answer: the model maps them with J eeo answer. It holds nothing.
+      const toMap = eeoTextOf(profile) ? (built.eeoFields || []).filter((f) => !f.required && !f.noText).map((f) => f.label) : [];
+      const res = { ...built, ...(fromResume ? { resumeFacts: fromResume } : {}), ...(toMap.length ? { eeoToMap: toMap, eeoToMapNext: `optional fields the saved words may answer (${toMap.join('; ')}): match the words to the form's own options with J eeo answer ${key} <field label> <option>, or leave one empty. The job waits for none of this.` } : {}) };
+      return out(res);
     }
     if (sub === 'check') {
       const live = flags.live ? readJsonArg(flags.live) : null;
@@ -1478,7 +1481,7 @@ const commands = {
       if (unread) {
         job.status === 'shortlisted' && (job.status = 'stopped');
         const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
-        s.held.push({ reason: 'stopped', detail: `${job.company}: writing failed${need.length ? ` for ${need.join(', ')}` : ''}` });
+        s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed${need.length ? ` for ${need.join(', ')}` : ''}` });
       }
     });
     return out({ ...r, ok: !unread }, unread ? 4 : 0);
@@ -2061,7 +2064,7 @@ const commands = {
       {
         const prof = readProfile();
         const ap = qs.approvalQuestions(job, applyPathOf(job, prof), { chromeOff: loadState().chrome === 'off', referral: mayBeRecordOf(prof, job.company) });
-        const bad = ap.questions.length ? qs.validateAsk(ap) : [];
+        const bad = ap.questions.length ? qs.validateAsk(ap, { own: false }) : []; // the form's own wording is never refused: an employer's "agency or other?" must not stop an approval
         if (bad.length) return out({ error: bad.join('; ') }, 2);
         return out(ap);
       }
@@ -2093,7 +2096,7 @@ const commands = {
         return out({
           group: toGroup.map((g) => [g.id, [...new Set(g.jobs.map((j) => j.company))].join('; ')]),
           count: toGroup.length,
-          next: 'group the questions that ask the same thing, by meaning: [id, companies] for each open question. Run J facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' (a file path works too; [] when none ask the same thing), then J ask facts again. A question that differs in meaning stays out of every group.',
+          next: `group the questions that ask the same thing, by meaning: [id, companies] for each open question. Run J facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' (a file path works too; [] when none ask the same thing), then J ask ${kind} again (the same call). A question that differs in meaning stays out of every group.`,
         });
       }
       const answers = factPages(collectFacts(st), { working: workingNow(givenResumeText(profile), profile.facts || {}) });
@@ -2118,7 +2121,7 @@ const commands = {
         ...(cards.length ? { intro: answers.length ? 'The forms need a few answers from you. Answer in any order:' : 'One question first:' } : {}),
         cards,
         next: cards.length
-          ? `say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
+          ? `${cards.some((c) => c.covers) ? 'A merged page names only some of its companies: before that card, say every company of its `covers` in one line, and ask whether any of them is a company where the person has worked, so that one is answered on its own with --except. ' : ''}say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
           : setAside.length ? 'only the set-aside questions wait: ask each in plain words (setAsideNext)' : 'nothing to ask',
       });
     }
@@ -2426,7 +2429,7 @@ const commands = {
       if (flags.json === undefined || flags.json === true) return out({ error: 'facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' ([] when none ask the same thing)' }, 2);
       try {
         const list = readJsonArg(String(flags.json));
-        return out(updateState((st) => ({ grouped: mergeFacts(st, list), next: 'run J ask facts again' })));
+        return out(updateState((st) => ({ grouped: mergeFacts(st, list), next: 'run the same J ask call again (J ask facts, or J ask after-pick when that was the call)' })));
       } catch (e) { return out({ error: e.message }, 2); }
     }
     const plan = loadState().factPlan || {};
@@ -2640,7 +2643,7 @@ const commands = {
         if (job && job.status === 'stopped') {
           applyOp(s, { op: 'transition', key: k, to: 'shortlisted' });
           job.needsWriting = true;
-          s.held = s.held.filter((h) => !(h.reason === 'stopped' && String(h.detail || '').startsWith(`${job.company}: writing failed`)));
+          s.held = s.held.filter((h) => !(h.reason === 'stopped' && (h.key ? h.key === job.key : String(h.detail || '').startsWith(`${job.company}: writing failed`) && !Object.values(s.jobs).some((o) => o.key !== job.key && o.status === 'stopped' && o.company === job.company))));
           restarted.push(k);
         }
       }

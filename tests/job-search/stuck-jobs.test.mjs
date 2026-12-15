@@ -149,9 +149,6 @@ test('50 Berlin and 10 Toronto jobs with room for 10 reviews: the scored free se
   const scored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
   assert.equal(scored.length, 10);
   assert.ok(scored.every((i) => st.jobs[i.key].city === 'Toronto'), 'the 10 Toronto jobs reach the review');
-  const free = work.buildWorkList(st, empty, NOW, person).items.find((i) => i.reason === 'search_due');
-  assert.match(free.gate, /J search mark/, 'the free round scores what the slices found');
-  assert.match(free.gate, /J search round --done/);
 });
 
 test('J search round --done closes the free search for the period', () => {
@@ -171,4 +168,82 @@ test('"Remote (India)" and "Remote - North America" reach the review: the sweep 
     const [j] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 1, title: 'Software Engineer', company_name: 'Co', location: { name: loc } }] }, { token: 'x', region: 'us', name: 'Co' });
     assert.equal(bs.jobMatches(j, box), true, loc);
   }
+});
+
+// ---- review round: each finding has its behaviour test --------------------------------------------------------------------------
+test('a merged page says where the full list of companies is, and after-pick asks for the same call again', () => {
+  reset();
+  for (let n = 1; n <= 6; n++) openJob(n, `Company ${n} Placeholder`, `Have you ever worked at Company ${n} Placeholder?`);
+  for (const kind of ['facts', 'after-pick']) {
+    const g = J('ask', kind);
+    assert.equal(g.code, 0, g.stdout.slice(0, 300));
+    assert.ok(Array.isArray(g.json.group), `${kind} returns the group step`);
+    assert.match(g.json.next, new RegExp(`J ask ${kind} again`), 'the same call again, not another kind');
+  }
+  const ids = J('ask', 'facts').json.group.map((x) => x[0]);
+  J('facts', 'merge', '--json', JSON.stringify([{ label: 'Have you ever worked at this company?', ids }]));
+  const r = J('ask', 'facts');
+  assert.ok(r.json.cards[0].covers, 'the card carries the full list');
+  assert.match(r.json.next, /covers/, 'the model is told to say every company of covers');
+});
+
+test('an employer question that names "other" never stops an approval', () => {
+  reset();
+  const j = openJob(1, 'Odd Placeholder', 'Who sent you to us, a friend, an agency or other?', { type: 'multi_value_single_select', options: ['A friend', 'An agency'] });
+  const r = J('ask', 'approval', '--key', j.key);
+  assert.notEqual(r.code, 2, r.stdout.slice(0, 300));
+  assert.equal(r.json.error, undefined);
+});
+
+test('a job held for a required demographic field stays listed in J work after the person saves their words', () => {
+  reset();
+  J('profile', 'set', JSON.stringify({ eeoText: '' }));
+  const j = openJob(1, 'Required Placeholder', 'Pick one?');
+  store.updateState((s) => {
+    s.jobs[j.key].questions = [q('First Name'), q('Email'), q('Gender', { type: 'multi_value_single_select', options: ['Woman', 'Man'] })];
+    s.jobs[j.key].sheet = { ...s.jobs[j.key].sheet, unanswered: [], eeoMissing: true };
+    s.jobs[j.key].parked = { key: `${j.key}@x`, reasons: ['eeo_missing'] };
+  });
+  assert.equal(J('eeo', 'set', 'Gender: woman').code, 0);
+  const st = store.loadState();
+  assert.deepEqual(st.jobs[j.key].parked.reasons, ['eeo_missing'], 'the hold stays until a field is mapped');
+  const w = J('work').json;
+  assert.ok([...(w.items || []), ...(w.inventory || [])].some((i) => i.key === j.key), 'listed with its next step');
+});
+
+test('saved demographic words are offered for an optional field and hold nothing', () => {
+  reset();
+  J('profile', 'set', JSON.stringify({ eeoText: 'Gender: woman' }));
+  const j = openJob(1, 'Optional Placeholder', 'Pick one?');
+  const questions = [q('First Name'), q('Email'), q('Gender', { required: false, type: 'multi_value_single_select', options: ['Woman', 'Man'] })];
+  const file = path.join(process.env.TENJIN_SKILLS_DIR, 'qs.json');
+  fs.writeFileSync(file, JSON.stringify(questions));
+  const b = J('sheet', 'build', j.key, '--questions', file);
+  assert.equal(b.code, 0, b.stdout.slice(0, 300));
+  assert.deepEqual(b.json.eeoToMap, ['Gender']);
+  assert.equal(b.json.eeoMissing, false, 'it holds nothing');
+});
+
+test('the free round is not due while the person has all the jobs they need waiting', () => {
+  const st = freeState();
+  for (let k = 0; k < 25; k++) {
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 500}`, status: 'reviewed', fit: 90, verifiedAt: new Date(NOW).toISOString() });
+    st.jobs[j.key] = j;
+  }
+  assert.equal(ss.needOf(st, person, empty, NOW).need, 0);
+  assert.equal(work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due'), false);
+  assert.equal(work.buildWorkList(freeState(), empty, NOW, person).items.some((i) => i.reason === 'search_due'), true, 'with none waiting it is due');
+});
+
+test('J retry clears only the held line of its own job, also when two stopped jobs share a company', () => {
+  reset();
+  const a = openJob(1, 'Same Placeholder', 'Pick one?');
+  const b = openJob(2, 'Same Placeholder', 'Pick another?');
+  store.updateState((s) => {
+    for (const j of [a, b]) { s.jobs[j.key].status = 'stopped'; s.held.push({ reason: 'stopped', key: j.key, detail: 'Same Placeholder: writing failed' }); }
+  });
+  J('retry', a.key);
+  const st = store.loadState();
+  assert.deepEqual(st.held.map((h) => h.key), [b.key]);
+  assert.equal(st.jobs[b.key].status, 'stopped');
 });
