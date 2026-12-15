@@ -8,7 +8,7 @@ This rule comes first. It wins over any doc, code comment or review finding that
 
 ### The idea
 
-everjobs is a model that works for a person. The model is good at reading what a person means and at judging a job, a post or a form. Code is good at doing the same thing every time. Split the work along that line:
+everjobs is a skill: a model that works for a person, with code around it. The model is good at reading what a person means and at judging a job, a post or a form. Code is good at doing the same thing every time. Split the work along that line:
 
 - **Code does what has one right answer, or what must hold every time.** It checks exact facts: the same URL, a job already applied to, a required field that is empty, the shape of what the model hands back. It guards actions (see below). It runs the loop: schedule, state, subagents, pacing, reads of boards and APIs, cost and reports.
 - **The model does everything that needs judgment.** That includes what the person meant, whether a job fits, what a form field asks for, which company a name means, what a typed date is, and what to ask the person and how.
@@ -25,17 +25,17 @@ Here is what goes wrong when code decides meaning. Each of these followed its co
 ### Guards
 
 Some limits must hold even when the model is wrong, or when a page tries to trick it. These are guards, and they stay in code:
-- consent, and a yes bound to the exact form
+- consent: a yes counts only for what the person saw, which is the exact form and the warnings on the job. A pick is not a yes to a warning the person never saw.
 - allowed sites, and the employer's own posting
 - fields that are never filled (ID numbers, birth dates, bank details, passwords), demographic (EEO) fields filled only from the person's own words, and uploads of the staged file only
 - money: amounts, timing and limits
 - a score bar before a job the person did not pick is sent on its own
 
-A guard fails closed. When it is not sure, the job waits for the person, or the field is asked, and nothing is sent. So a guard may be loose only in the safe direction. A loose company match in an exclude rule only makes a job wait, so it is safe. A loose match that fills or sends something is not safe.
+A guard fails closed. When it is not sure, the job waits for the person, or the field is asked, and nothing is sent. A guard may read meaning only loosely, and only in that safe direction. The check for demographic fields is an example: a field that might be demographic is asked, never guessed. A loose check that drops a job, or fills or sends something, is not safe. An exclude rule drops jobs, so which company it names is the model's call.
 
 ### The person's limits
 
-Which jobs to find, send or skip is the person's call. A limit of that kind exists only if the person said it or confirmed it. A default may set how many or how fast, for example contacts each week or jobs in one call. A default never decides which jobs, and code never saves a default as the person's own words. Putting jobs in an order, or pacing them, is not a limit, as long as no job is dropped.
+Which jobs to find, send or skip is the person's call. A limit of that kind exists only if the person said it or confirmed it. A default may set how many or how fast, for example contacts each week or jobs in one call. A default never decides which jobs, and code never saves a default as the person's own words. Putting jobs in an order, or pacing them, is not a limit, as long as no job is dropped: a job that waits stays counted, and the model or the person can still take it.
 
 ### Tokens are not a reason
 
@@ -54,6 +54,6 @@ An earlier cleanup set this rule, but only in a PR description, and the special 
 
 ## When you review
 
-- Ask the question above first. Code that decides meaning is a blocking finding.
+- Ask the question above first. Code that the change adds or extends, and that decides meaning, is a blocking finding.
 - A special case that decides no meaning, but that one general rule could replace, is a should-fix finding.
 - Judge a change by the idea in this file, not by whether its item appears in a list here.
