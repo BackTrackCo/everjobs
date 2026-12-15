@@ -93,7 +93,7 @@ test('a stale lock whose pid is gone is reclaimed', () => {
   assert.equal(store.loadState().chrome, 'again');
 });
 
-test('an update note shows after the report to a state from before it until J notes seen, and never to a new state', async () => {
+test('an update note shows after the report to a state from before it, once, and never to a new state', async () => {
   const { runJobs } = await import('./helpers/env.mjs');
   const os = await import('node:os');
   const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jobsearch-notes-'));
@@ -109,10 +109,8 @@ test('an update note shows after the report to a state from before it until J no
   assert.match(first.stdout, /What changed in this update:\n- I now answer visa and work-permit questions/, first.stderr);
   assert.match(first.stdout, /- I now apply in sets of 10, best first/, 'the note of the sets');
   assert.match(first.stdout, /write intros and emails only to people hiring for your kind of role/);
-  assert.match(runJobs(old, ['report']).stdout, /What changed in this update/, 'a report alone does not mark it seen');
-  assert.equal(runJobs(old, ['notes', 'seen']).code, 0);
-  assert.doesNotMatch(runJobs(old, ['report']).stdout, /What changed in this update/, 'seen');
-  // the writing note: a person who saw notes 1 and 2 sees only this one, until J notes seen
+  assert.doesNotMatch(runJobs(old, ['report']).stdout, /What changed in this update/, 'the report said it once, so it is seen');
+  // the writing note: a person who saw notes 1 and 2 sees only this one, once
   const seen1 = mk();
   const dir1 = path.join(seen1, '.tenjin-skills', 'job-search');
   fs.mkdirSync(dir1, { recursive: true });
@@ -123,6 +121,6 @@ test('an update note shows after the report to a state from before it until J no
   assert.match(second.stdout, /What changed in this update:/, second.stderr);
   for (const line of [...NOTES[0].lines, ...NOTES[1].lines]) assert.equal(second.stdout.includes(line), false, 'a note the person has seen is not shown again');
   for (const line of [...NOTES[2].lines, ...NOTES[3].lines, ...NOTES[4].lines]) assert.ok(second.stdout.includes(line), 'the note shows its lines');
-  assert.equal(runJobs(seen1, ['notes', 'seen']).code, 0);
   assert.doesNotMatch(runJobs(seen1, ['report']).stdout, /What changed in this update/, 'seen');
+  assert.equal(runJobs(seen1, ['notes', 'seen']).code, 0, 'J notes seen still works');
 });

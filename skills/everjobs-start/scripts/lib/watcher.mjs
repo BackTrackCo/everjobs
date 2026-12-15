@@ -14,8 +14,10 @@ import { prepareInCode } from './prepare.mjs';
 import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
-import { notesText, notesUnseen } from './notes.mjs';
-import { stampChanged, upkeep } from './upkeep.mjs';
+import { isActive as batchOpen } from './batch.mjs';
+import { RELOAD_LINE, REASONS, UPDATED_LINE, handover, orphaned } from './handover.mjs';
+import { checkDue, clearReload, keepDid, reloadToSay, runUpdateCheck } from './updates.mjs';
+import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
 import { hnDue, runHn } from './hn.mjs';
 import { ycDue, runYc } from './yc.mjs';
 
@@ -27,9 +29,9 @@ export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'),
 export const watcherCodeHash = codeHash;
 
 // A plugin update or removal writes `.orphaned_at` into the old version folder and leaves the folder in place for 14 days, so the code hash never
-// changes in a session that loaded it. The plugin folder is two levels above the skill folder (`skills/everjobs-start`).
-export const ORPHANED_LINE = 'restart: the everjobs plugin was updated or removed; tell the person to start a new Claude Code session and run /everjobs-start, and do not start J watch again in this one';
-export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.resolve(skillDir, '..', '..'), '.orphaned_at'));
+// changes in a session that loaded it (lib/handover.mjs decides what that means). A removed plugin stops the loop with this line.
+export const ORPHANED_LINE = 'restart: the everjobs plugin was removed; tell the person to start a new Claude Code session and run /everjobs-start, and do not start J watch again in this one';
+export { orphaned };
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
 
@@ -41,7 +43,15 @@ export async function tick(ctx) {
   const lines = [];
   if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true };
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
-  if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
+  // An updated plugin: the new version takes over, so the watcher exits and `J watch` starts again on it. While a batch of applications is open
+  // the old version finishes it first. When the handover cannot work, the loop keeps running here and the person is told once.
+  const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir, now });
+  if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
+  if (h.state === 'current') clearReload();
+  else if (!batchOpen(now)) {
+    if (h.state === 'replaced') return { lines: [UPDATED_LINE], stop: true };
+    if (h.state === 'reload' && reloadToSay(h.why)) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
+  }
   const profile = readProfile();
   const state = loadState();
   if ((profile.watch || []).length && sweepDue(state, now, { hour: profile.sweepHour, firstTick, frequency: frequencyOf(profile) })) {
@@ -100,7 +110,11 @@ export async function tick(ctx) {
   // is the notify line). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
   // and nothing repeats on a timer: it wakes when the due set gains an item or an item's version changes.
   const actionable = wl.items.filter((i) => !i.waitsForPerson && !claimActive(claimState, i, now));
-  const tokens = actionable.map((i) => `${i.key}:${i.reason}:${i.v}`).sort();
+  // An upkeep item for the agent is work of the same wake: it wakes the model once, with no question and no wait. It stays listed in the J
+  // output until it is done, so it is tried again at each later wake. Upkeep waits while a batch is open.
+  let upkeepIds = [];
+  try { upkeepIds = batchOpen(now) ? [] : agentItems(); } catch {}
+  const tokens = [...actionable.map((i) => `${i.key}:${i.reason}:${i.v}`), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
   const st = loadState().watcher || { sent: [], fingerprint: null, notify: null };
   const fresh = tokens.filter((t) => !st.sent.includes(t));
   const newNotify = Boolean(wl.notify && wl.notify !== st.notify);
@@ -120,9 +134,18 @@ export async function tick(ctx) {
   const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral|pick):/.test(k));
   const notifyOnly = !fresh.length && newNotify && gained && res !== 'not_sent' && (res !== 'unknown' || blocking) && (st.notifyMark || null) !== mark;
   if (hnPending || ycPending) return { lines, stop: false };
+  // The loop checks for a new plugin version at a quiet moment (nothing due, no open batch), after the person's yes to updates. A new version
+  // marks this folder as replaced, and the next tick hands over.
+  if (!actionable.length && !upkeepIds.length && !fresh.length && !batchOpen(now)) {
+    try {
+      const cd = checkDue({ now, configDir: ctx.configDir, scriptDir: path.join(ctx.skillDir || SKILL_DIR, 'scripts', 'lib') });
+      if (cd.due) await runUpdateCheck({ runner: ctx.updateRunner, now });
+    } catch {}
+  }
   if (fresh.length || notifyOnly) {
     const counts = {};
     for (const i of actionable.filter((x) => fresh.includes(`${x.key}:${x.reason}:${x.v}`))) counts[i.reason] = (counts[i.reason] || 0) + 1;
+    for (const id of upkeepIds) if (fresh.includes(`upkeep:${id}:1`)) counts.upkeep = (counts.upkeep || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
     lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.${counts.new_job ? ' The check takes a count: J work --check <n> (references/search.md).' : ''}`);
@@ -148,22 +171,11 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
       return { exit: 0, reason: 'lease_held' };
     }
     const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
-    // After an update, the upkeep items that are still needed come first: they are work for the agent, so the watcher does not start.
+    // After an update, upkeep runs here and never blocks the loop. The code items run now (they wait while a batch is open) and what they did goes
+    // into the next report, once. The agent items wake the model in the first tick. The update notes ride the next report too.
     if (stampChanged()) {
       const u = upkeep();
-      if (u && u.did && !u.todo) {
-        write(`not started: Job Search was updated. Say these lines in the chat as printed, then start J watch again.\n${u.did.map((l) => `- ${l}`).join('\n')}`);
-        return { exit: 0, reason: 'upkeep_did', did: u.did };
-      }
-      if (u && u.todo) {
-        write(`not started: Job Search was updated and its setup needs ${u.todo.length} upkeep item${u.todo.length === 1 ? '' : 's'}. Run J start status, do the listed items, then start J watch again.${u.did ? `\nSay these lines in the chat as printed:\n${u.did.map((l) => `- ${l}`).join('\n')}` : ''}`);
-        return { exit: 0, reason: 'upkeep', todo: u.todo.map((t) => t.id) };
-      }
-    }
-    // After an update (a running watcher stops when the code changes): the chat says what changed, once, before watching again.
-    if (notesUnseen(st)) {
-      write(`not started: Job Search was updated. Say this list in the chat as printed, run J notes seen, then start J watch again.\n${notesText(st)}`);
-      return { exit: 0, reason: 'notes_unseen' };
+      if (u && u.did) keepDid(u.did);
     }
     if (open.length) {
       const names = {};

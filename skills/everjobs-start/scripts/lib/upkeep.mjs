@@ -14,6 +14,7 @@ import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
+import { isActive as batchOpen } from './batch.mjs';
 import { validateProfile } from './profile.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -132,7 +133,7 @@ export const ITEMS = [
   {
     id: 'name', kind: 'agent',
     needed: ({ profile }) => hasText(profile.resumeText) && !String((profile.facts || {}).first_name || '').trim(),
-    words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>. Ask the person only if the resume has no name.',
+    words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>. If the resume has no name, ask nothing now and go on: a job that needs the name asks for it with J ask facts, and no other job waits.',
   },
   {
     id: 'old_rules', kind: 'agent',
@@ -185,7 +186,7 @@ const autoUpdateDue = (now = Date.now()) => !autoAnsweredRecently(now) && !autoD
 // The question is due after the first report has been shown (the same test as the item's).
 export const autoUpdateAsk = () => (ITEMS.find((i) => i.id === 'auto_update').needed() ? AUTO_UPDATE_WORDS : null);
 const AUTO_UPDATE_WORDS = 'Updates for the everjobs plugin are off. Act on this only in a turn that the person\'s own message started. In a turn that a wake, a background task or a compaction resume started, skip it and say nothing about it: it comes back. Otherwise run J ask auto-update and ask that one question with the question tool, then run J auto-update answer yes or J auto-update answer no with the person\'s answer, and follow the `next` it prints. Never run a command before the person\'s yes.';
-const AUTO_UPDATE_YES_NEXT = 'run `command` as printed, in its own Bash call, with no other command added, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, and a new everjobs version loads in your next session or after /reload-plugins. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
+const AUTO_UPDATE_YES_NEXT = 'run `command` as printed, in its own Bash call, with no other command added, never shown to the person. When it exited 0 and printed "updates on", say one line: Claude Code now checks the eververb catalog after your first message in a session, everjobs checks again every few hours while it runs and nothing is due, and a new everjobs version takes over in the running session by itself. If it failed or was blocked, say one line: updates are still off, and they can turn them on in /plugin, on the Marketplaces tab, under eververb.';
 const AUTO_UPDATE_NO_NEXT = 'say one line: you can turn updates on later in `/plugin`, on the Marketplaces tab, under eververb. The question does not come back.';
 
 // The person's answer to the auto-update question. A yes prints the one command that writes the settings entry (the writer re-checks and never
@@ -220,6 +221,8 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
+  // Upkeep waits for an open batch of applications to end: nothing changes under a batch, and the stamp stays unsaved, so it runs after.
+  if (batchOpen()) return null;
   const did = [];
   // The code items only move or convert what the person saved, so a consent that was current stays current after them.
   keepConsentThrough(() => {
@@ -239,6 +242,12 @@ export function upkeep({ save = true, attended = false } = {}) {
   }
   if (!did.length && !todo.length) return null;
   return { ...(did.length ? { did } : {}), ...(todo.length ? { todo } : {}) };
+}
+
+// The agent items that are still needed (not the ones for an attended turn only), for the watcher's wake.
+export function agentItems() {
+  const ctx = ctxNow();
+  return ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => i.id);
 }
 
 // True when the installed skill is not the one that last found nothing to do.

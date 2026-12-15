@@ -75,16 +75,16 @@ test('a balance of 0 gets the plain amount line', () => {
 });
 
 // ---- 4: the watcher says the did lines ------------------------------------------------------------------------------------------
-test('after an update, J watch does not start until the did lines of upkeep are said', async () => {
+test('after an update, J watch starts at once: upkeep runs in code and its lines wait for the next report', async () => {
   reset();
   writeProfile({ resumeText: 'Ada Lovelace\nada@example.com\n', facts: { first_name: 'Ada', last_name: 'Lovelace' } });
   store.updateState((s) => { s.upkeepStamp = 'older'; s.notesSeen = 4; });
   const lines = [];
   const r = await watcher.runWatcher({ holder: 'h1', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {} });
-  assert.equal(r.reason, 'upkeep_did');
-  assert.match(lines.join('\n'), /Say these lines in the chat as printed, then start J watch again\./);
-  assert.match(lines.join('\n'), /- I use the email from your resume: ada@example\.com\./);
-  assert.equal(readProfile().facts.email, 'ada@example.com');
+  assert.equal(r.reason, 'max_ticks', 'it started');
+  assert.deepEqual(lines, ['watching; exits when work is due']);
+  assert.equal(readProfile().facts.email, 'ada@example.com', 'the code item ran');
+  assert.match((store.loadState().release.did || []).join('\n'), /I use the email from your resume: ada@example\.com\./);
   assert.equal(store.loadState().upkeepStamp, paths.codeHash(), 'the stamp is saved: the next start goes on');
 });
 

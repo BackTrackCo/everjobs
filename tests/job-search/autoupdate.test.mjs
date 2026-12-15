@@ -47,7 +47,8 @@ test('yes prints one command, which merges the entry and keeps every other key, 
   assert.doesNotMatch(r.json.command, /&&|;|\|/);
   assert.match(r.json.next, /as printed, in its own Bash call, with no other command added/);
   assert.match(r.json.next, /after your first message in a session/);
-  assert.match(r.json.next, /\/reload-plugins/);
+  assert.match(r.json.next, /checks again every few hours while it runs/);
+  assert.match(r.json.next, /takes over in the running session by itself/);
   assert.equal(fs.readFileSync(settingsFile, 'utf8').includes('eververb'), false, 'nothing is written before the command runs');
   const c = run(r.json.command);
   assert.equal(c.status, 0, c.stderr);

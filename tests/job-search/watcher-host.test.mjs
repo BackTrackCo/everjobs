@@ -199,14 +199,11 @@ test('one path: no Monitor call, no Monitor branch, no persistent branch, and al
   assert.doesNotMatch(code, /Monitor command|--holder|Run this with Monitor/);
 });
 
-test('after an update J watch starts only once the chat has said what changed: it prints the list, and J notes seen lets it start', async () => {
+test('after an update J watch starts at once: the notes wait for the next report and J notes seen is not needed', async () => {
   reset();
   store.updateState((s) => { s.notesSeen = 0; }); // a state from before the update
-  const first = await run({ maxTicks: 1, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.equal(first.reason, 'notes_unseen');
-  assert.match(first.out[0], /^not started: Job Search was updated\. Say this list in the chat as printed, run J notes seen, then start J watch again\.\nWhat changed in this update:\n- I now answer visa/);
-  assert.equal(runJobs(home, ['notes', 'seen']).code, 0);
-  const next = await run({ maxTicks: 1, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.notEqual(next.reason, 'notes_unseen');
-  assert.ok(next.out.includes('watching; exits when work is due'), next.out.join('|'));
+  const r = await run({ maxTicks: 1, tickImpl: async () => ({ lines: [], stop: false }) });
+  assert.notEqual(r.reason, 'notes_unseen');
+  assert.ok(r.out.includes('watching; exits when work is due'), r.out.join('|'));
+  assert.equal(store.loadState().notesSeen, 0, 'the report says the notes, then marks them seen');
 });

@@ -56,6 +56,9 @@ import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as pers
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
+import { RELOAD_LINE, REASONS, handover } from './lib/handover.mjs';
+import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay, takeDid } from './lib/updates.mjs';
+import { keepConsentThrough } from './lib/consentmove.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
@@ -131,6 +134,10 @@ const out = (o, code = 0) => {
   if (code === 0 && !upkeepChecked && process.env.JOB_SEARCH_FROM_BOARD !== '1' && o && typeof o === 'object' && !Array.isArray(o) && o.upkeep === undefined && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
     upkeepChecked = true;
     try { if (stampChanged()) { const u = updateBlock(); if (u) o = { ...o, upkeep: u }; } } catch {}
+  }
+  // An update that cannot take over in this session (it adds hooks or agents, or the old copy is near its removal): the first output says so once.
+  if (code === 0 && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined && process.argv[2] !== 'watch') {
+    try { const h = handover(); if (h.state === 'reload' && !batch.isActive() && reloadToSay(h.why)) o = { ...o, reload: RELOAD_LINE(REASONS[h.why]) }; } catch {}
   }
   // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
   if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
@@ -671,7 +678,8 @@ const commands = {
       if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
       return out({ ...added, ...budgetNote() });
     }
-    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
+    // An old rule does nothing now, so removing it moves no limit: the consent that was current stays current.
+    if (sub === 'remove') return out({ removed: ((loadOverlay().rules || []).some((r) => r.id === rest[0] && isOldRule(r)) ? keepConsentThrough(() => removeRule(rest[0])) : removeRule(rest[0])) });
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
@@ -1527,7 +1535,12 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
-    if (notes) process.stdout.write(`\n${notes}\n`);
+    // An update's news rides this report once: the notes (then seen), what upkeep did, and the /reload-plugins line when the handover could not work.
+    if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; }); }
+    const did = takeDid();
+    if (did.length) process.stdout.write(`\nWhat I did for the update:\n${did.map((l) => `- ${l}`).join('\n')}\n`);
+    const reloadWhy = reloadForReport();
+    if (reloadWhy) process.stdout.write(`\n${RELOAD_LINE(REASONS[reloadWhy])}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     if (attendedTurn(flags)) { const ask = autoUpdateAsk(); if (ask) process.stdout.write(`\n${ask}\n`); }
     if (all) flushHints(text); else takeHints(); // the short report carries no hint line: nothing is recorded as shown
@@ -1989,7 +2002,9 @@ const commands = {
         : '';
       const upkeepNow = updateBlock({ attended: !unattendedNow });
       upkeepChecked = true;
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
+      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.` } : {};
+      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text]' }, 2);
     if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
@@ -2456,7 +2471,10 @@ const commands = {
   async watch([sub, name], flags) {
     if (!sub) {
       // the watcher: a background command that exits when work is due
+      // Started through an older version's `J` path: the watcher ends with the command that started it.
+      const stopParent = process.env.JOB_SEARCH_HANDED_OVER ? exitWithParent() : null;
       const r = await runWatcher({ fetchImpl: globalThis.fetch });
+      if (stopParent) stopParent();
       process.exitCode = r.exit;
       return;
     }
@@ -2824,7 +2842,21 @@ function coerce(v) {
   return /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v) : v;
 }
 
+// An older version's `J` passes the call to the version that took over, unless a batch of applications is open: the old version finishes
+// the batch first. An unreadable state counts as open. The new version asks for the same commands and prints its own output.
+async function handedOver() {
+  if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
+  try {
+    const h = handover();
+    if (h.state !== 'replaced' || batch.isActive()) return undefined;
+    const code = await passCall(h.target.script, process.argv.slice(2));
+    return code === null ? undefined : code;
+  } catch { return undefined; }
+}
+
 async function main() {
+  const passed = await handedOver();
+  if (passed !== undefined) { process.exitCode = passed; return; }
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
