@@ -56,7 +56,7 @@ Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then
 
 ## Unattended applying (opt-in)
 
-Needs rules, consent (`references/setup.md`) and a confirmed dry run (`J dryrun confirm`). Only matching `fit` jobs scored 90+ go unattended, never `possible`; the review judges pay from the posting and the note. A new answer waits as `new_answer_needs_yes`, or, if `J ask auto` allowed answers, as `writing_needs_yes` without writing consent (both: `J writing approve <key>`). `J consent revoke unattended|writing|email`.
+Needs rules, consent (`references/setup.md`) and a confirmed dry run (`J dryrun confirm`). Only picked jobs and matching `fit` jobs scored 90+ go unattended; the review judges pay from the posting and the note. A new answer waits as `new_answer_needs_yes`, or, if `J ask auto` allowed answers, as `writing_needs_yes` without writing consent (both: `J writing approve <key>`). `J consent revoke unattended|writing|email`.
 
 ## Report, rules and data
 

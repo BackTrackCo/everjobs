@@ -2745,14 +2745,15 @@ const commands = {
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });
     if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
-    const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState(), profile, loadOverlay());
+    const overlay = loadOverlay();
+    const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState(), profile, overlay);
     // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
     const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({
       kept: r.kept.map((j) => ({ key: j.key, company: j.company, title: j.title })),
       ...(r.gone.length ? { gone: r.gone } : {}),
       ...(r.pick ? { pick: r.pick } : {}),
-      say: keptSay(r.kept, r.gone, profile, { testForm, open }),
+      say: keptSay(r.kept, r.gone, profile, { testForm, open, overlay }),
       next: open
         ? 'say the say line as printed. The pick stays open: record their next answer with J keep.'
         : r.kept.length

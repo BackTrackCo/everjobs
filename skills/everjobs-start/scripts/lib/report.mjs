@@ -5,7 +5,7 @@ import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore } from './store.mjs';
-import { WRITING_HOLDS, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
+import { WRITING_HOLDS, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -96,13 +96,13 @@ export function keptState(j, profile = {}) {
 // Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
 const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
-// In an auto mode a kept job the unattended gate never takes (a possible job, a score under the bar, a warning) is named: it waits
-// for the person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays
-// open (`open`) and the reply asks for the others.
-export function keptSay(kept, gone, profile = {}, { testForm = false, open = false } = {}) {
+// In an auto mode a kept job the unattended gate holds for a hard reason (apply.mjs unattendedRuleFailure) is named: it waits for the
+// person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays open
+// (`open`) and the reply asks for the others.
+export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [], lessons: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
   if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
-  const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => unattendedNeedsYes(j, profile)) : [];
+  const waits = String(profile.applyMode || '').startsWith('auto') && !unattendedProblems(profile).length ? kept.filter((j) => unattendedRuleFailure(j, profile, overlay)) : [];
   return [
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
     ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),

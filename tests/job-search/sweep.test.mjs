@@ -148,7 +148,7 @@ test('a board that drops a second place changes the job: the old place verdict g
   assert.notEqual(j.hash, legacy);
   assert.equal(j.placeFit, undefined, 'the old verdict goes');
   const u = { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] };
-  assert.equal(ap.unattendedRuleFailure({ ...j, fit: 95, mark: 'fit' }, { unattended: u }, { rules: [] }), 'place_not_in_rules', 'auto apply cannot use it');
+  assert.equal(ap.unattendedRuleFailure({ ...j, fit: 95, mark: 'fit' }, { unattended: u }, { rules: [], lessons: [] }), 'place_not_in_rules', 'auto apply cannot use it');
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
   // a read from a source with no place text keeps the stored one and changes nothing
   const h = j.hash;

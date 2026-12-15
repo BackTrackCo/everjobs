@@ -232,7 +232,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 }
 
 // Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and above the person's score floor when they set one (a kept job skips it).
+// positions rule (all of them when there is no limit), and above the person's score floor when they set one.
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
@@ -244,7 +244,7 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set (a kept job skips it),
+// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set,
 // best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
 // reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
