@@ -132,14 +132,16 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('no answer to the count means no limit; "none" and no rule are the same', () => {
+test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
   const s = stateOf(readyJobs(25));
-  for (const o of [empty, rule('none')]) {
+  s.start = { firstAt: new Date(NOW).toISOString() };
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
+  for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty), null);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });

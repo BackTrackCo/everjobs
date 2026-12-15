@@ -16,11 +16,13 @@ const report = await import(`${S}report.mjs`);
 const { workList } = await import(`${S}work.mjs`);
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');
-const empty = { rules: [], lessons: [] };
+// a person who named no limit (with no rule saved the default of 20 and 5 applies)
+const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
 const profile = { applyMode: 'attended' };
 const auto = { applyMode: 'auto_careful', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } };
 const reset = () => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
+  ov.addRule({ effect: 'period_max', value: 'none', words: 'no limit' }); // a named no limit
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
 };
 // n planned jobs, job 1 the best fit

@@ -11,12 +11,14 @@ const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs'
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
-const empty = { rules: [], lessons: [] };
+// a person who named no limit (with no rule saved the default of 20 and 5 applies)
+const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
 const reviewedNoPosting = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.example-jobs.test/view/${i}`], v: 1 });
 import fs from 'node:fs';
 import path from 'node:path';
 const reset = (jobs = []) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true }); // rules from an earlier test must not leak
+  runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'no limit']);
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   noReferrals();
 };
