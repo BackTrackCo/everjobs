@@ -1,58 +1,59 @@
 # Rules for agents working on everjobs
 
-Read this file before any change or review in this repo.
+Read this file before you change or review anything in this repo.
 
 ## Critical: code keeps the hard limits, the model reads the person
 
-This rule comes first. It wins over any doc, code comment or review finding that disagrees with it. A change that breaks it is a blocking finding.
+This rule comes first. It wins over any doc, code comment or review finding that disagrees with it.
 
-**Code does three things, and only these:**
+### The idea
 
-1. **Checks exact facts.** Examples: the same URL, a closed posting, a job already applied to, a required field that is empty, counts and caps, exact reuse of a saved answer, and the shape of what the model hands back.
-2. **Guards actions, and fails closed:**
-   - consent, and a yes bound to the exact form hash
-   - allowed hosts, and the employer's own posting
-   - fields that are never filled (ID numbers, birth dates, bank details, passwords), demographic (EEO) fields filled only from the person's own words, and uploads of the staged file only
-   - money: amounts, timing and limits
-   - the score bar for sending on its own
+everjobs is a model that works for a person. The model is good at reading what a person means and at judging a job, a post or a form. Code is good at doing the same thing every time. Split the work along that line:
 
-   When a guard is not sure, the job waits for the person, or the field is asked. Nothing is sent.
-3. **Runs the loop:** schedule, watcher, lease, state, reads of boards and APIs, cost and report.
+- **Code does what has one right answer, or what must hold every time.** It checks exact facts: the same URL, a job already applied to, a required field that is empty, the shape of what the model hands back. It guards actions (see below). It runs the loop: schedule, state, subagents, pacing, reads of boards and APIs, cost and reports.
+- **The model does everything that needs judgment.** That includes what the person meant, whether a job fits, what a form field asks for, which company a name means, what a typed date is, and what to ask the person and how.
 
-**The model makes every judgment:**
+To sort any piece of code, ask: **does it decide what something means, or what the person wants?** If it does, the call belongs to the model. If it only checks, guards, counts, orders or runs things, it can be code. Use this question on every case, including cases that no example here names. The examples below show the idea. They are not a list to match against.
 
-- what the person meant, for example "all", "the first 3" or "everything but Acme"
-- fit, role, level, place and pay, judged against the person's own words
-- which company a rule names. A loose name match is allowed only where a wrong match makes the job wait, as in an exclude rule. Where a wrong match would act (fill or send), the model resolves the name once and code matches the stored answer exactly.
-- a typed date, mapped to the form's options
-- which question to ask, and its words
+When the model decides, it hands code a plan, for example job keys with a reason for each. Code checks the plan against the guards and then runs it.
 
-**A limit on which jobs to find, send or skip exists only if the person said it or confirmed it.** Code and docs never write those limits from the search, the resume or a default. The guards in item 2 are not the person's limits, and they stay.
-
-**Plan, check, run.** The model hands code a plan, for example job keys with a reason for each. Code checks the plan against the hard limits and then runs it. Code does not guess what the person meant.
-
-**Do not move a judgment into code to save tokens.** The saving is small. Each case costs a review round and a regression.
-
-### Why this rule exists
-
-Code that reads meaning breaks one case at a time:
-- A title word check held a fit-95 "Member of Technical Staff" job for a person who searched for "software engineer", so the person was never asked about it.
+Here is what goes wrong when code decides meaning. Each of these followed its code rule and still did the wrong thing for the person:
+- A title word check held a fit-95 "Member of Technical Staff" job for a person who searched for "software engineer". The person was never asked about it.
 - A fill-only rule for "Meta" matched "Metabase", so the browser filled a form the person never approved.
 - "I may start in June 2027" went onto a form as May 2027.
 
-Each review round found one more case, and each fix added one more special case. An earlier cleanup set this same rule, but only in a PR description, and the special cases came back. That is why the rule is in this file.
+### Guards
 
-Some code and docs on main still break this rule, for example the title checks in `lib/apply.mjs` and step 8 of `references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
+Some limits must hold even when the model is wrong, or when a page tries to trick it. These are guards, and they stay in code:
+- consent, and a yes bound to the exact form
+- allowed sites, and the employer's own posting
+- fields that are never filled (ID numbers, birth dates, bank details, passwords), demographic (EEO) fields filled only from the person's own words, and uploads of the staged file only
+- money: amounts, timing and limits
+- a score bar before a job the person did not pick is sent on its own
+
+A guard fails closed. When it is not sure, the job waits for the person, or the field is asked, and nothing is sent. So a guard may be loose only in the safe direction. A loose company match in an exclude rule only makes a job wait, so it is safe. A loose match that fills or sends something is not safe.
+
+### The person's limits
+
+Which jobs to find, send or skip is the person's call. A limit of that kind exists only if the person said it or confirmed it. A default may set how many or how fast, for example contacts each week or jobs in one call. A default never decides which jobs, and code never saves a default as the person's own words. Putting jobs in an order, or pacing them, is not a limit, as long as no job is dropped.
+
+### Tokens are not a reason
+
+Do not move a judgment into code to save tokens. The saving is small, and each case that slips through costs a review round and a regression.
+
+### Why this file exists
+
+An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main still break the rule, for example the title checks in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
 
 ## When you change code
 
-- First ask: **does this change add code that reads meaning?** If it does, give that call to the model.
-- A fix deletes code or hands the call to the model. Do not add a special case for one input.
-- When the same kind of finding comes back a second time, fix the class, not the case. For example, one rule for jobs the person picked, not one fix for each limit.
-- Each rule has one place: a code check, or one doc the skill's model reads. Do not copy it into a second place. Until a hook enforces them, the host, upload and submit gates stay in SKILL.md.
-- Test behavior. Do not add tests that read the skill's docs or match their wording.
+- Ask the question above about your change. If the change decides meaning, hand that call to the model.
+- Fix the cause, not the case. When a fix needs one more special case, that is a sign the call belongs to the model, or that one general rule should replace several.
+- Keep each rule in one place: a code check, or one doc that the skill's model reads. Until a hook enforces them, the site, upload and submit gates stay in SKILL.md.
+- Test what the skill does, not the wording of its docs.
 
 ## When you review
 
-- Check the critical rule first.
-- A fix that adds a special case where the class could be removed is a should-fix finding.
+- Ask the question above first. Code that decides meaning is a blocking finding.
+- A special case that decides no meaning, but that one general rule could replace, is a should-fix finding.
+- Judge a change by the idea in this file, not by whether its item appears in a list here.
