@@ -5,12 +5,10 @@ import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, releaseLeas
 import { SKILL_DIR, codeHash, readJson, stateDir } from './paths.mjs';
 import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
-import { loadOverlay } from './overlay.mjs';
 import { lastRoundAt } from './searchstate.mjs';
 import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
 import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
-import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
 import { stampChanged, upkeep } from './upkeep.mjs';
@@ -54,11 +52,10 @@ export async function tick(ctx) {
       pruneResults(after, now);
     } catch {}
   }
-  // Mechanics in code before the work list is read: a post with a board link becomes a posting, and a sheet with no new
-  // writing goes straight to apply_ready. Only what is left needs a model.
+  // Mechanics in code before the work list is read: a sheet with no new writing goes straight to apply_ready. Only what is left needs
+  // a model.
   if (fetchImpl) {
     try {
-      await resolveBoardPosts({ profile, overlay: loadOverlay(), fetch: fetchImpl, now });
       await prepareInCode({ fetch: fetchImpl, profile });
     } catch (e) {
       updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('code:')), { reason: 'source_empty', detail: `code: ${e.message}` }]; });

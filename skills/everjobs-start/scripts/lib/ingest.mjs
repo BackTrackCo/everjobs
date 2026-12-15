@@ -14,7 +14,7 @@ import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { loadState, updateState } from './store.mjs';
 import { flattenRaw } from './websearch.mjs';
-import { boardLinksOf, emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
+import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 
 // The request tool's envelope status, copied exactly. Only a fulfilled result is clean. Every other word
 // (unverified, running, needs_approval, needs_input, unpaid, failed, native) holds the source for this run.
@@ -618,25 +618,4 @@ function authorContact(state, pj, plan) {
     // set by code only, never by an op: the address appeared word for word in the poster's own post
     if (email) Object.assign(state.contacts[key][state.contacts[key].length - 1], { email, emailFromPost: true, ...(handle ? { handle } : {}) });
   } catch {}
-}
-
-// A hiring post with a Greenhouse, Lever or Ashby link becomes a posting in code, with no model step: the board API is
-// the source of the job, and the post's author becomes its contact.
-export async function resolveBoardPosts({ profile, overlay, fetch, now = Date.now() }) {
-  const state = loadState();
-  const found = (state.posts || []).filter((p) => p.status === 'new' && boardLinksOf(p).length);
-  if (!found.length) return { resolved: 0 };
-  const results = found.flatMap((p) => boardLinksOf(p).map((url) => ({ url })));
-  const plan = await planIngest({ obj: { need: 'web_search', status: 'fulfilled', query: { role: 'post', place: '', remote: false, since: null }, results }, state, profile, overlay, fetch, now });
-  if (plan.held.length) return { resolved: 0, held: plan.held.length }; // a board that did not answer: the posts stay queued
-  plan.noClock = true;
-  plan.outcomes = found.map((p) => ({ url: p.url, outcome: 'job', reason: null }));
-  plan.leads = [];
-  for (const j of plan.jobs) {
-    const ep = j.employerPosting;
-    const p = ep && found.find((x) => boardLinksOf(x).some((u) => { const t = boardTarget([{ url: u }]); return t && t.token === ep.token && String(t.jobId) === String(ep.jobId); }));
-    if (p) j.fromPost = p.url;
-  }
-  persistIngest(plan, now);
-  return { resolved: found.length, added: plan.jobs.length };
 }
