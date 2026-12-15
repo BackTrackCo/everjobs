@@ -3,7 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { dollars, featureMonths, hintLines, outdatedLine } from './prices.mjs';
 import { employerName } from './employer.mjs';
@@ -239,7 +239,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
   const above = (j) => !awaitsKeep(state, j) && !underFloor(j, profile);
-  const limit = periodLimit(overlay, { profile, now });
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return above;
   let ranked = null;
   return (j) => above(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
@@ -256,7 +256,7 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
   const ok = (j) => !awaitsKeep(state, j) && ((j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) && j.openConfirmed === true) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !appliedBefore(state, j)).sort(byMarkThenScore);
-  const limit = periodLimit(overlay, { profile, now });
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return all;
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);
   const started = all.filter(began);
@@ -534,7 +534,7 @@ const BRING = ['apply_ready', 'site_ready', 'open_ready'];
 // The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list, a yes on
 // the board, an opened page) takes one. `J approve --hash` reads it again under the state lock.
 export function periodRoom(state, profile, overlay, now = Date.now()) {
-  const limit = periodLimit(overlay, { profile, now });
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return null;
   const start = periodStart(now, frequencyOf(profile));
   return Math.max(0, limit - Object.values(state.jobs).filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= start).length);

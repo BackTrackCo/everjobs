@@ -2051,7 +2051,7 @@ const commands = {
     if (flags.freelance !== undefined && !['off', 'also', 'only'].includes(flags.freelance)) return out({ error: 'freelance must be off, also or only' }, 2);
     const mode = flags.mode || 'attended';
     const frequency = parsedEvery || 'daily';
-    // No answer to the count means no limit: nothing is recorded. A catch-up and the number for each round are one rule.
+    // No named number means the default. A catch-up and the number for each round are one rule.
     let positions = 'skip';
     const perRoundFlag = flags['per-round'] !== undefined ? flags['per-round'] : flags['per-day']; // --per-day is the older name of the same number
     if (perRoundFlag !== undefined || flags['catch-up'] !== undefined) {
@@ -2066,9 +2066,14 @@ const commands = {
     } else if (flags.positions === 'skip' || flags.positions === true) {
       positions = 'skip'; // "No limit" and no answer record nothing
     } else if (flags.positions === undefined) {
-      // No answer to the number records nothing: no rule means no cap on sending, and the search size falls back to the recommended numbers
-      // in code (searchstate.mjs). A rule the person set stays. No default cap is ever saved.
+      // No number named: the default of graph.json is saved as the default, marked so, and a rule the person set stays. `periodLimit` reads
+      // the same numbers when nothing is saved at all.
       positions = 'skip';
+      if (!loadOverlay().rules.some((r) => r.effect === 'period_max')) {
+        const rec = graph().search.recommended;
+        positions = `${rec.first} now, ${rec.perRound} each round`;
+        addRule({ effect: 'period_max', value: { catchUp: rec.first, perRound: rec.perRound, at: new Date().toISOString() }, words: `default: ${positions}`, source: 'default' });
+      }
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });

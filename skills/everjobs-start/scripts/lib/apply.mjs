@@ -36,8 +36,13 @@ const HOUR = 3600000;
 // The rule is a number (the number for each round), 'none', or {catchUp, perRound, at}: a first-run catch-up, then a number for each
 // round. The catch-up applies once, to the period the rule was recorded in, and is not carried over. A rule saved with the older key
 // `perDay` reads as the number for each round. A most, not a target.
-export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCatchUp = false } = {}) {
-  const v = ruleValue(overlay, 'period_max');
+// With no rule saved, the number is the default of graph.json (`search.recommended`: 20 in the first round, 5 each round after), as the search
+// size reads it. A person who names "no limit" has a rule of 'none'. `startAt` is when the person's start was recorded (the first round), and
+// `noDefault` is for the callers that size the search with the recommended numbers themselves.
+export const startAtOf = (state) => Date.parse(((state || {}).start || {}).firstAt || ((state || {}).start || {}).positionsAt) || NaN;
+export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCatchUp = false, startAt = NaN, noDefault = false } = {}) {
+  let v = ruleValue(overlay, 'period_max');
+  if (v === undefined && !noDefault) { const rec = graph().search.recommended; v = { catchUp: rec.first, perRound: rec.perRound, at: Number.isNaN(startAt) ? undefined : new Date(startAt).toISOString() }; }
   if (v === undefined || v === 'none' || v === null) return null;
   if (typeof v !== 'object') return Number(v); // a whole number of positions for each round
   const freq = frequencyOf(profile);
@@ -91,7 +96,8 @@ export function revokeConsent(state, which) {
 
 export function limitsOf(overlay) {
   const fill = (overlay.rules || []).filter((r) => r.effect === 'fill_only').map((r) => { const g = guardOf(r); return g ? g.name.toLowerCase().replace(/\s+/g, ' ') : '*'; });
-  const v = ruleValue(overlay, 'period_max');
+  // With no rule, the limits the consent is given under are the default ones (graph.json), so a later widening fails it.
+  const v = ruleValue(overlay, 'period_max') ?? (({ first, perRound }) => ({ catchUp: first, perRound }))(graph().search.recommended);
   const catchUp = v && typeof v === 'object' && Number.isInteger(v.catchUp) ? v.catchUp : null;
   return { periodMax: periodLimit(overlay, { ignoreCatchUp: true }), catchUp, fillOnly: [...new Set(fill)] };
 }
@@ -204,7 +210,7 @@ export function applyNext(ctx) {
   }
   // Positions per period: how many applications an unattended run makes in one period. The rest stay ranked in the
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
-  const limit = periodLimit(overlay, { profile, now });
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   let room = Infinity;
   if (mode === 'unattended' && limit !== null) {
     const start = periodStart(now, frequencyOf(profile));

@@ -85,7 +85,7 @@ export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'peri
 function planModel(profile, overlay, now) {
   const m = model();
   const rule = ruleValue(overlay, 'period_max');
-  const perRound = periodLimit(overlay, { profile, now, ignoreCatchUp: true });
+  const perRound = periodLimit(overlay, { profile, now, ignoreCatchUp: true, noDefault: true });
   const all = rule !== undefined && rule !== null && perRound === null;
   const rec = graph().search.recommended;
   const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : rule === undefined || rule === null ? rec.first : perRound;

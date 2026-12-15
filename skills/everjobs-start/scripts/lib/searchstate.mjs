@@ -123,7 +123,7 @@ export function recommendedNumber(state, profile, now) {
 // number: `sizeFrom: 'all'`, `number: null`, and the need is every job the sources have, so the search stops on the rule of
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
-  const set = periodLimit(overlay, { profile, now });
+  const set = periodLimit(overlay, { profile, now, noDefault: true });
   const waiting = fitWaiting(state, profile, now);
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
     return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };

@@ -1,5 +1,5 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent, writingHold } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, startAtOf, referralHeld, unattendedRuleFailure, writingConsentCurrent, writingHold } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
@@ -60,7 +60,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (rule) return { ok: false, why: rule };
     const held = writingHold(job, state, profile, writingConsentCurrent(state, writingRulesText));
     if (held) return { ok: false, why: held };
-    const limit = periodLimit(overlay, { profile, now });
+    const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;
       if (done > limit) return { ok: false, why: 'period_max' };

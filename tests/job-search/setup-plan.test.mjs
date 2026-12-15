@@ -503,17 +503,17 @@ test('J start record with no option or --help prints usage and saves nothing; --
   assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'a refused call saves nothing');
 });
 
-test('a setting the person did not name is saved as a default: where, how often, how often; their own stay theirs', () => {
+test('a setting the person did not name is saved as a default: where, how often, the number of jobs; their own stay theirs', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   { const f = pathx.join(home, '.tenjin-skills', 'job-search', 'profile.json'); const cur = JSON.parse(fsx.readFileSync(f, 'utf8')); delete cur.frequency; delete cur.frequencySource; delete cur.apply; fsx.writeFileSync(f, JSON.stringify(cur)); }
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
   assert.deepEqual([p.frequencySource, p.apply], ['default', { where: 'employer', source: 'default' }]);
-  // no number given: the same effective limits as before, so no cap is created
-  assert.equal(ov.loadOverlay().rules.some((x) => x.effect === 'period_max'), false, 'no default cap is saved');
-  assert.equal(ap.periodLimit(ov.loadOverlay()), null, 'sending has no limit');
-  assert.equal(ap.limitsOf(ov.loadOverlay()).periodMax, null);
+  // no number named: the default is saved as a default, the numbers `main` saved in its record template (20 now, 5 a round)
+  const rule = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
+  assert.deepEqual([rule.source, rule.value.catchUp, rule.value.perRound], ['default', 20, 5]);
+  assert.match(rule.words, /^default: /, 'no words of the person are claimed');
   // what they name is theirs, and a later call that leaves it out does not turn it into a default
   assert.equal(J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'site', '--catch-up', '10', '--per-round', '3', '--words', 'ten now, three a day').code, 0);
   assert.equal(J('start', 'record', '--mode', 'fill_only').code, 0);
@@ -524,4 +524,30 @@ test('a setting the person did not name is saved as a default: where, how often,
   // a contact count nobody answered is a default too
   J('contacts', 'request', '--count', 'default');
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'contact_count').source, 'default');
+});
+
+test('the limit with a default, a named number and a named no-limit; the consent is bound to the default and a widening fails it', () => {
+  const rec = gmod.graph().search.recommended;
+  const NOW2 = Date.parse('2026-12-14T10:00:00Z');
+  const none = { rules: [], lessons: [] };
+  // nothing saved at all: the default of graph.json, 20 in the first round and 5 after
+  const start = NOW2;
+  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2, startAt: start }), rec.first);
+  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2 + 3 * 86400000, startAt: start }), rec.perRound);
+  // a named number wins, and a named no-limit stays no limit
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
+  // the consent of a person with nothing saved shows the default as the limit, and a widening fails it
+  const lim = ap.limitsOf(none);
+  assert.deepEqual([lim.periodMax, lim.catchUp], [rec.perRound, rec.first]);
+  const prof = { eeoText: 'x', applyMode: 'auto_no_new', unattended: { minScore: 0, hosts: ['*'] } };
+  const st = store.emptyState();
+  ap.recordConsent(st, prof, none, NOW2, 'skip');
+  assert.equal(ap.consentStatus(st, prof, none).ok, true);
+  const wide = { rules: [{ effect: 'period_max', value: 'none', words: 'no limit', id: 'x' }], lessons: [] };
+  assert.equal(ap.loosened(st.consent.unattended.limits, ap.limitsOf(wide)), true, 'no limit is wider than the default');
+  assert.equal(ap.loosened(st.consent.unattended.limits, ap.limitsOf({ rules: [{ effect: 'period_max', value: 3 }] })), false, 'a lower number is tighter');
+  // the words say the default number, never "no limit"
+  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs now, then up to ${rec.perRound} new ones a day`));
 });
