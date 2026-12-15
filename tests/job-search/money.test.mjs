@@ -413,11 +413,11 @@ test('a hint kind is recorded only where its line goes into the printed output',
   J('profile', 'set', profileJson);
   J('search', 'plan');
   assert.equal(((store.loadState().money || {}).hints || {}).daily_search, undefined);
-  // J resume set --url on a LinkedIn link prints the hint and records it
+  // J resume set --url on a LinkedIn link prints no hint (the reply makes no offer), so it records none
   reset({ tenjin: { status: 'missing' }, money: { answer: 'free', noDay: '2026-01-01' } });
   const r = J('resume', 'set', '--url', 'https://www.linkedin.com/in/pat');
-  assert.match(JSON.stringify(r.json.hint || {}), /read your LinkedIn profile/);
-  assert.ok(store.loadState().money.hints.linkedin_resume, 'printed, so recorded');
+  assert.equal(r.json.hint, undefined);
+  assert.equal(((store.loadState().money || {}).hints || {}).linkedin_resume, undefined, 'not printed, not recorded');
 });
 
 test('no limit change in an unattended turn', () => {

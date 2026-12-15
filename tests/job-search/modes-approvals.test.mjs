@@ -9,6 +9,7 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
+const modes = await import(`${S}modes.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const work = await import(`${S}work.mjs`);
@@ -35,7 +36,7 @@ test('no question or option text names the free-text option; a form option that 
   const ok = { questions: [{ header: 'Missing fact', question: 'How did you hear?', options: [{ label: 'Other job boards', description: 'the form\'s option' }, { label: 'LinkedIn', description: 'x' }] }] };
   assert.deepEqual(qs.validateAsk(ok), []);
   assert.equal(qs.START_RESUME_QUESTION, undefined);
-  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveListQuestion(3), qs.autoModeQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
+  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveListQuestion(3)]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
 });
 
 test('a place or a role is a plain question with the guess in its text; a fact uses the form\'s own options or a plain list', () => {
@@ -223,11 +224,11 @@ test('"Just open the pages" opens each prepared job\'s employer page, in rank or
 // ---- Claude in Chrome, and what the reminder shows --------------------------------------------------
 test('with Chrome off every option that needs it carries the note, once in the question text; on adds none', () => {
   const off = qs.startQuestions({ chromeOff: true }).questions[0];
-  const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(need, ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit']);
+  const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label.replace(/ \(Recommended\)$/, ''));
+  assert.deepEqual(need, ['attended', 'auto', 'fill_only'].map((k) => modes.MODES[k].name));
   assert.ok(off.question.includes(qs.CHROME_SENTENCE));
   assert.equal(off.question.split(qs.CHROME_SENTENCE).length, 2, 'said once');
-  assert.ok(!off.options.at(-1).description.includes(qs.CHROME_NOTE), 'Just open the pages needs no Chrome');
+  assert.ok(!off.options.find((o) => o.label === modes.MODES.open_only.name).description.includes(qs.CHROME_NOTE), 'finding the jobs needs no Chrome');
   assert.doesNotMatch(JSON.stringify(qs.startQuestions({ chromeOff: false })), /Needs Claude in Chrome/);
   const job = ready(31);
   const ap1 = qs.approvalQuestions(job, 'ask', { chromeOff: true }).questions[0];
@@ -265,19 +266,24 @@ test('J chrome set on clears chrome_disconnected and no_chrome_tools holds and j
   assert.equal(J('chrome', 'set', 'maybe').code, 2);
 });
 
-test('the reminder is built from what is known: unknown both sentences, on the /config sentence, a sent push the rest', () => {
+test('the reminder is built from what is known: unknown both sentences, on the /config sentence, a sent push the rest; only the first setup message carries it', () => {
   const both = qs.rcReminder({ rc: 'unknown' });
-  assert.match(both, /^Type \/rc to get these notifications on your phone and answer from the Claude app while this session keeps running here\. Then open \/config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone\.$/);
-  assert.equal(qs.rcReminder({ rc: 'on' }), 'Then open /config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone.');
+  assert.match(both, /^Type \/rc\b.*\/config/);
+  assert.equal(qs.rcReminder({ rc: 'on' }), both.slice(both.indexOf('Then open /config')), 'Remote Control on: no /rc sentence');
   assert.equal(qs.rcReminder({ rc: 'unknown', pushSent: true }), 'Then open /config and turn on "Push when actions required", so questions reach your phone.', 'a sent push proves Remote Control and the other setting');
+  const record = () => J('start', 'record', '--mode', 'attended').json.say;
   reset();
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, both);
+  assert.ok(record().endsWith(both), 'the first setup message ends with the tip');
+  assert.doesNotMatch(record(), /\/rc|\/config/, 'a later change says only what changed');
+  reset();
   J('rc', 'set', 'on');
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, qs.rcReminder({ rc: 'on' }));
+  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on' })));
   assert.equal(J('rc', 'set', 'maybe').code, 2);
   assert.equal(J('ask', 'start').json.reminder, qs.rcReminder({ rc: 'on' }));
+  reset();
+  J('rc', 'set', 'on');
   J('notify', 'result', 'sent');
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, qs.rcReminder({ rc: 'on', pushSent: true }), 'a push that was sent proves Remote Control and one setting');
+  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on', pushSent: true })), 'a push that was sent proves Remote Control and one setting');
   assert.doesNotMatch(JSON.stringify(qs.startQuestions()), /Remote Control/);
 });
 

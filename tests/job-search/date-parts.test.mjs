@@ -43,23 +43,24 @@ test('a live read with a month and a year dropdown builds one date field with it
   assert.deepEqual(parts.partsProblems(LIVE), [], 'real labels pass');
 });
 
-test('a date, or a field with parts, is one plain line that asks for the parts by name, never a choice', () => {
+test('a start date offers likely dates that fill each part; a date with no likely answer asks for its parts by name; a form\'s own choice stays', () => {
   reset();
   const j = job(2);
   store.updateState((s) => { s.jobs[j.key] = j; });
   J('sheet', 'build', j.key, '--questions', file(LIVE));
-  const built = facts.buildFactQuestions(facts.collectFacts(store.loadState()));
-  assert.deepEqual(built.calls, [], 'no choice question');
-  assert.equal(built.plain.ids.length, 1);
-  assert.match(built.plain.message, /When can you start a new role\? \(For: Acme Placeholder 2, Software Engineer, Berlin\) Give a month and a year\./);
-  assert.doesNotMatch(built.plain.message, /Options|\.\./);
-  // a date with no parts is plain too; a real choice for a start date (Immediately, In 2 weeks) stays a choice
-  const dateOnly = facts.buildFactQuestions([{ id: 'q:x', label: 'Available from', factKey: null, jobs: [{ key: 'k', company: 'C', title: 't', label: 'Available from', type: 'date', options: ['A', 'B'], required: true }], shown: ['A', 'B'] }]);
-  assert.deepEqual(dateOnly.calls, []);
-  assert.match(dateOnly.plain.message, /Give a date\./);
-  const choice = facts.buildFactQuestions([{ id: 'fact:start_date', label: 'When can you start?', factKey: 'start_date', jobs: [{ key: 'k', company: 'C', title: 't', label: 'When can you start?', type: 'multi_value_single_select', options: ['Immediately', 'In 2 weeks'], required: true }] }]);
-  assert.equal(choice.calls.length, 1);
-  assert.equal(choice.plain, null);
+  const asked = J('ask', 'facts').json;
+  const [page] = asked.cards[0].questions;
+  assert.equal(page.header, 'Start date');
+  assert.deepEqual(page.options.map((o) => o.label), ['Right away', 'In 2 weeks', 'In a month']);
+  const done = J('facts', 'answer', 'fact:start_date', 'In 2 weeks');
+  assert.deepEqual(done.json.needsMapping, [], 'the date code computed matches the form\'s own month and year');
+  const entry = loadAnswers()[0];
+  assert.deepEqual(entry.parts.map((x) => x.name), ['Month', 'Year']);
+  assert.ok(DATE.parts[0].options.includes(entry.parts[0].value) && DATE.parts[1].options.includes(entry.parts[1].value), JSON.stringify(entry.parts));
+  const dateOnly = facts.factPages([{ id: 'q:x', label: 'Available from', factKey: null, jobs: [{ key: 'k', company: 'C', title: 't', label: 'Available from', type: 'date', options: [], required: true, parts: DATE.parts }] }]);
+  assert.match(dateOnly[0].question.question, /^Available from\? C asks\. Give a month and a year\.$/);
+  const choice = facts.factPages([{ id: 'fact:start_date', label: 'When can you start?', factKey: 'start_date', jobs: [{ key: 'k', company: 'C', title: 't', label: 'When can you start?', type: 'multi_value_single_select', options: ['Immediately', 'In 2 weeks'], required: true }] }]);
+  assert.deepEqual(choice[0].question.options.map((o) => o.label), ['Immediately', 'In 2 weeks', 'Skip C'], 'the form\'s own options, word for word, then the skip');
 });
 
 test('the typed answer is matched to each part: a month by name or number, a 4-digit year, a day number; an unmatched part is never guessed', () => {
@@ -130,7 +131,6 @@ test('a required date field read live with parts is asked as a date, carrying it
   const u = store.loadState().jobs[j.key].sheet.unanswered.find((x) => /start a new role/.test(x.label));
   assert.equal(u.type, 'date');
   assert.deepEqual(u.parts.map((p) => p.name), ['Month', 'Year']);
-  const built = facts.buildFactQuestions(facts.collectFacts(store.loadState()));
-  assert.deepEqual(built.calls, []);
-  assert.match(built.plain.message, /Give a month and a year\./);
+  const [page] = facts.factPages(facts.collectFacts(store.loadState()));
+  assert.deepEqual(page.plan.jobs[0].parts.map((p) => p.name), ['Month', 'Year'], 'the answer is matched part by part');
 });

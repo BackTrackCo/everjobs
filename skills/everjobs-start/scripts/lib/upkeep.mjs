@@ -14,6 +14,7 @@ import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { validateProfile } from './profile.mjs';
+import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
 import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
@@ -43,6 +44,8 @@ const profileCodeFixes = (p) => {
   const fixes = [];
   if (p && p.careerOps !== undefined) fixes.push('careerOps');
   if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
+  // Fully auto apply (auto_write) is now Send automatically with both permissions on, so it does for that person what it did before.
+  if (p && p.applyMode === 'auto_write') fixes.push('applyMode');
   if (p && p.eeo !== undefined && eeoWords(p) === null && !declineAll(p) && !eeoAnswersText(p)) fixes.push('eeo');
   return fixes;
 };
@@ -66,6 +69,7 @@ export const ITEMS = [
       const next = { ...profile };
       for (const f of fixes) {
         if (f === 'apply.where') next.apply = { ...next.apply, where: 'site' };
+        else if (f === 'applyMode') Object.assign(next, { applyMode: 'auto_no_new', autoAllow: [...AUTO_ALLOW] });
         else delete next[f];
       }
       writeJsonAtomic(profileFile(), next);
@@ -143,7 +147,7 @@ export const ITEMS = [
   },
   {
     // Updates for the eververb catalog are off and nobody chose that. Attended turns only, like old_copy, and only once the first report has been shown
-    // (the first report itself prints the question, as it does for the referral list); it never holds the update stamp.
+    // (the first full report itself prints the question; the pick sets no report time, so it never rides on the pick); it never holds the update stamp.
     id: 'auto_update', kind: 'agent', onlyWith: 'attended',
     needed: () => Boolean(loadState().lastReportAt) && autoUpdateDue(),
     words: () => AUTO_UPDATE_WORDS,

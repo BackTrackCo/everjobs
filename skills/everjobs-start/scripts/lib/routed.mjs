@@ -12,6 +12,7 @@ import { bigEmployerMatch, isSmall } from './warmpath.mjs';
 import { dedupeEvents, filterEvents, matchTargets, planTargets, readPage, saveEvents, windowDays } from './events.mjs';
 import { assertEventRead } from './net.mjs';
 import { recoverPaid } from './paid.mjs';
+import { placesOf } from './profile.mjs';
 
 // With Tenjin, the careers lookups run in code through the router: the needs go one at a time (router.mjs), each result is
 // ingested, and a lookup that is held (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
@@ -323,7 +324,7 @@ export async function routeEvents({ profile, overlay, client = new RouterClient(
   const targets = planTargets(state, profile);
   const lines = [];
   if (!targets.length) return { added: 0, lines: ['events: no target company yet'] };
-  const place = (profile.search || {}).place || '';
+  const place = placesOf(profile)[0] || ''; // events are looked up for one city: the first one the person named
   const since = new Date(now).toISOString().slice(0, 10);
   const needs = targets.flatMap((t) => [
     { kind: 'event_web', tool: 'exa-search', text: null, fields: { company: t.company, place }, query: null, company: t },
