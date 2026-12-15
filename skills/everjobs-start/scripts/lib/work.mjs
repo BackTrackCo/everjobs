@@ -370,9 +370,6 @@ export const setupActive = (state, profile, now = Date.now()) => {
   return Boolean(r && (state.tenjin || {}).status !== 'ready' && r.period === periodStart(now, frequencyOf(profile)));
 };
 
-// The places a review's place verdict is judged against: the unattended places when set, else the person's places. The verdict
-// records this list, and an unattended submit counts it only while it equals the unattended places exactly.
-export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
 function jobItems(state, overlay, now, profile, holdSetup) {
@@ -392,7 +389,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     // A job ranked before marks existed has a score and no mark, and a job whose posting text changed after its review lost its place
     // verdict in the merge: the check reads it once more, so the unattended gate and the lists can use its mark and verdict. The rank
     // op is accepted at any status.
-    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = verdictPlaces(profile); }
+    if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = placesOf(profile); }
     // A job that waits for the person's keep (the first-run pick) gets its check and nothing more: no page opens, no employer page
     // lookup and no job-site step until they keep it.
     const waits = awaitsKeep(state, j);
@@ -432,7 +429,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     }
     if (j.layoffDue && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status)) { add(j, 'layoff_due'); continue; }
     if (j.status === 'new') {
-      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = verdictPlaces(profile); }
+      if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).

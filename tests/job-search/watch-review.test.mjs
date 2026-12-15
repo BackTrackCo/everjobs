@@ -53,7 +53,7 @@ test('8: an approved job with no Chrome tools, an auto mode with no consent, and
   reset({ jobs: { [j.key]: j }, approvals: { [j.key]: { sheetHash: 'h2' } } }, { applyMode: 'attended' });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).waitsForPerson, true);
   const k = ready(3);
-  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', places: ['x'], unattended: { minScore: 0 } });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === k.key).waitsForPerson, true, 'no consent');
   // a second draft to an address already approached: not due, and J leave email works for what is left
   reset({ leads: [lead(1)] });
@@ -135,7 +135,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
 test('42: the email wording follows the email consent under the real profile', () => {
-  reset({ leads: [lead(1)] }, { unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
   store.updateState((s) => em.recordEmailConsent(s, profile, empty));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);

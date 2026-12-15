@@ -78,18 +78,18 @@ test('the numbers stay fixed: a better job checked after the list was shown does
 });
 
 test('a picked job is the person\'s own choice: their rules and the score floor do not hold it, a site sending automatically may not use or a later warning does', () => {
-  const unattended = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['greenhouse'] };
-  const designer = { title: 'Product Designer', fit: 60 };
-  fresh([checked(1, designer), checked(2, { ats: 'lever' }), checked(3, designer)], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
+  const unattended = { minScore: 70 };
+  const designer = { title: 'Product Designer', fit: 60, placeFit: 'yes', placeFitFor: ['Berlin'] };
+  fresh([checked(1, designer), checked(2, { warnings: ['injection_suspected'] }), checked(3, designer)], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
   J('report');
   const r = J('keep', key(1), key(2));
   assert.equal(r.code, 0, r.stdout);
   assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/, 'the reply names only the job a hard limit holds');
   const { jobs } = store.loadState();
   const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
-  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'role words and the score floor do not hold the picked job, and it waits for no yes');
-  assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
-  assert.equal(gate(jobs[key(3)]), 'role_not_in_rules', 'the same job not picked is held by the rules');
+  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'the score floor does not hold the picked job, and it waits for no yes');
+  assert.equal(gate(jobs[key(2)]), 'warning_blocks_unattended', 'a suspected injection still holds a picked job');
+  assert.equal(gate(jobs[key(3)]), 'score_below_rule', 'the same job not picked is held by the score floor');
   assert.equal(gate({ ...jobs[key(1)], layoffDue: true }), 'layoff_check_pending', 'a pick is not a yes to a layoff check still due');
   store.applyOps([{ op: 'layoff', key: key(1), warning: 'layoffs announced in November' }]);
   const warned = store.loadState().jobs[key(1)];
@@ -99,7 +99,7 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
 });
 
 test('a possible job the person kept gets its layoff search before it is prepared, and the send waits for it', () => {
-  fresh([checked(1, { mark: 'possible', fitLine: 'pay unclear', layoffCheckedAt: null })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 0, hosts: ['*'] } } });
+  fresh([checked(1, { mark: 'possible', fitLine: 'pay unclear', layoffCheckedAt: null })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended: { minScore: 0 } } });
   J('report');
   assert.equal(J('keep', key(1)).code, 0);
   store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]);

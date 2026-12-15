@@ -121,8 +121,7 @@ test('in an auto mode a possible job, and a fit job under the bar need the perso
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: U };
+  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const ready = (n, over) => job(n, { status: 'apply_ready', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: `sh${n}`, passed: true, eeoMissing: false, fields: [] }, ...over });
   const poss = ready(70, { mark: 'possible', fit: 95, fitLine: 'doubt' });
@@ -199,7 +198,7 @@ test('an automatic round never hands out or holds a job whose posting changed af
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
+  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const j = job(96, { status: 'apply_ready', fit: 95, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh96', passed: true, eeoMissing: false, fields: [] }, desc: 'Build the editor.' });
   j.reviewedHash = j.hash = dedupe.contentHash(j);
@@ -268,7 +267,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
+  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });
   reset(old);

@@ -71,8 +71,8 @@ test('an old profile field no longer stops the skill; a write that saves one is 
 
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
-  const unattended = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
-  writeProfile({ applyMode: 'auto_no_new', unattended, facts: { first_name: 'Ana' } });
+  const unattended = { minScore: 70 };
+  writeProfile({ applyMode: 'auto_no_new', places: ['Berlin'], unattended, facts: { first_name: 'Ana' } });
   J('consent', 'record', 'unattended');
   const consentBefore = store.loadState().consent.unattended;
   writeProfile({ ...readProfile(), applyMode: 'auto_write' }); // a profile saved by the version that had fully auto

@@ -220,7 +220,7 @@ test('a required field cannot be skipped, and nothing is guessed for it', () => 
 
 test('the unattended consent needs no EEO text; a woken turn holds the first unanswered EEO form as eeo_missing with one push, and the next attended turn asks the plain question', async () => {
   const work = await import(`${S}work.mjs`);
-  reset({ unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] } });
+  reset({ places: ['Berlin'], unattended: { minScore: 70 } });
   assert.equal(J('consent', 'record', 'unattended').code, 0, 'no EEO text is needed');
   const j = job(12);
   const qf = file([Q('First name'), GENDER]);

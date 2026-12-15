@@ -114,7 +114,7 @@ test('after a send, one line names what went out, once; a send in a woken round 
   assert.equal(sendApproved([c.key]).say, 'Sent your application to Co3. I marked it as applied.');
   // sending on its own, while the person is away: the morning message tells it, not this line
   const d = ready(4);
-  reset([d], { ...BASE, applyMode: 'auto_no_new', unattended: { roles: ['software engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
+  reset([d], { ...BASE, applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
   J('consent', 'record', 'unattended');
   store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString(), rulesHash: s.consent.unattended.rulesHash }; });
   J('batch', 'open', '--unattended');
@@ -236,12 +236,18 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');
 });
 
-test('the switch reads remote as every reader does: an older profile that kept it at the top level gets remote-only rules', () => {
+test('the switch copies nothing from the search: an older profile that kept remote at the top level switches, and a search the person changes later needs no new yes', async () => {
+  const ap = await import(`${S}apply.mjs`);
+  const ov = await import(`${S}overlay.mjs`);
   const { places, ...noPlace } = BASE;
   reset([], { ...noPlace, places: [], remote: true, search: { role: 'software engineer' }, applyMode: 'attended' });
   const r = J('start', 'record', '--mode', 'auto_no_new', '--words', 'Yes, send them');
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual([profileNow().unattended.places, profileNow().unattended.remote], [[], true]);
+  assert.equal(profileNow().unattended, undefined, 'no rules are copied from the search');
+  assert.equal(J('profile', 'set', JSON.stringify({ places: ['Munich'], remote: false, search: { role: 'data engineer' } })).code, 0);
+  assert.deepEqual(ap.consentStatus(store.loadState(), profileNow(), ov.loadOverlay()), { ok: true }, 'the consent stands');
+  const munich = ready(1, { city: 'Munich', mark: 'fit', fit: 95, placeFit: 'yes', placeFitFor: ['Munich'] });
+  assert.equal(ap.unattendedRuleFailure(munich, profileNow(), ov.loadOverlay()), null, 'the gate reads the new place');
 });
 
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {

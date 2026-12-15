@@ -73,9 +73,9 @@ export function validateProfile(p) {
     const u = p.unattended;
     if (!u || typeof u !== 'object') bad.push('unattended must be an object');
     else {
-      for (const k of ['roles', 'places', 'excludeCompanies', 'excludeLevels', 'hosts']) if (u[k] !== undefined) need(strList(u[k]), `unattended.${k} must be a list of strings`);
+      // Only what the person said for sending automatically: companies to skip and a lowest score. Places, remote and the role are the search's.
+      if (u.excludeCompanies !== undefined) need(strList(u.excludeCompanies), 'unattended.excludeCompanies must be a list of strings');
       if (u.minScore !== undefined) need(num(u.minScore), 'unattended.minScore must be a number');
-      if (u.remote !== undefined) need(typeof u.remote === 'boolean', 'unattended.remote must be true or false');
     }
   }
   return bad;

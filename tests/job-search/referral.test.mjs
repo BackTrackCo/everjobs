@@ -17,9 +17,10 @@ const router = await import(`${S}router.mjs`);
 const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 50, hosts: ['*'] };
+// What the person said for sending automatically; the places are the search's.
+const U = { minScore: 50 };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
-const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', unattended: U, ...extra });
+const prof = (extra = {}) => ({ eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extra });
 const reset = (jobs = [], profile = prof()) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
@@ -53,7 +54,7 @@ test('the list is the model\'s reading of the person\'s words: code checks its s
 });
 
 test('the referral question is the Referrals page of the card after the pick, in every mode: setup, the report and the approvals ask none', () => {
-  reset([], { unattended: U });
+  reset([], { places: ['Berlin'], unattended: U });
   for (const mode of ['attended', 'auto_no_new', 'fill_only', 'open_only']) {
     const r = J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer');
     assert.equal(r.code, 0, r.stdout);

@@ -145,7 +145,7 @@ test('items that wait for the person never wake the model; they keep their one n
   assert.doesNotMatch(woke[0], /Run: jobs\.mjs work/);
   // in an auto mode a ready sheet is work the model can act on
   reset([sheet({})]);
-  runJobs(home, ['profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 0, hosts: ['*'] } })]);
+  runJobs(home, ['profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } })]);
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, true, 'an auto mode with no consent on file waits for the person');
   assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, false);

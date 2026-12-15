@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { setupActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -69,14 +69,6 @@ function loopStatus(st, missing = [], now = Date.now()) {
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
 const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search.";
-// Sending automatically with no rules of the person's own: the search's role words, the places the reviews judge against, remote as they said
-// it, any hiring system, and no score floor of its own (the unattended fit bar of 90 still holds). A job outside them waits for the person.
-const derivedUnattended = (profile) => {
-  const s = profile.search || {};
-  const roles = [...new Set([s.role, ...(s.roleWords || []), ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))];
-  const remote = remoteOf(profile);
-  return { roles, places: placesOf(profile), ...(remote === null ? {} : { remote }), minScore: 0, hosts: ['*'] };
-};
 // A sheet as a page showed it. `first` keeps the first sheet shown, so a yes to a sheet the person changed since is recorded as changed.
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
 const changedSinceShown = (job) => Boolean(job.approvalShown && job.approvalShown.first && job.approvalShown.first !== job.sheet.hash);
@@ -710,7 +702,7 @@ const commands = {
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
-      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: verdictPlaces(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
+      person: { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null },
     };
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
@@ -2065,13 +2057,12 @@ const commands = {
     // A later record changes only the parts it is given: the rest stay as the person set them (the first record fills in the defaults).
     const mode = flags.mode || profile.applyMode || 'attended';
     // The switch into sending automatically is the one record that turns it on: the person's yes ("Apply for me from the start", or
-    // "Yes, send them") is the consent, under their own unattended rules or, with none, the ones their search gives. A record that keeps
-    // an auto mode (a new schedule, count or place) never records it again, so a consent the person took back stays off. A switch the
-    // rules cannot cover saves nothing, so a failed switch leaves no rules and no mode behind.
+    // "Yes, send them") is the consent. It reads the search as the person sets it, now and later. A record that keeps an auto mode (a new
+    // schedule, count or place) never records it again, so a consent the person took back stays off. A search with no place cannot cover
+    // a switch, which then saves nothing.
     const switching = mode === 'auto_no_new' && profile.applyMode !== 'auto_no_new';
-    const unattended = switching && !profile.unattended ? derivedUnattended(profile) : profile.unattended;
-    const needs = switching ? unattendedProblems({ unattended }) : [];
-    if (needs.length) return out({ error: `nothing is saved: sending automatically needs rules it cannot get (${needs.join('; ')})`, needs, next: 'Finish the search (a role, and a place or remote: references/setup.md steps 2 and 4) or set complete unattended rules (step 8), then record again.' }, 4);
+    const needs = switching ? unattendedProblems(profile) : [];
+    if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/setup.md step 4), then record again.' }, 4);
     const frequency = parsedEvery || profile.frequency || 'daily';
     // No answer to the count means no limit: nothing is recorded. A catch-up and the number for each round are one rule.
     let positions = 'skip';
@@ -2101,7 +2092,7 @@ const commands = {
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}), ...(unattended ? { unattended } : {}) };
+    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
     const now = new Date().toISOString();
     const overlay = loadOverlay();
     let consent = null;
