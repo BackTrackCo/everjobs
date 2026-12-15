@@ -98,6 +98,14 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. New answers wait for your yes\.$/, 'the promised send names what the permissions leave to the person');
 });
 
+test('a possible job the person kept gets its layoff search before it is prepared, and the send waits for it', () => {
+  fresh([checked(1, { mark: 'possible', fitLine: 'pay unclear', layoffCheckedAt: null })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended: { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 0, hosts: ['*'] } } });
+  J('report');
+  assert.equal(J('keep', key(1)).code, 0);
+  store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]);
+  assert.equal(apply.unattendedRuleFailure(store.loadState().jobs[key(1)], profileNow(), empty), 'layoff_check_pending');
+});
+
 test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {
   fresh([checked(1), checked(2), checked(3)]);
   const { keys } = J('report').json;
