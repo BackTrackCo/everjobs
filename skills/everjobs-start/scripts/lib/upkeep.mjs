@@ -255,14 +255,14 @@ export const skillStamp = codeHash;
 
 const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: readJson(stateFile(), null) });
 
-// Runs the code items that are needed, then lists the agent items that are still needed. Null when nothing was done and nothing is needed.
+// Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
-  const did = [];
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
     const line = it.run();
-    if (line) did.push(line);
+    // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
+    if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
@@ -272,14 +272,13 @@ export function upkeep({ save = true, attended = false } = {}) {
     const stamp = skillStamp();
     if ((loadState().upkeepStamp || null) !== stamp) updateState((s) => { s.upkeepStamp = stamp; });
   }
-  if (!did.length && !todo.length) return null;
-  return { ...(did.length ? { did } : {}), ...(todo.length ? { todo } : {}) };
+  return todo.length ? { todo } : null;
 }
 
 // True when the installed skill is not the one that last found nothing to do.
 export const stampChanged = () => (loadState().upkeepStamp || null) !== skillStamp();
 
-const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait (code already did the lines of `did`), then run J start status again: each item you did is gone from it.';
+const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait, then run J start status again: each item you did is gone from it.';
 const UPKEEP_OWN_WORDS = ' An item whose own words name a condition or a question follows those words.';
 const UPKEEP_UPDATED = ' Tell the person at most one line, as a statement, that their setup was updated for the new version (in a woken turn put that line in the report)';
 // The "updated" sentence is for an update only: the saved stamp differs from the code's hash, or, for a state with no stamp (saved before the

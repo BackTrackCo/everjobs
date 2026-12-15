@@ -30,9 +30,10 @@ export const NOTES = [
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
-export const notesUnseen = (state) => NOTES.some((n) => n.id > (state.notesSeen || 0));
+// The lines an upkeep step said (state.upkeepSaid) join the same list, under the release notes, and `J notes seen` clears them too.
+export const notesUnseen = (state) => NOTES.some((n) => n.id > (state.notesSeen || 0)) || (state.upkeepSaid || []).length > 0;
 
 export function notesText(state) {
-  const lines = NOTES.filter((n) => n.id > (state.notesSeen || 0)).flatMap((n) => n.lines);
+  const lines = [...NOTES.filter((n) => n.id > (state.notesSeen || 0)).flatMap((n) => n.lines), ...(state.upkeepSaid || [])];
   return lines.length ? ['What changed in this update:', ...lines.map((l) => `- ${l}`)].join('\n') : null;
 }

@@ -129,11 +129,12 @@ test('an old decline_all is kept as the current EEO text; an answers object is k
   reset({ eeo: 'decline_all' });
   const r = J('start', 'status');
   assert.notEqual(r.code, 2, 'the skill runs');
-  assert.match(r.json.upkeep.did.join(' '), /I kept your choice to decline EEO questions in the current format\./);
+  assert.match(r.json.upkeep.notes, /I kept your choice to decline EEO questions in the current format\./);
   const p2 = J('profile', 'get').json;
   assert.equal(p2.eeo, undefined);
   assert.equal(p2.eeoText, 'Decline to answer every voluntary self-identification (EEO) question.');
   assert.equal(eeoTextOf(p2), p2.eeoText);
+  J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'not listed again');
   reset();
   J('eeo', 'set', 'Decline to answer every voluntary self-identification (EEO) question.');

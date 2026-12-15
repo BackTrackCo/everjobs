@@ -2866,7 +2866,7 @@ const commands = {
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
   async notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
-    return out(updateState((s) => { s.notesSeen = LATEST_NOTE; return { seen: LATEST_NOTE }; }));
+    return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
   // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.

@@ -25,14 +25,15 @@ const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.jso
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 // ---- 2: the old EEO answers object holds the person's own words --------------------------------------------------------------
-test('an old eeo answers object is kept as text by the J eeo set path, with its own did line; an empty one is dropped', () => {
+test('an old eeo answers object is kept as text by the J eeo set path, with its own line in the notes; an empty one is dropped', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ada' }, eeo: { answers: { Gender: 'Woman', 'Veteran status': 'No', Race: '  ' } } });
   const r = J('start', 'status');
-  assert.match(r.json.upkeep.did.join(' '), /I kept your saved EEO answers in the current format\./);
+  assert.match(r.json.upkeep.notes, /I kept your saved EEO answers in the current format\./);
   const p = readProfile();
   assert.equal(p.eeo, undefined);
   assert.equal(p.eeoText, 'Gender: Woman; Veteran status: No');
+  J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'not listed again');
   reset();
   writeProfile({ facts: { first_name: 'Ada' }, eeo: { answers: { Gender: '', Race: '  ' } } });
@@ -74,15 +75,15 @@ test('a balance of 0 gets the plain amount line', () => {
   assert.match(money.fundSentence({ top: money.topUp(6, 200), balanceCents: 200, monthCents: 300, status: 'ready' }), /To make it last about 3 months, add \$\d+ once/);
 });
 
-// ---- 4: the watcher says the did lines ------------------------------------------------------------------------------------------
-test('after an update, J watch does not start until the did lines of upkeep are said', async () => {
+// ---- 4: the watcher says the lines of upkeep, in the update notes ------------------------------------------------------------------
+test('after an update, J watch does not start until the lines of upkeep are said with the notes', async () => {
   reset();
   writeProfile({ resumeText: 'Ada Lovelace\nada@example.com\n', facts: { first_name: 'Ada', last_name: 'Lovelace' } });
   store.updateState((s) => { s.upkeepStamp = 'older'; s.notesSeen = 4; });
   const lines = [];
   const r = await watcher.runWatcher({ holder: 'h1', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {} });
-  assert.equal(r.reason, 'upkeep_did');
-  assert.match(lines.join('\n'), /Say these lines in the chat as printed, then start J watch again\./);
+  assert.equal(r.reason, 'notes_unseen');
+  assert.match(lines.join('\n'), /Say this list in the chat as printed, run J notes seen, then start J watch again\./);
   assert.match(lines.join('\n'), /- I use the email from your resume: ada@example\.com\./);
   assert.equal(readProfile().facts.email, 'ada@example.com');
   assert.equal(store.loadState().upkeepStamp, paths.codeHash(), 'the stamp is saved: the next start goes on');
@@ -117,7 +118,7 @@ test('with JOB_SEARCH_FROM_BOARD=1 a command prints no upkeep and does not run i
     assert.equal(readProfile().facts.email, undefined, 'the code items did not run');
   } finally { if (old === undefined) delete process.env.JOB_SEARCH_FROM_BOARD; else process.env.JOB_SEARCH_FROM_BOARD = old; }
   const again = J('tenjin');
-  assert.match(again.json.upkeep.did.join(' '), /ada@example\.com/);
+  assert.match(again.json.upkeep.notes, /ada@example\.com/);
 });
 
 // ---- 12, the whole path: an auto mode, a top job with a hold warning ------------------------------------------------------------
