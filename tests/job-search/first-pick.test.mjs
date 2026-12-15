@@ -55,31 +55,33 @@ test('while the pick waits nothing is prepared, and the report is the pick alone
   assert.equal(J('work', '--commit').code, 0);
   assert.deepEqual(worked(), [], 'neither the watcher\'s prepare pass nor J work prepares a job');
   assert.throws(() => store.applyOps([{ op: 'transition', key: key(1), to: 'shortlisted' }]), /keep/);
-  const out = J('report').stdout;
+  const { say: out, keys } = J('report').json;
   assert.deepEqual(listed(out).map((l) => l.split(',')[0]), ['1. Co1', '2. Co2', '3. Co3', '4. Co4', '5. Co5', '6. Co6'], 'best first, six');
   assert.match(out, /^1 more strong fit and 1 possible one are saved\./m, 'the rest are counted, not listed');
+  assert.match(out, /Say "all" for all 8,/);
+  assert.deepEqual(keys, jobs.map((j) => j.key), '"all" names as many jobs as the keys the model can pass: the six shown, then the saved ones');
   assert.doesNotMatch(out, /Contacts:|referral|Tenjin|Loop:|Job Search report/, 'nothing else rides on the pick');
 });
 
 test('the numbers stay fixed: a better job checked after the list was shown does not move them, and "1 and 3" keeps those two', () => {
   const profile = fresh([checked(1), checked(2), checked(3)]);
-  const first = listed(J('report').stdout);
+  const first = listed(J('report').json.say);
   store.updateState((s) => { s.jobs[key(0)] = checked(0, { fit: 99, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
-  assert.deepEqual(listed(J('report').stdout), first, 'the same list, in the same order');
-  const r = J('keep', '1', '3');
+  assert.deepEqual(listed(J('report').json.say), first, 'the same list, in the same order');
+  const r = J('keep', key(1), key(3));
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
   assert.deepEqual(r.json.pick, { status: 'done', how: 'picked' });
   assert.match(r.json.say, /^On it\. I'm getting these 2 ready:\nCo1: reading the form\nCo3: reading the form\n/);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty).map((j) => j.key).sort(), [key(0), key(1), key(3)].sort(), 'the kept jobs, and the job checked after the pick, as for anyone');
-  assert.equal(J('keep', '9').code, 4, 'a number the list does not have lands nothing');
+  assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
 });
 
 test('a kept job skips the score floor; in an auto mode the reply names the kept jobs that wait for a yes and promises a send only for the others', () => {
   const unattended = { roles: ['engineer'], places: ['Berlin'], remote: false, minScore: 70, hosts: ['*'] };
   fresh([checked(1, { fit: 95 }), checked(2, { fit: 60 }), checked(3, { fit: 55 })], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
   J('report');
-  const r = J('keep', '1', '2');
+  const r = J('keep', key(1), key(2));
   assert.equal(r.code, 0, r.stdout);
   assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/);
   store.updateState((s) => { s.jobs[key(4)] = checked(4, { fit: 50, checkedAt: new Date(Date.now() + 1000).toISOString() }); });
@@ -88,28 +90,28 @@ test('a kept job skips the score floor; in an auto mode the reply names the kept
   assert.match(report.keptSay([store.loadState().jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. New answers wait for your yes\.$/, 'the promised send names what the permissions leave to the person');
 });
 
-test('"all" keeps every job on the list when one has closed since: it skips that one and says so', () => {
+test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {
   fresh([checked(1), checked(2), checked(3)]);
-  J('report');
+  const { keys } = J('report').json;
   store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
-  const r = J('keep', '--all');
+  const r = J('keep', ...keys);
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
   assert.deepEqual(r.json.gone.map((g) => [g.key, g.why]), [[key(2), 'closed']]);
   assert.match(r.json.say, /Co2 has closed, so I skipped it\./);
-  assert.equal(store.loadState().start.pick.how, 'all');
+  assert.equal(store.loadState().start.pick.how, 'picked');
 });
 
 test('when every job the person named has closed, nothing is kept: the pick stays open and the reply asks for the others', () => {
   fresh([checked(1), checked(2), checked(3)]);
   J('report');
   store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
-  const r = J('keep', '2');
+  const r = J('keep', key(2));
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.say, 'Co2 has closed. Want any of the others?');
   assert.deepEqual(r.json.pick, { status: 'pending', how: null });
   assert.doesNotMatch(r.json.next, /done/, 'the task stays open with the pick');
-  assert.equal(J('keep', '1').json.pick.status, 'done', 'the next answer ends it');
+  assert.equal(J('keep', key(1)).json.pick.status, 'done', 'the next answer ends it');
 });
 
 test('a job the person applied to themselves is not on the list, and one job found under two links shows once', () => {
@@ -118,13 +120,13 @@ test('a job the person applied to themselves is not on the list, and one job fou
   const imp = path.join(home, 'applied.json');
   fs.writeFileSync(imp, JSON.stringify([{ company: 'Co2', title: 'Engineer 2', url: key(2), appliedAt: '2026-11-01' }]));
   assert.equal(J('import', 'applied', '--file', imp).code, 0);
-  const lines = listed(J('report').stdout);
+  const lines = listed(J('report').json.say);
   assert.deepEqual(lines.map((l) => l.split(',')[0]), ['1. Co1', '2. Co3']);
 });
 
 test('nothing fits: the report says so and gives the check\'s reasons for the one change to suggest; the pick stays open', () => {
   fresh([checked(1, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(2, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(3, { status: 'skipped', mark: null, skipReason: 'outside your cities' })]);
-  const out = J('report').stdout;
+  const out = J('report').json.say;
   assert.match(out, /^I found no good fits yet\./);
   assert.match(out, /senior role \(2\); outside your cities \(1\)/);
   assert.equal(store.loadState().start.pick.status, 'pending');
@@ -132,8 +134,7 @@ test('nothing fits: the report says so and gives the check\'s reasons for the on
 
 test('nothing passed the check yet while jobs still wait for it: the report says they wait, not that nothing fits', () => {
   fresh([checked(1, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(2, { status: 'new', mark: null, fit: null }), checked(3, { status: 'new', mark: null, fit: null })]);
-  const out = J('report').stdout;
-  assert.equal(out, '2 jobs still wait for the check, so there is nothing to pick from yet.\n');
+  assert.equal(J('report').json.say, '2 jobs still wait for the check, so there is nothing to pick from yet.');
   assert.equal(store.loadState().start.pick.status, 'pending');
 });
 
@@ -183,7 +184,7 @@ function keptAndRead(questions) {
 test('the card after the pick: referrals for the kept companies only, a question two jobs ask once, at most 4 pages a card', () => {
   fresh([checked(1), checked(2), checked(3), checked(4)]);
   J('report');
-  J('keep', '1', '2', '3');
+  J('keep', key(1), key(2), key(3));
   const start = { label: 'When can you start?', required: true, type: 'input_text' };
   keptAndRead({ 1: [], 2: [start, { label: 'School', required: true, type: 'input_text' }], 3: [start, { label: 'Notice period', required: true, type: 'input_text' }, { label: 'Current company', required: true, type: 'input_text' }] });
   const r = J('ask', 'after-pick');
@@ -202,7 +203,7 @@ test('the card after the pick: referrals for the kept companies only, a question
 test('after the card: the answers are saved and used again, a job waits for its referral, and "send it without" sends it without', () => {
   const profile = fresh([checked(1), checked(2)]);
   J('report');
-  J('keep', '--all');
+  J('keep', key(1), key(2));
   keptAndRead({ 1: [], 2: [{ label: 'When can you start?', required: true, type: 'input_text' }] });
   J('ask', 'after-pick');
   assert.equal(J('referral', 'list', 'set', '--words', 'Co2, Priya can refer me', '--json', '[{"company":"Co2","referrer":"Priya Shah"}]').code, 0);
@@ -225,7 +226,7 @@ test('after the card: the answers are saved and used again, a job waits for its 
 test('fill only: the Referrals page notes a referral, nothing waits for it', () => {
   fresh([checked(1)], { profile: { ...PROFILE, applyMode: 'fill_only' } });
   J('report');
-  J('keep', '1');
+  J('keep', key(1));
   const page = J('ask', 'after-pick').json.cards[0].questions[0];
   assert.match(page.question, /I'll note it next to that job\./);
   assert.doesNotMatch(page.question, /I'll wait for it/);

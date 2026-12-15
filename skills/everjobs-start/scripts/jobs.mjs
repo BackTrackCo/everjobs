@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { setupActive, verdictPlaces, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -1490,16 +1490,17 @@ const commands = {
     const s = loadState();
     const all = flags.all === true;
     // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
-    // saved, and the question. The list is saved the first time it is shown, so its numbers stay fixed. Nothing that passed the check:
-    // say so and suggest one change. `J report --all` still gives the full report.
+    // saved, and the question, with the key of every job it counts for `J keep`. The list is saved the first time it is shown, so its
+    // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
-      if (!list.length) return process.stdout.write(`${nothingFits(s)}\n`);
+      if (!list.length) return out({ say: nothingFits(s) });
       updateState((st) => {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
-      return process.stdout.write(`${pickMessage(s, list)}\n`);
+      const jobs = pickJobs(s);
+      return out({ say: pickMessage(s, list, jobs), keys: jobs.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
@@ -2732,19 +2733,18 @@ const commands = {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; return { seen: LATEST_NOTE }; }));
   },
-  // The person's answer to the first-run pick: the numbers of the list they saw (or job keys), "all" (--all) or none (--none). Only the
-  // kept jobs are worked on. A job on the list that closed since is left out and named; the others are kept.
+  // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
+  // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
   async keep(keys, flags) {
-    const all = flags.all === true;
     const none = flags.none === true;
-    if ((!keys.length && !all && !none) || (keys.length && (all || none)) || (all && none)) return out({ error: 'keep <number|key...> | --all | --none' }, 2);
+    if (Boolean(keys.length) === none) return out({ error: 'keep <key...> | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), all, none });
+      const res = keepJobs(s, { keys: keys.map(String), none });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });
-    if (r.refused) return out({ refused: r.refused, next: "read the person's answer again against the numbered list the report showed; ask once if it is unclear" }, 4);
+    if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
     const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState(), profile, loadOverlay());
     // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
     const open = Boolean(r.pick && r.pick.status === 'pending');

@@ -4,7 +4,7 @@ import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
+import { byMarkThenScore } from './store.mjs';
 import { WRITING_HOLDS, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
@@ -59,19 +59,17 @@ export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reas
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
 // The pick message, and nothing else: the numbered jobs (company, title, place, pay; no scores), how many more are saved, and the
-// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so.
-export function pickMessage(state, list) {
-  const applied = importMatcher(state);
-  const shown = new Set(list.map((j) => j.key));
-  const listed = new Set(list.map(companyTitleKey));
-  const rest = Object.values(state.jobs).filter((j) => j.status === 'reviewed' && passedCheck(j) && !j.left && !applied(j) && !shown.has(j.key) && !listed.has(companyTitleKey(j)));
-  const fits = new Set(rest.filter((j) => j.mark === 'fit').map(companyTitleKey)).size;
-  const maybe = new Set(rest.filter((j) => j.mark === 'possible').map(companyTitleKey)).size;
+// question. `list` is the frozen list (`pick.shown`), so a job that closed since keeps its number and says so; `jobs` is every job the
+// pick counts (work.mjs pickJobs), so "all" names as many jobs as the keys `J report` gives.
+export function pickMessage(state, list, jobs) {
+  const rest = jobs.slice(list.length);
+  const fits = rest.filter((j) => j.mark === 'fit').length;
+  const maybe = rest.filter((j) => j.mark === 'possible').length;
   const L = [list.length === 1 ? 'Done. Here is the job I like most for you:' : `Done. Here are the ${list.length} jobs I like most for you:`];
   list.forEach((j, i) => L.push(`${i + 1}. ${jobLine(j)}${j.status === 'closed' ? ' (closed now)' : ''}`));
   const saved = [fits ? `${fits} more strong fit${fits === 1 ? '' : 's'}` : '', maybe ? `${maybe} possible one${maybe === 1 ? '' : 's'}` : ''].filter(Boolean);
   if (saved.length) L.push('', `${saved.join(' and ')} ${fits + maybe === 1 ? 'is' : 'are'} saved. Ask to see them anytime.`);
-  L.push('', list.length === 1 ? 'Should I go after it? Say "yes", or "no".' : 'Which ones should I go after? Say "all", or name them.');
+  L.push('', jobs.length === 1 ? 'Should I go after it? Say "yes", or "no".' : `Which ones should I go after? Say "all" for all ${jobs.length}, or name them.`);
   return L.join('\n');
 }
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
