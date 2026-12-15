@@ -67,11 +67,12 @@ test('the reader returns only the two keys, never writes or copies a file, and n
 
 test('the reminder names only the settings that are off or unknown', () => {
   const r = (rc, settings, pushSent = false) => qs.rcReminder({ rc, pushSent, settings });
-  assert.equal(r('unknown', { input: null, agent: null }), `${'Type /rc to get these notifications on your phone and answer from the Claude app while this session keeps running here.'} ${BOTH}`);
+  const RC = r('unknown', { input: true, agent: true }); // both on: only the /rc sentence
+  assert.match(RC, /^Type \/rc\b[^/]*$/);
+  assert.equal(r('unknown', { input: null, agent: null }), `${RC} ${BOTH}`);
   assert.equal(r('on', { input: false, agent: false }), BOTH);
   assert.equal(r('on', { input: true, agent: false }), DECIDES);
   assert.equal(r('on', { input: null, agent: true }), ACTIONS, 'unknown counts as not on');
-  assert.equal(r('unknown', { input: true, agent: true }), 'Type /rc to get these notifications on your phone and answer from the Claude app while this session keeps running here.', 'both on: no /config sentence');
   assert.equal(r('on', { input: true, agent: true }), null, 'both on and Remote Control on: no reminder');
 });
 
@@ -87,7 +88,7 @@ test('J start record and J ask start build the reminder from the config files; n
     store.updateState((s) => { Object.assign(s, store.emptyState()); });
     put(d, '.claude.json', { [IN]: true, [AG]: true });
     runJobs(home, ['rc', 'set', 'on']);
-    assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended']).json.reminder, null);
+    assert.doesNotMatch(runJobs(home, ['start', 'record', '--mode', 'attended']).json.say, /\/rc|\/config/, 'the message after setup carries no phone tip');
     assert.equal(runJobs(home, ['ask', 'start']).json.reminder, null);
     put(d, '.claude.json', { [IN]: false, [AG]: true });
     assert.equal(runJobs(home, ['ask', 'start']).json.reminder, ACTIONS);

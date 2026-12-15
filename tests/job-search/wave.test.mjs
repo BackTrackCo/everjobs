@@ -177,8 +177,8 @@ test('the setup numbers are multiples of 8: positions options, defaults, contact
   const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
   const g = (await import('../../skills/everjobs-start/scripts/lib/sets.mjs')).setSize();
   assert.equal(g, 8);
-  assert.equal(qs.PLAN_DEFAULTS.catchUp, 24);
-  assert.equal(qs.PLAN_DEFAULTS.perRound, 8);
+  const rec = JSON.parse(fs.readFileSync(path.join(SKILL, 'graph.json'), 'utf8')).search.recommended;
+  assert.deepEqual([rec.first, rec.perRound], [24, 8], 'the default plan');
   const labels = qs.contactsCountQuestion().questions[0].options.map((o) => o.label);
   assert.deepEqual(labels, ['8 jobs (Recommended)', '16 jobs', 'Every job that passed review']);
 });

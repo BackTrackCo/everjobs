@@ -21,6 +21,7 @@ import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
 import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 import path from 'node:path';
 
 export const POST_BATCH = 100;
@@ -127,7 +128,7 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   const search = profile.search || {};
   let parts;
   if (reason === 'low_score') {
-    parts = { ...base, role: search.role || '', variants: search.variants || [], place: search.place || '', remote: search.remote === true, rules: rulesVersion(overlay), note: sha(noteOf()).slice(0, 12), levels: (profile.unattended || {}).excludeLevels || [], floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
+    parts = { ...base, role: search.role || '', variants: search.variants || [], place: placesOf(profile).join(', '), remote: remoteOf(profile) === true, rules: rulesVersion(overlay), note: sha(noteOf()).slice(0, 12), levels: (profile.unattended || {}).excludeLevels || [], floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
   } else if (reason === 'other_system') {
     parts = { ...base, host: signInHost(job), denied: sha(JSON.stringify([...graph().neverHosts].sort())).slice(0, 8) };
   } else if (reason === 'sign_in') {
@@ -315,7 +316,7 @@ export const setupActive = (state, profile, now = Date.now()) => {
 
 // The places a review's place verdict is judged against: the unattended places when set, else the person's places. The verdict
 // records this list, and an unattended submit counts it only while it equals the unattended places exactly.
-export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || profile.places || ((profile.search || {}).place ? [profile.search.place] : []));
+export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
 function jobItems(state, overlay, now, profile, holdSetup) {
@@ -336,7 +337,7 @@ function jobItems(state, overlay, now, profile, holdSetup) {
     // verdict in the merge: the check reads it once more, so the unattended gate and the lists can use its mark and verdict. The rank
     // op is accepted at any status.
     if (['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && ((typeof j.fit === 'number' && !j.mark) || reviewStale(j))) { add(j, 'review_due'); items[items.length - 1].places = verdictPlaces(profile); }
-    // A page the skill opens for the person: "Just open the pages", and the fallback in every stronger mode for a job it must not
+    // A page the skill opens for the person: "Find the jobs" (open_only), and the fallback in every stronger mode for a job it must not
     // or cannot fill (a deny-listed host, a login, a bot check). Pages open only in an attended turn.
     const openUrl = openUrlOf(j, profile);
     if (openUrl && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
@@ -410,7 +411,7 @@ function workItems(state, overlay, now, profile, opts) {
       // The sweep and the web searches store jobs with no finder's number, which the check takes only with a count: the round's room.
       const only = profile.freelance === 'only';
       const need = needOf(state, profile, overlay, now);
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, ...(!only && Number.isFinite(need.need) ? { check: need.need } : {}), query: { role: profile.search.role, place: profile.search.place || '', remote: profile.search.remote === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
+      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, ...(!only && Number.isFinite(need.need) ? { check: need.need } : {}), query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
     }
   }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.

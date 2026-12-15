@@ -1,5 +1,6 @@
 import { graph } from './graph.mjs';
 import { applyRulesToJob } from './overlay.mjs';
+import { placesOf } from './profile.mjs';
 
 const DAY = 86400000;
 
@@ -16,7 +17,7 @@ export function screenJob(job, profile, rules, now, { source = 'routed' } = {}) 
     if (source === 'routed' && age > windowDays * DAY && !profile.includeOld) drops.push('outside_date_window');
     else if (age > graph().staleListingDays * DAY) warnings.push('listed over 60 days');
   }
-  const hasPlacePref = (Array.isArray(profile.places) && profile.places.length > 0) || Boolean((profile.search || {}).place);
+  const hasPlacePref = placesOf(profile).length > 0;
   if (hasPlacePref) {
     const hay = `${job.rawLocation || ''} ${job.city || ''} ${job.region || ''} ${job.country || ''}`.toLowerCase().trim();
     if (!hay && !job.remote) warnings.push('no place named');
