@@ -705,7 +705,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   if (!runningFeatures(state).includes('contacts')) return []; // nothing paid runs before the person picks it, whatever the weekly plan says
   if (plan.lastAt && now - Date.parse(plan.lastAt) < WEEK) return [];
   const rule = (overlay.rules || []).filter((r) => r.effect === 'contact_count').pop();
-  const n = rule ? (rule.value === 'all' ? Infinity : Number(rule.value) || 5) : 5;
+  const n = rule ? (rule.value === 'all' ? Infinity : Number(rule.value) || 8) : 8;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
     .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))

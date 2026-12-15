@@ -688,16 +688,16 @@ test('the $10 option in setup order: money choice with no jobs, then the first s
   const t0 = Date.now();
   const items = (at) => work.workList({ now: at }).items.filter((i) => i.reason === 'contacts_requested').map((i) => i.key);
   assert.equal(items(t0).length, 0, 'before the first review there is nothing to take, and the week is not used up');
-  // the first search and review leave twelve fit jobs
-  store.updateState((s) => { for (let i = 1; i <= 12; i++) { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' }, fit: 100 - i }); s.jobs[j.key] = j; } });
+  // the first search and review leave sixteen fit jobs
+  store.updateState((s) => { for (let i = 1; i <= 16; i++) { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' }, fit: 100 - i }); s.jobs[j.key] = j; } });
   const first = items(t0 + 1000);
   assert.equal(first.length, 8, 'the 8 best jobs, without anyone asking again');
-  // day 3: no new five (the first five still wait or are done)
+  // day 3: no new eight (the first eight still wait or are done)
   store.updateState((s) => { for (const k of first) s.contacts[k] = [{ name: 'A Manager', title: 'Engineering Manager', source: 'https://x.test' }]; });
   assert.equal(items(t0 + 3 * DAY).length, 0, 'day 3: no other jobs are picked');
-  // day 7: the next 5
+  // day 7: the next 8
   const next = items(t0 + 7 * DAY + 60000);
-  assert.equal(next.length, 4, 'day 7: the other 4 of the twelve');
+  assert.equal(next.length, 8, 'day 7: the next full batch of 8 of the sixteen');
   assert.ok(next.every((k) => !first.includes(k)));
   // a count the person set before stays theirs
   reset({ ...eligible, tenjin: { status: 'missing' } });

@@ -108,7 +108,7 @@ const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) =
 // How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
 const everyWords = (frequency) => intervalWords(frequency).replace('once a day', 'every day');
 // How many jobs, as the setup messages say it: the positions rule, or graph.json's recommended numbers when none is set; "a day" for a
-// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 20 jobs now").
+// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 24 jobs now").
 export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = false } = {}) {
   const rec = graph().search.recommended;
   const v = rule ? rule.value : { catchUp: rec.first, perRound: rec.perRound };

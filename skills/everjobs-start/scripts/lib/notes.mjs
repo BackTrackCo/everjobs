@@ -27,6 +27,11 @@ export const NOTES = [
   { id: 5, lines: [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
   ] },
+  { id: 6, lines: [
+    'When you set no number of jobs, I now look for 24 jobs in the first search and 8 each round after that, up from 20 and 5. A number you set stays as you set it.',
+    'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
+    'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
