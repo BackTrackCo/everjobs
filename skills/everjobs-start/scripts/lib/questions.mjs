@@ -165,7 +165,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
-const listWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
 export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {

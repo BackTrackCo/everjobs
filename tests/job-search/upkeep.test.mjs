@@ -72,8 +72,7 @@ test('an old profile field no longer stops the skill; a write that saves one is 
 test('an old copy of the search in the unattended rules is deleted: a copy that matched keeps sending automatically and its consent, one that differed turns it off with one line, once', async () => {
   const { consentStatus, recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const { SEARCH_COPY_OFF } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
-  const base = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'software engineer' }, facts: { first_name: 'Ana' } };
+  const base = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' } };
   const saved = (copy) => {
     reset();
     const p = { ...base, unattended: { ...copy, minScore: 70 } };
@@ -83,15 +82,19 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
     patchState((s) => { delete s.upkeepStamp; }); // as after an update
   };
   // as main's setup wrote it: the same places, remote and role as the search
-  saved({ roles: ['Software Engineer', 'backend'], places: ['Munich', 'Berlin'], remote: false });
+  saved({ roles: ['software engineer', 'backend'], places: ['Munich', 'Berlin'], remote: false });
   assert.equal((J('start', 'status').json.upkeep || {}).did, undefined, 'no line');
   assert.deepEqual([readProfile().applyMode, readProfile().unattended], ['auto_no_new', { minScore: 70 }]);
   assert.deepEqual(consentStatus(store.loadState(), readProfile(), loadOverlay()), { ok: true }, 'the consent stays');
   // narrower than the search ("only Berlin"): jobs in Munich would now go out with no yes
   saved({ roles: ['software engineer'], places: ['Berlin'], remote: false });
-  assert.deepEqual(J('start', 'status').json.upkeep.did, [SEARCH_COPY_OFF]);
+  assert.deepEqual(J('start', 'status').json.upkeep.did, ['Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.']);
   assert.deepEqual([readProfile().applyMode, readProfile().unattended], ['attended', { minScore: 70 }]);
   assert.equal((J('start', 'status').json.upkeep || {}).did, undefined, 'the line comes once');
+  // other roles than the search's: the line names them
+  saved({ roles: ['backend'], places: ['Munich', 'Berlin'], remote: false });
+  assert.deepEqual(J('start', 'status').json.upkeep.did, ['Sending automatically now follows your search: Berlin and Munich. Before, it only sent backend jobs. Your search is Software Engineer, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me what to change.']);
+  assert.equal(readProfile().applyMode, 'attended');
 });
 
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
