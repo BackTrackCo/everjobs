@@ -131,7 +131,7 @@ By default:
 - For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
 - I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
-Tell me which you'd like, or anything you want to change.`;
+Please let me know what you prefer and if you like to change any default behavior`;
   return {
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
