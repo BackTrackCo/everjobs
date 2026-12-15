@@ -64,7 +64,7 @@ export function undoImport(state, id) {
 
 export const listImports = (state) => Object.entries(state.imports || {}).map(([id, r]) => ({ id, ...r }));
 
-// Company-and-title match of any age against what was imported, for a job that arrives under another link.
+// The same posting as an imported application, by its link. A company and title under another link is only a look-alike (dedupe.mjs).
 // Only the person's imported applications count here: the skill's own submitted jobs keep their follow-up.
 export const appliedBefore = (state, job) => importedMatch(state, job) !== null;
 export const importedBefore = (state, job) => importedMatch(state, job) !== null;

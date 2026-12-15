@@ -657,7 +657,7 @@ const commands = {
     // The wants a rank judged: the review's own read (`J review show` saved it on the job), else the wants as they are now.
     if (Array.isArray(ops)) { const wv = wantsVersion(readProfile()); for (const o of ops) if (o && o.op === 'rank') o.wants = wv; }
     const readFiles = new Set();
-    if (Array.isArray(ops)) { const jobs = loadState().jobs; for (const o of ops) if (o && o.op === 'rank' && jobs[o.key] && jobs[o.key].reviewRead && jobs[o.key].reviewRead.file) readFiles.add(jobs[o.key].reviewRead.file); }
+    if (Array.isArray(ops)) { const jobs = loadState().jobs; for (const o of ops) if (o && (o.op === 'rank' || (o.op === 'transition' && o.to === 'skipped')) && jobs[o.key] && jobs[o.key].reviewRead && jobs[o.key].reviewRead.file) readFiles.add(jobs[o.key].reviewRead.file); }
     const r = applyOps(ops);
     // a staged resume goes only with a transition that landed (a superseded review's transition does not); the ops are saved, so a
     // cleanup that fails is reported, not an error
@@ -2032,7 +2032,7 @@ const commands = {
       // Nothing is saved from a call with no option or with --help: it prints what each option is for.
       const OPTIONS = ['mode', 'frequency', 'every', 'catch-up', 'per-round', 'per-day', 'positions', 'no-limit', 'where', 'also', 'freelance', 'later', 'no-pick', 'words'];
       if (flags.help === true || !OPTIONS.some((o) => flags[o] !== undefined)) {
-        return out({ usage: 'start record --mode attended|auto_no_new|fill_only|open_only --frequency daily|twice_daily|weekly|--every "3 hours" [--catch-up n --per-round n|none | --positions n|none|skip | --no-limit] --where employer|site|ask [--also terms,answers|none] [--freelance off|also|only] [--no-pick] [--later "<words>"] [--words "<their words about the number of jobs>"]', saved: false, note: 'nothing was saved: give only the options the person chose. An option you leave out keeps what is saved, or the default, saved as a default and not as their choice. --words is the person\'s words about the number of jobs and goes with a number option only.' });
+        return out({ usage: 'start record --mode attended|auto_no_new|fill_only|open_only --frequency daily|twice_daily|weekly|--every "3 hours" [--catch-up n --per-round n|none | --positions n|none|skip | --no-limit] --where employer|site|ask [--also terms,answers|none] [--freelance off|also|only] [--no-pick] [--later "<words>"] [--words "<their words about the number of jobs>"]', saved: false, note: 'nothing was saved: give only the options the person chose. An option you leave out keeps what is saved, or the default, saved as a default and not as their choice (--mode left out is attended). --words is the person\'s words about the number of jobs and goes with a number option only.' });
       }
       const COUNT = ['catch-up', 'per-round', 'per-day', 'positions', 'no-limit'];
       if (flags.words !== undefined && !COUNT.some((o) => flags[o] !== undefined)) return out({ error: '--words saves the person\'s words about the number of jobs, so it goes with --catch-up, --per-round, --positions or --no-limit. Their words about another setting are saved under that setting.' }, 2);
@@ -2073,7 +2073,7 @@ const commands = {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
     }
-    // No answer to where means the employer's site, recorded as the person's own setting.
+    // No answer to where means the employer's site, saved as a default unless the person named it before.
     const where = flags.where || 'employer';
     // A setting the person did not name is the default and says so: it never reads as their choice. One they named earlier stays theirs.
     const frequencySource = parsedEvery ? 'person' : profile.frequencySource === 'person' && profile.frequency ? 'person' : 'default';

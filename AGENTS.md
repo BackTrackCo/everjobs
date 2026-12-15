@@ -6,6 +6,8 @@ Read this file before you change or review anything in this repo.
 
 This rule comes first. It wins over any doc, code comment or review finding that disagrees with it.
 
+In short: code keeps the hard limits, and the model reads the person. Each thing the person says has one home. Code acts on a verdict only while what it judged is unchanged.
+
 ### The idea
 
 everjobs is a skill: a model that works for a person, with code around it. The model is good at reading what a person means and at judging a job, a post or a form. Code is good at doing the same thing every time. Split the work along that line:
@@ -43,15 +45,15 @@ Do not move a decision about meaning, or about what the person wants, into code 
 
 ### Where things are kept
 
-Each thing the person says has one home, chosen by who reads it. A new setting gets one of these homes, never a copy.
+The same split decides where a thing is kept. To place a new value, ask: **who reads it, and who decides with it?** The model reads it to judge: it is a want, kept in the person's words. Code enforces it: it is a setting with `source`, or an exact guard. Code fills forms from it: it is about the person. Code saw it happen: it is the record. A thing that seems to need two homes is two things, for example "no big tech" (a want) and "never Meta" (a guard). Keep both, link them only by the said-back step in rule 1, and never copy one into the other. The four homes below are examples, not a list to match against.
 - **About the person:** name, contacts, resume, work-status words, demographic text and saved answers by exact question (`profile.facts`, `eeoText`, the resume, `answers.json`). Code fills forms only from here, and the model maps a value to the form's options.
-- **What the person wants:** role, level, places, remote, pay, companies they want and soft refusals, in their words, dated, with old versions (the note in `prefs.json`, `places`, `search.remote`, `writing/rules.md`). The model reads it with each judgment. Code never reads the words to decide.
-- **What everjobs may do:** the mode and its permissions, frequency, how many jobs, where to apply, hiring systems, money limits, the levels never to send on their own (in the person's words, judged by the review) and the exact guards: companies never to apply to and fill-only companies (`profile.json`, and `rules.json` for guards only). Code enforces these.
+- **What the person wants:** role, level, kinds of work, places, remote, pay, companies they want and soft refusals, in their words, dated, with old versions (the note in `prefs.json`, `places`, `search.remote`, `writing/rules.md`). The model reads it with each judgment. Code never reads the words to decide.
+- **What everjobs may do:** the mode and its permissions, frequency, how many jobs, where to apply, hiring systems, money limits, the levels never to send on their own (in the person's words, judged by the review) and the exact guards: companies never to apply to and fill-only companies (`profile.json`, and `rules.json` for the guards, and until Cleanup 3 also the limits and notification rules). Code enforces these.
 - **What happened:** jobs, verdicts, approvals bound to a sheet hash, consents, applications and money spent (`state.json`). Code writes it.
 
 Two rules keep it that way:
 1. **One thing, one home.** A want never gets a copy in the settings, and code never writes a want from the search. One path turns words into a guard: the model turns them into the exact value (a name, aliases, a domain), everjobs says it back, and it is saved as a guard with the words beside it. A setting carries `source`: `person` when they said or confirmed it, `default` otherwise, and a default never decides which jobs.
-2. **A verdict names what it judged.** It saves the job's hash and one version of the wants, and code acts on it only while both still match. A note rewrite that changes no want keeps the verdicts: the model that rewrites the note says so (`J prefs set --wants same`), and no word means a want changed.
+2. **A verdict names what it judged.** It saves the job's hash and a hash of exactly what the review was shown about the person. Build that hash from the review's input, never from a list of fields. Code acts on a verdict, to send or to drop, only while both still match. A note rewrite that changes no want keeps the verdicts: the model that rewrites the note says so (`J prefs set --wants same`), and no word means a want changed.
 
 ### Why this file exists
 
@@ -63,9 +65,11 @@ An earlier cleanup set this rule, but only in a PR description, and the special 
 - Fix the cause, not the case. When a fix needs one more special case, that is a sign the call belongs to the model, or that one general rule should replace several.
 - Keep each rule in one place: a code check, or one doc that the skill's model reads. Until a hook enforces them, the site, upload and submit gates stay in SKILL.md.
 - Test what the skill does, not the wording of its docs.
+- Give each new value one home. Code never writes a want from the search, and never saves a default as the person's words.
 
 ## When you review
 
 - Ask the question above first. Code that the change adds or extends, and that decides meaning, is a blocking finding.
 - A special case that decides no meaning, but that one general rule could replace, is a should-fix finding.
 - Judge a change by the idea in this file, not by whether its item appears in a list here.
+- Ask where each new value lives. A second home for something the person said, or code that acts on a verdict after what it judged changed, is a blocking finding.

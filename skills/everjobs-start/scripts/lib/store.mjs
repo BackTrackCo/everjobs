@@ -255,6 +255,7 @@ export function applyOp(state, op) {
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (mark it possible and name the reason in line)'}`);
       if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
+      if (op.to === 'skipped') delete job.reviewRead; // a skipped job is not waiting for a rank: its review file may go
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
       // A fit or kept job entering a set of 10 gets its layoff search before it is prepared (a `layoff` op ends it).

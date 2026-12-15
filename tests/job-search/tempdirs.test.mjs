@@ -49,3 +49,14 @@ test('a group file is removed once review show has read it, and a file outside t
   assert.equal(fs.existsSync(mine), true, 'a file of the person\'s own stays');
   fs.rmSync(path.dirname(mine), { recursive: true, force: true });
 });
+
+test('a review file also goes when its last waiting job is skipped', () => {
+  const a = mkJob({ status: 'new', hash: 'h3' });
+  const b = mkJob({ status: 'new', hash: 'h4' });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[a.key] = a; s.jobs[b.key] = b; });
+  const shown = J('review', 'show', a.key, b.key);
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: a.key, rev: 'h3', fit: 80, mark: 'fit', placeFit: 'yes', line: 'ok' }])).code, 0);
+  assert.equal(fs.existsSync(shown.json.file), true, 'one job still waits');
+  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: b.key, to: 'skipped', reason: 'not a job' }])).code, 0);
+  assert.equal(fs.existsSync(shown.json.file), false);
+});
