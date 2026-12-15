@@ -11,6 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { wantsVersion } from './lib/wants.mjs';
+import { guardSay } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { setupActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
@@ -622,6 +623,8 @@ const commands = {
       }
       // The refusal stays for a write that would save an old field again.
       { const again = oldFields(given).filter((o) => given[o.field] !== null && !o.nested); if (again.length) return out({ error: oldFieldError(again) }, 2); }
+      // Companies to skip have one home: the exclude_company rule (`J rules add`), resolved into a name, aliases and a site, and said back.
+      if (given.unattended && typeof given.unattended === 'object' && Array.isArray(given.unattended.excludeCompanies) && given.unattended.excludeCompanies.length) return out({ error: 'unattended.excludeCompanies is gone: a company to skip is a rule, J rules add --effect exclude_company --value "<exact name>" --aliases "<other names>" --domain <site> --words "<their words>"' }, 2);
       const bad = validateProfile(next);
       if (bad.length) return out({ error: `the profile was not saved: ${bad.join('; ')}` }, 2);
       writeJsonAtomic(profileFile(), next);
@@ -669,10 +672,18 @@ const commands = {
       // A rule asked as a question-tool call: the chosen option's label is the person's words, with the date.
       const words = flags['from-choice'] !== undefined ? flags['from-choice'] : flags.words;
       if (flags['from-choice'] !== undefined && (flags['from-choice'] === true || !String(flags['from-choice']).trim())) return out({ error: 'rules add --from-choice "<the option label the person chose>" --effect e --value v' }, 2);
-      const added = addRule({ effect: flags.effect, value: flags.value === undefined ? null : coerce(flags.value), words });
+      let value = flags.value === undefined ? null : coerce(flags.value);
+      // A company the person named (exclude_company, fill_only): resolved once, here, into its exact name, its other names and its site. The
+      // model resolves it; code matches exactly and says the result back. A near match later waits for the person's yes.
+      if (['exclude_company', 'fill_only'].includes(flags.effect) && typeof value === 'string') {
+        const list = (v) => (v === undefined || v === true ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean));
+        value = { name: value, aliases: list(flags.aliases), domains: list(flags.domain) };
+      }
+      const added = addRule({ effect: flags.effect, value, words });
       // A fill_only rule: the ready sheets are built again, so an attestation they ticked waits for the person.
       if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
-      return out({ ...added, ...budgetNote() });
+      const say = guardSay(added);
+      return out({ ...added, ...(say ? { say, next: 'say the `say` line to the person as printed, so a wrong name, alias or site shows now' } : {}), ...budgetNote() });
     }
     if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
     const o = loadOverlay();

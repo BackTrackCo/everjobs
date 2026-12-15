@@ -3,7 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
-import { applyPathOf, consentStatus, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { dollars, featureMonths, hintLines, outdatedLine } from './prices.mjs';
 import { employerName } from './employer.mjs';
@@ -227,7 +227,8 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
     if (job.noChromeTools) return true; // held on its own reason: nothing for the model to do until Chrome is back
     const auto = String(profile.applyMode || '').startsWith('auto');
     if (auto && !consentStatus(state, profile, overlay).ok) return true; // an auto mode with no current consent waits for the person
-    return !((auto && !unattendedNeedsYes(job, profile)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
+    if (guardNearMatch(job, overlay)) return !state.approvals[item.key]; // a company that only resembles a guarded one waits for a yes in every mode
+    return !((auto && !unattendedNeedsYes(job, profile, overlay)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
   }
   return false;
 }

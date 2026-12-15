@@ -3,7 +3,7 @@ import path from 'node:path';
 import { graph } from './graph.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
-import { companyExcludedBy } from './employer.mjs';
+import { guardExact, guardOf } from './guards.mjs';
 import { placesOf } from './profile.mjs';
 
 const DAY = 86400000;
@@ -27,7 +27,7 @@ const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
   if (SINGLE_EFFECTS.has(a.effect)) return true;
-  if (TARGET_EFFECTS.has(a.effect)) return normVal(a.value) === normVal(b.value);
+  if (TARGET_EFFECTS.has(a.effect)) { const ga = guardOf(a); const gb = guardOf(b); return (ga ? normVal(ga.name) : normVal(a.value)) === (gb ? normVal(gb.name) : normVal(b.value)); }
   return false;
 }
 
@@ -44,10 +44,12 @@ export function oldRulesNotice(overlay) {
   if (!old.length) return null;
   return `Old rules the skill no longer applies (it drops no job for them): ${old.map((r) => `"${r.words}" (${r.id})`).join('; ')}. Put their words into the note with J prefs set --file <file>, then remove each with J rules remove <id>. Until then a job can be marked fit against those words.`;
 }
-export function addRule({ effect, value = null, words, date }) {
+export function addRule({ effect, value = null, words, date, source = 'person' }) {
   if (MOVED_TO_NOTE.includes(effect)) throw new Error(`${effect} is no longer a rule: code does not match words in a posting. Say it in the person's note (J prefs set --file <file>); the check reads the note with each job`);
   if (!graph().ruleEffects.includes(effect)) throw new Error(`rule effect not in the vocabulary: ${effect}`);
   if (!words || !String(words).trim()) throw new Error('a rule keeps the words the person said');
+  // A company guard names its company: a text, or {name, aliases, domains} (guards.mjs). The model resolves it once, here, and says it back.
+  if (['exclude_company', 'fill_only'].includes(effect) && value !== true && value !== 'all' && !guardOf({ value })) throw new Error(`${effect} names a company: --value "<its exact name>" with --aliases "<other names>" and --domain <its site>${effect === 'fill_only' ? ', or true for every job' : ''}`);
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;
@@ -73,6 +75,7 @@ export function addRule({ effect, value = null, words, date }) {
       value,
       words: String(words),
       date: today,
+      ...(source !== 'person' ? { source } : {}),
       ...(history.length ? { history } : {}),
     };
     kept.push(rule);
@@ -136,13 +139,14 @@ export function deriveLessons(state, now = Date.now()) {
   return made;
 }
 
-// Rules take effect on a job. Returns drops (code removes) and warnings. The one drop is a company the person named (companyExcludedBy:
-// whole words of the normalized name, so "Acme Inc" matches "Acme" and "Acmetron" does not). Words in a posting, pay and job type are judged by the check.
+// Rules take effect on a job. Returns drops (code removes) and warnings. The one drop is a company the person named, on an exact match of the
+// name, an alias or the domain (guards.mjs). A near match is never dropped: it waits for the person's yes. Words in a posting, pay and job type
+// are judged by the check.
 export function applyRulesToJob(job, overlay, now = Date.now()) {
   const drops = [];
   const warnings = [];
   for (const r of (overlay && overlay.rules) || []) {
-    if (r.effect === 'exclude_company' && companyExcludedBy(job.company, r.value)) drops.push(`rule:exclude_company:${r.id}`);
+    if (r.effect === 'exclude_company' && guardExact(job, { rules: [r] }, 'exclude_company')) drops.push(`rule:exclude_company:${r.id}`);
   }
   return { drops, warnings };
 }
@@ -168,6 +172,6 @@ export function canonical(v) {
 // The hash an unattended consent is bound to: the person's confirmed settings and rules.
 export function rulesHash(profile, overlay) {
   // Limits and notifications only tighten what a submit may do, so they do not change the hash the consent is bound to.
-  const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]).sort();
+  const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.effect === 'exclude_company' && guardOf(r) ? guardOf(r).name : r.value]).sort();
   return crypto.createHash('sha256').update(canonical({ unattended: profile.unattended || null, rules })).digest('hex');
 }

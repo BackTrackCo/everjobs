@@ -1,4 +1,5 @@
 import { companyTitleKey } from './store.mjs';
+import { guardExact } from './guards.mjs';
 // Fill-only mode: fill the form, read it back, never submit, leave the tab open for the person.
 // Kept as a small separate path, so it is easy to remove. The person chooses it per job (`fillonly <key> on`)
 // or with a `fill_only` rule: value true for every job, or a company name.
@@ -14,9 +15,10 @@ export function isFillOnly(job, overlay, profile = {}) {
   for (const r of (overlay && overlay.rules) || []) {
     if (r.effect !== 'fill_only') continue;
     if (r.value === true || r.value === 'all') return true;
-    if (typeof r.value === 'string' && job.company && String(job.company).toLowerCase().includes(r.value.toLowerCase())) return true;
   }
-  return false;
+  // A company the person named: its exact name, an alias or its domain (guards.mjs). A near match ("Meta" at "Meta Platforms") is not fill-only
+  // for sure, so the job waits for the person's yes (apply.mjs) and a name inside a longer one ("Metabase") never matches.
+  return guardExact(job, overlay, 'fill_only');
 }
 
 export function markFillReady(state, key, now = Date.now()) {

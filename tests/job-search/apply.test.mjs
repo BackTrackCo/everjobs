@@ -12,7 +12,8 @@ const NOW = Date.parse('2026-11-23T12:00:00Z');
 const GUARD = { ok: true };
 const DS_OFF = { enabled: false };
 const empty = () => ({ rules: [], lessons: [] });
-const U = { roles: ['engineer'], places: ['Berlin'], remote: false, excludeCompanies: ['Evilcorp'], excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
+const guarded = () => ({ rules: [{ id: 'g', effect: 'exclude_company', value: 'Evilcorp' }], lessons: [] });
+const U = { roles: ['engineer'], places: ['Berlin'], remote: false, excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
 const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
@@ -112,6 +113,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['a job at that level the review did not hold', { title: 'Junior Engineer', levelHold: false }, null],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
     ['excluded company', { company: 'Evilcorp' }, 'company_excluded'],
+    ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
     ['a fit job above the floor and under the bar waits for the person', { fit: 89 }, 'score_below_unattended_bar'],
@@ -125,7 +127,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
   ];
   for (const [name, over, expected] of cases) {
     const j = ready(over);
-    assert.equal(ap.unattendedRuleFailure(j, profile(), empty()), expected, name);
+    assert.equal(ap.unattendedRuleFailure(j, profile(), guarded()), expected, name);
   }
 });
 

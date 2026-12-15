@@ -1,6 +1,6 @@
 import { sha } from './dedupe.mjs';
 import { canonical, rulesHash, ruleValue } from './overlay.mjs';
-import { companyExcludedBy } from './employer.mjs';
+import { guardExact, guardNear } from './guards.mjs';
 import { passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
@@ -64,7 +64,9 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
   const e = emailState(state);
   const last = e.sent[lower(c.to)];
   if (last && now - Date.parse(last) < REPEAT_DAYS * DAY) return 'repeat_within_90_days';
-  if (c.employer && (overlay.rules || []).some((r) => r.effect === 'exclude_company' && companyExcludedBy(c.employer, r.value))) return 'excluded_company';
+  if (c.employer && guardExact({ company: c.employer }, overlay, 'exclude_company')) return 'excluded_company';
+  // A company that only resembles an excluded one waits for the person: an address under the email consent alone is not sent to it.
+  if (unattended && c.employer && guardNear({ company: c.employer }, overlay, 'exclude_company')) return 'near_excluded_company';
   if (unattended && c.job) {
     const floor = (profile.unattended || {}).minScore;
     const job = state.jobs[c.job];

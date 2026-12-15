@@ -54,27 +54,48 @@ test('triggers: two captcha stops on a host in 7 days and a broken form (dry que
   assert.deepEqual(made, ['company_attended:Globex', 'host_attended:lever', 'host_last:lever']);
 });
 
-test('the only rule that drops a job is a company the person named: whole words of its normalized name, one matcher everywhere', async () => {
+test('the only rule that drops a job is a company the person named, on an exact match: a near match waits for the person, one matcher everywhere', async () => {
   const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const overlay = { rules: [{ id: '1', effect: 'exclude_company', value: 'Acme' }] };
   const drops = (company) => ov.applyRulesToJob(mkJob({ company }), overlay).drops;
   assert.deepEqual(drops('Acme'), ['rule:exclude_company:1']);
   assert.deepEqual(drops('ACME Inc.'), ['rule:exclude_company:1'], 'case and a company suffix do not matter');
   assert.deepEqual(drops('Acme Corp'), ['rule:exclude_company:1']);
-  assert.deepEqual(drops('The Acme Group'), ['rule:exclude_company:1'], 'the rule words are whole words in the name');
+  assert.deepEqual(drops('The Acme Group'), [], 'a longer name with the rule as whole words is only near: it is held for the person, not dropped');
+  assert.equal(ap.guardNearMatch(mkJob({ company: 'The Acme Group' }), overlay), true);
   assert.deepEqual(drops('Acmetron'), [], 'a name that only contains the value is another company');
   assert.deepEqual(drops('Pacme Labs'), []);
-  // Meta, Meta Platforms and Metabase: the screen and apply give the same answer
+  assert.equal(ap.guardNearMatch(mkJob({ company: 'Acmetron' }), overlay), false);
+  // The person excluded "Meta": Meta is never applied to, "Meta Platforms, Inc." waits for a yes in every mode, Metabase is another company.
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 50, hosts: ['*'] } };
-  for (const [company, excluded] of [['Meta', true], ['Meta Platforms', true], ['Metabase', false]]) {
-    const job = mkJob({ company, fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'] });
-    assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, excluded, `screen: ${company}`);
-    assert.equal(ap.companyExcluded(job, {}, meta), excluded, `apply: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta) === 'company_excluded', excluded, `unattended: ${company}`);
+  const rules = { unattended: { minScore: 50, hosts: ['*'] } };
+  for (const [company, exact, near] of [['Meta', true, false], ['Meta Platforms, Inc.', false, true], ['Metabase', false, false]]) {
+    const job = mkJob({ company, fit: 95, placeFit: 'yes' });
+    assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, exact, `screen: ${company}`);
+    assert.equal(ap.companyExcluded(job, {}, meta), exact, `apply: ${company}`);
+    assert.equal(ap.guardNearMatch(job, meta), near, `near: ${company}`);
+    assert.equal(ap.unattendedRuleFailure(job, rules, meta), exact ? 'company_excluded' : near ? 'guard_near_match' : null, `unattended: ${company}`);
+    assert.equal(ap.unattendedNeedsYes(job, rules, meta), near, `waits for the yes: ${company}`);
   }
-  assert.equal(ap.companyExcluded(mkJob({ company: 'Metabase' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false, 'the profile list uses the same matcher');
-  assert.equal(ap.companyExcluded(mkJob({ company: 'Meta Platforms' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), true);
+  // resolved once: the exact name, an alias and the domain are exact, a longer name is not
+  const resolved = { rules: [{ id: '3', effect: 'exclude_company', value: { name: 'Meta Platforms', aliases: ['Meta', 'Facebook'], domains: ['meta.com'] } }] };
+  for (const [job, exact] of [[mkJob({ company: 'Meta Platforms, Inc.' }), true], [mkJob({ company: 'Facebook' }), true], [mkJob({ company: 'Reality Labs', employerWebsite: 'https://www.meta.com/careers' }), true], [mkJob({ company: 'Metabase', employerWebsite: 'metabase.com' }), false]]) assert.equal(ap.companyExcluded(job, {}, resolved), exact, job.company);
+  // the settings list is not read any more: the rule is the one home
+  assert.equal(ap.companyExcluded(mkJob({ company: 'Meta' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false);
+});
+
+test('J rules add resolves a company rule, says it back, and a rule for a name without a company is refused', () => {
+  const home = tmpHome();
+  const r = runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--value', 'Meta Platforms', '--aliases', 'Meta,Facebook', '--domain', 'meta.com', '--words', 'never Meta']);
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.json.value, { name: 'Meta Platforms', aliases: ['Meta', 'Facebook'], domains: ['meta.com'] });
+  assert.match(r.json.say, /^I'll never apply to Meta Platforms \(Meta, Facebook, meta\.com\)\. A company with a similar name waits for your yes\.$/);
+  const fill = runJobs(home, ['rules', 'add', '--effect', 'fill_only', '--value', 'Meta', '--words', 'only fill Meta']);
+  assert.match(fill.json.say, /^I'll only fill the forms at Meta, and you press submit\./);
+  assert.equal(runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--words', 'x']).code, 2);
+  const again = runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { minScore: 0, hosts: ['*'], excludeCompanies: ['Acme'] } })]);
+  assert.equal(again.code, 2);
+  assert.match(again.json.error, /J rules add --effect exclude_company/);
 });
 
 test('words in a posting, pay and job type never drop a job: those old rules are gone and point to the note', () => {
@@ -112,7 +133,7 @@ test('rules consolidate per decision with history instead of appending stale dup
   runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--value', 'Globex', '--words', 'skip Globex']);
   const ex = runJobs(home, ['rules']).json.filter((r) => r.effect === 'exclude_company');
   assert.equal(ex.length, 2);
-  const acme = ex.find((r) => r.value.toLowerCase() === 'acme');
+  const acme = ex.find((r) => r.value.name.toLowerCase() === 'acme');
   assert.equal(acme.words, 'never apply to Acme');
   assert.equal(acme.history[0].words, 'skip Acme');
 });

@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { isOldRule, loadOverlay } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
+import { guardOf, isResolved } from './guards.mjs';
 import { keepConsentThrough } from './consentmove.mjs';
 import { wantsVersion } from './wants.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
@@ -31,6 +32,9 @@ const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
 const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin');
+const excludedInSettings = (p) => (((p || {}).unattended || {}).excludeCompanies || []).map((x) => String(x).trim()).filter(Boolean);
+const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
 const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
@@ -104,6 +108,22 @@ export const ITEMS = [
     },
   },
   {
+    // The companies a setup copied into `unattended.excludeCompanies` move to the one home, the exclude_company rule. Nothing turns off: the rule
+    // holds the same name, and the consent stays valid (keepConsentThrough).
+    id: 'exclude_companies', kind: 'code',
+    needed: ({ profile }) => excludedInSettings(profile).length > 0,
+    run: () => {
+      const profile = readProfile();
+      const names = excludedInSettings(profile);
+      if (!names.length) return null;
+      const have = new Set(((loadOverlay().rules) || []).filter((r) => r.effect === 'exclude_company').map((r) => guardOf(r) && normName(guardOf(r).name)));
+      for (const n of names) if (!have.has(normName(n))) addRule({ effect: 'exclude_company', value: n, words: `Skip ${n} (from your setup answers)` });
+      const { excludeCompanies, ...rest } = profile.unattended;
+      writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
+      return `I moved ${names.length === 1 ? 'the company' : 'the companies'} you said to skip (${names.join(', ')}) to your rules. A job at a company with a similar name waits for your yes until it is resolved.`;
+    },
+  },
+  {
     // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
     // job goes back to review for the upgrade alone.
     id: 'verdict_wants', kind: 'code',
@@ -146,6 +166,13 @@ export const ITEMS = [
     id: 'name', kind: 'agent',
     needed: ({ profile }) => hasText(profile.resumeText) && !String((profile.facts || {}).first_name || '').trim(),
     words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>. Ask the person only if the resume has no name.',
+  },
+  {
+    // A company rule saved as text (a setup, or an older version) names only a text. The model resolves it once into the exact name, the other
+    // names and the site, and says it back; until then a job at a company that may be it waits for the person.
+    id: 'guards_unresolved', kind: 'agent',
+    needed: ({ overlay }) => unresolvedGuards(overlay).length > 0,
+    words: ({ overlay }) => `A company rule is not resolved yet: ${unresolvedGuards(overlay).map((r) => `"${guardOf(r).name}" (${r.effect === 'fill_only' ? 'fill only' : 'never apply'}, ${r.id})`).join('; ')}. For each, from what you know of the company (never a search the person did not ask for), run J rules add --effect <exclude_company|fill_only> --value "<its exact name>" --aliases "<other names, if any>" --domain <its site, if you know it> --words "<the rule's words>", then say the \`say\` line that it prints in one message (in a woken turn put the lines in the report). Ask no question.`,
   },
   {
     id: 'old_rules', kind: 'agent',

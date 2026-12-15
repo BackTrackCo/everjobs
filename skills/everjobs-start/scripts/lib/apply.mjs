@@ -10,7 +10,7 @@ import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
-import { companyExcludedBy } from './employer.mjs';
+import { guardExact, guardNear } from './guards.mjs';
 import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 
@@ -124,11 +124,12 @@ export function confirmDryRun(state, profile, overlay, now = Date.now()) {
 }
 export const dryRunDone = (state, profile, overlay) => Boolean(state.consent.dryRun.confirmedAt && state.consent.dryRun.rulesHash === rulesHash(profile, overlay));
 
-// A company the person excluded, by an unattended rule or an exclude_company rule: no application, whatever the yes on file.
-export function companyExcluded(job, profile, overlay) {
-  const excluded = [...(((profile.unattended || {}).excludeCompanies) || []), ...((overlay && overlay.rules) || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
-  return excluded.some((c) => c && companyExcludedBy(job.company, c));
-}
+// A company the person excluded, by its exact name, an alias or its domain (guards.mjs): no application, whatever the yes on file. The one home
+// is the exclude_company rule in rules.json: no other copy is read.
+export const companyExcluded = (job, profile, overlay) => guardExact(job, overlay, 'exclude_company');
+// A company whose name only resembles a guarded one ("Meta Platforms, Inc." for an excluded "Meta"): the job waits for the person's yes in every
+// mode, and the hold never expires.
+export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude_company') || guardNear(job, overlay, 'fill_only');
 
 // ---- the unattended rules against one job ---------------------------------
 // The lowest score of a fit job that an unattended submit takes with no yes from the person. One place, one number.
@@ -143,7 +144,7 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a layoff, a stealth
 // company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
 // review's to judge, from the posting and the person's note.
-export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (job.levelHold === true && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
+export const unattendedNeedsYes = (job, profile = {}, overlay = null) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (job.levelHold === true && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
 // Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
 export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
@@ -157,6 +158,8 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
     if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
   }
+  // A company that only resembles a guarded one waits for the person's yes, also a job they picked: the pick did not name that company.
+  if (guardNearMatch(job, overlay)) return 'guard_near_match';
   if (ownChoice(job)) return null;
   // Fail closed: only a review verdict of "yes" counts, for a remote job too (a "Remote - US only" job is not a yes for a person in Canada).
   // No verdict, "no" or "unsure" goes to attended. A verdict judged against other places is stale and never gets here (`verdictStale`).
@@ -164,8 +167,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   // The levels the person never wants sent on their own are their words (`unattended.excludeLevels`). The review judges each job against them
   // and says so on its verdict (`levelHold`): such a job waits for the person's yes. Code never looks for those words in a title.
   if (job.levelHold === true) return 'level_excluded';
-  const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
-  if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
+  if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
   // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
@@ -287,7 +289,8 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (referralHeld(job, profile, overlay)) return 'referral_pending';
   if (mode === 'attended') {
-    if (isFillOnly(job, overlay, profile)) return null; // nothing is submitted, so no yes is needed
+    // Nothing is submitted in fill-only, so no yes is needed, unless the company only resembles a guarded one: that waits for a yes.
+    if (isFillOnly(job, overlay, profile) && !guardNearMatch(job, overlay)) return null;
     const a = state.approvals[job.key];
     if (!a) return 'no_recorded_yes';
     if (a.sheetHash !== job.sheet.hash) return 'sheet_changed_needs_new_yes';
