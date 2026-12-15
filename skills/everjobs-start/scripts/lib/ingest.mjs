@@ -484,7 +484,7 @@ export function persistIngest(plan, now = Date.now()) {
     // The post review (its file is the batch of posts) makes jobs that are read first; a listing or a posting that a search found is a line of a slice.
     // A job that the post review made says so, and from which kind of post (hn, x, linkedin, reddit, web): `via` stays `hn` for the sheet.
     if (plan.need === 'hn_hiring_posts') for (const j of plan.jobs) { j.postReview = true; const post = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); if (post && post.source) j.postSource = post.source; }
-    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search, never a label such as yc or hn
+    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : plan.need === 'freelance' || /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search or the free freelance read, never a label such as yc or hn
     for (const j of plan.jobs) if (!j.foundBy) { const from = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); j.foundBy = (from && from.foundBy) || plan.foundBy || undefined; }
     const added = mergeJobs(state, plan.jobs, at);
     // The jobs of the answer that were known already keep their keys apart from the new ones (a slice can give them a number); a posting that

@@ -240,7 +240,7 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
       fetched += take.length;
       const out = take.length ? await run(take.map((x) => x.post), source) : { added: 0 };
       kept += out.added || 0;
-      results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length };
+      results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length, ...(out.keys && out.keys.length ? { keys: out.keys } : {}) };
       if (r.failed && r.failed.length) lines.push(`freelance:${source}: ${r.failed.length} feed${r.failed.length > 1 ? 's' : ''} did not answer (${r.failed[0]})`);
       next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...(rest.length && !slice ? { carry: rest.map((x) => ({ since: x.since || iso(now), post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
     } catch (e) {

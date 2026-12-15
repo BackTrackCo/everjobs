@@ -9,6 +9,8 @@ const S = '../../skills/everjobs-start/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const net = await import(`${S}/net.mjs`);
 const fl = await import(`${S}/freelance.mjs`);
+const marketplace = await import(`${S}/marketplace.mjs`);
+const ss = await import(`${S}/searchstate.mjs`);
 const reader = await import(`${S}/reader.mjs`);
 const paid = await import(`${S}/paid.mjs`);
 const prices = await import(`${S}/prices.mjs`);
@@ -65,7 +67,7 @@ test('no project is dropped by what it says: the role words only give the order'
   assert.ok(titles.includes('Logo design for a bakery') && titles.includes('Python script to clean spreadsheets'));
   const hits = Object.fromEntries(r.items.map((i) => [i.post.title, i.hits]));
   assert.ok(hits['React dashboard for a small shop'] > hits['Logo design for a bakery'], 'a project that holds more of the words ranks higher');
-  assert.ok(posts(r).every((p) => p.marketplace === 'Freelancer.com' && p.employer === 'Freelancer.com client' && p.applyLinks[0].url.startsWith('https://www.freelancer.com/projects/')));
+  assert.ok(posts(r).every((p) => p.marketplace === 'Freelancer.com' && p.employer === 'Freelancer.com, client not named' && p.applyLinks[0].url.startsWith('https://www.freelancer.com/projects/')));
   assert.equal(fl.matchCount('Fix a Next.js page', ['react']), 0);
   assert.equal(fl.matchCount('A reactive page', ['react developer']), 0);
 });
@@ -146,7 +148,7 @@ test('a project is stored once with its own link; a second read stores nothing n
   assert.equal(second.kept, 0);
   assert.equal(Object.keys(store.loadState().jobs).length, n);
   // two projects with the same title and the same client label never merge
-  const posting = (id) => ({ title: 'React developer', employer: 'Guru client', marketplace: 'Guru', city: '', region: '', country: '', remote: true, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: `https://www.guru.com/jobs/react-developer/${id}`, publisher: 'Guru' }], description: 'x', sourceUrl: `https://www.guru.com/jobs/react-developer/${id}` });
+  const posting = (id) => ({ title: 'React developer', employer: 'Guru, client not named', marketplace: 'Guru', city: '', region: '', country: '', remote: true, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: `https://www.guru.com/jobs/react-developer/${id}`, publisher: 'Guru' }], description: 'x', sourceUrl: `https://www.guru.com/jobs/react-developer/${id}` });
   reset();
   const ingest = await import(`${S}/ingest.mjs`);
   for (const id of [1, 2]) await ingest.ingest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: 'r', place: '', remote: true, since: null }, postings: [posting(id)] }, state: store.loadState(), profile, overlay: { rules: [] }, fetch: async () => { throw new Error('no network'); }, now: NOW });
@@ -198,7 +200,7 @@ test('Upwork: the recorded answer reads into marketplace postings, drops jobs ol
   const [hourly, fixed] = r.ingest.postings;
   assert.deepEqual(hourly.salary, { min: 15, max: 35, currency: 'USD', period: 'hour' });
   assert.deepEqual(fixed.salary, { min: 100, max: 100, currency: 'USD', period: 'project' });
-  assert.ok(r.ingest.postings.every((p) => p.employer === 'Upwork client' && p.marketplace === 'Upwork' && p.applyLinks[0].url.startsWith('https://www.upwork.com/jobs/')));
+  assert.ok(r.ingest.postings.every((p) => p.employer === 'Upwork, client not named' && p.marketplace === 'Upwork' && p.applyLinks[0].url.startsWith('https://www.upwork.com/jobs/')));
   assert.equal(reader.readResult('freelance_jobs', answer, { since: '2026-12-15' }).ingest.postings.length, 0, 'every job is older than the look-back');
   const many = { output: { found: true, data: { items: Array.from({ length: 40 }, (_, i) => ({ ...answer.output.data.items[0], jobId: String(i), url: `https://www.upwork.com/jobs/~${i}` })) } } };
   assert.equal(reader.readResult('freelance_jobs', many, {}).ingest.postings.length, 25);
@@ -215,4 +217,28 @@ test('a marketplace row is never a twin of a later job', async () => {
   const later = dd.mergeJobs(state, [job({ url: 'https://boards.example.com/acme/react' })], new Date(NOW).toISOString());
   assert.equal(later.length, 1, 'a job of the same company, title and place does not become a twin of the marketplace row');
   assert.equal(Object.keys(state.jobs).length, 2);
+});
+
+test('an unnamed client has one form in the reader and in review.md, so the review hold fires for Freelancer.com, Guru and Upwork projects', async () => {
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
+  const review = fs.readFileSync(path.join(dir, 'review.md'), 'utf8');
+  const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
+  assert.ok(form, 'review.md names the form of an unnamed client');
+  const f = await fl.readFreelancer({ fetch: fetcher(), words: ['react'], since: 0, sleep: noSleep });
+  const g = await fl.readGuru({ fetch: fetcher(), words: ['react'], since: 0, sleep: noSleep, now: NOW });
+  const named = (site) => `${site}${form[1]}`;
+  assert.ok(posts(f).every((p) => p.employer === named('Freelancer.com')));
+  assert.ok(posts(g).every((p) => p.employer === named('Guru')));
+  assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
+});
+
+test('projects of the free freelance read are lines of a slice: no number, read last, a number sorts them', async () => {
+  reset();
+  await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['freelancer'] });
+  const st = store.loadState();
+  const jobs = Object.values(st.jobs);
+  assert.ok(jobs.length > 0 && jobs.every((j) => j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');
+  const keys = Object.keys(st.jobs);
+  store.updateState((s) => { ss.markFinder(s, [{ key: keys[0], fit: 90, why: 'matches' }]); });
+  assert.equal(ss.checkRank(store.loadState().jobs[keys[0]]), 90);
 });
