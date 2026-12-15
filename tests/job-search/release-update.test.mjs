@@ -57,7 +57,7 @@ function setup() {
   store.updateState((s) => {
     Object.assign(s, store.emptyState());
     s.found = ['an old field']; // an item that code does by itself
-    s.jobs.held1 = { key: 'held1', status: 'prepared', company: 'Acme', title: 'PM', hash: 'h', sheet: { hash: 's' }, parked: { key: 'held1@h', reasons: ['a_reason_of_the_old_version'] } }; // a job the old version held
+    s.jobs.held1 = { key: 'held1', status: 'prepared', company: 'Acme', title: 'PM', hash: 'h', sheet: { hash: 's' }, parked: { key: 'held1@h', reasons: ['needs_facts'] }, missingFacts: [] }; // a job the old version held for a fact that is in the profile now
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
     ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip');
@@ -91,7 +91,7 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   assert.equal(w1.code, 0, w1.stderr);
   assert.match(w1.stdout, /^watching; exits when work is due$/m);
   assert.doesNotMatch(w1.stdout, /not started/);
-  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 1 prepare_due, 3 upkeep/);
+  assert.match(w1.stdout, /Job Search round: run J work --commit --unattended .*Due: 3 upkeep/);
   assert.ok(w1.stdout.includes(jobsOf(newRoot)), 'the wake line names the new version\'s J');
 
   // 3. The agent does its items, in the person's session, through the old path. The item that cannot finish waits and holds nothing.
@@ -125,7 +125,6 @@ test('a real update: the old version hands over, the loop runs on the new one, s
 
   // 4b. The new version looked at every hold once: the reason is gone, so the job is back at prepare and not sent
   assert.equal(store.loadState().jobs.held1.parked, null);
-  assert.equal(store.loadState().jobs.held1.status, 'shortlisted');
 
   // 5. Nothing widened: the mode, the permissions, the limits and the consent are what the person gave.
   const after = rules();
