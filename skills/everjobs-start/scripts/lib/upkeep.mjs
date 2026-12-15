@@ -224,14 +224,12 @@ export function upkeep({ save = true, attended = false } = {}) {
   // Upkeep waits for an open batch of applications to end: nothing changes under a batch, and the stamp stays unsaved, so it runs after.
   if (batchOpen()) return null;
   const did = [];
-  // The code items only move or convert what the person saved, so a consent that was current stays current after them.
-  keepConsentThrough(() => {
-    for (const it of ITEMS.filter((i) => i.kind === 'code')) {
-      if (!it.needed(ctxNow())) continue;
-      const line = it.run();
-      if (line) did.push(line);
-    }
-  });
+  // Only the move of a company to its rule keeps a current consent: it changes no limit. Any other code item that changed one would fail the consent.
+  for (const it of ITEMS.filter((i) => i.kind === 'code')) {
+    if (!it.needed(ctxNow())) continue;
+    const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
+    if (line) did.push(line);
+  }
   const ctx = ctxNow();
   const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
