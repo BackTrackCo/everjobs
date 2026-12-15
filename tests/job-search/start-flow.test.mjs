@@ -117,7 +117,7 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
 });
 
-test('the required voluntary demographic answers are asked at the first form that has them, and the held job resumes once the person\'s text is saved', () => {
+test('the required voluntary demographic answers are asked at the first form that has them, and the held job resumes once its fields are answered from the person\'s text', () => {
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/62', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
@@ -129,8 +129,12 @@ test('the required voluntary demographic answers are asked at the first form tha
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 4);
   assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);
   const r = runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).' })]);
-  assert.equal(r.json.resumed, 1);
-  assert.equal(store.loadState().jobs[j.key].parked, null);
+  assert.equal(r.json.resumed, 0, 'the text alone does not answer the form: the job stays held and listed');
+  assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);
+  assert.equal(runJobs(home, ['eeo', 'answer', j.key, 'Gender', 'Decline to self-identify']).code, 0);
+  runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
+  assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
+  assert.equal(store.loadState().jobs[j.key].parked, null, 'the answered sheet lifts the hold');
 });
 
 test('no question can only be answered inside an open batch: every answer command works outside, and the batch closes first', () => {
