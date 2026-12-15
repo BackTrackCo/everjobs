@@ -12,7 +12,7 @@ This rule comes first. It wins over any doc, code comment or review finding that
 2. **Guards actions, and fails closed:**
    - consent, and a yes bound to the exact form hash
    - allowed hosts, and the employer's own posting
-   - fields that are never filled (ID numbers, birth dates, bank details, EEO answers), and uploads of the staged file only
+   - fields that are never filled (ID numbers, birth dates, bank details, passwords), demographic (EEO) fields filled only from the person's own words, and uploads of the staged file only
    - money: amounts, timing and limits
    - the score bar for sending on its own
 
@@ -23,11 +23,11 @@ This rule comes first. It wins over any doc, code comment or review finding that
 
 - what the person meant, for example "all", "the first 3" or "everything but Acme"
 - fit, role, level, place and pay, judged against the person's own words
-- which company a rule names. The model resolves the name once, when the rule is saved. Code then matches it exactly.
+- which company a rule names. A loose name match is allowed only where a wrong match makes the job wait, as in an exclude rule. Where a wrong match would act (fill or send), the model resolves the name once and code matches the stored answer exactly.
 - a typed date, mapped to the form's options
 - which question to ask, and its words
 
-**A limit exists only if the person said it or confirmed it.** Code never writes the person's rules from the search, the profile or a default.
+**A limit on which jobs to find, send or skip exists only if the person said it or confirmed it.** Code and docs never write those limits from the search, the resume or a default. The guards in item 2 are not the person's limits, and they stay.
 
 **Plan, check, run.** The model hands code a plan, for example job keys with a reason for each. Code checks the plan against the hard limits and then runs it. Code does not guess what the person meant.
 
@@ -37,22 +37,22 @@ This rule comes first. It wins over any doc, code comment or review finding that
 
 Code that reads meaning breaks one case at a time:
 - A title word check held a fit-95 "Member of Technical Staff" job for a person who searched for "software engineer", so the person was never asked about it.
-- A company rule for "Meta" matched "Metabase".
-- "June 2027" went onto a form as May 2027.
+- A fill-only rule for "Meta" matched "Metabase", so the browser filled a form the person never approved.
+- "I may start in June 2027" went onto a form as May 2027.
 
 Each review round found one more case, and each fix added one more special case. An earlier cleanup set this same rule, but only in a PR description, and the special cases came back. That is why the rule is in this file.
 
-Some code on main still breaks this rule. Do not copy it and do not extend it. When you touch it, move the call to the model.
+Some code and docs on main still break this rule, for example the title checks in `lib/apply.mjs` and step 8 of `references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
 
 ## When you change code
 
 - First ask: **does this change add code that reads meaning?** If it does, give that call to the model.
 - A fix deletes code or hands the call to the model. Do not add a special case for one input.
 - When the same kind of finding comes back a second time, fix the class, not the case. For example, one rule for jobs the person picked, not one fix for each limit.
-- Each rule has one place: a code check, or one doc the agent reads. Do not copy it into a second place.
+- Each rule has one place: a code check, or one doc the skill's model reads. Do not copy it into a second place. Until a hook enforces them, the host, upload and submit gates stay in SKILL.md.
 - Test behavior. Do not add tests that read the skill's docs or match their wording.
 
 ## When you review
 
-- Check the critical rule first. A change that adds code that reads meaning is a blocking finding.
+- Check the critical rule first.
 - A fix that adds a special case where the class could be removed is a should-fix finding.
