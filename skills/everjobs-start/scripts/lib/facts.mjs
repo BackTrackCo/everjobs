@@ -176,6 +176,18 @@ export const cardsOf = (pages) => {
   return cards;
 };
 
+// The pages the question tool can show, and the ones set aside with the reason: one page that cannot be shown never blocks the others.
+export function splitShowable(pages, validate) {
+  const shown = [];
+  const setAside = [];
+  for (const p of pages) {
+    const bad = validate(p);
+    if (bad.length) setAside.push({ id: p.id, question: p.question.question, why: bad.join('; '), jobs: ((p.plan || {}).jobs || []).map((x) => x.key) });
+    else shown.push(p);
+  }
+  return { shown, setAside };
+}
+
 // How many questions wait, for the push: no mutation, the sheets as they are.
 export const waitingFactCount = (state) => collectFacts(state).flatMap(splitByOptions).length;
 

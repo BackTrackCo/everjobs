@@ -47,7 +47,7 @@ import { addWatch, removeWatch } from './lib/watchlist.mjs';
 import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, storeOne } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
-import { applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, referralPages, splitByOptions, workingNow } from './lib/facts.mjs';
+import { applyFactAnswer, cardsOf, splitShowable, collectFacts, factPages, factValueOf, referralPages, splitByOptions, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
@@ -2091,21 +2091,24 @@ const commands = {
       const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
       // A later change adds one more page here, last: the paid extras page, only when the free search came up short. Nothing else goes after it.
       const extras = [];
-      const pages = [...referrals, ...answers, ...extras];
+      // A page that cannot be shown (the employer's own wording breaks the question tool's shape) is set aside, and every other page is
+      // asked. Its jobs keep waiting, and its question is asked in plain words, so one odd question never blocks the rest.
+      const { shown, setAside } = splitShowable([...referrals, ...answers, ...extras], (p) => qs.validateAsk({ questions: [p.question] }, { marker: false, own: referrals.includes(p) }));
+      const pages = shown;
       const cards = cardsOf(pages);
-      for (const c of cards) { const bad = qs.validateAsk({ questions: c.questions }, { marker: false }); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       updateState((s) => {
-        s.factPlan = Object.fromEntries(answers.map((p) => [p.id, p.plan]));
+        s.factPlan = Object.fromEntries(answers.map((p) => [p.id, p.plan])); // a set-aside page keeps its plan too, so J facts answer works on it
         if (kind === 'after-pick' && cards.length) s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } };
       });
       const referralIds = referrals.length ? 'the Referrals pages: run J referral list set --words "<their answer>" --json \'[{"company","referrer"}]\' once for all of them, with each company they picked or typed and any referrer name they gave ([] for "None of them"); ' : '';
       return out({
         count: pages.length,
+        ...(setAside.length ? { setAside, setAsideNext: 'these questions could not go through the question tool: ask each in plain words, then record the answer with J facts answer <id> <their answer>, or J facts skip <id>' } : {}),
         ...(cards.length ? { intro: answers.length ? 'The forms need a few answers from you. Answer in any order:' : 'One question first:' } : {}),
         cards,
         next: cards.length
           ? `say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
-          : 'nothing to ask',
+          : setAside.length ? 'only the set-aside questions wait: ask each in plain words (setAsideNext)' : 'nothing to ask',
       });
     }
     if (kind === 'referral') {
