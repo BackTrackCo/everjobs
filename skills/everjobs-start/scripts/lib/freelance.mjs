@@ -7,7 +7,8 @@ import { sourceDue, frequencyOf } from './schedule.mjs';
 import { normalizeUrl } from './dedupe.mjs';
 import { remoteOf } from './profile.mjs';
 import { cleanWords } from './hn.mjs';
-import { iso, marketplacePosting, plainText } from './marketplace.mjs';
+import { FREELANCER_FRESH_MS, freelancerStale, iso, marketplacePosting, plainText } from './marketplace.mjs';
+import { bump } from './store.mjs';
 
 // The free freelance readers, run by the watcher when each is due (like Hacker News and the YC pages), only for a person whose
 // `freelance` is `also` or `only`. Four sources, each read through guardedFetch with the `freelance` option (one host and one path each,
@@ -43,6 +44,21 @@ async function get(url, fetch, accept, etag) {
   return res;
 }
 
+// One project of the API (a list entry or one project by its id) as a posting, or null when it is not a project. Reading only: no judgment.
+function freelancerItem(p, words) {
+  if (!p || !p.id || typeof p.title !== 'string' || typeof p.seo_url !== 'string' || p.deleted) return null;
+  const at = Number(p.time_submitted || p.submitdate) * 1000;
+  const skills = (p.jobs || []).map((j) => j && j.name).filter(Boolean);
+  const text = `${p.title} ${p.description || ''} ${skills.join(' ')}`;
+  const b = p.budget || {};
+  const min = typeof b.minimum === 'number' ? b.minimum : null;
+  const max = typeof b.maximum === 'number' ? b.maximum : null;
+  const cur = (p.currency && p.currency.code) || 'USD';
+  const salary = min === null && max === null ? null : { min, max, currency: cur, period: p.type === 'hourly' ? 'hour' : 'project' };
+  const post = marketplacePosting({ site: NAMES.freelancer, title: p.title, url: `https://www.freelancer.com/projects/${p.seo_url}`, postedAt: iso(at), description: p.description, salary, employmentType: p.type === 'hourly' ? 'Freelance, hourly' : 'Freelance, fixed price', note: skills.length ? `Skills: ${skills.join(', ')}.` : '' });
+  return post ? { post, hits: matchCount(text, words), at } : null;
+}
+
 const FREELANCER = 'https://www.freelancer.com/api/projects/0.1/projects/active/';
 export async function readFreelancer({ fetch, words, since, sleep = sleepMs }) {
   const found = new Map();
@@ -56,22 +72,45 @@ export async function readFreelancer({ fetch, words, since, sleep = sleepMs }) {
     const list = body && body.result && body.result.projects;
     if (!Array.isArray(list)) throw new Error('the answer changed shape');
     for (const p of list) {
-      if (!p || !p.id || typeof p.title !== 'string' || typeof p.seo_url !== 'string' || p.deleted) continue;
-      const at = Number(p.time_submitted || p.submitdate) * 1000;
-      if (at <= since) continue;
-      newest = Math.max(newest, at);
-      const skills = (p.jobs || []).map((j) => j && j.name).filter(Boolean);
-      const text = `${p.title} ${p.description || ''} ${skills.join(' ')}`;
-      const b = p.budget || {};
-      const min = typeof b.minimum === 'number' ? b.minimum : null;
-      const max = typeof b.maximum === 'number' ? b.maximum : null;
-      const cur = (p.currency && p.currency.code) || 'USD';
-      const salary = min === null && max === null ? null : { min, max, currency: cur, period: p.type === 'hourly' ? 'hour' : 'project' };
-      const post = marketplacePosting({ site: NAMES.freelancer, title: p.title, url: `https://www.freelancer.com/projects/${p.seo_url}`, postedAt: iso(at), description: p.description, salary, employmentType: p.type === 'hourly' ? 'Freelance, hourly' : 'Freelance, fixed price', note: skills.length ? `Skills: ${skills.join(', ')}.` : '' });
-      if (post) found.set(post.sourceUrl, { post, hits: matchCount(text, words) });
+      const m = freelancerItem(p, words);
+      if (!m) continue;
+      if (m.at <= since) continue;
+      newest = Math.max(newest, m.at);
+      found.set(m.post.sourceUrl, { post: m.post, hits: m.hits, id: String(p.id) });
     }
   }
   return { items: [...found.values()], newest };
+}
+
+// One project by its id, for the 24 hour refresh: a project that is not found, deleted or no longer open is gone (the API's own status field).
+const PROJECT = 'https://www.freelancer.com/api/projects/0.1/projects/';
+export async function readFreelancerProject({ fetch, id }) {
+  const q = new URLSearchParams({ full_description: 'true', job_details: 'true' });
+  const res = await get(`${PROJECT}${encodeURIComponent(String(id))}/?${q}`, fetch, 'application/json');
+  if (res.status === 404 || res.status === 410) return { gone: true };
+  if (res.status !== 200) throw new Error(`http ${res.status}`);
+  const body = await res.json();
+  const p = body && body.result;
+  if (!p || typeof p !== 'object') throw new Error('the answer changed shape');
+  if (p.deleted || (typeof p.status === 'string' && p.status !== 'active')) return { gone: true };
+  const m = freelancerItem(p, []);
+  if (!m) throw new Error('the answer changed shape');
+  return { post: m.post };
+}
+// One request for each id, in turn at the reader's pace: a pass stops after three failures in a row, and after `limit` requests. The ids
+// it did not reach have no entry in the answer: they wait for a later pass (nothing is dropped). `gate.used` carries the pace across calls.
+async function readEach(ids, { fetch, sleep, limit, gate }) {
+  const got = new Map();
+  let bad = 0;
+  let n = 0;
+  for (const id of ids) {
+    if (n >= limit || bad >= 3) break;
+    if (gate.used) await sleep(graph().freelanceRead.paceMs);
+    gate.used = true;
+    n++;
+    try { got.set(id, await readFreelancerProject({ fetch, id })); bad = 0; } catch (e) { got.set(id, { error: e.message }); bad++; }
+  }
+  return got;
 }
 
 const AGO = { min: 60000, hr: 3600000, hour: 3600000, day: 86400000, week: 604800000, month: 2592000000 };
@@ -185,6 +224,68 @@ export const freelanceDue = (state, profile, now) => {
   return !last || sourceDue(Date.parse(last), now, frequencyOf(profile));
 };
 
+// The one posting ingest of the free reads (a free read is not a routed search round).
+async function ingestFreelance({ postings, source, foundBy, profile, now, fetch, lines }) {
+  const q = profile.search || {};
+  const before = loadState().routed;
+  const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
+  for (const h of plan.held) lines.push(`freelance:${source}: ${h.detail.replace(/^routed:job_postings: /, '')}`);
+  plan.held = [];
+  plan.need = 'freelance';
+  plan.foundBy = foundBy;
+  plan.noClock = true;
+  const r = persistIngest(plan, now);
+  updateState((st) => { st.routed = before; });
+  return r;
+}
+
+// The time of the last read of a Freelancer.com project, on its job (the one field the 24 hour check uses).
+const stamp = (items) => updateState((st) => {
+  for (const it of items) {
+    const j = it.id && st.jobs[normalizeUrl(it.post.applyLinks[0].url)];
+    if (j) { j.freelancerId = String(it.id); j.readAt = it.readAt; }
+  }
+});
+
+// A stored Freelancer.com project that was not read in the last 24 hours (API terms, section 5) is read again by its id, oldest first, at
+// the reader's pace and at most `refreshPerRun` for each pass: an open one goes through the one posting ingest (a changed text is a changed
+// posting, as for any job: its review is asked again), one that is not found, deleted or closed ends the way a posting that left its board
+// ends, and one that did not answer stays stale. A stale project is not handed to the check, a review or a list until a read works.
+export async function refreshStored({ fetch, profile, now = Date.now(), sleep = sleepMs, ingest = null, gate = { used: false } }) {
+  const lines = [];
+  const finished = ['skipped', 'closed', ...graph().terminal];
+  const due = Object.values(loadState().jobs).filter((j) => freelancerStale(j, now) && !finished.includes(j.status)).sort((a, b) => (Date.parse(a.readAt) || 0) - (Date.parse(b.readAt) || 0));
+  if (!due.length) return { refreshed: 0, ended: 0, failed: 0, waiting: 0, lines };
+  const got = await readEach(due.map((j) => j.freelancerId), { fetch, sleep, limit: graph().freelanceRead.refreshPerRun, gate });
+  const open = [];
+  const gone = [];
+  let failed = 0;
+  for (const j of due) {
+    const r = got.get(j.freelancerId);
+    if (!r) continue;
+    if (r.error) { failed++; lines.push(`freelance:freelancer: refresh of project ${j.freelancerId} failed (${r.error}), it is held back`); } else if (r.gone) gone.push(j.key); else open.push({ key: j.key, post: r.post });
+  }
+  if (open.length) await (ingest || ((postings, source) => ingestFreelance({ postings, source, foundBy: 'freelance', profile, now, fetch, lines })))(open.map((x) => x.post), 'freelancer');
+  const at = new Date(now).toISOString();
+  updateState((st) => {
+    for (const x of open) if (st.jobs[x.key]) st.jobs[x.key].readAt = at;
+    for (const k of gone) {
+      const j = st.jobs[k];
+      if (!j) continue;
+      if (graph().transitions[j.status] && graph().transitions[j.status].includes('closed')) { j.status = 'closed'; bump(j); j.statusAt = at; } else j.warnings = [...new Set([...(j.warnings || []), 'closed on its board'])];
+    }
+  });
+  return { refreshed: open.length, ended: gone.length, failed, waiting: due.length - got.size, lines };
+}
+
+// For the work list: the refresh of the stored projects before a check, a review or a list reads them, and its failure lines as held lines.
+export async function refreshFreelancer({ fetch, profile, now = Date.now(), sleep = sleepMs }) {
+  if (!['also', 'only'].includes(profile.freelance)) return null;
+  const r = await refreshStored({ fetch, profile, now, sleep });
+  updateState((st) => { st.held = [...(st.held || []).filter((h) => !String(h.detail).startsWith('freelance:freelancer: refresh of')), ...r.lines.filter((l) => l.startsWith('freelance:freelancer: refresh of')).map((detail) => ({ reason: 'source_empty', detail }))]; });
+  return r;
+}
+
 // Each source in turn, then each one's projects through the one posting ingest (a project is stored once, by its link). A source that fails
 // writes one `freelance:<source>: <reason>` line and does not stop the others; its cursor stays.
 export async function runFreelance({ fetch, profile, state = loadState(), now = Date.now(), sleep = sleepMs, words: given, only = null, foundBy = 'freelance', ingestImpl = null }) {
@@ -200,19 +301,12 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
   let kept = 0;
   let fetched = 0;
   if (!words.length) return { words, fetched, kept, sources: {}, lines };
-  const q = profile.search || {};
-  const run = ingestImpl || (async (postings, source) => {
-    const before = loadState().routed;
-    const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
-    for (const h of plan.held) lines.push(`freelance:${source}: ${h.detail.replace(/^routed:job_postings: /, '')}`);
-    plan.held = [];
-    plan.need = 'freelance';
-    plan.foundBy = foundBy;
-    plan.noClock = true;
-    const r = persistIngest(plan, now);
-    updateState((s) => { s.routed = before; }); // a free read is not a routed search round
-    return r;
-  });
+  const run = ingestImpl || ((postings, source) => ingestFreelance({ postings, source, foundBy, profile, now, fetch, lines }));
+  const gate = { used: false };
+  if (!only || only.includes('freelancer')) {
+    const done = await refreshStored({ fetch, profile, now, sleep, ingest: run, gate });
+    lines.push(...done.lines);
+  }
   for (const [i, source] of SOURCES.entries()) {
     if (only && !only.includes(source)) continue;
     if (i > 0 && Object.keys(results).length) await sleep(graph().freelanceRead.paceMs);
@@ -225,12 +319,32 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
     });
     const since = mine.lastAt ? Date.parse(mine.lastAt) : first;
     try {
+      if (source === 'freelancer' && gate.used) await sleep(graph().freelanceRead.paceMs);
       const r = await READERS[source]({ fetch, words, since: Math.max(since, first), now, sleep, etags: same ? mine.etags || {} : {} });
+      if (source === 'freelancer') gate.used = true;
+      // A carried Freelancer.com project that was not read in the last 24 hours is read again by its id before it goes on: an open one
+      // takes the new data, a gone one leaves, and one that did not answer (or waits for a later pass) stays in the carry, held back.
+      let usable = carried;
+      let heldBack = [];
+      if (source === 'freelancer') {
+        const stale = (c) => !c.id || !(Date.parse(c.readAt) > now - FREELANCER_FRESH_MS);
+        const due = carried.filter(stale);
+        if (due.length) {
+          const got = await readEach(due.map((c) => c.id).filter(Boolean), { fetch, sleep, limit: graph().freelanceRead.refreshPerRun, gate });
+          usable = [];
+          for (const c of carried) {
+            if (!stale(c)) { usable.push(c); continue; }
+            const g = c.id && got.get(c.id);
+            if (g && g.post) usable.push({ ...c, post: g.post, readAt: iso(now) }); else if (!g || g.error) heldBack.push(c);
+            if (g && g.error) lines.push(`freelance:freelancer: refresh of project ${c.id} failed (${g.error}), it is held back`);
+          }
+        }
+      }
       // The projects this read found and the ones an earlier run carried, minus the ones already stored: put in order (more of the
       // person's words first, then the newest), take the first of them, and carry the rest to the next run. None is dropped.
       const have = new Set(Object.keys(loadState().jobs || {}));
       const pool = new Map();
-      for (const it of [...carried.map((c) => ({ since: c.since, post: c.post, hits: matchCount(`${c.post.title} ${c.post.description}`, words) })), ...r.items]) {
+      for (const it of [...usable.map((c) => ({ since: c.since, id: c.id, readAt: c.readAt, post: c.post, hits: matchCount(`${c.post.title} ${c.post.description}`, words) })), ...r.items.map((x) => ({ ...x, readAt: iso(now) }))]) {
         const k = normalizeUrl(it.post.applyLinks[0].url);
         if (!have.has(k) && !pool.has(k)) pool.set(k, it);
       }
@@ -240,9 +354,10 @@ export async function runFreelance({ fetch, profile, state = loadState(), now = 
       fetched += take.length;
       const out = take.length ? await run(take.map((x) => x.post), source) : { added: 0 };
       kept += out.added || 0;
-      results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length, ...(out.keys && out.keys.length ? { keys: out.keys } : {}) };
+      if (source === 'freelancer') stamp(take);
+      results[source] = { found: r.items.length, added: out.added || 0, waiting: rest.length + heldBack.length, ...(out.keys && out.keys.length ? { keys: out.keys } : {}) };
       if (r.failed && r.failed.length) lines.push(`freelance:${source}: ${r.failed.length} feed${r.failed.length > 1 ? 's' : ''} did not answer (${r.failed[0]})`);
-      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...(rest.length && !slice ? { carry: rest.map((x) => ({ since: x.since || iso(now), post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
+      next[source] = { lastAt: iso(r.newest), ...(r.etags ? { etags: r.etags } : {}), ...((rest.length || heldBack.length) && !slice ? { carry: [...rest, ...heldBack].map((x) => ({ since: x.since || iso(now), ...(x.id ? { id: x.id, readAt: x.readAt } : {}), post: { ...x.post, description: String(x.post.description || '').slice(0, 1500) } })) } : {}) };
     } catch (e) {
       lines.push(`freelance:${source}: ${e.message}`);
       results[source] = { error: e.message };
