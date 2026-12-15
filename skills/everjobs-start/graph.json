@@ -135,6 +135,7 @@
       "withdrawn"
     ],
     "stopped": [
+      "shortlisted",
       "prepared",
       "closed",
       "skipped"

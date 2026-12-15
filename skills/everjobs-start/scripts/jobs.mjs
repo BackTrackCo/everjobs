@@ -47,7 +47,7 @@ import { addWatch, removeWatch } from './lib/watchlist.mjs';
 import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, storeOne } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
-import { applyFactAnswer, cardsOf, splitShowable, collectFacts, factPages, factValueOf, referralPages, splitByOptions, workingNow } from './lib/facts.mjs';
+import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
@@ -2085,6 +2085,16 @@ const commands = {
         updateState((s) => { s.start.afterPick = { ...after, saidAt: new Date().toISOString() }; });
         return out({ say, next: 'say the say line as printed' });
       }
+      // More open questions than one card holds: the model groups the ones that ask the same thing first ("Have you ever worked at Acme?"
+      // and "... at Beta?" are one question), so each meaning is asked once.
+      const toGroup = openToGroup(st);
+      if (toGroup.length > CARD_PAGES) {
+        return out({
+          group: toGroup.map((g) => [g.id, [...new Set(g.jobs.map((j) => j.company))].join('; ')]),
+          count: toGroup.length,
+          next: 'group the questions that ask the same thing, by meaning: [id, companies] for each open question. Run J facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' (a file path works too; [] when none ask the same thing), then J ask facts again. A question that differs in meaning stays out of every group.',
+        });
+      }
       const answers = factPages(collectFacts(st), { working: workingNow(givenResumeText(profile), profile.facts || {}) });
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
@@ -2409,7 +2419,15 @@ const commands = {
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
   },
   // The answer to one merged fact question, recorded for every job it names (and as the profile fact when it is one).
-  async facts([sub, id, ...rest]) {
+  async facts([sub, id, ...rest], flags = {}) {
+    if (sub === 'merge') {
+      // The model's grouping of open questions by meaning: ask each meaning once. Code checks that every id is an open question.
+      if (flags.json === undefined || flags.json === true) return out({ error: 'facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' ([] when none ask the same thing)' }, 2);
+      try {
+        const list = readJsonArg(String(flags.json));
+        return out(updateState((st) => ({ grouped: mergeFacts(st, list), next: 'run J ask facts again' })));
+      } catch (e) { return out({ error: e.message }, 2); }
+    }
     const plan = loadState().factPlan || {};
     if (!['answer', 'skip'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id>' }, 2);
     if (!plan[id]) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
@@ -2425,6 +2443,18 @@ const commands = {
     }
     const value = given;
     if (!value) return out({ error: 'facts answer <id> <value>' }, 2);
+    // `--except <company or job key>[,...]`: a grouped question's answer covers all but these jobs. They stay asked, each on its own.
+    let except = [];
+    if (flags.except !== undefined) {
+      if (!plan[id].merged) return out({ error: '--except applies to a grouped question only' }, 2);
+      const names = String(flags.except).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+      except = plan[id].jobs.filter((x) => names.includes(String(x.key).toLowerCase()) || names.includes(String(x.company).toLowerCase())).map((x) => x.key);
+      const unknown = names.filter((n) => !plan[id].jobs.some((x) => String(x.key).toLowerCase() === n || String(x.company).toLowerCase() === n));
+      if (unknown.length) return out({ error: `not in this question: ${unknown.join(', ')}` }, 2);
+      if (except.length === plan[id].jobs.length) return out({ error: 'every job is an exception: answer them one by one, or skip them' }, 2);
+      plan[id] = { ...plan[id], jobs: plan[id].jobs.filter((x) => !except.includes(x.key)) };
+      updateState((st) => { const m = ((st.factGroups || {}).merges || {})[String(id).split('#')[0]]; if (m) m.except = [...new Set([...(m.except || []), ...except])]; });
+    }
     const profile = readProfile();
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date), none for one job's own pay range.
     const keep = factValueOf(plan[id], value);
@@ -2442,7 +2472,7 @@ const commands = {
       delete s.factPlan[id];
       return r.jobs.map((k) => ({ key: k, missing: ((s.jobs[k] && s.jobs[k].sheet && s.jobs[k].sheet.unanswered) || []).length }));
     });
-    return out({ recorded: r.jobs.length, jobs: left, needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
+    return out({ recorded: r.jobs.length, jobs: left, ...(except.length ? { except } : {}), needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
   },
   async fact([sub, name, ...rest]) {
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
@@ -2598,11 +2628,22 @@ const commands = {
   // The person said "try again" about a job: it is due work again.
   async retry(keys) {
     return out(updateState((s) => {
+      const restarted = [];
+      const unknown = [];
       for (const k of keys) {
-        if (s.jobs[k]) s.jobs[k].left = null;
+        const job = s.jobs[k];
+        if (job) job.left = null;
+        else if (itemKind(k) === 'job' && !(s.leftItems && s.leftItems[k])) unknown.push(k);
         if (s.leftItems && s.leftItems[k]) delete s.leftItems[k];
+        // A job the writer stopped (its result could not be read) goes back to be written again, in the next round's writer call.
+        if (job && job.status === 'stopped') {
+          applyOp(s, { op: 'transition', key: k, to: 'shortlisted' });
+          job.needsWriting = true;
+          s.held = s.held.filter((h) => !(h.reason === 'stopped' && String(h.detail || '').startsWith(`${job.company}: writing failed`)));
+          restarted.push(k);
+        }
       }
-      return { retried: keys.length };
+      return { retried: keys.length - unknown.length, ...(restarted.length ? { written_again: restarted } : {}), ...(unknown.length ? { unknown } : {}) };
     }));
   },
 

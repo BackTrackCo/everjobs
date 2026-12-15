@@ -14,7 +14,7 @@ const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const q = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
 const reset = () => {
   for (const f of ['answers.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.factGroups; delete s.factPlan; });
   J('profile', 'set', JSON.stringify({ eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test' } }));
 };
 // A prepared job with one open form question. The sheet is rebuilt from `questions` when the questions are asked.
@@ -45,13 +45,78 @@ test('a page the question tool cannot show is set aside and the others are asked
   assert.deepEqual(setAside.map((x) => [x.id, x.jobs]), [['b', ['b-job']]]);
 });
 
-test('410 held jobs and one question that ends in "an agency or other?": every question is asked', () => {
+test('410 held jobs and one question that ends in "an agency or other?": the other 409 are asked', () => {
   reset();
   openJob(0, 'Odd Placeholder', 'Who sent you to us, a friend, an agency or other?');
   for (let n = 1; n <= 409; n++) openJob(n, `Company ${n} Placeholder`, `Pick the best fit number ${n}?`);
+  const grouping = J('ask', 'facts');
+  assert.equal(grouping.code, 0, grouping.stdout.slice(0, 300));
+  assert.equal(grouping.json.error, undefined);
+  assert.equal(grouping.json.count, 410, 'every question comes to the model, the odd one too');
+  assert.equal(J('facts', 'merge', '--json', '[]').code, 0, 'none of them ask the same thing');
   const r = J('ask', 'facts');
   assert.equal(r.code, 0, r.stdout.slice(0, 300));
   assert.equal(r.json.error, undefined);
   assert.equal(r.json.count, 410, 'the odd question is asked too, in its own words');
   assert.equal(r.json.cards.flatMap((c) => c.questions).length, 410);
+});
+
+test('"Have you ever worked at X?" for 409 companies is one question that names them, and an exception is asked on its own', () => {
+  reset();
+  for (let n = 1; n <= 409; n++) openJob(n, `Company ${n} Placeholder`, `Have you ever worked at Company ${n} Placeholder?`);
+  const odd = openJob(0, 'Odd Placeholder', 'Who sent you to us, a friend, an agency or other?');
+  const first = J('ask', 'facts');
+  assert.equal(first.json.count, 410);
+  const ids = first.json.group.map((g) => g[0]).filter((id) => /have you ever worked at/.test(id));
+  assert.equal(ids.length, 409);
+  assert.equal(J('facts', 'merge', '--json', JSON.stringify([{ label: 'Have you ever worked at this company?', ids: ids.slice(0, 1) }])).code, 2, 'a group needs 2 ids');
+  assert.equal(J('facts', 'merge', '--json', JSON.stringify([{ label: 'Have you ever worked at this company?', ids: ['q:not asked'] }, ])).code, 2, 'an id that is not open is refused');
+  const merged = J('facts', 'merge', '--json', JSON.stringify([{ label: 'Have you ever worked at this company?', ids }]));
+  assert.equal(merged.code, 0, merged.stdout);
+  const r = J('ask', 'facts');
+  assert.equal(r.json.count, 2, 'the grouped question and the odd one');
+  const page = r.json.cards[0].questions.find((x) => /Have you ever worked/.test(x.question));
+  assert.match(page.question, /Company 1 Placeholder, .* and 401 more ask\./, 'it names the companies it covers');
+  const id = r.json.cards[0].ids[r.json.cards[0].questions.indexOf(page)];
+  assert.equal(r.json.cards[0].covers.flat().filter(Boolean).length, 409, 'the full list of companies is on the card');
+  const done = J('facts', 'answer', id, 'No', '--except', 'Company 7 Placeholder');
+  assert.equal(done.code, 0, done.stdout);
+  assert.equal(done.json.recorded, 408);
+  assert.deepEqual(done.json.except, [`https://boards.greenhouse.io/co7/jobs/7`]);
+  const st = store.loadState();
+  const left = Object.values(st.jobs).filter((j) => j.sheet.unanswered.length).map((j) => j.company).sort();
+  assert.deepEqual(left, ['Company 7 Placeholder', 'Odd Placeholder'], 'each other job has its own question answered, the exception and the odd one wait');
+  assert.equal(st.jobs['https://boards.greenhouse.io/co8/jobs/8'].sheet.fields.find((f) => /Have you ever/.test(f.label)).value, 'No');
+  const again = J('ask', 'facts');
+  assert.equal(again.json.count, 2, 'the exception is asked on its own');
+  assert.ok(odd.key);
+});
+
+test('a held job always shows in J work with its next step', () => {
+  reset();
+  const held = openJob(1, 'Held Placeholder', 'Pick one?');
+  store.updateState((s) => { s.jobs[held.key].parked = { key: `${held.key}@x`, reasons: ['eeo_missing'] }; });
+  const w = J('work');
+  assert.equal(w.code, 0, w.stdout.slice(0, 300));
+  const entry = w.json.inventory.find((i) => i.key === held.key);
+  assert.ok(entry, 'listed');
+  assert.match(entry.next, /J eeo question --key /);
+  assert.match(entry.next, /--skip/);
+});
+
+test('J retry writes a job again that the writer stopped, and says so', () => {
+  reset();
+  const j = openJob(1, 'Stopped Placeholder', 'Pick one?');
+  store.updateState((s) => { s.jobs[j.key].status = 'stopped'; s.held.push({ reason: 'stopped', detail: 'Stopped Placeholder: writing failed for "Why us?"' }); });
+  const listed = J('work').json.inventory.find((i) => i.key === j.key);
+  assert.equal(listed.stopped, true);
+  assert.match(listed.next, /J retry /);
+  const r = J('retry', j.key);
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual(r.json.written_again, [j.key]);
+  const st = store.loadState();
+  assert.equal(st.jobs[j.key].status, 'shortlisted');
+  assert.equal(st.jobs[j.key].needsWriting, true);
+  assert.equal(st.held.length, 0, 'the stop line is gone');
+  assert.deepEqual(J('retry', 'https://boards.greenhouse.io/nope/jobs/1').json.unknown, ['https://boards.greenhouse.io/nope/jobs/1']);
 });

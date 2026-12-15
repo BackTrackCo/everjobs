@@ -92,6 +92,18 @@ export async function prepareInCode({ fetch, profile }) {
     // A job the skill plans to apply to is prepared with no question, 10 at a time, best first. The count and the shortlist happen in
     // this one update, under the state lock, so two callers never shortlist past the set.
     for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
+    // A sheet that an optional demographic field once held (it holds nothing now) is built again, so the job it parked goes on.
+    for (const j of Object.values(s.jobs)) {
+      if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.sheet.eeoMissing || !j.questions) continue;
+      const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+      if (sheet.eeoMissing) continue;
+      const before = j.sheet.hash;
+      j.sheet = { ...sheet, passed: false };
+      checkJobSheet(j, null, profile);
+      // A yes covers the sheet the person saw: a changed sheet asks again.
+      if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
+      if (j.sheet.hash !== before) { j.fillReady = null; j.submitNow = null; }
+    }
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'shortlisted') continue;
       if (j.layoffDue) { out.waiting.push(j.key); continue; } // its layoff search comes before it is prepared

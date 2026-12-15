@@ -3,7 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
-import { applyPathOf, consentStatus, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, consentStatus, parkReasons, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { dollars, featureMonths, hintLines, outdatedLine } from './prices.mjs';
 import { employerName } from './employer.mjs';
@@ -375,6 +375,23 @@ export const setupActive = (state, profile, now = Date.now()) => {
 export const verdictPlaces = (profile = {}) => ((profile.unattended || {}).places || placesOf(profile));
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
 // The import matches and the period's ranking are made once for all the jobs.
+// A held job always names its next step. A reason that has no line of its own gets the general one.
+const SKIP_STEP = 'or skip it: J approve <key> --withdraw --skip "<reason>"';
+const PARK_NEXT = {
+  needs_facts: 'ask its missing answers with J ask facts',
+  unknown_field: 'ask the form question with J ask facts',
+  eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
+  forbidden_field: 'the form asks for something that is never filled: the person applies on the page themselves, or skip it',
+  form_changed: 'build its sheet again with J sheet build, then J sheet check',
+  needs_resume_file: 'ask the person for a resume file or the text of their work history, then J resume',
+  referral_pending: 'ask "Is your referral in?" with J ask referral',
+  fill_problem: 'look at the filled form with the person, then J unpark <key> or skip it',
+};
+export const parkNext = (reasons, key) => {
+  const steps = [...new Set(reasons.map((r) => PARK_NEXT[r] || `tell the person what stopped it (${plainReason(r)}), then J unpark <key> once it is resolved`))];
+  return `${steps.join('; ')}; ${SKIP_STEP}`.replaceAll('<key>', key);
+};
+
 function jobItems(state, overlay, now, profile, holdSetup) {
   const items = [];
   const inventory = [];
@@ -404,7 +421,12 @@ function jobItems(state, overlay, now, profile, holdSetup) {
       continue;
     }
     if (parkedNow(j, profile, overlay)) {
-      inventory.push({ key: j.key, title: j.title, company: j.company, parked: j.parked.reasons });
+      inventory.push({ key: j.key, title: j.title, company: j.company, parked: j.parked.reasons, next: parkNext(parkReasons(j, profile, overlay), j.key) });
+      continue;
+    }
+    // A job the writer stopped waits for the person's word: `J retry` writes it again.
+    if (j.status === 'stopped') {
+      inventory.push({ key: j.key, title: j.title, company: j.company, stopped: true, next: `its writing failed: J retry ${j.key} writes it again, ${SKIP_STEP.replace('<key>', j.key)}` });
       continue;
     }
     if (j.fillReady) {

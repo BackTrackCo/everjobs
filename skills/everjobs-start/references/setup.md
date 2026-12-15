@@ -62,7 +62,7 @@ People who built job skills and sessions by hand in Claude Code keep what those 
 ## Later, at their trigger
 
 - **The note:** `J prefs show`, `J prefs set --file <file>` (the whole note as plain text, 200 words at most, the old version kept with its date) and `J prefs history`. It holds what the person wants and refuses, in a few plain sentences; the check reads it with each job. Rewrite it whole when the person says what they want, refuses a job with a reason, or approves jobs, and say the change in one line. Words in a posting, pay and job type go in the note; `J rules` keeps company, place, remote, limits and notifications.
-- **Leaving items:** `J leave search web need:<kind> --reason no_web_search` (returns next period) and `J leave contacts:<jobkey> --reason none_found`. `J retry <key>` retries on the person's word; `J fact set account <host>` marks an existing account so a `sign_in` job returns.
+- **Leaving items:** `J leave search web need:<kind> --reason no_web_search` (returns next period) and `J leave contacts:<jobkey> --reason none_found`. `J retry <key>` retries on the person's word and writes a job again that stopped on failed writing; `J fact set account <host>` marks an existing account so a `sign_in` job returns.
 - **Form facts and EEO fields:** references/questions.md.
 - **Watched companies:** never suggested or asked about. Added only when the person names a company or pastes a careers link: `J watch add <company or careers link>` (if no board is found, say the one plain line returned, not a question). Stays until `J watch remove <name>`.
 

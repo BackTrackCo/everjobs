@@ -10,11 +10,13 @@ const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 // A card (one question-tool call) holds 4 pages; the rest come in the next card, right after.
 export const CARD_PAGES = 4;
 const NAMES_SHOWN = 3;
+// A question that groups several forms names more of them: the person sees whom the answer covers.
+const MERGED_NAMES_SHOWN = 8;
 const DAY = 86400000;
 
 // The groups: [{id, label, factKey, work, jobs: [{key, company, title, at, label, type, options, required}]}], from the sheets as they
 // are.
-export function collectFacts(state) {
+export function collectFacts(state, { raw = false } = {}) {
   const groups = new Map();
   for (const job of Object.values(state.jobs)) {
     if (!LIVE.includes(job.status) || !job.sheet) continue;
@@ -33,7 +35,70 @@ export function collectFacts(state) {
       groups.set(id, g);
     }
   }
-  return [...groups.values()];
+  const list = [...groups.values()];
+  return raw ? list : withMerges(list, state.factGroups);
+}
+
+// One question asked once. The model groups open questions by meaning (`J facts merge`): "Have you ever worked at Acme?" and "... at
+// Beta?" are one question that names the companies. The group keeps each job's own question text, so code saves the person's answer for
+// exactly those questions. A job named in `except` stays asked on its own.
+function withMerges(list, fg = {}) {
+  const merges = Object.entries(fg.merges || {});
+  if (!merges.length) return list;
+  const byId = new Map(list.map((g) => [g.id, g]));
+  const used = new Set();
+  const merged = [];
+  const apart = [];
+  for (const [id, m] of merges) {
+    const parts = (m.ids || []).map((x) => byId.get(x)).filter(Boolean);
+    const out = new Set(m.except || []);
+    const jobs = parts.flatMap((p) => p.jobs.filter((j) => !out.has(j.key)));
+    for (const p of parts) {
+      used.add(p.id);
+      const left = p.jobs.filter((j) => out.has(j.key));
+      if (left.length) apart.push({ ...p, jobs: left });
+    }
+    if (jobs.length) merged.push({ id, label: m.label, factKey: null, merged: true, jobs });
+  }
+  return [...merged, ...list.filter((g) => !used.has(g.id)), ...apart];
+}
+
+// The open questions the model has not looked at yet: a typed or chosen question of the form with no fact name and no job of its own.
+const groupable = (g) => g.id.startsWith('q:') && !g.id.includes('@') && !g.work && !g.factKey;
+export function openToGroup(state) {
+  const fg = state.factGroups || {};
+  const inMerge = new Set(Object.values(fg.merges || {}).flatMap((m) => m.ids || []));
+  const seen = new Set(fg.considered || []);
+  return collectFacts(state, { raw: true }).filter((g) => groupable(g) && !inMerge.has(g.id) && !seen.has(g.id));
+}
+
+// Saves the model's grouping: [{label, ids: [...]}, ...]. Every id must be a question that is open now and not yet grouped. Every open
+// question is then marked as looked at, so a question it left out is asked on its own. `[]` means none of them ask the same thing.
+export function mergeFacts(state, list) {
+  if (!Array.isArray(list)) throw new Error('merge takes a list: [{"label": "<one question for all>", "ids": ["q:...", "q:..."]}]');
+  const open = new Map(openToGroup(state).map((g) => [g.id, g]));
+  const fg = (state.factGroups ||= { considered: [], merges: {} });
+  const taken = new Set();
+  const made = [];
+  for (const m of list) {
+    const label = String((m && m.label) || '').trim();
+    const ids = Array.isArray(m && m.ids) ? [...new Set(m.ids)] : [];
+    if (!label || ids.length < 2) throw new Error('each group needs a label (one question for all) and 2 or more ids');
+    for (const id of ids) {
+      if (!open.has(id)) throw new Error(`not an open question that can be grouped: ${id}; run J ask facts again`);
+      if (taken.has(id)) throw new Error(`in two groups: ${id}`);
+      taken.add(id);
+    }
+    const id = `m:${normalizeQuestion(label)}`;
+    if (fg.merges[id] || made.includes(id)) throw new Error(`a group has this label already: ${label}`);
+    made.push(id);
+    fg.merges[id] = { label, ids, except: [] };
+  }
+  // A question that is no longer open is forgotten, so the same question on a later form is looked at again.
+  const now = new Set(collectFacts(state, { raw: true }).map((g) => g.id));
+  fg.considered = [...new Set([...(fg.considered || []), ...open.keys()])].filter((id) => now.has(id));
+  for (const [id, m] of Object.entries(fg.merges)) if (!m.ids.some((x) => now.has(x))) delete fg.merges[id];
+  return made.map((id) => ({ id, label: fg.merges[id].label, questions: fg.merges[id].ids.length }));
 }
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
@@ -74,8 +139,8 @@ const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 3)}...`
 const listWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 // Who asks, by company: "OpenAI asks.", "Jane Street and OpenAI ask.", "A, B, C and 2 more ask.".
 const companiesOf = (jobs) => [...new Set(jobs.map((j) => j.company).filter(Boolean))];
-const namesOf = (jobs) => { const c = companiesOf(jobs); return c.length <= NAMES_SHOWN ? listWords(c) : `${c.slice(0, NAMES_SHOWN).join(', ')} and ${c.length - NAMES_SHOWN} more`; };
-const asks = (jobs) => `${namesOf(jobs)} ask${companiesOf(jobs).length === 1 ? 's' : ''}.`;
+const namesOf = (jobs, shown = NAMES_SHOWN) => { const c = companiesOf(jobs); return c.length <= shown ? listWords(c) : `${c.slice(0, shown).join(', ')} and ${c.length - shown} more`; };
+const asks = (jobs, shown) => `${namesOf(jobs, shown)} ask${companiesOf(jobs).length === 1 ? 's' : ''}.`;
 // One answer for every job, or one for each job ({key: answer}) when the jobs differ (a date field takes a date, a text field the words).
 const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.key, f(j)])); const all = [...new Set(Object.values(v))]; return all.length === 1 ? all[0] : v; };
 
@@ -132,13 +197,14 @@ export function factPages(groups, opts = {}) {
     const typeHint = dated && !likelyAnswers(g, opts).length ? ` Give ${dated.parts ? partsPhrase(dated.parts) : 'a date'}.` : '';
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
     const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
-    const question = clip(`${lead} ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs)}${typeHint}`, 280);
+    const question = clip(`${lead} ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}${typeHint}`, 280);
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));
     const facts = Object.fromEntries(answers.filter((a) => a.fact !== undefined && a.fact !== a.value).map((a) => [a.label, a.fact]));
     pages.push({
       id: g.id,
+      ...(g.merged ? { covers: companiesOf(g.jobs) } : {}),
       question: { header, question, multiSelect: false, options: answers.map((a) => ({ label: a.label, description: a.description })) },
-      plan: { label: g.label, factKey: g.factKey, ...(g.work ? { work: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
+      plan: { label: g.label, factKey: g.factKey, ...(g.work ? { work: true } : {}), ...(g.merged ? { merged: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
     });
   }
   return pages;
@@ -171,7 +237,7 @@ export const cardsOf = (pages) => {
       seen.set(p.question.header, n);
       return n === 1 ? p.question : { ...p.question, header: `${clip(p.question.header, 9)} ${n}` };
     });
-    cards.push({ questions, ids: part.map((p) => p.id) });
+    cards.push({ questions, ids: part.map((p) => p.id), ...(part.some((p) => p.covers) ? { covers: part.map((p) => p.covers || null) } : {}) });
   }
   return cards;
 };
