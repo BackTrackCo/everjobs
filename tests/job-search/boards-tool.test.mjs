@@ -312,7 +312,7 @@ test('a demo board and a demo job are never read into the state: a listed board,
   assert.ok(!f.calls.some((c) => /leverdemo|olympicagency/.test(c.url)));
 });
 
-test('a board of paid studies is not read, and a job of a recruiting agency carries the recruiter warning', async () => {
+test('a board of paid studies is not read, and a job of a recruiting agency carries no code-made recruiter warning', async () => {
   reset();
   const fake = JSON.parse(fs.readFileSync(path.join(FIX, 'fake-boards.json'), 'utf8'));
   const st = store.emptyState();
@@ -321,21 +321,18 @@ test('a board of paid studies is not read, and a job of a recruiting agency carr
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: { title: ['accountant', 'designer'] }, fetch: f, now: NOW, zstd: true });
   assert.deepEqual(p.jobs.map((j) => j.title), ['Senior Staff Product Designer - AI | Deel'], 'no paid study');
   assert.ok(!f.calls.some((c) => /prolificacademicltd/.test(c.url)));
-  assert.match(p.jobs[0].warnings.join(' '), /recruiter board/);
-  assert.equal(p.counts[0].recruiter, true);
+  assert.doesNotMatch(p.jobs[0].warnings.join(' '), /recruiter/, 'the review judges a recruiter post from its text: code keeps no list of names');
 });
 
-test('a recruiter board is marked in the job warnings, and the names are data in one place', async () => {
+test('no company is flagged as a recruiter by a word inside its name', async () => {
   reset();
   const st = store.emptyState();
-  st.search.boards = [{ name: 'Jobgether', ats: 'lever', token: 'jobgether', region: 'us', from: 'model', lastRead: null }];
-  const f = world({ files: false, lists: false, boards: { [`${LV}jobgether`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-20'), workplaceType: 'remote' }] } });
+  st.search.boards = [{ name: 'Nuclera', ats: 'lever', token: 'nuclera', region: 'us', from: 'model', lastRead: null }];
+  const f = world({ files: false, lists: false, boards: { [`${LV}nuclera`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-01') }] } });
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
-  assert.equal(p.counts[0].recruiter, true);
-  assert.match(p.jobs[0].warnings.join(' '), /recruiter board/);
-  assert.equal(bs.isRecruiter('clera', ''), true);
-  assert.equal(bs.isRecruiter('acme', 'Acme'), false);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).recruiterBoards, ['clera', 'jobgether', 'hirehire']);
+  assert.ok(!p.jobs.some((j) => /recruiter/.test((j.warnings || []).join(' '))));
+  assert.equal(bs.isRecruiter, undefined, 'the substring match is gone');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).recruiterBoards, undefined);
 });
 
 test('the short show line has pay, place and work mode', () => {
