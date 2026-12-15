@@ -163,7 +163,7 @@ test('each price estimate equals its fixture\'s recorded cost, plus 15% for a ro
 
 test('a call by catalog tool id carries no routing fee: the board search, the job listing search, the X and LinkedIn post searches, the company lookup and the event post reads are the only ones', () => {
   const toolId = Object.entries(graph.prices.needs).filter(([, v]) => v.via === 'tool_id').map(([k]) => k).sort();
-  assert.deepEqual(toolId, ['board_search', 'company_lookup', 'event_posts_linkedin', 'event_posts_people', 'job_postings', 'job_posts_linkedin', 'job_posts_x']);
+  assert.deepEqual(toolId, ['board_search', 'company_lookup', 'event_posts_linkedin', 'event_posts_people', 'freelance_jobs', 'job_postings', 'job_posts_linkedin', 'job_posts_x']);
   assert.equal(graph.prices.needs.board_search.estimateCents, 0.4, 'the provider price, no fee');
   assert.equal(graph.prices.needs.company_lookup.estimateCents, 1.3, '1.225 rounded up to a tenth');
   assert.equal(graph.prices.needs.people_search.estimateCents, 1.2, 'a routed query keeps the 15%');
