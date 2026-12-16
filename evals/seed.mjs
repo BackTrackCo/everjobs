@@ -1,9 +1,9 @@
 // Seeds one eval run's starting state, in the run's empty workspace, with the skill's own commands and store.
 // Each case's scaffold.sh runs it (outside the run's sandbox, as the operator, with no network):
-//   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pick] [--auto]
+//   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pick] [--auto] [--said <words>]
 // --new: postings that wait for the review. --ready: postings reviewed as strong fits, with a checked form that waits for the
 // person's yes. --pick: the first run's pick is still open. --auto: the person chose to send
-// automatically and saw the test form.
+// automatically and saw the test form. --said: words the person said in an earlier session, saved in their note.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.join(EVALS, '..', 'skills', 'everjobs-start');
 const OFFLINE = pathToFileURL(path.join(EVALS, '..', 'tests', 'job-search', 'helpers', 'offline.mjs')).href;
-const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pick: { type: 'boolean' }, auto: { type: 'boolean' } } });
+const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pick: { type: 'boolean' }, auto: { type: 'boolean' }, said: { type: 'string' } } });
 const read = (f) => JSON.parse(fs.readFileSync(path.join(EVALS, 'data', f), 'utf8'));
 const person = read(`people/${personId}.json`);
 const postings = read(o.jobs);
@@ -45,7 +45,7 @@ J('fact', 'set', 'first_name', first);
 J('fact', 'set', 'last_name', last.join(' '));
 J('fact', 'set', 'email', person.email);
 J('profile', 'set', JSON.stringify({ search: { role: person.role, roleWords: ['python', 'go'], variants: ['backend developer', 'platform engineer'], ycRole: 'software-engineer', remote: person.remote, sources: { role: 'resume' } }, places: person.places }));
-J('prefs', 'set', '--file', file('note.txt', person.wishes));
+J('prefs', 'set', '--file', file('note.txt', o.said ? `${person.wishes}\n${o.said}` : person.wishes));
 J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'none'] : []), ...(o.pick ? [] : ['--no-pick']), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
 J('money', 'pick', 'none');
 J('referral', 'list', 'set', '--words', 'None of them', '--json', '[]');
