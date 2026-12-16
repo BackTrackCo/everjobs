@@ -40,7 +40,7 @@ export async function tick(ctx) {
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
   // An updated plugin: the new version takes over, so the watcher exits and `J watch` starts again on it. While a batch of applications is open
   // the old version finishes it first.
-  const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir, now });
+  const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir });
   if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
   if (h.state === 'replaced' && !(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) return { lines: [UPDATED_LINE], stop: true };
   const profile = readProfile();

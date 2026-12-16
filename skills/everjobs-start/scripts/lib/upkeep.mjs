@@ -307,7 +307,7 @@ export function upkeep({ save = true, attended = false } = {}) {
   for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || i.id === 'unattended_search_copy'))) {
     if (!it.needed(ctxNow())) continue;
     const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
-    // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
+    // A line for the person is an update note: it stays in the notes (notes.mjs) until an attended `J report` prints it or `J notes seen` clears it.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
   if (waiting) return null;

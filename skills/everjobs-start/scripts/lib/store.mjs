@@ -7,8 +7,8 @@ import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 
-// The schema of state.json. A release keeps the saved data readable by the version before it (a rollback or an update that has not handed over
-// yet reads the same file), so a release that adds fields keeps this number and a reader keeps the fields it does not know. Raise it only
+// The schema of state.json. A release keeps the saved data readable by the version before it (an old `J` that is still open after an update
+// reads the file the new version wrote), so a release that adds fields keeps this number and a reader keeps the fields it does not know. Raise it only
 // for a change that the older code would misread, and then write `minReader` (the lowest code schema that can still read the file).
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the

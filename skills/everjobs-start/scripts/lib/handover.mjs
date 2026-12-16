@@ -44,7 +44,7 @@ export function installedTarget({ skillDir = SKILL_DIR, configDir = configDirOf(
 
 // current: not marked. unknown: marked, and installed_plugins.json cannot be read, so the old version stays and the next tick looks again.
 // replaced: marked, and the new version can take over. removed: marked, and nothing is installed to take over.
-export function handover({ skillDir = SKILL_DIR, configDir = configDirOf(), now = Date.now() } = {}) {
+export function handover({ skillDir = SKILL_DIR, configDir = configDirOf() } = {}) {
   if (!orphaned(skillDir)) return { state: 'current' };
   const installed = readInstalled(configDir);
   if (!installed) return { state: 'unknown' };

@@ -27,7 +27,7 @@ const install = (...roots) => fs.writeFileSync(path.join(config, 'plugins', 'ins
 const reset = () => { store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.release; }); };
 const NOW = Date.parse('2026-12-11T10:00:00Z');
 const tickAt = async (skillDir, extra = {}) => {
-  await lease.claimLease({ holder: 'w', now: NOW });
+  await lease.claimLease({ holder: 'w' });
   return watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null }, skillDir: skillOf(skillDir), configDir: config, ...extra });
 };
 
@@ -37,21 +37,21 @@ test('handover: current, replaced, removed and unknown are told apart by files a
   install(b);
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'current');
   fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
-  const r = ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW + 1000 });
+  const r = ho.handover({ skillDir: skillOf(a), configDir: config });
   assert.equal(r.state, 'replaced');
   assert.equal(r.target.script, fs.realpathSync(path.join(skillOf(b), 'scripts', 'jobs.mjs')));
   // a target that is itself marked, or has no code, is not a target
   fs.writeFileSync(path.join(b, '.orphaned_at'), String(NOW));
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'removed');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed');
   fs.rmSync(path.join(b, '.orphaned_at'));
   install(path.join(cache, 'missing'));
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'removed');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed');
   fs.rmSync(path.join(config, 'plugins', 'installed_plugins.json'));
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'unknown', 'no installed_plugins.json: the old version stays, and the next tick looks again');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'unknown', 'no installed_plugins.json: the old version stays, and the next tick looks again');
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), '{ not json');
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'unknown');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'unknown');
   install(b);
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'replaced');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'replaced');
   assert.equal(ho.passes({ state: 'replaced' }), true);
   assert.equal(ho.passes({ state: 'unknown' }), false);
 });

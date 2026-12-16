@@ -1,5 +1,5 @@
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
-// the agent has said them and run `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
+// an attended `J report` prints them or the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
 // check, or what the skill does for them, add a note with the next id.
 export const NOTES = [
   { id: 1, lines: [
