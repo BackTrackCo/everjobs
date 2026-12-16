@@ -61,11 +61,15 @@ test('the contacts of a stopped fit job keep their intro and their unsent email 
   assert.deepEqual(em.candidates(st).map((c) => c.ref), [`contact:${stopped.key}:Lee`]);
 });
 
-test('the author of an HN post becomes a contact whose address is flagged by code, from the post text', async () => {
+test('the author of an HN post that the post review turns into a job becomes a contact whose address is flagged by code, from the post text', async () => {
   reset({ posts: [{ url: 'https://news.ycombinator.com/item?id=77', author: 'poster', source: 'hn', text: 'Acme hiring, mail jobs@acme.test https://job-boards.greenhouse.io/acme/jobs/9', status: 'new' }] });
   const gh = { jobs: [{ id: 9, title: 'Software Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: 'x' }] };
   const fetch = async (u) => ({ ok: true, status: 200, url: u, json: async () => gh, text: async () => '' });
-  await ing.resolveBoardPosts({ profile: {}, overlay: empty, fetch, now: NOW });
+  const url = 'https://news.ycombinator.com/item?id=77';
+  const posting = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: '2026-11-20', employmentType: '', salary: null, applyLinks: [{ url: 'https://job-boards.greenhouse.io/acme/jobs/9', publisher: '' }], description: 'x', sourceUrl: url };
+  const obj = { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, batch: [url], postings: [posting], outcomes: [{ url, outcome: 'job', role: 'Software Engineer', employer: 'Acme' }], leads: [] };
+  const out = await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch, now: NOW });
+  assert.deepEqual(out.held, []);
   const c = Object.values(store.loadState().contacts)[0]?.[0];
   assert.ok(c, 'a contact');
   assert.equal(c.emailFromPost, true);
