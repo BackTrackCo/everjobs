@@ -28,7 +28,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 
 | | Free | With Tenjin (optional, paid per search) |
 | --- | --- | --- |
-| Jobs | Public company boards (Greenhouse, Lever, Ashby), Hacker News "Who is hiring?", Y Combinator jobs, web search | Also LinkedIn, Indeed and other job boards, and hiring posts on X |
+| Jobs | Public company boards (Greenhouse, Lever, Ashby), Hacker News "Who is hiring?", Y Combinator jobs, freelance boards when you ask for freelance work, web search | Also LinkedIn, Indeed and other job boards, hiring posts on X, and Upwork projects |
 | People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
 | Events | Public event pages | Also the web, and posts on X and LinkedIn |
 | Writing | Claude Opus writes your answers using your writing rules | Tenjin's writer writes them instead, so you use less of your Claude plan |

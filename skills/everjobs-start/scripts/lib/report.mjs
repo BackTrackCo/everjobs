@@ -27,6 +27,7 @@ export const REASONS = {
   multiple_matches: 'more than one job on the board matches',
   no_careers_page: 'no careers page on the employer\'s own site lists the job',
   sign_in_wall: 'the careers page needs a sign-in',
+  marketplace: 'a project on a freelance site; open it and answer on the site',
   yc_platform_only: 'a Y Combinator job with no employer posting found; apply at its Y Combinator link',
 };
 
