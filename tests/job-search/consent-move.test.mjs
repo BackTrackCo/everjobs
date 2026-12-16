@@ -148,10 +148,35 @@ test('J rules remove keeps the consent when no limit changes: a second rule for 
 
 test('J rules remove of a live place, remote or fill_only rule stops the consent', () => {
   for (const [effect, value] of [['place', 'Berlin'], ['remote', true], ['fill_only', true]]) {
-    setup({ ...base, unattended: { minScore: 70, hosts: ['greenhouse'] } });
+    setup(base);
     ov.addRule({ effect, value, words: 'a live rule' });
     consent();
     assert.equal(runJobs(home, ['rules', 'remove', idOf(effect)]).code, 0);
     assert.equal(status().reason, 'rules_changed', effect);
   }
+});
+
+test('a consent a looser limit already failed is never bound again: upkeep move or a wrapped removal in the same or a later J call', async () => {
+  for (const [effect, value] of [['fill_only', true], ['period_max', 5]]) {
+    setup(base);
+    ov.addRule({ effect, value, words: 'a live limit' });
+    consent();
+    assert.equal(runJobs(home, ['rules', 'remove', idOf(effect)]).code, 0);
+    assert.equal(status().reason, 'rules_changed', `${effect}: removal plus the upkeep move`);
+    // already stale when the update arrives, then the first upkeep run moves the excluded company
+    setup(base);
+    ov.addRule({ effect, value, words: 'a live limit' });
+    consent();
+    ov.removeRule(idOf(effect));
+    assert.equal(status().reason, 'rules_changed');
+    const { upkeep } = await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs');
+    upkeep({ save: false });
+    assert.equal(status().reason, 'rules_changed', `${effect}: stale before the upkeep move`);
+  }
+  setup({ ...base, unattended: { minScore: 70, hosts: ['greenhouse'] } });
+  fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'f1', effect: 'fill_only', value: true, words: 'fill only', date: '2026-11-20' }, { id: 'o1', effect: 'exclude_term', value: 'crypto', words: 'no crypto', date: '2026-11-20' }], lessons: [] }));
+  consent();
+  assert.equal(runJobs(home, ['rules', 'remove', 'f1']).code, 0);
+  assert.equal(runJobs(home, ['rules', 'remove', 'o1']).code, 0);
+  assert.equal(status().reason, 'rules_changed', 'an old rule removed after the fill-only removal');
 });

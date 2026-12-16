@@ -2,7 +2,7 @@ import path from 'node:path';
 import { readJson, stateDir } from './paths.mjs';
 import { loadState, updateState } from './store.mjs';
 import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
-import { limitsOf } from './apply.mjs';
+import { consentStatus, limitsOf } from './apply.mjs';
 import { guardOf } from './guards.mjs';
 
 // Upkeep may move a saved value to its new home (a company the person excluded, from the settings to a rule). That changes the hash that a
@@ -34,7 +34,8 @@ export function keepConsentThrough(move) {
   const limitsBefore = effectiveLimits(readProfile(), loadOverlay());
   const c0 = loadState().consent || {};
   const was = {
-    unattended: Boolean(c0.unattended && c0.unattended.rulesHash === before),
+    // Current means the whole status is ok: a consent that a looser limit already failed is never bound again by code.
+    unattended: Boolean(c0.unattended) && consentStatus({ consent: c0 }, readProfile(), loadOverlay()).ok,
     dryRun: Boolean(c0.dryRun && c0.dryRun.confirmedAt && c0.dryRun.rulesHash === before),
     email: Boolean(c0.email && c0.email.rulesHash === before),
   };
