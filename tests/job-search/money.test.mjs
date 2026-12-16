@@ -252,7 +252,7 @@ test('the text after the install pins the funding step, the Terms line, the fee 
   assert.match(install.steps, /Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place/);
   assert.equal(install.say, money.paymentSay('missing', { features: ['sources'], searchNow: true }), 'the setup pick: the free search starts now');
   assert.equal(install.amountLine, null, 'the Pay page shows the amount');
-  assert.match(install.steps, /`tenjin balance --wait`.*`run_in_background: true`.*start the free search at once \(J work\): nothing waits for the payment/, 'the search never waits for the payment');
+  assert.match(install.steps, /`"\$\(command -v eververb \|\| echo tenjin\)" balance --wait`.*`run_in_background: true`.*start the free search at once \(J work\): nothing waits for the payment/, 'the search never waits for the payment');
 });
 
 test('the installed-CLI path passes no limit, and the person sees no limit in the question or after the install', () => {

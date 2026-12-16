@@ -251,7 +251,9 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
   // Nothing paid runs until this payment is done: the free search goes on meanwhile, and the Pay page in the browser shows the amount.
   const waits = NOT_READY.includes(status);
   const command = covered ? null : missing ? installCommand(amount, budget === null ? 1 : budget, platform) : outdated ? `${refreshCommand(platform)} && ${cliAfterInstall(`fund ${amount}`, platform)}` : `${cliName()} fund ${amount}`;
-  const goOn = `start \`tenjin balance --wait\` (a read-only watch for the funds) with the Bash tool's \`run_in_background: true\` and ${searchNow ? 'start the free search at once (J work)' : 'go on with the turn'}: nothing waits for the payment. When the wait returns, run J tenjin.`;
+  // Right after the installer the shell picks the name, as for the fund step after a refresh.
+  const watch = needsInstall ? cliAfterInstall('balance --wait', platform) : `${cliName()} balance --wait`;
+  const goOn = `start \`${watch}\` (a read-only watch for the funds) with the Bash tool's \`run_in_background: true\` and ${searchNow ? 'start the free search at once (J work)' : 'go on with the turn'}: nothing waits for the payment. When the wait returns, run J tenjin.`;
   return {
     say: covered ? 'Your Tenjin balance already covers this' : waits ? paymentSay(status, { features, searchNow }) : 'I will add funds to your Tenjin balance',
     amount: covered ? 0 : amount, // a covered balance adds nothing

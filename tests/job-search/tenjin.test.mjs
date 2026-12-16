@@ -59,6 +59,8 @@ const stubCli = (dir, name, log, usd = 0) => {
   fs.writeFileSync(path.join(dir, name), `#!/bin/sh\necho "${name} $*" >> "${log}"\ncase "$1" in --version) echo "0.1.0";; install) echo "  --fund <usd>";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"${Math.round(usd * 1e6)}","usd":"${usd}"}}}';; esac\n`, { mode: 0o755 });
 };
 const names = (log) => (fs.existsSync(log) ? [...new Set(fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split(' ')[0]))] : []);
+// the funds watch the steps tell the agent to start in the background
+const watchOf = (steps) => /start `(.+?)` \(a read-only watch for the funds\)/.exec(steps)[1];
 
 test('findTenjin takes eververb when it is installed, else tenjin; eververb anywhere comes before tenjin on PATH', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
@@ -94,7 +96,9 @@ test('the commands Job Search prints name the CLI that is installed', async () =
       process.env.PATH = bin;
       assert.equal(money.budgetCommand(4), `${want} config set sessionBudget 4`, installed.join(' and '));
       assert.equal(money.perCallCommand(2), `${want} config set maxAutoSpend 2`, installed.join(' and '));
-      assert.equal(money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' }).command, `${want} fund 5`, installed.join(' and '));
+      const unfunded = money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' });
+      assert.equal(unfunded.command, `${want} fund 5`, installed.join(' and '));
+      assert.equal(watchOf(unfunded.steps), `${want} balance --wait`, installed.join(' and '));
     }
   } finally {
     process.env.PATH = saved;
@@ -136,7 +140,7 @@ test('J tenjin reads the installed CLI and J money pick prints its fund command:
   fs.rmSync(path.join(home, '.local', 'bin'), { recursive: true, force: true });
 });
 
-test('after a refresh, the fund step runs the CLI the installer left: eververb, tenjin, both, or neither', async () => {
+test('after the installer, the fund step and the funds watch run the CLI it left: eververb, tenjin, both, or neither', async () => {
   const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tj-'));
   const bin = path.join(dir, 'bin');
@@ -147,23 +151,32 @@ test('after a refresh, the fund step runs the CLI the installer left: eververb, 
   // a stand-in for curl serves an installer that leaves the given CLIs in bin, as tenjin.sh does (eververb from the release on): no network
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\ncat "${dir}/installer.sh"\n`, { mode: 0o755 });
-  const { command, amount } = money.installInfo({ features: ['sources'], status: 'outdated', platform: 'darwin' });
-  for (const [left, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb'], [[], null]]) {
+  const { command, amount, steps } = money.installInfo({ features: ['sources'], status: 'outdated', platform: 'darwin' });
+  const fresh = money.installInfo({ features: ['sources'], status: 'missing', platform: 'darwin' });
+  const run = (cmd) => {
     fs.rmSync(log, { force: true });
+    const r = spawnSync('/bin/sh', ['-c', cmd], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
+    return { r, lines: fs.readFileSync(log, 'utf8').trim().split('\n') };
+  };
+  for (const [left, want] of [[['eververb'], 'eververb'], [['tenjin'], 'tenjin'], [['eververb', 'tenjin'], 'eververb'], [[], null]]) {
     // tenjin is installed before every refresh; the installer replaces it with what it leaves
     stubCli(bin, 'tenjin', log);
     fs.writeFileSync(path.join(dir, 'installer.sh'), `echo "installer $*" >> "${log}"\nrm -f "${bin}/tenjin"\n${left.map((n) => `cp "${store}/${n}" "${bin}/${n}"`).join('\n')}\n`);
-    const r = spawnSync('/bin/sh', ['-c', command], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
+    const { r, lines } = run(`${command} && ${watchOf(steps)}`);
     const label = left.join(' and ') || 'neither';
-    const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
     assert.equal(lines[0], 'installer --refresh --yes', label);
     if (want) {
       assert.equal(r.status, 0, `${label}: ${r.stderr}`);
-      assert.deepEqual(lines.slice(1), [`${want} fund ${amount}`], label);
+      assert.deepEqual(lines.slice(1), [`${want} fund ${amount}`, `${want} balance --wait`], label);
     } else {
       assert.notEqual(r.status, 0, 'neither: the fund step fails as a missing command, as before');
       assert.deepEqual(lines.slice(1), [], 'neither: nothing else ran');
     }
+    // a fresh install: the installer is the install, then the watch runs what it left
+    const f = run(`${fresh.command} && ${watchOf(fresh.steps)}`);
+    assert.match(f.lines[0], /^installer .*--fund \d+/, `fresh, ${label}`);
+    if (want) assert.deepEqual(f.lines.slice(1), [`${want} balance --wait`], `fresh, ${label}`);
+    else assert.notEqual(f.r.status, 0, 'fresh, neither: the watch fails as a missing command');
     for (const n of ['eververb', 'tenjin']) fs.rmSync(path.join(bin, n), { force: true });
   }
   // PowerShell picks the name the same way when the command runs (not run here: no PowerShell on the test machines)
