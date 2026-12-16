@@ -9,8 +9,7 @@ export const RESUME_EXCERPT = 1500;
 export const roleOf = (profile = {}) => { const s = profile.search || {}; return { role: s.role || null, roleWords: [...(s.roleWords || []), ...(s.variants || [])] }; };
 export function reviewPerson(profile = {}) {
   const resume = String(profile.resumeText || '').trim();
-  const levels = (profile.unattended || {}).excludeLevels || [];
-  return { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), ...(levels.length ? { neverAutoLevels: levels } : {}), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null };
+  return { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null };
 }
 // One version of what the review judged a job against: the hash of exactly that person block with the note's `wantsRev` in its place. A field
 // added to the block later is in the version with no further change. A verdict saves it (`wantsFor`). Code acts on a verdict to send on its own,

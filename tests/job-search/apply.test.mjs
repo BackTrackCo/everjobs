@@ -17,7 +17,7 @@ const U = { excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhou
 const guarded = () => ({ rules: [{ id: 'g', effect: 'exclude_company', value: 'Evilcorp' }], lessons: [] });
 // Sending automatically is the only mode with unattended submits; the attended checks never read it.
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', levelHold: false, wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 const run = (state, o = {}) => ap.applyNext({ state, profile: profile(), overlay: empty(), mode: 'attended', now: NOW, batchOpen: true, ...o });
 
@@ -105,14 +105,12 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['applies', {}, null],
     ['host not in the person\'s list', { ats: 'ashby' }, 'host_not_in_rules'],
     ['a title with no role word: the review judged it, code never reads the title', { title: 'Member of Technical Staff' }, null],
-    ['a title that holds a level word: the review judged it, code never reads the title', { title: 'Internal Tools Engineer' }, null],
     ['placeFit no', { city: 'Paris, TX', placeFit: 'no' }, 'place_not_in_rules'],
     ['placeFit unsure (fail closed)', { city: 'Cambridge, MA', placeFit: 'unsure' }, 'place_not_in_rules'],
     ['placeFit missing (fail closed)', { city: 'Berlin', placeFit: undefined }, 'place_not_in_rules'],
     ['remote job, remote not said', { city: '', remote: true, placeFit: undefined }, 'place_not_in_rules'],
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
-    ['the review judged the level to be one the person never sends on their own', { levelHold: true }, 'level_excluded'],
-    ['a job at that level the review did not hold', { title: 'Junior Engineer', levelHold: false }, null],
+    ['level', { title: 'Junior Engineer' }, 'level_excluded'],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
     ['excluded company', { company: 'Evilcorp' }, 'company_excluded'],
     ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
@@ -246,7 +244,7 @@ test('unattended: the last submit check says no when a board refresh after the h
 });
 
 test('unattended: a job outside the rules goes to the attended queue with its reason', () => {
-  const j = ready({ title: 'Junior Engineer', levelHold: true });
+  const j = ready({ title: 'Junior Engineer' });
   const s = consented();
   s.jobs[j.key] = j;
   const r = run(s, { mode: 'unattended' });
@@ -281,24 +279,6 @@ test('a person who works only remote records consent with no city; an empty plac
   assert.notEqual(ap.unattendedRuleFailure(ready(), remoteOnly, empty(), NOW), 'place_not_in_rules');
   assert.notEqual(wants.wantsVersion(remoteOnly), ready().wantsFor, 'a verdict judged for another list does not count');
   assert.equal(ap.jobFailure({ job: ready(), state: stateWith(ready()), profile: remoteOnly, overlay: empty(), mode: 'unattended', now: NOW }), 'review_due');
-});
-
-test('a level the person never wants sent on their own waits for their yes, in the report and at the gate, and a pick still goes through', () => {
-  const held = ready({ levelHold: true });
-  assert.equal(ap.unattendedRuleFailure(held, profile(), empty()), 'level_excluded');
-  assert.equal(ap.unattendedNeedsYes(held), true);
-  assert.equal(ap.unattendedNeedsYes(ready(), profile()), false);
-  // with level words set, a verdict that did not say true or false holds the job: a guard fails closed
-  const silent = ready({ levelHold: null });
-  assert.equal(ap.unattendedRuleFailure(silent, profile(), empty()), 'level_excluded');
-  assert.equal(ap.unattendedNeedsYes(silent, profile()), true);
-  assert.equal(ap.unattendedRuleFailure(silent, { ...profile(), unattended: { ...U, excludeLevels: [] } }, empty()), null, 'no level words, nothing to judge');
-  assert.equal(ap.unattendedNeedsYes({ ...held, kept: true }), false, 'a job the person picked is their own choice');
-  assert.equal(ap.unattendedRuleFailure({ ...held, kept: true }, profile(), empty()), null);
-  // an attended path sends it after the yes: the level words limit automatic sending only
-  const s = stateWith(held);
-  s.approvals[held.key] = { sheetHash: 'sh1' };
-  assert.notEqual(ap.jobFailure({ job: held, state: s, profile: { ...profile(), applyMode: 'attended' }, overlay: empty(), mode: 'attended', now: NOW }), 'level_excluded');
 });
 
 test('hand-out order: a host with a "go last" lesson comes after the others', () => {

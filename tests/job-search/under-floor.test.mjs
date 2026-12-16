@@ -63,7 +63,7 @@ test('replay: with no floor said, exactly the fit jobs and the kept jobs go out 
   const jobs = [];
   let n = 0;
   for (const fit of [40, 60, 76, 79, 80, 89, 90, 99]) for (const mark of ['fit', 'possible']) for (const kept of [false, true]) {
-    jobs.push(mkJob({ key: `https://jobs.site${++n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, fit, mark, kept, placeFit: 'yes', levelHold: false, openConfirmed: true, verifiedAt: new Date(NOW - 3600000).toISOString(), employerPosting: { url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', confidence: 'confirmed', source: 'careers_page' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: [] } }));
+    jobs.push(mkJob({ key: `https://jobs.site${++n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, fit, mark, kept, placeFit: 'yes', openConfirmed: true, verifiedAt: new Date(NOW - 3600000).toISOString(), employerPosting: { url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', confidence: 'confirmed', source: 'careers_page' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: [] } }));
   }
   const goes = (profile) => jobs.filter((j) => ap.unattendedRuleFailure(j, profile, five, NOW) === null);
   const now = goes(auto({ minScore: 0 }));
@@ -112,12 +112,12 @@ test('a kept possible job takes a place in the period, a possible job under the 
   const inPeriod = periodSetOf(s, auto(), five, NOW);
   assert.deepEqual([kept, plain, possible].map((j) => inPeriod(j)), [true, false, false]);
   assert.equal(ap.underFloor(possible, auto()), true, 'a possible job has the same floor');
-  assert.equal(ap.unattendedRuleFailure({ ...kept, placeFit: 'yes', levelHold: false, ats: 'greenhouse' }, auto(), five, NOW), null, 'a kept job is their own choice');
+  assert.equal(ap.unattendedRuleFailure({ ...kept, placeFit: 'yes', ats: 'greenhouse' }, auto(), five, NOW), null, 'a kept job is their own choice');
 });
 
 test('the sending rule is the fit mark: a fit job goes at 76 and at 60, a possible job at 85 does not, and the other conditions of the guard hold', () => {
   const p = auto();
-  const base = { placeFit: 'yes', levelHold: false, ats: 'greenhouse' };
+  const base = { placeFit: 'yes', ats: 'greenhouse' };
   const gate = (j) => ap.unattendedRuleFailure({ ...base, ...j }, p, five, NOW);
   assert.equal(gate(job(1, 76)), null);
   assert.equal(gate(job(2, 60)), null);
@@ -129,7 +129,7 @@ test('the sending rule is the fit mark: a fit job goes at 76 and at 60, a possib
 
 test('minScore 85 holds a fit job at 80 and sends one at 86', () => {
   const p = auto({ minScore: 85 });
-  const base = { placeFit: 'yes', levelHold: false, ats: 'greenhouse' };
+  const base = { placeFit: 'yes', ats: 'greenhouse' };
   assert.equal(ap.unattendedRuleFailure({ ...base, ...job(1, 80) }, p, five, NOW), 'score_below_rule');
   assert.equal(ap.unattendedRuleFailure({ ...base, ...job(2, 86) }, p, five, NOW), null);
 });

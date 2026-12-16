@@ -130,9 +130,7 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a stealth
 // company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
 // review's to judge, from the posting and the person's note.
-// With level words set, a verdict must say `levelHold: true|false`: a rank that left it out holds the job for the person's yes (a guard fails closed).
-export const levelHeld = (job, profile = {}) => (((profile.unattended || {}).excludeLevels || []).length ? job.levelHold !== false : job.levelHold === true);
-export const unattendedNeedsYes = (job, profile = {}, overlay = null) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
+export const unattendedNeedsYes = (job, profile = {}, overlay = null) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
 // Under the floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own score (`unattended.minScore`, from
 // their words) or, in sending automatically with none said, the mark: a job that is not `fit` is under it. A job the person kept is never under it.
 export const floorOf = (profile) => { const said = ((profile || {}).unattended || {}).minScore; return typeof said === 'number' ? said : null; };
@@ -158,9 +156,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   // Fail closed: only a review verdict of "yes" counts, for a remote job too (a "Remote - US only" job is not a yes for a person in Canada).
   // No verdict, "no" or "unsure" goes to attended. A verdict judged against other places is stale and never gets here (`verdictStale`).
   if (job.placeFit !== 'yes') return 'place_not_in_rules';
-  // The levels the person never wants sent on their own are their words (`unattended.excludeLevels`). The review judges each job against them
-  // and says so on its verdict (`levelHold`): such a job waits for the person's yes. Code never looks for those words in a title.
-  if (levelHeld(job, profile)) return 'level_excluded';
+  if ((u.excludeLevels || []).some((l) => job.title.toLowerCase().includes(String(l).toLowerCase()))) return 'level_excluded';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person at any score: 2026-12-16 A1igator removed the score bar, because

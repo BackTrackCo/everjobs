@@ -43,9 +43,9 @@ const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
 const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
 // An old verdict is stamped with the wants as they are now only when that is true: it judged the places that are saved now (its `placeFitFor`,
-// when it has one), and no level words are set (an old verdict made no level judgment). Any other stays unstamped, so it is reviewed again.
+// when it has one). Any other stays unstamped, so it is reviewed again.
 const sameList = (a, b) => JSON.stringify([...a].map(String).sort()) === JSON.stringify([...b].map(String).sort());
-const stampable = (j, profile) => unstamped(j) && ((((profile.unattended || {}).excludeLevels) || []).length === 0) && (!Array.isArray(j.placeFitFor) || sameList(j.placeFitFor, placesOf(profile)));
+const stampable = (j, profile) => unstamped(j) && (!Array.isArray(j.placeFitFor) || sameList(j.placeFitFor, placesOf(profile)));
 // A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
 const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.

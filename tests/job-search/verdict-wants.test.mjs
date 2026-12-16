@@ -44,13 +44,12 @@ test('a note rewrite that the model says changed no want keeps the verdicts', ()
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. Skipped a Stripe job: pay was low. Remote only.'), '--wants', 'maybe').code, 2, 'only changed or same');
 });
 
-test('a change of places or of the level words makes the verdict stale; the same wants do not', () => {
+test('a change of places makes the verdict stale; the same wants do not', () => {
   reset();
   const job = { ...reviewed(), wantsFor: wantsNow() };
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Vancouver'] }))), true, 'a move from Berlin to Vancouver');
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Berlin'] }))), false);
-  assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ unattended: { ...U, excludeLevels: ['intern'] } }))), true);
   assert.equal(wants.wantsStale({ key: 'x' }, wants.wantsVersion(profile({ places: ['Vancouver'] }))), false, 'a job with no verdict is not stale, it is not reviewed yet');
 });
 
@@ -91,25 +90,6 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
 });
 
-test('the review hands J review show the level words and answers with levelHold; a later rank replaces it', () => {
-  const j = mkJob({ status: 'new', hash: 'h7', title: 'Internal Tools Engineer' });
-  reset(j);
-  setProfile(profile({ unattended: { ...U, excludeLevels: ['intern', 'junior'] } }));
-  const show = J('review', 'show', j.key);
-  assert.equal(show.code, 0);
-  const file = JSON.parse(fs.readFileSync(show.json.file, 'utf8'));
-  assert.deepEqual(file.person.neverAutoLevels, ['intern', 'junior']);
-  const rank = (extra) => J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h7', fit: 95, mark: 'fit', placeFit: 'yes', line: 'ok', ...extra }]));
-  assert.equal(rank({ levelHold: 'yes' }).code, 2, 'levelHold is true or false');
-  assert.equal(rank({ levelHold: true }).code, 0);
-  assert.equal(store.loadState().jobs[j.key].levelHold, true);
-  assert.equal(rank({}).code, 0);
-  assert.equal(store.loadState().jobs[j.key].levelHold, null, 'a rank that says nothing is not a no');
-  assert.equal(ap.unattendedRuleFailure({ ...store.loadState().jobs[j.key], ats: 'greenhouse' }, profile({ unattended: { ...U, excludeLevels: ['intern'] } }), empty), 'level_excluded', 'with level words set, no word holds the job');
-  assert.equal(rank({ levelHold: false }).code, 0);
-  assert.equal(ap.unattendedRuleFailure({ ...store.loadState().jobs[j.key], ats: 'greenhouse' }, profile({ unattended: { ...U, excludeLevels: ['intern'] } }), empty), null, '"Internal Tools" is not an intern: no title word holds it');
-});
-
 test('the version is the hash of the person block the review is shown: freelance, role words and the resume start are in it', () => {
   reset();
   const job = { ...reviewed(), wantsFor: wantsNow() };
@@ -126,7 +106,7 @@ test('the version is the hash of the person block the review is shown: freelance
   assert.deepEqual(file.person, wants.reviewPerson(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'))));
 });
 
-test('upkeep stamps an old verdict only when it judged the places saved now and no level words are set; any other is reviewed again', () => {
+test('upkeep stamps an old verdict only when it judged the places saved now; any other is reviewed again', () => {
   const same = { ...reviewed({ placeFitFor: ['Berlin'] }), wantsFor: undefined };
   const moved = { ...reviewed({ placeFitFor: ['Toronto'] }), wantsFor: undefined };
   reset(same, moved);
@@ -135,12 +115,6 @@ test('upkeep stamps an old verdict only when it judged the places saved now and 
   assert.equal(jobs[same.key].wantsFor, wantsNow(), 'judged Berlin, places are Berlin');
   assert.equal(jobs[moved.key].wantsFor, undefined, 'judged Toronto: left for a new review');
   assert.equal(failure(jobs[moved.key]), 'review_due');
-  // with level words set, an old verdict made no level judgment: none is stamped
-  const old = { ...reviewed({ title: 'Software Engineering Intern' }), wantsFor: undefined };
-  reset(old);
-  setProfile(profile({ unattended: { ...U, excludeLevels: ['intern'] } }));
-  J('start', 'status');
-  assert.equal(store.loadState().jobs[old.key].wantsFor, undefined);
 });
 
 test('an automatic email waits for a review when the verdict is stale', async () => {
