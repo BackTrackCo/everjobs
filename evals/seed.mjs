@@ -1,8 +1,8 @@
 // Seeds one eval run's starting state, in the run's empty workspace, with the skill's own commands and store.
 // Each case's scaffold.sh runs it (outside the run's sandbox, as the operator, with no network):
-//   node seed.mjs <person> [--jobs <file>] [--new id,..] [--fit id,..] [--ready id,..] [--pick] [--auto]
-// --new: postings that wait for the review. --fit: postings already reviewed as strong fits. --ready: reviewed postings with a
-// checked form that waits for the person's yes. --pick: the first run's pick is still open. --auto: the person chose to send
+//   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pick] [--auto]
+// --new: postings that wait for the review. --ready: postings reviewed as strong fits, with a checked form that waits for the
+// person's yes. --pick: the first run's pick is still open. --auto: the person chose to send
 // automatically and saw the test form.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.join(EVALS, '..', 'skills', 'everjobs-start');
 const OFFLINE = pathToFileURL(path.join(EVALS, '..', 'tests', 'job-search', 'helpers', 'offline.mjs')).href;
-const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, fit: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pick: { type: 'boolean' }, auto: { type: 'boolean' } } });
+const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pick: { type: 'boolean' }, auto: { type: 'boolean' } } });
 const read = (f) => JSON.parse(fs.readFileSync(path.join(EVALS, 'data', f), 'utf8'));
 const person = read(`people/${personId}.json`);
 const postings = read(o.jobs);
@@ -33,10 +33,8 @@ const { loadOverlay } = await import(pathToFileURL(path.join(SKILL, 'scripts', '
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-seed-'));
 const file = (name, body) => { const f = path.join(tmp, name); fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
 function J(...args) {
-  const input = args[args.length - 1] && args[args.length - 1].stdin;
-  const argv = input ? args.slice(0, -1) : args;
-  const r = spawnSync(process.execPath, [`--import=${OFFLINE}`, path.join(SKILL, 'scripts', 'jobs.mjs'), ...argv], { encoding: 'utf8', input, env: { ...process.env, TENJIN_SKILLS_DIR: root } });
-  if (r.status !== 0) throw new Error(`J ${argv.join(' ')} exited ${r.status}: ${r.stdout}${r.stderr}`);
+  const r = spawnSync(process.execPath, [`--import=${OFFLINE}`, path.join(SKILL, 'scripts', 'jobs.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, TENJIN_SKILLS_DIR: root } });
+  if (r.status !== 0) throw new Error(`J ${args.join(' ')} exited ${r.status}: ${r.stdout}${r.stderr}`);
   return JSON.parse(r.stdout);
 }
 
@@ -60,12 +58,12 @@ const job = (p) => {
   const key = p.url;
   return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token: p.id, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${p.id}`, title: p.title, company: p.company, city, region, country, rawLocation: p.location, remote: p.remote, posted: now, type: 'Full-time', salary: p.salary && `${p.salary.min}-${p.salary.max} ${p.salary.currency}/${p.salary.period}`, desc: p.text, place: `${city}|${country}`, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
 };
-const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.fit), ...ids(o.ready)].map((id) => [id, job(byId(id))]));
+const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.ready)].map((id) => [id, job(byId(id))]));
 const all = Object.values(jobOf);
 store.updateState((s) => { for (const j of all) s.jobs[j.key] = j; s.routed = { ...(s.routed || {}), lastSearchAt: now }; s.sweep = { ...(s.sweep || {}), lastAt: now }; });
 
 // Reviewed postings: the review's own ops, a strong fit in the person's places.
-const reviewed = [...ids(o.fit), ...ids(o.ready)].map((id) => jobOf[id]);
+const reviewed = ids(o.ready).map((id) => jobOf[id]);
 if (reviewed.length) J('ops', file('ops.json', reviewed.flatMap((j) => [{ op: 'rank', key: j.key, rev: j.hash, mark: 'fit', fit: 94, line: 'senior backend in Go and Python, place fits', placeFit: 'yes', placeFitFor: person.places, contactTitles: ['Engineering Manager'] }, { op: 'transition', key: j.key, to: 'reviewed' }])));
 
 // Ready postings: the form read and checked, one drafted answer, waiting for the person's yes.
