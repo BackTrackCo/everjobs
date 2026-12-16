@@ -149,7 +149,7 @@ function awaitBatch() {
   return refused.code === 4 && ok.code === 0;
 }
 
-// ---- the watch list only on the person's own request ------------------------
+// ---- no board is added by itself ------------------------
 const watchSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'store.mjs'), 'utf8');
 const profileOf = () => JSON.parse(fs.readFileSync(path.join(process.env.HOME, '.tenjin-skills', 'job-search', 'profile.json'), 'utf8'));
 

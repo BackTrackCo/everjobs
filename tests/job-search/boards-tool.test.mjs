@@ -188,7 +188,7 @@ test('a sweep keeps only jobs that match, counts each board, and stores each job
   assert.equal(st.search.lastBox.kept, 3);
 });
 
-test('a sweep makes no paid call: it reads only the data, the lists and the board hosts, and the profile watch list is unchanged', async () => {
+test('a sweep makes no paid call: it reads only the data, the lists and the board hosts', async () => {
   reset();
   const f = world({ boards: BOARDS });
   const profile = { watch: [{ name: 'Figma', ats: 'greenhouse', token: 'figma' }] };

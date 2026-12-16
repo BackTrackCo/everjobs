@@ -97,8 +97,7 @@ export function searchDue(state, profile, now, { unattendedOpen = false } = {}) 
 
 // "Leave it": the model decided to leave a job as it is, with a reason from a closed list. The record is
 // `left: {reason, at, inputs}`, where `inputs` is a hash of what the choice rested on. A left item is inventory, not due
-// work, until that hash changes: new data (another source merged, a new apply link), a board that could match it
-// joins the watch list, its content or open state changes, the person answers, or a rule that affects it changes. Never on a timer.
+// work, until that hash changes: new data (another source merged, a new apply link), its content or open state changes, the person answers, or a rule that affects it changes. Never on a timer.
 export const LEAVE_REASONS = ['low_score', 'no_match', 'no_careers_page', 'sign_in', 'other_system', 'not_a_job', 'duplicate'];
 // The other work-list keys take their own reasons. A search item (the round, the free web search, a need code could not
 // run) comes back at the next period; a contacts item comes back on news about its job. A post batch is never left.
@@ -115,7 +114,7 @@ export const hasAccount = (profile, job) => {
 };
 // What the choice rested on, per reason: each hash holds only what bears on that reason, so saving a form fact or an answer
 // revives no left job. `low_score` rests on the role, the place, the level rules, the resume and the score floor;
-// `no_match` and `no_careers_page` on the job's data and the boards that could match it; `sign_in` on whether the person
+// `no_match` and `no_careers_page` on the job's data; `sign_in` on whether the person
 // said they have an account at that host; `other_system` on the deny list. Form facts and saved answers are in none of them.
 export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   const ep = job.employerPosting;
