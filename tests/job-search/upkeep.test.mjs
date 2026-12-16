@@ -252,3 +252,16 @@ test('a stored job keeps its old follow-up mark for an older copy, and a recorde
   assert.equal(w.code, 0, w.stdout.slice(0, 200));
   assert.equal(w.json.items.some((i) => i.key === 'b' || i.reason === 'follow_up_due'), false, 'a job submitted long ago waits for nothing');
 });
+
+test('a stored watch list passes J profile set, a write that saves one is refused, and upkeep removes the list once and names the companies', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' }, watch: [{ name: 'Stripe', ats: 'greenhouse', token: 'stripe' }, { url: 'https://jobs.lever.co/figma', name: 'Figma' }] });
+  const ok = J('profile', 'set', JSON.stringify({ remote: true }));
+  assert.equal(ok.code, 0, ok.stdout.slice(0, 300));
+  assert.equal(J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/acme' }] })).code, 2, 'a write that saves the old field again is refused');
+  const r = J('start', 'status');
+  assert.match(r.json.upkeep.notes, /I stopped watching Stripe and Figma for now\. Name a company when you want me to search its board\./);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')).watch, undefined);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
+});

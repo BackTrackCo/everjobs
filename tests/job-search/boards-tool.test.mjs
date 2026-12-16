@@ -186,7 +186,6 @@ test('a sweep keeps only jobs that match, counts each board, and stores each job
   assert.deepEqual(st.search.boards.map((b) => `${b.from}:${b.ats}:${b.token}`).sort(), ['data:ashby:linear', 'data:greenhouse:acme', 'data:greenhouse:zeta']);
   assert.ok(st.search.boards.every((b) => b.lastRead === p.at));
   assert.equal(st.search.lastBox.kept, 3);
-  assert.equal(st.sweep.lastAt, null, 'the watched sweep clock is not touched');
 });
 
 test('a sweep makes no paid call: it reads only the data, the lists and the board hosts, and the profile watch list is unchanged', async () => {
