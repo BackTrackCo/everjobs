@@ -20,7 +20,7 @@ const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
-// A job ready to go, each on its own employer host: a fit job over the unattended bar, its place judged, its sheet checked.
+// A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked.
 const ready = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {

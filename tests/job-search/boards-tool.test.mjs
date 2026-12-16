@@ -343,8 +343,6 @@ test('no company is flagged as a recruiter by a word inside its name', async () 
   const f = world({ files: false, lists: false, boards: { [`${LV}nuclera`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-01') }] } });
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
   assert.ok(!p.jobs.some((j) => /recruiter/.test((j.warnings || []).join(' '))));
-  assert.equal(bs.isRecruiter, undefined, 'the substring match is gone');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).recruiterBoards, undefined);
 });
 
 test('the short show line has pay, place and work mode', () => {

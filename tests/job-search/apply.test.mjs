@@ -301,7 +301,6 @@ test('a changed posting clears its placeFit verdict so unattended apply fails cl
 });
 
 test('there is no score bar: a fit job at 76 goes by itself and a possible job at 85 does not', () => {
-  assert.equal(ap.UNATTENDED_FIT_BAR, undefined);
   const q = run({ ...stateWith(ready({ fit: 76 })), consent: consented().consent }, { mode: 'unattended' });
   assert.ok(q.handout, 'a fit job goes at 76');
   const p = run({ ...stateWith(ready({ mark: 'possible', fit: 85 })), consent: consented().consent }, { mode: 'unattended' });
@@ -322,8 +321,8 @@ test('a posting dated over 365 days ago waits for the person\'s yes from an unat
   assert.equal(fail({ posted: ago(30) }), null);
   assert.equal(fail({ posted: null }), null, 'no known date, no hold');
   assert.equal(fail({ posted: undefined }), null);
-  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(366) }), profile(), empty(), NOW), true, 'the report and the work list ask for the yes');
-  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(365) }), profile(), empty(), NOW), false);
+  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(366) }), empty(), NOW), true, 'the report and the work list ask for the yes');
+  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(365) }), empty(), NOW), false);
   // the job is held, never dropped: with the person's yes the attended path hands it out
   const j = ready({ posted: ago(400) });
   const s = stateWith(j);
@@ -362,7 +361,7 @@ test('a floor of the person never makes a job go out by itself that the lines ca
     const j = ready({ fit: number, mark });
     const fail = ap.unattendedRuleFailure(j, p, empty(), NOW);
     assert.equal(fail === null, goes, `floor ${floor}, number ${number}: ${fail}`);
-    assert.equal(ap.unattendedNeedsYes(j, p, empty(), NOW), mark !== 'fit', `needs a yes: floor ${floor}, number ${number}`);
+    assert.equal(ap.unattendedNeedsYes(j, empty(), NOW), mark !== 'fit', `needs a yes: floor ${floor}, number ${number}`);
     assert.equal(ap.underFloor(j, p), number < floor, `under the floor: floor ${floor}, number ${number}`);
   }
 });

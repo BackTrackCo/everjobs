@@ -113,7 +113,7 @@ export const hasAccount = (profile, job) => {
   return Boolean(host) && String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean).map(hostOf).some((a) => a === host || host.endsWith(`.${a}`) || a.endsWith(`.${host}`));
 };
 // What the choice rested on, per reason: each hash holds only what bears on that reason, so saving a form fact or an answer
-// revives no left job. `low_score` rests on the role, the place, the level rules, the resume and the score floor;
+// revives no left job. `low_score` rests on the role, the wants (places, remote, note), the resume and the score floor;
 // `no_match` and `no_careers_page` on the job's data; `sign_in` on whether the person
 // said they have an account at that host; `other_system` on the deny list. Form facts and saved answers are in none of them.
 export function inputsHash(state, job, overlay, profile = {}, reason = null) {
@@ -222,7 +222,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
     const auto = String(profile.applyMode || '').startsWith('auto');
     if (auto && !consentStatus(state, profile, overlay).ok) return true; // an auto mode with no current consent waits for the person
     if (guardNearMatch(job, overlay)) return !state.approvals[item.key]; // a company that only resembles a guarded one waits for a yes in every mode
-    return !((auto && !unattendedNeedsYes(job, profile, overlay)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
+    return !((auto && !unattendedNeedsYes(job, overlay)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
   }
   return false;
 }

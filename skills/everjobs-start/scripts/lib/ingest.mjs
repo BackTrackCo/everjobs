@@ -25,7 +25,7 @@ export const DELIVERED = ['fulfilled'];
 const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup'];
 const POSTING_NEEDS = ['job_postings', 'hn_hiring_posts'];
 export const OUTCOMES = ['job', 'lead', 'not_hiring', 'no_fit'];
-// An outcome `job` carries the finder's number of its post's jobs, on the scale of references/slice.md (Scoring candidates).
+// An outcome `job` carries the finder's number of its post's jobs, on the scale of references/slice.md (Pick and read in full).
 const badFit = (x) => (Number.isInteger(x.fit) && x.fit >= 0 && x.fit <= 100 && typeof x.why === 'string' && x.why.trim() && x.why.trim().length <= 200 ? null : `post ${x.url} is marked job and needs "fit" (a whole number from 0 to 100, scored as in references/slice.md) and "why" (a few words) in its outcome: add both and ingest the file again`);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 

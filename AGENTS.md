@@ -48,7 +48,7 @@ Do not move a decision about meaning, or about what the person wants, into code 
 The same split decides where a thing is kept. To place a new value, ask: **who reads it, and who decides with it?** The model reads it to judge: it is a want, kept in the person's words. Code enforces it: it is a setting with `source`, or an exact guard. Code fills forms from it: it is about the person. Code saw it happen: it is the record. A thing that seems to need two homes is two things, for example "no big tech" (a want) and "never Meta" (a guard). Keep both, link them only by the said-back step in rule 1, and never copy one into the other. The four homes below are examples, not a list to match against.
 - **About the person:** name, contacts, resume, work-status words, demographic text and saved answers by exact question (`profile.facts`, `eeoText`, the resume, `answers.json`). Code fills forms only from here, and the model maps a value to the form's options.
 - **What the person wants:** role, level, kinds of work, places, remote, pay, companies they want and soft refusals, in their words, dated, with old versions (the note in `prefs.json`, `places`, `search.remote`, `writing/rules.md`). The model reads it with each judgment. Code never reads the words to decide.
-- **What everjobs may do:** the mode and its permissions, frequency, how many jobs, where to apply, hiring systems, money limits, the levels never to send on their own (in the person's words, judged by the review) and the exact guards: companies never to apply to and fill-only companies (`profile.json`, and `rules.json` for the guards, and until Cleanup 3 also the limits and notification rules). Code enforces these.
+- **What everjobs may do:** the mode and its permissions, frequency, how many jobs, where to apply, hiring systems, money limits, the level words never to send on their own (title words that code checks, `unattended.excludeLevels`) and the exact guards: companies never to apply to and fill-only companies (`profile.json`, and `rules.json` for the guards, and until Cleanup 3 also the limits and notification rules). Code enforces these.
 - **What happened:** jobs, verdicts, approvals bound to a sheet hash, consents, applications and money spent (`state.json`). Code writes it.
 
 Two rules keep it that way:
@@ -57,7 +57,7 @@ Two rules keep it that way:
 
 ### Why this file exists
 
-An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main may still break the rule. Do not copy them and do not extend them. Moving them to the model is separate work.
+An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main still break the rule, for example the title checks in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
 
 ## Keep it small
 

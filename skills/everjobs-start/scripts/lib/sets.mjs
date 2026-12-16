@@ -20,7 +20,7 @@ export function holdsSlot(state, job, profile = {}, overlay = { rules: [] }) {
   const asked = Boolean(job.approvalShown) || Boolean(state.shownApprove && state.shownApprove.sheets && job.key in state.shownApprove.sheets);
   if (yesNeeded(state, profile, job, overlay) && asked) return false;
   const auto = String(profile.applyMode || '').startsWith('auto');
-  if (auto && !state.approvals[job.key] && unattendedNeedsYes(job, profile, overlay)) return false;
+  if (auto && !state.approvals[job.key] && unattendedNeedsYes(job, overlay)) return false;
   return true;
 }
 

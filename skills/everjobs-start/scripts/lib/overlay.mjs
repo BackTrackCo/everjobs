@@ -44,7 +44,7 @@ export function oldRulesNotice(overlay) {
   if (!old.length) return null;
   return `Old rules the skill no longer applies (it drops no job for them): ${old.map((r) => `"${r.words}" (${r.id})`).join('; ')}. Put their words into the note with J prefs set --file <file>, then remove each with J rules remove <id>. Until then a job can be marked fit against those words.`;
 }
-export function addRule({ effect, value = null, words, date, source = 'person' }) {
+export function addRule({ effect, value = null, words, date }) {
   if (MOVED_TO_NOTE.includes(effect)) throw new Error(`${effect} is no longer a rule: code does not match words in a posting. Say it in the person's note (J prefs set --file <file>); the check reads the note with each job`);
   if (!graph().ruleEffects.includes(effect)) throw new Error(`rule effect not in the vocabulary: ${effect}`);
   if (!words || !String(words).trim()) throw new Error('a rule keeps the words the person said');
@@ -81,7 +81,6 @@ export function addRule({ effect, value = null, words, date, source = 'person' }
       value,
       words: String(words),
       date: today,
-      ...(source !== 'person' ? { source } : {}),
       ...(history.length ? { history } : {}),
     };
     kept.push(rule);
@@ -175,7 +174,7 @@ export function canonical(v) {
   if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
 }
-// The hash an unattended consent is bound to: the person's confirmed settings and rules, so a consent given before the score bar was removed stays valid.
+// The hash an unattended consent is bound to: the person's confirmed settings and rules.
 export function rulesHash(profile, overlay) {
   // Limits and notifications only tighten what a submit may do, so they do not change the hash the consent is bound to.
   const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.effect === 'exclude_company' && guardOf(r) ? guardOf(r).name : r.value]).sort();

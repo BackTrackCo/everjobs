@@ -92,9 +92,9 @@ test('after an update, J watch runs upkeep and starts, and the lines of upkeep w
 // ---- 12: a top job with a hold warning waits for a yes ---------------------------------------------------------------------------
 test('in an auto mode a fit job of 90 or more with a hold warning needs the person\'s yes, and goes out after it', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', mark: 'fit', fit: 95, holdWarnings: ['layoff'] });
-  assert.equal(apply.unattendedNeedsYes(job, {}), true);
-  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [] }, {}), false);
-  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [], warnings: ['injection_suspected'] }, {}), true);
+  assert.equal(apply.unattendedNeedsYes(job), true);
+  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [] }), false);
+  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [], warnings: ['injection_suspected'] }), true);
   const st = { ...store.emptyState(), approvals: {} };
   assert.equal(report.yesNeeded(st, { applyMode: 'auto_no_new' }, job, empty), true, 'the report asks for a yes');
   assert.equal(report.yesNeeded(st, { applyMode: 'auto_no_new' }, { ...job, holdWarnings: [] }, empty), false, 'without the warning no yes is asked');
