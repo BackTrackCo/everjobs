@@ -66,12 +66,10 @@ test('the only rule that drops a job is a company the person named: whole words 
   assert.deepEqual(drops('Pacme Labs'), []);
   // Meta, Meta Platforms and Metabase: the screen and apply give the same answer
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
   for (const [company, excluded] of [['Meta', true], ['Meta Platforms', true], ['Metabase', false]]) {
     const job = mkJob({ company, fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'] });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, excluded, `screen: ${company}`);
     assert.equal(ap.companyExcluded(job, {}, meta), excluded, `apply: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta) === 'company_excluded', excluded, `unattended: ${company}`);
   }
   assert.equal(ap.companyExcluded(mkJob({ company: 'Metabase' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false, 'the profile list uses the same matcher');
   assert.equal(ap.companyExcluded(mkJob({ company: 'Meta Platforms' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), true);
