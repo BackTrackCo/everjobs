@@ -296,6 +296,9 @@ export const skillStamp = codeHash;
 
 const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: readJson(stateFile(), null) });
 
+// The agent items that are still needed (not the ones for an attended turn only): the list of upkeep and the watcher's wake.
+const dueAgentItems = (ctx) => ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx));
+
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
@@ -312,7 +315,7 @@ export function upkeep({ save = true, attended = false } = {}) {
   }
   if (waiting) return null;
   const ctx = ctxNow();
-  const todo = ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => ({ id: i.id, do: i.words(ctx) }));
+  const todo = dueAgentItems(ctx).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
   if (attended) for (const i of ITEMS.filter((x) => x.onlyWith === 'attended' && x.needed(ctx))) todo.push({ id: i.id, do: i.words(ctx) });
   if (stamped && save) {
@@ -322,10 +325,8 @@ export function upkeep({ save = true, attended = false } = {}) {
   return todo.length ? { todo } : null;
 }
 
-// The agent items that are still needed (not the ones for an attended turn only), for the watcher's wake.
 export function agentItems() {
-  const ctx = ctxNow();
-  return ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx)).map((i) => i.id);
+  return dueAgentItems(ctxNow()).map((i) => i.id);
 }
 
 // True when the installed skill is not the one that last found nothing to do.

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SKILL_DIR } from './paths.mjs';
-import { PLUGIN_ID, configDirOf, installedPath } from './autoupdate.mjs';
+import { PLUGIN_ID, configDirOf, readInstalled } from './autoupdate.mjs';
 
 // A plugin update or removal writes `.orphaned_at` into the old version folder and Claude Code keeps the folder while a session that loaded it runs. A session that loaded
 // the old version keeps calling the old `J` path, so the old code passes the call to the version that installed_plugins.json names. This file only
@@ -10,15 +10,11 @@ const ENTRY = path.join('scripts', 'jobs.mjs');
 
 export const UPDATED_LINE = 'updated: the everjobs plugin was updated, and the new version answers every J call of this session from now on. Run J start status, follow its `instructions` from now on, then start J watch again';
 
-export const pluginRoot = (skillDir = SKILL_DIR) => path.resolve(skillDir, '..', '..');
+const pluginRoot = (skillDir = SKILL_DIR) => path.resolve(skillDir, '..', '..');
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-export const orphanFile = (skillDir = SKILL_DIR) => path.join(pluginRoot(skillDir), '.orphaned_at');
+const orphanFile = (skillDir = SKILL_DIR) => path.join(pluginRoot(skillDir), '.orphaned_at');
 export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(orphanFile(skillDir));
 
-// null when the file cannot be read (missing or not JSON): then nothing is known, and the old version stays.
-function readInstalled(configDir) {
-  try { const v = JSON.parse(fs.readFileSync(installedPath(configDir), 'utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
-}
 const under = (child, parent) => child === parent || child.startsWith(parent + path.sep);
 
 // The version installed_plugins.json names for everjobs@eververb, when it is a working copy of this plugin: the same files, not marked as

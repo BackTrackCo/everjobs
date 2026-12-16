@@ -10,15 +10,15 @@ import { loadState, updateState } from './store.mjs';
 const HOUR = 3600000;
 // Between two checks from the loop. A rest, not a limit on jobs: it only keeps the loop from asking the catalog every few minutes.
 export const CHECK_EVERY_MS = 6 * HOUR;
-export const CHECK_STEP_MS = 120000;
+const CHECK_STEP_MS = 120000;
 
 const upd = (s) => (s.release ||= {});
 
 // Pass one J call to the version that took over. The child is the same command with the same input and output; the exit code is its own.
-// `from` names the folder that handed the call over, so the new version knows that this session still holds the old instructions.
-export function passCall(script, argv, { from = SKILL_DIR, env = process.env, spawnImpl = spawn } = {}) {
+// The child gets this folder as `JOB_SEARCH_HANDED_OVER`, so the new version knows that this session still holds the old instructions.
+export function passCall(script, argv) {
   return new Promise((resolve) => {
-    const child = spawnImpl(process.execPath, [script, ...argv], { stdio: 'inherit', env: { ...env, JOB_SEARCH_HANDED_OVER: from } });
+    const child = spawn(process.execPath, [script, ...argv], { stdio: 'inherit', env: { ...process.env, JOB_SEARCH_HANDED_OVER: SKILL_DIR } });
     const forward = (sig) => () => { try { child.kill(sig); } catch {} };
     const handlers = ['SIGTERM', 'SIGINT', 'SIGHUP'].map((sig) => [sig, forward(sig)]);
     for (const [sig, fn] of handlers) process.on(sig, fn);
@@ -29,8 +29,9 @@ export function passCall(script, argv, { from = SKILL_DIR, env = process.env, sp
 }
 
 // A watcher that a handed-over `J watch` started exits when the command that started it is gone (a session that ended), so it never runs on its own.
-export function exitWithParent(parent = process.ppid, { every = 5000, exit = (c) => process.exit(c), kill = process.kill.bind(process) } = {}) {
-  const t = setInterval(() => { try { kill(parent, 0); } catch (e) { if (e && e.code === 'ESRCH') exit(0); } }, every);
+export function exitWithParent() {
+  const parent = process.ppid;
+  const t = setInterval(() => { try { process.kill(parent, 0); } catch (e) { if (e && e.code === 'ESRCH') process.exit(0); } }, 5000);
   t.unref();
   return () => clearInterval(t);
 }
@@ -57,11 +58,11 @@ export function checkDue({ state = loadState(), now = Date.now(), env = process.
 // The runner: `claude plugin marketplace update eververb`, then `claude plugin update everjobs@eververb`. A new version marks this folder as
 // replaced, and the next tick hands over. A failure is recorded and waits for the next rest; it never stops the loop.
 const stepsOf = () => [['plugin', 'marketplace', 'update', CATALOG], ['plugin', 'update', PLUGIN_ID]];
-export function runClaude(args, { timeoutMs = CHECK_STEP_MS, bin = process.env.EVERJOBS_CLAUDE_BIN || 'claude', env = process.env } = {}) {
+function runClaude(args) {
   return new Promise((resolve) => {
     let child;
-    try { child = spawn(bin, args, { stdio: 'ignore', env }); } catch (e) { return resolve({ code: null, error: String(e && e.code || e) }); }
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, timeoutMs);
+    try { child = spawn('claude', args, { stdio: 'ignore' }); } catch (e) { return resolve({ code: null, error: String(e && e.code || e) }); }
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, CHECK_STEP_MS);
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: null, error: String(e && e.code || e) }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code }); });
   });
