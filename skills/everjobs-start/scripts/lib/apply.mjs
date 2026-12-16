@@ -132,7 +132,7 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // review's to judge, from the posting and the person's note.
 // With level words set, a verdict must say `levelHold: true|false`: a rank that left it out holds the job for the person's yes (a guard fails closed).
 export const levelHeld = (job, profile = {}) => (((profile.unattended || {}).excludeLevels || []).length ? job.levelHold !== false : job.levelHold === true);
-export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
+export const unattendedNeedsYes = (job, profile = {}, overlay = null) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
 // Under the floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own score (`unattended.minScore`, from
 // their words) or, in sending automatically with none said, the mark: a job that is not `fit` is under it. A job the person kept is never under it.
 export const floorOf = (profile) => { const said = ((profile || {}).unattended || {}).minScore; return typeof said === 'number' ? said : null; };
@@ -279,8 +279,6 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if ((job.sheet.fields || []).some((f) => f.tag === 'upload') && profile.resumeSource && !(resumeSourceFor(job, profile) && fs.existsSync(resumeSourceFor(job, profile)))) return 'needs_resume_file';
   if (duplicateWithin(state, job, now, graph().unattendedWindow.duplicateDays)) return 'applied_to_company_title_within_90_days';
   if (inLedger(state, job)) return 'already_applied';
-  // The same company and title as an application the person imported, under another link: it waits for their yes, in unattended runs too.
-  if (job.importLookalike && mode === 'unattended' && !state.approvals[job.key]) return 'import_lookalike';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (referralHeld(job, profile, overlay)) return 'referral_pending';
   if (mode === 'attended') {

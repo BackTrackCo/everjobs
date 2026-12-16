@@ -354,7 +354,6 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
     ...(near ? [`warning: ${near}`] : []),
-    ...(job.importLookalike ? [`warning: you imported an application to ${job.company} for "${job.importLookalike.title}": this may be the same role under another link`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
   const needs = ['Fill it', 'Employer\'s site'];

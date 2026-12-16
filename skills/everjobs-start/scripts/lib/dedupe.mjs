@@ -19,21 +19,13 @@ export function sharedLink(state, base) {
   for (const a of state.applications || []) if (a.source === 'import' && baseOf(a.key) === base && a.companyKey) imports.add(a.companyKey);
   return jobs.size > 1 || imports.size > 1;
 }
-// The import entry (never the skill's own applications) for the same posting as a job, or null: the link, for a proven posting and for a link
-// no other role shares. A company and title alone do not make it the same posting (importLookalike).
+// The import entry (never the skill's own applications) that matches a job, or null. The company and title always match; the link matches
+// for a proven posting, and for a link no other role shares.
 export function importedMatch(state, job) {
+  const k = companyTitleKey(job);
   const base = baseOf(job.key);
   const byLink = proven(base) || (!String(job.key).includes('#') && !sharedLink(state, base));
-  const k = companyTitleKey(job);
-  // On a link several roles share, the link and the role's own company and title together name the posting.
-  return (state.applications || []).find((a) => a.source === 'import' && baseOf(a.key) === base && (byLink || a.companyKey === k)) || null;
-}
-// The import entry with the same company and title as a job that is not the same posting: the person may have applied to this role before, or
-// to another opening with the same name. Nothing is skipped for it: the job waits for the person's yes (unattendedNeedsYes), also at any age.
-export function importLookalike(state, job) {
-  const k = companyTitleKey(job);
-  if (!k || importedMatch(state, job)) return null;
-  return (state.applications || []).find((a) => a.source === 'import' && a.companyKey === k) || null;
+  return (state.applications || []).find((a) => a.source === 'import' && (a.companyKey === k || (byLink && baseOf(a.key) === base))) || null;
 }
 // importedMatch for many jobs of one state that does not change in between (a work list, a board view): the same answer, with the
 // imports, the roles on each link and each link's shared test read once, so thousands of jobs cost one pass and not one each.
@@ -41,16 +33,16 @@ export function importMatcher(state) {
   const apps = state.applications || [];
   const first = (m, k, i) => { if (!m.has(k)) m.set(k, i); };
   const add = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
+  const byTitle = new Map();
   const byBase = new Map();
-  const byBaseTitle = new Map();
   const importsAt = new Map();
   apps.forEach((a, i) => {
     if (a.source !== 'import') return;
+    first(byTitle, a.companyKey, i);
     first(byBase, baseOf(a.key), i);
-    first(byBaseTitle, `${baseOf(a.key)}\n${a.companyKey}`, i);
     if (a.companyKey) add(importsAt, baseOf(a.key), a.companyKey);
   });
-  if (!byBase.size) return () => null;
+  if (!byTitle.size) return () => null;
   const jobsAt = new Map();
   for (const j of Object.values(state.jobs || {})) add(jobsAt, baseOf(j.key), companyTitleKey(j));
   const known = new Map();
@@ -61,7 +53,7 @@ export function importMatcher(state) {
   return (job) => {
     const base = baseOf(job.key);
     const byLink = isProven(base) || (!String(job.key).includes('#') && !isShared(base));
-    const i = byLink ? byBase.get(base) ?? Infinity : byBaseTitle.get(`${base}\n${companyTitleKey(job)}`) ?? Infinity;
+    const i = Math.min(byTitle.get(companyTitleKey(job)) ?? Infinity, byLink ? byBase.get(base) ?? Infinity : Infinity);
     return i === Infinity ? null : apps[i];
   };
 }
@@ -79,10 +71,6 @@ export function markAppliedBefore(job, match) {
 export function reconcileImports(state) {
   for (const j of Object.values(state.jobs || {})) {
     const m = importedMatch(state, j);
-    // The same company and title under another link: flagged for the person's yes, never skipped.
-    const like = m ? null : importLookalike(state, j);
-    if (like) j.importLookalike = { importId: like.importId, company: like.company || j.company, title: like.title || j.title };
-    else delete j.importLookalike;
     if (m) markAppliedBefore(j, m);
     else if (j.appliedImport && j.status === 'skipped') { j.status = j.appliedImport.prevStatus; delete j.appliedImport; }
     else if (j.appliedImport && j.status !== 'skipped') delete j.appliedImport;
