@@ -10,7 +10,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
-import { reviewPerson, roleOf, wantsVersion } from './lib/wants.mjs';
+import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
@@ -735,7 +735,8 @@ const commands = {
       const fresh = keys.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
       if (r.left !== null && fresh.length > r.left) return { refused: r.left };
       searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh] };
-      for (const k of keys) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
+      // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
+      for (const k of keys) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
       return { left: r.left === null ? null : r.left - fresh.length };
     });
     if (left.refused !== undefined) return out({ error: `this round has ${left.refused} reads left for jobs a slice found: read at most that many, the best first` }, 2);

@@ -332,3 +332,31 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   assert.equal(un.json.handout, null);
   batch.closeBatch();
 });
+
+test('two slices that read the same job: the second rank is dropped alone and the rest of its hand-in lands', () => {
+  reset(job(110), job(111), job(112));
+  const [a, b, c] = Object.keys(store.loadState().jobs);
+  read(a, b);
+  assert.equal(ops([{ op: 'rank', key: a, fit: 80, line: 'ok' }, { op: 'rank', key: b, fit: 80, line: 'ok' }]).code, 0);
+  read(b, c); // the second slice read b and c, b was ranked by the first slice meanwhile
+  store.updateState((s) => { delete s.jobs[b].reviewRead; });
+  const r = ops([{ op: 'rank', key: b, fit: 55, line: 'a doubt' }, { op: 'rank', key: c, fit: 80, line: 'ok' }]);
+  assert.deepEqual([r.code, r.json.ignored, r.json.applied], [0, [b], 1]);
+  assert.deepEqual([store.loadState().jobs[b].mark, store.loadState().jobs[c].mark], ['fit', 'fit'], 'the first result stays, the other job lands');
+});
+
+test('a reviewed job that is not due gets no new result from a slice: its read is not recorded and its rank is ignored', () => {
+  const j = job(120, { status: 'reviewed', fit: 70, mark: 'possible', fitLine: 'doubt', reviewedHash: 'h120', wantsFor: wantsOf.wantsVersion(prof()) });
+  reset(j);
+  const k = Object.keys(store.loadState().jobs)[0];
+  assert.equal(runJobs(home, ['review', 'show', k]).code, 0);
+  assert.equal(store.loadState().jobs[k].reviewRead, undefined, 'no read for a job that is not due');
+  const r = ops([{ op: 'rank', key: k, fit: 82, line: 'ok' }]);
+  assert.deepEqual([r.code, r.json.ignored], [0, [k]]);
+  assert.deepEqual([store.loadState().jobs[k].mark, store.loadState().jobs[k].fit], ['possible', 70]);
+  // a due job (its wants moved) is read and ranked
+  store.updateState((s) => { s.jobs[k].wantsFor = 'old'; });
+  runJobs(home, ['review', 'show', k]);
+  assert.equal(ops([{ op: 'rank', key: k, fit: 82, line: 'ok' }]).code, 0);
+  assert.equal(store.loadState().jobs[k].mark, 'fit');
+});
