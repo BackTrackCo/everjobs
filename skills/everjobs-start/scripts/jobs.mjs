@@ -58,7 +58,7 @@ import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, 
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './lib/yc.mjs';
-import { runFreelance, wordsOf as freelanceWords } from './lib/freelance.mjs';
+import { runFreelance } from './lib/freelance.mjs';
 import { alreadyApplied, fillRulesKey, isFillOnly, markFillReady, markSubmitted } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
@@ -2300,21 +2300,18 @@ const commands = {
     writeJsonAtomic(profileFile(), { ...readProfile(), frequency: every, frequencySource: 'person' });
     return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
-  // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read [--words <word...>]`. A run is a search of its own
-  // with an id (the person's role words when none are given), so a slice lists its projects, scores them and gives the check their order.
-  async freelance([sub, ...pos], flags) {
-    const v = pos[0];
+  // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read`. A run is a search of its own
+  // with an id so a slice lists its projects, scores them and gives the check their order.
+  async freelance([sub, v]) {
     if (sub === 'read') {
       if (!['also', 'only'].includes(readProfile().freelance)) return out({ error: 'freelance is off for this person: J freelance set also|only first' }, 2);
-      const words = freelanceWords(readProfile(), flags.words === undefined ? [] : [...(typeof flags.words === 'string' ? [flags.words] : []), ...pos]);
-      if (!words.length) return out({ error: 'freelance read [--words <word...>]: the person has no role words, so give one or more search words' }, 2);
-      const sid = updateState((st) => startSearch(st, { kind: 'freelance', input: { words } }));
-      const r = await runFreelance({ fetch: globalThis.fetch, profile: readProfile(), words, foundBy: sid });
+      const sid = updateState((st) => startSearch(st, { kind: 'freelance', input: {} }));
+      const r = await runFreelance({ fetch: globalThis.fetch, profile: readProfile(), foundBy: sid });
       updateState((st) => finishSearch(st, sid, { found: r.fetched, new: r.kept }));
       return out({ ...r, search: sid });
     }
     if (!sub || sub === 'get') return out({ freelance: readProfile().freelance || 'off' });
-    if (sub !== 'set' || !['off', 'also', 'only'].includes(v)) return out({ error: 'freelance get | set off|also|only | read [--words <word...>]' }, 2);
+    if (sub !== 'set' || !['off', 'also', 'only'].includes(v)) return out({ error: 'freelance get | set off|also|only | read' }, 2);
     ensureDir(stateDir());
     writeJsonAtomic(profileFile(), { ...readProfile(), freelance: v });
     return out({ freelance: v, next: v === 'off' ? 'regular job search only' : 'freelance and contract search enabled (finding only; never auto-applies on freelance marketplaces)' });

@@ -183,8 +183,7 @@ const SHAPES = {
   freelance_jobs: ({ rows }, k, result, fields) => {
     const since = UPWORK_SINCE(fields);
     const fresh = rows.filter((r) => { const t = isoOf(r.createdUtc); return Number.isNaN(since) || !t || Date.parse(t) >= since; });
-    // The tool can answer with more rows than the `limit` it was asked for (40 for 25 seen by another worker): the rows are capped in code.
-    return { postings: fresh.slice(0, graph().rows.tools['anyapi-upwork-jobs'].fixed.limit).map(upworkPosting).filter(Boolean) };
+    return { postings: fresh.map(upworkPosting).filter(Boolean) };
   },
   // A post: its link, its text (a repost's text after it), the author handle, the date, and the links it carries: the service's own
   // expanded links when it has that field, else the https links in the text and any linked article.

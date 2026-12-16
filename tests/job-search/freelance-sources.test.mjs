@@ -55,15 +55,11 @@ test('a read is GET, logged out, with no redirect followed', async () => {
   assert.equal(Object.keys(o.headers).some((k) => /cookie|authorization/i.test(k)), false);
 });
 
-const posts = (r) => r.items.map((i) => i.post);
+const posts = (r) => r.items;
 
-test('no project is dropped by what it says: the role words only give the order', async () => {
-  const r = await fl.readWwr({ fetch: fetcher(), words: ['React developer'], since: 0, sleep: noSleep });
-  assert.equal(posts(r).length, 2, 'both the project that holds the words and the one that does not are kept');
-  const hits = Object.fromEntries(r.items.map((i) => [i.post.employer, i.hits]));
-  assert.ok(hits['Example Co'] > hits['Demo Ltd'], 'a project that holds more of the words ranks higher');
-  assert.equal(fl.matchCount('Fix a Next.js page', ['react']), 0);
-  assert.equal(fl.matchCount('A reactive page', ['react developer']), 0);
+test('no project is dropped by what it says: both the project that holds the role words and the one that does not are kept', async () => {
+  const r = await fl.readWwr({ fetch: fetcher(), since: 0, sleep: noSleep });
+  assert.equal(posts(r).length, 2);
 });
 
 test('no code path sends a request to www.freelancer.com or www.guru.com: a full free read and the guard', async () => {
@@ -77,48 +73,27 @@ test('no code path sends a request to www.freelancer.com or www.guru.com: a full
   assert.ok(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('freelancer.com') && JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('guru.com'), 'both stay on the never-automated list');
 });
 
-test('We Work Remotely and Himalayas drop nothing by words, and each checks its own job type field exactly', async () => {
+test('We Work Remotely and Himalayas each checks its own job type field exactly', async () => {
   const f = fetcher();
-  const r = await fl.readWwr({ fetch: f, words: ['react', 'designer'], since: 0, sleep: noSleep });
+  const r = await fl.readWwr({ fetch: f, since: 0, sleep: noSleep });
   assert.deepEqual(posts(r).map((p) => p.employer), ['Example Co', 'Demo Ltd'], 'the feed\'s own type field drops Full-Time exactly, and a post with no type (Demo Ltd) is kept');
   assert.equal(posts(r)[0].employmentType, 'Contract');
   assert.ok(posts(r).every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
   assert.equal(f.calls.length, graph().freelanceRead.wwrCategories.length);
-  const h = posts(await fl.readHimalayas({ fetch: fetcher(), words: ['zzz'], since: 0, sleep: noSleep }));
+  const h = posts(await fl.readHimalayas({ fetch: fetcher(), since: 0, sleep: noSleep }));
   assert.ok(h.length > 0, 'no word match is needed');
   assert.ok(h.every((p) => p.employmentType === 'Contract' && /Source: Himalayas, https:\/\/himalayas\.app\//.test(p.description) && p.applyLinks[0].publisher === 'Himalayas'));
-});
-
-test('a run takes the first projects in order, and the next run takes the rest, so none is dropped or lost', async () => {
-  reset();
-  const per = graph().freelanceRead.perRun;
-  graph().freelanceRead.perRun = 1;
-  try {
-    const p = { ...profile, freelance: 'also' };
-    const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
-    assert.equal(first.kept, 1);
-    assert.equal(first.sources.wwr.waiting, 1);
-    assert.ok(Object.values(store.loadState().jobs).some((j) => /React/.test(j.title)), 'the project that holds the words comes first');
-    // the person changes their words: the stored project is skipped and the other one is taken
-    const second = await fl.runFreelance({ fetch: fetcher(), profile: { ...p, search: { role: 'logo designer', roleWords: ['logo'] } }, now: NOW + 1000, sleep: noSleep, only: ['wwr'], foundBy: 's2' });
-    assert.equal(second.kept, 1);
-    assert.equal(second.sources.wwr.waiting, 0);
-    assert.equal(Object.keys(store.loadState().jobs).length, 2, 'both projects are stored');
-    const third = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 2000, sleep: noSleep, only: ['wwr'], foundBy: 's3' });
-    assert.equal(third.kept, 0);
-    assert.equal(store.loadState().freelance, undefined, 'a run keeps no cursor and no carry in state');
-  } finally { graph().freelanceRead.perRun = per; }
 });
 
 test('a project is stored once with its own link, a second read stores nothing new, and two same-title projects of a marketplace stay two jobs', async () => {
   reset();
   const p = { ...profile, freelance: 'also' };
-  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
-  assert.equal(first.kept, 2);
+  const first = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW, sleep: noSleep, foundBy: 's1' });
+  assert.equal(first.kept, 3);
   const jobs = Object.values(store.loadState().jobs);
   assert.ok(jobs.every((j) => j.key === j.url.split('?')[0] && j.applyLinks.length === 1));
   const n = jobs.length;
-  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, only: ['wwr'], foundBy: 's2' });
+  const second = await fl.runFreelance({ fetch: fetcher(), profile: p, now: NOW + 3600000, sleep: noSleep, foundBy: 's2' });
   assert.equal(second.kept, 0);
   assert.equal(Object.keys(store.loadState().jobs).length, n);
   // two projects with the same title and the same client label never merge
@@ -139,7 +114,7 @@ test('Upwork: the mapper sends the query with the fixed inputs, the file check t
   assert.equal(prices.monthlyEstimate({ frequency: 'daily', freelance: 'off' }).cents, base);
 });
 
-test('Upwork: the recorded answer reads into marketplace postings, drops jobs older than the look-back and caps the rows', () => {
+test('Upwork: the recorded answer reads into marketplace postings, drops jobs older than the look-back and stores every row', () => {
   const answer = JSON.parse(fs.readFileSync(path.join(FIX, 'router', 'upwork-jobs.json'), 'utf8'));
   const r = reader.readResult('freelance_jobs', answer, { since: '2026-12-14' });
   assert.equal(r.ok, true);
@@ -150,7 +125,7 @@ test('Upwork: the recorded answer reads into marketplace postings, drops jobs ol
   assert.ok(r.ingest.postings.every((p) => p.employer === 'Upwork, client not named' && p.marketplace === 'Upwork' && p.applyLinks[0].url.startsWith('https://www.upwork.com/jobs/')));
   assert.equal(reader.readResult('freelance_jobs', answer, { since: '2026-12-15' }).ingest.postings.length, 0, 'every job is older than the look-back');
   const many = { output: { found: true, data: { items: Array.from({ length: 40 }, (_, i) => ({ ...answer.output.data.items[0], jobId: String(i), url: `https://www.upwork.com/jobs/~${i}` })) } } };
-  assert.equal(reader.readResult('freelance_jobs', many, {}).ingest.postings.length, 25);
+  assert.equal(reader.readResult('freelance_jobs', many, {}).ingest.postings.length, 40, 'every row of an answer is stored, none is cut to the limit');
   // paymentVerified null never drops a job
   const nulls = { output: { found: true, data: { items: answer.output.data.items.map((i) => ({ ...i, paymentVerified: null })) } } };
   assert.equal(reader.readResult('freelance_jobs', nulls, {}).ingest.postings.length, 6);
@@ -178,20 +153,20 @@ test('an unnamed client has one form in the reader and in review.md, so the revi
 test('a slice that runs the free read owns its projects: it lists them, marks them, and they reach the check in score order', async () => {
   reset();
   const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));
-  const out = await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: sid });
+  const out = await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, foundBy: sid });
   const jobs = Object.values(store.loadState().jobs);
-  assert.equal(jobs.length, 2);
+  assert.equal(jobs.length, 3);
   assert.ok(jobs.every((j) => j.foundBy === sid && j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');
-  assert.deepEqual([...out.sources.wwr.keys].sort(), Object.keys(store.loadState().jobs).sort(), 'the output carries the job keys');
+  assert.deepEqual(Object.values(out.sources).flatMap((x) => x.keys || []).sort(), Object.keys(store.loadState().jobs).sort(), 'the output carries the job keys');
   const keys = Object.keys(store.loadState().jobs);
   const listed = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
   assert.equal(listed.code, 0, listed.stdout);
-  assert.deepEqual([listed.json.total, listed.json.listed], [2, 2]);
+  assert.deepEqual([listed.json.total, listed.json.listed], [3, 3]);
   const file = path.join(HOME, 'marks.json');
   fs.writeFileSync(file, JSON.stringify([{ key: keys[1], fit: 88, why: 'matches the role' }]));
   assert.equal(runJobs(HOME, ['search', 'mark', '--file', file]).json.stored, 1);
   const after = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
-  assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [2, 1, 1]);
+  assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [3, 1, 2]);
   const work = await import(`${S}/work.mjs`);
   const order = work.workList({ now: NOW, check: 1 }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
   assert.deepEqual(order, [keys[1]], 'the scored project reaches the check first, the one with no number waits');
@@ -200,8 +175,8 @@ test('a slice that runs the free read owns its projects: it lists them, marks th
 test('a feed that does not answer writes one held line and the other feeds are still read', async () => {
   reset();
   const down = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res('', 503) });
-  const out = await fl.runFreelance({ fetch: down, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
-  assert.equal(out.kept, 2);
+  const out = await fl.runFreelance({ fetch: down, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, foundBy: 's1' });
+  assert.equal(out.kept, 3);
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });
 
@@ -213,21 +188,21 @@ test('a person with freelance on and no paid sources gets the free read in the f
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
     const gate = wl.gates[item.gate];
-    assert.match(gate, /J freelance read/, `the free path runs the free read (${mode})`);
-    assert.match(gate, /J search jobs --search <id> --unmarked/, 'the search subagent scores what it read');
-    assert.match(gate, /`kept`/, 'its kept count goes into n');
+    assert.match(gate, /[Aa]lso run the free freelance boards \(references\/search\.md, 'Freelance boards'\) and add its `kept` to n/, `the free path points to the one home (${mode})`);
   }
+  // the one home holds the steps the pointer names
+  const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
+  const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
+  assert.ok(bullet && ['J freelance read', 'J search jobs --search <id> --unmarked', 'J search mark', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });
 
-test('after J freelance set also, the free gate names J freelance read and the paid extras question has the Upwork figure and no "if you turn on" line', () => {
+test('after J freelance set also, the paid extras question has the Upwork figure and no "if you turn on" line', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const before = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
   assert.match(before, /If you turn on freelance work, about \$\d+\.\d\d more a month\./);
   assert.equal(runJobs(h, ['freelance', 'set', 'also']).code, 0);
   const wl = runJobs(h, ['work'], { offline: true }).json;
-  const gate = wl.gates[wl.items.find((i) => i.reason === 'search_due').gate];
-  assert.match(gate, /J freelance read/);
   const after = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
   assert.doesNotMatch(after, /If you turn on/);
   assert.match(after, /Upwork/);

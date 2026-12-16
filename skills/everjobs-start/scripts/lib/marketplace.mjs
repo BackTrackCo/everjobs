@@ -47,5 +47,5 @@ export function upworkPosting(r) {
   const currency = r.currency || 'USD';
   const salary = hourly ? (lo !== null || hi !== null ? { min: lo, max: hi, currency, period: 'hour' } : null) : budget !== null ? { min: budget, max: budget, currency, period: 'project' } : null;
   const facts = [r.experienceLevel && `Experience level: ${r.experienceLevel}.`, r.duration && `Duration: ${r.duration}.`, r.paymentVerified === true && 'The client has a verified payment method.', typeof r.proposals === 'number' && `${r.proposals} proposals so far.`, Array.isArray(r.tags) && r.tags.length && `Skills: ${r.tags.join(', ')}.`].filter(Boolean).join(' ');
-  return marketplacePosting({ site: 'Upwork', title: r.title, url: r.url, postedAt: r.createdUtc ? iso(Number(r.createdUtc) > 1e12 ? Number(r.createdUtc) : Number(r.createdUtc) * 1000) : null, description: r.description, salary, employmentType: hourly ? 'Freelance, hourly' : 'Freelance, fixed price', note: facts });
+  return marketplacePosting({ site: 'Upwork', title: r.title, url: r.url, postedAt: r.createdUtc ? iso(Number(r.createdUtc) * 1000) : null, description: r.description, salary, employmentType: hourly ? 'Freelance, hourly' : 'Freelance, fixed price', note: facts });
 }
