@@ -13,7 +13,6 @@ const routed = await import(`${S}routed.mjs`);
 const company = await import(`${S}company.mjs`);
 const report = await import(`${S}report.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const work = await import(`${S}work.mjs`);
 const people = await import(`${S}suppliers/people.mjs`);
 const cl = await import(`${S}suppliers/company.mjs`);
 
@@ -189,14 +188,13 @@ test('J contacts route prints the reasons through the CLI', () => {
   } finally { remove(); }
 });
 
-test('the contacts question and the Tenjin hint cover the company lookup; no seller name appears', () => {
+test('the contacts question covers the company lookup; no seller name appears', () => {
   const desc = JSON.stringify(qs.contactsCountQuestion());
   assert.match(desc, /company lookup \(about 1\.3¢\) for a job whose website is not known/);
-  assert.match(work.HINT_LINES.contacts, /about 2\.5¢ when I first need to look up the company's website/);
   const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
   assert.equal(graph.needTemplates.company_lookup, undefined, 'called by tool id, no need text');
   assert.ok(graph.prices.needs.company_lookup && graph.prices.needs.people_search, 'both are priced');
-  assert.doesNotMatch(desc + work.HINT_LINES.contacts, /orthogonal|icypeas|agentsearch|companyenrich/i);
+  assert.doesNotMatch(desc, /orthogonal|icypeas|agentsearch|companyenrich/i);
 });
 
 test('the company lookup request input has only keys from its spec', () => {

@@ -77,7 +77,7 @@ The free search runs a sweep as its first step (section 3); a slice runs one whe
 
 It is the round of section 1 and the subagents of section 2, with the paid sources left out: no `J search paid`. Read `J search facts` for the need. Slices run the free board sweep (`J boards sweep --words <file> --show`, section "Company boards by words", not in the freelance `only` mode), `J hn --words <words>` and `J yc` (each again while `remaining` is above 0), and the free web searches below. Each slice scores what it found with `J search mark` (references/slice.md), so the check reads the best jobs first and never the first jobs in stored order. Then run the check wave (`J work --commit --check <n> --groups`, with the item's `check` as n), read `J search facts`, and search again only while the need is above 0. Then `J search round --done`: it closes the round for the period.
 
-**Ask first:** in an attended turn, `J search plan`, `J work` (`employer_page`) and `J leave contacts:<key> --reason none_found` can carry an `ask: "money"` object (`kind`, `next`) before anything else. Follow its `next`; references/setup.md ("Money") has the rules. After a "Not now", run the free path. An unattended turn never asks and runs the free path.
+**Ask first:** in an attended turn with the paid extras card unanswered, `J search plan` and `J work` (`employer_page`) carry an `ask: "money"` object (`kind: "setup"`, `next`) before anything else. Follow its `next`; references/setup.md ("Money") has the rules. An unattended turn never asks and runs the free path.
 
 A web slice is one Agent `model: "haiku"` step with the exact queries from `J search plan`. It passes the raw results to `J ingest <file> --slice "<what you searched>"` and scores the jobs it found:
 

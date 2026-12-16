@@ -49,29 +49,19 @@ test('removing or raising period_max, or removing fill_only, loosens an unattend
   assert.equal(status(again, empty).ok, true);
 });
 
-// ---- fix 5: the Tenjin hint rides on an unattended notification when it fits ---------
-test('in an unattended run the Tenjin hint rides on the notification line only when it fits under 200 characters; the approved search hint is longer, so it stays in the report', () => {
+// ---- the notification line carries no Tenjin line -------------------------------------
+test('the notification line says what waits and nothing about Tenjin, with Tenjin missing or ready', () => {
   const s = store.emptyState();
   s.tenjin.status = 'missing';
   const j = mkJob({ status: 'apply_ready', company: 'Initech' });
   s.jobs[j.key] = j;
-  const attended = work.notifyLine(s, empty, NOW);
-  assert.match(attended.line, /waits? for your yes/);
-  assert.doesNotMatch(attended.line, /With Tenjin/);
-  const un = work.notifyLine(s, empty, NOW, { unattended: true });
-  assert.ok(un.line.length < 200);
-  assert.equal(un.line, attended.line, 'the approved hint is too long to fit the 200-character line: it stays in the report');
-  assert.ok(work.HINT_LINES.daily_search.length + attended.line.length + 3 >= 200);
-  // with a long line the hint stays in the report only
-  const long = store.emptyState();
-  long.tenjin.status = 'missing';
-  for (let i = 0; i < 6; i++) { const k = mkJob({ status: 'apply_ready', company: `Company ${i}` }); k.parked = { key: 'k', reasons: ['needs_facts'] }; k.missingFacts = ['notice_period', 'start_date', 'salary_expectation']; long.jobs[k.key] = k; }
-  const l = work.notifyLine(long, empty, NOW, { unattended: true });
-  assert.ok(l.line.length < 200);
-  assert.doesNotMatch(l.line, /With Tenjin/);
-  assert.match(report.renderReport(store.emptyState(), empty, { now: NOW }), /Job Search report/);
+  const line = work.notifyLine(s, empty, NOW);
+  assert.match(line.line, /waits? for your yes/);
+  assert.ok(line.line.length < 200);
+  assert.doesNotMatch(line.line, /Tenjin/);
+  assert.equal(line.hint, undefined);
   s.tenjin.status = 'ready';
-  assert.doesNotMatch(work.notifyLine(s, empty, NOW, { unattended: true }).line, /With Tenjin/);
+  assert.doesNotMatch(work.notifyLine(s, empty, NOW).line, /Tenjin/);
 });
 
 // ---- ruling 16: outcomes and leads ----------------------------------------------------
