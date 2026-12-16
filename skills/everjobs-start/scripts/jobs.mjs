@@ -1214,7 +1214,7 @@ const commands = {
         let text;
         const fromResume = flags['from-resume'] === true;
         const format = fromResume ? 'resume' : flags.format ?? 'prose';
-        if (!FORMATS.includes(format)) return out({ error: 'use --format prose|email|resume' }, 2);
+        if (!FORMATS.includes(format) || (format === 'resume' && !fromResume)) return out({ error: 'use --format prose|email' }, 2);
         if (fromResume) { text = givenResumeText(readProfile()); if (!text) return out({ error: 'no saved resume that the person gave (a file, pasted text or a link); a LinkedIn profile read by the router is not their own writing' }, 2); }
         else if (flags.file && flags.file !== true) text = fs.readFileSync(String(flags.file), 'utf8');
         else if (flags.text !== undefined) text = flags.text === true ? fs.readFileSync(0, 'utf8') : String(flags.text);
@@ -1241,7 +1241,7 @@ const commands = {
         record(status);
         return out({ [status]: true });
       }
-      return out({ error: 'writing sample add --text|--file|--from-resume [--format prose|email|resume] | preview | approve --hash <hash> | skip | show | remove' }, 2);
+      return out({ error: 'writing sample add --text|--file|--from-resume [--format prose|email] | preview | approve --hash <hash> | skip | show | remove' }, 2);
     }
     if (sub !== 'approve') return out({ error: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove | writing on|off' }, 2);
     const profile = readProfile();

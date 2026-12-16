@@ -36,6 +36,7 @@ test('writing sample add --from-resume adds the resume marked as a resume; a Lin
   writeProfile({ resumeSource: 'link', resumeUrl: 'https://linkedin.com/in/pat', resumeText: RESUME });
   assert.equal(J('writing', 'sample', 'add', '--from-resume').code, 2);
   writeProfile({ resumeSource: 'text', resumeText: RESUME });
+  assert.equal(J('writing', 'sample', 'add', '--text', RESUME, '--format', 'resume').code, 2);
   const r = J('writing', 'sample', 'add', '--from-resume');
   assert.equal(r.code, 0);
   assert.equal(r.json.added, true);
@@ -72,33 +73,29 @@ const { buildSheet, normMap } = await import('../../skills/everjobs-start/script
 const { collectFacts, applyFactAnswer, factPages } = await import('../../skills/everjobs-start/scripts/lib/facts.mjs');
 const { needsWriter } = await import('../../skills/everjobs-start/scripts/lib/prepare.mjs');
 
-test('a pasted resume uses the exact supplied text, an upload uses the file, and neither accepts generated copy', () => {
+test('only the applicant fills resume text and uploads still use the selected file', () => {
   const label = 'Paste here';
   const profile = { resumeText: RESUME, resumeSource: 'text' };
-  function build(extra = {}, person = profile, overrides = {}, answers = []) {
+  function build(extra = {}, answers = []) {
     const q = { label, type: 'textarea', required: true, ...extra };
-    const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }), ...overrides };
-    return buildSheet({ job, questions: [q], profile: person, answers, drafts: { [label]: 'An invented resume' } });
+    const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }) };
+    return buildSheet({ job, questions: [q], profile, answers, drafts: { [label]: 'An invented resume' } });
   }
   const old = { q: 'paste here', how: 'approved', source: 'one', type: 'textarea', answer: 'A previously generated resume' };
-  const sheet = build({ maxLength: RESUME.length }, profile, {}, [old]);
-  assert.deepEqual(sheet.fields, [{ label, value: RESUME, required: true, src: 'resume', tag: 'fact' }]);
+  const sheet = build({}, [old]);
+  assert.deepEqual(sheet.fields, []);
+  assert.equal(sheet.unanswered[0].ask, true);
   assert.equal(needsWriter(sheet), false);
   assert.deepEqual(build({ type: 'input_file' }).fields, [{ label, required: true, tag: 'upload', value: '<resume>' }]);
-  for (const missing of [build({}, {}), build({ maxLength: RESUME.length - 1 }), build({}, profile, { resumeFile: 'other.pdf' }),
-    build({}, { ...profile, resumeThin: true }), build({}, { ...profile, resumeSource: 'link', resumeUrl: 'https://www.linkedin.com/in/pat' }),
-    build({ options: ['Yes', 'No'] }), build({ type: 'date' })]) {
-    assert.deepEqual(missing.fields, []);
-    assert.equal(missing.unanswered[0].ask, true);
-    assert.equal(needsWriter(missing), false);
-  }
-  assert.deepEqual(build({ required: false }, {}).unanswered, []);
-  assert.equal(build({}, {}, {}, [{ ...old, how: 'typed' }]).fields[0].value, old.answer);
-  assert.equal(build({}, {}, {}, [{ ...old, how: 'typed', source: 'two' }]).fields.length, 0);
+  assert.deepEqual(build({ required: false }).unanswered, []);
+  assert.deepEqual(build({ required: false }).fields, []);
+  const typed = { ...old, how: 'typed', answer: 'Applicant supplied this.' };
+  assert.equal(build({}, [typed]).fields[0].value, typed.answer);
+  assert.equal(build({}, [{ ...typed, source: 'two' }]).fields.length, 0);
 });
 
-test('a shorter resume supplied for one application is never reused for another', () => {
-  const q = { label: 'Résumé text', required: true, type: 'textarea', maxLength: 50 };
+test('a resume text request stays with the application that asked for it', () => {
+  const q = { label: 'Résumé text', required: true, type: 'textarea' };
   const profile = { resumeText: RESUME, resumeSource: 'text' };
   const state = { jobs: {} };
   for (const key of ['one', 'two']) {

@@ -12,7 +12,7 @@ Planned jobs (`exact` or `confirmed` employer posting, above any score floor, wi
 
 ## Writing for this job
 
-Give the selected writer the printed prompt directly. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice or run an extra style pass. Use the selected file for resume uploads. For a pasted resume, use only the person's original text. If it is missing or too long, ask for the text to use.
+Give the selected writer the printed prompt directly. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice or run an extra style pass. Use the selected file for resume uploads. Leave any required resume text for the applicant to supply.
 
 Keep claims within the supplied evidence. A feature reaching a product's audience does not establish how many people used it. Two facts about a project do not establish a causal link. Check the company, role, personal motivation and any claims about results during review. For a missing personal reason, ask the person what part of the work they want to do and why.
 

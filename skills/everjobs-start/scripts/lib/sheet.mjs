@@ -1,5 +1,5 @@
 import { canonical, loadOverlay } from './overlay.mjs';
-import { givenResumeText, missingFromResume } from './personal.mjs';
+import { missingFromResume } from './personal.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
 import { sha } from './dedupe.mjs';
@@ -56,7 +56,6 @@ export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phon
 export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', ...ACK_KINDS, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
-export const freeTextField = (q) => q && ['textarea', 'input_text', 'text'].includes(q.type || 'input_text') && !q.options?.length && !q.parts?.length;
 export const isFile = (q) => /file/i.test(String(q.type || ''));
 const same = (a, b) => String(a).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() === String(b).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -244,12 +243,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         value = earlier.answer;
         tag = 'answer';
       } else if (resume) {
-        // Use the applicant's text verbatim. A job-specific file can differ from the profile.
-        if (freeTextField(q) && !job.resumeFile && !profile.resumeThin && givenResumeText(profile) && (!q.maxLength || profile.resumeText.length <= q.maxLength)) {
-          value = profile.resumeText;
-          tag = 'fact';
-          src = 'resume';
-        } else open = ask('the applicant needs to supply resume text for this field', { resume: true });
+        open = ask('the applicant supplies resume text', { resume: true });
       } else if (!m) {
         open = ask('no one said what fills this field');
       } else if (work) {

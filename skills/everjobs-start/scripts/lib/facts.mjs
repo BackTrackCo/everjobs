@@ -1,7 +1,7 @@
 import { normalizeQuestion } from './answers.mjs';
 import { hasParts, matchParts, partsPhrase } from './parts.mjs';
-import { freeTextField, isWork, sourceOf } from './sheet.mjs';
-import { isProject, projectQuestion, projectReference, queueProject, withProject } from './projects.mjs';
+import { isWork, sourceOf } from './sheet.mjs';
+import { isProject, projectField, projectQuestion, projectReference, queueProject, withProject } from './projects.mjs';
 import { applyOp, bump } from './store.mjs';
 import { payShort } from './joblines.mjs';
 
@@ -287,7 +287,7 @@ export function recordProjectReply(state, profile, id, value, flags, reviewing =
     const isDraft = job?.sheet?.fields?.some((f) => f.label === target.label && f.tag === 'new_writing');
     const waiting = open?.ask && !open.live && job.drafts?.[target.label] === null && open.project?.id === target.projectId;
     if (!job || !['prepared', 'apply_ready'].includes(job.status) || job.inFlight || job.mayAt || job.fillReady ||
-        !freeTextField(q) || sourceOf(job, q)?.source !== 'none' || !(reviewing ? isDraft : waiting)) {
+        !projectField(q) || sourceOf(job, q)?.source !== 'none' || !(reviewing ? isDraft : waiting)) {
       throw new Error('Expected a pending free-text question or a current draft. Check the sheet again.');
     }
     if (job.status === 'apply_ready') applyOp(state, { op: 'transition', key: job.key, to: 'prepared' });

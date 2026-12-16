@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { FACT_KEYS, freeTextField, isFile, placeText } from './sheet.mjs';
+import { FACT_KEYS, isFile, placeText } from './sheet.mjs';
 import { checkWriterDraft } from './message.mjs';
 import { writingRulesPath } from './paths.mjs';
 import { approvedSamples, sampleBlock } from './samples.mjs';
@@ -8,7 +8,7 @@ import { employerName } from './employer.mjs';
 import { confirmedEvents } from './events.mjs';
 import { graph } from './graph.mjs';
 import { writerJobCents } from './prices.mjs';
-import { projectGap, projectProfile, projectsOf } from './projects.mjs';
+import { projectField, projectGap, projectProfile, projectsOf } from './projects.mjs';
 import { cutEnds } from './boards.mjs';
 // The writers read a short cut of the posting (the start, a pay line and the end): the review reads it whole, the writer needs less.
 export const WRITER_TEXT_KEEP = 2500;
@@ -163,7 +163,7 @@ export function parseWritingResult(text, questions, profile) {
       continue;
     }
     if (typeof v !== 'string') {
-      const gap = q.required && freeTextField(q) && projectGap(v, profile);
+      const gap = q.required && projectField(q) && projectGap(v, profile);
       if (gap) gaps[q.label] = gap;
       problems[q.label] = [gap ? 'project detail needed' : 'invalid draft'];
       continue;
