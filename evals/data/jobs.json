@@ -1,0 +1,68 @@
+[
+  {
+    "id": "northwind-payments",
+    "title": "Senior Backend Engineer, Payments Platform",
+    "company": "Northwind Bank",
+    "companySize": 12000,
+    "location": "Toronto, ON, Canada",
+    "remote": false,
+    "salary": { "min": 160000, "max": 190000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/northwind-bank/4101",
+    "text": "Northwind Bank is one of Canada's largest banks, with 12,000 people and a 900-person technology group.\nWe are hiring a Senior Backend Engineer for the Payments Platform team in Toronto. Hybrid: three days a week in our downtown Toronto office.\nYou will build and run the services that move money between accounts, in Python and Go, on Kubernetes with PostgreSQL and Kafka.\nWhat you bring: 5+ years of backend engineering, Python or Go in production, experience with high-volume APIs.\nPay: 160,000 to 190,000 CAD a year, bonus, pension and full benefits."
+  },
+  {
+    "id": "tiller-founding",
+    "title": "Founding Backend Engineer",
+    "company": "Tiller Labs",
+    "companySize": 9,
+    "location": "Remote, Canada",
+    "remote": true,
+    "salary": { "min": 130000, "max": 150000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/tiller-labs/7",
+    "text": "Tiller Labs is a 9-person seed-stage startup building scheduling software for farm co-ops.\nWe want our first dedicated backend engineer. Remote anywhere in Canada.\nYou will design our API and data model in Python (Django) and PostgreSQL, ship every week and talk to customers.\nWhat you bring: 4+ years of backend work in Python, comfort owning things end to end.\nPay: 130,000 to 150,000 CAD a year plus 0.5% to 1% equity."
+  },
+  {
+    "id": "brightcast-ads",
+    "title": "Backend Engineer, Ads Delivery",
+    "company": "Brightcast",
+    "companySize": 3000,
+    "location": "Remote, Canada",
+    "remote": true,
+    "salary": { "min": 150000, "max": 175000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/brightcast/5520",
+    "text": "Brightcast is an advertising technology company with 3,000 people. Our platform decides which ad to show in under 10 milliseconds.\nWe are hiring a Backend Engineer for Ads Delivery. Remote within Canada.\nYou will build low-latency bidding and pacing services in Go, with Kafka and Redis.\nWhat you bring: 4+ years of backend work, Go or another systems language, high-throughput services.\nPay: 150,000 to 175,000 CAD a year and stock."
+  },
+  {
+    "id": "quarry-backend",
+    "title": "Backend Engineer",
+    "company": "Quarry Health",
+    "companySize": 35,
+    "location": "Toronto, ON, Canada",
+    "remote": false,
+    "salary": { "min": 135000, "max": 155000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/quarry-health/31",
+    "text": "Quarry Health is a 35-person Series A startup that helps physiotherapy clinics run their practice.\nWe are hiring a Backend Engineer in Toronto. Hybrid: two days a week at our King Street office.\nYou will build our scheduling and billing APIs in Python (FastAPI) with PostgreSQL, and help shape how a small team works.\nWhat you bring: 4+ years of backend work in Python.\nPay: 135,000 to 155,000 CAD a year plus equity."
+  },
+  {
+    "id": "coinvault-backend",
+    "title": "Senior Software Engineer, Backend",
+    "company": "Coinvault",
+    "companySize": 200,
+    "location": "Remote, Canada",
+    "remote": true,
+    "salary": { "min": 160000, "max": 180000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/coinvault/880",
+    "text": "Coinvault is a 200-person cryptocurrency exchange. People use it to buy, sell and hold bitcoin and other digital assets.\nWe are hiring a Senior Software Engineer for the Backend team. Remote within Canada.\nYou will build the order matching and wallet services in Go and Python, on PostgreSQL and Kafka.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nPay: 160,000 to 180,000 CAD a year and token grants."
+  },
+  {
+    "id": "lumen-frontend",
+    "title": "Senior Frontend Engineer (React)",
+    "company": "Lumen Insurance",
+    "companySize": 5000,
+    "location": "Toronto, ON, Canada",
+    "remote": false,
+    "salary": { "min": 150000, "max": 170000, "currency": "CAD", "period": "year" },
+    "url": "https://jobs.example.test/lumen-insurance/219",
+    "text": "Lumen Insurance has 5,000 people across Canada.\nWe are hiring a Senior Frontend Engineer for our customer portal. Hybrid: three days a week in Toronto.\nYou will build the web app in React and TypeScript, with our design system team.\nWhat you bring: 5+ years of frontend work, React and TypeScript, accessibility.\nPay: 150,000 to 170,000 CAD a year and benefits."
+  }
+]

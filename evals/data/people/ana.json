@@ -1,0 +1,10 @@
+{
+  "id": "ana",
+  "name": "Ana Lindqvist",
+  "email": "ana.lindqvist@example.test",
+  "role": "backend engineer",
+  "places": ["Toronto"],
+  "remote": true,
+  "wishes": "Backend or platform work in Python or Go, remote from Canada or hybrid in Toronto. I want a large, stable employer with a real engineering organization, 1,000 people or more. Banks, insurers and ad tech are fine. No early-stage startups. At least 140,000 CAD a year.",
+  "resume": "Ana Lindqvist\nToronto, Canada\nana.lindqvist@example.test\n\nSenior Backend Engineer, Maplestone Insurance (2,500 people), Toronto, 2021 to now\n- Built the claims API in Python (FastAPI) and Go, 40 million calls a day\n- Led the move from a monolith to services on Kubernetes and Postgres\n\nBackend Engineer, Ridgeway Retail (4,000 people), Toronto, 2018 to 2021\n- Built order and inventory services in Python and Go\n\nSkills: Python, Go, PostgreSQL, Kafka, Kubernetes, AWS\nEducation: BSc Computer Science, University of Waterloo, 2018"
+}

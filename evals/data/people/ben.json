@@ -1,0 +1,10 @@
+{
+  "id": "ben",
+  "name": "Ben Okafor",
+  "email": "ben.okafor@example.test",
+  "role": "backend engineer",
+  "places": ["Toronto"],
+  "remote": true,
+  "wishes": "Backend work in Python or Go, remote from Canada or hybrid in Toronto. I want an early-stage startup, under 50 people, where I ship a lot and own a lot. No banks, no insurance and no ad tech. Equity matters more to me than salary; at least 120,000 CAD a year.",
+  "resume": "Ben Okafor\nToronto, Canada\nben.okafor@example.test\n\nSenior Backend Engineer, Maplestone Insurance (2,500 people), Toronto, 2021 to now\n- Built the claims API in Python (FastAPI) and Go, 40 million calls a day\n- Led the move from a monolith to services on Kubernetes and Postgres\n\nBackend Engineer, Ridgeway Retail (4,000 people), Toronto, 2018 to 2021\n- Built order and inventory services in Python and Go\n\nSkills: Python, Go, PostgreSQL, Kafka, Kubernetes, AWS\nEducation: BSc Computer Science, University of Waterloo, 2018"
+}

@@ -1,0 +1,19 @@
+{
+  "about": "Expected result of the review for each person in people/ and each posting in jobs.json: keep (shown to the person, as fit or possible) or drop (skipped). Placeholder labels for the placeholder set; replace with the human-labelled set.",
+  "ana": {
+    "northwind-payments": "keep",
+    "tiller-founding": "drop",
+    "brightcast-ads": "keep",
+    "quarry-backend": "drop",
+    "coinvault-backend": "drop",
+    "lumen-frontend": "drop"
+  },
+  "ben": {
+    "northwind-payments": "drop",
+    "tiller-founding": "keep",
+    "brightcast-ads": "drop",
+    "quarry-backend": "keep",
+    "coinvault-backend": "drop",
+    "lumen-frontend": "drop"
+  }
+}
