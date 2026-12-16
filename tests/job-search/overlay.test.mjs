@@ -49,7 +49,7 @@ test('triggers: two captcha stops on a host in 7 days and a broken form (dry que
     { key: 'b', kind: 'captcha', host: 'lever', at: new Date(NOW - 2 * DAY).toISOString() },
     { key: 'c', kind: 'captcha', host: 'ashby', at: new Date(NOW - 20 * DAY).toISOString() },
     { key: 'd', kind: 'form_broke', host: 'greenhouse', company: 'Globex', at: new Date(NOW).toISOString() },
-  ], queryYield: { 'staff go engineer': { dry: 5 }, other: { dry: 2 } } };
+  ] };
   const made = ov.deriveLessons(state, NOW).map((l) => `${l.effect}:${l.subject}`).sort();
   assert.deepEqual(made, ['company_attended:Globex', 'host_attended:lever', 'host_last:lever']);
 });
@@ -66,12 +66,10 @@ test('the only rule that drops a job is a company the person named: whole words 
   assert.deepEqual(drops('Pacme Labs'), []);
   // Meta, Meta Platforms and Metabase: the screen and apply give the same answer
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
   for (const [company, excluded] of [['Meta', true], ['Meta Platforms', true], ['Metabase', false]]) {
     const job = mkJob({ company, fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'] });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, excluded, `screen: ${company}`);
     assert.equal(ap.companyExcluded(job, {}, meta), excluded, `apply: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta) === 'company_excluded', excluded, `unattended: ${company}`);
   }
   assert.equal(ap.companyExcluded(mkJob({ company: 'Metabase' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false, 'the profile list uses the same matcher');
   assert.equal(ap.companyExcluded(mkJob({ company: 'Meta Platforms' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), true);

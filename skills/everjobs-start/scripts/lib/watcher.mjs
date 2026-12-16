@@ -5,18 +5,13 @@ import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, releaseLeas
 import { SKILL_DIR, codeHash, readJson, stateDir } from './paths.mjs';
 import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
-import { loadOverlay } from './overlay.mjs';
-import { persist, runSweep, sweepDue } from './sweep.mjs';
+import { lastRoundAt } from './searchstate.mjs';
 import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
-import { frequencyOf } from './schedule.mjs';
 import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
-import { resolveBoardPosts } from './ingest.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
 import { stampChanged, upkeep } from './upkeep.mjs';
-import { hnDue, runHn } from './hn.mjs';
-import { ycDue, runYc } from './yc.mjs';
 
 const DAY = 86400000;
 
@@ -32,39 +27,16 @@ export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.r
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
 
-// One tick: heartbeat, sweep when due, compaction, then say something only if work is due.
+// One tick: heartbeat, the careers lookups and kept paid results, compaction, then say something only if work is due.
 // Returns the lines to print. A quiet tick returns none.
 export async function tick(ctx) {
-  const { holder, now = Date.now(), fetchImpl, firstTick = false, seen = { sig: null }, startHash } = ctx;
+  const { holder, now = Date.now(), fetchImpl, startHash } = ctx;
   void ctx.routerClient;
   const lines = [];
   if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true };
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
   if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
   const profile = readProfile();
-  const state = loadState();
-  if ((profile.watch || []).length && sweepDue(state, now, { hour: profile.sweepHour, firstTick, frequency: frequencyOf(profile) })) {
-    const payload = await runSweep({ state, profile, overlay: loadOverlay(), fetch: fetchImpl, now });
-    persist(payload);
-  }
-  let hnPending = false;
-  if (fetchImpl && hnDue(loadState(), profile, now)) {
-    try {
-      const r = await runHn({ fetch: fetchImpl, profile, state: loadState(), budgetMs: ctx.hnBudgetMs || 60_000, sleep: ctx.sleep, clock: ctx.clock, now });
-      hnPending = r && r.remaining > 0; // the round is not over: code is still reading
-    } catch (e) {
-      updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('hn:')), { reason: 'source_empty', detail: `hn: ${e.message}` }]; st.hn = { ...(st.hn || {}), lastAt: new Date(now).toISOString() }; });
-    }
-  }
-  let ycPending = false;
-  if (fetchImpl && ycDue(loadState(), profile, now)) {
-    try {
-      const r = await runYc({ fetch: fetchImpl, profile, state: loadState(), sleep: ctx.sleep, clock: ctx.clock, now });
-      ycPending = r && r.remaining > 0;
-    } catch (e) {
-      updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('yc:')), { reason: 'source_empty', detail: `yc: ${e.message}` }]; st.yc = { ...(st.yc || {}), lastAt: new Date(now).toISOString() }; });
-    }
-  }
   // With Tenjin ready, the careers lookups and the kept paid results run in code, never inside an open unattended batch.
   if (fetchImpl && profile.search && profile.search.role && (loadState().tenjin || {}).status === 'ready' && !unattendedBatchOpen()) {
     try {
@@ -80,11 +52,10 @@ export async function tick(ctx) {
       pruneResults(after, now);
     } catch {}
   }
-  // Mechanics in code before the work list is read: a post with a board link becomes a posting, and a sheet with no new
-  // writing goes straight to apply_ready. Only what is left needs a model.
+  // Mechanics in code before the work list is read: a sheet with no new writing goes straight to apply_ready. Only what is left needs
+  // a model.
   if (fetchImpl) {
     try {
-      await resolveBoardPosts({ profile, overlay: loadOverlay(), fetch: fetchImpl, now });
       await prepareInCode({ fetch: fetchImpl, profile });
     } catch (e) {
       updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('code:')), { reason: 'source_empty', detail: `code: ${e.message}` }]; });
@@ -103,12 +74,11 @@ export async function tick(ctx) {
   const st = loadState().watcher || { sent: [], fingerprint: null, notify: null };
   const fresh = tokens.filter((t) => !st.sent.includes(t));
   const newNotify = Boolean(wl.notify && wl.notify !== st.notify);
-  // One wake per round, at its end. While code is still reading (Hacker News in chunks) the round is open: nothing is sent,
-  // and the fingerprint stays as it was, so the same items wake the model when the round ends. A notify line rides an
+  // One wake per round, at its end. A notify line rides an
   // actionable wake. A wake for the line alone comes at most once per round, only for a changed waiting set, and never
   // after a push that came back "not sent" (until the person's next turn): then the line waits for the next wake and the report.
   const s1 = loadState();
-  const mark = `${s1.sweep.lastAt || ''}|${(s1.routed || {}).lastSearchAt || ''}|${(s1.hn || {}).lastAt || ''}|${(s1.yc || {}).lastAt || ''}`;
+  const mark = `${(s1.routed || {}).lastSearchAt || ''}|${lastRoundAt(s1) || ''}`;
   const wsNow = waitingSet(s1);
   const wsPrev = st.waiting || {};
   // a set that only shrinks changes nothing, and an update line never wakes the session on its own (it rides on the next wake)
@@ -118,7 +88,6 @@ export async function tick(ctx) {
   const res = st.notifyResult || null;
   const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral|pick):/.test(k));
   const notifyOnly = !fresh.length && newNotify && gained && res !== 'not_sent' && (res !== 'unknown' || blocking) && (st.notifyMark || null) !== mark;
-  if (hnPending || ycPending) return { lines, stop: false };
   if (fresh.length || notifyOnly) {
     const counts = {};
     for (const i of actionable.filter((x) => fresh.includes(`${x.key}:${x.reason}:${x.v}`))) counts[i.reason] = (counts[i.reason] || 0) + 1;
@@ -173,8 +142,8 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
   const stopTimer = timer(() => { try { beat(holder, clock()); } catch {} }, ALIVE_MS);
   try {
     const startHash = watcherCodeHash();
-    for (let i = 0, first = true; i < maxTicks; i++, first = false) {
-      const r = await tickImpl({ holder, fetchImpl, firstTick: first, seen: { sig: null }, startHash, now: clock(), ...ctx });
+    for (let i = 0; i < maxTicks; i++) {
+      const r = await tickImpl({ holder, fetchImpl, startHash, now: clock(), ...ctx });
       for (const l of r.lines) write(l);
       if (r.stop) return { exit: 0, reason: 'stop', lines: r.lines };
       if (r.lines.length) {

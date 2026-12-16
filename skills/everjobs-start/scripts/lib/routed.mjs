@@ -321,7 +321,7 @@ export async function routeWarmPaths({ profile, client = new RouterClient(), now
 const peopleLinks = (state, t) => [...new Set(Object.entries(state.contacts || {}).filter(([jobKey]) => state.jobs[jobKey] && employerName(state.jobs[jobKey].company) === employerName(t.company)).flatMap(([, list]) => (list || []).map((c) => c.sourceUrl)).filter((u) => /^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/[^/?#\s]+/i.test(String(u || ''))))];
 
 export async function routeEvents({ profile, overlay, client = new RouterClient(), fetch, sleep, now = Date.now(), state = loadState() }) {
-  const targets = planTargets(state, profile);
+  const targets = planTargets(state);
   const lines = [];
   if (!targets.length) return { added: 0, lines: ['events: no target company yet'] };
   const place = placesOf(profile)[0] || ''; // events are looked up for one city: the first one the person named

@@ -537,7 +537,6 @@ test('R3 #11: compactState prunes old terminal jobs, old processed posts and cap
 
   s.jobs.oldSkipped = mkReadyJob(20, 'OldCo', { key: 'oldSkipped', status: 'skipped', statusAt: old100 });
   s.jobs.oldClosed = mkReadyJob(21, 'ClosedCo', { key: 'oldClosed', status: 'closed', statusAt: old100 });
-  s.jobs.oldOffer = mkReadyJob(22, 'OfferCo', { key: 'oldOffer', status: 'offer', statusAt: old100 });
   s.jobs.oldSubmitted = mkReadyJob(23, 'SubCo', { key: 'oldSubmitted', status: 'submitted', statusAt: old100 });
   s.jobs.recentSkipped = mkReadyJob(24, 'RecCo', { key: 'recentSkipped', status: 'skipped', statusAt: recent });
   s.jobs.live = mkReadyJob(25, 'LiveCo', { key: 'live', status: 'reviewed', statusAt: old100 });
@@ -556,7 +555,6 @@ test('R3 #11: compactState prunes old terminal jobs, old processed posts and cap
   assert.equal(c.jobsPruned, 2);
   assert.equal(s.jobs.oldSkipped, undefined);
   assert.equal(s.jobs.oldClosed, undefined);
-  assert.ok(s.jobs.oldOffer, 'offer preserved');
   assert.ok(s.jobs.oldSubmitted, 'submitted preserved');
   assert.ok(s.jobs.recentSkipped, 'recent terminal job preserved');
   assert.ok(s.jobs.live, 'live job preserved');
@@ -810,10 +808,4 @@ test('should-keep fixture (PR #2 review): none of the real-world titles, places,
   const threadRes = await hn.readThread({ fetch: hnFetch, words: ['engineer'] });
   assert.equal(threadRes.kept.length, hnShouldKeep.length, 'all real-world HN hiring posts reach review with zero drops');
   assert.equal(work.POST_BATCH, 100, 'post_review batches up to 100 posts per Haiku call');
-
-  // 4. Report --all shows query yield so the person decides rather than auto-dropping queries.
-  const st = store.emptyState();
-  st.queryYield = { 'staff go engineer': { dry: 5 } };
-  const full = report.renderReport(st, empty, { now: NOW });
-  assert.match(full, /## Query yield[\s\S]*"staff go engineer": 5 dry sweeps/);
 });

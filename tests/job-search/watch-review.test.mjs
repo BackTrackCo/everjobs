@@ -78,7 +78,7 @@ test('38: a lead\'s email must be one of the addresses in the post, compared who
   const run = (email) => ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, postings: [], batch: ['hn:55'], outcomes: [{ url: 'hn:55', outcome: 'lead', role: 'Engineer' }], leads: [{ url: 'hn:55', email }] }, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false, status: 404 }), now: NOW });
   for (const bad of ['g@acme.co', 'ring@acme.com']) {
     const r = await run(bad);
-    assert.match(r.held[0] || '', /not word for word in the post/, bad);
+    assert.match(r.held[0] || '', /not an address that appears in the post/, bad);
   }
   const ok = await run('hiring@acme.com');
   assert.equal(ok.held.length, 0, JSON.stringify(ok.held));
