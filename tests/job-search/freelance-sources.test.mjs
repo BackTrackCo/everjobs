@@ -218,3 +218,19 @@ test('a person with freelance on and no paid sources gets the free read in the f
     assert.match(gate, /`kept`/, 'its kept count goes into n');
   }
 });
+
+test('after J freelance set also, the free gate names J freelance read and the paid extras question has the Upwork figure and no "if you turn on" line', () => {
+  const h = tmpHome();
+  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
+  const before = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
+  assert.match(before, /If you turn on freelance work, about \$\d+\.\d\d more a month\./);
+  assert.equal(runJobs(h, ['freelance', 'set', 'also']).code, 0);
+  const wl = runJobs(h, ['work'], { offline: true }).json;
+  const gate = wl.gates[wl.items.find((i) => i.reason === 'search_due').gate];
+  assert.match(gate, /J freelance read/);
+  const after = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
+  assert.doesNotMatch(after, /If you turn on/);
+  assert.match(after, /Upwork/);
+  const month = (d) => Number(d.match(/About \$(\d+\.\d\d) a month\./)[1]);
+  assert.ok(month(after) > month(before), 'the month with freelance on includes the Upwork searches');
+});

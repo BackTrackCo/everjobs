@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, upworkMonthCents, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -277,10 +277,12 @@ export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
   const month = (f) => `About ${dollars(months[f])} a month.`;
+  const freelanceOn = ['also', 'only'].includes(profile.freelance);
+  const freelanceLine = freelanceOn ? '' : ` If you turn on freelance work, about ${dollars(upworkMonthCents(profile, overlay, now))} more a month.`;
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
-    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
+    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed${freelanceOn ? ', Upwork' : ''} and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}${freelanceLine}` },
     { label: 'Hiring managers', description: `Someone to write to at your 5 best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
   ];
