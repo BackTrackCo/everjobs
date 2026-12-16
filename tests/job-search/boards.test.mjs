@@ -81,23 +81,9 @@ test('careers URLs: every documented pattern gives the system and the token', ()
   assert.equal(parseCareersUrl('https://www.example.com/careers'), null);
 });
 
-test('a page with only ?gh_jid= has no token: the report asks for the board link', async () => {
+test('a page with only ?gh_jid= has no token and needs the board link', async () => {
   const p = parseCareersUrl('https://www.acme.test/careers/role?gh_jid=555');
   assert.deepEqual(p, { needsBoard: true, ats: 'greenhouse', jobId: '555' });
-  const { resolveWatchList, runSweep } = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
-  const r = resolveWatchList({ watch: [{ url: 'https://www.acme.test/careers/role?gh_jid=555', name: 'Acme' }] });
-  assert.deepEqual(r.entries, []);
-  assert.deepEqual(r.unresolved, ['Acme']);
-  const { emptyState } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-  const p2 = await runSweep({ state: emptyState(), profile: { watch: [{ url: 'https://www.acme.test/x?gh_jid=5', name: 'Acme' }] }, overlay: { rules: [], lessons: [] }, fetch: fakeFetch({}), now: Date.now() });
-  assert.match(p2.held[0].detail, /Acme: no board link found, paste the board link/);
-});
-
-test('no cap: every watched company is read, in turn', async () => {
-  const { resolveWatchList } = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
-  const watch = Array.from({ length: 120 }, (_, i) => ({ url: `https://boards.greenhouse.io/co${i}` }));
-  assert.equal(resolveWatchList({ watch }).entries.length, 120);
-  assert.equal(resolveWatchList({ watch: [...watch, { url: 'https://boards.greenhouse.io/co0/jobs/1' }] }).entries.length, 120, 'the same board twice is read once');
 });
 
 test('the EU API hosts are allowed, and the comments say what is known', () => {

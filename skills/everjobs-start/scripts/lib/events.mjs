@@ -90,20 +90,14 @@ export function dedupeEvents(events) {
 }
 
 // ---- the targets -----------------------------------------------------------------------------------------------
-// The companies of the jobs the skill plans to apply to, plus the watched companies. A company is a YC company when a job's links say so.
-export function planTargets(state, profile) {
+// The companies of the jobs the skill plans to apply to. A company is a YC company when a job's links say so.
+export function planTargets(state) {
   const t = new Map();
   for (const j of Object.values(state.jobs || {})) {
     if (!LIVE.includes(j.status) || !j.employerPosting || !j.company) continue;
     const k = employerName(j.company);
     const yc = [...(j.applyLinks || []), j.workAtStartupUrl, ...(j.siteLinks || []).map((s) => s.url)].some((u) => /(^|\.)ycombinator\.com|workatastartup\.com/.test(String(u || '').replace(/^https?:\/\//, '').split('/')[0]));
     t.set(k, { company: j.company, key: k, yc: yc || (t.get(k) || {}).yc || false, source: 'planned' });
-  }
-  for (const w of (profile && profile.watch) || []) {
-    const name = str(w.name) || str(w.token);
-    if (!name) continue;
-    const k = employerName(name);
-    if (!t.has(k)) t.set(k, { company: name, key: k, yc: false, source: 'watched' });
   }
   return [...t.values()];
 }
@@ -155,7 +149,7 @@ export const citySlug = (place) => {
 // Luma event on its own page. Returns {items, lines}; items are {event, matches, status: confirmed|candidate}.
 export async function runEvents({ state, profile, overlay, fetch, sleep, now = Date.now() }) {
   const lines = [];
-  const targets = planTargets(state, profile);
+  const targets = planTargets(state);
   if (!targets.length) return { items: [], lines: ['events: no target company yet'], targets };
   const pace = { n: 0 };
   const pages = [];
@@ -221,11 +215,11 @@ export function clearEventPages(state, { urls = null, company = null, all = fals
   return before - ev.pages.length;
 }
 // Due when the person asked for events and the last read is a week old (or none yet).
-export const eventsDue = (state, profile, now = Date.now()) => Boolean(profile.events === true && planTargets(state, profile).length && (!(state.events || {}).lastAt || now - Date.parse(state.events.lastAt) >= graph().events.recheckDays * DAY));
+export const eventsDue = (state, profile, now = Date.now()) => Boolean(profile.events === true && planTargets(state).length && (!(state.events || {}).lastAt || now - Date.parse(state.events.lastAt) >= graph().events.recheckDays * DAY));
 // Routed event search is due when eventsDue is true, or right after a due `J events run` in the same round (before routeEvents runs).
 const ROUTE_WINDOW_MS = 30 * 60000;
 export function eventsRouteDue(state, profile, now = Date.now()) {
-  if (profile.events !== true || !planTargets(state, profile).length) return false;
+  if (profile.events !== true || !planTargets(state).length) return false;
   const ev = state.events || {};
   const routeFresh = Boolean(ev.lastRouteAt && now - Date.parse(ev.lastRouteAt) < graph().events.recheckDays * DAY);
   if (routeFresh) return false;

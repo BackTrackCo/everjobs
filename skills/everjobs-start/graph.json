@@ -80,11 +80,6 @@
     "prepared",
     "apply_ready",
     "submitted",
-    "confirmed",
-    "interview",
-    "offer",
-    "rejected",
-    "withdrawn",
     "skipped",
     "closed",
     "stopped"
@@ -121,52 +116,29 @@
       "closed"
     ],
     "submitted": [
-      "confirmed",
-      "interview",
-      "rejected",
-      "offer",
-      "withdrawn",
       "closed"
     ],
-    "confirmed": [
-      "interview",
-      "rejected",
-      "withdrawn",
-      "offer"
-    ],
-    "interview": [
-      "rejected",
-      "offer",
-      "withdrawn"
-    ],
     "stopped": [
+      "shortlisted",
       "prepared",
       "closed",
       "skipped"
     ],
     "skipped": [],
-    "closed": [],
-    "rejected": [],
-    "withdrawn": [],
-    "offer": []
+    "closed": []
   },
   "terminal": [
     "skipped",
-    "closed",
-    "rejected",
-    "withdrawn",
-    "offer"
+    "closed"
   ],
   "ops": [
     "rank",
     "titles",
     "warn",
-    "layoff",
     "transition",
     "contact",
     "draft",
     "approve",
-    "signal",
     "intro"
   ],
   "workReasons": [
@@ -178,10 +150,8 @@
     "review_due",
     "reverify_due",
     "contacts_requested",
-    "layoff_due",
     "prepare_due",
     "apply_ready",
-    "follow_up_due",
     "need_due",
     "email_due",
     "referral_list",
@@ -235,7 +205,6 @@
     60
   ],
   "sweep": {
-    "catchUpAfterHours": 20,
     "maxCatchUpDays": 14,
     "defaultHour": 7
   },
@@ -243,7 +212,6 @@
     "verifiedHours": 24,
     "duplicateDays": 90
   },
-  "followUpDays": 14,
   "staleListingDays": 60,
   "prepare": {"setSize": 10},
   "search": {
@@ -252,8 +220,6 @@
   },
   "rows": {
     "firstSinceDays": 30,
-    "noPlaceWords": ["remote", "anywhere", "worldwide", "global", "distributed", "flexible", "position", "role", "job", "work", "working", "based", "friendly", "first", "only", "fully", "eligible", "hybrid", "home", "from", "wfh", "100", "or"],
-    "countryAliases": {"us": ["usa"], "ca": ["can"], "gb": ["uk"], "uk": ["gb"]},
     "boardHosts": ["jobs.ashbyhq.com", "job-boards.greenhouse.io", "boards.greenhouse.io", "jobs.lever.co"],
     "tools": {
       "exa-search": {"kind": "web_search", "fixed": {"type": "lite", "numResults": 10}, "maxHosts": 20, "maxQuery": 400},
