@@ -237,7 +237,7 @@ test('a stored job with the mark of the removed layoff check is cleared by upkee
 
 // What the released code saved for a job after the submit: one of five statuses, the ledger entry that its submit made, and a follow-up mark.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
-const sentJob = (i, status) => mkJob({ key: `https://boards.greenhouse.io/sent${i}/jobs/${i}`, company: `Sent Co ${i}`, title: 'Engineer', status, statusAt: new Date(Date.now() - 864e5).toISOString(), followUpAsked: '2026-11-01T00:00:00Z', sheet: { hash: `h${i}`, passed: true, eeoMissing: false, fields: [] } });
+const sentJob = (i, status) => mkJob({ key: `https://boards.greenhouse.io/sent${i}/jobs/${i}`, company: `Sent Co ${i}`, title: 'Engineer', status, employerPosting: null, unresolved: 'no_match', statusAt: new Date(Date.now() - 864e5).toISOString(), followUpAsked: '2026-11-01T00:00:00Z', sheet: { hash: `h${i}`, passed: true, eeoMissing: false, fields: [] } });
 const seedReleased = () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' }, search: { role: 'engineer', place: 'Berlin' } });
@@ -303,6 +303,42 @@ test('a job that was in one of the five statuses still counts as applied after u
   assert.deepEqual(w.json.alreadySent, [jobs[1].key], 'taking back a yes cannot take back the application');
   const skipped = J('approve', jobs[2].key, '--withdraw', '--skip', 'not for me');
   assert.equal(skipped.json.why, 'status', 'an applied job cannot be skipped');
+});
+
+// The window before upkeep: the command body runs first and upkeep maps the old statuses after it (a text command, `J report`, never runs it).
+// Every command that merges jobs (the sweep, a board read, an ingest, Hacker News, Y Combinator, freelance) reaches `reconcileImports`, as `J import` does.
+test('before upkeep maps the old statuses, no command that reads or writes jobs turns an applied job into a skipped one or drops its ledger entry', async () => {
+  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+  const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  const rowsFor = (jobs) => jobs.map((j, i) => ({ company: `Elsewhere ${i}`, title: `Role ${i}`, url: j.key }));
+  const importFile = (jobs) => { const f = path.join(dir, 'applied.json'); fs.writeFileSync(f, JSON.stringify(rowsFor(jobs))); return f; };
+  const paths = {
+    'J import applied (the links of the jobs are in the person\'s own list)': (jobs) => assert.equal(J('import', 'applied', '--file', importFile(jobs)).code, 0),
+    'J import undo': (jobs) => { const r = J('import', 'applied', '--file', importFile(jobs)); assert.equal(J('import', 'undo', r.json.id).code, 0); },
+    'a merge of the same postings (sweep, board read, ingest, hn, yc, freelance)': (jobs) => store.updateState((s) => {
+      s.applications.push(...jobs.map((j, i) => ({ key: j.key, companyKey: `elsewhere ${i}|role ${i}`, at: j.statusAt, source: 'import', importId: 'imp-test0001' })));
+      dedupe.mergeJobs(s, jobs.map((j) => ({ ...j, status: 'new' })), new Date().toISOString());
+    }),
+    'J report': () => { const r = J('report'); assert.equal(r.code, 0); assert.match(r.stdout, /0 for you to apply to yourself/, 'a job that went out is not listed for the person to apply to'); },
+    'J work': () => assert.equal(J('work').code, 0),
+    'J work --commit': () => assert.equal(J('work', '--commit').code, 0),
+    'J start status': () => assert.equal(J('start', 'status').code, 0),
+    'one watcher tick': () => watcher.runWatcher({ holder: 'hw', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
+  };
+  for (const [name, run] of Object.entries(paths)) {
+    const jobs = seedReleased();
+    const before = store.loadState().applications.length;
+    await run(jobs);
+    const st = store.loadState();
+    assert.deepEqual(jobs.map((j) => (['submitted', ...OLD_STATUSES].includes(st.jobs[j.key].status) ? 'applied' : st.jobs[j.key].status)), jobs.map(() => 'applied'), `${name}: every job stays applied`);
+    assert.ok(jobs.every((j) => st.jobs[j.key].appliedImport === undefined), `${name}: nothing is marked applied before by an import`);
+    assert.ok(st.applications.length >= before, `${name}: the ledger keeps every entry`);
+    const sentBefore = jobs.map((j) => approval.maySubmit(st, { applyMode: 'attended' }, { rules: [], lessons: [] }, j.key, 'h1', true).why);
+    assert.deepEqual(sentBefore, jobs.map(() => 'already_applied'), `${name}: none can be sent again`);
+    assert.equal(J('start', 'status').code, 0);
+    assert.deepEqual(jobs.map((j) => store.loadState().jobs[j.key].status), jobs.map(() => 'submitted'), `${name}: then upkeep maps them`);
+  }
 });
 
 test('an old copy that writes a signal op or one of the five statuses after upkeep: no command breaks, the next upkeep maps it again, and the job still counts as applied', async () => {

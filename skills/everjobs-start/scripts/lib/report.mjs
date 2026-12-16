@@ -7,6 +7,7 @@ import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
+import { alreadyApplied } from './fillonly.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
@@ -172,7 +173,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
-  const mine = jobs.filter((j) => !j.employerPosting && j.unresolved && live(j) && !['skipped', 'submitted'].includes(j.status) && !applied(j));
+  const mine = jobs.filter((j) => !j.employerPosting && j.unresolved && live(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);

@@ -57,9 +57,11 @@ export function importMatcher(state) {
     return i === Infinity ? null : apps[i];
   };
 }
-// A job that matches an import is marked once, as skipped (applied before), and keeps the status it had for an undo.
+// A job that matches an import is marked once, as skipped (applied before), and keeps the status it had for an undo. Only a job that has not
+// gone out is marked: any other status, one that no list names included, is left as it is.
+const NOT_SENT = ['new', 'reviewed', 'shortlisted', 'prepared', 'apply_ready', 'stopped'];
 export function markAppliedBefore(job, match) {
-  if (!match || ['skipped', 'closed', 'submitted'].includes(job.status)) return false;
+  if (!match || !NOT_SENT.includes(job.status)) return false;
   job.appliedImport = { importId: match.importId, prevStatus: job.status };
   job.status = 'skipped';
   return true;
