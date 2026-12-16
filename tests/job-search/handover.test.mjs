@@ -15,11 +15,10 @@ const up = await import(`${S}updates.mjs`);
 const batch = await import(`${S}batch.mjs`);
 
 const cache = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs');
-const plugin = (version, files = {}) => {
+const plugin = (version) => {
   const root = path.join(cache, version);
   fs.mkdirSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), '// a plugin copy\n');
-  for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), text); }
   return root;
 };
 const skillOf = (root) => path.join(root, 'skills', 'everjobs-start');
@@ -52,8 +51,6 @@ test('handover: current, replaced, removed and unknown are told apart by files a
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'unknown');
   install(b);
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'replaced');
-  assert.equal(ho.passes({ state: 'replaced' }), true);
-  assert.equal(ho.passes({ state: 'unknown' }), false);
 });
 
 test('only the everjobs@eververb entry of this user or project, inside the plugin cache, and the newest one, is a target', () => {

@@ -49,5 +49,3 @@ export function handover({ skillDir = SKILL_DIR, configDir = configDirOf() } = {
   return { state: 'replaced', target };
 }
 
-// Calls pass to the new version in `replaced`.
-export const passes = (h) => h.state === 'replaced';

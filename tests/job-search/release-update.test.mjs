@@ -125,7 +125,7 @@ test('a real update: the old version hands over, the loop runs on the new one, t
 
   // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
-  assert.deepEqual(after, before, 'an update widens nothing');
+  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the limits');
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {

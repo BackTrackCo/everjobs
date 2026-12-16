@@ -55,8 +55,8 @@ import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as pers
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
-import { handover, passes } from './lib/handover.mjs';
-import { exitWithParent, instructionsOf, passCall } from './lib/updates.mjs';
+import { handover } from './lib/handover.mjs';
+import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
@@ -674,7 +674,6 @@ const commands = {
       if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
       return out({ ...added, ...budgetNote() });
     }
-    // An old rule does nothing now, so removing it moves no limit: the consent that was current stays current.
     if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
@@ -2635,10 +2634,7 @@ const commands = {
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {
     if (sub) return out({ error: 'watch takes no word: J watch starts the background watcher' }, 2);
-    // Started through an older version's `J` path: the watcher ends with the command that started it.
-    const stopParent = process.env.JOB_SEARCH_HANDED_OVER ? exitWithParent() : null;
     const r = await runWatcher({ fetchImpl: globalThis.fetch });
-    if (stopParent) stopParent();
     process.exitCode = r.exit;
   },
   // The board list and the search box (state.search.boards): `add` takes company names, `sweep` reads the boards that
@@ -2988,7 +2984,7 @@ async function handedOver() {
   if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
   try {
     const h = handover();
-    if (!passes(h) || (batch.isActive() && batch.batchOwnedHere())) return undefined;
+    if (h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere())) return undefined;
     const code = await passCall(h.target.script, process.argv.slice(2));
     return code === null ? undefined : code;
   } catch { return undefined; }
