@@ -239,12 +239,12 @@ test('J search mark stores the finder\'s number and reason on a job, refuses an 
 });
 
 test('the finder\'s number never opens an unattended submit: only the mark and the score of the check do', () => {
-  const profileU = { places: ['Toronto'], unattended: { minScore: 80 } };
+  const profileU = { places: ['Toronto'], unattended: { minScore: 50 } };
   const base = job({ placeFit: 'yes', placeFitFor: ['Toronto'], finder: { fit: 100, why: 'x', at: 'x' } });
   assert.equal(apply.unattendedRuleFailure({ ...base }, profileU, empty), 'score_below_rule', 'no score of the check');
   assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'possible', fit: 95 }, profileU, empty), 'possible_job');
-  assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'fit', fit: 89 }, profileU, empty), 'score_below_unattended_bar');
-  assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'fit', fit: 90, finder: { fit: 0, why: 'x', at: 'x' } }, profileU, empty), null, 'the check alone decides, and a low finder number changes nothing');
+  assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'fit', fit: apply.UNATTENDED_FIT_BAR - 1 }, profileU, empty), 'score_below_unattended_bar');
+  assert.equal(apply.unattendedRuleFailure({ ...base, mark: 'fit', fit: apply.UNATTENDED_FIT_BAR, finder: { fit: 0, why: 'x', at: 'x' } }, profileU, empty), null, 'the check alone decides, and a low finder number changes nothing');
   assert.equal(apply.unattendedNeedsYes({ ...base, mark: 'fit', fit: 70 }), true);
 });
 

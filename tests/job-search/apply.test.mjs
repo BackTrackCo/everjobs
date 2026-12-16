@@ -118,7 +118,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
-    ['a fit job above the floor and under the bar waits for the person', { fit: 89 }, 'score_below_unattended_bar'],
+    ['a fit job above the floor and under the bar waits for the person', { fit: ap.UNATTENDED_FIT_BAR - 1 }, 'score_below_unattended_bar'],
     ['a fit job at the bar goes', { fit: ap.UNATTENDED_FIT_BAR }, null],
     ['a job whose layoff search is still due waits', { layoffDue: true }, 'layoff_check_pending'],
     ['a possible job never goes, whatever its score', { mark: 'possible', fit: 99 }, 'possible_job'],
@@ -317,15 +317,15 @@ test('a changed posting clears its placeFit verdict so unattended apply fails cl
   assert.match(webPlan({ search: { role: 'Software Engineer', place: 'Berlin', remote: false } }, 0, null, NOW).returns, /"status":"fulfilled"/);
 });
 
-test('the unattended bar is one named constant, 90, and a fit job under it waits for the person\'s yes', () => {
-  assert.equal(ap.UNATTENDED_FIT_BAR, 90);
-  const under = ready({ fit: 85 });
+test('the unattended bar is one named constant, 80, and a fit job under it waits for the person\'s yes', () => {
+  assert.equal(ap.UNATTENDED_FIT_BAR, 80);
+  const under = ready({ fit: ap.UNATTENDED_FIT_BAR - 1 });
   const s = stateWith(under);
   const q = run({ ...s, consent: consented().consent }, { mode: 'unattended' });
   assert.equal(q.handout, null, 'not handed out with no person');
   assert.deepEqual(q.queue.map((x) => x.reason), ['score_below_unattended_bar']);
   // the same job is handed out in an attended batch once the person has said yes
-  const att = stateWith(ready({ fit: 85 }));
+  const att = stateWith(ready({ fit: ap.UNATTENDED_FIT_BAR - 1 }));
   att.approvals[Object.keys(att.jobs)[0]] = { sheetHash: 'sh1', at: new Date(NOW).toISOString() };
   assert.ok(run(att).handout, 'attended: the yes decides, not the score');
 });

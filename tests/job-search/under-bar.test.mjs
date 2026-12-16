@@ -32,12 +32,12 @@ test('the floor is the bar in sending automatically with none said, and never fo
   assert.equal(ap.underFloor({ ...j, kept: true }, auto({ minScore: 95 })), false, 'also under a floor they set');
   assert.equal(ap.underFloor(j, { applyMode: 'attended', places: ['Berlin'] }), false, 'an attended mode is unchanged');
   assert.equal(ap.underFloor(j, auto({ minScore: 0 })), false, 'their own 0 asks about every fit job');
-  assert.equal(ap.underFloor(job(3, 80), auto({ minScore: 80 })), false);
-  assert.equal(ap.underFloor(job(4, 75), auto({ minScore: 80 })), true);
+  assert.equal(ap.underFloor(job(3, BAR - 10), auto({ minScore: BAR - 10 })), false);
+  assert.equal(ap.underFloor(job(4, BAR - 15), auto({ minScore: BAR - 10 })), true);
 });
 
-test('5 not kept fit jobs at 80 to 89: the need is 5, none is planned, and the report has the one count line', () => {
-  const jobs = [80, 82, 84, 86, 89].map((f, i) => job(i + 1, f));
+test('5 not kept fit jobs under the bar: the need is 5, none is planned, and the report has the one count line', () => {
+  const jobs = [BAR - 10, BAR - 8, BAR - 6, BAR - 4, BAR - 1].map((f, i) => job(i + 1, f));
   const s = stateOf(jobs);
   assert.equal(ss.fitWaiting(s, auto(), NOW), 0, 'they do not count');
   assert.equal(ss.needOf(s, auto(), five, NOW).need, 5);
@@ -46,23 +46,23 @@ test('5 not kept fit jobs at 80 to 89: the need is 5, none is planned, and the r
   assert.match(text, new RegExp(`5 more jobs fit but score under ${BAR}, so they don't go out by themselves\\. Say 'show them' to see them\\.`));
   assert.equal(Object.values(s.jobs).every((j) => j.status === 'reviewed' && j.mark === 'fit' && typeof j.fit === 'number'), true, 'no state change');
   assert.doesNotMatch(report.renderReport(stateOf([job(9, 95)]), five, { now: NOW, profile: auto(), short: true }), /more jobs? fit but score under/, 'no line at 0');
-  assert.doesNotMatch(report.renderReport(s, five, { now: NOW, profile: auto({ minScore: 80 }), short: true }), /fit but score under/, 'no line when they set a floor');
+  assert.doesNotMatch(report.renderReport(s, five, { now: NOW, profile: auto({ minScore: BAR - 10 }), short: true }), /fit but score under/, 'no line when they set a floor');
 });
 
-test('minScore 80: jobs at 80 to 89 count and are asked about, a job at 75 does not', () => {
-  const p = auto({ minScore: 80 });
-  const s = stateOf([job(1, 85), job(2, 75)]);
+test('a floor of the person under the bar: jobs between it and the bar count and are asked about, a job under it does not', () => {
+  const p = auto({ minScore: BAR - 10 });
+  const s = stateOf([job(1, BAR - 5), job(2, BAR - 15)]);
   assert.equal(ss.fitWaiting(s, p, NOW), 1);
   assert.equal(ss.needOf(s, p, five, NOW).fitWaiting, 1);
   const waiting = (fit) => { const j = job(3, fit, { status: 'apply_ready', employerPosting: { url: 'https://x.test/j', confidence: 'exact', source: 'careers_page' }, sheet: { hash: 'h', passed: true, fields: [] }, verifiedAt: new Date(NOW).toISOString() }); return report.renderReport(stateOf([j]), five, { now: NOW, profile: p, short: true }); };
-  assert.match(waiting(85), /Need your yes \(1\)/);
-  assert.doesNotMatch(waiting(75), /Need your yes/, 'a job under the floor leaves the ask list with no state change');
+  assert.match(waiting(BAR - 5), /Need your yes \(1\)/);
+  assert.doesNotMatch(waiting(BAR - 15), /Need your yes/, 'a job under the floor leaves the ask list with no state change');
 });
 
 test('replay: the jobs that go out by themselves are the same with the bar as the floor as with no floor, and none under the bar goes out unless kept', () => {
   const jobs = [];
   let n = 0;
-  for (const fit of [60, 79, 80, 85, 89, 90, 91, 99]) for (const mark of ['fit', 'possible']) for (const kept of [false, true]) {
+  for (const fit of [60, BAR - 1, BAR, BAR + 5, 89, 90, 91, 99]) for (const mark of ['fit', 'possible']) for (const kept of [false, true]) {
     jobs.push(mkJob({ key: `https://jobs.site${++n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, fit, mark, kept, placeFit: 'yes', levelHold: false, openConfirmed: true, verifiedAt: new Date(NOW - 3600000).toISOString(), employerPosting: { url: `https://jobs.site${n}.test/acme/jobs/${n}`, system: 'employer_site', confidence: 'confirmed', source: 'careers_page' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: [] } }));
   }
   const s = stateOf(jobs);
@@ -106,14 +106,38 @@ test('upkeep removes a saved minScore of 0, says so once, and keeps the consent 
   assert.match(store.loadState().upkeepSaid.join(' '), new RegExp(`Jobs under ${BAR} no longer wait`));
 });
 
-test('a kept job at 80 takes a place in the period, a possible job under the floor does not, and the gate still sends the kept one only by its own rules', async () => {
+test('a kept job under the bar takes a place in the period, a possible job under the floor does not, and the gate still sends the kept one only by its own rules', async () => {
   const { periodSetOf } = await import(`${S}work.mjs`);
-  const kept = job(1, 80, { kept: true, employerPosting: null });
-  const plain = job(2, 80, { employerPosting: null });
-  const possible = job(3, 85, { mark: 'possible', employerPosting: null });
+  const kept = job(1, BAR - 5, { kept: true, employerPosting: null });
+  const plain = job(2, BAR - 5, { employerPosting: null });
+  const possible = job(3, BAR - 1, { mark: 'possible', employerPosting: null });
   const s = stateOf([kept, plain, possible]);
   const inPeriod = periodSetOf(s, auto(), five, NOW);
   assert.deepEqual([kept, plain, possible].map((j) => inPeriod(j)), [true, false, false]);
   assert.equal(ap.underFloor(possible, auto()), true, 'a possible job has the same floor');
   assert.equal(ap.unattendedRuleFailure({ ...kept, placeFit: 'yes', levelHold: false, ats: 'greenhouse' }, auto(), five, NOW), null, 'a kept job is their own choice: no bar');
+});
+
+test('the bar is 80: a fit job at 80 goes out by itself, 79 does not, and the other conditions of the guard hold', () => {
+  assert.equal(BAR, 80);
+  const p = auto();
+  const base = { placeFit: 'yes', levelHold: false, ats: 'greenhouse' };
+  const gate = (j) => ap.unattendedRuleFailure({ ...base, ...j }, p, five, NOW);
+  assert.equal(gate(job(1, BAR)), null);
+  assert.equal(gate(job(2, BAR - 1)), 'score_below_rule');
+  assert.equal(gate(job(3, 85, { mark: 'possible' })), 'possible_job');
+  assert.equal(gate(job(4, 85, { holdWarnings: ['layoff'] })), 'warning_blocks_unattended');
+  assert.equal(gate(job(5, 85, { placeFit: 'unsure' })), 'place_not_in_rules');
+});
+
+test('a consent given when the bar was another number is asked again, with the same rules otherwise', async () => {
+  const crypto = await import('node:crypto');
+  const profile = { applyMode: 'auto_no_new', places: ['Berlin'], unattended: { hosts: ['*'] } };
+  const overlay = { rules: [], lessons: [] };
+  const st = store.emptyState();
+  ap.recordConsent(st, profile, overlay, NOW);
+  assert.equal(ap.consentStatus(st, profile, overlay).ok, true);
+  // the hash as it was before the bar was part of it
+  st.consent.unattended.rulesHash = crypto.createHash('sha256').update(ov.canonical({ unattended: profile.unattended, rules: [] })).digest('hex');
+  assert.equal(ap.consentStatus(st, profile, overlay).reason, 'rules_changed');
 });
