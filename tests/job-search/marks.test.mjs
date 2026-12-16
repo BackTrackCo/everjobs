@@ -10,6 +10,8 @@ const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
 const wantsOf = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
+const { fit: FIT, possible: POSSIBLE } = graph().judge;
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -21,7 +23,7 @@ const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jo
 const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) s.jobs[k].reviewRead = { wants, at: '2026-12-01T00:00:00Z' }; });
 
 test('markOf makes the mark from the number at the two lines, and nothing else moves them', () => {
-  assert.deepEqual([74, 75, 49, 50, 100, 0].map((n) => store.markOf(n)), ['possible', 'fit', null, 'possible', 'fit', null]);
+  assert.deepEqual([FIT - 1, FIT, POSSIBLE - 1, POSSIBLE, 100, 0].map((n) => store.markOf(n)), ['possible', 'fit', null, 'possible', 'fit', null]);
   assert.equal(store.markOf.length, 1, 'the person\'s own line is no input: it only widens or narrows what is asked about');
 });
 
@@ -32,13 +34,14 @@ test('rank makes the mark and the move from the number: fit and possible are rev
   assert.deepEqual([unread.json.applied, unread.json.needsFullRead], [0, [a]], 'no J review show before it: nothing lands and the job is named');
   assert.throws(() => store.applyOp(store.loadState(), { op: 'rank', key: a, fit: 91, line: 'ok' }), /needs a full read/, 'the guard in the rank itself stays');
   read(a, b, c);
-  assert.match(ops([{ op: 'rank', key: b, fit: 70, line: '  ' }]).json.error, /names its doubts/);
-  assert.equal(ops([{ op: 'rank', key: a, fit: 91 }, { op: 'rank', key: b, fit: 66, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: 30, line: 'level: intern role, the person asks for senior' }]).code, 0, 'a fit job needs no line');
+  assert.match(ops([{ op: 'rank', key: b, fit: FIT - 1, line: '  ' }]).json.error, /names its doubts/);
+  assert.equal(ops([{ op: 'rank', key: a, fit: 91, work: 'same', level: 'same' }, { op: 'rank', key: b, fit: 66, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: 30, line: 'level: intern role, the person asks for senior' }]).code, 0, 'a fit job needs no line');
   const s = store.loadState();
   assert.deepEqual([s.jobs[a].mark, s.jobs[a].fit, s.jobs[a].status], ['fit', 91, 'reviewed']);
   assert.deepEqual([s.jobs[b].mark, s.jobs[b].fit, s.jobs[b].fitLine, s.jobs[b].status], ['possible', 66, 'pay range crosses the floor', 'reviewed']);
   assert.deepEqual([s.jobs[c].mark, s.jobs[c].status, s.jobs[c].skipReason], [null, 'skipped', 'level: intern role, the person asks for senior']);
   assert.equal(s.jobs[a].reviewRead, undefined, 'one read, one rank');
+  assert.equal(s.jobs[a].work === undefined && s.jobs[a].level === undefined, true, 'the work and level a slice writes are not stored: code does not read them');
 });
 
 test('a mark that an older check sends is ignored, the person own line moves no mark, and a job that was not read in full takes no result', () => {
@@ -50,7 +53,7 @@ test('a mark that an older check sends is ignored, the person own line moves no 
   const lone = ops([{ op: 'rank', key: b, fit: 90, mark: 'fit', line: 'ok' }]);
   assert.deepEqual([lone.code, lone.json.applied, lone.json.needsFullRead], [0, 0, [b]], 'a job that J review show did not show takes nothing and is named');
   assert.deepEqual([store.loadState().jobs[b].mark, store.loadState().jobs[b].status], [undefined, 'new']);
-  // the person's own line (`unattended.minScore`) never moves the mark, below or above 75, whatever the rank says
+  // the person's own line (`unattended.minScore`) never moves the mark, below or above the fit line, whatever the rank says
   for (const floor of [0, 60, 85]) {
     runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { minScore: floor } })]);
     reset(job(7), job(8), job(9));
@@ -255,7 +258,7 @@ test('an automatic round never hands out or holds a job whose posting changed af
   assert.deepEqual([may.code, may.json.why], [4, 'review_due']);
   // the new review finds a doubt before the submit: the last check reads the new mark, as the handout would
   const rev = runJobs(home, ['review', 'show', j.key]).json.jobs[0].rev;
-  assert.equal(ops([{ op: 'rank', key: j.key, rev, fit: 70, line: 'pay now under the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
+  assert.equal(ops([{ op: 'rank', key: j.key, rev, fit: FIT - 1, line: 'pay now under the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
   assert.deepEqual(runJobs(home, ['may-submit', j.key, 'sh96']).json.why, 'possible_job');
   batch.closeBatch();
 });
