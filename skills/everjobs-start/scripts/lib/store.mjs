@@ -317,14 +317,22 @@ export function applyOps(ops) {
     const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && o.rev !== state.jobs[o.key].hash).map((o) => o.key))];
     const kept = superseded.length ? ops.filter((o) => !(o && superseded.includes(o.key))) : ops;
     // A rank for a job that is past `new` and was not read for it (another slice ranked it first, or it is not due) changes nothing: only that rank is dropped.
-    const unread = (o) => o && o.op === 'rank' && state.jobs[o.key] && state.jobs[o.key].status !== 'new' && !state.jobs[o.key].reviewRead;
-    const ignored = [...new Set((Array.isArray(kept) ? kept : []).filter(unread).map((o) => o.key))];
-    const live = ignored.length ? kept.filter((o) => !unread(o)) : kept;
+    // The second rank of one job in one hand-in is dropped the same way.
+    const seen = new Set();
+    const ignored = [];
+    const live = !Array.isArray(kept) ? kept : kept.filter((o) => {
+      if (!(o && o.op === 'rank' && state.jobs[o.key])) return true;
+      const j = state.jobs[o.key];
+      const drop = seen.has(o.key) || (j.status !== 'new' && !j.reviewRead);
+      seen.add(o.key);
+      if (drop) ignored.push(o.key);
+      return !drop;
+    });
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
     for (const op of live) applyOp(copy, op);
     for (const op of live) applyOp(state, op);
-    return { applied: live.length, ...(ignored.length ? { ignored } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
+    return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
 }
 

@@ -360,3 +360,14 @@ test('a reviewed job that is not due gets no new result from a slice: its read i
   assert.equal(ops([{ op: 'rank', key: k, fit: 82, line: 'ok' }]).code, 0);
   assert.equal(store.loadState().jobs[k].mark, 'fit');
 });
+
+test('the second rank of one new job in one hand-in is dropped alone, and the run log counts only the ranks that landed', () => {
+  reset(job(130), job(131), job(132));
+  const [a, b, c] = Object.keys(store.loadState().jobs);
+  read(a, b, c);
+  const before = (store.loadState().runs || []).reduce((n, r) => n + (r.kind === 'review' ? r.items : 0), 0);
+  const r = ops([{ op: 'rank', key: a, fit: 80, line: 'ok' }, { op: 'rank', key: a, fit: 55, line: 'a doubt' }, { op: 'rank', key: b, fit: 80, line: 'ok' }, { op: 'rank', key: c, fit: 60, line: 'a doubt' }]);
+  assert.deepEqual([r.code, r.json.ignored, r.json.applied], [0, [a], 3]);
+  assert.deepEqual([store.loadState().jobs[a].mark, store.loadState().jobs[b].mark, store.loadState().jobs[c].mark], ['fit', 'fit', 'possible'], 'the first rank of the job stays');
+  assert.equal((store.loadState().runs || []).reduce((n, x) => n + (x.kind === 'review' ? x.items : 0), 0) - before, 3);
+});

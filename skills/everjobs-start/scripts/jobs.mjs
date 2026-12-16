@@ -660,7 +660,7 @@ const commands = {
     const cleanup = [];
     for (const o of ops) if (o && (o.op === 'transition' || (o.op === 'rank' && (loadState().jobs[o.key] || {}).status === 'skipped')) && o.key && !(r.superseded || []).includes(o.key)) { try { releaseStage(o.key); } catch (e) { cleanup.push(`${o.key}: ${e.message}`); } }
     if (cleanup.length) r.stageCleanupFailed = cleanup;
-    const ranked = (Array.isArray(ops) ? ops : []).filter((o) => o.op === 'rank' && !(r.superseded || []).includes(o.key)).length;
+    const ranked = r.ranked;
     if (ranked) updateState((s) => logRun(s, 'review', ranked));
     return out(r);
   },
