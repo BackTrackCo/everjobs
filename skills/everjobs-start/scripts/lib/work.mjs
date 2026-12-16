@@ -7,6 +7,7 @@ import { applyPathOf, consentStatus, parkReasons, parkedNow, periodLimit, referr
 import { openUrlOf } from './open.mjs';
 import { dollars, featureMonths, hintLines, outdatedLine } from './prices.mjs';
 import { employerName } from './employer.mjs';
+import { parseCareersUrl } from './boards.mjs';
 import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
@@ -134,19 +135,28 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   }
   return sha(canonical(parts)).slice(0, 16);
 }
-// A job left as no_match or no_careers_page kept a hash that also held the board of a watched company. Watched companies are gone, so the
-// hash no longer holds it, and without this step every such job would come back once. A stored hash that equals the old formula
-// (with no watched board, or with the one of a company on the person's old watch list) is replaced by the new one. A job whose own
-// inputs changed since it was left matches neither and comes back as before. An old watch entry that gives no name is read as
-// any company, because the board it named cannot be matched to a company here.
+// A job left as no_match or no_careers_page kept a hash that also held the boards of its company on the watch list. Watched companies are
+// gone, so the hash no longer holds them, and without this step every such job would come back once. A stored hash that equals the old
+// formula, built with the boards the old code took from the person's watch list, is replaced by the new one. A job whose own inputs
+// changed since it was left matches neither and comes back as before.
 const LEFT_BOARD_REASONS = ['no_match', 'no_careers_page'];
 const oldLeftHash = (job, boards) => sha(canonical({ hash: job.hash, closed: job.status === 'closed', alsoAt: job.alsoAt || [], links: job.applyLinks || [], ep: job.employerPosting ? [job.employerPosting.url, job.employerPosting.confidence] : null, boards })).slice(0, 16);
-const watchedFor = (profile, job) => {
-  const list = Array.isArray(profile.watch) ? profile.watch : [];
+// The old value of `boards`: the listed boards (one per system, region and token) whose name, else token, is the job's employer, as `system:token`, sorted.
+const oldBoardsOf = (profile, job) => {
   const co = employerName(job.company);
-  return list.filter((w) => { const n = w && (w.name || w.token); return !n || employerName(n) === co; });
+  const seen = new Set();
+  const out = [];
+  for (const w of Array.isArray(profile.watch) ? profile.watch : []) {
+    const p = w && (w.url ? parseCareersUrl(w.url) : w.ats && w.token ? { ats: w.ats, token: w.token, region: w.region || 'us' } : null);
+    if (!p || p.needsBoard || !graph().hosts.includes(p.ats)) continue;
+    const id = `${p.ats}:${p.region || 'us'}:${p.token}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (employerName(w.name || p.token) === co) out.push(`${p.ats}:${p.token}`);
+  }
+  return out.sort();
 };
-const carriedLeft = (j, profile) => LEFT_BOARD_REASONS.includes(j.left.reason) && (j.left.inputs === oldLeftHash(j, []) || watchedFor(profile, j).length > 0);
+const carriedLeft = (j, profile) => LEFT_BOARD_REASONS.includes(j.left.reason) && j.left.inputs === oldLeftHash(j, oldBoardsOf(profile, j));
 export const staleLeftJobs = (raw, profile) => Object.values((raw && raw.jobs) || {}).filter((j) => j && j.left && j.left.inputs !== inputsHash({}, j, {}, profile, j.left.reason) && carriedLeft(j, profile));
 export const adoptLeftHashes = (state, profile) => { for (const j of staleLeftJobs(state, profile)) j.left = { ...j.left, inputs: inputsHash(state, j, {}, profile, j.left.reason) }; };
 export function leaveRecord(state, job, overlay, reason, profile = {}) {
