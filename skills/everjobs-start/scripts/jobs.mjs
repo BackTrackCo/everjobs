@@ -715,8 +715,10 @@ const commands = {
     if (keys.length > REVIEW_MAX) return out({ error: `review show takes at most ${REVIEW_MAX} jobs at a time` }, 2);
     const st = loadState();
     const profile = readProfile();
-    const unknown = keys.filter((k) => !st.jobs[k]);
-    if (unknown.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
+    // A key that is no job is named and left out: the known keys are shown and only they count as reads.
+    const unknown = keys.filter((k) => !Object.hasOwn(st.jobs, k));
+    if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
+    if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
@@ -742,7 +744,7 @@ const commands = {
     if (left.refused !== undefined) return out({ error: `this round has ${left.refused} reads left for jobs a slice found: read at most that many, the best first` }, 2);
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
-    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: left.left, jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
+    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: left.left, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
   async prefs([sub], flags) {

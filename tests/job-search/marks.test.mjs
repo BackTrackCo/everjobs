@@ -142,6 +142,7 @@ test('review show refuses an unknown key (naming it), no key, and more than 20 k
   assert.equal(unknown.code, 2);
   assert.match(unknown.json.error, /unknown job: https:\/\/nope\.test\/1/);
   assert.equal(unknown.json.jobs, undefined, 'nothing is printed for a refused call');
+  for (const bad of ['constructor', '__proto__']) assert.match(runJobs(home, ['review', 'show', bad]).json.error, new RegExp(`unknown job: ${bad}`), 'a name on every object is no job');
   assert.equal(runJobs(home, ['review', 'show']).code, 2);
   assert.match(runJobs(home, ['review', 'show', ...Array.from({ length: 21 }, (_, i) => `k${i}`)]).json.error, /at most 20/);
   assert.equal(runJobs(home, ['review']).code, 2);
@@ -387,3 +388,13 @@ test('a hand-in of three ranks with one job not read in full lands two and names
   assert.deepEqual([jobs[b].status, jobs[b].mark, jobs[b].fit], ['new', undefined, undefined]);
 });
 
+test('review show with one unknown key shows the known ones, names the unknown, and counts a read only for a job it showed', () => {
+  reset(job(150), job(151));
+  const [a, b] = Object.keys(store.loadState().jobs);
+  const r = runJobs(home, ['review', 'show', a, 'https://nope.test/9', b]);
+  assert.equal(r.code, 0);
+  assert.deepEqual([r.json.jobs.map((j) => j.key), r.json.unknown], [[a, b], ['https://nope.test/9']]);
+  const jobs = store.loadState().jobs;
+  assert.ok(jobs[a].reviewRead && jobs[b].reviewRead);
+  assert.equal(Object.keys(jobs).length, 2, 'the unknown key made no job');
+});
