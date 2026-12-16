@@ -57,7 +57,6 @@ import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, 
 import { resumeHeld } from './lib/held.mjs';
 import { handover, passes } from './lib/handover.mjs';
 import { exitWithParent, instructionsOf, passCall } from './lib/updates.mjs';
-import { keepConsentThrough } from './lib/consentmove.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
@@ -676,7 +675,7 @@ const commands = {
       return out({ ...added, ...budgetNote() });
     }
     // An old rule does nothing now, so removing it moves no limit: the consent that was current stays current.
-    if (sub === 'remove') return out({ removed: ((loadOverlay().rules || []).some((r) => r.id === rest[0] && isOldRule(r)) ? keepConsentThrough(() => removeRule(rest[0])) : removeRule(rest[0])) });
+    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);

@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
-import { keepConsentThrough } from './consentmove.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
@@ -306,10 +305,9 @@ export function upkeep({ save = true, attended = false } = {}) {
   // One item does not wait: the copy of the search in the sending rules. Code reads the search now, so a batch must not go on under a copy
   // that differs from it, and the item only ever turns sending automatically off.
   const waiting = batchOpen();
-  // Only the move of a company to its rule keeps a current consent: it changes no limit. Any other code item that changed one would fail the consent.
   for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || i.id === 'unattended_search_copy'))) {
     if (!it.needed(ctxNow())) continue;
-    const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
+    const line = it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until an attended `J report` prints it or `J notes seen` clears it.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }

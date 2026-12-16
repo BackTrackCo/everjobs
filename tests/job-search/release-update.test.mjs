@@ -66,7 +66,7 @@ function setup() {
 }
 const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, limits: store.loadState().consent.unattended.limits });
 
-test('a real update: the old version hands over, the loop runs on the new one, sending stays on, and the old version reads the data', async () => {
+test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
   setup();
   assert.equal(consentOk().ok, true);
   const before = rules();
@@ -100,7 +100,6 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   const oldRule = ov.loadOverlay().rules.find((r) => r.effect === 'exclude_term');
   assert.equal(J(oldRoot, ['rules', 'remove', oldRule.id]).code, 0);
   assert.equal(ov.loadOverlay().rules.length, 0, 'the old rule is gone');
-  assert.equal(consentOk().ok, true, 'automatic sending is still on after the old rule is removed');
   const left = J(oldRoot, ['start', 'status']).json.upkeep.todo.map((t) => t.id);
   assert.deepEqual(left, ['name'], 'only the item that needs the person is left');
 
@@ -124,10 +123,9 @@ test('a real update: the old version hands over, the loop runs on the new one, s
     await new Promise((r) => (child.exitCode !== null ? r() : child.on('close', r)));
   }
 
-  // 5. Nothing widened: the mode, the permissions, the limits and the consent are what the person gave.
+  // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
   assert.deepEqual(after, before, 'an update widens nothing');
-  assert.equal(consentOk().ok, true);
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {
