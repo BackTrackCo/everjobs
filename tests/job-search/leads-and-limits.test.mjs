@@ -109,8 +109,10 @@ test('a lead keeps the X handle from the post record, an HN email only word for 
   assert.match(bad.held[0], /handle must be the post's author from the record/);
   const wrongEmail = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'attacker@evil.test' }] }));
   assert.match(wrongEmail.held[0], /not word for word in the post/);
+  assert.match(wrongEmail.held[0], /no_fit with reason no_contact/, 'the refusal names the way out');
   const noWay = await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 3 ? 'lead' : 'no_fit' })), leads: [{ url: posts()[3].url }] }));
   assert.match(noWay.held[0], /needs an email or a handle that appears in it/);
+  assert.match(noWay.held[0], /no_fit with reason no_contact/, 'the refusal names the way out');
   assert.equal(store.loadState().posts.length, 5, 'nothing was recorded by the refused files');
   const ok = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
   assert.equal(ok.held.length, 0);
