@@ -31,7 +31,7 @@ The score orders the jobs inside a mark: the person sees fit jobs first, then po
 - **50 to 59:** two small doubts of the kinds above that the text shows (for example the level one step off and the remote terms not clear). Such a job is `possible`, with both doubts in `line`: the person decides.
 - **Below 50:** three or more doubts that the text shows, or one condition of the person that the text shows is probably not met. A condition that the text does not show is not a doubt that counts toward `no`. Such a job is `no`, unless the note says the person wants it.
 
-Besides the jobs the person kept at the pick, an unattended submit goes only to a `fit` job at a score of 90 or more, so give 90 or more only when the text shows every part.
+Besides the jobs the person kept at the pick, an unattended submit goes only to a `fit` job at a score of 80 or more, so give 80 or more only when the work, the level and the place match and the text shows them.
 
 ## Place verdict and contact titles
 

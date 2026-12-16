@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { UNATTENDED_FIT_BAR } from './bar.mjs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
 import { verdictStale } from './wants.mjs';
@@ -121,8 +122,7 @@ export const companyExcluded = (job, profile, overlay) => guardExact(job, overla
 export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude_company') || guardNear(job, overlay, 'fill_only');
 
 // ---- the unattended rules against one job ---------------------------------
-// The lowest score of a fit job that an unattended submit takes with no yes from the person. One place, one number.
-export const UNATTENDED_FIT_BAR = 90;
+export { UNATTENDED_FIT_BAR };
 // A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
 // companies or score floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
 // the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
@@ -167,8 +167,8 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if (levelHeld(job, profile)) return 'level_excluded';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
-  // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
-  // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
+  // A possible job has a doubt the person decides. A fit job goes with no person only at the bar (lib/bar.mjs has its measurement).
+  // Below the bar it waits for the person's yes.
   if (job.mark === 'possible') return 'possible_job';
   if (job.mark !== 'fit') return 'no_fit_mark';
   if (job.fit < UNATTENDED_FIT_BAR) return 'score_below_unattended_bar';
