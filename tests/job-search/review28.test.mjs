@@ -102,7 +102,7 @@ test('in an auto mode a fit job of 90 or more with a hold warning needs the pers
   const refused = apply.unattendedRuleFailure({ ...job, title: 'Engineer', ats: 'greenhouse', placeFit: 'yes', placeFitFor: ['Berlin'] }, { places: ['Berlin'], unattended: { minScore: 50 } }, empty);
   assert.equal(refused, 'warning_blocks_unattended');
   const src = fs.readFileSync(new URL(`${S}../jobs.mjs`, import.meta.url), 'utf8');
-  assert.match(src, /'score_below_unattended_bar', 'warning_blocks_unattended'/);
+  assert.match(src, /'no_fit_mark', 'warning_blocks_unattended'/);
 });
 
 // ---- 13: the board's commands carry no upkeep ----------------------------------------------------------------------------------

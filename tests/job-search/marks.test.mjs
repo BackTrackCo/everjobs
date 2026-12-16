@@ -118,7 +118,7 @@ test('the new_job item points to review show and the check text names the three 
 });
 
 // ---- an auto mode asks for the yes of a job that the unattended gate will not take --------------------------------------
-test('in an auto mode a possible job, and a fit job under the bar need the person\'s yes: the report asks, the gate does not park, the attended path applies it', async () => {
+test('in an auto mode two possible jobs need the person\'s yes: the report asks, the gate does not park, the attended path applies it', async () => {
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
@@ -126,8 +126,8 @@ test('in an auto mode a possible job, and a fit job under the bar need the perso
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const ready = (n, over) => job(n, { status: 'apply_ready', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: `sh${n}`, passed: true, eeoMissing: false, fields: [] }, ...over });
   const poss = ready(70, { mark: 'possible', fit: 95, fitLine: 'doubt' });
-  const low = ready(71, { mark: 'fit', fit: apply.UNATTENDED_FIT_BAR - 1 });
-  const good = ready(72, { mark: 'fit', fit: apply.UNATTENDED_FIT_BAR });
+  const low = ready(71, { mark: 'possible', fit: 79, fitLine: 'doubt' });
+  const good = ready(72, { mark: 'fit', fit: 76 });
   reset(poss, low, good);
   store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
   // the report asks for a yes for the two, and not for the job that the gate takes
@@ -143,7 +143,7 @@ test('in an auto mode a possible job, and a fit job under the bar need the perso
   batch.openBatch({ mode: 'unattended', uploadPath: null });
   const un = runJobs(home, ['apply', 'next', '--unattended', '--all']);
   const reasons = Object.fromEntries(un.json.queue.map((q) => [q.key.split('/').pop(), q.reason]));
-  assert.deepEqual([reasons['70'], reasons['71']], ['possible_job', 'score_below_unattended_bar']);
+  assert.deepEqual([reasons['70'], reasons['71']], ['possible_job', 'possible_job']);
   assert.deepEqual(un.json.handouts.map((h) => h.key.split('/').pop()), ['72']);
   assert.deepEqual([poss, low].map((j) => store.loadState().jobs[j.key].parked), [null, null], 'not parked');
   batch.closeBatch();

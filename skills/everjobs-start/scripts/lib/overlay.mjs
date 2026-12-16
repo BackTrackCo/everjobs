@@ -5,7 +5,6 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 import { guardExact, guardOf, mergeGuards, sameGuard } from './guards.mjs';
 import { placesOf } from './profile.mjs';
-import { UNATTENDED_FIT_BAR } from './bar.mjs';
 
 const DAY = 86400000;
 export const rulesFile = () => path.join(stateDir(), 'rules.json');
@@ -176,9 +175,9 @@ export function canonical(v) {
   if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
 }
-// The hash an unattended consent is bound to: the person's confirmed settings and rules, and the bar for sending with no yes, so a new bar asks again.
+// The hash an unattended consent is bound to: the person's confirmed settings and rules, so a consent given before the score bar was removed stays valid.
 export function rulesHash(profile, overlay) {
   // Limits and notifications only tighten what a submit may do, so they do not change the hash the consent is bound to.
   const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.effect === 'exclude_company' && guardOf(r) ? guardOf(r).name : r.value]).sort();
-  return crypto.createHash('sha256').update(canonical({ unattended: profile.unattended || null, bar: UNATTENDED_FIT_BAR, rules })).digest('hex');
+  return crypto.createHash('sha256').update(canonical({ unattended: profile.unattended || null, rules })).digest('hex');
 }

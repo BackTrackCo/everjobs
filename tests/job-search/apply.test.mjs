@@ -118,8 +118,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
-    ['a fit job above the floor and under the bar waits for the person', { fit: ap.UNATTENDED_FIT_BAR - 1 }, 'score_below_unattended_bar'],
-    ['a fit job at the bar goes', { fit: ap.UNATTENDED_FIT_BAR }, null],
+    ['a fit job above the floor goes at any score', { fit: 76 }, null],
     ['a job whose layoff search is still due waits', { layoffDue: true }, 'layoff_check_pending'],
     ['a possible job never goes, whatever its score', { mark: 'possible', fit: 99 }, 'possible_job'],
     ['no mark fails closed', { mark: undefined }, 'no_fit_mark'],
@@ -317,15 +316,14 @@ test('a changed posting clears its placeFit verdict so unattended apply fails cl
   assert.match(webPlan({ search: { role: 'Software Engineer', place: 'Berlin', remote: false } }, 0, null, NOW).returns, /"status":"fulfilled"/);
 });
 
-test('the unattended bar is one named constant, 80, and a fit job under it waits for the person\'s yes', () => {
-  assert.equal(ap.UNATTENDED_FIT_BAR, 80);
-  const under = ready({ fit: ap.UNATTENDED_FIT_BAR - 1 });
-  const s = stateWith(under);
-  const q = run({ ...s, consent: consented().consent }, { mode: 'unattended' });
-  assert.equal(q.handout, null, 'not handed out with no person');
-  assert.deepEqual(q.queue.map((x) => x.reason), ['score_below_unattended_bar']);
-  // the same job is handed out in an attended batch once the person has said yes
-  const att = stateWith(ready({ fit: ap.UNATTENDED_FIT_BAR - 1 }));
+test('there is no score bar: a fit job at 76 goes by itself and a possible job at 85 does not', () => {
+  assert.equal(ap.UNATTENDED_FIT_BAR, undefined);
+  const q = run({ ...stateWith(ready({ fit: 76 })), consent: consented().consent }, { mode: 'unattended' });
+  assert.ok(q.handout, 'a fit job goes at 76');
+  const p = run({ ...stateWith(ready({ mark: 'possible', fit: 85 })), consent: consented().consent }, { mode: 'unattended' });
+  assert.equal(p.handout, null, 'not handed out with no person');
+  assert.deepEqual(p.queue.map((x) => x.reason), ['possible_job']);
+  const att = stateWith(ready({ mark: 'possible', fit: 85 }));
   att.approvals[Object.keys(att.jobs)[0]] = { sheetHash: 'sh1', at: new Date(NOW).toISOString() };
   assert.ok(run(att).handout, 'attended: the yes decides, not the score');
 });

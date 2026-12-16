@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import { UNATTENDED_FIT_BAR } from './bar.mjs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
 import { verdictStale } from './wants.mjs';
@@ -122,7 +121,6 @@ export const companyExcluded = (job, profile, overlay) => guardExact(job, overla
 export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude_company') || guardNear(job, overlay, 'fill_only');
 
 // ---- the unattended rules against one job ---------------------------------
-export { UNATTENDED_FIT_BAR };
 // A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
 // companies or score floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
 // the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
@@ -135,11 +133,11 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // review's to judge, from the posting and the person's note.
 // With level words set, a verdict must say `levelHold: true|false`: a rank that left it out holds the job for the person's yes (a guard fails closed).
 export const levelHeld = (job, profile = {}) => (((profile.unattended || {}).excludeLevels || []).length ? job.levelHold !== false : job.levelHold === true);
-export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
-// Under the score floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own (`unattended.minScore`,
-// from their words) or, in sending automatically with none said, the bar (UNATTENDED_FIT_BAR). A job the person kept is never under it.
-export const floorOf = (profile) => { const p = profile || {}; const said = (p.unattended || {}).minScore; return typeof said === 'number' ? said : p.applyMode === 'auto_no_new' ? UNATTENDED_FIT_BAR : null; };
-export const underFloor = (job, profile = {}) => { const floor = floorOf(profile); return !ownChoice(job) && typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
+export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
+// Under the floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own score (`unattended.minScore`, from
+// their words) or, in sending automatically with none said, the mark: a job that is not `fit` is under it. A job the person kept is never under it.
+export const floorOf = (profile) => { const said = ((profile || {}).unattended || {}).minScore; return typeof said === 'number' ? said : null; };
+export const underFloor = (job, profile = {}) => { if (ownChoice(job)) return false; const floor = floorOf(profile); if (floor !== null) return !(typeof job.fit === 'number' && job.fit >= floor); return (profile || {}).applyMode === 'auto_no_new' && job.mark !== 'fit'; };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 // The role is the review's to judge: its fit mark reads the job against the person's own words, so no role words are checked here. The
@@ -167,11 +165,10 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if (levelHeld(job, profile)) return 'level_excluded';
   if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
-  // A possible job has a doubt the person decides. A fit job goes with no person only at the bar (lib/bar.mjs has its measurement).
-  // Below the bar it waits for the person's yes.
+  // A possible job has a doubt the person decides. A fit job goes with no person at any score: 2026-12-16 A1igator removed the score bar, because
+  // the same text gave 25 then 13 jobs at 80+ on 120 jobs (a score moves about 4 points per run). Limits: three made-up profiles, one day, free sources.
   if (job.mark === 'possible') return 'possible_job';
   if (job.mark !== 'fit') return 'no_fit_mark';
-  if (job.fit < UNATTENDED_FIT_BAR) return 'score_below_unattended_bar';
   return null;
 }
 

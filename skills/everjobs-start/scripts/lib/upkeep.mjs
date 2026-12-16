@@ -17,7 +17,7 @@ import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
-import { UNATTENDED_FIT_BAR, consentStatus, samePlaces } from './apply.mjs';
+import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -166,16 +166,27 @@ export const ITEMS = [
     },
   },
   {
-    // The old setup wrote a score floor of 0 the person never said, which made every fit job under the bar wait for a yes. A saved 0 is removed:
-    // the bar is the floor again. Code cannot tell this 0 from one the person said, so the line says how to get it back. What goes out by
-    // itself is the same (the bar holds), so the consent stays valid (keepConsentThrough).
+    // Until 2026-12-16 an unattended submit also needed a score of 90 or more. It no longer does, and the person's yes is kept (it is not asked
+    // again), so a person in sending automatically with a valid yes hears it one time. A state saved before this has no `fitMarkNoted`.
+    id: 'fit_mark_note', kind: 'code',
+    needed: ({ raw }) => Boolean(raw) && !raw.fitMarkNoted,
+    run: () => {
+      updateState((s) => { s.fitMarkNoted = true; });
+      const profile = readProfile();
+      if (profile.applyMode !== 'auto_no_new' || !consentStatus(loadState(), profile, loadOverlay()).ok) return null;
+      return "Sending by itself no longer needs a score of 90 or more. Every job marked fit now goes out by itself. To get fewer, tell me a score of your own, for example 'only send from 85 up'.";
+    },
+  },
+  {
+    // The old setup wrote a score floor of 0 the person never said, which made every job wait for a yes. A saved 0 is removed:
+    // the mark is the floor again. Code cannot tell this 0 from one the person said, so the line says how to get it back.
     id: 'min_score_zero', kind: 'code',
     needed: ({ profile }) => ((profile || {}).unattended || {}).minScore === 0,
     run: () => {
       const profile = readProfile();
       const { minScore, ...rest } = profile.unattended;
       writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
-      return `Jobs under ${UNATTENDED_FIT_BAR} no longer wait for your yes. Say 'ask me about them too' to get them back.`;
+      return `Jobs with a doubt no longer wait for your yes. Say 'ask me about them too' to get them back.`;
     },
   },
   {

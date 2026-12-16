@@ -53,6 +53,7 @@ export function emptyState() {
   return {
     schemaVersion: SCHEMA_VERSION,
     notesSeen: LATEST_NOTE, // a new person has no update notes to catch up on
+    fitMarkNoted: true, // and none of the one note about the removed score bar (upkeep item fit_mark_note)
     jobs: {},
     sources: {},
     sweep: { lastAt: null },
@@ -178,7 +179,7 @@ export function loadState() {
   const s = readJson(stateFile(), null);
   if (!s) return emptyState();
   if (s.schemaVersion > SCHEMA_VERSION) throw new Error(`state.json is schema ${s.schemaVersion}, newer than this code (${SCHEMA_VERSION})`);
-  return { ...emptyState(), ...s, notesSeen: s.notesSeen || 0 }; // a state saved before the notes has seen none
+  return { ...emptyState(), ...s, notesSeen: s.notesSeen || 0, fitMarkNoted: Boolean(s.fitMarkNoted) }; // a state saved before the notes has seen none
 }
 
 // Every read-modify-write goes through here.

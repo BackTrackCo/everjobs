@@ -6,7 +6,7 @@ import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, r
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
 import { nearLine } from './guards.mjs';
-import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, UNATTENDED_FIT_BAR, floorOf, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
+import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -191,9 +191,9 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${j.status}`);
   }
   const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
-  // Jobs that fit but score under the bar wait out of sight in sending automatically: one line says how many, and the person can ask for them.
-  const under = (profile.unattended || {}).minScore === undefined && floorOf(profile) !== null ? jobs.filter((j) => live(j) && ['fit', 'possible'].includes(j.mark) && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && underFloor(j, profile)).length : 0;
-  if (under) L.push('', `${under} more job${under === 1 ? '' : 's'} fit but score under ${UNATTENDED_FIT_BAR}, so they don't go out by themselves. Say 'show them' to see them.`);
+  // Possible jobs wait out of sight in sending automatically: one line says how many, and the person can ask for them.
+  const under = (profile.unattended || {}).minScore === undefined && profile.applyMode === 'auto_no_new' ? jobs.filter((j) => live(j) && j.mark === 'possible' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && underFloor(j, profile)).length : 0;
+  if (under) L.push('', `${under} more job${under === 1 ? '' : 's'} might fit but ${under === 1 ? 'has a doubt, so it doesn\'t go out by itself' : 'have a doubt, so they don\'t go out by themselves'}. Say 'show them' to see them.`);
   if (readyYes.length) {
     L.push('', `## Need your yes (${readyYes.length})`);
     for (const j of readyYes) {
