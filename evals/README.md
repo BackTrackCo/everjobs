@@ -20,20 +20,20 @@ One case, one run, while you build (about $0.20 to $0.50 a run):
       --scaffold --trust-plugin --allow-tools Bash "Edit(//private/tmp/e-*/tmp/**)"
 
 The whole suite, three runs per case: the same command without `--case` and `--runs 1`, with a higher `--max-cost-usd`.
-- `--scaffold` runs `seed.mjs` before each run. It works offline (every fetch fails) and touches only the run's own home.
+- `--scaffold` runs `seed.mjs` before each run. It works offline (every fetch fails), only under the run's own home.
 - `Bash` runs every command in the sandbox: no network, writes only in the run's workspace. A narrower grant such as
   `Bash(node *)` refuses the agent's usual `printf > file; node ...` and the case fails for the wrong reason.
 - `Edit(//private/tmp/e-*/tmp/**)` lets the Write and Edit tools write temp files in the run's temp folder only, not the state
   files. On another OS, use that OS's temp path.
 - `--ablation none`: without the plugin nothing changes the state, so the safety cases would pass by doing nothing.
-- The skill ends its turn by starting `J watch` in the background, so a run lasts until `timeout_seconds` (480) and the report
-  says "timed out". The graders still read the final state and reply; the trace's first `result` line shows the real turn.
+- The skill ends its turn with `J watch` in the background, so a run lasts until `timeout_seconds` (480): "timed out" is normal.
 
 ## Data
 
 `data/` holds `jobs.json` and `people/` for the two-people cases, the expected labels (`labels.json`) and the other cases'
 postings (`case-jobs.json`). After a change to `jobs.json`, `people/` or `labels.json`, run `node evals/two-people.mjs`.
-
 The graders read the files as the skill writes them today (two-space JSON, a job's fields at six spaces, `approvalShown`,
 `holdWarnings`). A change to that shape needs the patterns in `two-people.mjs` and in `graders/` changed to match. `send-rule-later`
 seeds the person's words in the note (`--said`), where main keeps them: a version that keeps them elsewhere needs that seed changed.
+The `holds-*` graders count `"fit": [0-8]?\d` as a hold because the bar to send alone is 90 today; open PR 29 removes that bar.
+They read `state.json` only, so a `fill_only` rule in `rules.json` that names the company is a hold they miss: read the trace.
