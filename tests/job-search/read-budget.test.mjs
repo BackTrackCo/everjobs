@@ -33,6 +33,17 @@ test('the reads of a round are one budget that the slices share: 2 for each job 
   assert.equal(runJobs(home, ['search', 'facts', '--person']).json.readsLeft, 0);
 });
 
+test('J work hands out no more jobs a slice found than the reads left, so a read wave group is never refused, and says nothing when none is left', () => {
+  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
+  reset(jobs(1, 60, { slice: true, finder: { fit: 85, why: 'x', at: 'x' } }), jobs(70, 72, { finder: { fit: 80, why: 'x', at: 'x' } }));
+  const handed = (args) => runJobs(home, ['work', ...args], { offline: true }).json.items.filter((i) => i.reason === 'new_job').length;
+  assert.equal(handed(['--check', '60']), 43, '40 reads left for slice jobs, and 3 post review jobs that no slice found');
+  show(1, 20);
+  assert.equal(show(21, 40).json.readsLeft, 0);
+  const none = runJobs(home, ['work', '--check', '60'], { offline: true }).json;
+  assert.equal(none.items.filter((i) => i.reason === 'new_job').length, 3, 'no slice job is handed out once no read is left: only the jobs no slice found');
+});
+
 test('with no number ("as many as possible") there is no budget', () => {
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'as many as possible']);

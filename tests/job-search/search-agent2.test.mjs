@@ -424,7 +424,7 @@ test('J work --check n --groups writes the check groups as files of 20 keys, and
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
   const st = JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (let i = 0; i < 45; i++) { const j = job({ key: `https://example-jobs.test/g${i}`, title: `G ${i}`, foundBy: 's1', slice: true, finder: { fit: 50 + (i % 40), why: 'x', at: 'x' } }); st.jobs[j.key] = j; }
+  for (let i = 0; i < 45; i++) { const j = job({ key: `https://example-jobs.test/g${i}`, title: `G ${i}`, foundBy: 's1', finder: { fit: 50 + (i % 40), why: 'x', at: 'x' } }); st.jobs[j.key] = j; }
   fs.writeFileSync(file, JSON.stringify(st));
   const dir = path.join(h, 'groups');
   const r = runJobs(h, ['work', '--check', '45', '--groups', dir], { offline: true });
@@ -611,7 +611,7 @@ test('the post review gate defines the employer, the lead rule and the query; sl
   const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
   assert.match(search, /`--check <n>` is the count of numbered and unmarked slice jobs/);
   assert.match(search, /one or two searches per round are enough[^\n]*low yield for backend roles/);
-  assert.match(search, /fewer new jobs than half of the wave before, and `counts.awaitingCheck` at 70 or more did not grow/);
+  assert.match(search, /`readsLeft` is 0[^\n]*fewer new jobs than half of the wave before/);
 });
 
 // ---- the last fix list --------------------------------------------------------------------------------------------------------------
@@ -639,7 +639,7 @@ test('--groups shares a last group of fewer than 5 jobs with the group before it
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
   const st = JSON.parse(fs.readFileSync(file, 'utf8'));
-  for (let i = 0; i < 41; i++) { const j = job({ key: `https://example-jobs.test/q${i}`, title: `Q ${i}`, foundBy: 's1', slice: true, finder: { fit: 70 + (i % 20), why: 'x', at: 'x' } }); st.jobs[j.key] = j; }
+  for (let i = 0; i < 41; i++) { const j = job({ key: `https://example-jobs.test/q${i}`, title: `Q ${i}`, foundBy: 's1', finder: { fit: 70 + (i % 20), why: 'x', at: 'x' } }); st.jobs[j.key] = j; }
   fs.writeFileSync(file, JSON.stringify(st));
   const r = runJobs(h, ['work', '--check', '41', '--groups', path.join(h, 'g')], { offline: true });
   assert.deepEqual(r.json.groups.map((g) => g.count), [20, 11, 10]);

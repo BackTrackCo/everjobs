@@ -10,7 +10,7 @@ import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
-import { checkRank, needOf, roundOfPeriod } from './searchstate.mjs';
+import { checkRank, isSliceFound, needOf, readsOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -497,13 +497,18 @@ function workItems(state, overlay, now, profile, opts) {
       const sorted = at.map((k) => items[k]).sort((a, b) => rank(b) - rank(a));
       const free = sorted.filter((i) => rank(i) === Infinity);
       const ranked = sorted.filter((i) => rank(i) !== Infinity);
-      const keep = [...free, ...ranked.slice(0, count)];
-      withheldNew = ranked.length - Math.min(count, ranked.length);
+      // A job a slice found counts against the round's reads (`readsOf`): none is handed out past what is left, so a group is never refused.
+      let room = readsOf(state, profile, overlay, now).left ?? Infinity;
+      const taken = [];
+      for (const i of ranked) { if (taken.length >= count) break; if (isSliceFound(state.jobs[i.key])) { if (room <= 0) continue; room--; } taken.push(i); }
+      const keep = [...free, ...taken];
+      withheldNew = ranked.length - taken.length;
       // one hint line when the parent gave no count, the need is above 0 and jobs at 70 or more, or jobs a board sweep stored with no
       // number (the free search's), wait
-      const strong = ranked.filter((i) => (state.jobs[i.key].finder || {}).fit >= 70).length;
+      const readable = ranked.filter((i) => !isSliceFound(state.jobs[i.key]) || room > 0);
+      const strong = readable.filter((i) => (state.jobs[i.key].finder || {}).fit >= 70).length;
       const sweeps = new Set(((state.search || {}).history || []).filter((h) => h.kind === 'sweep').map((h) => h.id));
-      const swept = ranked.filter((i) => !state.jobs[i.key].finder && sweeps.has(state.jobs[i.key].foundBy)).length;
+      const swept = readable.filter((i) => !state.jobs[i.key].finder && sweeps.has(state.jobs[i.key].foundBy)).length;
       const n = (k, what) => (k ? `${k} job${k === 1 ? '' : 's'} ${what}` : '');
       if (!Number.isInteger(opts.check) && need.need > 0 && strong + swept > 0) checkHint = `${[n(strong, 'at 70 or more'), n(swept, 'from a board sweep with no number')].filter(Boolean).join(' and ')} wait for the check: run J work --commit --check <n> --groups (the count is yours).`;
       const rest = items.filter((i) => i.reason !== 'new_job');
