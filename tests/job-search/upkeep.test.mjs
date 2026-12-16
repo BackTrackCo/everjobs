@@ -298,27 +298,33 @@ test('a left job whose own input changed after it was left still comes back', ()
   assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
 });
 
-test('a person with a watch list: the left jobs of a watched company stay left too, and the list is removed', () => {
+test('a person who had a watch list gets back, once, a left job at a watched company, and the list is removed', () => {
   reset();
   writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 4', ats: 'greenhouse', token: 'leftco4' }] });
   const a = leftJob(4, 'no_match');
+  const b = leftJob(7, 'no_match');
   seed([[a, 'no_match']], () => ['greenhouse:leftco4']);
+  seed([[b, 'no_match']]);
   workNow();
-  assert.equal(store.loadState().jobs[a.key].left.reason, 'no_match');
+  assert.equal(store.loadState().jobs[a.key].left, null, 'the watched company: back once');
+  assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
   assert.equal(readProfile().watch, undefined);
 });
 
-test('a watch-list person: a left job of a watched company whose own input changed comes back, and the unchanged one stays left', () => {
+test('the watcher and a routed command carry the left marks before they read them', async () => {
   reset();
-  writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 5', ats: 'greenhouse', token: 'leftco5' }, { url: 'https://jobs.lever.co/leftco6' }] });
-  const a = leftJob(5, 'no_match');
-  const b = leftJob(5, 'no_match', { key: 'https://www.example-jobs.test/view/55', title: 'Engineer 55' });
-  const c = leftJob(6, 'no_match', { company: 'leftco6' });
-  seed([[a, 'no_match'], [b, 'no_match'], [c, 'no_match']], (j) => (j.company === 'leftco6' ? ['lever:leftco6'] : ['greenhouse:leftco5']));
-  store.updateState((s) => { s.jobs[b.key].applyLinks = ['https://careers.example.test/new-link']; s.jobs[c.key].applyLinks = ['https://careers.example.test/other']; });
-  workNow();
-  const jobs = store.loadState().jobs;
-  assert.equal(jobs[a.key].left.reason, 'no_match', 'unchanged: stays left');
-  assert.equal(jobs[b.key].left, null, 'changed: comes back');
-  assert.equal(jobs[c.key].left, null, 'a url entry with no name: changed, comes back');
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+  const a = leftJob(8, 'no_careers_page', { employerWebsite: 'https://leftco8.example.test' });
+  seed([[a, 'no_careers_page']]);
+  J('route');
+  const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
+  const needs = routed.jobNeeds(store.loadState(), readProfile(), { rules: [], lessons: [] }, { kinds: ['careers_page'] });
+  assert.deepEqual(needs, [], 'no careers lookup for a job that stays left');
+  assert.equal(store.loadState().jobs[a.key].left.reason, 'no_careers_page');
+  reset();
+  const b = leftJob(9, 'no_match');
+  seed([[b, 'no_match']]);
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  await watcher.runWatcher({ holder: 'h9', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
+  assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match');
 });

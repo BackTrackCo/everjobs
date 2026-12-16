@@ -11,7 +11,7 @@ import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
-import { stampChanged, upkeep } from './upkeep.mjs';
+import { carryLeftMarks, stampChanged, upkeep } from './upkeep.mjs';
 
 const DAY = 86400000;
 
@@ -115,6 +115,7 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
       write('another session holds the lease; work attended');
       return { exit: 0, reason: 'lease_held' };
     }
+    carryLeftMarks();
     const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
     // After an update, the upkeep items that are still needed come first: they are work for the agent, so the watcher does not start.
     if (stampChanged()) {

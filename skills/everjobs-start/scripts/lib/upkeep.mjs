@@ -16,7 +16,9 @@ import { resumeHeld } from './held.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
-import { adoptLeftHashes, staleLeftJobs } from './work.mjs';
+import { inputsHash } from './work.mjs';
+import { sha } from './dedupe.mjs';
+import { canonical } from './overlay.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
@@ -65,6 +67,9 @@ const profileCodeFixes = (p) => {
 // deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line
 // that names each difference (null when there is none).
 const SEARCH_COPY = ['places', 'roles', 'remote'];
+const LEFT_BOARD_REASONS = ['no_match', 'no_careers_page'];
+const oldLeftHash = (j) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards: [] })).slice(0, 16);
+const staleLeftJobs = (raw) => jobsOf(raw).filter((j) => j.left && LEFT_BOARD_REASONS.includes(j.left.reason) && j.left.inputs === oldLeftHash(j));
 const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
 const copyOffLine = (p, u = p.unattended) => {
   const now = listWords(placesOf(p)) || 'remote jobs';
@@ -88,14 +93,13 @@ export const ITEMS = [
     run: () => { const r = takeResumeFacts(readProfile()); return r ? r.say : null; },
   },
   {
-    // Runs before old_profile_fields, which removes the watch list this reads.
+    // A job left as no_match or no_careers_page kept a hash that also held the boards of its company on the old watch list. The hash no longer
+    // holds them: the old value, with no board, is replaced by the new one, so the update brings no left job back. A job whose own inputs
+    // changed matches neither and comes back. A person who had a watch list gets back, once, their left jobs at the watched companies.
+    // It runs before any work list is built (carryLeftMarks, called by the command and the watcher).
     id: 'left_hash_without_boards', kind: 'code',
-    needed: ({ profile, raw }) => staleLeftJobs(raw, profile).length > 0,
-    run: () => {
-      const profile = readProfile();
-      updateState((s) => { adoptLeftHashes(s, profile); });
-      return null;
-    },
+    needed: ({ raw }) => staleLeftJobs(raw).length > 0,
+    run: () => { updateState((s) => { for (const j of staleLeftJobs(s)) j.left = { ...j.left, inputs: inputsHash(s, j, {}, {}, j.left.reason) }; }); return null; },
   },
   {
     id: 'old_profile_fields', kind: 'code',
@@ -294,6 +298,11 @@ export function upkeep({ save = true, attended = false } = {}) {
 }
 
 // True when the installed skill is not the one that last found nothing to do.
+// The left-job step of upkeep, before a work list is built: nothing else of upkeep moves, so its notes print where they did.
+export function carryLeftMarks() {
+  const it = ITEMS.find((i) => i.id === 'left_hash_without_boards');
+  try { if (stampChanged() && it.needed(ctxNow())) it.run(); } catch {}
+}
 export const stampChanged = () => (loadState().upkeepStamp || null) !== skillStamp();
 
 const UPKEEP_BASE = 'do each item of `todo` first, with no question to the person and no wait, then run J start status again: each item you did is gone from it.';
