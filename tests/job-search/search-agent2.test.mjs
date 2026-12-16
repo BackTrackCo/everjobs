@@ -680,3 +680,34 @@ test('references/review.md has the two sections of the measured text word for wo
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /"status": "fulfilled"/);
 });
+
+test('the jobs of a J yc slice come after the numbered jobs until marked and then go by their number, and none counts as a job with no number from elsewhere', async () => {
+  reset();
+  await ing.ingest({ obj: doc([posting(301)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  await ing.ingest({ obj: doc([posting(302)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  const keyOf = (n) => Object.keys(store.loadState().jobs).find((k) => store.loadState().jobs[k].company === `Co ${n}`);
+  store.updateState((s) => { const j = s.jobs[keyOf(302)]; j.finder = { fit: 75 }; });
+  const rank = (n) => ss.checkRank(store.loadState().jobs[keyOf(n)]);
+  assert.ok(rank(302) > rank(301), 'a slice job with no number comes after a numbered one');
+  assert.equal(store.loadState().jobs[keyOf(301)].slice, true);
+  const n = ss.checkBacklog(store.loadState());
+  assert.deepEqual([n.noNumberSlice, n.noNumberOther, n.from70to79], [1, 0, 1]);
+  store.updateState((s) => { s.jobs[keyOf(301)].finder = { fit: 90 }; });
+  assert.ok(rank(301) > rank(302), 'marked, a slice job goes by its number');
+  assert.equal(ss.checkBacklog(store.loadState()).noNumberSlice, 0);
+});
+
+test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {
+  const h = tmpHome();
+  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'software-engineer' }, hn: false, yc: false })]);
+  const hnOff = runJobs(h, ['hn', '--words', 'go'], { offline: true });
+  assert.equal(hnOff.code, 0, hnOff.stdout);
+  assert.equal(hnOff.json.asked, false);
+  assert.ok(hnOff.json.off);
+  const ycOff = runJobs(h, ['yc'], { offline: true });
+  assert.equal(ycOff.json.asked, false);
+  assert.ok(ycOff.json.off);
+  runJobs(h, ['profile', 'set', JSON.stringify({ hn: true, yc: true })]);
+  const noWords = runJobs(h, ['hn'], { offline: true });
+  assert.equal(noWords.code, 2, noWords.stdout);
+});

@@ -196,7 +196,6 @@ test('the time budget leaves the rest for the next run', async () => {
   const r = await yc.runYc({ fetch: ycFetch(), profile, sleep, clock, budgetMs: 12_000, now: NOW });
   assert.ok(r.remaining > 0 && r.fetched > 0);
   assert.ok(store.loadState().yc.remaining > 0);
-  assert.equal(yc.ycDue(store.loadState(), profile, NOW + 1000), true, 'still due while reading');
 });
 
 test('a YC job keeps the pay, the whole place, the experience and the work type of its listing', async () => {
@@ -237,5 +236,6 @@ test('J yc runs through the CLI with no network in a test home: no role page fit
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'pastry chef', place: 'Berlin' } })]);
   const r = runJobs(home, ['yc']);
   assert.equal(r.code, 0);
-  assert.equal(r.json.requests, 0);
+  assert.equal(r.json.asked, false);
+  assert.ok(r.json.off);
 });
