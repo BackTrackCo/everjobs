@@ -2283,7 +2283,8 @@ const commands = {
       const st = loadState();
       const profile = readProfile();
       const rows = readySheets(st, profile);
-      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask');
+      // A job at a company that only resembles a guarded one is never on the list page or in "Send all": it has its own page, which names the guard.
+      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearLine(st.jobs[r.key], loadOverlay()));
       const others = rows.filter((r) => !own.includes(r)).map((r) => ({ key: r.key, company: r.company, ask: `J ask approval --key ${r.key}` }));
       if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : 'nothing waits for a yes' });
       const group = flags.group === undefined ? null : Number(flags.group);

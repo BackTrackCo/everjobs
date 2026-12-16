@@ -123,6 +123,12 @@ test('a near match says why it waits on the card and in the report, and the answ
   const line = nearLine(near, ov.loadOverlay());
   assert.match(line, /Meta Platforms, Inc\. may be Meta, which you asked me never to apply to: it waits for your yes/);
   assert.ok(qs.approvalQuestions(near, 'employer', { near: line }).application.some((l) => l.startsWith('warning: Meta Platforms, Inc. may be Meta')));
+  // the page where the yes is recorded names the guard, and the job is never on the list page or in "Send all"
+  assert.match(JSON.stringify(qs.approvalQuestions(near, 'employer', { near: line }).questions), /may be Meta, which you asked me never to apply to/);
+  store.updateState((st) => { st.jobs[near.key] = near; });
+  const card = J('ask', 'approve').json;
+  assert.equal(card.asked, false, 'no card for the near-match job');
+  assert.deepEqual((card.others || []).map((o) => o.key), [near.key], 'it has its own J ask approval --key');
   // the answer for the company: "other" saves that exact name as not covered, and every posting there is free
   const other = J('rules', 'cover', '--company', 'Meta Platforms, Inc.', '--answer', 'other');
   assert.equal(other.code, 0, other.stdout);
