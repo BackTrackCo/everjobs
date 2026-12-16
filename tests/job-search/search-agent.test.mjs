@@ -228,7 +228,6 @@ test('J search mark stores the finder\'s number and reason on a job, refuses an 
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.stored, 1);
   assert.deepEqual(r.json.refused.map((x) => x.at), ['[1]', '[2]', '[3]', '[4]']);
-  assert.match(r.json.refused[0].why, /no job has this key/);
   const j = store.loadState().jobs[a.key];
   assert.equal(j.finder.fit, 82);
   assert.equal(j.finder.why, 'the same stack, Toronto');

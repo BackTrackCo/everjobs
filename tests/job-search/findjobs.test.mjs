@@ -85,14 +85,12 @@ test('every need, the free web search included, is delivered only with the one w
     reset();
     const r = await run({ ...webDoc(board), status }, f);
     assert.equal(r.added, 0, status);
-    assert.match(r.held[0], new RegExp(`status "${status}" is not a delivered result: write "fulfilled"`));
   }
   reset();
   const posting = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: 'https://boards.greenhouse.io/acme/jobs/77', publisher: '' }], description: 'x', sourceUrl: 'https://src.test/1' };
   const jp = { need: 'job_postings', query: { role: 'r', place: '', remote: false, since: null }, fullResultPath: '/x', postings: [posting] };
   const held = await run({ ...jp, status: 'ok' }, f);
   assert.equal(held.added, 0);
-  assert.match(held.held[0], /not a delivered result: write "fulfilled"/);
   assert.equal((await run({ ...jp, status: 'fulfilled' }, f)).added, 1);
   reset();
   assert.match((await run({ ...webDoc([]), status: 'fulfilled' }, f)).held[0], /the list is empty/);

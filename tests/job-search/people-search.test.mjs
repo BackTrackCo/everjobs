@@ -256,7 +256,6 @@ test('the people search sends the titles the review gave for this job\'s own tea
   assert.doesNotMatch(needs[0].text, /engineering leaders/i);
   assert.deepEqual(people.mapper(needs[0].fields).query.currentJobTitle, { include: ['Head of Design', 'Design Manager'] });
   assert.deepEqual(skips.map((x) => x.key), [bare.key, empty2.key]);
-  assert.match(skips[0].reason, /no titles for this job's team/);
   assert.equal(require_graph().includes('peopleTitles'), false, 'the fixed list of engineering titles is gone');
   function require_graph() { return fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'); }
 });

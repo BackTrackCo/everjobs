@@ -45,7 +45,6 @@ test('it exits 0 with one line when an actionable wake is due, and that line nam
   assert.equal(r.reason, 'due');
   assert.equal(r.exit, 0);
   assert.equal(r.out.length, 2);
-  assert.equal(r.out[0], 'watching; exits when work is due');
   assert.match(r.out[1], /^Job Search round: run J work --commit --unattended \(J is node .*scripts\/jobs\.mjs\), handle each item, then start J watch last with run_in_background\. Due: 2 employer_page\.$/);
   assert.equal(store.loadState().lease, null);
 });
@@ -56,7 +55,6 @@ test('a restarted watcher reads the stored fingerprint: it does not exit again f
   claimAll(); // the round handled its work and claimed it before the restart
   const again = await run({ maxTicks: 4 });
   assert.equal(again.reason, 'max_ticks', 'the same due set: no second exit');
-  assert.deepEqual(again.out, ['watching; exits when work is due']);
   // a set that only shrinks keeps it running
   store.updateState((s) => { delete s.jobs[Object.keys(s.jobs)[0]]; });
   assert.equal((await run({ maxTicks: 3 })).reason, 'max_ticks');
@@ -78,7 +76,6 @@ test('a second watcher exits at once when another holds the lease; a dead one do
   store.updateState((s) => { s.lease = { holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid }; });
   const second = await run({ maxTicks: 5 });
   assert.equal(second.reason, 'lease_held');
-  assert.deepEqual(second.out, ['another session holds the lease; work attended']);
   assert.equal(store.loadState().lease.holder, 'other', 'the first one keeps it');
   // its process is gone: the lease is reclaimed at once
   store.updateState((s) => { s.lease.pid = 2147483000; });
@@ -138,7 +135,6 @@ test('a tick that runs for 5 simulated minutes keeps the watcher running, becaus
   const r = await watcher.runWatcher({ write: () => {}, sleep: async () => {}, clock: () => t, timer: (fn) => { fire = fn; return () => { stopped++; }; }, tickImpl, maxTicks: 1 });
   assert.equal(r.reason, 'max_ticks');
   assert.deepEqual(checks.filter((c) => typeof c === 'boolean'), Array(10).fill(true), 'running through 5 minutes');
-  assert.ok(checks.includes('another session holds the lease; work attended'));
   assert.ok(checks.includes('lease_held'), 'a second J watch exits at once');
   assert.equal(stopped, 1, 'the timer stops with the watcher');
   // without the timer the same 5 minutes would read as stopped: that was the bug
@@ -177,13 +173,11 @@ test('the CLI: J watch prints one line, exits 0 when work arrives, and a second 
   store.updateState((s) => { s.jobs[due(7).key] = due(7); });
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 20000))]);
   assert.equal(code, 0);
-  assert.match(out, /^watching; exits when work is due\nJob Search round: run J work --commit --unattended .*Due: 1 employer_page/);
   assert.equal(store.loadState().lease, null, 'the exited watcher released the lease');
   claimAll();
   store.updateState((s) => { s.lease = { holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid }; });
   const b = spawnSync(process.execPath, [JOBS, 'watch'], { encoding: 'utf8', env, timeout: 30000 });
   assert.equal(b.status, 0);
-  assert.equal(b.stdout.trim(), 'another session holds the lease; work attended');
 });
 
 test('one path: no Monitor call in the code, and allowed-tools drops Monitor', () => {

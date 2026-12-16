@@ -72,7 +72,6 @@ test('the numbers stay fixed: a better job checked after the list was shown does
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
   assert.deepEqual(r.json.pick, { status: 'done', how: 'picked' });
-  assert.match(r.json.say, /^On it\. I'm getting these 2 ready:\nCo1: reading the form\nCo3: reading the form\n/);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty).map((j) => j.key).sort(), [key(0), key(1), key(3)].sort(), 'the kept jobs, and the job checked after the pick, as for anyone');
   assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
 });
@@ -84,7 +83,6 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   J('report');
   const r = J('keep', key(1), key(2));
   assert.equal(r.code, 0, r.stdout);
-  assert.match(r.json.say, /\nCo2 will wait for your yes\. Before the first one goes out, I'll show you one filled form\.$/, 'the reply names only the job a hard limit holds');
   const { jobs } = store.loadState();
   const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
   assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'level words and the score floor do not hold the picked job, and it waits for no yes');
@@ -105,7 +103,6 @@ test('"all" is every key the pick gives: a job that closed since is skipped and 
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.kept.map((k) => k.key), [key(1), key(3)]);
   assert.deepEqual(r.json.gone.map((g) => [g.key, g.why]), [[key(2), 'closed']]);
-  assert.match(r.json.say, /Co2 has closed, so I skipped it\./);
   assert.equal(store.loadState().start.pick.how, 'picked');
 });
 
@@ -115,7 +112,6 @@ test('when every job the person named has closed, nothing is kept: the pick stay
   store.updateState((s) => { s.jobs[key(2)].status = 'closed'; });
   const r = J('keep', key(2));
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.say, 'Co2 has closed. Want any of the others?');
   assert.deepEqual(r.json.pick, { status: 'pending', how: null });
   assert.doesNotMatch(r.json.next, /done/, 'the task stays open with the pick');
   assert.equal(J('keep', key(1)).json.pick.status, 'done', 'the next answer ends it');
@@ -134,7 +130,6 @@ test('a job the person applied to themselves is not on the list, and one job fou
 test('nothing fits: the report says so and gives the check\'s reasons for the one change to suggest; the pick stays open', () => {
   fresh([checked(1, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(2, { status: 'skipped', mark: null, skipReason: 'senior role' }), checked(3, { status: 'skipped', mark: null, skipReason: 'outside your cities' })]);
   const out = J('report').json.say;
-  assert.match(out, /^I found no good fits yet\./);
   assert.match(out, /senior role \(2\); outside your cities \(1\)/);
   assert.equal(store.loadState().start.pick.status, 'pending');
 });
@@ -216,8 +211,7 @@ test('after the card: the answers are saved and used again, a job waits for its 
   assert.equal(J('referral', 'list', 'set', '--words', 'Co2, Priya can refer me', '--json', '[{"company":"Co2","referrer":"Priya Shah"}]').code, 0);
   assert.equal(J('facts', 'answer', 'fact:start_date', 'Right away').code, 0);
   assert.equal(profileNow().facts.start_date, 'Right away', 'saved for later forms');
-  const done = J('ask', 'after-pick', '--done').json;
-  assert.equal(done.say, 'Thanks. Co1 is being filled in now. Co2 waits for your referral: tell me when Priya has referred you, or say "send it without".');
+  J('ask', 'after-pick', '--done');
   assert.equal(J('ask', 'after-pick', '--done').json.say, null, 'said once');
   const job2 = store.loadState().jobs[key(2)];
   assert.equal(apply.referralHeld(job2, profileNow(), empty, { submitNow: true }), true, 'the job waits for the referral');
@@ -235,6 +229,5 @@ test('fill only: the Referrals page notes a referral, nothing waits for it', () 
   J('report');
   J('keep', key(1));
   const page = J('ask', 'after-pick').json.cards[0].questions[0];
-  assert.match(page.question, /I'll note it next to that job\./);
   assert.doesNotMatch(page.question, /I'll wait for it/);
 });

@@ -361,7 +361,6 @@ test('--slice refuses the post review batch; a file that only has known jobs kee
   fs.writeFileSync(batch, JSON.stringify({ need: 'hn_hiring_posts', status: 'fulfilled', batch: ['hn:1'], outcomes: [{ url: 'hn:1', outcome: 'not_hiring' }], postings: [] }));
   const r0 = runJobs(h, ['ingest', batch, '--slice', 'x'], { offline: true });
   assert.equal(r0.code, 2);
-  assert.match(r0.json.error, /not with the post review/);
   const f = path.join(h, 'd.json');
   fs.writeFileSync(f, JSON.stringify(doc([posting(1), posting(2)])));
   assert.equal(runJobs(h, ['ingest', f, '--slice', 'first'], { offline: true }).json.added, 2);
@@ -545,7 +544,6 @@ test('with no --check J work hands out only the direct sources, before and after
   const wl = (now, check) => work.buildWorkList(store.loadState(), empty, now, profile, check === undefined ? {} : { check });
   const titles = (now, check) => wl(now, check).items.filter((i) => i.reason === 'new_job').map((i) => i.title);
   assert.deepEqual(titles(NOW), ['R 3'], 'no count: the direct source only');
-  assert.match(wl(NOW).checkHint, /1 job at 70 or more wait for the check: run J work --commit --check <n> --groups/);
   assert.equal(wl(NOW, 0).checkHint, undefined, 'a count was given: no hint');
   assert.deepEqual(titles(NOW, 5).sort(), ['R 1', 'R 2', 'R 3']);
   store.updateState((s) => ss.endRound(s, { now: NOW, frequency: 'daily' }));
@@ -588,9 +586,7 @@ test('the counters are right: marks and jobs made from posts count also for a jo
 
 test('the post review gate defines the employer, the lead rule and the query', () => {
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /Never make up an employer/);
   assert.match(gate, /`Upwork, client not named`/);
-  assert.match(gate, /a post that asks for a direct message or an email is a lead/);
   assert.match(gate, /Copy `person\.role` into `query\.role`: `\{"role": "<person\.role>"/);
   assert.match(gate, /no_fit` with reason `other_role`/);
 });

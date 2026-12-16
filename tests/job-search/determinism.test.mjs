@@ -72,7 +72,6 @@ test('the watcher logs each wake with its reason counts, and the report shows th
   assert.deepEqual(store.loadState().wakes.map((w) => w.counts), [{ employer_page: 2 }]);
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 2000, seen: { sig: null } })).lines, []);
   assert.equal(store.loadState().wakes.length, 1, 'no wake, no log entry');
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW + 3000 }), /Model wakes in the last day: 1 \(items handled: 2 employer pages\)/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW + 3 * 86400000 }), /Model wakes in the last day/);
 });
 

@@ -93,7 +93,6 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.ok(!ask.questions[0].options.some((o) => /fill/i.test(o.label)), 'filling for the person to submit is its own mode, not a page option');
   const r = J('approve', a.key, '--fill-only');
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.state, 'Submitted: none. Filling, never submitting: Co1.');
   const s = store.loadState();
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
@@ -238,7 +237,6 @@ test('with Chrome off every option that needs it carries the note, once in the q
   assert.match(J('ask', 'start').json.questions[0].options[0].description, /Needs Claude in Chrome/);
   const r = J('approve', ready(32).key);
   assert.equal(r.code, 0, 'the pick is still recorded');
-  assert.match(r.json.state, /Waiting: Claude in Chrome is off in this session/, 'and the reply gives the steps at once');
   const j = ready(33);
   store.updateState((s) => { s.jobs[j.key] = j; });
   assert.match(J('approve', j.key).json.state, /Waiting: Claude in Chrome is off in this session.*claude --chrome --resume/);

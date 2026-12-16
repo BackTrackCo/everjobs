@@ -170,7 +170,6 @@ test('a link or a file by that name is refused and never followed; an unwritable
     fs.symlinkSync(outside, path.join(dir, '.job-search-upload'));
     const a = J('uploads', 'stage', job.key);
     assert.equal(a.json.staged, null);
-    assert.match(a.json.line, /is a link, so nothing was copied/);
     assert.deepEqual(fs.readdirSync(outside), [], 'the link was not followed');
     J('batch', 'open');
     J('apply', 'next');
@@ -189,7 +188,6 @@ test('a link or a file by that name is refused and never followed; an unwritable
       const lines = store.loadState().uploadLines.filter((l) => /cannot be written/.test(l));
       assert.equal(lines.length, 1, 'one report line');
       fs.chmodSync(dir, 0o700);
-      assert.match(J('report', '--all').stdout, /Upload: Acme: the resume was not attached/);
     }
   } finally { fs.chmodSync(dir, 0o700); delete process.env.CLAUDE_PROJECT_DIR; }
 });

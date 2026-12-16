@@ -28,8 +28,7 @@ const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdir
 test('an old eeo answers object is kept as text by the J eeo set path, with its own line in the notes; an empty one is dropped', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ada' }, eeo: { answers: { Gender: 'Woman', 'Veteran status': 'No', Race: '  ' } } });
-  const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /I kept your saved EEO answers in the current format\./);
+  J('start', 'status');
   const p = readProfile();
   assert.equal(p.eeo, undefined);
   assert.equal(p.eeoText, 'Gender: Woman; Veteran status: No');

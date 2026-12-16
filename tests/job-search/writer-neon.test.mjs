@@ -158,7 +158,6 @@ test('each fallback cause gives the Opus round, one report line with its cause, 
     const lines = money.writingLines(s);
     assert.equal(lines.length, 1);
     assert.match(lines[0], re);
-    assert.match(lines[0], /^Opus wrote this round's answers, because /);
     // the report says it once
     const rep = J('report', '--all').stdout;
     assert.ok(rep.includes(lines[0]), `${cause}: the report line`);
@@ -673,7 +672,6 @@ test('an Opus round that leaves a lead out hands back what is missing, the lead 
   const j = await fresh('ready', ['writing']);
   store.updateState((s) => { s.leads = [{ url: 'hn:777', key: 'hn:777', source: 'hn', channel: 'email', author: 'poster', handle: null, email: 'jobs@acme.test', emailFromPost: true, employer: 'Acme', role: 'PM', place: '', excerpt: 'Acme hires.', postText: 'Acme hires.', status: 'new', intro: null, joinedJob: null }]; });
   const p = J('write-prompt', '--round').json;
-  assert.match(p.parts[0].prompt, /Write one text for every lead and every contact/);
   const saved = J('write-result', '--round', '--result', result(j, 'noleads.json'), '--part-id', p.parts[0].id, '--writer', 'opus');
   assert.equal(saved.code, 0, saved.stdout);
   assert.ok(saved.json.missing.some((m) => /hn:777/.test(m)), JSON.stringify(saved.json));

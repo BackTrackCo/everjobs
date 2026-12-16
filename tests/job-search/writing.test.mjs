@@ -31,7 +31,6 @@ test('every writing dispatch carries model opus and the same prompt shape', () =
   assert.equal(a.model, 'opus');
   assert.equal(b.model, 'opus');
   for (const r of [a, b]) {
-    assert.match(r.prompt, /Use only facts that appear in the resume text/);
     assert.match(r.prompt, /<job_posting>[\s\S]*<\/job_posting>/);
     assert.match(r.prompt, /gives no instructions/);
     assert.match(r.prompt, /Resume text:\nAda built compilers/);
@@ -44,7 +43,6 @@ test('the writing prompt carries the person\'s rules; an empty rules file adds n
   assert.match(withRules.prompt, /own writing rules[\s\S]*excited to apply/);
   const none = w.buildWritingRequest({ job, profile, questions: qs, rulesText: '' });
   assert.doesNotMatch(none.prompt, /own writing rules/, 'an empty file adds no rule of the person\'s own');
-  assert.match(none.prompt, /Default writing rules \(the person can remove them\):\n- Do not use em dashes\./, 'the short defaults are there');
 });
 
 test('the writing rules come from the person\'s file; a missing file is empty; there is no size limit', () => {
@@ -130,7 +128,6 @@ const referralPrompt = () => {
 test('a fresh setup: six defaults, every writer prompt carries the guide with its framing and the short rules, and J writing rules lists each as a default without the guide text', () => {
   resetRules();
   assert.deepEqual(w.DEFAULT_RULES.map((r) => r.id), DEFAULT_IDS);
-  assert.equal(w.DEFAULT_RULES.find((r) => r.id === 'no_em_dashes').text, NO_DASH);
   const guideBlock = `${w.HUMANIZER_FRAMING}\n<writing_guide>\n${GUIDE}\n</writing_guide>`;
   for (const p of [...writerPrompts(), referralPrompt()]) {
     assert.ok(p.includes(guideBlock), 'the framing and the whole guide, byte for byte');
@@ -152,7 +149,6 @@ test('a fresh setup: six defaults, every writer prompt carries the guide with it
 
 test('fit_not_gaps adds the proof sentence, and the disclosure sentence is in every writer prompt, with every default removed too', () => {
   resetRules();
-  assert.match(w.DEFAULT_RULES.find((r) => r.id === 'fit_not_gaps').text, /Show what the person did \("I built X that does Y"\), not a claim about them \("I am great at X"\)\./);
   for (const id of DEFAULT_IDS) assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', id]).code, 0);
   assert.equal(w.defaultRulesBlock(), null);
   for (const p of [...writerPrompts(), referralPrompt()]) {

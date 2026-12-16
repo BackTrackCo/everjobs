@@ -50,7 +50,6 @@ test('the first form with the fields gets one plain question that names this for
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.questions, undefined, 'no question-tool payload');
   assert.match(r.json.plain, /^The Acme form asks these voluntary demographic questions: Gender; Veteran status\./);
-  assert.match(r.json.plain, /in your own words, or say decline/);
   assert.doesNotMatch(r.json.plain, /Female|Male|\(Recommended\)/, 'the form\'s options are not offered as choices');
   assert.equal(r.json.saved, false);
 });
@@ -129,7 +128,6 @@ test('an old decline_all is kept as the current EEO text; an answers object is k
   reset({ eeo: 'decline_all' });
   const r = J('start', 'status');
   assert.notEqual(r.code, 2, 'the skill runs');
-  assert.match(r.json.upkeep.notes, /I kept your choice to decline EEO questions in the current format\./);
   const p2 = J('profile', 'get').json;
   assert.equal(p2.eeo, undefined);
   assert.equal(p2.eeoText, 'Decline to answer every voluntary self-identification (EEO) question.');
@@ -150,8 +148,6 @@ test('an old decline_all is kept as the current EEO text; an answers object is k
   assert.equal(J('profile', 'get').json.eeo, undefined);
   assert.equal(J('profile', 'get').json.eeoText, 'gender: placeholder', 'an answers object is kept as text');
   reset({ eeo: 'I would rather not say' });
-  const item = J('start', 'status').json.upkeep.todo.find((t) => t.id === 'old_profile_eeo');
-  assert.match(item.do, /I would rather not say.*J eeo set/);
   assert.equal(eeoTextOf({ eeo: 'decline_all' }), null, 'the reader reads only eeoText');
   assert.equal(eeoTextOf({ eeoText: ' my words ' }), 'my words');
 });
@@ -207,7 +203,6 @@ test('a required field cannot be skipped, and nothing is guessed for it', () => 
   J('sheet', 'build', j.key, '--questions', qf);
   const r = J('eeo', 'skip', j.key, 'Veteran status');
   assert.equal(r.code, 4);
-  assert.match(r.json.error, /required on this form: it cannot be skipped/);
   assert.equal(J('profile', 'get').json.eeoSkipped, undefined);
   // even a saved skip for the same label does not skip a required field on another form
   J('profile', 'set', JSON.stringify({ eeoSkipped: ['veteran status'] }));

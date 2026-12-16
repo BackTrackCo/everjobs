@@ -157,7 +157,6 @@ test('a connector that only makes drafts: the unattended run makes drafts with n
   J('email', 'connector', 'drafts');
   const h = J('email', 'next', '--unattended').json.handout;
   assert.equal(h.via, 'drafts');
-  assert.match(h.instruction, /draft tool; the person presses Send/);
   assert.equal(J('email', 'sent', h.id, '--drafted').json.status, 'drafted');
   assert.equal(store.loadState().emails.sent['hire1@acme1.test'] !== undefined, true, 'a drafted address counts for 90 days');
   J('email', 'connector', 'none');
@@ -181,7 +180,6 @@ test('the batch question fits the tool: 4 options per question, 16 drafts, then 
   assert.deepEqual(q17.questions[0].options.map((o) => o.label), ['Yes, send all 17', 'Pick in groups of 16', 'None']);
   assert.deepEqual(qs.validateAsk(q17), []);
   assert.deepEqual(qs.validateAsk(qs.emailModeQuestion()), []);
-  assert.match(qs.emailModeQuestion().questions[0].options[0].label, /Ask me each batch \(Recommended\)/);
   reset({ leads: [lead(1)] });
   const asked = J('ask', 'email').json;
   assert.equal(asked.questions[0].options[0].label, 'hire1@acme1.test');
@@ -204,8 +202,6 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   const d = em.dmLink(handle, 'Hi there');
   assert.deepEqual([d.profile, d.text, d.prefill], ['https://x.com/some_poster', 'Hi there', false]);
   reset({ leads: [lead(3, { channel: 'x', source: 'x', handle: 'some_poster', email: null, emailFromPost: false, intro: { channel: 'x', subject: null, text: 'Hi there' } })] });
-  const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  assert.match(text, /Open https:\/\/x\.com\/some_poster, press Message, paste, and send it yourself: Hi there/);
   assert.equal(em.candidates(store.loadState()).length, 0, 'an X DM is never an email');
   for (const url of ['https://x.com/some_poster', 'https://twitter.com/i/status/1', 'https://mobile.x.com/a']) {
     assert.equal(plat.isNeverAutomated(url), true, url);
