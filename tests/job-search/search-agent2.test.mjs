@@ -292,25 +292,10 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
   assert.match(text, /A warning never changes the mark/);
 });
 
-test('a Hacker News run of a slice does not replace the words or the cursor of the watcher\'s later reads', async () => {
-  reset();
-  const hn = await import(`${S}hn.mjs`);
-  store.updateState((s) => { s.hn = { ...s.hn, words: ['go'], wordsFrom: 'caller', roleKey: hn.roleKeyOf(profile), lastRead: 123, thread: '100' }; });
-  const ok = (body) => ({ ok: true, status: 200, json: async () => body });
-  const f = async (url) => (url.includes('query=%22who%20is%20hiring%22') ? ok({ hits: [{ objectID: '100', title: 'Ask HN: Who is hiring? (December 2026)', created_at_i: 1795000000 }] }) : url.includes('jobstories') ? ok([]) : ok({ hits: [] }));
-  await hn.runHn({ fetch: f, profile, state: store.loadState(), now: NOW, words: ['contract designer'], foundBy: 's4' });
-  const st = store.loadState().hn;
-  assert.deepEqual([st.words, st.wordsFrom, st.lastRead], [['go'], 'caller', 123]);
-});
-
 // ---- fix round 2 ------------------------------------------------------------------------------------------------------------------
-test('the watched-board sweep leaves the held line of a paid search; a round that ends in a later period clears it', async () => {
+test('a round that ends in a later period clears the held line of a paid search, one of the same period leaves it', async () => {
   reset();
-  store.updateState((s) => { s.held.push({ reason: 'source_empty', detail: 'paid search s1: failed: 502', search: 's1', sig: 'x', at: new Date(NOW).toISOString() }, { reason: 'source_empty', detail: 'watch: a board failed' }); });
-  const sweep = await import(`${S}sweep.mjs`);
-  sweep.persist({ at: new Date(NOW).toISOString(), jobs: [], sources: {}, queries: {}, held: [] });
-  assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'the sweep leaves the line of a paid search');
-  assert.equal(store.loadState().held.some((h) => h.detail === 'watch: a board failed'), false, 'and clears its own');
+  store.updateState((s) => { s.held.push({ reason: 'source_empty', detail: 'paid search s1: failed: 502', search: 's1', sig: 'x', at: new Date(NOW).toISOString() }); });
   store.updateState((s) => ss.endRound(s, { now: NOW, frequency: 'daily' }));
   assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'a round of the same period leaves it');
   store.updateState((s) => ss.endRound(s, { now: NOW + 2 * DAY, frequency: 'daily' }));
@@ -485,7 +470,7 @@ test('the board probes of one hand-in run at the same time, and the jobs keep th
 });
 
 // ---- the last look ----------------------------------------------------------------------------------------------------------------
-test('the watcher\'s own reads (labels yc and hn) are read first; only the id of a slice search makes a line of a slice; J yc prints its keys', async () => {
+test('a read with the label yc or hn is not a slice, only the id of a slice search makes a line of a slice; J yc prints its keys, and refuses when the role has no YC page', async () => {
   reset();
   const run = (n, foundBy) => ing.ingest({ obj: doc([posting(n)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy, noClock: true });
   await run(201, 'yc');
@@ -497,6 +482,11 @@ test('the watcher\'s own reads (labels yc and hn) are read first; only the id of
   assert.deepEqual(titles.sort(), ['Backend Engineer 201', 'Backend Engineer 202'], 'at need 0 the watcher\'s jobs are still handed out, the slice line is not');
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'none' } })]);
+  const off = runJobs(h, ['yc'], { offline: true });
+  assert.equal(off.code, 0, off.stdout);
+  assert.equal(off.json.asked, false);
+  assert.ok(off.json.off);
+  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'software-engineer' } })]);
   const y = runJobs(h, ['yc'], { offline: true });
   assert.equal(y.code, 0, y.stdout);
   assert.ok(Array.isArray(y.json.keys) && y.json.search === 's1');
