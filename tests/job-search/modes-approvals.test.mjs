@@ -115,7 +115,7 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
 test('"Approve all listed" covers only the sheets the report lists: in auto_no_new a fit job with a draft waits for its own yes', () => {
   const sent = ready(11, { mark: 'fit', fit: 95 });
   const drafted = ready(12, { mark: 'fit', fit: 95, sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
-  const possible = ready(13, { mark: 'possible', fit: 70 });
+  const possible = ready(13, { mark: 'possible', fit: 95 });
   reset([sent, drafted, possible], { applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
   assert.match(J('report').stdout, /Need your yes \(1\)/);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key), [possible.key]);
