@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { readJson, stateDir } from './paths.mjs';
 import { loadState, updateState } from './store.mjs';
-import { loadOverlay, rulesHash } from './overlay.mjs';
+import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { limitsOf } from './apply.mjs';
 import { guardOf } from './guards.mjs';
 
@@ -24,7 +24,8 @@ export function effectiveLimits(profile, overlay) {
   const name = (r) => { const g = guardOf(r); return norm(g ? g.name : r.value); };
   const excluded = [...new Set([...excludeCompanies.map(norm), ...rules.filter((r) => r.effect === 'exclude_company').map(name)])].sort();
   const l = limitsOf(overlay);
-  const other = rules.filter((r) => !['exclude_company', 'period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]);
+  // An old rule does nothing now (its words went to the note), so it is no limit: removing one keeps the consent.
+  const other = rules.filter((r) => !isOldRule(r) && !['exclude_company', 'period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]);
   return JSON.stringify({ excluded, fillOnly: [...l.fillOnly].sort(), periodMax: l.periodMax, catchUp: l.catchUp, unattended, other });
 }
 

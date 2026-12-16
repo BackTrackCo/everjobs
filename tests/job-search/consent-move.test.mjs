@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { tmpHome } from './helpers/env.mjs';
+import { runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -106,4 +106,30 @@ test('a widening inside the wrapper is not bound again: an excluded company drop
   consent();
   keepConsentThrough(() => { moveExcluded(); const p = readProfile(); writeProfile({ ...p, unattended: { ...p.unattended, minScore: 10 } }); });
   assert.equal(status().reason, 'rules_changed', 'a move that also lowers the floor');
+});
+
+test('removing an old rule, which does nothing now, keeps the consent: no limit differs', () => {
+  setup();
+  fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'crypto', words: 'no crypto', date: '2026-11-20' }], lessons: [] }));
+  consent();
+  assert.equal(status().ok, true);
+  keepConsentThrough(() => ov.removeRule('r1'));
+  assert.equal(status().ok, true);
+  // a live rule that is removed is a limit that differs
+  ov.addRule({ effect: 'place', value: 'Berlin', words: 'Berlin only' });
+  consent();
+  keepConsentThrough(() => ov.removeRule(ov.loadOverlay().rules[0].id));
+  assert.equal(status().reason, 'rules_changed');
+});
+
+test('J rules remove keeps the consent for an old rule and stops it for a live rule', () => {
+  setup();
+  fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'crypto', words: 'no crypto', date: '2026-11-20' }], lessons: [] }));
+  consent();
+  assert.equal(runJobs(home, ['rules', 'remove', 'r1']).code, 0);
+  assert.equal(status().ok, true);
+  ov.addRule({ effect: 'place', value: 'Berlin', words: 'Berlin only' });
+  consent();
+  assert.equal(runJobs(home, ['rules', 'remove', ov.loadOverlay().rules[0].id]).code, 0);
+  assert.equal(status().reason, 'rules_changed');
 });

@@ -695,7 +695,7 @@ const commands = {
       const say = guardSay(added);
       return out({ ...added, ...(say ? { say, next: 'say the `say` line to the person as printed, so a wrong name, alias or site shows now' } : {}), ...budgetNote() });
     }
-    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
+    if (sub === 'remove') return out({ removed: (loadOverlay().rules || []).some((r) => r.id === rest[0] && isOldRule(r)) ? keepConsentThrough(() => removeRule(rest[0])) : removeRule(rest[0]) });
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
