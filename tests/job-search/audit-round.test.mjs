@@ -161,6 +161,17 @@ test('a tick with Hacker News and Y Combinator due reads neither and stores no j
   assert.equal((store.loadState().posts || []).length, 0);
 });
 
+test('a person with freelance on: a watcher tick reads none of Hacker News, Y Combinator and the freelance boards', async () => {
+  reset([noPosting(1)], { start: { remoteControl: 'now' } });
+  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' }, freelance: 'also' })]);
+  await arm();
+  const asked = [];
+  await tick(NOW + 1000, { fetchImpl: async (url) => { asked.push(url); return { ok: false, status: 404, json: async () => null, text: async () => '' }; } });
+  assert.deepEqual(asked.filter((u) => /hacker-news|algolia|ycombinator|weworkremotely|himalayas/.test(u)), []);
+  assert.equal(Object.keys(store.loadState().jobs).length, 1);
+  runJobs(home, ['freelance', 'set', 'off']);
+});
+
 test('J watch takes no word: it is the watcher, and J watch add says so', () => {
   const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
   assert.equal((text.match(/^  async watch\(/gm) || []).length, 1, 'one watch command, not two');
