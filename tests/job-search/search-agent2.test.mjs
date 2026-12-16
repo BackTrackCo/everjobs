@@ -267,7 +267,7 @@ test('a job from a post keeps the search id of its post', async () => {
   reset();
   const url = 'hn:900';
   store.updateState((s) => { s.posts = [{ url, source: 'hn', status: 'new', text: 'Acme is hiring a backend engineer in Toronto', author: 'a', postedAt: null, foundBy: 's7' }]; });
-  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], outcomes: [{ url, outcome: 'job' }], postings: [posting(5, { sourceUrl: url, applyLinks: [{ url: 'https://example-jobs.test/5', publisher: '' }] })] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], outcomes: [{ url, outcome: 'job', fit: 60, why: 'a fit' }], postings: [posting(5, { sourceUrl: url, applyLinks: [{ url: 'https://example-jobs.test/5', publisher: '' }] })] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
   const j = Object.values(store.loadState().jobs).find((x) => x.company === 'Co 5');
   assert.equal(j.foundBy, 's7');
 });
@@ -586,7 +586,7 @@ test('the counters are right: marks and jobs made from posts count also for a jo
   assert.ok(posts.every((p) => p.foundBy === r.search));
   const urls = posts.map((p) => p.url);
   const post = (u, n) => ({ title: `Contract ${n}`, employer: 'Upwork, client not named', city: '', region: '', country: '', employmentType: 'contract', remote: true, postedAt: null, salary: null, applyLinks: [{ url: u, publisher: '' }], description: 'd', sourceUrl: u });
-  await ing.ingest({ obj: { need: 'post_review', status: 'fulfilled', batch: urls, outcomes: urls.map((u) => ({ url: u, outcome: 'job' })), postings: urls.map((u, i) => post(u, i)) }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  await ing.ingest({ obj: { need: 'post_review', status: 'fulfilled', batch: urls, outcomes: urls.map((u) => ({ url: u, outcome: 'job', fit: 60, why: 'a fit' })), postings: urls.map((u, i) => post(u, i)) }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
   const jobs = Object.values(store.loadState().jobs);
   assert.equal(jobs.length, 2);
   assert.ok(jobs.every((j) => j.postReview === true && j.postSource && j.foundBy === r.search));
@@ -710,4 +710,27 @@ test('J hn and J yc refuse when their source is off, and J hn asks for words', (
   runJobs(h, ['profile', 'set', JSON.stringify({ hn: true, yc: true })]);
   const noWords = runJobs(h, ['hn'], { offline: true });
   assert.equal(noWords.code, 2, noWords.stdout);
+});
+
+test('a post review job carries its number from the review: it sorts by it among slice jobs, and a job outcome with no fit is refused with what to add', async () => {
+  reset();
+  await ing.ingest({ obj: doc([posting(401)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  const url = 'hn:401';
+  store.updateState((s) => { s.posts = [{ url, source: 'hn', status: 'new', text: 'PostCo hiring', author: 'a', postedAt: null }]; });
+  const p = { title: 'Reviewed Role', employer: 'PostCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://www.example-jobs.test/apply/401', publisher: '' }], description: 'd', sourceUrl: url };
+  const file = (outcome) => ({ need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], postings: [p], outcomes: [outcome] });
+  const refused = await ing.ingest({ obj: file({ url, outcome: 'job' }), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  assert.match(refused.held[0], /needs "fit" .*"why"/);
+  assert.equal(store.loadState().posts.length, 1, 'the post stays in the queue');
+  const okRes = await ing.ingest({ obj: file({ url, outcome: 'job', fit: 85, why: 'matches the role and the place' }), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  assert.deepEqual(okRes.held, []);
+  const jobs = Object.values(store.loadState().jobs);
+  const mine = jobs.find((j) => j.title === 'Reviewed Role');
+  const slice = jobs.find((j) => j.company === 'Co 401');
+  assert.equal(mine.finder.fit, 85);
+  assert.ok(ss.checkRank(mine) > ss.checkRank(slice) && ss.checkRank(mine) < Infinity, 'by its number, not first by rank Infinity');
+  const b = ss.checkBacklog(store.loadState());
+  assert.deepEqual([b.atLeast80, b.noNumberOther, b.noNumberSlice], [1, 0, 1]);
+  const items = work.buildWorkList(store.loadState(), rule(5), NOW, profile, { check: 1 }).items.filter((i) => i.reason === 'new_job');
+  assert.deepEqual(items.map((i) => i.title), ['Reviewed Role'], 'the check wave takes it as any numbered job');
 });

@@ -8,7 +8,7 @@ Start with `J search facts` for the note, profile, `need`, `counts.awaitingCheck
 
 ### Need, check order and stop rules
 - **Need:** `need.need` is the target for the round (the person's number for each round, or the recommended size when unset; `need.sizeFrom` says which) minus `need.fitWaiting`. It sizes the search; in unattended mode the person's own number also caps applying (the recommended size never does). **`sizeFrom: "all"`** ("As many as possible"): there is no number and `need.need` is null. Plan wider than a number would, sized by what the sources hold, and stop on the rule that ends every search: when a wave finds little that is new, or new searches find nothing new.
-- **Check backlog first, then alternate waves:** `J work` hands out direct sources (`noNumberOther`: `J boards read`, the post review) first, then numbered jobs highest-first, then unmarked slice jobs (`noNumberSlice`) last; `--check <n>` is the count of numbered and unmarked slice jobs, taken in that order; the direct sources come in addition. With no `--check`, `J work` hands out only the direct sources. If `noNumberOther` or `atLeast80` jobs already wait, check them first (`J work --commit --check <n> --groups`) and search only for remaining `need`. After each search wave, run a check wave (20 jobs per subagent, plus `post_review` in parallel), then `J search facts`: only the check confirms fit, so check before searching again. The check wave reads the jobs at 70 or more (`atLeast80` + `from70to79`): fit rates drop sharply below 70, so a new search wave beats digging under 70.
+- **Check backlog first, then alternate waves:** `J work` hands out direct sources (`noNumberOther`: `J boards read`, a job with no number from an older setup) first, then numbered jobs highest-first, then unmarked slice jobs (`noNumberSlice`) last; `--check <n>` is the count of numbered and unmarked slice jobs, taken in that order; the direct sources come in addition. With no `--check`, `J work` hands out only the direct sources. If `noNumberOther` or `atLeast80` jobs already wait, check them first (`J work --commit --check <n> --groups`) and search only for remaining `need`. After each search wave, run a check wave (20 jobs per subagent, plus `post_review` in parallel), then `J search facts`: only the check confirms fit, so check before searching again. The check wave reads the jobs at 70 or more (`atLeast80` + `from70to79`): fit rates drop sharply below 70, so a new search wave beats digging under 70.
 - **Stop:** a need of 0 means stop: `J search round --done` (add `--waves <n>` for the count). Also stop when a search wave finds little new (for example, fewer new jobs than half of the wave before, and `counts.awaitingCheck` at 70 or more did not grow); `--done` ends the round then too. Only a parent that is cut off leaves `search_due` open, and then the next wake resumes from `history`. `history` counts: `new` is jobs only, `posts` is posts or pages that went to the post review, `fromPosts` is the jobs made from them, `marked` is the marks its slices gave (counted under each search that found the job).
 
 ### Waves, slices and sources
@@ -109,9 +109,11 @@ Use `"salary": null` when absent. Reviewed post batches (`post_review`) use:
 ```json
 {"need":"hn_hiring_posts","status":"fulfilled","query":{"role":"..","place":"..","remote":false,"since":"2026-11-16"},
  "batch":["<every post link in the batch>"],
- "outcomes":[{"url":"..","outcome":"job|lead|not_hiring|no_fit","reason":"unreadable|other_role|duplicate","role":"<the opening's title>"}],
+ "outcomes":[{"url":"..","outcome":"job|lead|not_hiring|no_fit","reason":"unreadable|other_role|duplicate","role":"<the opening's title>","fit":85,"why":"<a few words>"}],
  "postings":[],"leads":[]}
 ```
+
+A `job` outcome needs `fit` (0 to 100) and `why`, scored as in `slice.md` (Scoring candidates), and gives its number to the jobs of that post. Other outcomes need neither.
 
 When the batch file has `freelanceCheck`, add `"freelanceOffer": true` if an employer or a client in the batch hires for freelance or contract work.
 
