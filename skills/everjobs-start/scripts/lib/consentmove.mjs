@@ -17,7 +17,9 @@ const readProfile = () => readJson(path.join(stateDir(), 'profile.json'), {});
 // `profile.unattended` (the score floor, the hosts, the roles, the places, remote, the level words), plus every other rule the hash reads.
 const norm = (v) => String(v).toLowerCase().replace(/\s+/g, ' ').trim();
 export function effectiveLimits(profile, overlay) {
-  const { excludeCompanies = [], ...unattended } = (profile && profile.unattended) || {};
+  // A saved floor of 0 only asks about every fit job: what goes out by itself is the same as with no floor, so the upkeep item that removes it keeps the consent.
+  const { excludeCompanies = [], minScore, ...rest } = (profile && profile.unattended) || {};
+  const unattended = minScore === 0 ? rest : { ...rest, minScore };
   const rules = (overlay.rules || []);
   const name = (r) => { const g = guardOf(r); return norm(g ? g.name : r.value); };
   const excluded = [...new Set([...excludeCompanies.map(norm), ...rules.filter((r) => r.effect === 'exclude_company').map(name)])].sort();

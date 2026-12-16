@@ -17,7 +17,7 @@ import { answersFile } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
-import { consentStatus, samePlaces } from './apply.mjs';
+import { UNATTENDED_FIT_BAR, consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -166,6 +166,19 @@ export const ITEMS = [
     },
   },
   {
+    // The old setup wrote a score floor of 0 the person never said, which made every fit job under the bar wait for a yes. A saved 0 is removed:
+    // the bar is the floor again. Code cannot tell this 0 from one the person said, so the line says how to get it back. What goes out by
+    // itself is the same (the bar holds), so the consent stays valid (keepConsentThrough).
+    id: 'min_score_zero', kind: 'code',
+    needed: ({ profile }) => ((profile || {}).unattended || {}).minScore === 0,
+    run: () => {
+      const profile = readProfile();
+      const { minScore, ...rest } = profile.unattended;
+      writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
+      return `Jobs under ${UNATTENDED_FIT_BAR} no longer wait for your yes. Say 'ask me about them too' to get them back.`;
+    },
+  },
+  {
     // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
     // job goes back to review for the upgrade alone.
     id: 'verdict_wants', kind: 'code',
@@ -309,7 +322,7 @@ export function upkeep({ save = true, attended = false } = {}) {
   // Only the move of a company to its rule keeps a current consent: it changes no limit. Any other code item that changed one would fail the consent.
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
-    const line = it.id === 'exclude_companies' ? keepConsentThrough(() => it.run()) : it.run();
+    const line = ['exclude_companies', 'min_score_zero'].includes(it.id) ? keepConsentThrough(() => it.run()) : it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
