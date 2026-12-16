@@ -45,6 +45,27 @@ Do not move a decision about meaning, or about what the person wants, into code 
 
 An earlier cleanup set this rule, but only in a PR description, and the special cases came back. Each review found one more case, and each fix added one more. Some code and docs on main still break the rule, for example the title checks in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md`. Do not copy them and do not extend them. Moving them to the model is separate work.
 
+## Keep it small
+
+Code for a case that does not occur is extra code, and extra code broke this repo before: each review added one more special case, and each special case needed one more test and one more doc line.
+
+A case occurs today when the current code can reach it with real data or a real page. A setup that a user has installed is real data: a change that breaks it adds one item to the upkeep list (`skills/everjobs-start/scripts/lib/upkeep.mjs`), with what the agent does to repair it, and the repair lives only there. A rollback, an older copy of the code, or data that no user has does not make a case occur. This section never removes or weakens a guard: a guard is for a wrong model or a page that tries to trick it, so its case always occurs.
+
+The backlog is the pinned issue whose title starts with "everjobs backlog" (`gh issue list -R BackTrackCo/everjobs --search "everjobs backlog in:title"`). It holds the merge order, the priorities and the leftovers.
+
+When you build:
+- Add no migration, fallback, compatibility with an older version, or special case for a case that does not occur. Write one line in the PR description instead: "Not handled: <case>, because <why it does not occur>."
+- A fix that deletes code is better than a fix that adds code. When a fix adds more than 20 lines of code, not counting tests, say in the PR description why a smaller fix does not work.
+- Before you build, read the backlog and the open PRs that touch the same files. Reuse what they add. Never build a second way to do one thing, and never extend what another open PR removes.
+- Each PR description says what it adds and deletes: characters of the docs under `skills/`, lines of code, lines of tests and `J` commands.
+
+When you review:
+- Read the backlog first. Review this PR as one change with the other open PRs that touch the same files. A change that builds what another open PR removes, or a second way to do one thing, is a should-fix finding.
+- A finding about a failure needs a trigger that occurs today. A finding about design (meaning in code, a special case, a second way to do one thing) needs no trigger.
+- Code that a change adds for a case that does not occur is a should-fix finding: ask for it to be deleted. Do not ask for code for such a case.
+- Only a blocking finding stops a merge. A should-fix finding that is still open at merge goes to the backlog as one line, and so does a real finding for another PR.
+- Start each review with one line: what this change could delete.
+
 ## When you change code
 
 - Ask the question above about your change. If the change decides meaning, hand that call to the model.
