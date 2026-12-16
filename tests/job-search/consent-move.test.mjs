@@ -133,3 +133,25 @@ test('J rules remove keeps the consent for an old rule and stops it for a live r
   assert.equal(runJobs(home, ['rules', 'remove', ov.loadOverlay().rules[0].id]).code, 0);
   assert.equal(status().reason, 'rules_changed');
 });
+
+const idOf = (effect) => ov.loadOverlay().rules.find((r) => r.effect === effect).id;
+
+test('J rules remove keeps the consent when no limit changes: a second rule for the same company', () => {
+  setup();
+  const rule = (id) => ({ id, effect: 'exclude_company', value: 'Acme', words: 'not Acme', date: '2026-11-20' });
+  fs.writeFileSync(ov.rulesFile(), JSON.stringify({ rules: [rule('r1'), rule('r2')], lessons: [] }));
+  consent();
+  assert.equal(runJobs(home, ['rules', 'remove', 'r1']).code, 0);
+  assert.equal(status().ok, true);
+  assert.equal(ov.loadOverlay().rules.length, 1, 'the company stays excluded by the other rule');
+});
+
+test('J rules remove of a live place, remote or fill_only rule stops the consent', () => {
+  for (const [effect, value] of [['place', 'Berlin'], ['remote', true], ['fill_only', true]]) {
+    setup({ ...base, unattended: { minScore: 70, hosts: ['greenhouse'] } });
+    ov.addRule({ effect, value, words: 'a live rule' });
+    consent();
+    assert.equal(runJobs(home, ['rules', 'remove', idOf(effect)]).code, 0);
+    assert.equal(status().reason, 'rules_changed', effect);
+  }
+});

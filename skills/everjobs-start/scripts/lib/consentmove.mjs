@@ -24,7 +24,7 @@ export function effectiveLimits(profile, overlay) {
   const name = (r) => { const g = guardOf(r); return norm(g ? g.name : r.value); };
   const excluded = [...new Set([...excludeCompanies.map(norm), ...rules.filter((r) => r.effect === 'exclude_company').map(name)])].sort();
   const l = limitsOf(overlay);
-  // An old rule does nothing now (its words went to the note), so it is no limit: removing one keeps the consent.
+  // An old rule does nothing now (nothing applies it now), so it is no limit: removing one keeps the consent.
   const other = rules.filter((r) => !isOldRule(r) && !['exclude_company', 'period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]);
   return JSON.stringify({ excluded, fillOnly: [...l.fillOnly].sort(), periodMax: l.periodMax, catchUp: l.catchUp, unattended, other });
 }

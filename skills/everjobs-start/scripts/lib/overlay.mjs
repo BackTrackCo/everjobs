@@ -36,7 +36,7 @@ function sameRuleSlot(a, b) {
 // The word rules that were code drops. They are gone: the person's words go into the note, and the check judges each job against it.
 const MOVED_TO_NOTE = ['exclude_term', 'require_term', 'min_pay', 'employment_type', 'note'];
 // A rule of an older version with one of those effects does nothing now. It is never shown as a live rule: one notice line tells
-// what to do with it (its words go into the note, then the rule is removed). It still changes the consent hash, which fails closed.
+// what to do with it (its words go into the note, then the rule is removed). It still changes the consent hash, so removing it fails the consent unless J rules remove keeps it (consentmove.mjs).
 export const isOldRule = (r) => Boolean(r) && MOVED_TO_NOTE.includes(r.effect);
 export const liveRules = (overlay) => ((overlay && overlay.rules) || []).filter((r) => !isOldRule(r));
 export function oldRulesNotice(overlay) {
