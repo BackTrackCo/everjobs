@@ -14,10 +14,10 @@ export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
 // The judge gives a number from 0 to 100 and code makes the mark from it, here and nowhere else: at or over the upper line `fit` (the person would
 // apply), at or over the lower line `possible` (a doubt is left, named in the line), under it null (the job is skipped, with the line as its
-// reason). The lines are in graph.json, and the person's own `unattended.minScore` takes the place of the upper one. The number orders jobs
+// reason). The lines are in graph.json and nothing else moves them: the person's own `unattended.minScore` only widens or narrows which jobs are asked about (`underFloor`). The number orders jobs
 // inside a mark: every list shows fit jobs, then possible ones.
 export const MARKS = ['fit', 'possible'];
-export const markOf = (number, floor = null) => { const j = graph().judge; return number >= (floor ?? j.fit) ? 'fit' : number >= j.possible ? 'possible' : null; };
+export const markOf = (number) => { const j = graph().judge; return number >= j.fit ? 'fit' : number >= j.possible ? 'possible' : null; };
 const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
 export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?? -1) - (a.fit ?? -1);
 // A job that passed the check: it was reviewed (or went on) and the check kept it as fit or possible. Intros and emails go only to
@@ -204,7 +204,7 @@ export function applyOp(state, op) {
       // Only a job that `J review show` showed in full takes a result: a mark an older check sends is ignored, code makes it from the number.
       if (!job.reviewRead) throw new Error(`rank of ${op.key} needs a full read: run J review show with it first`);
       // A job that is already reviewed or further keeps its place when it no longer fits: it is `possible`, and the person decides.
-      const mark = markOf(op.fit, op.floor) || (job.status === 'new' ? null : 'possible');
+      const mark = markOf(op.fit) || (job.status === 'new' ? null : 'possible');
       if (mark !== 'fit' && !String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
       // The titles of the people on this job's own team, for the contact search: the check judges them from the posting.
       if (op.contactTitles !== undefined && !(Array.isArray(op.contactTitles) && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`rank contactTitles is up to ${CONTACT_TITLES_MAX} job titles of up to 60 characters`);
