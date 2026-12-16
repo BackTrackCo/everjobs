@@ -29,7 +29,7 @@ function fetcher(over = {}) {
     const u = new URL(url);
     if (over[u.host + u.pathname]) return over[u.host + u.pathname](opts);
     if (u.host === 'himalayas.app') return res(rd('himalayas.json'));
-    if (u.host === 'weworkremotely.com') return u.pathname.includes('back-end') ? res(rd('wwr.xml'), 200, { etag: 'W/"abc"' }) : res('<rss><channel></channel></rss>');
+    if (u.host === 'weworkremotely.com') return u.pathname.includes('back-end') ? res(rd('wwr.xml')) : res('<rss><channel></channel></rss>');
     return res('', 404);
   };
   f.calls = calls;
@@ -203,4 +203,18 @@ test('a feed that does not answer writes one held line and the other feeds are s
   const out = await fl.runFreelance({ fetch: down, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, only: ['wwr'], foundBy: 's1' });
   assert.equal(out.kept, 2);
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
+});
+
+test('a person with freelance on and no paid sources gets the free read in the free path, and the kept projects count in n', () => {
+  for (const mode of ['also', 'only']) {
+    const h = tmpHome();
+    runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
+    const wl = runJobs(h, ['work'], { offline: true }).json;
+    const item = wl.items.find((i) => i.reason === 'search_due');
+    assert.ok(item, `the free search is due (${mode})`);
+    const gate = wl.gates[item.gate];
+    assert.match(gate, /J freelance read/, `the free path runs the free read (${mode})`);
+    assert.match(gate, /J search jobs --search <id> --unmarked/, 'the search subagent scores what it read');
+    assert.match(gate, /`kept`/, 'its kept count goes into n');
+  }
 });

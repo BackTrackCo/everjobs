@@ -133,10 +133,9 @@ export function assertAllowed(url, { allowUrl = null, yc = false, events = false
 export async function guardedFetch(url, opts = {}, fetchImpl = globalThis.fetch, { allowUrl = null, lookup, yc = false, events = false, freelance = false } = {}) {
   assertAllowed(url, { allowUrl, yc, events, freelance });
   if (freelance) {
-    // Logged out by construction: GET, no cookie, no credentials, a redirect is never followed. Only the accept type and a conditional
-    // request header of the caller go through.
+    // Logged out by construction: GET, no cookie, no credentials, a redirect is never followed. Only the accept type of the caller goes through.
     const h = opts.headers || {};
-    return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'tenjin-skills-job-search', accept: h.accept || 'application/json', ...(h['if-none-match'] ? { 'if-none-match': h['if-none-match'] } : {}) } });
+    return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'tenjin-skills-job-search', accept: h.accept || 'application/json' } });
   }
   if (yc || events) {
     // Logged out by construction: no cookie, no credentials, and a redirect is never followed.

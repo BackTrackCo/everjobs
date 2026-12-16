@@ -34,7 +34,7 @@ export function matchCount(text, words) {
   return words.filter((w) => w.split(/\s+/).filter(Boolean).every((tok) => new RegExp(`(^|[^a-z0-9])${esc(tok)}`, 'i').test(t))).length;
 }
 
-// ---- the two readers: each returns {items: [{post, hits}], newest} and throws a short reason when the source did not answer or changed shape ----
+// ---- the two readers: readWwr returns {items: [{post, hits}], failed} and readHimalayas {items}; each throws a short reason when the source did not answer or changed shape ----
 
 async function get(url, fetch, accept) {
   return guardedFetch(url, { headers: { accept } }, fetch, { freelance: true });
@@ -106,16 +106,15 @@ const READERS = { wwr: readWwr, himalayas: readHimalayas };
 
 // The projects of each source through the one posting ingest (a project is stored once, by its link), for the search `foundBy`. A source that
 // fails writes one `freelance:<source>: <reason>` line and does not stop the others.
-export async function runFreelance({ fetch, profile, now = Date.now(), sleep = sleepMs, words: given, only = null, foundBy, ingestImpl = null }) {
+export async function runFreelance({ fetch, profile, now = Date.now(), sleep = sleepMs, words: given, only = null, foundBy }) {
   const words = wordsOf(profile, given);
   const lines = [];
   const results = {};
   const first = now - (profile.windowDays || 14) * DAY;
   let kept = 0;
   let fetched = 0;
-  if (!words.length) return { words, fetched, kept, sources: {}, lines };
   const q = profile.search || {};
-  const run = ingestImpl || (async (postings, source) => {
+  const run = async (postings, source) => {
     const before = loadState().routed;
     const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
     for (const h of plan.held) lines.push(`freelance:${source}: ${h.detail.replace(/^routed:job_postings: /, '')}`);
@@ -126,7 +125,7 @@ export async function runFreelance({ fetch, profile, now = Date.now(), sleep = s
     const r = persistIngest(plan, now);
     updateState((s) => { s.routed = before; }); // a free read is not a routed search round
     return r;
-  });
+  };
   for (const [i, source] of SOURCES.entries()) {
     if (only && !only.includes(source)) continue;
     if (i > 0 && Object.keys(results).length) await sleep(graph().freelanceRead.paceMs);

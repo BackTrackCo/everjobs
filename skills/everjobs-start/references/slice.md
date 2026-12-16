@@ -37,7 +37,7 @@ After searching, score every plausible candidate from 0 to 100 with a short reas
 - **40 to 79:** plausible match with one real doubt.
 - **Omit clear non-matches:** unmarked slice jobs sort last as non-matches.
 - **Freelance (`person.freelance`):** with `only`, omit permanent full-time roles with no contract option, score matching contract/freelance roles 80+, and score unspecified roles 40 to 79 noting that doubt; with `also`, both kinds are fine; with `off`, normal rules apply.
-- **Job keys:** the text after the last ` | ` in `--show` and `J search jobs` output, or the keys that `J ingest`, `J search paid` and `J yc` print.
+- **Job keys:** the text after the last ` | ` in `--show` and `J search jobs` output, or the keys that `J ingest`, `J search paid` and `J yc` print. `J freelance read` paces its requests (about 40 seconds) and probes each new project's employer boards, so give it a long Bash timeout (600000 ms) or run it in the background. It prints a `search` id: list its jobs with `J search jobs --search <id> --unmarked`.
 - The `text` words of your box (in your prompt, or in your own words file when you sweep) matched each kept job in code: count them as present.
 - Hacker News and post searches return posts, not jobs: nothing to mark.
 
