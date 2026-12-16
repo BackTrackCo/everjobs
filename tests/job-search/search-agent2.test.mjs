@@ -636,7 +636,11 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
 });
 
-test('the post review gate form asks for the status fulfilled', () => {
+test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid; the post review gate form asks for the status fulfilled', () => {
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
+  const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
+  assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
+  assert.match(md, /paid searches go only through `J search paid`/);
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /"status": "fulfilled"/);
 });

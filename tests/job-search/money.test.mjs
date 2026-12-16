@@ -618,7 +618,11 @@ test('the paid-call log keeps the whole report window: 600 calls on one day cost
   assert.ok(s.paidCalls.every((c) => Date.parse(c.at) >= NOW - 31 * DAY));
 });
 
-test('the install procedure lives once, in the printed steps', () => {
+test('the install procedure lives once, in the printed steps; hard gate 9 names the parent as the only one who runs the printed commands', () => {
+  const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', ...p), 'utf8');
+  const skill = read('SKILL.md');
+  const gate = skill.split('\n').find((l) => l.startsWith('9. '));
+  assert.match(gate, /Only the parent, in an attended turn,.*subagents never change Tenjin settings/);
   // the one place the sequence is told
   const steps = money.installInfo({ profile: {}, overlay: { rules: [] }, status: 'missing', now: NOW, platform: 'darwin' }).steps;
   assert.match(steps, /Run no separate installer and no second `tenjin install`/);

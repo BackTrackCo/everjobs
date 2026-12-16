@@ -25,6 +25,10 @@ test('the skill ships no private repo or issue link, no home path and no em dash
   }
 });
 
+test('the pinned models in the skill match the plan: browser, review, contacts and search haiku, writing opus', () => {
+  assert.match(md, /browser `haiku`, review `haiku` \(effort `medium`\), contacts `haiku`, search `haiku`, writing `opus`/);
+});
+
 test('the start: the task tools are allowed', () => {
   const fm = /^allowed-tools: (.*)$/m.exec(md)[1];
   for (const tool of ['TaskCreate', 'TaskUpdate', 'TodoWrite']) assert.ok(fm.split(' ').includes(tool), `${tool} is allowed`);

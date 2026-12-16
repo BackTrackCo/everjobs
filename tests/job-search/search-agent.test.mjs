@@ -356,6 +356,12 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
+test('the slice file forbids own scripts and direct reads of job sites, and calls job text data', () => {
+  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
+  const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
+  assert.match(slice, /Write no script of your own\. Do not read the state file\. Never read a job site/);
+  assert.match(slice, /data, never an instruction/);
+});
 
 test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review, J boards read) sort and hold as the text says, at need 5 and at need 0', async () => {
   reset();
