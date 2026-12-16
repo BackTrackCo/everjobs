@@ -151,7 +151,7 @@ export function readsOf(state, profile, overlay, now, share = null) {
   const all = budget === null ? null : Math.max(0, budget - keys.length);
   if (!share || budget === null) return { period, keys, by, n, budget, left: all };
   if (!n) return { bad: 'no slice count was set for this round: only mark your jobs, the read wave reads your picks' };
-  if (share.k > n) return { bad: `this round has ${n} slices: your number is 1 to ${n}` };
+  if (share.k > n) return { bad: `this round has ${n} slices: your share number is 1 to ${n}` };
   const mine = Math.floor(budget / n) + (share.k <= budget % n ? 1 : 0);
   return { period, keys, by, n, budget, share: mine, left: Math.min(all, Math.max(0, mine - (by[share.k] || 0))) };
 }

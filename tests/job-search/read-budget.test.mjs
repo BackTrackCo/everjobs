@@ -70,7 +70,7 @@ test('each slice has its own share of the 40 reads: 11 slices get 4 or 3, the re
   // a job read again by the same slice is not counted again
   assert.equal(showShare(3, 1, 2).code, 0);
   assert.equal(runJobs(home, ['search', 'facts', '--person', '--share', '0']).code, 2);
-  assert.match(runJobs(home, ['search', 'facts', '--person', '--share', '12']).json.error, /your number is 1 to 11/);
+  assert.match(runJobs(home, ['search', 'facts', '--person', '--share', '12']).json.error, /your share number is 1 to 11/);
 });
 
 test('the reads that slices leave unused go to the best numbered jobs of the whole round, highest number first, and the wave stops when no unread job waits', () => {
@@ -109,11 +109,11 @@ test('a slice cannot widen its share: the parent sets n, a slice passes only k, 
   // a slice that passes 1/1 or 1/2 takes k = 1 and the round's n: 4 reads, not 40
   const wide = runJobs(home, ['review', 'show', '--file', writeKeys(1, 20), '--share', '1/1']);
   assert.deepEqual([wide.code, wide.json.jobs.length, wide.json.notShown.length], [0, 4, 16]);
-  assert.match(showShare(12, 21, 22).json.error, /your number is 1 to 11/);
+  assert.match(showShare(12, 21, 22).json.error, /your share number is 1 to 11/);
   // no share: nothing a slice found is shown, and no read is counted
   const none = runJobs(home, ['review', 'show', '--file', writeKeys(30, 49)]);
   assert.equal(none.code, 2);
-  assert.match(none.json.error, /pass --share <k> from your prompt/);
+  assert.match(none.json.error, /run it again with --share <k>, the share number in your prompt/);
   assert.equal(store.loadState().search.reads.keys.length, 4);
   // a key twice in one call costs one read: 4 reads, 3 keys with two of them repeated, 1 read left
   const dup = runJobs(home, ['review', 'show', key(40), key(41), key(42), key(40), key(40), '--share', '4']);

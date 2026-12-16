@@ -27,11 +27,12 @@ Write the file for `J search paid --file <file>` as `[{"tool": "<id from paid.to
 
 Keep every prompt to 1-2 lines so parent generation does not stall the wave; full instructions live in `references/slice.md` and each post-review batch's `gate`. Launch each subagent with Agent `model: "haiku"`. Write the real path of the skill folder in the prompt in place of `${CLAUDE_SKILL_DIR}` (subagents cannot expand that variable).
 
-**Search slice** (include paths to any words, company-names or paid JSON files you wrote). A slice changes state only through `J` commands; a web slice also uses the web search tool. Before the first wave, run `J search facts --slices <n>` with the count of its slices (again when a new round needs another count), and number them 1 to n (a number used twice splits one share): each reads only its share of the round's reads. A slice of a later wave gets no number: it only marks, and the read wave reads its jobs. With no count set, no slice reads.
+**Search slice** (include paths to any words, company-names or paid JSON files you wrote). A slice changes state only through `J` commands; a web slice also uses the web search tool. Before the first wave, run `J search facts --slices <n>` with the count of its slices (again when a new round needs another count), and give them share numbers 1 to n (a number used twice splits one share): each reads only its share of the round's reads. A slice of a later wave gets no share number: leave the share line out of its prompt, it only marks, and the read wave reads its jobs. With no count set, no slice reads.
 
 ```
 J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read ${CLAUDE_SKILL_DIR}/references/slice.md and follow it.
-Slice <k>: <one or two lines naming the words file, company names file, paid file, or web search topic>.
+Slice: <one or two lines naming the words file, company names file, paid file, or web search topic>.
+Your share number is <k>. When you read your picks, run exactly: J review show --file <picks file> --share <k>
 ```
 
 **Read wave** (jobs no slice read: `review_due`, `J boards read`, a job whose text came later): `J work --commit --check <n> --groups [dir]` writes 20-key group files (`groups`); the jobs in them are not listed again in `items`. `--groups` may be added to a `J work --commit` that you already ran without it (items stay claimed; files cover the same list). Start one Agent `model: "haiku"` per file:

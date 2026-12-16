@@ -740,7 +740,7 @@ const commands = {
       for (const k of keys) {
         const fresh = s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k);
         // With no share only the read wave reads a job a slice found: the keys it claimed with `J work --commit`.
-        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'pass --share <k> from your prompt. With no k in your prompt, only mark your jobs: the read wave reads your picks' };
+        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'this round gives each slice its own reads: run it again with --share <k>, the share number in your prompt. With no share number in your prompt, only mark your jobs: the read wave reads your picks' };
         if (fresh && room !== null && room <= 0) { notShown.push(k); continue; }
         if (fresh && room !== null) room--;
         shown.push(k);
