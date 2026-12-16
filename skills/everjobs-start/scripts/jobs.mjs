@@ -11,7 +11,6 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, wantsVersion } from './lib/wants.mjs';
-import { makeTemp, removeUsed } from './lib/tempdirs.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
@@ -657,8 +656,6 @@ const commands = {
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
     // The wants a rank judged: the review's own read (`J review show` saved it on the job), else the wants as they are now.
     if (Array.isArray(ops)) { const wv = wantsVersion(readProfile()); for (const o of ops) if (o && o.op === 'rank') o.wants = wv; }
-    const readFiles = new Set();
-    if (Array.isArray(ops)) { const jobs = loadState().jobs; for (const o of ops) if (o && (o.op === 'rank' || (o.op === 'transition' && o.to === 'skipped')) && jobs[o.key] && jobs[o.key].reviewRead && jobs[o.key].reviewRead.file) readFiles.add(jobs[o.key].reviewRead.file); }
     const r = applyOps(ops);
     // a staged resume goes only with a transition that landed (a superseded review's transition does not); the ops are saved, so a
     // cleanup that fails is reported, not an error
@@ -667,8 +664,6 @@ const commands = {
     if (cleanup.length) r.stageCleanupFailed = cleanup;
     const ranked = (Array.isArray(ops) ? ops : []).filter((o) => o.op === 'rank' && !(r.superseded || []).includes(o.key)).length;
     if (ranked) updateState((s) => logRun(s, 'review', ranked));
-    // The review file is read and ranked: it goes once no job is waiting on it.
-    for (const f of readFiles) { if (!Object.values(loadState().jobs).some((j) => j.reviewRead && j.reviewRead.file === f)) removeUsed(f); }
     return out(r);
   },
 
@@ -714,8 +709,6 @@ const commands = {
     let keys;
     try {
       const raw = flags.file && flags.file !== true ? [fs.readFileSync(flags.file, 'utf8'), ...args] : args;
-      // A group file of `J work --groups` is read once: it goes when its keys are in hand.
-      if (flags.file && flags.file !== true) removeUsed(flags.file);
       keys = raw.flatMap((a) => (/^\s*\[/.test(a) ? JSON.parse(a) : [a])).map(String);
     } catch (e) {
       return out({ error: `the keys could not be read (${e.message}): give them as separate arguments, a JSON list, or --file with a JSON list` }, 2);
@@ -735,8 +728,8 @@ const commands = {
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const jobs = keys.map((k) => { const v = reviewView(st.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st.jobs[k].hash || null }; });
     // The review judges the jobs against the wants as they are now: each job keeps that version until its rank (a rank names it).
-    const file = path.join(makeTemp('review'), 'review.json');
-    { const wv = wantsVersion(profile); updateState((s) => { for (const k of keys) if (s.jobs[k]) s.jobs[k].reviewRead = { wants: wv, at: new Date().toISOString(), file }; }); }
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
+    { const wv = wantsVersion(profile); updateState((s) => { for (const k of keys) if (s.jobs[k]) s.jobs[k].reviewRead = { wants: wv, at: new Date().toISOString() }; }); }
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
     return out({ file, lines: body.split('\n').length, read: REVIEW_READ, jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
@@ -782,7 +775,7 @@ const commands = {
     let dir = null;
     if (flags.groups !== undefined) {
       // the jobs for the check as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a check subagent is one line
-      dir = flags.groups === true ? makeTemp('check') : String(flags.groups);
+      dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-check-')) : String(flags.groups);
       fs.mkdirSync(dir, { recursive: true });
       const keys = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
       // a last group of fewer than 5 jobs is shared with the group before it (two even groups, none above 20: `review show` takes 20),
@@ -808,7 +801,7 @@ const commands = {
     // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
     // the output stays small enough to be read whole, and the Agent prompt of a post review subagent is one line.
     if (wl.items.some((i) => i.reason === 'post_review')) {
-      if (!dir) dir = makeTemp('posts');
+      if (!dir) dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-posts-'));
       let n = 0;
       wl.items = wl.items.map((it) => {
         if (it.reason !== 'post_review') return it;
