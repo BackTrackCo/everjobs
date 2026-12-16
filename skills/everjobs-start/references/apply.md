@@ -7,9 +7,9 @@ Apply only on the employer's own page that `J apply next` hands out (`exact` or 
 ## Approvals, fill-only and opening pages
 
 - **Apply modes (`J start record --mode`):** `attended` (default), `auto_no_new`, `fill_only` (fills and reads back with no per-job yes; the tab stays open as `fill_ready` until the person submits) and `open_only` (opens the pages only).
-- **Ask:** `J ask approval --key <job>` (one job) or `J ask approve` (many; `J ask approve-pick` in groups of 12). A sheet with missing facts or legal terms comes back as `step: "facts first"`: follow its `next` and `then`. Approvals may share one call when every sheet is complete.
+- **Ask:** `J ask approve`, the approval card: one page for each complete application (at most 4 in a card; more: one page lists them, then `--group <n>`), references/questions.md "Your yes". `J ask approval --key <job>` asks one job: a sheet with missing facts or legal terms comes back as `step: "facts first"`: follow its `next` and `then`.
 - **Legal terms and attestations:** legal terms (privacy notices, terms, arbitration) are the person's own yes unless `J ask auto` allowed terms, asked before the fill with their whole text (`J ask acknowledge --json '{"company","text","link","optional","decline"}'`, then `J agree <key> <label>`). It also offers the form's own decline option when the form has one (required or not), and "Leave it blank" when the field is optional and has none: record either with `J agree <key> <label> --decline`. The approval covers form attestations, except in fill-only (the mode, `J fillonly <key> on` or a `fill_only` rule), where they are asked with the legal terms. The writer says what kind each box is: an attestation (only that the application's own information is true, accurate or complete), a work question (the right to work, sponsorship, a visa, relocation), which it answers for the job's place, or a legal term (anything else, and any box it did not name).
-- **Record:** `J approve <key>` ("Yes, apply"), `J approve <key> --fill-only` ("Fill it, I submit"), or `--via employer|site`. Many: `J approve --all`, `--all --fill-only` or `--no-new`.
+- **Record:** `J approve <key...>` ("Send it"), `J approve --all` ("Send all N"), `J approve <key> --withdraw --skip "<reason>"` ("Not this one"), `J approve <key> --fill-only` ("Fill it, I submit", where the person picks where to apply), or `--via employer|site`. Also `--all --fill-only` or `--no-new`.
 - **Open pages (`J open <key...>`, attended only):** opens the exact `https` URL in Google Chrome through the OS, never Claude in Chrome. It opens deny-listed hosts too, because nothing is read, filled or clicked there. Woken turns hold these as `open_ready`.
 - **Claude in Chrome:** after a `/chrome` reconnect, run `J chrome set on`: it clears the `chrome_disconnected` and `no_chrome_tools` holds.
 
@@ -17,7 +17,7 @@ Apply only on the employer's own page that `J apply next` hands out (`exact` or 
 
 1. **Before:** finish every prepare step (`J sheet build`, EEO, facts) before you open an unattended batch: it refuses commands that change sheets, and new approvals. "Not for me" (`J approve <key> --withdraw --skip "<reason>"`) can still take a queued job out until its last submit check passes. A pending referral holds its jobs in every mode (questions.md, "Referrals").
 2. **Open:** `J batch open [--unattended] [--upload <resume>]`.
-3. **Dispatch in parallel:** `J apply next --all [--unattended]` returns `handouts`, one job per host (the others wait as `host_busy`). Start browser subagents for the whole set in one message as parallel Agent calls, each in its own tab. Run `J apply next --all` again as hosts free up. The round's writer call (`J write-prompt --round`), `tenjin mcp` search needs and board API reads still run in turn.
+3. **Dispatch in parallel:** `J apply next --all [--unattended]` returns `handouts`, one job per host (the others wait as `host_busy`). Start browser subagents for the whole set in one message as parallel Agent calls, each in its own tab. Run `J apply next --all` again as hosts free up, and once more after the last one ends: attended, it then prints the line after a send (`say`). The round's writer call (`J write-prompt --round`), `tenjin mcp` search needs and board API reads still run in turn.
 
 ## Where the person applies (a job site)
 
@@ -30,7 +30,7 @@ Apply only on the employer's own page that `J apply next` hands out (`exact` or 
 
 The person may answer from their phone and cannot touch Chrome, so every required field has an answer before any fill.
 - **Unknown required field:** a required live field that the sheet lacks is added by `J sheet check --live`, which holds the job as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2.
-- **Optional fields:** follow the optional-writing preference; fill optional fields the profile or resume already answers.
+- **Optional fields:** fill optional fields the profile or resume already answers; new writing for one is a new answer like any other.
 
 ## The browser subagent (Agent `model: "haiku"`, one per application)
 
@@ -49,6 +49,6 @@ Put gate 8's rules in its task (nothing in code sees its clicks), with only the 
 
 ## Unattended and fill-only
 
-- **Unattended:** the first handouts are a dry run (`handout.dryRun`): `J dryrun record <key> '<json>'`, then `J dryrun confirm`. A new answer waits as `new_answer_needs_yes` unless `J ask auto` allowed answers, then as `writing_needs_yes` without writing consent. The report shows the draft; `J writing approve <key> [--edits file.json]` saves it and ends either hold. Optional writing follows the consent's `skip` (`handout.skipFields`: the fill leaves them empty, and `J sheet readback` expects them empty) or `wait`. A change to the writing rules ends writing consent.
+- **Unattended:** until the person has seen one filled form, the handout is a dry run (`handout.dryRun`), one job only: fill it, then `J dryrun record <key> '<json>'`. Nothing else is filled while it waits (`test_form_waits`): the person sees it in an attended turn (`J ask dryrun`), and their "Send it" is `J dryrun confirm`, then `J approve <key>`. A switch to sending on their own after 3 applications they okayed went out needs no dry run: those count as the test form. A new answer waits as `new_answer_needs_yes` unless `J ask auto` allowed answers. The report shows the draft; `J writing approve <key> [--edits file.json]` saves it and ends the hold.
 - **Fill-only (`J fillonly <key> on` or a `fill_only` rule):** the handout has `submit: false, fillOnly: true`. Fill, read back, leave the tab open and run `J fill done <key>` (`fill_ready` notification); record `J submitted <key>` once the person submits.
 - **Submit a filled form from the phone:** on `fill_ready`, `J ask approval --key <job>` offers `"Submit it now"`, `"I'll submit in Chrome"` and `"Not this one"`. Run `J approve <key> --submit-now` only when the person chooses "Submit it now", then follow its `next`. While a referral holds the job, both refuse: the person presses submit in Chrome or waits.

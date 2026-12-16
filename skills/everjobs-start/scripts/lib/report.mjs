@@ -1,11 +1,11 @@
-import { notifyLine, plannedJobs, stillLeft, tenjinHint } from './work.mjs';
+import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore } from './store.mjs';
-import { WRITING_HOLDS, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
+import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
+import { NEW_ANSWER_HOLD, applyPathOf, parkReasons, parkedNow, referralHeld, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -27,6 +27,7 @@ export const REASONS = {
   multiple_matches: 'more than one job on the board matches',
   no_careers_page: 'no careers page on the employer\'s own site lists the job',
   sign_in_wall: 'the careers page needs a sign-in',
+  marketplace: 'a project on a freelance site; open it and answer on the site',
   yc_platform_only: 'a Y Combinator job with no employer posting found; apply at its Y Combinator link',
 };
 
@@ -126,8 +127,6 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   if (factWait.length) L.push(`${names(factWait)} wait${factWait.length === 1 ? 's' : ''} for an answer you left for later. Tell me anytime.`);
   return L.join(' ');
 }
-
-export const CONTACTS_LINE = 'Contacts: I can find someone to write to for the jobs above (a hiring manager, team lead or founder); messages are drafts you send.';
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
@@ -208,7 +207,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of stuck) {
       const why = parkReasons(j, profile, overlay);
       L.push(`- ${j.company}, ${j.title}: ${why.join(', ')}`);
-      if (why.some((r) => WRITING_HOLDS.includes(r))) {
+      if (why.includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
       }
     }
@@ -234,7 +233,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (consent.length) { L.push('', '## Consent changes (check that each one was yours)'); for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}.`); }
   if (moneyText.length) L.push('', ...moneyText);
   L.push('', loopLine(state, profile, now));
-  if (planned.length) L.push('', CONTACTS_LINE);
   L.push('', ALL_LINE);
   return L.join('\n');
 }
@@ -339,7 +337,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   L.push('', '## Sources held this run');
   if (held.length) for (const h of held) L.push(`- ${h.detail}`);
   else L.push('- none');
-  if (state.held.some((h) => h.reason === 'tenjin_setup')) L.push('', '## Waiting for Tenjin', '- The round runs through the router once Tenjin is ready; until then it is held for this period.');
   const noTenjin = state.held.find((h) => h.reason === 'tenjin_missing');
   const skip = noTenjin ? `no Tenjin (${noTenjin.detail})` : state.routed && state.routed.skipReason;
   if (skip) L.push('', `## The routed search did not run`, `- ${skip}. The watched boards still ran.`);
@@ -367,7 +364,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of stuck) {
       L.push(`- ${j.company}, ${j.title}: ${why(j).length ? why(j).join(', ') : 'needs your yes'}`);
       // a draft held for the person's yes is shown in full: only the submit waits, the answer is already written
-      if (why(j).some((r) => WRITING_HOLDS.includes(r))) {
+      if (why(j).includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
       }
     }
@@ -414,9 +411,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', '## Consent changes (check that each one was yours)');
     for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}. Say so if this was not you; \`consent revoke\` undoes it.`);
   }
-  const hints = ['employer_posting'].map((m) => tenjinHint(state, m)).filter(Boolean);
-  const stuckNoPosting = jobs.filter((j) => !j.employerPosting && j.unresolved && !['skipped', 'closed'].includes(j.status)).length;
-  if (hints.length && stuckNoPosting) L.push('', hints[0].line);
   if (moneyText.length) L.push('', ...moneyText);
   // Every job the contacts search did not cover says so with its reason; "returned nothing" only after a search ran.
   const contactNotes = jobs.filter((j) => j.contactsStatus && (j.contactsStatus.state === 'searched' ? (j.contactsStatus.found > j.contactsStatus.kept || !(state.contacts[j.key] || []).length) : !(state.contacts[j.key] || []).length && (state.contactsRequested || []).includes(j.key)));
@@ -436,7 +430,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     }
   }
   L.push('', loopLine(state, profile || {}, now));
-  if (plannedJobs(state, profile || {}, overlay, now).length) L.push('', CONTACTS_LINE);
   return L.join('\n');
 }
 

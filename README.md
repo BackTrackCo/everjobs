@@ -28,7 +28,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 
 | | Free | With Tenjin (optional, paid per search) |
 | --- | --- | --- |
-| Jobs | Boards of companies you watch (Greenhouse, Lever, Ashby), public company boards, Hacker News "Who is hiring?", Y Combinator jobs, web search | Also LinkedIn, Indeed and other job boards, and hiring posts on X |
+| Jobs | Boards of companies you watch (Greenhouse, Lever, Ashby), public company boards, Hacker News "Who is hiring?", Y Combinator jobs, freelance boards when you ask for freelance work, web search | Also LinkedIn, Indeed and other job boards, hiring posts on X, and Upwork projects |
 | People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
 | Events | Public event pages | Also the web, and posts on X and LinkedIn |
 | Writing | Claude Opus writes your answers using your writing rules | Tenjin's writer writes them instead, so you use less of your Claude plan |
@@ -39,8 +39,8 @@ To watch a company, ask for it by name or careers link. Paid searches stay withi
 
 Say how at setup, in your own words, or ask to change it later.
 
-- **Fill and send after your yes (default):** you see the prepared answers, then it fills and submits.
-- **Send automatically:** after your consent and a dry run, it submits jobs you pick or that match your rules, score 90 or more and are marked fit. By default it ticks the legal checkboxes on forms, and new answers wait for your yes.
+- **Fill and send after your yes (default):** you see what goes out in your name, with each answer it wrote marked for you to check, then it fills and submits after your yes.
+- **Send automatically:** after your yes, and after you see one filled form, it submits on its own the jobs you pick, and jobs marked fit that score 90 or more in the places you search, as your search stands when it runs. By default it ticks the legal checkboxes on forms, and new answers wait for your yes. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
 - **Fill them, you press submit:** it fills the form.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 

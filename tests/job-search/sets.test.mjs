@@ -18,7 +18,7 @@ const { workList } = await import(`${S}work.mjs`);
 const NOW = Date.parse('2026-12-02T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const profile = { applyMode: 'attended' };
-const auto = { applyMode: 'auto_careful', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } };
+const auto = { applyMode: 'auto_careful', places: ['Berlin'], unattended: { minScore: 70 } };
 const reset = () => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); });

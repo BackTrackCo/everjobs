@@ -19,11 +19,11 @@ const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-11-23' }], lessons: [] });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } };
 
 // ---- fix 4: limits that loosen need a new consent ---------------------------------
 test('adding or lowering period_max, or adding fill_only, only tightens and keeps the consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW, 'skip'); return s; };
+  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
   const status = (s, o) => ap.consentStatus(s, profile, o).ok;
   const base = consentWith(empty);
   assert.equal(status(base, rule('period_max', 5)), true, 'adding a limit tightens');
@@ -34,7 +34,7 @@ test('adding or lowering period_max, or adding fill_only, only tightens and keep
 });
 
 test('removing or raising period_max, or removing fill_only, loosens an unattended run and needs a new consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW, 'skip'); return s; };
+  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
   const status = (s, o) => ap.consentStatus(s, profile, o);
   const limited = consentWith(rule('period_max', 10));
   for (const o of [empty, rule('period_max', 'none'), rule('period_max', 20)]) assert.deepEqual(status(limited, o), { ok: false, reason: 'rules_changed' });
@@ -49,29 +49,19 @@ test('removing or raising period_max, or removing fill_only, loosens an unattend
   assert.equal(status(again, empty).ok, true);
 });
 
-// ---- fix 5: the Tenjin hint rides on an unattended notification when it fits ---------
-test('in an unattended run the Tenjin hint rides on the notification line only when it fits under 200 characters; the approved search hint is longer, so it stays in the report', () => {
+// ---- the notification line carries no Tenjin line -------------------------------------
+test('the notification line says what waits and nothing about Tenjin, with Tenjin missing or ready', () => {
   const s = store.emptyState();
   s.tenjin.status = 'missing';
   const j = mkJob({ status: 'apply_ready', company: 'Initech' });
   s.jobs[j.key] = j;
-  const attended = work.notifyLine(s, empty, NOW);
-  assert.match(attended.line, /waits? for your yes/);
-  assert.doesNotMatch(attended.line, /With Tenjin/);
-  const un = work.notifyLine(s, empty, NOW, { unattended: true });
-  assert.ok(un.line.length < 200);
-  assert.equal(un.line, attended.line, 'the approved hint is too long to fit the 200-character line: it stays in the report');
-  assert.ok(work.HINT_LINES.daily_search.length + attended.line.length + 3 >= 200);
-  // with a long line the hint stays in the report only
-  const long = store.emptyState();
-  long.tenjin.status = 'missing';
-  for (let i = 0; i < 6; i++) { const k = mkJob({ status: 'apply_ready', company: `Company ${i}` }); k.parked = { key: 'k', reasons: ['needs_facts'] }; k.missingFacts = ['notice_period', 'start_date', 'salary_expectation']; long.jobs[k.key] = k; }
-  const l = work.notifyLine(long, empty, NOW, { unattended: true });
-  assert.ok(l.line.length < 200);
-  assert.doesNotMatch(l.line, /With Tenjin/);
-  assert.match(report.renderReport(store.emptyState(), empty, { now: NOW }), /Job Search report/);
+  const line = work.notifyLine(s, empty, NOW);
+  assert.match(line.line, /waits? for your yes/);
+  assert.ok(line.line.length < 200);
+  assert.doesNotMatch(line.line, /Tenjin/);
+  assert.equal(line.hint, undefined);
   s.tenjin.status = 'ready';
-  assert.doesNotMatch(work.notifyLine(s, empty, NOW, { unattended: true }).line, /With Tenjin/);
+  assert.doesNotMatch(work.notifyLine(s, empty, NOW).line, /Tenjin/);
 });
 
 // ---- ruling 16: outcomes and leads ----------------------------------------------------
@@ -166,7 +156,7 @@ test('the intros for a round\'s new leads come from one writer call, fit their c
   const text = report.renderReport(store.loadState(), empty, { now: NOW });
   assert.match(text, /## People hiring \(2\)/);
   assert.match(text, /ada_dev.*Intro to copy \(x\)\. Open https:\/\/x\.com\/ada_dev, press Message, paste, and send it yourself: Hi, I build compilers/);
-  assert.equal(store.loadState().held.length, 0, 'no writing_needs_yes, no consent gate');
+  assert.equal(store.loadState().held.length, 0, 'no hold, no consent gate');
   assert.equal(store.loadState().leads.filter((l) => l.status === 'new').length, 2);
   // not counted in period_max, which counts applications
   assert.equal(work.buildWorkList(store.loadState(), rule('period_max', 1), NOW, {}).items.filter((i) => i.reason === 'apply_ready').length, 0);

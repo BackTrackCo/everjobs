@@ -1,6 +1,6 @@
 # Contacts: hiring managers, intros and email
 
-When the person asks for hiring managers, run `J contacts request [key...]`. If it asks for a count, ask how many jobs with `J ask contacts`. If they want none, stop there. Otherwise save the answer with `J contacts count <n|all> --words "<their words>"` ("Every job that passed review" is `all`; no answer is 5) and run the request again. Later requests reuse the saved count. When the person asks to stop finding hiring managers, `J contacts count 0` ends the weekly picks (the 5 best jobs, from the money choice or `J contacts on`).
+When the person asks for hiring managers, run `J contacts request [key...]`. If it asks for a count, ask how many jobs with `J ask contacts`. If they want none, stop there. Otherwise save the answer with `J contacts count <n|all> --words "<their words>"` ("Every job that passed review" is `all`; no answer is 5) and run the request again. Later requests reuse the saved count. When the person asks to stop finding hiring managers, `J contacts count 0` ends the weekly picks (the 5 best jobs, from the money choice or `J contacts on`). Once, right after the first send, `J apply next` may print `contactsOffer`: ask `J ask contacts-offer` (references/questions.md); its yes is `J contacts on`, then `J events on`.
 
 ## Finding contacts
 
@@ -19,7 +19,7 @@ Mark an inferred contact `"basis":"likely","notConfirmed":true`. Never guess a n
 
 ## Intros and email
 
-- **Intros:** the round's writer call drafts them (`references/prepare.md`). One job: `J write-prompt --intros <key>`, then `J intros save <key> --result <file>`; contacts alone: `J write-prompt --contacts <key,key>`. Intros need no writing consent.
+- **Intros:** the round's writer call drafts them (`references/prepare.md`). One job: `J write-prompt --intros <key>`, then `J intros save <key> --result <file>`; contacts alone: `J write-prompt --contacts <key,key>`.
 - **Email (Gmail connector):** send only what `J email next` hands out, with no attachment. The skill emails only an address published word for word in the hiring post itself (an HN comment or an X post; an X post with an email and a handle uses the email and still shows the DM link). A referral request is never in `J email`: the person sends it, or asks you to send it for them (`references/questions.md`, "Referrals"). An address from people search or a team page stays a draft (`mailto:` link).
 - **Attended (default):** run `J email batch`. If it prints `askMode: true`, ask the mode with `J ask email-mode` and record it as its `next` says. In ask mode, `J ask email`, then `J email approve <ids> --skip-rest`. In auto mode, intro drafts need no question. Then `J email next` (`--unattended` in auto mode), one at a time, and `J email sent <id> <message id>` after each. In an open application batch, `J email mode`, `J email approve` and `J consent record` are refused: let its jobs finish and close it first.
 - **Unattended (opt-in):** intro drafts need the `email` consent, which covers intro emails only (`J consent revoke email` ends it), and the person's own permission rule for the connector tool; then `J email next --unattended`. Without the consent, a new draft can bring a notification but is no work that wakes the agent: a draft the person approved goes out when a wake runs for other work, or in the next chat.
