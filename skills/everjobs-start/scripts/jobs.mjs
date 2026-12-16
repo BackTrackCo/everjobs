@@ -958,7 +958,7 @@ const commands = {
         for (const k of gone) {
           const j = s.jobs[k];
           if (j) names[k] = j.company;
-          if (j && (['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'].includes(j.status) || inLedger(s, j))) { sent.push(k); continue; }
+          if (j && (j.status === 'submitted' || inLedger(s, j))) { sent.push(k); continue; }
           (j && (j.inFlight || j.mayAt) ? running : revoked).push(k);
           delete s.approvals[k];
           if (j) { j.fillOnly = false; j.inFlight = null; bump(j); }

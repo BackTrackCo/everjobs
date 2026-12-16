@@ -28,16 +28,18 @@ const readProfile = () => readJson(profileFile(), {});
 const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v).length === 0);
 
 // Fields that older versions wrote to state.json, with no meaning now: code removes them.
-const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads'];
+const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads', 'signals'];
 // A job record's LinkedIn-only fields, now the job-site fields; code moves them.
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
 // The writing consent is gone: a job held for it waits for the person's yes on the new answer, which `J writing approve` ends.
 const OLD_HOLD = 'writing_needs_yes';
 const oldHold = (j) => ((j.parked && j.parked.reasons) || []).includes(OLD_HOLD);
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
-// A job's due mark of the layoff check, which is gone: nothing waits for it. `followUpAsked` stays in the saved data: an older copy reads it.
-const DEAD_JOB_FIELDS = ['layoffDue'];
-const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j));
+// A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
+const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
+// The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
+const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
+const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j) || OLD_STATUSES.includes(j.status));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -163,6 +165,7 @@ export const ITEMS = [
           for (const [from, to] of Object.entries(JOB_MOVES)) if (j[from] !== undefined) { if (j[to] === undefined) j[to] = j[from]; delete j[from]; }
           if (j.applyVia === 'linkedin') j.applyVia = 'site';
           for (const k of DEAD_JOB_FIELDS) delete j[k];
+          if (OLD_STATUSES.includes(j.status)) j.status = 'submitted';
           if (oldHold(j)) j.parked.reasons = [...new Set(j.parked.reasons.map((r) => (r === OLD_HOLD ? 'new_answer_needs_yes' : r)))].sort();
         }
       });

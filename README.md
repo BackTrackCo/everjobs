@@ -24,7 +24,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 - **Finds people to contact:** hiring managers or team leads for jobs that fit, and authors of hiring posts. It drafts short X DMs and LinkedIn notes for you to send, and intro emails.
 - **Helps with referrals:** it asks which companies you can get a referral at and drafts the request for you to send.
 - **Finds events** (if you turn it on): meetups, talks, hackathons and recruiting events your target companies host, sponsor or speak at in the next 60 days, near you or online. It never registers for you.
-- **Tracks applications** and keeps a record of each one.
+- **Remembers each application it sends**, so it never sends the same job twice. It does not track what happens after.
 
 | | Free | With Tenjin (optional, paid per search) |
 | --- | --- | --- |

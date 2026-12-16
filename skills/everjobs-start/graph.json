@@ -80,11 +80,6 @@
     "prepared",
     "apply_ready",
     "submitted",
-    "confirmed",
-    "interview",
-    "offer",
-    "rejected",
-    "withdrawn",
     "skipped",
     "closed",
     "stopped"
@@ -121,23 +116,7 @@
       "closed"
     ],
     "submitted": [
-      "confirmed",
-      "interview",
-      "rejected",
-      "offer",
-      "withdrawn",
       "closed"
-    ],
-    "confirmed": [
-      "interview",
-      "rejected",
-      "withdrawn",
-      "offer"
-    ],
-    "interview": [
-      "rejected",
-      "offer",
-      "withdrawn"
     ],
     "stopped": [
       "shortlisted",
@@ -146,17 +125,11 @@
       "skipped"
     ],
     "skipped": [],
-    "closed": [],
-    "rejected": [],
-    "withdrawn": [],
-    "offer": []
+    "closed": []
   },
   "terminal": [
     "skipped",
-    "closed",
-    "rejected",
-    "withdrawn",
-    "offer"
+    "closed"
   ],
   "ops": [
     "rank",
@@ -166,7 +139,6 @@
     "contact",
     "draft",
     "approve",
-    "signal",
     "intro"
   ],
   "workReasons": [

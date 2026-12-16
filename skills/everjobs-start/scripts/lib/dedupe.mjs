@@ -59,7 +59,7 @@ export function importMatcher(state) {
 }
 // A job that matches an import is marked once, as skipped (applied before), and keeps the status it had for an undo.
 export function markAppliedBefore(job, match) {
-  if (!match || ['skipped', 'closed', 'submitted', 'confirmed', 'interview', 'offer'].includes(job.status)) return false;
+  if (!match || ['skipped', 'closed', 'submitted'].includes(job.status)) return false;
   job.appliedImport = { importId: match.importId, prevStatus: job.status };
   job.status = 'skipped';
   return true;

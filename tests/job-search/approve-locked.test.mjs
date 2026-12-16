@@ -220,22 +220,20 @@ test('a new answer held under "only saved answers" shows in the chat report, and
   assert.ok(j.sheet.passed && !j.sheet.fields.some((f) => f.tag === 'new_writing'), 'the answer is a saved one, which this mode sends');
 });
 
-test('"I applied" said twice records one application and keeps a later status', () => {
+test('"I applied" said twice records one application', () => {
   const j = readyJob(22, { siteLinks: INDEED, siteShownAt: ago(0) });
   store.updateState((s) => { Object.assign(s, stateOf([j])); });
   assert.equal(J('site', 'applied', j.key, 'yes').code, 0);
-  store.updateState((s) => { s.jobs[j.key].status = 'interview'; });
   const r = J('site', 'applied', j.key, 'yes');
   assert.equal(r.code, 0, r.stdout);
   const s = store.loadState();
-  assert.equal(s.jobs[j.key].status, 'interview');
+  assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.applications.length, 1);
 });
 
-test('an offer can follow the application with no interview first', () => {
+test('nothing after the submit is recorded: a transition from submitted to an outcome is refused', () => {
   const sent = readyJob(35, { status: 'submitted', statusAt: ago(DAY) });
   store.updateState((s) => { Object.assign(s, stateOf([sent], { applications: [{ key: sent.key, companyKey: 'co35|x', at: ago(DAY) }] })); });
-  const r = J('ops', JSON.stringify([{ op: 'transition', key: sent.key, to: 'offer' }]));
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(store.loadState().jobs[sent.key].status, 'offer');
+  for (const to of ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn']) assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: sent.key, to }])).code, 2, to);
+  assert.equal(store.loadState().jobs[sent.key].status, 'submitted');
 });
