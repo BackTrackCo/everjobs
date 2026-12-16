@@ -6,7 +6,7 @@ const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] }, search: { role: 'engineer', place: 'Berlin' } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer', place: 'Berlin' } };
 const hasSearch = () => runJobs(home, ['work']).json.items.some((i) => i.reason === 'search_due');
 const setup = (jobs = []) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -17,7 +17,7 @@ const ago = (ms) => store.updateState((s) => { s.batch.touchedAt = new Date(Date
 
 test('an unattended round that ends closes the batch in code, and the search comes back', () => {
   setup();
-  runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  runJobs(home, ['consent', 'record', 'unattended']);
   runJobs(home, ['dryrun', 'record', 'k', '{}']);
   runJobs(home, ['dryrun', 'confirm']);
   open('unattended');
@@ -33,7 +33,7 @@ test('an unattended round that ends closes the batch in code, and the search com
 test('a round with a job left to submit stays open; held and parked jobs end it', () => {
   const j = mkJob({ status: 'apply_ready', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
   setup([j]);
-  runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+  runJobs(home, ['consent', 'record', 'unattended']);
   runJobs(home, ['dryrun', 'record', 'k', '{}']);
   runJobs(home, ['dryrun', 'confirm']);
   open('unattended');
@@ -79,7 +79,7 @@ test('a stale batch (two hours with no activity) counts as closed, and the next 
   ago(b.STALE_MS + 60000);
   assert.equal(b.isActive(), false);
   assert.equal(b.isStale(), true);
-  assert.equal(runJobs(home, ['consent', 'record', 'writing']).code, 0, 'a stale batch no longer blocks consent');
+  assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0, 'a stale batch no longer blocks a limit change');
   const w = runJobs(home, ['work']);
   assert.equal(w.json.staleBatchClosed, true);
   assert.equal(b.batchExists(), false);

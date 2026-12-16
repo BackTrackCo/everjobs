@@ -118,13 +118,13 @@ test('34: close waits for tenjin mcp to exit after stdin closes, and kills only 
 });
 
 // ---- 35 -----------------------------------------------------------------------------------------------------------
-test('35: a recorded Not now is honoured, a new lease is not a new session, and route commands run only with a ready Tenjin', () => {
+test('35: a recorded Stay free is honoured, a new lease is not a new session, and route commands run only with a ready Tenjin', () => {
   reset();
   store.updateState((s) => { delete s.money; s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; s.lease = { holder: 'a', heartbeat: new Date().toISOString() }; });
-  assert.equal(work.askDue(store.loadState()), true);
-  assert.equal(runJobs(home, ['tenjin', 'ask-done', 'no']).code, 0);
+  assert.ok(work.askFirst(store.loadState(), 'daily_search'));
+  assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
   store.updateState((s) => { s.lease = { holder: 'b', heartbeat: new Date().toISOString() }; });
-  assert.equal(work.askDue(store.loadState()), false);
+  assert.equal(work.askFirst(store.loadState(), 'daily_search'), null);
   // J route and J contacts route do nothing without a ready Tenjin
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'e', place: 'x' } })]);
   for (const c of [['route'], ['contacts', 'route', 'k']]) {
@@ -133,14 +133,16 @@ test('35: a recorded Not now is honoured, a new lease is not a new session, and 
     assert.equal(r.json.ran, false);
     assert.match(r.json.next, /nothing was sent to the router/);
   }
-  // outdated: the outdated hint, nothing paid
+  // outdated: nothing paid; the outdated line only for a person whose picked feature it stops
   const dir = path.join(home, '.local', 'bin');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'tenjin'), '#!/bin/sh\ncase "$1" in --version) echo "0.0.1";; *) exit 1;; esac\n', { mode: 0o755 });
   try {
-    const r = runJobs(home, ['route']);
-    assert.equal(r.json.tenjin, 'outdated');
-    assert.match(r.json.hint, /out of date/);
+    const free = runJobs(home, ['route']);
+    assert.equal(free.json.tenjin, 'outdated');
+    assert.equal(free.json.hint, null, 'Stay free: nothing it stops');
+    store.updateState((s) => { s.money = { ...s.money, answer: 'pick', features: ['sources'] }; });
+    assert.match(runJobs(home, ['route']).json.hint, /out of date/);
   } finally { fs.rmSync(path.join(dir, 'tenjin'), { force: true }); }
 });
 
@@ -201,7 +203,6 @@ test('57: a need the router answered but code cannot read does not go to the rou
 test('59: the price of a paid search is the range of the four search tools, with no count of searches', () => {
   assert.deepEqual(prices.searchRange(), [0.2, 0.4]);
   assert.equal(prices.searchText(), '0.2¢ to 0.4¢');
-  assert.match(prices.hintLines().daily_search, /About 0\.2¢ to 0\.4¢ for each paid search\.$/);
   assert.match(prices.paceText('weekly'), /Each paid search costs about 0\.2¢ to 0\.4¢\. A search round happens once a week/);
   assert.equal(prices.searchCostCents([{ tool: 'exa-search', paid: true }, { tool: 'anyapi-x-search', paid: true }, { tool: 'exa-search', paid: false }]), 0.6, 'only the searches that were paid count');
   const g = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));

@@ -197,8 +197,7 @@
     "tenjin_missing",
     "chrome_disconnected",
     "no_chrome_tools",
-    "stopped",
-    "tenjin_setup"
+    "stopped"
   ],
   "ruleEffects": [
     "exclude_company",

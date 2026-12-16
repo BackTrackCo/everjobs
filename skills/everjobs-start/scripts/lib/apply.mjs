@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { graph } from './graph.mjs';
-import { duplicateWithin, reviewStale, sha } from './dedupe.mjs';
+import { duplicateWithin, reviewStale } from './dedupe.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -8,24 +8,17 @@ import { hostOf, isNeverAutomated } from './platforms.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
-import { referralHold, referralListAnswered } from './referral.mjs';
+import { referralHold, referralListHolds } from './referral.mjs';
 import { companyExcludedBy } from './employer.mjs';
-import { activeLessons, canonical, rulesHash, ruleValue } from './overlay.mjs';
+import { activeLessons, rulesHash, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 
-export const WRITING_SCOPE = 'application_free_text';
-// The holds on a new answer that waits for the person's yes (writingHold below). `J writing approve` saves the answer, which ends either one.
-export const WRITING_HOLDS = ['writing_needs_yes', 'new_answer_needs_yes'];
-// A new answer in an unattended submit waits for the person unless they let Send automatically send the answers it writes ('answers'), and
-// then still waits without a current writing consent (optional writing follows the consent's skip or wait). The handout and the last check
-// before the submit both ask here.
-export function writingHold(job, state, profile, writingOk) {
-  const nw = (job.sheet.fields || []).filter((f) => f.tag === 'new_writing');
-  if (!nw.length) return null;
-  if (!allows(profile, 'answers')) return 'new_answer_needs_yes';
-  if (!writingOk && (nw.some((f) => f.required) || state.consent.unattended.optionalWriting === 'wait')) return 'writing_needs_yes';
-  return null;
-}
+// The hold on a new answer that waits for the person's yes. `J writing approve` saves the answer, which ends it.
+export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
+// A new answer in an unattended submit waits for the person unless they let Send automatically send the answers it writes ('answers', their
+// answer to the setup card). The handout and the last check before the submit both ask here.
+export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers') ? NEW_ANSWER_HOLD : null);
 
 const HOUR = 3600000;
 
@@ -48,46 +41,28 @@ export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCat
   return Number(each);
 }
 
+// Sending automatically reads the search as the person last set it (placesOf, remoteOf): the review judges each job's place against it, so
+// it needs a place, or remote for a person who works only remote (no city, and the review judges each remote job by where they live).
 export function unattendedProblems(profile) {
-  const u = profile.unattended;
-  const p = [];
-  if (!u) return ['the unattended rules are not set'];
-  if (!Array.isArray(u.roles) || !u.roles.length) p.push('no role terms');
-  // A person who works only remote names no city: an empty list with remote true, and the review judges each remote job by where they live.
-  if (!Array.isArray(u.places) || (!u.places.length && u.remote !== true)) p.push('no place (a person who works only remote: places [] and remote true)');
-  if (typeof u.minScore !== 'number') p.push('no lowest fit score');
-  if (!Array.isArray(u.hosts) || !u.hosts.length || u.hosts.some((h) => typeof h !== 'string' || !h.trim())) p.push('no hiring systems (a list, or "*" for any)');
-  return p;
+  return placesOf(profile).length || remoteOf(profile) === true ? [] : ['no place (a city, or remote for a person who works only remote)'];
 }
 
-// Only an attended yes records it, and only with the person's choice for optional writing fields:
-// skip leaves them out, wait holds the job for the person. There is no default.
-export function recordConsent(state, profile, overlay, now = Date.now(), optionalWriting) {
+// Only an attended yes records it: the switch into sending automatically (`J start record`), or `J consent record unattended` after
+// the rules were shown back.
+export function recordConsent(state, profile, overlay, now = Date.now()) {
   const problems = unattendedProblems(profile);
   if (problems.length) throw new Error(`cannot record consent: ${problems.join('; ')}`);
-  if (!['skip', 'wait'].includes(optionalWriting)) throw new Error('the person picks skip or wait for optional writing fields; there is no default');
   // Limits that only tighten stay out of the hash, but the consent remembers the limits it was given under: removing or
   // raising the positions rule, or removing a fill-only rule, loosens an unattended run and needs a new consent.
-  state.consent.unattended = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString(), optionalWriting, limits: limitsOf(overlay) };
+  state.consent.unattended = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString(), limits: limitsOf(overlay) };
   state.consent.dryRun = { records: [], confirmedAt: null, rulesHash: null };
   return state.consent.unattended;
 }
 
-// Writing consent is separate from the unattended consent: it covers new writing in an unattended submit.
-// It is bound to the writing scope and the person's writing rules, so a changed rule makes it stale.
-export const writingHash = (rulesText = '') => sha(canonical({ scope: WRITING_SCOPE, rules: String(rulesText).trim() }));
-export function recordWritingConsent(state, rulesText = '', now = Date.now()) {
-  state.consent.writing = { at: new Date(now).toISOString(), hash: writingHash(rulesText) };
-  return state.consent.writing;
-}
-export function writingConsentCurrent(state, rulesText = '') {
-  return Boolean(state.consent.writing && state.consent.writing.hash === writingHash(rulesText));
-}
 export function revokeConsent(state, which) {
   if (which === 'unattended') state.consent.unattended = null;
-  else if (which === 'writing') state.consent.writing = null;
   else if (which === 'email') state.consent.email = null;
-  else throw new Error('revoke unattended, writing or email');
+  else throw new Error('revoke unattended or email');
 }
 
 export function limitsOf(overlay) {
@@ -124,6 +99,12 @@ export function confirmDryRun(state, profile, overlay, now = Date.now()) {
   state.consent.dryRun.rulesHash = rulesHash(profile, overlay);
 }
 export const dryRunDone = (state, profile, overlay) => Boolean(state.consent.dryRun.confirmedAt && state.consent.dryRun.rulesHash === rulesHash(profile, overlay));
+// The test fill (dry run) is one form the person sees before anything goes out on its own: once one is filled, it waits for their yes
+// (`J ask dryrun`, then `J dryrun confirm`). A job they skipped, or one that ended, no longer waits: the next round fills another.
+export function testFormWaiting(state) {
+  const r = [...(state.consent.dryRun.records || [])].reverse().find((x) => state.jobs[x.key] && ['prepared', 'apply_ready'].includes(state.jobs[x.key].status));
+  return r ? state.jobs[r.key] : null;
+}
 
 // A company the person excluded, by an unattended rule or an exclude_company rule: no application, whatever the yes on file.
 export function companyExcluded(job, profile, overlay) {
@@ -134,39 +115,47 @@ export function companyExcluded(job, profile, overlay) {
 // ---- the unattended rules against one job ---------------------------------
 // The lowest score of a fit job that an unattended submit takes with no yes from the person. One place, one number.
 export const UNATTENDED_FIT_BAR = 90;
-// A job the unattended gate will never take (not a fit job, or a score under the bar): in an auto mode it waits for the person's yes,
-// and that yes sends it through the attended path. Pay is the review's to judge, from the posting and the person's note.
-// A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment), or a suspected injection the browser reported,
-// keeps the job for the person. One helper for the gate and for the yes the person is asked for.
-export const unattendedWarning = (job) => Boolean((job.holdWarnings || []).length || (job.warnings || []).includes('injection_suspected'));
-export const unattendedNeedsYes = (job, profile = {}) => job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR || unattendedWarning(job);
+// A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
+// companies or score floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so a layoff check still due and
+// the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
+// this function the deny list, the consent, the test form, the yes tied to its form and the legal and new-answer permissions. The gate and the yes the person is asked
+// for read this one rule, so they agree.
+const ownChoice = (job) => job.kept === true;
+const injected = (job) => (job.warnings || []).includes('injection_suspected');
+// A job the unattended gate will never take (not a fit job, a score under the bar, a warning the review marked hold: a layoff, a stealth
+// company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
+// review's to judge, from the posting and the person's note.
+export const unattendedNeedsYes = (job) => injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
+// Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
+export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
+// The role is the review's to judge: its fit mark reads the job against the person's own words, so no role words are checked here. The
+// person's own settings for sending automatically (unattended: hiring systems, level words, companies, a lowest score) each check
+// nothing when they are not set.
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
-  const u = profile.unattended;
-  const title = job.title.toLowerCase();
-  if (!u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
-  if (!u.roles.some((r) => title.includes(String(r).toLowerCase()))) return 'role_not_in_rules';
-  // Fail closed: only a review verdict of "yes" judged against exactly the current unattended places counts, for a remote job too
+  const u = profile.unattended || {};
+  if ((u.hosts || []).length && !u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
+  if (injected(job)) return 'warning_blocks_unattended';
+  // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment) keeps the job for the person.
+  if (job.layoffDue) return 'layoff_check_pending';
+  if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
+  for (const l of activeLessons(overlay, now)) {
+    if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
+    if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
+  }
+  if (ownChoice(job)) return null;
+  // Fail closed: only a review verdict of "yes" judged against exactly the places the person wants now counts, for a remote job too
   // (a "Remote - US only" job is not a yes for a person in Canada). No verdict, "no", "unsure" or another place list goes to attended.
-  if (job.placeFit !== 'yes' || !samePlaces(job.placeFitFor, u.places)) return 'place_not_in_rules';
-  if ((u.excludeLevels || []).some((l) => title.includes(String(l).toLowerCase()))) return 'level_excluded';
-  const excluded = [...(u.excludeCompanies || []), ...(overlay.rules || []).filter((r) => r.effect === 'exclude_company').map((r) => r.value)];
-  if (excluded.some((c) => c && companyExcludedBy(job.company, c))) return 'company_excluded';
-  if (typeof job.fit !== 'number' || job.fit < u.minScore) return 'score_below_rule';
+  if (job.placeFit !== 'yes' || !samePlaces(job.placeFitFor, placesOf(profile))) return 'place_not_in_rules';
+  if ((u.excludeLevels || []).some((l) => job.title.toLowerCase().includes(String(l).toLowerCase()))) return 'level_excluded';
+  if (companyExcluded(job, profile, overlay)) return 'company_excluded';
+  if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person only at a high score: measured, a pass of the check
   // is a fitting job 6.5 and 7.4 times in 10, and a score of 90 or more 8 of 8 and 59 of 63. Below the bar it waits for the person's yes.
   if (job.mark === 'possible') return 'possible_job';
   if (job.mark !== 'fit') return 'no_fit_mark';
   if (job.fit < UNATTENDED_FIT_BAR) return 'score_below_unattended_bar';
-  // A warning the review marked hold (a layoff, a stealth company, a recruiter post: its judgment), or a suspected injection the browser
-  // reported, keeps the job for the person.
-  if (job.layoffDue) return 'layoff_check_pending';
-  if (unattendedWarning(job)) return 'warning_blocks_unattended';
-  for (const l of activeLessons(overlay, now)) {
-    if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
-    if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
-  }
   return null;
 }
 
@@ -179,21 +168,20 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
 export function applyNext(ctx) {
-  const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, writingRulesText = '', all = false, workingFolder: folder } = ctx;
-  const writingOk = writingConsentCurrent(state, writingRulesText);
+  const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
   const queue = [];
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
   let dry = false;
   if (mode === 'unattended') {
-    // Only an auto mode hands out for an unattended submit; a person who went back to an attended mode keeps their consent on file
-    // but nothing is submitted without a yes until they pick an auto mode again.
-    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
-    // An auto mode waits, with no time limit, for the person's answer to the one referral question at the start (a list or none).
-    if (!referralListAnswered(profile)) return out({ refused: 'referral_list_unanswered' });
+    // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
+    // file, but nothing is submitted without a yes until they turn it on again; a profile with no mode is attended, as everywhere else.
+    if (profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return out({ refused: cs.reason });
     dry = !dryRunDone(state, profile, overlay);
+    // One test form at a time: a filled one waits for the person's yes, and nothing else is filled until then.
+    if (dry && testFormWaiting(state)) return out({ refused: 'test_form_waits' });
   }
   // Positions per period: how many applications an unattended run makes in one period. The rest stay ranked in the
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
@@ -213,7 +201,7 @@ export function applyNext(ctx) {
   const handouts = [];
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
-    const why = jobFailure({ job, state, profile, overlay, mode, now, writingOk });
+    const why = jobFailure({ job, state, profile, overlay, mode, now });
     if (why) {
       queue.push({ key: job.key, reason: why });
       continue;
@@ -223,14 +211,13 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: 'host_busy' }); // waits for its host to free up; never parked
       continue;
     }
-    const skipFields = mode === 'unattended' && !writingOk && state.consent.unattended.optionalWriting === 'skip' ? (job.sheet.fields || []).filter((f) => f.tag === 'new_writing' && !f.required).map((f) => f.label) : [];
     const fillOnly = isFillOnly(job, overlay, profile);
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
-    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, skipFields, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
+    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
     busy.add(host);
-    if (!all || handouts.length >= room) break;
+    if (!all || dry || handouts.length >= room) break;
   }
   if (handouts.length) return out({ handout: handouts[0], handouts });
   return out({});
@@ -260,7 +247,7 @@ export const referralHeld = (job, profile = {}, overlay = { rules: [] }, { submi
 export const parkReasons = (job, profile = {}, overlay = { rules: [] }) => ((job.parked && job.parked.reasons) || []).filter((r) => r !== 'referral_pending' || referralHeld(job, profile, overlay));
 export const parkedNow = (job, profile = {}, overlay = { rules: [] }) => parkReasons(job, profile, overlay).length > 0;
 
-export function jobFailure({ job, state, profile, overlay, mode, now, writingOk = false }) {
+export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
   const path = applyPathOf(job, profile);
   if (path === 'site') return 'site_path'; // opened for the person, who applies there
@@ -293,8 +280,10 @@ export function jobFailure({ job, state, profile, overlay, mode, now, writingOk 
   // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (reviewStale(job)) return 'review_due';
+  // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
+  if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
-  return writingHold(job, state, profile, writingOk);
+  return writingHold(job, profile);
 }
 
