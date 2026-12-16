@@ -1,5 +1,5 @@
 import { canonical, loadOverlay } from './overlay.mjs';
-import { missingFromResume } from './personal.mjs';
+import { givenResumeText, missingFromResume } from './personal.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
 import { sha } from './dedupe.mjs';
@@ -56,6 +56,7 @@ export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phon
 export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', ...ACK_KINDS, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
+export const freeTextField = (q) => q && ['textarea', 'input_text', 'text'].includes(q.type || 'input_text') && !q.options?.length && !q.parts?.length;
 export const isFile = (q) => /file/i.test(String(q.type || ''));
 const same = (a, b) => String(a).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() === String(b).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -223,7 +224,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       open = { label: q.label, why: 'a file field the skill has no file for', file: true };
     } else {
       const work = m && m.source === 'work';
-      const earlier = matchAnswer(q, answers, job.key, work);
+      const resume = m?.source === 'resume';
+      const earlier = matchAnswer(q, answers, job.key, work || resume);
       const options = (q.options || []).filter(Boolean);
       // The referrer's name the person gave wins over an earlier answer, never a guess. A field nobody has mapped waits for the writer
       // before any earlier answer fills it: the writer says whether it is a work question, whose answer holds for its own job only.
@@ -238,9 +240,16 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         value = m.option;
         tag = 'record';
         src = 'referral';
-      } else if (earlier) {
+      } else if (earlier && (!resume || earlier.how === 'typed')) {
         value = earlier.answer;
         tag = 'answer';
+      } else if (resume) {
+        // Use the applicant's text verbatim. A job-specific file can differ from the profile.
+        if (freeTextField(q) && !job.resumeFile && !profile.resumeThin && givenResumeText(profile) && (!q.maxLength || profile.resumeText.length <= q.maxLength)) {
+          value = profile.resumeText;
+          tag = 'fact';
+          src = 'resume';
+        } else open = ask('the applicant needs to supply resume text for this field', { resume: true });
       } else if (!m) {
         open = ask('no one said what fills this field');
       } else if (work) {

@@ -60,10 +60,58 @@ test('a reviewed resume supplies vocabulary while the rest of the resume stays o
   assert.match(form(), /how I write in paragraphs/);
   assert.doesNotMatch(form(), /billing rebuild/);
   const job = { key: 'a', title: 'Engineer', company: 'Acme' };
-  const fields = [{ label: 'Paste your résumé', type: 'textarea' }];
-  const resumePrompt = writing.buildRoundRequest({ sheets: [{ job, fields }], profile: {} }).prompt;
-  assert.match(resumePrompt, /billing rebuild/);
-  assert.doesNotMatch(resumePrompt, /how I write in paragraphs/);
+  const fields = [{ label: 'Which project on your résumé would you expand on?', type: 'textarea' }];
+  const projectPrompt = writing.buildRoundRequest({ sheets: [{ job, fields }], profile: {} }).prompt;
+  assert.doesNotMatch(projectPrompt, /billing rebuild/);
+  assert.match(projectPrompt, /how I write in paragraphs/);
   const upload = writing.buildRoundRequest({ sheets: [{ job, map: [{ label: 'CV', type: 'input_file' }] }], profile: {} }).prompt;
   assert.doesNotMatch(upload, /writing_examples/);
+});
+
+const { buildSheet, normMap } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const { collectFacts, applyFactAnswer, factPages } = await import('../../skills/everjobs-start/scripts/lib/facts.mjs');
+const { needsWriter } = await import('../../skills/everjobs-start/scripts/lib/prepare.mjs');
+
+test('a pasted resume uses the exact supplied text, an upload uses the file, and neither accepts generated copy', () => {
+  const label = 'Paste here';
+  const profile = { resumeText: RESUME, resumeSource: 'text' };
+  function build(extra = {}, person = profile, overrides = {}, answers = []) {
+    const q = { label, type: 'textarea', required: true, ...extra };
+    const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }), ...overrides };
+    return buildSheet({ job, questions: [q], profile: person, answers, drafts: { [label]: 'An invented resume' } });
+  }
+  const old = { q: 'paste here', how: 'approved', source: 'one', type: 'textarea', answer: 'A previously generated resume' };
+  const sheet = build({ maxLength: RESUME.length }, profile, {}, [old]);
+  assert.deepEqual(sheet.fields, [{ label, value: RESUME, required: true, src: 'resume', tag: 'fact' }]);
+  assert.equal(needsWriter(sheet), false);
+  assert.deepEqual(build({ type: 'input_file' }).fields, [{ label, required: true, tag: 'upload', value: '<resume>' }]);
+  for (const missing of [build({}, {}), build({ maxLength: RESUME.length - 1 }), build({}, profile, { resumeFile: 'other.pdf' }),
+    build({}, { ...profile, resumeThin: true }), build({}, { ...profile, resumeSource: 'link', resumeUrl: 'https://www.linkedin.com/in/pat' }),
+    build({ options: ['Yes', 'No'] }), build({ type: 'date' })]) {
+    assert.deepEqual(missing.fields, []);
+    assert.equal(missing.unanswered[0].ask, true);
+    assert.equal(needsWriter(missing), false);
+  }
+  assert.deepEqual(build({ required: false }, {}).unanswered, []);
+  assert.equal(build({}, {}, {}, [{ ...old, how: 'typed' }]).fields[0].value, old.answer);
+  assert.equal(build({}, {}, {}, [{ ...old, how: 'typed', source: 'two' }]).fields.length, 0);
+});
+
+test('a shorter resume supplied for one application is never reused for another', () => {
+  const q = { label: 'Résumé text', required: true, type: 'textarea', maxLength: 50 };
+  const profile = { resumeText: RESUME, resumeSource: 'text' };
+  const state = { jobs: {} };
+  for (const key of ['one', 'two']) {
+    const job = { key, status: 'prepared', company: key, questions: [q], fieldMap: normMap([q], { [q.label]: 'resume' }) };
+    job.sheet = buildSheet({ job, questions: [q], profile });
+    state.jobs[key] = job;
+  }
+  const groups = collectFacts(state);
+  assert.equal(groups.length, 2);
+  const [{ id, plan }] = factPages(groups);
+  const saved = [];
+  applyFactAnswer(state, profile, { [id]: plan }, id, 'Short text for one application', (v) => saved.push(v));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].perJob, true);
+  assert.equal(saved[0].source, 'one');
 });

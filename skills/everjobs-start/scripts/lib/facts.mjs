@@ -1,7 +1,7 @@
 import { normalizeQuestion } from './answers.mjs';
 import { hasParts, matchParts, partsPhrase } from './parts.mjs';
-import { isWork, sourceOf } from './sheet.mjs';
-import { isProject, projectField, projectQuestion, projectReference, queueProject, withProject } from './projects.mjs';
+import { freeTextField, isWork, sourceOf } from './sheet.mjs';
+import { isProject, projectQuestion, projectReference, queueProject, withProject } from './projects.mjs';
 import { applyOp, bump } from './store.mjs';
 import { payShort } from './joblines.mjs';
 
@@ -29,14 +29,14 @@ export function collectFacts(state, { raw = false } = {}) {
       // A question with the form's own fixed options is a fact to ask, known or not; free writing is the writer's job.
       if (!u.factKey && !u.live && !u.ask && !options.length) continue;
       const work = isWork(job, { ...form, label: u.label });
-      const id = u.project?.id || `${u.factKey ? `fact:${u.factKey}` : `q:${normalizeQuestion(u.label)}`}${work ? `@${job.key}` : ''}`;
+      const id = u.project?.id || `${u.factKey ? `fact:${u.factKey}` : `q:${normalizeQuestion(u.label)}`}${work || u.resume ? `@${job.key}` : ''}`;
       // Distinct form questions can need the same fact. Keep the id of each open
       // field so a late reply cannot replace a newer answer.
       const group = u.project ? u.project.key + ':' + u.project.missing : id;
       const g = groups.get(group) || { id, label: u.label, factKey: u.factKey || null, ...(u.project ? { project: u.project } : {}), ...(work ? { work } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, ...(u.project ? { projectId: u.project.id } : {}), company: job.company, title: job.title, at, label: u.label, type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(parts ? { parts } : {}), ...(job.salary ? { salary: job.salary } : {}) });
+      g.jobs.push({ key: job.key, ...(u.resume ? { perJob: true } : {}), ...(u.project ? { projectId: u.project.id } : {}), company: job.company, title: job.title, at, label: u.label, type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(parts ? { parts } : {}), ...(job.salary ? { salary: job.salary } : {}) });
       groups.set(group, g);
     }
   }
@@ -287,7 +287,7 @@ export function recordProjectReply(state, profile, id, value, flags, reviewing =
     const isDraft = job?.sheet?.fields?.some((f) => f.label === target.label && f.tag === 'new_writing');
     const waiting = open?.ask && !open.live && job.drafts?.[target.label] === null && open.project?.id === target.projectId;
     if (!job || !['prepared', 'apply_ready'].includes(job.status) || job.inFlight || job.mayAt || job.fillReady ||
-        !projectField(q) || sourceOf(job, q)?.source !== 'none' || !(reviewing ? isDraft : waiting)) {
+        !freeTextField(q) || sourceOf(job, q)?.source !== 'none' || !(reviewing ? isDraft : waiting)) {
       throw new Error('Expected a pending free-text question or a current draft. Check the sheet again.');
     }
     if (job.status === 'apply_ready') applyOp(state, { op: 'transition', key: job.key, to: 'prepared' });
@@ -319,12 +319,12 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer) {
       // match sends the job to its form's own mapping, never a guess.
       const pv = matchParts(j.parts, value);
       if (!pv) { needsMapping.push(j.key); continue; }
-      addAnswer({ question: j.label, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: Boolean(g.work) || typeof mapped === 'object' });
+      addAnswer({ question: j.label, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: Boolean(g.work || j.perJob) || typeof mapped === 'object' });
       continue;
     }
     const mine = j.options.length ? j.options.find((o) => o === value) || j.options.find((o) => norm(o) === norm(value)) : value;
     if (!mine) { needsMapping.push(j.key); continue; }
-    addAnswer({ question: j.label, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(g.work) || typeof mapped === 'object' });
+    addAnswer({ question: j.label, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(g.work || j.perJob) || typeof mapped === 'object' });
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
 }

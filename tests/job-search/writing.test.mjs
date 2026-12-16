@@ -171,9 +171,8 @@ test('the five removable defaults reach every writer without a guide or an addit
   assert.equal(fs.existsSync(paths.writingRulesPath()), false, 'the defaults are not written into the person\'s file');
 });
 
-test('fit_not_gaps adds the proof sentence, and the disclosure sentence is in every writer prompt, with every default removed too', () => {
+test('privacy stays in every writing request after removing all defaults', () => {
   resetRules();
-  assert.match(w.DEFAULT_RULES.find((r) => r.id === 'fit_not_gaps').text, /Show what the person did \("I built X that does Y"\), not a claim about them \("I am great at X"\)\./);
   for (const id of DEFAULT_IDS) assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', id]).code, 0);
   assert.equal(w.defaultRulesBlock(), null);
   for (const p of [...writerPrompts(), referralPrompt()]) {
@@ -244,13 +243,11 @@ test('give the same project evidence to the writer in every application path, wi
     assert.match(p, /Do not invent motives/);
   }
   for (const p of [form, round]) {
-    assert.match(p, /Application answer: answer the exact question first/);
-    assert.match(p, /use STAR privately/);
-    assert.match(p, /Cover letter:.*beyond a resume recap/);
-    assert.match(p, /Resume text: only when explicitly requested/);
+    assert.ok(p.includes(questions[0].label));
+    assert.ok(p.includes(questions[1].label));
     assert.match(p, /"limit":200/);
   }
-  for (const p of [round, intro, messages]) assert.match(p, /one specific reason to reply/);
-  assert.doesNotMatch(form, /Keep outreach brief/);
+  for (const p of [round, intro, messages]) assert.ok(p.includes(contacts[0].cares));
+  assert.ok(!form.includes(contacts[0].cares));
   assert.doesNotMatch(intro, /Cover letter:/);
 });

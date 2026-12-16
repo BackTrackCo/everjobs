@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 // through this merge. The writer can point at a project, but cannot contribute any of its facts.
 export const isProject = (key) => typeof key === 'string' && /^project_[\p{L}\p{N}][\p{L}\p{N}_-]*$/u.test(key);
 export const projectsOf = (profile) => Object.fromEntries(Object.entries(profile.facts || {}).filter(([k]) => isProject(k)));
-export const projectField = (q) => q && ['textarea', 'input_text', 'text'].includes(q.type || 'input_text') && !q.options?.length && !q.parts?.length;
 const clean = (s) => s.normalize('NFC').trim().replace(/\s+/gu, ' ');
 
 export function withProject(profile, key, detail, { replace = false, remove = false } = {}) {

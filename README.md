@@ -41,8 +41,8 @@ Both writers start with your resume and saved project details. When you explain 
 
 If a form asks how you checked a report, for example, everjobs can ask just that question. Your reply helps the writer draft the complete answer for that job. You can also point out a project the writer missed while reviewing a draft.
 
-- A cover letter connects one example to a specific task in the posting. An application answer goes straight to the question. An intro email gives the recipient a reason to reply.
-- For a resume upload, everjobs uses the file you chose. It can tailor text when a form asks you to paste it.
+- A short cover letter shows how you would approach a task in the posting. A project story opens with the context. An intro email leads with the work and the result.
+- You supply the resume. Everjobs uploads the file you chose or uses your own resume text unchanged when the form asks you to paste it.
 - A draft you approve belongs to that job, even if another company asks the same question. You can still reuse facts you supplied yourself.
 - You can preview excerpts from your own writing and choose whether to share them. For example, give an email for outreach and a blog post for longer answers. Without examples the writer follows five short defaults and any rules you set. You can remove any default.
 
