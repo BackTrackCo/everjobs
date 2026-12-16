@@ -311,7 +311,7 @@ test('the free search names its check with the round\'s room, so the jobs a swee
   // with no count none of the sweep's jobs is handed out, and the hint names them
   const none = work.buildWorkList(st, empty, NOW, profile);
   assert.equal(none.items.filter((i) => i.reason === 'new_job').length, 0);
-  assert.match(none.checkHint, /^12 jobs from a board sweep with no number wait for the check: run J work --commit --check <n> --groups/);
+  assert.match(none.checkHint, /^12 jobs from a board sweep with no number wait for a read: run J work --commit --check <n> --groups/);
   // with the item's count they reach review
   assert.equal(work.buildWorkList(st, empty, NOW, profile, { check: 5 }).items.filter((i) => i.reason === 'new_job').length, 5);
   // freelance only: no board sweep, and the check reads every job the searches added

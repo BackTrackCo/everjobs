@@ -557,7 +557,7 @@ test('with no --check J work hands out only the direct sources, before and after
   const wl = (now, check) => work.buildWorkList(store.loadState(), empty, now, profile, check === undefined ? {} : { check });
   const titles = (now, check) => wl(now, check).items.filter((i) => i.reason === 'new_job').map((i) => i.title);
   assert.deepEqual(titles(NOW), ['R 3'], 'no count: the direct source only');
-  assert.match(wl(NOW).checkHint, /1 job at 70 or more wait for the check: run J work --commit --check <n> --groups/);
+  assert.match(wl(NOW).checkHint, /1 job at 70 or more wait for a read: run J work --commit --check <n> --groups/);
   assert.equal(wl(NOW, 0).checkHint, undefined, 'a count was given: no hint');
   assert.deepEqual(titles(NOW, 5).sort(), ['R 1', 'R 2', 'R 3']);
   store.updateState((s) => ss.endRound(s, { now: NOW, frequency: 'daily' }));

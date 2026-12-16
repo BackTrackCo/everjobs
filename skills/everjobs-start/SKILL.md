@@ -40,7 +40,7 @@ On wake or user request, run `J work --commit` (`--unattended` on wake), handle 
 | Reason | Beyond the gate's text | Read |
 | --- | --- | --- |
 | `search_due`, `need_due`, `post_review`, `employer_page` | Subagents. Each uses only `J` commands to change state; a `web` slice also uses the web search tool. | `references/search.md` |
-| `new_job`, `review_due` | Review subagents. | `references/slice.md` |
+| `new_job`, `review_due` | Read wave. | `references/slice.md` |
 | `prepare_due` | `J write-prompt --round` prints `writer`: `neon|opus`, for the current set of at most 10 jobs. | `references/prepare.md` |
 | `apply_ready`, `fill_ready` | Browser subagents, one job per host at a time (`J apply next --all`). | `references/apply.md` |
 | `open_ready`, `site_ready`, `site_applied` | The person applies: no browser subagent. `site_ready`: `J site show <key>`; `site_applied`: `J ask applied --key <key>`. | `references/apply.md` |

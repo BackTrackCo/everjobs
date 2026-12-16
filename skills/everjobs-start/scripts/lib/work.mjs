@@ -510,7 +510,7 @@ function workItems(state, overlay, now, profile, opts) {
       const sweeps = new Set(((state.search || {}).history || []).filter((h) => h.kind === 'sweep').map((h) => h.id));
       const swept = readable.filter((i) => !state.jobs[i.key].finder && sweeps.has(state.jobs[i.key].foundBy)).length;
       const n = (k, what) => (k ? `${k} job${k === 1 ? '' : 's'} ${what}` : '');
-      if (!Number.isInteger(opts.check) && need.need > 0 && strong + swept > 0) checkHint = `${[n(strong, 'at 70 or more'), n(swept, 'from a board sweep with no number')].filter(Boolean).join(' and ')} wait for the check: run J work --commit --check <n> --groups (the count is yours).`;
+      if (!Number.isInteger(opts.check) && need.need > 0 && strong + swept > 0) checkHint = `${[n(strong, 'at 70 or more'), n(swept, 'from a board sweep with no number')].filter(Boolean).join(' and ')} wait for a read: run J work --commit --check <n> --groups (the count is yours).`;
       const rest = items.filter((i) => i.reason !== 'new_job');
       items.splice(0, items.length, ...rest.slice(0, at[0]), ...keep, ...rest.slice(at[0]));
     } }
