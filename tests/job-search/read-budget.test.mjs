@@ -119,6 +119,14 @@ test('a slice cannot widen its share: the parent sets n, a slice passes only k, 
   const dup = runJobs(home, ['review', 'show', key(40), key(41), key(42), key(40), key(40), '--share', '4']);
   assert.deepEqual([dup.json.jobs.length, dup.json.readsLeft, dup.json.notShown], [3, 1, undefined]);
   // n set again in the round: the new count is the round's, and a new period starts with none
+  // a slice-form call with --slices is refused and saves nothing: the count stays
+  const before = store.loadState().search.reads.n;
+  for (const extra of [['--person', '--share', '4'], ['--share', '4'], ['--person']]) {
+    const bad = runJobs(home, ['search', 'facts', ...extra, '--slices', '1']);
+    assert.equal(bad.code, 2);
+    assert.match(bad.json.error, /--slices is for the parent only/);
+  }
+  assert.equal(store.loadState().search.reads.n, before);
   assert.equal(slices(5).code, 0);
   assert.equal(share(5), 8, '40 over 5 slices');
   assert.equal(share(1), 4, 'the 4 reads slice 1 used count against its new share of 8');

@@ -2004,6 +2004,7 @@ const commands = {
       if (share && share.error) return out({ error: share.error }, 2);
       // The parent sets the count of first-wave slices for the round, once, before it starts them: a new call sets it again.
       if (flags.slices !== undefined) {
+        if (flags.person !== undefined || flags.share !== undefined) return out({ error: '--slices is for the parent only: a slice passes --share <k> and never --slices' }, 2);
         if (!/^[1-9]\d*$/.test(String(flags.slices))) return out({ error: '--slices <n>: the count of slices of the first wave, 1 or more' }, 2);
         updateState((s) => { const r = readsOf(s, profile, loadOverlay(), Date.now()); searchOf(s).reads = { period: r.period, keys: r.keys, by: r.by, n: Number(flags.slices) }; });
       }
