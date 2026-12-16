@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
-const sweep = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
 const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 
@@ -113,20 +112,24 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
 });
 
-test('the voluntary demographic answers are asked at the first form that has them, and the held job resumes once the person\'s text is saved', () => {
+test('the required voluntary demographic answers are asked at the first form that has them, and the held job resumes once its fields are answered from the person\'s text', () => {
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/62', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' } })]);
   const qf = path.join(home, 'qe.json');
-  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Gender', required: false, type: 'input_text' }]));
+  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Gender', required: true, type: 'input_text' }]));
   runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 4);
   assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);
   const r = runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).' })]);
-  assert.equal(r.json.resumed, 1);
-  assert.equal(store.loadState().jobs[j.key].parked, null);
+  assert.equal(r.json.resumed, 0, 'the text alone does not answer the form: the job stays held and listed');
+  assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);
+  assert.equal(runJobs(home, ['eeo', 'answer', j.key, 'Gender', 'Decline to self-identify']).code, 0);
+  runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
+  assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
+  assert.equal(store.loadState().jobs[j.key].parked, null, 'the answered sheet lifts the hold');
 });
 
 test('no question can only be answered inside an open batch: every answer command works outside, and the batch closes first', () => {
@@ -142,7 +145,7 @@ function awaitBatch() {
   return refused.code === 4 && ok.code === 0;
 }
 
-// ---- the watch list only on the person's own request ------------------------
+// ---- no board is added by itself ------------------------
 const watchSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'store.mjs'), 'utf8');
 const profileOf = () => JSON.parse(fs.readFileSync(path.join(process.env.HOME, '.tenjin-skills', 'job-search', 'profile.json'), 'utf8'));
 
@@ -153,48 +156,7 @@ test('a job passing review with an exact or confirmed posting adds no board', ()
   store.applyOps([{ op: 'transition', key: ok.key, to: 'reviewed' }]);
   const s = store.loadState();
   assert.equal(s.found, undefined);
-  assert.equal(sweep.resolveWatchList({}).entries.length, 0);
   assert.doesNotMatch(watchSrc, /addFoundBoard/);
-});
-
-test('J watch add: a pasted link joins profile.watch, once; remove takes it off; nothing else changes the list', () => {
-  reset();
-  const a = runJobs(home, ['watch', 'add', 'https://boards.greenhouse.io/figma/jobs/77']);
-  assert.equal(a.json.added, 'figma');
-  assert.deepEqual(profileOf().watch.map((w) => w.url), ['https://boards.greenhouse.io/figma/jobs/77']);
-  assert.equal(runJobs(home, ['watch', 'add', 'https://job-boards.greenhouse.io/figma']).json.already, 'figma');
-  assert.equal(profileOf().watch.length, 1);
-  assert.equal(runJobs(home, ['watch', 'list']).json.watch.length, 1);
-  const needs = runJobs(home, ['watch', 'add', 'https://example.com/careers?gh_jid=5']);
-  assert.match(needs.json.line, /no board link/);
-  assert.equal(runJobs(home, ['watch', 'remove', 'Figma']).json.removed, 1);
-  assert.deepEqual(profileOf().watch, []);
-});
-
-test('J watch add with a company name uses the employer resolution; with no board it says so in one plain line', async () => {
-  const wl = await import('../../skills/everjobs-start/scripts/lib/watchlist.mjs');
-  const f = fakeFetch({ [`${GH}/stripe/`]: ghBoard('Stripe', [{ id: 1, title: 'Engineer' }]) });
-  const hit = await wl.addWatch('Stripe', [], { fetch: f });
-  assert.equal(hit.added, 'Stripe');
-  assert.deepEqual(hit.watch.map((w) => [w.ats, w.token]), [['greenhouse', 'stripe']]);
-  const miss = await wl.addWatch('Nowhere Inc', [], { fetch: fakeFetch({}) });
-  assert.match(miss.line, /^I found no Greenhouse, Lever or Ashby board for Nowhere Inc/);
-  assert.equal(miss.watch, undefined);
-  assert.doesNotMatch(miss.line, /\?/, 'a statement, not a question');
-});
-
-test('the sweep reads every listed board, no cap; a board with no role job never drops; the report section shows only with a board', async () => {
-  reset();
-  const watch = Array.from({ length: 60 }, (_, i) => ({ url: `https://boards.greenhouse.io/co${i}` }));
-  assert.equal(sweep.resolveWatchList({ watch }).entries.length, 60);
-  assert.equal(fs.existsSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'data')), false, 'no list is shipped');
-  const profile = { search: { role: 'software engineer' }, watch: [{ url: 'https://boards.greenhouse.io/stale' }], includeOld: true };
-  const f = fakeFetch({ [`${GH}/stale/`]: ghBoard('Stale', [{ id: 1, title: 'Account Executive' }]) });
-  const later = NOW + 200 * 86400000;
-  sweep.persist(await sweep.runSweep({ state: store.loadState(), profile, overlay: empty, fetch: f, now: later }));
-  assert.equal(sweep.resolveWatchList(profile).entries.length, 1, 'still listed after 200 days');
-  assert.match(report.renderReport(store.loadState(), empty, { now: later, profile }), /## Watched boards checked/);
-  assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: later, profile: { search: profile.search } }), /Watched boards checked/);
 });
 
 test('old automatic state is cleaned by upkeep and the skill runs; no tip, no question asks for watched companies', () => {

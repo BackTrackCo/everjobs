@@ -52,22 +52,16 @@ test('employer_page only for the jobs this period can use: best fit within the p
   assert.deepEqual(items(rule('period_max', 'none')), ['Co1', 'Co2', 'Co3', 'Co4']);
 });
 
-test('follow_up_due never wakes; the question tool asks what happened and J outcome records it', async () => {
+test('a job submitted long ago raises no follow-up work and no question, and the follow-up commands are gone', async () => {
   const j = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Initech', v: 1 });
   reset([j]);
-  const item = work.workList({ now: NOW }).items.find((i) => i.reason === 'follow_up_due');
-  assert.equal(item.waitsForPerson, true);
+  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === j.key), false, 'nothing is due for it');
   await lease.claimLease({ holder: 'w', now: NOW });
   const first = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;
-  assert.ok(first.every((l) => !/follow_up_due/.test(l)), 'not a wake item');
-  const p = runJobs(home, ['ask', 'follow_up', '--json', JSON.stringify({ company: 'Initech', title: 'Engineer' })]).json;
-  assert.deepEqual(q.validateAsk(p), []);
-  assert.ok(p.questions[0].options.every((o) => !/\(Recommended\)/.test(o.label)), 'only the person knows what happened: no option is marked');
-  assert.equal(runJobs(home, ['outcome', j.key, '--status', 'interview']).json.status, 'interview');
-  assert.ok(store.loadState().jobs[j.key].followUpAsked);
-  assert.equal(store.loadState().signals.counts.interview, 1);
-  assert.equal(runJobs(home, ['outcome', j.key, '--status', 'sideways']).code, 2);
-  assert.equal(runJobs(home, ['outcome', 'nope', '--status', 'reply']).code, 2);
+  assert.equal(first.length, 0, 'no wake for it');
+  assert.equal(runJobs(home, ['ask', 'follow_up', '--json', JSON.stringify({ company: 'Initech', title: 'Engineer' })]).code, 2);
+  assert.equal(runJobs(home, ['outcome', j.key, '--status', 'interview']).code, 2);
+  assert.equal(q.followUpQuestion, undefined);
 });
 
 test('the watcher logs each wake with its reason counts, and the report shows the day\'s wakes', async () => {

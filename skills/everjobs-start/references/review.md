@@ -40,12 +40,11 @@ Besides the jobs the person kept at the pick, an unattended submit goes only to 
 
 ## Warnings (never skip for these)
 
-A warning never changes the mark (a `fit` job with a layoff stays `fit`, with the warning and hold).
+A warning never changes the mark (a `fit` job with a hold warning stays `fit`, with the warning and hold).
 
-- **Layoff or hiring freeze (last 3 months):** not searched in the review. Code emits `layoff_due` when a `fit` job, or one kept at the pick, enters a set of 10, before it is prepared: one free `WebSearch` call (never a Tenjin tool), then one `layoff` op, with `"warning"` when you find one (code sets the hold) and without it when you find none. Other `possible` jobs are checked only if the person says yes later.
 - **Unnamed client:** if employer is `<Site>, client not named`, add warning `unnamed company` with `"hold": true`. A listing with an apply link is a job; a post asking for a DM or email is a lead, not a job.
 - **Other warnings:** stealth or unnamed company, recruiter post, contract role (only when `person.freelance` is `off`), or vague responsibilities.
-- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (a `layoff` op with a warning sets it for a layoff or freeze) (code checks the flag, not warning text, to block unattended submits).
+- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (code checks the flag, not warning text, to block unattended submits).
 - Keep `"not confirmed open"` on any job not listed on an employer board; never remove it.
 
 ## Output

@@ -267,7 +267,7 @@ test('a job from a post keeps the search id of its post', async () => {
   reset();
   const url = 'hn:900';
   store.updateState((s) => { s.posts = [{ url, source: 'hn', status: 'new', text: 'Acme is hiring a backend engineer in Toronto', author: 'a', postedAt: null, foundBy: 's7' }]; });
-  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], outcomes: [{ url, outcome: 'job' }], postings: [posting(5, { sourceUrl: url, applyLinks: [{ url: 'https://example-jobs.test/5', publisher: '' }] })] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], outcomes: [{ url, outcome: 'job', fit: 60, why: 'a fit' }], postings: [posting(5, { sourceUrl: url, applyLinks: [{ url: 'https://example-jobs.test/5', publisher: '' }] })] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
   const j = Object.values(store.loadState().jobs).find((x) => x.company === 'Co 5');
   assert.equal(j.foundBy, 's7');
 });
@@ -292,25 +292,10 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
   assert.match(text, /A warning never changes the mark/);
 });
 
-test('a Hacker News run of a slice does not replace the words or the cursor of the watcher\'s later reads', async () => {
-  reset();
-  const hn = await import(`${S}hn.mjs`);
-  store.updateState((s) => { s.hn = { ...s.hn, words: ['go'], wordsFrom: 'caller', roleKey: hn.roleKeyOf(profile), lastRead: 123, thread: '100' }; });
-  const ok = (body) => ({ ok: true, status: 200, json: async () => body });
-  const f = async (url) => (url.includes('query=%22who%20is%20hiring%22') ? ok({ hits: [{ objectID: '100', title: 'Ask HN: Who is hiring? (December 2026)', created_at_i: 1795000000 }] }) : url.includes('jobstories') ? ok([]) : ok({ hits: [] }));
-  await hn.runHn({ fetch: f, profile, state: store.loadState(), now: NOW, words: ['contract designer'], foundBy: 's4' });
-  const st = store.loadState().hn;
-  assert.deepEqual([st.words, st.wordsFrom, st.lastRead], [['go'], 'caller', 123]);
-});
-
 // ---- fix round 2 ------------------------------------------------------------------------------------------------------------------
-test('the watched-board sweep leaves the held line of a paid search; a round that ends in a later period clears it', async () => {
+test('a round that ends in a later period clears the held line of a paid search, one of the same period leaves it', async () => {
   reset();
-  store.updateState((s) => { s.held.push({ reason: 'source_empty', detail: 'paid search s1: failed: 502', search: 's1', sig: 'x', at: new Date(NOW).toISOString() }, { reason: 'source_empty', detail: 'watch: a board failed' }); });
-  const sweep = await import(`${S}sweep.mjs`);
-  sweep.persist({ at: new Date(NOW).toISOString(), jobs: [], sources: {}, queries: {}, held: [] });
-  assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'the sweep leaves the line of a paid search');
-  assert.equal(store.loadState().held.some((h) => h.detail === 'watch: a board failed'), false, 'and clears its own');
+  store.updateState((s) => { s.held.push({ reason: 'source_empty', detail: 'paid search s1: failed: 502', search: 's1', sig: 'x', at: new Date(NOW).toISOString() }); });
   store.updateState((s) => ss.endRound(s, { now: NOW, frequency: 'daily' }));
   assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'a round of the same period leaves it');
   store.updateState((s) => ss.endRound(s, { now: NOW + 2 * DAY, frequency: 'daily' }));
@@ -485,7 +470,7 @@ test('the board probes of one hand-in run at the same time, and the jobs keep th
 });
 
 // ---- the last look ----------------------------------------------------------------------------------------------------------------
-test('the watcher\'s own reads (labels yc and hn) are read first; only the id of a slice search makes a line of a slice; J yc prints its keys', async () => {
+test('a read with the label yc or hn is not a slice, only the id of a slice search makes a line of a slice; J yc prints its keys', async () => {
   reset();
   const run = (n, foundBy) => ing.ingest({ obj: doc([posting(n)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy, noClock: true });
   await run(201, 'yc');
@@ -528,7 +513,7 @@ test('the claim of the plan item that starts a round stays until the round ends:
   assert.equal(store.loadState().search.planClaimAt, new Date(after + 7200000).toISOString(), 'a claim after the round ended starts the next one');
 });
 
-test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given); the text names the real skill path, the disk search ban and the countries rule', () => {
+test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given); the text names the real skill path, the disk search ban and the sweep place rule', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
@@ -558,7 +543,7 @@ test('J work writes each post review batch to a file with its gate and prints on
   assert.match(search, /Write the real path of the skill folder in the prompt in place of `\$\{CLAUDE_SKILL_DIR\}`/);
   assert.match(search, /Read the post review batch <path>/);
   assert.match(search, /a need of 0 means stop: `J search round --done`/);
-  assert.match(search, /`countries` only judges a job that stays because it is remote/);
+  assert.match(search, /No country is judged here: the review gives the place verdict/);
   assert.match(search, /`--groups` may be added to a `J work --commit` that you already ran without it/);
   for (const f of ['slice.md', 'review.md']) assert.match(fs.readFileSync(path.join(dir, f), 'utf8'), /Never search the disk for a file: if a path in your prompt does not exist, stop and say so/);
 });
@@ -596,7 +581,7 @@ test('the counters are right: marks and jobs made from posts count also for a jo
   assert.ok(posts.every((p) => p.foundBy === r.search));
   const urls = posts.map((p) => p.url);
   const post = (u, n) => ({ title: `Contract ${n}`, employer: 'Upwork, client not named', city: '', region: '', country: '', employmentType: 'contract', remote: true, postedAt: null, salary: null, applyLinks: [{ url: u, publisher: '' }], description: 'd', sourceUrl: u });
-  await ing.ingest({ obj: { need: 'post_review', status: 'fulfilled', batch: urls, outcomes: urls.map((u) => ({ url: u, outcome: 'job' })), postings: urls.map((u, i) => post(u, i)) }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  await ing.ingest({ obj: { need: 'post_review', status: 'fulfilled', batch: urls, outcomes: urls.map((u) => ({ url: u, outcome: 'job', fit: 60, why: 'a fit' })), postings: urls.map((u, i) => post(u, i)) }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
   const jobs = Object.values(store.loadState().jobs);
   assert.equal(jobs.length, 2);
   assert.ok(jobs.every((j) => j.postReview === true && j.postSource && j.foundBy === r.search));
@@ -689,4 +674,58 @@ test('references/review.md has the two sections of the measured text word for wo
   assert.ok(md.length <= 10000);
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /"status": "fulfilled"/);
+});
+
+test('the jobs of a J yc slice come after the numbered jobs until marked and then go by their number, and none counts as a job with no number from elsewhere', async () => {
+  reset();
+  await ing.ingest({ obj: doc([posting(301)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  await ing.ingest({ obj: doc([posting(302)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  const keyOf = (n) => Object.keys(store.loadState().jobs).find((k) => store.loadState().jobs[k].company === `Co ${n}`);
+  store.updateState((s) => { const j = s.jobs[keyOf(302)]; j.finder = { fit: 75 }; });
+  const rank = (n) => ss.checkRank(store.loadState().jobs[keyOf(n)]);
+  assert.ok(rank(302) > rank(301), 'a slice job with no number comes after a numbered one');
+  assert.equal(store.loadState().jobs[keyOf(301)].slice, true);
+  const n = ss.checkBacklog(store.loadState());
+  assert.deepEqual([n.noNumberSlice, n.noNumberOther, n.from70to79], [1, 0, 1]);
+  store.updateState((s) => { s.jobs[keyOf(301)].finder = { fit: 90 }; });
+  assert.ok(rank(301) > rank(302), 'marked, a slice job goes by its number');
+  assert.equal(ss.checkBacklog(store.loadState()).noNumberSlice, 0);
+});
+
+test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {
+  const h = tmpHome();
+  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'software-engineer' }, hn: false, yc: false })]);
+  const hnOff = runJobs(h, ['hn', '--words', 'go'], { offline: true });
+  assert.equal(hnOff.code, 0, hnOff.stdout);
+  assert.equal(hnOff.json.asked, false);
+  assert.ok(hnOff.json.off);
+  const ycOff = runJobs(h, ['yc'], { offline: true });
+  assert.equal(ycOff.json.asked, false);
+  assert.ok(ycOff.json.off);
+  runJobs(h, ['profile', 'set', JSON.stringify({ hn: true, yc: true })]);
+  const noWords = runJobs(h, ['hn'], { offline: true });
+  assert.equal(noWords.code, 2, noWords.stdout);
+});
+
+test('a post review job carries its number from the review: it sorts by it among slice jobs, and a job outcome with no fit is refused with what to add', async () => {
+  reset();
+  await ing.ingest({ obj: doc([posting(401)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: 's9', noClock: true });
+  const url = 'hn:401';
+  store.updateState((s) => { s.posts = [{ url, source: 'hn', status: 'new', text: 'PostCo hiring', author: 'a', postedAt: null }]; });
+  const p = { title: 'Reviewed Role', employer: 'PostCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://www.example-jobs.test/apply/401', publisher: '' }], description: 'd', sourceUrl: url };
+  const file = (outcome) => ({ need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: [url], postings: [p], outcomes: [outcome] });
+  const refused = await ing.ingest({ obj: file({ url, outcome: 'job' }), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  assert.match(refused.held[0], /needs "fit" .*"why"/);
+  assert.equal(store.loadState().posts.length, 1, 'the post stays in the queue');
+  const okRes = await ing.ingest({ obj: file({ url, outcome: 'job', fit: 85, why: 'matches the role and the place' }), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  assert.deepEqual(okRes.held, []);
+  const jobs = Object.values(store.loadState().jobs);
+  const mine = jobs.find((j) => j.title === 'Reviewed Role');
+  const slice = jobs.find((j) => j.company === 'Co 401');
+  assert.equal(mine.finder.fit, 85);
+  assert.ok(ss.checkRank(mine) > ss.checkRank(slice) && ss.checkRank(mine) < Infinity, 'by its number, not first by rank Infinity');
+  const b = ss.checkBacklog(store.loadState());
+  assert.deepEqual([b.atLeast80, b.noNumberOther, b.noNumberSlice], [1, 0, 1]);
+  const items = work.buildWorkList(store.loadState(), rule(5), NOW, profile, { check: 1 }).items.filter((i) => i.reason === 'new_job');
+  assert.deepEqual(items.map((i) => i.title), ['Reviewed Role'], 'the check wave takes it as any numbered job');
 });

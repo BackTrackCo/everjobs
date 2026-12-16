@@ -121,7 +121,6 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     [{ places: [{ city: 'San Francisco' }] }, /places must be a list of strings/],
     [{ search: { role: 'x', roleWords: 'dev' } }, /search\.roleWords must be a list of strings/],
     [{ search: { place: 'Berlin' } }, /search needs a role/],
-    [{ watch: ['https://boards.greenhouse.io/acme'] }, /watch must be a list/],
     [{ windowDays: 'ten' }, /windowDays/],
     [{ sweepHour: 25 }, /sweepHour/],
     [{ unattended: { excludeCompanies: 'Acme' } }, /unattended\.excludeCompanies/],
@@ -135,7 +134,7 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     assert.match(r.json.error, msg);
   }
   assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, before);
-  const ok = runJobs(home, ['profile', 'set', JSON.stringify({ places: ['San Francisco'], remote: true, search: { role: 'software engineer', roleWords: ['developer'] }, watch: [{ url: 'https://boards.greenhouse.io/acme' }] })]);
+  const ok = runJobs(home, ['profile', 'set', JSON.stringify({ places: ['San Francisco'], remote: true, search: { role: 'software engineer', roleWords: ['developer'] } })]);
   assert.equal(ok.code, 0);
 });
 

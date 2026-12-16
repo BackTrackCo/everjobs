@@ -30,6 +30,7 @@ const reset = (jobs = [], extra = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] } }, extra); for (const j of jobs) s.jobs[j.key] = j; });
   noReferrals();
 };
+const roundAt = (lastSearchAt) => ({ ...store.emptyState().routed, lastSearchAt });
 const arm = () => lease.claimLease({ holder: 'w', now: NOW });
 const tick = async (at, ctx = {}) => (await watcher.tick({ holder: 'w', now: at, seen: { sig: null }, ...ctx })).lines;
 function fake(script) {
@@ -91,7 +92,7 @@ test('a need with no reader falls back to the model step when inputs do not fit,
 const waiting = (i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/9${i}`, status: 'apply_ready', company: `Wait${i}`, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, v: 1 });
 
 test('a notify-only wake comes at most once per round, only for a changed waiting set, and the line waits otherwise', async () => {
-  reset([waiting(1)], { sweep: { lastAt: '2026-11-24T07:00:00Z' }, start: { remoteControl: 'now' } });
+  reset([waiting(1)], { routed: roundAt('2026-11-24T07:00:00Z'), start: { remoteControl: 'now' } });
   await arm();
   const first = await tick(NOW + 1000);
   assert.equal(first.length, 1);
@@ -100,21 +101,21 @@ test('a notify-only wake comes at most once per round, only for a changed waitin
   store.updateState((s) => { const j = waiting(2); s.jobs[j.key] = j; });
   assert.deepEqual(await tick(NOW + 2000), [], 'one notify-only wake per round');
   // the next round ends: the changed set wakes once
-  store.updateState((s) => { s.sweep.lastAt = '2026-11-25T07:00:00Z'; });
+  store.updateState((s) => { s.routed.lastSearchAt = '2026-11-25T07:00:00Z'; });
   const next = await tick(NOW + 3000);
   assert.equal(next.length, 1);
   assert.match(next[0], /2 applications wait/);
   // a set that only shrinks sends nothing
-  store.updateState((s) => { delete s.jobs[Object.keys(s.jobs)[0]]; s.sweep.lastAt = '2026-11-26T07:00:00Z'; });
+  store.updateState((s) => { delete s.jobs[Object.keys(s.jobs)[0]]; s.routed.lastSearchAt = '2026-11-26T07:00:00Z'; });
   assert.deepEqual(await tick(NOW + 4000), []);
 });
 
 test('after a push that came back "not sent" there is no notify-only wake until the person\'s next turn; the line rides the next actionable wake', async () => {
-  reset([waiting(1)], { sweep: { lastAt: '2026-11-24T07:00:00Z' } });
+  reset([waiting(1)], { routed: roundAt('2026-11-24T07:00:00Z') });
   await arm();
   assert.equal((await tick(NOW + 1000)).length, 1, 'the first notify-only wake');
   assert.equal(runJobs(home, ['notify', 'result', 'not_sent']).code, 0);
-  store.updateState((s) => { const j = waiting(2); s.jobs[j.key] = j; s.sweep.lastAt = '2026-11-25T07:00:00Z'; });
+  store.updateState((s) => { const j = waiting(2); s.jobs[j.key] = j; s.routed.lastSearchAt = '2026-11-25T07:00:00Z'; });
   assert.deepEqual(await tick(NOW + 2000), [], 'no more notify-only wakes after "not sent"');
   runJobs(home, ['fact', 'set', 'phone', '+49 151 0000001']);
   assert.equal(store.loadState().watcher.notifyResult, null, 'the person\'s next turn lifts the stop');
@@ -126,10 +127,10 @@ test('after a push that came back "not sent" there is no notify-only wake until 
 });
 
 test('an answer that cannot tell sent from not sent allows notify-only wakes only for items that block work', async () => {
-  reset([waiting(1)], { sweep: { lastAt: '2026-11-24T07:00:00Z' }, watcher: { sent: [], fingerprint: null, notify: null, notifyResult: 'unknown' } });
+  reset([waiting(1)], { routed: roundAt('2026-11-24T07:00:00Z'), watcher: { sent: [], fingerprint: null, notify: null, notifyResult: 'unknown' } });
   await arm();
   assert.deepEqual(await tick(NOW + 1000), [], 'a count of sheets waiting for a yes is not a blocker');
-  store.updateState((s) => { s.sweep.lastAt = '2026-11-25T07:00:00Z'; s.held.push({ reason: 'chrome_disconnected', detail: 'Acme' }); });
+  store.updateState((s) => { s.routed.lastSearchAt = '2026-11-25T07:00:00Z'; s.held.push({ reason: 'chrome_disconnected', detail: 'Acme' }); });
   const l = await tick(NOW + 2000);
   assert.equal(l.length, 1);
   assert.match(l[0], /needs you: Claude in Chrome lost its connection/);
@@ -144,38 +145,42 @@ test('an actionable wake carries the line in the same round, and the same due se
   assert.deepEqual(await tick(NOW + 2000), []);
 });
 
-test('no wake while code is still reading in the round (Hacker News in chunks); the wake comes when the round ends', async () => {
-  const AL = 'https://hn.algolia.com/api/v1';
-  const FB = 'https://hacker-news.firebaseio.com/v0';
-  const items = fixture('hn-job-items.json');
-  const mk = () => async (url) => {
-    const respond = (v) => ({ ok: true, status: 200, json: async () => v });
-    if (url.startsWith(`${AL}/search_by_date?`)) return respond(fixture('algolia-thread.json'));
-    if (url.startsWith(`${AL}/search?`)) return respond({ hits: [] });
-    if (url === `${FB}/jobstories.json`) return respond(fixture('hn-jobstories.json'));
-    const m = /\/item\/(\d+)\.json$/.exec(url);
-    if (m && items[m[1]]) return respond(items[m[1]]);
-    return { ok: false, status: 404, json: async () => null };
-  };
-  reset([noPosting(1)], { start: { remoteControl: 'now' } });
-  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' } })]);
-  await arm();
-  let t = 0;
-  const sleep = async (ms) => { t += ms; };
-  const ctx = { fetchImpl: mk(), hnBudgetMs: 1000, sleep, clock: () => t };
-  assert.deepEqual(await tick(NOW + 1000, ctx), [], 'the read is cut off: the round is open');
-  assert.ok(store.loadState().hn.remaining > 0);
-  ctx.hnBudgetMs = 90000;
-  const end = await tick(NOW + 2000, ctx);
-  assert.equal(store.loadState().hn.remaining, 0);
-  assert.equal(end.length, 1);
-  assert.match(end[0], /employer_page/);
-});
-
 // ---- item 7: prepare and the round's writer ----------------------------------------------------
 const qs = [{ label: 'First name', required: true, type: 'input_text' }, { label: 'Email', required: true, type: 'input_text' }, { label: 'Resume', required: true, type: 'input_file' }];
 const writes = [...qs, { label: 'Why do you want to work here?', required: true, type: 'textarea', maxLength: 500 }];
 const profile = { facts: { first_name: 'Sam', email: 'sam@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', resumeText: 'text' };
+
+test('a tick with Hacker News and Y Combinator due reads neither and stores no job', async () => {
+  reset([noPosting(1)], { start: { remoteControl: 'now' } });
+  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' } })]);
+  await arm();
+  const asked = [];
+  await tick(NOW + 1000, { fetchImpl: async (url) => { asked.push(url); return { ok: false, status: 404, json: async () => null, text: async () => '' }; } });
+  assert.deepEqual(asked.filter((u) => /hacker-news|algolia|ycombinator|greenhouse|lever\.co|ashbyhq/.test(u)), [], 'no source host is fetched by the watcher');
+  assert.equal(Object.keys(store.loadState().jobs).length, 1);
+  assert.equal((store.loadState().posts || []).length, 0);
+});
+
+test('a person with freelance on: a watcher tick reads none of Hacker News, Y Combinator and the freelance boards', async () => {
+  reset([noPosting(1)], { start: { remoteControl: 'now' } });
+  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' }, freelance: 'also' })]);
+  await arm();
+  const asked = [];
+  await tick(NOW + 1000, { fetchImpl: async (url) => { asked.push(url); return { ok: false, status: 404, json: async () => null, text: async () => '' }; } });
+  assert.deepEqual(asked.filter((u) => /hacker-news|algolia|ycombinator|weworkremotely|himalayas/.test(u)), []);
+  assert.equal(Object.keys(store.loadState().jobs).length, 1);
+  runJobs(home, ['freelance', 'set', 'off']);
+});
+
+test('J watch takes no word: it is the watcher, and J watch add says so', () => {
+  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
+  assert.equal((text.match(/^  async watch\(/gm) || []).length, 1, 'one watch command, not two');
+  reset();
+  const r = runJobs(home, ['watch', 'add', 'Acme']);
+  assert.equal(r.code, 2);
+  assert.match(r.json.error, /watch takes no word/);
+  assert.equal(runJobs(home, ['watch', 'list']).code, 2);
+});
 
 test('a sheet with no new writing goes straight to apply_ready with no model; one that needs writing waits for the round', async () => {
   const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/71', status: 'shortlisted', questions: qs });
@@ -242,21 +247,6 @@ test('a post item carries its board links, handle and emails, found by code word
   store.updateState((s) => { s.posts = [{ ...p, status: 'new' }]; });
   const item = work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'post_review');
   assert.deepEqual(item.posts[0].emails, ['jobs@acme.test']);
-});
-
-test('a hiring post with a board link becomes a posting in code, its author becomes the contact, and it is not a post to review', async () => {
-  reset();
-  const gh = { jobs: [{ id: 123, title: 'Software Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: 'x' }] };
-  store.updateState((s) => { s.posts = [{ url: 'https://x.com/someone/status/5', author: 'someone', source: 'x', postedAt: null, text: 'hiring https://job-boards.greenhouse.io/acme/jobs/123', status: 'new' }, { url: 'https://x.com/other/status/6', author: 'other', source: 'x', postedAt: null, text: 'hiring, DM me', status: 'new' }]; });
-  const r = await ing.resolveBoardPosts({ profile: {}, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs': gh }), now: NOW });
-  assert.equal(r.resolved, 1);
-  const s = store.loadState();
-  assert.equal(Object.keys(s.jobs).length, 1);
-  assert.deepEqual(s.posts.map((p) => p.author), ['other'], 'only the post without a posting is left to review');
-  assert.equal(s.postOutcomes.job, 1);
-  const [c] = Object.values(s.contacts)[0];
-  assert.deepEqual([c.name, c.channel, c.how], ['someone', 'x', 'DM @someone on X']);
-  assert.equal(s.routed.lastSearchAt, null, 'not a search round');
 });
 
 test('a lead needs no record from the model when code has its handle or its one email', async () => {
@@ -399,9 +389,3 @@ test('subagent runs are logged where their result is recorded, and the report sh
   assert.doesNotMatch(report.renderReport(s, empty, { now: Date.parse(s.runs[0].at) + 3 * 86400000 }), /Subagent runs in the last day/);
 });
 
-test('watch: with no sub-command it is the watcher, watch list is the board list', () => {
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.equal((text.match(/^  async watch\(/gm) || []).length, 1, 'one watch command, not two');
-  reset();
-  assert.ok(runJobs(home, ['watch', 'list']).json.watch);
-});
