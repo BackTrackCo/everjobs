@@ -288,7 +288,7 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
     if (a.sheetHash !== job.sheet.hash) return 'sheet_changed_needs_new_yes';
     return null;
   }
-  // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due): the merge dropped its
+  // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due, or `--groups` hands it to a slice): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (verdictStale(job, profile)) return 'review_due';
   // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).

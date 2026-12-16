@@ -4,7 +4,7 @@ Searches wait while an unattended apply batch is open. Runs when `J work` lists 
 
 ## 1. Plan the round (with Tenjin and paid job sources on)
 
-Start with `J search facts` for the note, profile, `need`, `counts.awaitingCheck`, `history`, `paid.tools` with prices, and `harness`.
+After judging what waits, read `J search facts` for the note, profile, `need`, `counts.awaitingCheck`, `history`, `paid.tools` with prices, and `harness`.
 
 ### Need, round order and stop rules
 - **Need:** `need.need` is the target for the round (the person's number for each round, or the recommended size when unset; `need.sizeFrom` says which) minus `need.fitWaiting`. It sizes the search; in unattended mode the person's own number also caps applying (the recommended size never does). **`sizeFrom: "all"`** ("As many as possible"): there is no number and `need.need` is null. Plan wider than a number would, sized by what the sources hold, and stop on the rule that ends every search: when a wave finds little that is new, or new searches find nothing new.
@@ -36,7 +36,7 @@ Finder: <one or two lines naming the words file, company names file, paid file, 
 
 A finder ends with one line: commands run and jobs stored.
 
-**Slices** (every job that waits for a judgment: new, or due again after a changed text): run `J work --commit --groups [dir]`. It cuts the jobs into `slice-<n>.json` files of up to 20 jobs (fewer when their text is long) and prints for each its `path`, `count` and a ready `prompt`. Copy each `prompt` into an Agent call (`model: "haiku"`, effort `medium`) in the printed order, in waves of up to `harness.subagentsAtOnce` calls in one message, and start the next wave when the last one is back. Each slice reads its jobs in full once and hands in the scores (`references/slice.md`). When the last wave is back, run `J work --commit --groups` once more and run what it prints once: those are the jobs no slice judged. The rest waits for the next round. A link the person pastes (`J boards read`) is judged the same way.
+**Slices** (every job that waits for a judgment: new, or due again after a changed text, note, place, role or freelance setting): run `J work --commit --groups [dir]`. It cuts the jobs into `slice-<n>.json` files of up to 20 jobs (fewer when their text is long) and prints for each its `path`, `count` and a ready `prompt`. Copy each `prompt` into an Agent call (`model: "haiku"`, effort `medium`) in the printed order, in waves of up to `wave` calls in one message (printed with `groups`), and start the next wave when the last one is back. Each slice reads its jobs in full once and hands in the scores (`references/slice.md`). `--groups` hands out every job that has no rank yet, so run it only when no slice is out: when the last wave is back, run `J work --commit --groups` once more and run what it prints once: those are the jobs no slice judged. The rest waits for the next round. A link the person pastes (`J boards read`) is judged the same way.
 
 **Post review:** each `post_review` item names its batch file (`file`, with the gate, the role of the person, the posts and, until the person answers the freelance question, `freelanceCheck`; `lines`, its line count) and its `count`.
 
@@ -91,7 +91,7 @@ The free search runs a sweep as its first step (section 3); a finder runs one wh
 
 ## 3. The free round (when paid job sources are off or Tenjin is not ready)
 
-It is the round of section 1 and the subagents of section 2, with the paid sources left out: no `J search paid`. Judge what waits, then read `J search facts` for the need. Finders run the free board sweep (`J boards sweep --words <file>`, section "Company boards by words", not in the freelance `only` mode), `J hn --words <words>` and `J yc` (each again while `remaining` is above 0), and the free web searches below. When freelance is `also` or `only`, a finder also runs the free freelance boards ("Freelance and contract work" above). Then judge what they stored (Slices), read `J search facts`, and search again only while the need is above 0. Then `J search round --done`: it closes the round for the period.
+It is the round of section 1 and the subagents of section 2, with the paid sources left out: no `J search paid`. Judge what waits, then read `J search facts` for the need. Finders run the free board sweep (`J boards sweep --words <file>`, section "Company boards by words", not in the freelance `only` mode), `J hn --words <words>` and `J yc` (each again while `remaining` is above 0), and the free web searches below. When freelance is `also` or `only`, a finder also runs the free freelance boards ("Freelance boards" under "Free sources run in code"). Then judge what they stored (Slices), read `J search facts`, and search again only while the need is above 0. Then `J search round --done`: it closes the round for the period.
 
 **Ask first:** in an attended turn with the paid extras card unanswered, `J search plan` and `J work` (`employer_page`) carry an `ask: "money"` object (`kind: "setup"`, `next`) before anything else. Follow its `next`; references/setup.md ("Money") has the rules. An unattended turn never asks and runs the free path.
 

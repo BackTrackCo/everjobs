@@ -484,7 +484,7 @@ export function persistIngest(plan, now = Date.now()) {
     if (plan.need === 'hn_hiring_posts') for (const j of plan.jobs) { j.postReview = true; const post = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); if (post && post.source) j.postSource = post.source; }
     for (const j of plan.jobs) if (!j.foundBy) { const from = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); j.foundBy = (from && from.foundBy) || plan.foundBy || undefined; }
     const added = mergeJobs(state, plan.jobs, at);
-    // The jobs of the answer that were known already keep their keys apart from the new ones (a slice can give them a number); a posting that
+    // The jobs of the answer that were known already keep their keys apart from the new ones; a posting that
     // merged into a known job under another link is named.
     const knownKeys = [];
     plan.refused = plan.refused || [];

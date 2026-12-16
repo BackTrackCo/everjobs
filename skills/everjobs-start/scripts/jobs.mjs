@@ -715,7 +715,7 @@ const commands = {
     if (keys.length > REVIEW_MAX) return out({ error: `review show takes at most ${REVIEW_MAX} jobs at a time` }, 2);
     const st = loadState();
     const profile = readProfile();
-    // A key that is no job is named and left out: the known keys are shown and only they count as reads.
+    // A key that is no job is named and left out: only the known keys are shown.
     const unknown = keys.filter((k) => !Object.hasOwn(st.jobs, k));
     if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
     if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
@@ -797,6 +797,7 @@ const commands = {
         return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
       });
       wl.groups = groups;
+      wl.wave = graph().search.harness.subagentsAtOnce; // the most Agent calls to start in one message
       // the grouped jobs are in the files: printing them one by one again made a large check wave too long to read whole
       const grouped = new Set(keys);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
@@ -2664,7 +2665,7 @@ const commands = {
       return out({ search: sid, added: r.added.map((b) => ({ name: b.name, board: b.board })), already: r.already, noBoard: r.noBoard, boards: r.boards });
     }
     if (sub === 'sweep') {
-      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --show for one short line per job, --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
+      if (!flags.words || flags.words === true) return out({ error: 'boards sweep --words <file>: {"title": [...], "place": [...], "remote": true, "text": [...]}; add --past-limit to read more boards than the limit, --only <file> to read only the boards of the companies named in the file (a JSON list of names or {"name", "board"})' }, 2);
       const t0 = Date.now();
       let added = 0;
       const wordsObj = readJsonArg(flags.words);
@@ -2709,7 +2710,7 @@ const commands = {
       const { text, ...job } = reviewView({ ...r.job, key: normalizeUrl(r.job.url), openConfirmed: true });
       return out({ open: 'yes', ...stored, job: { ...job, chars: text.length }, line: showLine({ ...r.job, key: normalizeUrl(r.job.url) }) });
     }
-    return out({ error: 'boards list | add --file <file> | sweep --words <file> [--show] | read <job link>' }, 2);
+    return out({ error: 'boards list | add --file <file> | sweep --words <file> | read <job link>' }, 2);
   },
   // Example intros: one writer call per job, for the contacts with a channel. Never sent.
   async intros([sub, key], flags) {

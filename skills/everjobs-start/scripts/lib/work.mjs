@@ -43,6 +43,7 @@ const GATES = {
   search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Agent `model: "haiku"` finders (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again only while the need is above 0. Then run `J search round --done`.',
   search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Agent `model: "haiku"` finders run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done`.',
   search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Agent `model: "haiku"` finders, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
+  review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A file with a post that has no outcome is refused.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the turn\'s Agent calls at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
@@ -481,13 +482,13 @@ function workItems(state, overlay, now, profile, opts) {
     if (!cj || (state.contacts[key] || []).length || itemStillLeft(state, `contacts:${key}`, profile, now)) continue;
     items.push({ key, leaveKey: `contacts:${key}`, reason: 'contacts_requested', title: cj.title, company: cj.company, gate: GATES.contacts_requested });
   }
-  // A job that waits for a judgment (new, or due again) is handed out only to `J work --groups`: the slices judge them all. With no
-  // `groups` they leave the list and are counted in `judgeWaits`.
+  // A job at status `new` that waits for a judgment is handed out only to `J work --groups`: the round's own first step judges it. With no
+  // `groups` it leaves the list and is counted in `judgeWaits`. A `review_due` item of a job past `new` stays in the plain list.
   if (!opts.groups) {
-    const keep = items.filter((i) => i.reason !== 'new_job' && i.reason !== 'review_due');
+    const keep = items.filter((i) => i.reason !== 'new_job' && !(i.reason === 'review_due' && state.jobs[i.key].status === 'new'));
     waits = items.length - keep.length;
     items.splice(0, items.length, ...keep);
-    if (waits) judgeHint = `${waits} job${waits === 1 ? '' : 's'} wait for a judgment: run J work --commit --groups and start one slice for each printed prompt (references/search.md, Slices)`;
+    if (waits) judgeHint = `${waits} job${waits === 1 ? ' waits' : 's wait'} for a judgment: run J work --commit --groups and start one slice for each printed prompt (references/search.md, Slices)`;
   }
   return { items, inventory, waits, judgeHint };
 }
@@ -692,8 +693,10 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
   const compute = (state) => {
     const profile = readJson(path.join(stateDir(), 'profile.json'), {});
     // The notes of an update, for the person's turn; `J notes seen` marks them seen after the agent says them.
-    const notes = !unattended && notesUnseen(state) ? notesText(state) : null;
-    const wl = buildWorkList(state, overlay, now, profile, { unattendedOpen: unattendedBatchOpen(), unattended, groups });
+    // `--groups` is the round's own step, also in a woken turn: it prints no update notes and no attended ask.
+    const quiet = unattended || groups;
+    const notes = !quiet && notesUnseen(state) ? notesText(state) : null;
+    const wl = buildWorkList(state, overlay, now, profile, { unattendedOpen: unattendedBatchOpen(), unattended: quiet, groups });
     // The freelance question comes once a post review reports an offer, not at setup, and stays until the person answers it. It waits
     // while the first-run pick is pending: nothing rides on the pick.
     if (profile.freelance === undefined && state.freelanceOfferAt && !pickPending(state)) wl.askFreelance = ASK_FREELANCE;
@@ -714,7 +717,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     return wl;
   };
   res = commit ? updateState(compute) : compute(loadState());
-  res.empty = res.items.length === 0;
+  res.empty = res.items.length === 0 && !res.judgeWaits;
   if (staleBatchClosed) res.staleBatchClosed = true;
   return res;
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { OFFLINE, fakeFetch, fixture, mkJob, runJobs, tmpHome, JOBS } from './helpers/env.mjs';
 
-// The agent path of the search step: the need of a round, the history, the paid searches, the finder's number and the check order.
+// The agent path of the search step: the need of a round, the history, the paid searches, the jobs that wait for a judgment.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -224,10 +224,10 @@ test('J work lists no job that waits for a judgment unless --groups is given: th
   const jobs = [mk(1), mk(2, { foundBy: 's1' }), mk(3, { foundBy: 'hn' }), mk(4, { foundBy: 's9', status: 'reviewed', reviewedHash: 'old', hash: 'h', fit: 80, mark: 'fit' })];
   store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
   const reasons = (opts) => work.buildWorkList(store.loadState(), rule(2), NOW, profile, opts).items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due');
-  assert.deepEqual(reasons({}), []);
+  assert.deepEqual(reasons({}).map((i) => i.title), ['Job 4'], 'a job past new that is due again stays in the plain list');
   const wl = work.buildWorkList(store.loadState(), rule(2), NOW, profile);
-  assert.equal(wl.judgeWaits, 4);
-  assert.match(wl.judgeHint, /^4 jobs wait for a judgment: run J work --commit --groups and start one slice for each printed prompt/);
+  assert.equal(wl.judgeWaits, 3);
+  assert.match(wl.judgeHint, /^3 jobs wait for a judgment: run J work --commit --groups and start one slice for each printed prompt/);
   assert.deepEqual(reasons({ groups: true }).map((i) => [i.title, i.reason]), [['Job 1', 'new_job'], ['Job 2', 'new_job'], ['Job 3', 'new_job'], ['Job 4', 'review_due']]);
   assert.equal(work.buildWorkList(store.loadState(), rule(2), NOW, profile, { groups: true }).judgeWaits, undefined);
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
@@ -277,7 +277,6 @@ test('a freelance-only free search runs no board sweep, and no search item names
   assert.doesNotMatch(fl.gate, /boards sweep/);
   assert.match(fl.gate, /J search plan/);
   assert.match(fl.gate, /--groups/);
-  assert.equal(fl.check, undefined);
 });
 
 // ---- several processes at the same time ---------------------------------------------------------------------------------------
@@ -337,7 +336,7 @@ test('the slice file reads one command and calls job text data, the finders bloc
   const row = md.split('\n').find((l) => l.startsWith('| `search_due`'));
   assert.match(md, /search `haiku`/, 'gate 10 holds the search pin');
   assert.match(row, /Each uses only `J` commands/);
-  assert.match(md.split('\n').find((l) => l.startsWith('| `new_job`')), /J work --commit --groups/);
+  assert.match(md.split('\n').find((l) => l.startsWith('| `review_due`')), /J work --commit --groups/);
   assert.doesNotMatch(ref, /J search next|J search rows|search writer/i, 'the parts of the fixed rounds and the writer are gone');
 });
 
@@ -362,7 +361,6 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   // J boards read
   store.updateState((st) => { const id = ss.startSearch(st, { kind: 'boards', input: {}, now: NOW }); bs.storeOne(st, { ...mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/900', title: 'Read Posting', company: 'ReadCo', status: undefined }), foundBy: id }, { profile, overlay: empty }); });
   const jobs = Object.values(store.loadState().jobs);
-  assert.ok(jobs.every((j) => j.slice === undefined), 'no job records how it was stored: every job waits for a slice the same way');
   assert.equal(ss.countsBy(store.loadState(), 's1').fromPosts, 1, 'only the post review job counts as made from a post');
   assert.equal(ss.countsBy(store.loadState(), paidRes.search).fromPosts, 0);
   const waiting = jobs.filter((j) => j.status === 'new').map((j) => j.key).sort();

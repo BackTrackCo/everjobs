@@ -20,8 +20,8 @@ test('the work-list has items, held, inventory, rules, lessons; an empty one say
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
   assert.equal(r.json.empty, true);
   reset([mkJob()]);
-  assert.equal(work.workList({ now: NOW }).empty, true, 'a job that waits for a judgment is listed only with --groups');
-  assert.equal(work.workList({ now: NOW, groups: true }).empty, false);
+  assert.equal(work.workList({ now: NOW }).empty, false, 'a job that waits for a judgment is counted: the list is not empty');
+  assert.equal(work.workList({ now: NOW }).items.length, 0);
   assert.equal(runJobs(home, ['work']).code, 0);
 });
 
@@ -147,4 +147,33 @@ test('arm arms once: a live watcher of another session holds the lease, and a st
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a lease older than twice the tick interval is reclaimed');
   store.updateState((s) => { s.lease = { holder: 'w2', heartbeat: new Date().toISOString(), lastTick: new Date().toISOString(), pid: 2147483000 }; });
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a dead process is reclaimed');
+});
+
+test('a job past new whose verdict went stale stays in the plain list and wakes the watcher, and --groups hands it to a slice', async () => {
+  reset();
+  await lease.claimLease({ holder: 'w', now: NOW });
+  const seen = { sig: null };
+  const j = mkJob({ status: 'apply_ready', fit: 88, mark: 'fit', reviewedHash: 'old', hash: 'new' });
+  store.updateState((s) => { s.jobs[j.key] = j; });
+  const plain = work.workList({ now: NOW });
+  assert.ok(plain.items.some((i) => i.key === j.key && i.reason === 'review_due'));
+  assert.match(plain.items.find((i) => i.reason === 'review_due').gate, /J work --commit --groups/);
+  assert.equal(plain.judgeWaits, undefined, 'only what the round judges first is counted');
+  const t = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
+  assert.match(t.lines.join(' '), /1 review_due/);
+  const grouped = work.workList({ now: NOW, groups: true });
+  assert.ok(grouped.items.some((i) => i.key === j.key && i.reason === 'review_due'), 'the same item is in the list of --groups, where jobs.mjs moves it into a slice file');
+});
+
+test('J work --groups, the round\'s own step, prints no update notes and no attended ask, as an unattended call does', () => {
+  reset([mkJob()]);
+  store.updateState((s) => { s.notesSeen = 0; });
+  assert.ok(work.workList({ now: NOW }).notes, 'the plain attended list carries the notes');
+  for (const opts of [{ groups: true }, { unattended: true }]) {
+    const wl = work.workList({ now: NOW, ...opts });
+    assert.equal(wl.notes, undefined, JSON.stringify(opts));
+    assert.equal(JSON.stringify(wl.items).includes('"ask"'), false, JSON.stringify(opts));
+  }
+  const cli = runJobs(home, ['work', '--groups']).json;
+  assert.equal(cli.notes, undefined);
 });

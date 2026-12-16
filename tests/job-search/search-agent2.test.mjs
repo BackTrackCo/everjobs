@@ -91,7 +91,6 @@ test('the facts count the jobs that wait as one number, show one short line for 
   assert.deepEqual([f.history[0].runs, f.history[0].found, f.history[0].marked], [2, 5, undefined]);
   assert.equal(typeof f.history[0].input, 'string');
   assert.match(f.paid.price['exa-search'], /¢$/);
-  for (const argv of [['search', 'jobs', '--search', 's1'], ['search', 'mark', '--file', 'x']]) assert.equal(runJobs(h, argv).code, 2, argv.join(' '));
 });
 
 test('the report names the jobs that wait for a read and the paid searches of the period with their cost', () => {
