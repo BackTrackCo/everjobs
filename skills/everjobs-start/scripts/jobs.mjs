@@ -141,11 +141,10 @@ const out = (o, code = 0) => {
     upkeepChecked = true;
     try { if (stampChanged()) { const u = updateBlock({ notes: attendedTurn({ unattended: process.argv.includes('--unattended') }) }); if (u) o = { ...o, upkeep: u }; } } catch {}
   }
-  // An update that cannot take over in this session (it adds hooks or agents, or the old copy is near its removal): the first output says so once.
+  // An update that cannot take over in this session (it adds hooks or agents): the first output says so once.
   if (code === 0 && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined && process.argv[2] !== 'watch') {
     try { const h = handover(); if (h.state === 'reload' && !batch.isActive() && reloadToSay(h.why)) o = { ...o, reload: RELOAD_LINE(REASONS[h.why]) }; } catch {}
   }
-  if (code === 0 && process.env.JOB_SEARCH_RELOAD && REASONS[process.env.JOB_SEARCH_RELOAD] && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined) o = { ...o, reload: RELOAD_LINE(REASONS[process.env.JOB_SEARCH_RELOAD]) };
   // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
   if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
     try {
@@ -2973,9 +2972,7 @@ async function handedOver() {
   try {
     const h = handover();
     if (!passes(h) || (batch.isActive() && batch.batchOwnedHere())) return undefined;
-    // Near the removal of the old folder the reload line is said once, with the first answer of the new version.
-    const say = h.state === 'reload' && reloadToSay(h.why);
-    const code = await passCall(h.target.script, process.argv.slice(2), { env: say ? { ...process.env, JOB_SEARCH_RELOAD: h.why } : process.env });
+    const code = await passCall(h.target.script, process.argv.slice(2));
     return code === null ? undefined : code;
   } catch { return undefined; }
 }

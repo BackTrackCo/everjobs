@@ -28,7 +28,7 @@ export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'),
 // The hash of the code the watcher runs (lib/paths.mjs), one function for the watcher's restart and for upkeep's update stamp.
 export const watcherCodeHash = codeHash;
 
-// A plugin update or removal writes `.orphaned_at` into the old version folder and leaves the folder in place for 14 days, so the code hash never
+// A plugin update or removal writes `.orphaned_at` into the old version folder and Claude Code keeps the folder while a session that loaded it runs, so the code hash never
 // changes in a session that loaded it (lib/handover.mjs decides what that means). A removed plugin stops the loop with this line.
 export const ORPHANED_LINE = 'restart: the everjobs plugin was removed; tell the person to start a new Claude Code session and run /everjobs-start, and do not start J watch again in this one';
 export { orphaned };
@@ -52,8 +52,6 @@ export async function tick(ctx) {
     if (h.state === 'replaced') return { lines: [UPDATED_LINE], stop: true };
     if (h.state === 'reload') {
       const said = reloadToSay(h.why);
-      // Near the removal of the old folder the calls still pass to the new version, and the reload line is said once with it.
-      if (h.why === 'near_removal') return { lines: said ? [RELOAD_LINE(REASONS[h.why]), UPDATED_LINE] : [UPDATED_LINE], stop: true };
       if (said) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
     }
   }

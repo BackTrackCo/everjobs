@@ -58,10 +58,6 @@ test('handover: current, replaced, removed and reload are told apart by files al
   fs.mkdirSync(path.join(a, 'agents'), { recursive: true });
   fs.writeFileSync(path.join(a, 'agents', 'review.md'), 'x');
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'replaced');
-  // the old folder is near its removal
-  const old = ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW + 13 * 86400000 });
-  assert.deepEqual([old.state, old.why], ['reload', 'near_removal']);
-  assert.equal(ho.passes(old), true, 'near the removal the calls still pass to the new version');
   assert.equal(ho.passes({ state: 'reload', why: 'hooks_or_agents' }), false);
 });
 
@@ -146,7 +142,7 @@ test('J report says the update once: the notes with the lines upkeep said, and t
   const h = tmpHome();
   const dir = path.join(h, '.tenjin-skills', 'job-search');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], release: { reload: { why: 'near_removal', said: true, reported: false } } }));
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], release: { reload: { why: 'hooks_or_agents', said: true, reported: false } } }));
   const first = runJobs(h, ['report']).stdout;
   assert.match(first, /What changed in this update/);
   assert.match(first, /- I moved saved job records/);
@@ -249,17 +245,4 @@ test('the watcher run ends with the reload line and the step to start J watch ag
   assert.match(first.out.join('\n'), /\/reload-plugins.*Then start J watch again\./s);
   const again = await run(3);
   assert.equal(again.r.reason, 'max_ticks', 'the second start keeps running on the old version');
-});
-
-test('near the removal the watcher says the reload line once and hands over', async () => {
-  reset();
-  const a = plugin('9.0.0');
-  const b = plugin('9.1.0');
-  install(b);
-  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW - 13 * 86400000));
-  const first = await tickAt(a);
-  assert.equal(first.stop, true);
-  assert.match(first.lines[0], /^reload: .*about to be removed/);
-  assert.equal(first.lines[1], ho.UPDATED_LINE);
-  assert.deepEqual((await tickAt(a)).lines, [ho.UPDATED_LINE], 'the reload line is said once');
 });
