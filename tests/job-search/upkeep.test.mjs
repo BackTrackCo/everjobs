@@ -253,6 +253,27 @@ test('a stored job keeps its old follow-up mark for an older copy, and a recorde
   assert.equal(w.json.items.some((i) => i.key === 'b' || i.reason === 'follow_up_due'), false, 'a job submitted long ago waits for nothing');
 });
 
+test('a sheet that an optional demographic field held is built again by upkeep once, and a sheet held by a required field is left as it is', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Example', email: 'ana@example.test' }, eeoText: 'Gender: woman' });
+  const q = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
+  const gender = (required) => q('Gender', { required, type: 'multi_value_single_select', options: ['Woman', 'Man'] });
+  const held = (n, required) => mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company: `Co ${n}`, title: 'Engineer', questions: [q('First Name'), q('Last Name'), q('Email'), gender(required)], parked: { key: `k${n}`, reasons: ['eeo_missing'] }, sheet: { job: `k${n}`, fields: [], unanswered: [], forbidden: [], unmapped: [], hash: `old${n}`, passed: false, eeoMissing: true } });
+  const optional = held(1, false);
+  const required = held(2, true);
+  patchState((s) => { s.jobs = { [optional.key]: optional, [required.key]: required }; });
+  assert.equal(J('start', 'status').code, 0);
+  const jobs = store.loadState().jobs;
+  assert.equal(jobs[optional.key].sheet.eeoMissing, false);
+  assert.equal(jobs[optional.key].parked || null, null, 'the hold is lifted');
+  assert.equal(jobs[optional.key].status, 'apply_ready');
+  assert.equal(jobs[required.key].sheet.eeoMissing, true);
+  assert.equal(jobs[required.key].sheet.hash, 'old2', 'a required field still holds: the sheet is not touched');
+  assert.deepEqual(jobs[required.key].parked.reasons, ['eeo_missing']);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'finished: nothing is listed again');
+});
+
 test('a stored watch list passes J profile set, a write that saves one is refused, and upkeep removes the list once and names the companies', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' }, watch: [{ name: 'Stripe', ats: 'greenhouse', token: 'stripe' }, { url: 'https://jobs.lever.co/figma', name: 'Figma' }] });

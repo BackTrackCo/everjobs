@@ -10,9 +10,11 @@ import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile } from './answers.mjs';
+import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
+import { checkJobSheet } from './prepare.mjs';
+import { buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -64,6 +66,12 @@ const profileCodeFixes = (p) => {
 // deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line
 // that names each difference (null when there is none).
 const SEARCH_COPY = ['places', 'roles', 'remote'];
+// A sheet that an optional demographic field held, before it held nothing: built again, it frees the job that it parked.
+const rebuiltWithoutHold = (j, profile, answers) => {
+  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.sheet.eeoMissing || !j.questions) return null;
+  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+  return sheet.eeoMissing ? null : sheet;
+};
 const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
 const copyOffLine = (p, u = p.unattended) => {
   const now = listWords(placesOf(p)) || 'remote jobs';
@@ -159,6 +167,27 @@ export const ITEMS = [
         }
       });
       return 'I moved saved job records from an older version to the current fields.';
+    },
+  },
+  {
+    id: 'optional_eeo_sheets', kind: 'code',
+    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return jobsOf(raw).some((j) => rebuiltWithoutHold(j, profile, answers)); },
+    run: () => {
+      const profile = readProfile();
+      const answers = loadAnswers().entries;
+      updateState((s) => {
+        for (const j of jobsOf(s)) {
+          const sheet = rebuiltWithoutHold(j, profile, answers);
+          if (!sheet) continue;
+          const before = j.sheet.hash;
+          j.sheet = { ...sheet, passed: false };
+          checkJobSheet(j, null, profile);
+          // A yes covers the sheet the person saw: a changed sheet asks again.
+          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
+          if (j.sheet.hash !== before) { j.fillReady = null; j.submitNow = null; }
+        }
+      });
+      return null;
     },
   },
   {
