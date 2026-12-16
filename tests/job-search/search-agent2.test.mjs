@@ -287,9 +287,9 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
     assert.equal(r.code, 0, r.stdout);
     assert.equal(r.json.jobs[0].key, a.key);
   }
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'review.md'), 'utf8');
+  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'slice.md'), 'utf8');
   assert.match(text, /`J ops <file>`|J ops/);
-  assert.match(text, /A warning never changes the mark/);
+  assert.match(text, /A warning never changes the score/);
 });
 
 // ---- fix round 2 ------------------------------------------------------------------------------------------------------------------
@@ -437,7 +437,7 @@ test('J work --check n --groups writes the check groups as files of 20 keys, and
   assert.equal(show.code, 0, show.stdout);
   assert.equal(show.json.jobs.length, 20);
   const person = runJobs(h, ['search', 'facts', '--person']).json;
-  assert.deepEqual(Object.keys(person).sort(), ['note', 'person']);
+  assert.deepEqual(Object.keys(person).sort(), ['note', 'person', 'readsLeft']);
 });
 
 test('a pasted link and the post review clear the flag on a job that a sweep stored; marked counts under each search; a mark accepts a key in another case; J leads mark on a post with no lead is no error', async () => {
@@ -545,7 +545,7 @@ test('J work writes each post review batch to a file with its gate and prints on
   assert.match(search, /a need of 0 means stop: `J search round --done`/);
   assert.match(search, /No country is judged here: the review gives the place verdict/);
   assert.match(search, /`--groups` may be added to a `J work --commit` that you already ran without it/);
-  for (const f of ['slice.md', 'review.md']) assert.match(fs.readFileSync(path.join(dir, f), 'utf8'), /Never search the disk for a file: if a path in your prompt does not exist, stop and say so/);
+  assert.match(fs.readFileSync(path.join(dir, 'slice.md'), 'utf8'), /Never search the disk for a file: if a path in your prompt does not exist, stop and say so/);
 });
 
 // ---- freelance runs ---------------------------------------------------------------------------------------------------------------
@@ -598,7 +598,7 @@ test('the counters are right: marks and jobs made from posts count also for a jo
   assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
-test('the post review gate defines the employer, the lead rule and the query; review.md names the unnamed company warning; search.md names --check order, the freelance check, X and the example of little new', () => {
+test('the post review gate defines the employer, the lead rule and the query; slice.md names the unnamed company warning; search.md names --check order, the freelance check, X and the example of little new', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /Never make up an employer/);
@@ -606,11 +606,10 @@ test('the post review gate defines the employer, the lead rule and the query; re
   assert.match(gate, /a post that asks for a direct message or an email is a lead/);
   assert.match(gate, /Copy `person\.role` into `query\.role`: `\{"role": "<person\.role>"/);
   assert.match(gate, /no_fit` with reason `other_role`/);
-  const review = fs.readFileSync(path.join(dir, 'review.md'), 'utf8');
+  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
   assert.match(review, /`<Site>, client not named`[^\n]*warning `unnamed company`/);
   const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
   assert.match(search, /`--check <n>` is the count of numbered and unmarked slice jobs/);
-  assert.match(search, /one check wave with the number of jobs the round found as n/);
   assert.match(search, /one or two searches per round are enough[^\n]*low yield for backend roles/);
   assert.match(search, /fewer new jobs than half of the wave before, and `counts.awaitingCheck` at 70 or more did not grow/);
 });
@@ -660,9 +659,9 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
 });
 
-test('references/review.md has the two sections of the measured text word for word, and the check hint, slice reading and gate form are in place', () => {
+test('references/slice.md has the two sections of the measured text word for word, and the check hint, slice reading and gate form are in place', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const review = fs.readFileSync(path.join(dir, 'references', 'review.md'), 'utf8');
+  const review = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
   assert.match(review, /A main tool that the shown text does not name is "not shown", and that alone is not a doubt/);
   assert.match(review, /## The decision: fit, possible or no/);
   assert.match(review, /## The score \(0 to 100\)/);

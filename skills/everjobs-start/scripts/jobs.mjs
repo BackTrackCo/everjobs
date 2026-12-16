@@ -23,7 +23,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, floorOf, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -56,7 +56,7 @@ import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, markFinder, readsOf, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
@@ -654,13 +654,13 @@ const commands = {
   async ops([arg]) {
     const ops = readJsonArg(arg);
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
-    // The wants a rank judged: the review's own read (`J review show` saved it on the job), else the wants as they are now.
-    if (Array.isArray(ops)) { const wv = wantsVersion(readProfile()); for (const o of ops) if (o && o.op === 'rank') o.wants = wv; }
+    // The person's own line (`unattended.minScore`) takes the place of the upper line of graph.json, whatever a rank says.
+    if (Array.isArray(ops)) { const floor = floorOf(readProfile()); for (const o of ops) if (o && o.op === 'rank') o.floor = floor; }
     const r = applyOps(ops);
-    // a staged resume goes only with a transition that landed (a superseded review's transition does not); the ops are saved, so a
+    // a staged resume goes only with a transition or a rank that landed (a superseded review's transition does not); the ops are saved, so a
     // cleanup that fails is reported, not an error
     const cleanup = [];
-    for (const o of ops) if (o && o.op === 'transition' && o.key && !(r.superseded || []).includes(o.key)) { try { releaseStage(o.key); } catch (e) { cleanup.push(`${o.key}: ${e.message}`); } }
+    for (const o of ops) if (o && (o.op === 'transition' || o.op === 'rank') && o.key && !(r.superseded || []).includes(o.key)) { try { releaseStage(o.key); } catch (e) { cleanup.push(`${o.key}: ${e.message}`); } }
     if (cleanup.length) r.stageCleanupFailed = cleanup;
     const ranked = (Array.isArray(ops) ? ops : []).filter((o) => o.op === 'rank' && !(r.superseded || []).includes(o.key)).length;
     if (ranked) updateState((s) => logRun(s, 'review', ranked));
@@ -729,10 +729,21 @@ const commands = {
     const jobs = keys.map((k) => { const v = reviewView(st.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st.jobs[k].hash || null }; });
     // The review judges the jobs against the wants as they are now: each job keeps that version until its rank (a rank names it).
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
-    { const wv = wantsVersion(profile); updateState((s) => { for (const k of keys) if (s.jobs[k]) s.jobs[k].reviewRead = { wants: wv, at: new Date().toISOString() }; }); }
+    // The round's reads are counted here, under the state lock: a slice that reads past what is left is refused and picks fewer.
+    const now = Date.now();
+    const wv = wantsVersion(profile);
+    const left = updateState((s) => {
+      const r = readsOf(s, profile, loadOverlay(), now);
+      const fresh = keys.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
+      if (r.left !== null && fresh.length > r.left) return { refused: r.left };
+      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh] };
+      for (const k of keys) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
+      return { left: r.left === null ? null : r.left - fresh.length };
+    });
+    if (left.refused !== undefined) return out({ error: `this round has ${left.refused} reads left for jobs a slice found: read at most that many, the best first` }, 2);
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
-    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
+    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: left.left, jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
   async prefs([sub], flags) {
@@ -1970,7 +1981,8 @@ const commands = {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
       const facts = searchFacts(loadState(), profile, loadOverlay(), Date.now());
       // `--person`: only the person and the note, a short answer for a slice
-      return out(flags.person === true ? { person: facts.person, note: facts.note } : facts);
+      const reads = readsOf(loadState(), profile, loadOverlay(), Date.now());
+      return out(flags.person === true ? { person: facts.person, note: facts.note, readsLeft: reads.left } : { ...facts, readsLeft: reads.left });
     }
     if (sub === 'paid') {
       if (!flags.file || flags.file === true) return out({ error: 'search paid --file <file>: [{"tool": "<id>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]. The tools are in `J search facts` (paid.tools).' }, 2);

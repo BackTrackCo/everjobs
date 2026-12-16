@@ -307,8 +307,7 @@ test('the free search names its check with the round\'s room, so the jobs a swee
   for (let k = 0; k < 12; k++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/9${k}`, status: 'new', foundBy: 's1', slice: true }); st.jobs[j.key] = j; }
   const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
   assert.equal(free.check, ss.needOf(st, profile, empty, NOW).need, 'the count is the room of the round');
-  assert.match(free.gate, /J work --commit --check <n> --groups/);
-  assert.ok(free.gate.indexOf('J search plan') < free.gate.indexOf('J work --commit --check'), 'the check comes after the searches');
+  assert.doesNotMatch(free.gate, /check wave/, 'a slice reads its own picks: no check wave after the searches');
   // with no count none of the sweep's jobs is handed out, and the hint names them
   const none = work.buildWorkList(st, empty, NOW, profile);
   assert.equal(none.items.filter((i) => i.reason === 'new_job').length, 0);
@@ -319,7 +318,7 @@ test('the free search names its check with the round\'s room, so the jobs a swee
   const fl = work.buildWorkList(st, empty, NOW, { ...profile, freelance: 'only' }).items.find((i) => i.reason === 'search_due');
   assert.doesNotMatch(fl.gate, /boards sweep/);
   assert.match(fl.gate, /J search plan/);
-  assert.match(fl.gate, /J work --commit --check <n> --groups/);
+  assert.doesNotMatch(fl.gate, /check wave|--groups/);
   assert.equal(fl.check, undefined, 'the number is the jobs the searches added');
 });
 

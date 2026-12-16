@@ -164,11 +164,11 @@ test('a marketplace row is never a twin of a later job', async () => {
   assert.equal(Object.keys(state.jobs).length, 2);
 });
 
-test('an unnamed client has one form in the reader and in review.md, so the review hold fires for Upwork projects', async () => {
+test('an unnamed client has one form in the reader and in slice.md, so the review hold fires for Upwork projects', async () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const review = fs.readFileSync(path.join(dir, 'review.md'), 'utf8');
+  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
   const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
-  assert.ok(form, 'review.md names the form of an unnamed client');
+  assert.ok(form, 'slice.md names the form of an unnamed client');
   const named = (site) => `${site}${form[1]}`;
   assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
 });
@@ -203,7 +203,7 @@ test('a feed that does not answer writes one held line and the other feeds are s
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });
 
-test('a person with freelance on and no paid sources gets the free read in the free path, and the kept projects count in n', () => {
+test('a person with freelance on and no paid sources gets the free read in the free path', () => {
   for (const mode of ['also', 'only']) {
     const h = tmpHome();
     runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
@@ -211,7 +211,7 @@ test('a person with freelance on and no paid sources gets the free read in the f
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
     const gate = wl.gates[item.gate];
-    assert.match(gate, /[Aa]lso run the free freelance boards \(references\/search\.md, 'Freelance boards'\) and add its `kept` to n/, `the free path points to the one home (${mode})`);
+    assert.match(gate, /[Aa]lso run the free freelance boards \(references\/search\.md, 'Freelance boards'\)/, `the free path points to the one home (${mode})`);
   }
   // the one home holds the steps the pointer names
   const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');

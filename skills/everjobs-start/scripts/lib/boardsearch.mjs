@@ -88,7 +88,7 @@ export function rowMatches(row, w) {
   return w.remote && isRemote;
 }
 
-// A recruiter post is the review's call from the posting (references/review.md): no list of names in code, so no company is flagged by a
+// A recruiter post is the review's call from the posting (references/slice.md): no list of names in code, so no company is flagged by a
 // word inside its name.
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };

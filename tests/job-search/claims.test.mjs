@@ -13,7 +13,7 @@ const watcher = await import(`${S}watcher.mjs`);
 
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const J = (...a) => runJobs(home, a);
-const fresh = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'new', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: ['MixRank', 'Ledgebrook', 'Rippling'][i % 3], title: `Engineer ${i}`, employerWebsite: `co${i}.test`, hash: `h${i}`, v: 1 });
+const fresh = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'new', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: ['MixRank', 'Ledgebrook', 'Rippling'][i % 3], title: `Engineer ${i}`, employerWebsite: `co${i}.test`, hash: `h${i}`, v: 1, reviewRead: { wants: wantsNow(), at: '2026-12-01T00:00:00Z' } });
 const reset = (jobs = []) => {
   fs.rmSync(path.join(dir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(dir(), 'profile.json'), { force: true });
@@ -26,7 +26,7 @@ const run = async (opts = {}) => {
   const r = await watcher.runWatcher({ write: (l) => lines.push(l), sleep: async () => {}, runner: async () => ({ code: 0 }), ...opts });
   return { ...r, out: lines };
 };
-const rank = (jobs) => jobs.flatMap((j) => [{ op: 'rank', key: j.key, fit: 70, mark: 'fit', line: 'ok' }, { op: 'transition', key: j.key, to: 'reviewed' }]);
+const rank = (jobs) => jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok' }));
 
 test('the live-run sequence: ops makes three employer_page items, they are claimed by J work --commit, and the watcher does not exit for them', async () => {
   const jobs = [fresh(1), fresh(2), fresh(3)];

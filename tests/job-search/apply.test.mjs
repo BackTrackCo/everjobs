@@ -313,3 +313,45 @@ test('there is no score bar: a fit job at 76 goes by itself and a possible job a
   assert.ok(run(att).handout, 'attended: the yes decides, not the score');
 });
 
+
+// ---- the age of a posting: a date compare, a hold that waits for the person's yes ----------------------------------------
+test('a posting dated over 365 days ago waits for the person\'s yes from an unattended submit, and one with no date is not held', () => {
+  const ago = (days) => new Date(NOW - days * 86400000).toISOString();
+  const fail = (over) => ap.unattendedRuleFailure(ready(over), profile(), empty(), NOW);
+  assert.equal(fail({ posted: ago(366) }), 'warning_blocks_unattended');
+  assert.equal(fail({ posted: ago(365) }), null, 'exactly 365 days is not over it');
+  assert.equal(fail({ posted: ago(30) }), null);
+  assert.equal(fail({ posted: null }), null, 'no known date, no hold');
+  assert.equal(fail({ posted: undefined }), null);
+  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(366) }), profile(), empty(), NOW), true, 'the report and the work list ask for the yes');
+  assert.equal(ap.unattendedNeedsYes(ready({ posted: ago(365) }), profile(), empty(), NOW), false);
+  // the job is held, never dropped: with the person's yes the attended path hands it out
+  const j = ready({ posted: ago(400) });
+  const s = stateWith(j);
+  s.approvals[j.key] = { sheetHash: 'sh1' };
+  assert.equal(run(s).handout.key, j.key);
+});
+
+test('the rest of the sending guard is unchanged by the one judging pass: each other condition still decides as before', () => {
+  const p = profile();
+  const f = (over, prof = p) => ap.unattendedRuleFailure(ready(over), prof, empty(), NOW);
+  assert.equal(f({}), null);
+  assert.equal(f({ placeFit: 'unsure' }), 'place_not_in_rules');
+  assert.equal(f({ holdWarnings: ['stealth company'] }), 'warning_blocks_unattended');
+  assert.equal(f({ mark: 'possible', fit: 95 }), 'possible_job');
+  assert.equal(f({ fit: 60 }), 'score_below_rule', 'under the person\'s own line');
+  assert.equal(f({ title: 'Junior Engineer' }), 'level_excluded');
+  assert.equal(f({ kept: true, placeFit: 'no', mark: 'possible', fit: 10 }), null, 'a job the person kept is theirs');
+});
+
+test('a lower line of the person asks the consent again, because the profile it is bound to changed', () => {
+  const p70 = profile();
+  const p60 = { ...profile(), unattended: { ...U, minScore: 60 } };
+  const p75 = { ...profile(), unattended: { ...U, minScore: 75 } };
+  assert.notEqual(ov.rulesHash(p70, empty()), ov.rulesHash(p60, empty()), 'a lower line');
+  assert.notEqual(ov.rulesHash(p70, empty()), ov.rulesHash(p75, empty()), 'a higher line');
+  const s = store.emptyState();
+  ap.recordConsent(s, p70, empty(), NOW);
+  assert.equal(ap.consentStatus(s, p70, empty()).ok, true);
+  assert.deepEqual(ap.consentStatus(s, p60, empty()), { ok: false, reason: 'rules_changed' });
+});

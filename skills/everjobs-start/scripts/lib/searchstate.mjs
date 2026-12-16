@@ -134,6 +134,18 @@ export function needOf(state, profile, overlay, now) {
   return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, need: Math.max(0, number - waiting) };
 }
 
+// The reads of a round (its period): the slices read their best picks in full inside one budget that they share, `judge.readsPerJob` for each
+// job of the person's number. A read counts once for each job a slice found and nobody reviewed yet; a slice with nothing to read leaves its
+// reads to the others. With no number ("as many as possible") there is no budget.
+export function readsOf(state, profile, overlay, now) {
+  const { number } = needOf(state, profile, overlay, now);
+  const period = new Date(periodStart(now, frequencyOf(profile))).toISOString();
+  const r = searchOf(state).reads;
+  const keys = r && r.period === period ? r.keys : [];
+  const budget = number === null ? null : number * graph().judge.readsPerJob;
+  return { period, keys, budget, left: budget === null ? null : Math.max(0, budget - keys.length) };
+}
+
 // What the parent reads to plan one round.
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 const inputText = (h) => {

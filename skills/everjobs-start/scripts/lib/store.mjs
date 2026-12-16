@@ -12,9 +12,12 @@ export const SCHEMA_VERSION = 1;
 // "leave it" record compare versions, never clocks.
 export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
-// The check marks a job it keeps `fit` (the person would apply) or `possible` (one real doubt or two small ones are left, named in the line). A job it
-// does not keep goes to `skipped` with a reason. The score orders jobs inside a mark: every list shows fit jobs, then possible ones.
+// The judge gives a number from 0 to 100 and code makes the mark from it, here and nowhere else: at or over the upper line `fit` (the person would
+// apply), at or over the lower line `possible` (a doubt is left, named in the line), under it null (the job is skipped, with the line as its
+// reason). The lines are in graph.json, and the person's own `unattended.minScore` takes the place of the upper one. The number orders jobs
+// inside a mark: every list shows fit jobs, then possible ones.
 export const MARKS = ['fit', 'possible'];
+export const markOf = (number, floor = null) => { const j = graph().judge; return number >= (floor ?? j.fit) ? 'fit' : number >= j.possible ? 'possible' : null; };
 const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
 export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?? -1) - (a.fit ?? -1);
 // A job that passed the check: it was reviewed (or went on) and the check kept it as fit or possible. Intros and emails go only to
@@ -196,22 +199,24 @@ export function applyOp(state, op) {
   const job = op.key ? state.jobs[op.key] : null;
   if (op.key && !job && op.op !== 'contact') throw new Error(`unknown job: ${op.key}`);
   switch (op.op) {
-    case 'rank':
+    case 'rank': {
       if (typeof op.fit !== 'number' || op.fit < 0 || op.fit > 100) throw new Error('rank needs fit 0..100');
-      if (!MARKS.includes(op.mark)) throw new Error('rank needs mark "fit" or "possible" (a job that does not fit is a transition to skipped with a reason)');
-      if (op.mark === 'possible' && !String(op.line || '').trim()) throw new Error('a possible job names its doubts in line');
+      // Only a job that `J review show` showed in full takes a result: a mark an older check sends is ignored, code makes it from the number.
+      if (!job.reviewRead) throw new Error(`rank of ${op.key} needs a full read: run J review show with it first`);
+      // A job that is already reviewed or further keeps its place when it no longer fits: it is `possible`, and the person decides.
+      const mark = markOf(op.fit, op.floor) || (job.status === 'new' ? null : 'possible');
+      if (mark !== 'fit' && !String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
       // The titles of the people on this job's own team, for the contact search: the check judges them from the posting.
-      if (op.contactTitles !== undefined && !(Array.isArray(op.contactTitles) && op.contactTitles.length >= 1 && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`rank contactTitles is 1 to ${CONTACT_TITLES_MAX} job titles of up to 60 characters`);
+      if (op.contactTitles !== undefined && !(Array.isArray(op.contactTitles) && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`rank contactTitles is up to ${CONTACT_TITLES_MAX} job titles of up to 60 characters`);
       job.fit = op.fit;
-      job.mark = op.mark;
+      job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
-      job.contactTitles = op.contactTitles ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
+      job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
       // The place verdict and the exact place list it was judged against; a new rank replaces both, so an old verdict never outlives it.
       if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw new Error('rank placeFit must be yes, no or unsure');
       job.placeFit = op.placeFit || null;
-      // The wants the review read (`J review show` saved their version on the job): the verdict names them. A rank with no show before it
-      // names the wants as the caller read them now (`op.wants`: state holds no profile).
-      job.wantsFor = (job.reviewRead && job.reviewRead.wants) || op.wants || null;
+      // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
+      job.wantsFor = job.reviewRead.wants || null;
       delete job.reviewRead;
       // The review covers the text it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // text). A job due again takes a rank only with its `rev`.
@@ -219,10 +224,18 @@ export function applyOp(state, op) {
       if (op.rev === undefined && reviewStale(job)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);
       job.reviewedHash = job.hash;
       delete job.reviewAgain;
+      // A new job moves with its mark: reviewed, or skipped with the line as its reason.
+      if (job.status === 'new') {
+        job.status = mark ? 'reviewed' : 'skipped';
+        bump(job);
+        job.statusAt = new Date().toISOString();
+        if (!mark) job.skipReason = job.fitLine.slice(0, 160);
+      }
       // The time of the first check, kept through any later review: the first-run pick reads it to tell a job the person could see in
       // the pick from one a later search found.
       job.checkedAt ||= new Date().toISOString();
       break;
+    }
     case 'titles':
       // The contact lookup's titles for a job's own team: nothing else changes, so a review that is due stays due.
       if (!(Array.isArray(op.contactTitles) && op.contactTitles.length >= 1 && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`titles needs contactTitles: 1 to ${CONTACT_TITLES_MAX} titles of at most 60 characters`);
