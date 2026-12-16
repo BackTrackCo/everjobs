@@ -265,3 +265,45 @@ test('a stored watch list passes J profile set, a write that saves one is refuse
   J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
 });
+
+// The left hash of no_match and no_careers_page held the watched boards of the company. A state saved before they went has the old value.
+const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const oldHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
+const leftJob = (n, reason, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
+const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: oldHash(j, boardsOf(j)) } }; } });
+const workNow = () => J('work', '--commit').json;
+
+test('jobs left before the change stay left after the update: no hash change brings one back and no employer page item is made', () => {
+  reset();
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+  const a = leftJob(1, 'no_match');
+  const b = leftJob(2, 'no_careers_page');
+  seed([[a, 'no_match'], [b, 'no_careers_page']]);
+  const w = workNow();
+  assert.deepEqual((w.items || []).filter((i) => i.reason === 'employer_page'), []);
+  const jobs = store.loadState().jobs;
+  assert.equal(jobs[a.key].left.reason, 'no_match');
+  assert.equal(jobs[b.key].left.reason, 'no_careers_page');
+});
+
+test('a left job whose own input changed after it was left still comes back', () => {
+  reset();
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+  const a = leftJob(3, 'no_match');
+  seed([[a, 'no_match']]);
+  store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
+  const w = workNow();
+  assert.equal(store.loadState().jobs[a.key].left, null);
+  assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
+});
+
+test('a person with a watch list: the left jobs of a watched company stay left too, and the list is removed', () => {
+  reset();
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 4', ats: 'greenhouse', token: 'leftco4' }] });
+  const a = leftJob(4, 'no_match');
+  seed([[a, 'no_match']], () => ['greenhouse:leftco4']);
+  workNow();
+  assert.equal(store.loadState().jobs[a.key].left.reason, 'no_match');
+  assert.equal(readProfile().watch, undefined);
+});

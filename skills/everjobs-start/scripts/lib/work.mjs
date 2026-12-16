@@ -134,11 +134,26 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   }
   return sha(canonical(parts)).slice(0, 16);
 }
+// A job left as no_match or no_careers_page kept a hash that also held the board of a watched company. Watched companies are gone, so the
+// hash no longer holds it, and without this step every such job would come back once. A stored hash that equals the old formula
+// (with no watched board, or with the one of a company on the person's old watch list) is replaced by the new one. A job whose own
+// inputs changed since it was left matches neither and comes back as before. An old watch entry that gives no name is read as
+// any company, because the board it named cannot be matched to a company here.
+const LEFT_BOARD_REASONS = ['no_match', 'no_careers_page'];
+const oldLeftHash = (job, boards) => sha(canonical({ hash: job.hash, closed: job.status === 'closed', alsoAt: job.alsoAt || [], links: job.applyLinks || [], ep: job.employerPosting ? [job.employerPosting.url, job.employerPosting.confidence] : null, boards })).slice(0, 16);
+const watchedFor = (profile, job) => {
+  const list = Array.isArray(profile.watch) ? profile.watch : [];
+  const co = employerName(job.company);
+  return list.filter((w) => { const n = w && (w.name || w.token); return !n || employerName(n) === co; });
+};
+const carriedLeft = (j, profile) => LEFT_BOARD_REASONS.includes(j.left.reason) && (j.left.inputs === oldLeftHash(j, []) || watchedFor(profile, j).length > 0);
+export const staleLeftJobs = (raw, profile) => Object.values((raw && raw.jobs) || {}).filter((j) => j && j.left && j.left.inputs !== inputsHash({}, j, {}, profile, j.left.reason) && carriedLeft(j, profile));
+export const adoptLeftHashes = (state, profile) => { for (const j of staleLeftJobs(state, profile)) j.left = { ...j.left, inputs: inputsHash(state, j, {}, profile, j.left.reason) }; };
 export function leaveRecord(state, job, overlay, reason, profile = {}) {
   if (!LEAVE_REASONS.includes(reason)) throw new Error(`the reason is one of ${LEAVE_REASONS.join(', ')}`);
   return { reason, at: new Date().toISOString(), inputs: inputsHash(state, job, overlay, profile, reason) };
 }
-export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason));
+export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && (job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason) || carriedLeft(job, profile)));
 
 // Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
@@ -762,6 +777,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
       state.notified = n.next;
+      adoptLeftHashes(state, profile); // the hash of a job left before watched companies went is carried over, so an update brings none back
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(state, j, overlay, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes

@@ -16,6 +16,7 @@ import { resumeHeld } from './held.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
+import { adoptLeftHashes, staleLeftJobs } from './work.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
@@ -85,6 +86,16 @@ export const ITEMS = [
     id: 'resume_facts', kind: 'code',
     needed: ({ profile }) => Object.keys(missingFromResume(profile)).length > 0,
     run: () => { const r = takeResumeFacts(readProfile()); return r ? r.say : null; },
+  },
+  {
+    // Runs before old_profile_fields, which removes the watch list this reads.
+    id: 'left_hash_without_boards', kind: 'code',
+    needed: ({ profile, raw }) => staleLeftJobs(raw, profile).length > 0,
+    run: () => {
+      const profile = readProfile();
+      updateState((s) => { adoptLeftHashes(s, profile); });
+      return null;
+    },
   },
   {
     id: 'old_profile_fields', kind: 'code',
