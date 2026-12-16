@@ -48,7 +48,7 @@ It never applies on job sites such as LinkedIn or Indeed, because their terms ba
 
 Changes to your consents or writing approvals show up in your next report and as a notification (unless you turned notifications off), so you can spot one you did not make.
 
-The plugin ships no hooks. It changes one Claude Code setting, auto-update for the eververb catalog, and only after your yes. Full rules: [`SKILL.md`](skills/everjobs-start/SKILL.md).
+The plugin ships one hook: after a compaction or a resume, it prints the skill text again, only in a session that started everjobs-start. It changes one Claude Code setting, auto-update for the eververb catalog, and only after your yes. Full rules: [`SKILL.md`](skills/everjobs-start/SKILL.md).
 
 ## Where your data goes
 

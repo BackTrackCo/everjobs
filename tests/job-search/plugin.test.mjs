@@ -9,7 +9,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
 const walk = (d, skip = new Set(['.git', 'node_modules'])) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (skip.has(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name), skip) : [path.join(d, e.name)]));
 
-test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, hooks, agents or servers', () => {
+test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, agents or servers and no hooks key (its one hook file is at the default place)', () => {
   const m = json('.claude-plugin', 'marketplace.json');
   assert.equal(m.name, 'everjobs-dev');
   assert.match(m.metadata.description, /public catalog is BackTrackCo\/eververb/);
@@ -26,10 +26,11 @@ test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, an
   assert.match(read('LICENSE'), /^MIT License\n\nCopyright \(c\) 2026 BackTrack PBC\n/);
 });
 
-test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; no hooks, no agents, no tag workflow', () => {
+test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; one SessionStart hook, no agents, no tag workflow', () => {
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'skills')), ['everjobs-start']);
   assert.match(read('skills', 'everjobs-start', 'SKILL.md'), /^---\nname: everjobs-start\n/);
-  for (const d of ['hooks', 'agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'hooks')).sort(), ['hooks.json', 'skill-again.mjs']);
+  for (const d of ['agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
   assert.equal(fs.existsSync(path.join(ROOT, '.github', 'workflows', 'tag.yml')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'writing')), false);
 });
