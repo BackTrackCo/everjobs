@@ -18,6 +18,8 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // YC's role pages, by their own slugs. Which one fits the person's role is the model's call at setup (`search.ycRole`); code checks
 // only that it is one of these. No page named, or "none": no YC read.
+// Why J yc reads nothing for this person, or undefined.
+export const ycOff = (profile) => (profile.yc === false ? 'Y Combinator is off for this person' : profile.freelance === 'only' ? 'Y Combinator jobs are not read when the person wants freelance work only' : undefined);
 export function ycRoleSlug(profile) {
   const r = (profile.search || {}).ycRole;
   return YC_ROLES.includes(r) ? r : null;

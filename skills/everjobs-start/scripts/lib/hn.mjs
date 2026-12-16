@@ -64,6 +64,8 @@ async function readThreadBy({ fetch, words, threadOf, kind, keep = () => true, f
   }
   return { thread: thread.id, title: thread.title, createdAt: thread.createdAt, kept };
 }
+// Why J hn reads nothing for this person, or undefined.
+export const hnOff = (profile) => (profile.hn === false ? 'Hacker News is off for this person' : undefined);
 export const readThread = ({ fetch, words = [], foundBy = 'hn' }) => readThreadBy({ foundBy, fetch, words, threadOf: latestHiringThread, kind: 'comment', keep: isFreelancerClientPost });
 
 // Job stories: new ids only, one request at a time, saved every 20 items and at the time budget.

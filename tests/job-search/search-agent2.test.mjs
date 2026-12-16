@@ -470,7 +470,7 @@ test('the board probes of one hand-in run at the same time, and the jobs keep th
 });
 
 // ---- the last look ----------------------------------------------------------------------------------------------------------------
-test('a read with the label yc or hn is not a slice, only the id of a slice search makes a line of a slice; J yc prints its keys, and refuses when the role has no YC page', async () => {
+test('a read with the label yc or hn is not a slice, only the id of a slice search makes a line of a slice; J yc prints its keys', async () => {
   reset();
   const run = (n, foundBy) => ing.ingest({ obj: doc([posting(n)]), state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy, noClock: true });
   await run(201, 'yc');
@@ -482,11 +482,6 @@ test('a read with the label yc or hn is not a slice, only the id of a slice sear
   assert.deepEqual(titles.sort(), ['Backend Engineer 201', 'Backend Engineer 202'], 'at need 0 the watcher\'s jobs are still handed out, the slice line is not');
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'none' } })]);
-  const off = runJobs(h, ['yc'], { offline: true });
-  assert.equal(off.code, 0, off.stdout);
-  assert.equal(off.json.asked, false);
-  assert.ok(off.json.off);
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto', ycRole: 'software-engineer' } })]);
   const y = runJobs(h, ['yc'], { offline: true });
   assert.equal(y.code, 0, y.stdout);
   assert.ok(Array.isArray(y.json.keys) && y.json.search === 's1');

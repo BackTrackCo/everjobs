@@ -236,6 +236,5 @@ test('J yc runs through the CLI with no network in a test home: no role page fit
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'pastry chef', place: 'Berlin' } })]);
   const r = runJobs(home, ['yc']);
   assert.equal(r.code, 0);
-  assert.equal(r.json.asked, false);
-  assert.ok(r.json.off);
+  assert.equal(r.json.requests, 0);
 });
