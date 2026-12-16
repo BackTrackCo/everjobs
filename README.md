@@ -28,12 +28,12 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 
 | | Free | With Tenjin (optional, paid per search) |
 | --- | --- | --- |
-| Jobs | Boards of companies you watch (Greenhouse, Lever, Ashby), public company boards, Hacker News "Who is hiring?", Y Combinator jobs, web search | Also LinkedIn, Indeed and other job boards, and hiring posts on X |
+| Jobs | Public company boards (Greenhouse, Lever, Ashby), Hacker News "Who is hiring?", Y Combinator jobs, web search | Also LinkedIn, Indeed and other job boards, and hiring posts on X |
 | People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
 | Events | Public event pages | Also the web, and posts on X and LinkedIn |
 | Writing | Claude Opus writes your answers using your writing rules | Tenjin's writer writes them instead, so you use less of your Claude plan |
 
-To watch a company, ask for it by name or careers link. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
+To search one company's board, name it. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
 
 ## How you apply
 

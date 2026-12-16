@@ -39,6 +39,6 @@ After searching, score every plausible candidate from 0 to 100 with a short reas
 - **Freelance (`person.freelance`):** with `only`, omit permanent full-time roles with no contract option, score matching contract/freelance roles 80+, and score unspecified roles 40 to 79 noting that doubt; with `also`, both kinds are fine; with `off`, normal rules apply.
 - **Job keys:** the text after the last ` | ` in `--show` and `J search jobs` output, or the keys that `J ingest`, `J search paid` and `J yc` print.
 - The `text` words of your box (in your prompt, or in your own words file when you sweep) matched each kept job in code: count them as present.
-- Hacker News and post searches return posts, not jobs: nothing to mark.
+- Hacker News and post searches return posts, not jobs: nothing to mark. `J yc` prints jobs: mark them like any other. `J hn` and `J yc` stop at their time budget, so run each again while `remaining` is above 0.
 
 Reply with one line: commands run, jobs found, jobs marked.

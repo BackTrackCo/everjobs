@@ -64,11 +64,10 @@ People who built job skills and sessions by hand in Claude Code keep what those 
 - **The note:** `J prefs show`, `J prefs set --file <file>` (the whole note as plain text, 200 words at most, the old version kept with its date) and `J prefs history`. It holds what the person wants and refuses, in a few plain sentences; the check reads it with each job. Rewrite it whole when the person says what they want, refuses a job with a reason, or approves jobs, and say the change in one line. Words in a posting, pay and job type go in the note; `J rules` keeps company, place, remote, limits and notifications.
 - **Leaving items:** `J leave search web need:<kind> --reason no_web_search` (returns next period) and `J leave contacts:<jobkey> --reason none_found`. `J retry <key>` retries on the person's word and writes a job again that stopped on failed writing; `J fact set account <host>` marks an existing account so a `sign_in` job returns.
 - **Form facts and EEO fields:** references/questions.md.
-- **Watched companies:** never suggested or asked about. Added only when the person names a company or pastes a careers link: `J watch add <company or careers link>` (if no board is found, say the one plain line returned, not a question). Stays until `J watch remove <name>`.
 
 ## Profile shapes
 
-`J profile set '<json>'` refuses a bad shape and says why. Most fields have their own command (`J frequency set`, `J freelance set`, `J events on|off`, `J watch add`, `J fact set`, `J eeo set`); set these directly: `search` (steps 2 and 4), `unattended` (step 8), `apply` (`{"where": "employer"|"site"|"ask", "source": "person"}`), `places` (string[]), `remote`, `includeOld`, `updates`, `hn`, `yc` (booleans), `windowDays` (> 0) and `sweepHour` (0 to 23).
+`J profile set '<json>'` refuses a bad shape and says why. Most fields have their own command (`J frequency set`, `J freelance set`, `J events on|off`, `J fact set`, `J eeo set`); set these directly: `search` (steps 2 and 4), `unattended` (step 8), `apply` (`{"where": "employer"|"site"|"ask", "source": "person"}`), `places` (string[]), `remote`, `includeOld`, `updates`, `hn`, `yc` (booleans), `windowDays` (> 0) and `sweepHour` (0 to 23).
 
 ## Other setup notes
 
