@@ -203,20 +203,14 @@ test('the report shows the one-line fit, the pay if shown, and the jobs that rev
   assert.equal(store.loadState().jobs[a.key].skipReason, 'too senior');
 });
 
-// ---- 11. the Tenjin line -----------------------------------------------------
-test('without Tenjin the reply ends with one line about what it adds; the report file does not carry it', () => {
+// ---- 11. no Tenjin line -----------------------------------------------------
+test('without Tenjin neither the reply nor the report file carries a line about it', () => {
   reset();
   const r = runJobs(home, ['report']);
-  const lines = r.stdout.trimEnd().split('\n');
-  assert.match(lines.at(-1), /^Tenjin is not installed\. With it I can also add more job-board listings and find people to write to\. Ask me to set it up\.$/);
-  assert.doesNotMatch(lines.at(-1), /\$|price|cost/i);
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.stdout, /Tenjin/);
   const file = fs.readFileSync(path.join(home, '.tenjin-skills', 'job-search', 'reports', `${new Date().toISOString().slice(0, 10)}.md`), 'utf8');
-  assert.doesNotMatch(file, /Tenjin is not installed/);
-  const bin = path.join(home, '.local', 'bin');
-  fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'tenjin'), '#!/bin/sh\necho "0.1.0-alpha.35"\n', { mode: 0o755 });
-  assert.doesNotMatch(runJobs(home, ['report']).stdout, /Tenjin is not installed/);
-  fs.rmSync(path.join(bin, 'tenjin'));
+  assert.doesNotMatch(file, /Tenjin/);
 });
 
 // ---- the career-ops compatibility feature is gone --------------------------------------

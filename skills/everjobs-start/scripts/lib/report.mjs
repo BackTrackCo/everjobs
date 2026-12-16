@@ -1,4 +1,4 @@
-import { notifyLine, plannedJobs, stillLeft, tenjinHint } from './work.mjs';
+import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
@@ -339,7 +339,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   L.push('', '## Sources held this run');
   if (held.length) for (const h of held) L.push(`- ${h.detail}`);
   else L.push('- none');
-  if (state.held.some((h) => h.reason === 'tenjin_setup')) L.push('', '## Waiting for Tenjin', '- The round runs through the router once Tenjin is ready; until then it is held for this period.');
   const noTenjin = state.held.find((h) => h.reason === 'tenjin_missing');
   const skip = noTenjin ? `no Tenjin (${noTenjin.detail})` : state.routed && state.routed.skipReason;
   if (skip) L.push('', `## The routed search did not run`, `- ${skip}. The watched boards still ran.`);
@@ -414,9 +413,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', '## Consent changes (check that each one was yours)');
     for (const c of consent) L.push(`- ${c.at.slice(0, 16).replace('T', ' ')}: ${c.what}. Say so if this was not you; \`consent revoke\` undoes it.`);
   }
-  const hints = ['employer_posting'].map((m) => tenjinHint(state, m)).filter(Boolean);
-  const stuckNoPosting = jobs.filter((j) => !j.employerPosting && j.unresolved && !['skipped', 'closed'].includes(j.status)).length;
-  if (hints.length && stuckNoPosting) L.push('', hints[0].line);
   if (moneyText.length) L.push('', ...moneyText);
   // Every job the contacts search did not cover says so with its reason; "returned nothing" only after a search ran.
   const contactNotes = jobs.filter((j) => j.contactsStatus && (j.contactsStatus.state === 'searched' ? (j.contactsStatus.found > j.contactsStatus.kept || !(state.contacts[j.key] || []).length) : !(state.contacts[j.key] || []).length && (state.contactsRequested || []).includes(j.key)));
