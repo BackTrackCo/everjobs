@@ -90,6 +90,16 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
 });
 
+test('upkeep saves again the hash of a job left as a low score, so the upgrade alone brings it back to no work', () => {
+  const j = { ...reviewed({ status: 'reviewed', fit: 40, mark: 'possible' }), wantsFor: undefined };
+  reset(j);
+  store.updateState((s) => { s.jobs[j.key].left = { reason: 'low_score', at: new Date(NOW).toISOString(), inputs: 'hash-of-the-earlier-build' }; });
+  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), false, 'control: the saved hash no longer matches');
+  J('start', 'status');
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')); // upkeep may have changed other settings of this fixture
+  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, saved), true);
+});
+
 test('the version is the hash of the person block the review is shown: freelance, role words and the resume start are in it', () => {
   reset();
   const job = { ...reviewed(), wantsFor: wantsNow() };

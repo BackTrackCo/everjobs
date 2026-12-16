@@ -12,6 +12,7 @@ import { addRule, isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { keepConsentThrough } from './consentmove.mjs';
 import { wantsVersion } from './wants.mjs';
+import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
@@ -44,8 +45,7 @@ const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_c
 const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
 // An old verdict is stamped with the wants as they are now only when that is true: it judged the places that are saved now (its `placeFitFor`,
 // when it has one). Any other stays unstamped, so it is reviewed again.
-const sameList = (a, b) => JSON.stringify([...a].map(String).sort()) === JSON.stringify([...b].map(String).sort());
-const stampable = (j, profile) => unstamped(j) && (!Array.isArray(j.placeFitFor) || sameList(j.placeFitFor, placesOf(profile)));
+const stampable = (j, profile) => unstamped(j) && (!Array.isArray(j.placeFitFor) || samePlaces(j.placeFitFor, placesOf(profile)));
 // A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
 const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
@@ -202,7 +202,8 @@ export const ITEMS = [
       const profile = readProfile();
       const { minScore, ...rest } = profile.unattended;
       writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
-      return `Jobs with a doubt no longer wait for your yes. Say 'ask me about them too' to get them back.`;
+      // Only a person in sending automatically sees a change: there a job with a doubt is set aside and counted in the report.
+      return profile.applyMode === 'auto_no_new' ? `Jobs with a doubt are now set aside and counted in your report, and no longer wait for your yes. Say 'ask me about them too' to get them back.` : null;
     },
   },
   {
@@ -214,8 +215,13 @@ export const ITEMS = [
       const profile = readProfile();
       const wv = wantsVersion(profile);
       let left = 0;
-      updateState((s) => { for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; else if (unstamped(j)) left++; } });
-      return `I marked the reviewed jobs with the wants they were reviewed against.${left ? ` ${left} reviewed against other places, or before your level words, will be reviewed again.` : ''}`;
+      const overlay = loadOverlay();
+      updateState((s) => {
+        for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; else if (unstamped(j)) left++; }
+        // The hash of a job left as a low score holds the wants now: save it again, so the upgrade alone brings no left job back.
+        for (const j of jobsOf(s)) if (j.left && j.left.reason === 'low_score') j.left = { ...j.left, inputs: inputsHash(s, j, overlay, profile, 'low_score') };
+      });
+      return `I marked the reviewed jobs with the wants they were reviewed against.${left ? ` ${left} reviewed against other places will be reviewed again.` : ''}`;
     },
   },
   {

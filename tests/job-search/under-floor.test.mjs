@@ -100,7 +100,13 @@ test('upkeep removes a saved minScore of 0, says so once', async () => {
   assert.equal(store.loadState().upkeepSaid.filter((l) => /no longer wait for your yes/.test(l)).length, 1);
   up.upkeep({ save: false });
   assert.equal(store.loadState().upkeepSaid.filter((l) => /no longer wait for your yes/.test(l)).length, 1, 'said one time');
-  assert.match(store.loadState().upkeepSaid.join(' '), /Jobs with a doubt no longer wait for your yes\. Say 'ask me about them too'/);
+  assert.match(store.loadState().upkeepSaid.join(' '), /Jobs with a doubt are now set aside and counted in your report, and no longer wait for your yes\. Say 'ask me about them too'/);
+  // a person in an attended mode has the 0 removed and hears nothing
+  writeJsonAtomic(file, { ...profile, applyMode: 'attended' });
+  store.updateState((s) => { s.upkeepSaid = []; });
+  up.upkeep({ save: false });
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).unattended.minScore, undefined);
+  assert.deepEqual(store.loadState().upkeepSaid, [], 'attended: no line');
 });
 
 test('a kept possible job takes a place in the period, a possible job under the floor does not, and the gate still sends the kept one only by its own rules', async () => {
