@@ -5,7 +5,6 @@ import { fakeFetch, fixture, tmpHome } from './helpers/env.mjs';
 tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
-const sweep = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
@@ -55,15 +54,6 @@ test('a second ingest of the same file adds nothing: dedupe across runs', async 
   const again = await run(doc());
   assert.equal(again.added, 0);
   assert.equal(Object.keys(store.loadState().jobs).length, 3);
-});
-
-test('dedupe across routed postings and watched boards: one job, same key', async () => {
-  reset();
-  const payload = await sweep.runSweep({ state: store.loadState(), profile: { includeOld: true, watch: [{ url: 'https://boards.greenhouse.io/figma' }] }, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': board }), now: NOW });
-  sweep.persist(payload);
-  const before = Object.values(store.loadState().jobs).filter((j) => j.employerPosting).length;
-  await run(doc());
-  assert.equal(Object.values(store.loadState().jobs).filter((j) => j.employerPosting).length, before, 'the routed posting is already a watched job');
 });
 
 test('a schema failure holds the source, with the reason, and invents nothing', async () => {
@@ -160,17 +150,16 @@ test('search_due: with Tenjin it is the plan of the round, due at the first run;
   assert.equal(work.buildWorkList(s, empty, NOW, {}).items.length, 0, 'no search settings, no item');
 });
 
-test('the report: new jobs with their board, apply yourself with a reason, held sources, watched boards, cost', async () => {
+test('the report: new jobs with their board, apply yourself with a reason, held sources, cost', async () => {
   reset();
   await run(doc());
   const s = store.loadState();
   s.held.push({ reason: 'source_empty', detail: 'Figma (greenhouse:figma): http 500' });
-  s.watched = { checked: 2, ok: 1, at: 'x' };
-  const text = report.renderReport(s, empty, { now: NOW, profile: { watch: [{ url: 'https://boards.greenhouse.io/figma' }] } });
+  const text = report.renderReport(s, empty, { now: NOW });
   assert.match(text, /0 reviewed jobs have an employer posting ready to apply on \(no board yet\); 1 new job still waits for review\./);
   assert.match(text, /## Apply yourself \(2\)[\s\S]*Globex: only a board that may not be the employer's was found\. https:\/\/www\.example-jobs\.test\/view\/2/);
   assert.match(text, /## Sources held this run[\s\S]*http 500/);
-  assert.match(text, /Watched boards checked: 1 of 2 answered/);
+  assert.doesNotMatch(text, /Watched boards/);
   assert.match(text, /Cost the router reported: \$0\.01/);
   assert.doesNotMatch(text, /did not run/);
 });
@@ -185,17 +174,14 @@ test('the ready count: only reviewed jobs with an exact or confirmed employer po
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an employer posting ready/);
 });
 
-test('the "routed search did not run" row names the reason, and the watched boards still run', async () => {
+test('the "routed search did not run" row names the reason', async () => {
   reset();
   store.updateState((s) => { s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /## The routed search did not run\n- no Tenjin \(missing\)\. The watched boards still ran\./);
+  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /## The routed search did not run\n- no Tenjin \(missing\)\./);
   reset();
   const home = process.env.HOME;
   assert.equal(runJobs(home, ['routed', 'skip', 'no Tenjin request tool until the next session']).code, 0);
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /request tool until the next session\. The watched boards still ran/);
-  // a sweep of watched boards works with no Tenjin at all
-  const payload = await sweep.runSweep({ state: store.loadState(), profile: { watch: [{ url: 'https://boards.greenhouse.io/figma' }], includeOld: true }, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': board }), now: NOW });
-  assert.ok(payload.jobs.length > 0);
+  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /request tool until the next session/);
 });
 
 test('the ingest command reads a file; a broken file holds, exits 4 and never throws', async () => {

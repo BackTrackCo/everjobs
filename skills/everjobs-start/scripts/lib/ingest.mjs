@@ -13,8 +13,9 @@ import { effectiveProfile } from './overlay.mjs';
 import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { loadState, updateState } from './store.mjs';
+import { markFinder } from './searchstate.mjs';
 import { flattenRaw } from './websearch.mjs';
-import { boardLinksOf, emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
+import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 
 // The request tool's envelope status, copied exactly. Only a fulfilled result is clean. Every other word
 // (unverified, running, needs_approval, needs_input, unpaid, failed, native) holds the source for this run.
@@ -24,6 +25,8 @@ export const DELIVERED = ['fulfilled'];
 const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup'];
 const POSTING_NEEDS = ['job_postings', 'hn_hiring_posts'];
 export const OUTCOMES = ['job', 'lead', 'not_hiring', 'no_fit'];
+// An outcome `job` carries the finder's number of its post's jobs, on the scale of references/slice.md (Scoring candidates).
+const badFit = (x) => (Number.isInteger(x.fit) && x.fit >= 0 && x.fit <= 100 && typeof x.why === 'string' && x.why.trim() && x.why.trim().length <= 200 ? null : `post ${x.url} is marked job and needs "fit" (a whole number from 0 to 100, scored as in references/slice.md) and "why" (a few words) in its outcome: add both and ingest the file again`);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
 // The skill's own shape, never a seller's raw body. Code never guesses a field.
@@ -100,6 +103,8 @@ export function validateIngest(o) {
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
+    const noFit = o.outcomes.filter((x) => x.outcome === 'job').map(badFit).filter(Boolean);
+    if (noFit.length) return noFit.join('; ');
     const missing = o.batch.filter((u) => !seen.has(u));
     if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
@@ -159,7 +164,7 @@ export function resultKind(url) {
   return { board, x, reddit, linkedin, post: x || reddit || linkedin, platform: isNeverAutomated(url) };
 }
 
-const salaryText = (s) => (s ? `${s.min ?? ''}-${s.max ?? ''} ${s.currency}/${s.period}` : null);
+const salaryText = (s) => (s ? `${s.min !== null && s.min === s.max ? s.min : `${s.min ?? ''}-${s.max ?? ''}`} ${s.currency}/${s.period}` : null);
 
 // Pure with respect to state: reads a snapshot, returns what to persist.
 // `foundBy` names the search that found each job (the job record keeps it), `windowDays` is the search's own look-back.
@@ -184,7 +189,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (need === 'company_lookup') return planCompany({ obj, state, plan });
   const eff = effectiveProfile(profile, overlay);
   // The routed window runs from the last routed search, never from the board sweep's clock; a window the person set holds.
-  eff.windowDays = profile.windowDays || windowDays || catchUpDays({ sweep: { lastAt: (state.routed || {}).lastSearchAt || null } }, now, 14);
+  eff.windowDays = profile.windowDays || windowDays || catchUpDays((state.routed || {}).lastSearchAt || null, now, 14);
   const boards = new Map();
   const getBoard = async (t) => {
     const id = `${t.ats}:${t.token}`;
@@ -226,6 +231,13 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     }
     // Step 1: an apply link on Greenhouse, Lever or Ashby is exact. A platform link is never used or opened.
     const cl = classifyLinks(p.applyLinks);
+    // A project on a freelance marketplace has no employer name and no employer board: no probe, no careers lookup. It is keyed by its
+    // own link and stays "apply yourself": the person opens it and answers on the site.
+    if (isStr(p.marketplace)) {
+      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, unresolved: 'marketplace', otherSystem: null, workAtStartupUrl: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
+      plan.unresolved++;
+      return;
+    }
     let boardJob = null;
     let ep = null;
     let unresolved = null;
@@ -311,19 +323,19 @@ function planPosts({ obj, state, plan }) {
         if (!post.author) return `post ${o.url} has no author in its record`;
         // An address published word for word in an X post counts like one in an HN comment; with a handle and an address
         // both, the channel is email, and the report still shows the DM link next to it with no second draft.
-        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not word for word in the post`;
+        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not an address that appears in the post (a form like name [at] domain does not count); with no usable address make the post no_fit with reason no_contact`;
         channel = l.email ? 'email' : 'x';
         if (handle && handle.toLowerCase() !== String(post.author).replace(/^@/, '').toLowerCase()) return `lead ${o.url}: the handle must be the post's author from the record`;
       } else if (l.email || handle) {
-        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not word for word in the post`;
-        if (!l.email && handle && !text.includes(handle)) return `lead ${o.url}: the handle is not word for word in the post`;
+        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not an address that appears in the post (a form like name [at] domain does not count); with no usable address make the post no_fit with reason no_contact`;
+        if (!l.email && handle && !text.includes(handle)) return `lead ${o.url}: the handle is not word for word in the post: copy it exactly, or with no contact make the post no_fit with reason no_contact`;
         channel = l.email ? 'email' : 'other';
-      } else return `lead ${o.url}: an HN comment needs an email or a handle that appears in it`;
+      } else return `lead ${o.url}: an HN comment needs an email or a handle that appears in it; with none, make the post no_fit with reason no_contact`;
       // the review must name the opening it found: only then can it have judged it against the role of the person
       if (!String(o.role || l.role || '').trim()) return `lead ${o.url}: name the opening for the person in role`;
       plan.leads.push({ url: o.url, key: leadKey(o.url), source: isX ? 'x' : 'hn', channel, author: post.author || '', handle: isX ? String(post.author).replace(/^@/, '') : handle, email: l.email || null, emailFromPost: Boolean(l.email) && emailsIn(text).includes(l.email), employer: o.employer || l.employer || '', role: o.role || l.role || '', place: o.place || l.place || '', excerpt: text.slice(0, 280), postText: String(post.body || post.text || ''), status: 'new', foundAt: new Date().toISOString(), intro: null, joinedJob: null });
     }
-    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null });
+    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null, ...(o.outcome === 'job' ? { fit: o.fit, why: o.why } : {}) });
     return null;
   })(); if (why) bad.push(why); }
   return bad.length ? bad.join('; ') : null;
@@ -477,7 +489,7 @@ export function persistIngest(plan, now = Date.now()) {
     // The post review (its file is the batch of posts) makes jobs that are read first; a listing or a posting that a search found is a line of a slice.
     // A job that the post review made says so, and from which kind of post (hn, x, linkedin, reddit, web): `via` stays `hn` for the sheet.
     if (plan.need === 'hn_hiring_posts') for (const j of plan.jobs) { j.postReview = true; const post = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); if (post && post.source) j.postSource = post.source; }
-    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search, never a label such as yc or hn
+    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : plan.need === 'freelance' || /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search or the free freelance read, never a label such as yc or hn
     for (const j of plan.jobs) if (!j.foundBy) { const from = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); j.foundBy = (from && from.foundBy) || plan.foundBy || undefined; }
     const added = mergeJobs(state, plan.jobs, at);
     // The jobs of the answer that were known already keep their keys apart from the new ones (a slice can give them a number); a posting that
@@ -563,6 +575,9 @@ export function persistIngest(plan, now = Date.now()) {
         (state.postOutcomes ||= {})[o.outcome] = (state.postOutcomes[o.outcome] || 0) + 1;
         if (o.reason && o.outcome === 'not_hiring') (state.postReasons ||= {})[o.reason] = (state.postReasons[o.reason] || 0) + 1;
       }
+      // the number of a reviewed post goes to the jobs it made, unless a job already has one
+      const nums = plan.outcomes.filter((o) => o.outcome === 'job' && o.fit !== undefined);
+      if (nums.length) markFinder(state, Object.values(state.jobs).filter((j) => !j.finder).flatMap((j) => { const o = nums.find((x) => x.url === j.fromPost); return o ? [{ key: j.key, fit: o.fit, why: o.why }] : []; }), Date.parse(at) || Date.now());
       for (const l of plan.leads) {
         const dup = (state.leads || []).find((x) => x.key === l.key || isCrossPostText(x.excerpt, l.excerpt));
         if (dup) {
@@ -618,25 +633,4 @@ function authorContact(state, pj, plan) {
     // set by code only, never by an op: the address appeared word for word in the poster's own post
     if (email) Object.assign(state.contacts[key][state.contacts[key].length - 1], { email, emailFromPost: true, ...(handle ? { handle } : {}) });
   } catch {}
-}
-
-// A hiring post with a Greenhouse, Lever or Ashby link becomes a posting in code, with no model step: the board API is
-// the source of the job, and the post's author becomes its contact.
-export async function resolveBoardPosts({ profile, overlay, fetch, now = Date.now() }) {
-  const state = loadState();
-  const found = (state.posts || []).filter((p) => p.status === 'new' && boardLinksOf(p).length);
-  if (!found.length) return { resolved: 0 };
-  const results = found.flatMap((p) => boardLinksOf(p).map((url) => ({ url })));
-  const plan = await planIngest({ obj: { need: 'web_search', status: 'fulfilled', query: { role: 'post', place: '', remote: false, since: null }, results }, state, profile, overlay, fetch, now });
-  if (plan.held.length) return { resolved: 0, held: plan.held.length }; // a board that did not answer: the posts stay queued
-  plan.noClock = true;
-  plan.outcomes = found.map((p) => ({ url: p.url, outcome: 'job', reason: null }));
-  plan.leads = [];
-  for (const j of plan.jobs) {
-    const ep = j.employerPosting;
-    const p = ep && found.find((x) => boardLinksOf(x).some((u) => { const t = boardTarget([{ url: u }]); return t && t.token === ep.token && String(t.jobId) === String(ep.jobId); }));
-    if (p) j.fromPost = p.url;
-  }
-  persistIngest(plan, now);
-  return { resolved: found.length, added: plan.jobs.length };
 }

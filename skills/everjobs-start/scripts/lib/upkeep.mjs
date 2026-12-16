@@ -11,10 +11,12 @@ import { loadState, stateFile, updateState } from './store.mjs';
 import { isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
 import { keepConsentThrough } from './consentmove.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile } from './answers.mjs';
+import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { isActive as batchOpen } from './batch.mjs';
+import { checkJobSheet } from './prepare.mjs';
+import { buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -28,14 +30,18 @@ const readProfile = () => readJson(profileFile(), {});
 const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v).length === 0);
 
 // Fields that older versions wrote to state.json, with no meaning now: code removes them.
-const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads'];
+const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads', 'signals'];
 // A job record's LinkedIn-only fields, now the job-site fields; code moves them.
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
 // The writing consent is gone: a job held for it waits for the person's yes on the new answer, which `J writing approve` ends.
 const OLD_HOLD = 'writing_needs_yes';
 const oldHold = (j) => ((j.parked && j.parked.reasons) || []).includes(OLD_HOLD);
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
-const staleJobFields = (raw) => jobsOf(raw).some((j) => j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j));
+// A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
+const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
+// The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
+const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
+const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j) || OLD_STATUSES.includes(j.status));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -47,9 +53,12 @@ const eeoWords = (p) => (p && typeof p.eeo === 'string' && p.eeo.trim() && p.eeo
 // text a person's own `J eeo set` of these words gives.
 export const DECLINE_TEXT = 'Decline to answer every voluntary self-identification (EEO) question.';
 const declineAll = (p) => Boolean(p) && typeof p.eeo === 'string' && p.eeo.trim() === 'decline_all' && !hasText(p.eeoText);
+// The companies of an old watch list, by the name the person gave, else the board's token.
+const watchedNames = (p) => (Array.isArray(p.watch) ? p.watch : []).map((w) => (w && (w.name || w.token)) || '').filter(Boolean);
 const profileCodeFixes = (p) => {
   const fixes = [];
   if (p && p.careerOps !== undefined) fixes.push('careerOps');
+  if (p && p.watch !== undefined) fixes.push('watch');
   if (p && p.apply && p.apply.where === 'linkedin') fixes.push('apply.where');
   // Fully auto apply (auto_write) is now Send automatically with both permissions on, so it does for that person what it did before.
   if (p && p.applyMode === 'auto_write') fixes.push('applyMode');
@@ -61,6 +70,12 @@ const profileCodeFixes = (p) => {
 // deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line
 // that names each difference (null when there is none).
 const SEARCH_COPY = ['places', 'roles', 'remote'];
+// A sheet that an optional demographic field held, before it held nothing: built again, it frees the job that it parked.
+const rebuiltWithoutHold = (j, profile, answers) => {
+  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.sheet.eeoMissing || !j.questions) return null;
+  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+  return sheet.eeoMissing ? null : sheet;
+};
 const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
 const copyOffLine = (p, u = p.unattended) => {
   const now = listWords(placesOf(p)) || 'remote jobs';
@@ -97,7 +112,8 @@ export const ITEMS = [
         else delete next[f];
       }
       writeJsonAtomic(profileFile(), next);
-      return 'I removed or renamed profile fields that the skill no longer reads.';
+      const names = watchedNames(profile);
+      return `I removed or renamed profile fields that the skill no longer reads.${names.length ? ` I stopped watching ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} for now. Name a company when you want me to search its board.` : ''}`;
     },
   },
   {
@@ -150,10 +166,33 @@ export const ITEMS = [
           if (j.linkedinUrl !== undefined) { if (!(j.siteLinks || []).length) j.siteLinks = siteLinksOf([j.linkedinUrl]); delete j.linkedinUrl; }
           for (const [from, to] of Object.entries(JOB_MOVES)) if (j[from] !== undefined) { if (j[to] === undefined) j[to] = j[from]; delete j[from]; }
           if (j.applyVia === 'linkedin') j.applyVia = 'site';
+          for (const k of DEAD_JOB_FIELDS) delete j[k];
+          if (OLD_STATUSES.includes(j.status)) j.status = 'submitted';
           if (oldHold(j)) j.parked.reasons = [...new Set(j.parked.reasons.map((r) => (r === OLD_HOLD ? 'new_answer_needs_yes' : r)))].sort();
         }
       });
       return 'I moved saved job records from an older version to the current fields.';
+    },
+  },
+  {
+    id: 'optional_eeo_sheets', kind: 'code',
+    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return jobsOf(raw).some((j) => rebuiltWithoutHold(j, profile, answers)); },
+    run: () => {
+      const profile = readProfile();
+      const answers = loadAnswers().entries;
+      updateState((s) => {
+        for (const j of jobsOf(s)) {
+          const sheet = rebuiltWithoutHold(j, profile, answers);
+          if (!sheet) continue;
+          const before = j.sheet.hash;
+          j.sheet = { ...sheet, passed: false };
+          checkJobSheet(j, null, profile);
+          // A yes covers the sheet the person saw: a changed sheet asks again.
+          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
+          if (j.sheet.hash !== before) { j.fillReady = null; j.submitNow = null; }
+        }
+      });
+      return null;
     },
   },
   {

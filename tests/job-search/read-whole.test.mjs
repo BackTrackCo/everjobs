@@ -76,7 +76,7 @@ test('the batch file gives the whole post, and an email past the 1,000th charact
   const run = (obj) => ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({}), now: NOW });
   const base = { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'product manager', place: '', remote: false, since: null }, postings: [], batch: ['hn:88'], outcomes: [{ url: 'hn:88', outcome: 'lead', role: 'Product Manager' }] };
   const bad = await run({ ...base, leads: [{ url: 'hn:88', email: 'someone@elsewhere.test' }] });
-  assert.match(bad.held[0], /not word for word in the post/);
+  assert.match(bad.held[0], /not an address that appears in the post/);
   const ok = await run({ ...base, leads: [] });
   assert.deepEqual(ok.held, []);
   assert.equal(store.loadState().leads[0].email, 'hire@acme-late.test', 'the one address in the whole post, found by code');

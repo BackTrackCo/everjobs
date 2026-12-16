@@ -82,7 +82,7 @@ test('a file with a post that has no outcome is refused, and every post stays in
   assert.match(r.held[0], /no outcome for 4 posts/);
   assert.equal(store.loadState().posts.length, 5);
   assert.equal(store.loadState().leads.length, 0);
-  assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job' }] }))).held[0], /two outcomes/);
+  assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job', fit: 60, why: 'a fit' }] }))).held[0], /two outcomes/);
   assert.match((await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: 'maybe' })) }))).held[0], /one of job, lead, not_hiring, no_fit/);
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');
 });
@@ -91,14 +91,21 @@ test('outcomes are recorded in the same write as the postings; not_hiring and no
   seed();
   const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/': { jobs: [{ id: 77, title: 'Backend Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: '' }] } });
   const posting = { title: 'Backend Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: 'https://boards.greenhouse.io/acme/jobs/77', publisher: '' }], description: 'x', sourceUrl: 'https://x.com/bo/status/222' };
-  const r = await run(file({ postings: [posting], outcomes: [{ url: posts()[1].url, outcome: 'job' }, { url: posts()[4].url, outcome: 'not_hiring' }, { url: posts()[3].url, outcome: 'no_fit', reason: 'onsite only' }, { url: posts()[0].url, outcome: 'no_fit' }, { url: posts()[2].url, outcome: 'no_fit' }] }), f);
+  const r = await run(file({ postings: [posting], outcomes: [{ url: posts()[1].url, outcome: 'job', fit: 60, why: 'a fit' }, { url: posts()[4].url, outcome: 'not_hiring' }, { url: posts()[3].url, outcome: 'no_fit', reason: 'onsite only' }, { url: posts()[0].url, outcome: 'no_fit' }, { url: posts()[2].url, outcome: 'no_fit' }] }), f);
   assert.equal(r.added, 1);
   const s = store.loadState();
   assert.equal(s.posts.length, 0);
   assert.deepEqual(s.postOutcomes, { job: 1, not_hiring: 1, no_fit: 3 });
   assert.match(report.renderReport(s, empty, { now: NOW }), /Hiring posts set aside: 1 not hiring, 3 no fit\./);
   seed();
-  assert.match((await run(file({ postings: [], outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 1 ? 'job' : 'no_fit' })) }))).held[0], /marked job but has no posting/);
+  assert.match((await run(file({ postings: [], outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 1 ? 'job' : 'no_fit', ...(i === 1 ? { fit: 60, why: 'a fit' } : {}) })) }))).held[0], /marked job but has no posting/);
+});
+
+test('a file with two job outcomes with no fit is refused once, naming both posts', async () => {
+  seed();
+  const r = await run(file({ postings: [], outcomes: posts().map((p, i) => ({ url: p.url, outcome: i < 2 ? 'job' : 'no_fit' })) }));
+  assert.match(r.held[0], new RegExp(`${posts()[0].url.replace(/[.?]/g, '.')}[\\s\\S]*${posts()[1].url.replace(/[.?]/g, '.')}`));
+  assert.equal(store.loadState().posts.length, 5, 'nothing was recorded');
 });
 
 test('a lead keeps the X handle from the post record, an HN email only word for word, and is stored once per post', async () => {
@@ -108,9 +115,11 @@ test('a lead keeps the X handle from the post record, an HN email only word for 
   const bad = await run(file({ outcomes, leads: [{ url: posts()[0].url, handle: 'someone_else' }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
   assert.match(bad.held[0], /handle must be the post's author from the record/);
   const wrongEmail = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'attacker@evil.test' }] }));
-  assert.match(wrongEmail.held[0], /not word for word in the post/);
+  assert.match(wrongEmail.held[0], /not an address that appears in the post/);
+  assert.match(wrongEmail.held[0], /\[at\] domain does not count.*no_fit with reason no_contact/, 'the refusal names the way out');
   const noWay = await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 3 ? 'lead' : 'no_fit' })), leads: [{ url: posts()[3].url }] }));
   assert.match(noWay.held[0], /needs an email or a handle that appears in it/);
+  assert.match(noWay.held[0], /no_fit with reason no_contact/, 'the refusal names the way out');
   assert.equal(store.loadState().posts.length, 5, 'nothing was recorded by the refused files');
   const ok = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
   assert.equal(ok.held.length, 0);

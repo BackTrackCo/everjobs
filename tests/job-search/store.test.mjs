@@ -21,8 +21,9 @@ test('writes are atomic: no temp files linger, file is valid JSON, mode 0600', (
 });
 
 test('unknown ops are refused and land nothing', () => {
-  assert.throws(() => store.applyOps([{ op: 'signal', kind: 'x' }, { op: 'delete_everything' }]), /unknown op/);
-  assert.equal(store.loadState().signals.counts.x, undefined);
+  assert.throws(() => store.applyOps([{ op: 'contact', key: 'k', name: 'A', title: 'Engineer', sourceUrl: 'https://example.test/team', how: 'team page', cares: 'tools' }, { op: 'delete_everything' }]), /unknown op/);
+  assert.equal(store.loadState().contacts.k, undefined);
+  assert.throws(() => store.applyOps([{ op: 'signal', kind: 'x' }]), /unknown op/, 'the signal op is gone');
   assert.throws(() => store.applyOps([{ op: 'answer', label: 'a', value: '1' }]), /unknown op/, 'answers live in answers.json, not in ops');
 });
 
@@ -77,14 +78,14 @@ test('a state that names itself unreadable by this code is refused', () => {
 });
 
 test('two processes writing 100 ops each land all 200', async () => {
-  store.updateState((s) => { s.signals.counts = {}; });
+  store.updateState((s) => { s.contacts = {}; });
   const writer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs');
   const run = (tag) => new Promise((res, rej) => {
     const p = spawn(process.execPath, [writer, tag, '100'], { env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: process.env.TENJIN_SKILLS_DIR }, stdio: 'inherit' });
     p.on('exit', (c) => (c === 0 ? res() : rej(new Error(`writer exit ${c}`))));
   });
   await Promise.all([run('a'), run('b')]);
-  assert.equal(Object.keys(store.loadState().signals.counts).length, 200);
+  assert.equal(store.loadState().contacts.writer.length, 200);
 });
 
 test('a stale lock whose pid is gone is reclaimed', () => {

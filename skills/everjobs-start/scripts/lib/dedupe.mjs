@@ -57,9 +57,11 @@ export function importMatcher(state) {
     return i === Infinity ? null : apps[i];
   };
 }
-// A job that matches an import is marked once, as skipped (applied before), and keeps the status it had for an undo.
+// A job that matches an import is marked once, as skipped (applied before), and keeps the status it had for an undo. Only a job that has not
+// gone out is marked. A job in any other status is left as it is, also a status of an older version that upkeep has not mapped yet.
+const NOT_SENT = ['new', 'reviewed', 'shortlisted', 'prepared', 'apply_ready', 'stopped'];
 export function markAppliedBefore(job, match) {
-  if (!match || ['skipped', 'closed', 'submitted', 'confirmed', 'interview', 'offer'].includes(job.status)) return false;
+  if (!match || !NOT_SENT.includes(job.status)) return false;
   job.appliedImport = { importId: match.importId, prevStatus: job.status };
   job.status = 'skipped';
   return true;
@@ -116,7 +118,7 @@ export function mergeJobs(state, swept, nowIso) {
     let existing = state.jobs[key];
     // Another job under the same link (a generic apply link, one comment that lists several roles, no link at all) is its own
     // record: only the same posting on the same board may change a title and a company.
-    if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j)) {
+    if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
       key = `${key}#${sha(companyTitleKey(j)).slice(0, 10)}`;
       existing = state.jobs[key];
     }
@@ -148,7 +150,8 @@ export function mergeJobs(state, swept, nowIso) {
     }
     // The same posting found again under another link: a job whose employer posting is this link, or the same company, title and
     // place already live. A different opening on the same board (another job id) and a repost after a close are separate jobs.
-    const twin = Object.values(state.jobs).find((x) => (x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId)));
+    // A marketplace project is its own link: two projects with the same title and the same client label are two jobs.
+    const twin = j.marketplace ? null : Object.values(state.jobs).find((x) => !x.marketplace && ((x.employerPosting && normalizeUrl(x.employerPosting.url) === key) || (companyTitleKey(x) === companyTitleKey(j) && x.place === j.place && x.status !== 'closed' && !(x.sourceId && j.sourceId && x.sourceId !== j.sourceId) && !(x.board && j.board && x.board === j.board && x.sourceId !== j.sourceId))));
     if (twin) {
       twin.alsoAt = [...new Set([...(twin.alsoAt || []), key])];
       if (j.foundBy && twin.foundBy && j.foundBy !== twin.foundBy) twin.alsoFoundBy = [...new Set([...(twin.alsoFoundBy || []), j.foundBy])];

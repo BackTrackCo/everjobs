@@ -61,11 +61,15 @@ test('the contacts of a stopped fit job keep their intro and their unsent email 
   assert.deepEqual(em.candidates(st).map((c) => c.ref), [`contact:${stopped.key}:Lee`]);
 });
 
-test('the author of an HN post becomes a contact whose address is flagged by code, from the post text', async () => {
+test('the author of an HN post that the post review turns into a job becomes a contact whose address is flagged by code, from the post text', async () => {
   reset({ posts: [{ url: 'https://news.ycombinator.com/item?id=77', author: 'poster', source: 'hn', text: 'Acme hiring, mail jobs@acme.test https://job-boards.greenhouse.io/acme/jobs/9', status: 'new' }] });
   const gh = { jobs: [{ id: 9, title: 'Software Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: 'x' }] };
   const fetch = async (u) => ({ ok: true, status: 200, url: u, json: async () => gh, text: async () => '' });
-  await ing.resolveBoardPosts({ profile: {}, overlay: empty, fetch, now: NOW });
+  const url = 'https://news.ycombinator.com/item?id=77';
+  const posting = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: '2026-11-20', employmentType: '', salary: null, applyLinks: [{ url: 'https://job-boards.greenhouse.io/acme/jobs/9', publisher: '' }], description: 'x', sourceUrl: url };
+  const obj = { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, batch: [url], postings: [posting], outcomes: [{ url, outcome: 'job', fit: 60, why: 'a fit', role: 'Software Engineer', employer: 'Acme' }], leads: [] };
+  const out = await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch, now: NOW });
+  assert.deepEqual(out.held, []);
   const c = Object.values(store.loadState().contacts)[0]?.[0];
   assert.ok(c, 'a contact');
   assert.equal(c.emailFromPost, true);
@@ -238,7 +242,7 @@ test('an address published word for word in an X post counts like one in an HN c
   // a made-up address that is not in the post is refused
   store.updateState((s) => { s.posts = [{ url: 'https://x.com/poster_d/status/104', author: 'poster_d', source: 'x', text: 'Hiring', status: 'new' }]; });
   const bad = await ing.ingest({ obj: { ...obj, batch: ['https://x.com/poster_d/status/104'], outcomes: [{ url: 'https://x.com/poster_d/status/104', outcome: 'lead' }], leads: [{ url: 'https://x.com/poster_d/status/104', email: 'ceo@elsewhere.test' }] }, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false }), now: NOW });
-  assert.match(bad.held[0], /not word for word in the post/);
+  assert.match(bad.held[0], /not an address that appears in the post/);
   // the same checks as any email: a batch yes, 90 days, no attachment
   store.updateState((s) => { for (const l of s.leads) l.intro = { channel: l.channel, subject: l.channel === 'email' ? 'Hello' : null, text: 'A short note.', writtenAt: 'x' }; });
   assert.deepEqual(em.candidates(store.loadState()).map((c) => c.to).sort(), ['b@acme-c.test', 'jobs@acme-a.test'], 'the X lead without an address is never an email');

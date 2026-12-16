@@ -68,6 +68,11 @@
     "host": "www.ycombinator.com",
     "paceMs": 5000
   },
+  "freelanceRead": {
+    "paceMs": 3000,
+    "himalayasPages": 3,
+    "wwrCategories": ["remote-programming-jobs", "remote-full-stack-programming-jobs", "remote-back-end-programming-jobs", "remote-front-end-programming-jobs", "remote-design-jobs", "remote-devops-sysadmin-jobs", "remote-product-jobs", "remote-customer-support-jobs", "remote-sales-and-marketing-jobs", "remote-management-and-finance-jobs", "all-other-remote-jobs"]
+  },
   "statuses": [
     "new",
     "reviewed",
@@ -75,11 +80,6 @@
     "prepared",
     "apply_ready",
     "submitted",
-    "confirmed",
-    "interview",
-    "offer",
-    "rejected",
-    "withdrawn",
     "skipped",
     "closed",
     "stopped"
@@ -116,52 +116,29 @@
       "closed"
     ],
     "submitted": [
-      "confirmed",
-      "interview",
-      "rejected",
-      "offer",
-      "withdrawn",
       "closed"
     ],
-    "confirmed": [
-      "interview",
-      "rejected",
-      "withdrawn",
-      "offer"
-    ],
-    "interview": [
-      "rejected",
-      "offer",
-      "withdrawn"
-    ],
     "stopped": [
+      "shortlisted",
       "prepared",
       "closed",
       "skipped"
     ],
     "skipped": [],
-    "closed": [],
-    "rejected": [],
-    "withdrawn": [],
-    "offer": []
+    "closed": []
   },
   "terminal": [
     "skipped",
-    "closed",
-    "rejected",
-    "withdrawn",
-    "offer"
+    "closed"
   ],
   "ops": [
     "rank",
     "titles",
     "warn",
-    "layoff",
     "transition",
     "contact",
     "draft",
     "approve",
-    "signal",
     "intro"
   ],
   "workReasons": [
@@ -173,10 +150,8 @@
     "review_due",
     "reverify_due",
     "contacts_requested",
-    "layoff_due",
     "prepare_due",
     "apply_ready",
-    "follow_up_due",
     "need_due",
     "email_due",
     "referral_list",
@@ -230,7 +205,6 @@
     60
   ],
   "sweep": {
-    "catchUpAfterHours": 20,
     "maxCatchUpDays": 14,
     "defaultHour": 7
   },
@@ -238,7 +212,6 @@
     "verifiedHours": 24,
     "duplicateDays": 90
   },
-  "followUpDays": 14,
   "staleListingDays": 60,
   "prepare": {"setSize": 10},
   "search": {
@@ -247,14 +220,13 @@
   },
   "rows": {
     "firstSinceDays": 30,
-    "noPlaceWords": ["remote", "anywhere", "worldwide", "global", "distributed", "flexible", "position", "role", "job", "work", "working", "based", "friendly", "first", "only", "fully", "eligible", "hybrid", "home", "from", "wfh", "100", "or"],
-    "countryAliases": {"us": ["usa"], "ca": ["can"], "gb": ["uk"], "uk": ["gb"]},
     "boardHosts": ["jobs.ashbyhq.com", "job-boards.greenhouse.io", "boards.greenhouse.io", "jobs.lever.co"],
     "tools": {
       "exa-search": {"kind": "web_search", "fixed": {"type": "lite", "numResults": 10}, "maxHosts": 20, "maxQuery": 400},
       "openwebninja-jsearch": {"kind": "job_postings", "fixed": {"num_pages": 3}, "maxQuery": 300},
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
-      "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true}
+      "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
+      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100}
     }
   },
   "needTemplates": {
@@ -291,6 +263,11 @@
         "via": "tool_id",
         "providerUsd": 0.0022,
         "estimateCents": 0.3
+      },
+      "freelance_jobs": {
+        "via": "tool_id",
+        "providerUsd": 0.008,
+        "estimateCents": 0.8
       },
       "careers_page": {
         "via": "routed_query",
@@ -349,6 +326,10 @@
       "allJobsPerDay": {
         "value": 20,
         "basis": "assumed: new fit jobs a day when no number caps the search"
+      },
+      "upworkSearchesPerRound": {
+        "value": 2,
+        "basis": "assumed: one or two Upwork searches a round for a person who looks for freelance work (references/search.md)"
       },
       "defaultContactJobs": 5,
       "eventsCompaniesShare": {

@@ -248,18 +248,6 @@ export function contactsCountQuestion() {
   ])] };
 }
 
-// A follow-up that is due: what happened with an application. Asked in an attended turn, never a wake. After "They replied",
-// one optional plain question asks what they said (`followUpDetail`). Only the person knows the answer, so no option is marked.
-export function followUpQuestion({ company, title }) {
-  return { questions: [q('Follow-up', `Did you hear back about ${title} at ${company}?`, [
-    { label: 'No reply yet', description: 'Keep waiting; I will ask again in 14 days.' },
-    { label: 'They replied', description: 'Record a reply; I then ask what they said.' },
-    { label: 'Interview', description: 'Record an interview.' },
-    { label: 'Rejected', description: 'Record a rejection and stop following up.' },
-  ])] };
-}
-export const followUpDetail = ({ company }) => plain(`What did ${company} say? You can answer in a sentence, or skip it.`);
-
 // The voluntary demographic fields (gender, race or ethnicity, veteran status, disability) are never a choice question: the answers
 // are the person's own text. At the first form that has them the skill asks this one plain question, built here, naming the fields
 // this form asks. The answer is saved as text (`J eeo set`); on later forms the browser step matches it to the form's own options,
@@ -564,26 +552,27 @@ export function testFormQuestion(job, { chromeOff = false } = {}) {
 
 // A payload is valid when it fits the question tool: 1 to 4 questions, 2 to 4 options each, labels and descriptions
 // present, the first option marked as the default.
-// The question tool shows its own free-text option; no question or option text may name it ("type under Other"). A form's own
-// option that happens to start with "Other" (for example "Other job boards") is fine.
-const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
-// A question whose answer only the person knows (a fact, the terms, a referral, a follow-up), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions']);
+// The question tool shows its own free-text option; no question or option text of our own wording may name it ("type under Other"). A test
+// checks our own wording against it. The employer's own question text (`own: false`) is never checked: an employer's "agency or other?"
+// is its words, and one such question must never refuse the others. A form's own option that starts with "Other" is fine too.
+export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
+// A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions']);
 // `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
-export function validateAsk(p, { marker = true } = {}) {
+export function validateAsk(p, { marker = true, own = true } = {}) {
   const bad = [];
   if (!p || !Array.isArray(p.questions) || p.questions.length < 1 || p.questions.length > 4) return ['1 to 4 questions per call'];
   for (const [i, x] of p.questions.entries()) {
     const at = `question ${i}`;
     if (!x.header || x.header.length > 12) bad.push(`${at}: a short header (12 characters at most)`);
     if (!x.question) bad.push(`${at}: no question text`);
-    if (NAMES_OTHER.test(String(x.question || ''))) bad.push(`${at}: the question text names the free-text option`);
+    if (own && NAMES_OTHER.test(String(x.question || ''))) bad.push(`${at}: the question text names the free-text option`);
     if (!Array.isArray(x.options) || x.options.length < 2 || x.options.length > 4) bad.push(`${at}: 2 to 4 options`);
     else {
       for (const o of x.options) {
         if (!o.label || !o.description || o.description.includes('\n')) bad.push(`${at}: each option needs a label and a one-line description`);
-        if (NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
+        if (own && NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
       }
       if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Yes|Install|Send|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
     }

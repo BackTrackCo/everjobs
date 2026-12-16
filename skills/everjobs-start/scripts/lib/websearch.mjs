@@ -17,7 +17,7 @@ export function webPlan(profile, lastSearchAt = null, now = Date.now()) {
   const freelance = [
     `site:x.com ("freelance" OR "contract") ("looking for" OR "hiring") "${role}"${inPlaces ? ` ${inPlaces}` : ''}`,
     `(site:reddit.com/r/forhire OR site:reddit.com/r/freelance_forhire) "[hiring]" "${role}"`,
-    `("freelance" OR "contract") "${role}"${where ? ` ${where}` : ''} (site:contra.com OR site:upwork.com/freelance-jobs OR site:weworkremotely.com OR site:workingnomads.com)`,
+    `("freelance" OR "contract") "${role}"${where ? ` ${where}` : ''} (site:contra.com OR site:upwork.com/freelance-jobs)`,
   ];
   const queries = fl === 'only'
     ? [`(site:jobs.ashbyhq.com OR site:boards.greenhouse.io OR site:jobs.lever.co) ("contract" OR "freelance") "${role}"${where ? ` ${where}` : ''}`, ...freelance]
