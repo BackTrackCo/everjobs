@@ -4,7 +4,8 @@ These evals check what the agent does: what ends up saved, held or approved, and
 Each case seeds a made-up person and their jobs (`seed.mjs`, with the skill's own commands), sends one message that starts with
 `/everjobs:everjobs-start`, and reads the saved state (`.tenjin-skills/job-search/*.json` in the run's workspace).
 
-- `two-people-*`, "What did you find for me?": each posting is kept or skipped as `data/labels.json` says for that person.
+- `two-people-*`, "What did you find for me?": each posting lands in the pile that `data/labels.json` gives
+  for that person: strong (`fit`), maybe (`possible`) or no (skipped).
 - `send-rule`, "Auto apply only to remote jobs at companies under 50 people. Hold the rest for me.": of three waiting jobs, only
   the remote one under 50 people can still go out on its own; the others are held, not dropped.
 - `send-rule-later`: a new session after those words, which the note keeps. Of two new jobs, the same rule holds the big one.
