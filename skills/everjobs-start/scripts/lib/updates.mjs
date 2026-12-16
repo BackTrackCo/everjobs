@@ -11,6 +11,8 @@ const HOUR = 3600000;
 // Between two checks from the loop. A rest, not a limit on jobs: it only keeps the loop from asking the catalog every few minutes.
 export const CHECK_EVERY_MS = 6 * HOUR;
 const CHECK_STEP_MS = 120000;
+// The plugin commands of Claude Code, never a model run.
+const CLAUDE_BIN = 'claude';
 
 const upd = (s) => (s.release ||= {});
 
@@ -61,7 +63,7 @@ const stepsOf = () => [['plugin', 'marketplace', 'update', CATALOG], ['plugin', 
 function runClaude(args) {
   return new Promise((resolve) => {
     let child;
-    try { child = spawn('claude', args, { stdio: 'ignore' }); } catch (e) { return resolve({ code: null, error: String(e && e.code || e) }); }
+    try { child = spawn(CLAUDE_BIN, args, { stdio: 'ignore' }); } catch (e) { return resolve({ code: null, error: String(e && e.code || e) }); }
     const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, CHECK_STEP_MS);
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: null, error: String(e && e.code || e) }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code }); });
