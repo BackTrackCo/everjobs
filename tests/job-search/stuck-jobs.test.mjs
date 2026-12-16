@@ -146,7 +146,7 @@ test('50 Berlin and 10 Toronto jobs with room for 10 reviews: the scored free se
   assert.ok(unscored.every((i) => st.jobs[i.key].city === 'Berlin'));
   const r = ss.markFinder(st, marks, NOW);
   assert.equal(r.stored, 60);
-  const scored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
+  const scored = work.buildWorkList(st, empty, NOW, person).items.filter((i) => i.reason === 'new_job');
   assert.equal(scored.length, 10);
   assert.ok(scored.every((i) => st.jobs[i.key].city === 'Toronto'), 'the 10 Toronto jobs reach the review');
 });

@@ -56,7 +56,7 @@ import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, markFinder, readsOf, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, markFinder, readsOf, searchFacts, searchOf, shareOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
@@ -719,32 +719,45 @@ const commands = {
     const unknown = keys.filter((k) => !Object.hasOwn(st.jobs, k));
     if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
     if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
+    const share = shareOf(flags.share);
+    if (share && share.error) return out({ error: share.error }, 2);
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
       person: reviewPerson(profile),
     };
-    // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
-    // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
-    const jobs = keys.map((k) => { const v = reviewView(st.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st.jobs[k].hash || null }; });
-    // The review judges the jobs against the wants as they are now: each job keeps that version until its rank (a rank names it).
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
-    // The round's reads are counted here, under the state lock: a slice that reads past what is left is refused and picks fewer.
+    // The round's reads are counted here, under the state lock. A slice reads inside its share (`--share k/n`): the keys past what it has
+    // left are named and not shown, in the order given, and the slice picks fewer or leaves them to the read wave.
     const now = Date.now();
     const wv = wantsVersion(profile);
-    const left = updateState((s) => {
-      const r = readsOf(s, profile, loadOverlay(), now);
-      const fresh = keys.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
-      if (r.left !== null && fresh.length > r.left) return { refused: r.left };
-      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh] };
+    const res = updateState((s) => {
+      const r = readsOf(s, profile, loadOverlay(), now, share);
+      let room = r.left;
+      const shown = [];
+      const notShown = [];
+      for (const k of keys) {
+        const fresh = s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k);
+        if (fresh && room !== null && room <= 0) { notShown.push(k); continue; }
+        if (fresh && room !== null) room--;
+        shown.push(k);
+      }
+      const fresh = shown.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
+      if (!shown.length) return { shown, notShown, left: r.left };
+      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
       // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
-      for (const k of keys) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
-      return { left: r.left === null ? null : r.left - fresh.length };
+      for (const k of shown) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
+      return { shown, notShown, left: r.left === null ? null : r.left - fresh.length };
     });
-    if (left.refused !== undefined) return out({ error: `this round has ${left.refused} reads left for jobs a slice found: read at most that many, the best first` }, 2);
+    if (!res.shown.length) return out({ error: `no reads left for this slice (${res.left} of its share): ${res.notShown.length} job${res.notShown.length === 1 ? '' : 's'} not shown, they wait for the read wave` }, 2);
+    keys = res.shown;
+    // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
+    // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
+    const st2 = loadState();
+    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st2.jobs[k].hash || null }; });
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
-    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: left.left, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
+    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: res.left, ...(unknown.length ? { unknown } : {}), ...(res.notShown.length ? { notShown: res.notShown, notShownWhy: 'no reads left for this slice: they wait for the read wave' } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
   async prefs([sub], flags) {
@@ -1982,7 +1995,9 @@ const commands = {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
       const facts = searchFacts(loadState(), profile, loadOverlay(), Date.now());
       // `--person`: only the person and the note, a short answer for a slice
-      const reads = readsOf(loadState(), profile, loadOverlay(), Date.now());
+      const share = shareOf(flags.share);
+      if (share && share.error) return out({ error: share.error }, 2);
+      const reads = readsOf(loadState(), profile, loadOverlay(), Date.now(), share);
       return out(flags.person === true ? { person: facts.person, note: facts.note, readsLeft: reads.left } : { ...facts, readsLeft: reads.left });
     }
     if (sub === 'paid') {

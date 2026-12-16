@@ -191,7 +191,7 @@ test('a slice that runs the free read owns its projects: it lists them, marks th
   const after = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
   assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [3, 1, 2]);
   const work = await import(`${S}/work.mjs`);
-  const order = work.workList({ now: NOW, check: 1 }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
+  const order = work.workList({ now: NOW }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
   assert.deepEqual(order, [keys[1]], 'the scored project reaches the check first, the one with no number waits');
 });
 

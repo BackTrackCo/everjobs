@@ -134,16 +134,28 @@ export function needOf(state, profile, overlay, now) {
   return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, need: Math.max(0, number - waiting) };
 }
 
-// The reads of a round (its period): the slices read their best picks in full inside one budget that they share, `judge.readsPerJob` for each
-// job of the person's number. A read counts once for each job a slice found and nobody reviewed yet; a slice with nothing to read leaves its
-// reads to the others. With no number ("as many as possible") there is no budget.
-export function readsOf(state, profile, overlay, now) {
+// The reads of a round (its period): the slices read their best picks in full inside one budget, `judge.readsPerJob` for each job of the
+// person's number. A read counts once for each job a slice found and nobody reviewed yet. Slice k of n (`--share k/n`) may use its share:
+// the budget divided by n, with the remainder dealt one each to the slices 1, 2, ... in that order. What the slices leave unused goes to
+// the read wave, which asks with no share. With no number ("as many as possible") there is no budget.
+export function readsOf(state, profile, overlay, now, share = null) {
   const { number } = needOf(state, profile, overlay, now);
   const period = new Date(periodStart(now, frequencyOf(profile))).toISOString();
   const r = searchOf(state).reads;
-  const keys = r && r.period === period ? r.keys : [];
+  const same = r && r.period === period;
+  const keys = same ? r.keys : [];
+  const by = same && r.by ? r.by : {};
   const budget = number === null ? null : number * graph().judge.readsPerJob;
-  return { period, keys, budget, left: budget === null ? null : Math.max(0, budget - keys.length) };
+  const all = budget === null ? null : Math.max(0, budget - keys.length);
+  if (!share || budget === null) return { period, keys, by, budget, left: all };
+  const mine = Math.floor(budget / share.n) + (share.k <= budget % share.n ? 1 : 0);
+  return { period, keys, by, budget, share: mine, left: Math.min(all, Math.max(0, mine - (by[share.k] || 0))) };
+}
+// `--share k/n`: this slice is number k of the n slices of the round.
+export function shareOf(v) {
+  if (v === undefined) return null;
+  const m = /^(\d+)\/(\d+)$/.exec(String(v));
+  return m && +m[1] >= 1 && +m[1] <= +m[2] ? { k: +m[1], n: +m[2] } : { error: '--share k/n: the number of this slice and the count of slices of the round, 1 up to n' };
 }
 
 // What the parent reads to plan one round.
