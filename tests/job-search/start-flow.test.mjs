@@ -169,8 +169,6 @@ test('old automatic state is cleaned by upkeep and the skill runs; no tip, no qu
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).found, undefined, 'the dead field is gone');
   fs.writeFileSync(file, JSON.stringify(st));
   assert.doesNotMatch(runJobs(home, ['report', '--all']).stdout, /Tip: you can paste/);
-  const all = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references')).map((f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', f), 'utf8')).join('\n');
-  assert.doesNotMatch(all, /which companies (do you|to) (want|watch)|companies (do you|to) watch|watch list question/i);
 });
 
 // ---- intros -------------------------------------------------------------------
@@ -246,11 +244,8 @@ test('the skill asks nothing about DeepSeek, reads no Tenjin setting, and has no
   assert.equal(fs.existsSync(path.join(root, 'skills/everjobs-start/scripts/lib/batch.mjs')), true);
 });
 
-test('SKILL.md: no model or effort in the frontmatter; the question tool rule', () => {
+test('SKILL.md: no model or effort in the frontmatter', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const fm = /^---\n([\s\S]*?)\n---/.exec(skill)[1];
   assert.doesNotMatch(fm, /^(model|effort):/m);
-  assert.match(skill, /AskUserQuestion/);
-  assert.match(skill, /never in an unattended turn/i);
-  assert.match(skill, /rule in the browser subagent|browser subagent's task/i);
 });

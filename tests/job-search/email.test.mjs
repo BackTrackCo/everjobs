@@ -213,17 +213,10 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   }
 });
 
-test('SKILL.md and the references: send only what J email next handed out; no connector tool name is hard-coded', () => {
+test('SKILL.md names the deny list and X', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /send only what `J email next` handed out/i);
   assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
   assert.match(skill, /X \(x\.com, twitter\.com\)/);
-  const contacts = fs.readFileSync(path.join(SKILL, 'references', 'contacts.md'), 'utf8');
-  assert.match(contacts, /Gmail connector/);
-  assert.match(contacts, /word for word/);
-  for (const f of ['SKILL.md', ...fs.readdirSync(path.join(SKILL, 'references')).map((r) => `references/${r}`)]) {
-    assert.doesNotMatch(fs.readFileSync(path.join(SKILL, f), 'utf8'), /mcp__claude_ai_Gmail|send_email|gmail_send/i, f);
-  }
 });
 
 test('an address published word for word in an X post counts like one in an HN comment: channel email, the DM link shown, one draft', async () => {

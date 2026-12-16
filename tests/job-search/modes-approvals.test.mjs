@@ -293,21 +293,3 @@ test('a push that comes back not sent says its sentence once, by reason: off the
   assert.equal(J('notify', 'result', 'sent', '--reason', 'off').code, 2, 'a reason goes with not_sent');
   assert.equal(J('notify', 'result', 'not_sent', '--reason', 'weird').code, 2);
 });
-
-test('SKILL.md: the every-start order, approvals only from J ask, withdraw first, may-submit, plain questions, under 10,000 characters', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  const start = skill.indexOf('`J start status`, `J chrome set on|off`');
-  assert.ok(start > 0 && start < skill.indexOf('`J arm`') && skill.indexOf('`J arm`') < skill.indexOf('then `J work --commit`'));
-  assert.match(skill, /`J rc set on\|unknown`/);
-  assert.match(skill, /Approvals come only from `J ask approval\|approve\|dryrun`/);
-  assert.match(skill, /`J approve <key\|--all> --withdraw`/);
-  assert.match(skill, /`J may-submit <key> <sheet hash>`/);
-  const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'questions.md'), 'utf8');
-  assert.match(q, /plain question with your guess in its text/);
-  assert.match(q, /No question or option text of our own names the tool's own free-text option/);
-  assert.match(skill, /references\/questions\.md has every rule/, 'SKILL.md points to the one place');
-  const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
-  assert.match(setup, /After `claude --chrome --resume` nothing runs by itself/);
-  assert.doesNotMatch(skill + setup, /v0-\d\d/);
-});

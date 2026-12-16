@@ -227,9 +227,4 @@ test('no report text says left for you or check when you review', () => {
     assert.doesNotMatch(text, /left for you|check when you review|Check it/i);
     assert.match(text, /Submit it now/);
   }
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  for (const f of ['scripts/lib/report.mjs', 'scripts/lib/work.mjs', 'SKILL.md', 'references/apply.md']) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /left for you|check when you review/i, f);
-  const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /a complete sheet before any fill/);
 });

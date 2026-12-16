@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SKILL, fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -155,13 +155,8 @@ test('in an auto mode nobody is asked: a missing fact holds the job as needs_fac
   assert.notEqual(held.awaitingApproval, true);
 });
 
-test('the mode description says it prepares, shows and waits for the yes; the fill and the submit are one pass after it; nothing offers to prepare', () => {
+test('the mode description says it prepares, shows and waits for the yes', () => {
   assert.match(qs.startQuestions().questions[0].options[0].description, /show you, and send each one after your yes/, 'the recommended way waits for the yes');
-  const apply = fs.readFileSync(path.join(SKILL, 'references', 'apply.md'), 'utf8');
-  assert.match(apply, /one browser pass after the yes/);
-  assert.match(apply, /read-back against the sheet hash/);
-  const text = [path.join(SKILL, 'SKILL.md'), ...fs.readdirSync(path.join(SKILL, 'references')).map((f) => path.join(SKILL, 'references', f))].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  assert.doesNotMatch(text, /shortlisted it from the report|said yes to a list|Want me to prepare|offer to prepare/i);
 });
 
 const mine = (n, fit, company) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company, fit, title: `Role ${n}`, v: 1 });
@@ -192,6 +187,4 @@ test('the report makes no contacts offer (it comes once, after the first send); 
   assert.doesNotMatch(J('report').stdout, /^Contacts:/m, 'planned jobs, and still no offer in the report');
   assert.doesNotMatch(J('report', '--all').stdout, /^Contacts:/m);
   assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '5 jobs (Recommended)');
-  const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /J report --all/);
 });

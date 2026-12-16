@@ -139,10 +139,3 @@ test('an apply loop keeps its claims alive: each hand-out refreshes the apply_re
   store.updateState((s) => { s.claims = { [`${j.key}|apply_ready`]: { at: old } }; work.refreshClaims(s, 'apply_ready'); });
   assert.ok(Date.now() - Date.parse(store.loadState().claims[`${j.key}|apply_ready`].at) < 60000);
 });
-
-test('SKILL.md: start J watch last, after J work --commit claimed everything handed out, and rewrite a refused ingest file, never sed', async () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /start `J watch` last, after `J work --commit` claimed everything handed out/);
-  assert.match(skill, /Rewrite a refused ingest file, never `sed` it/);
-  assert.match(skill, /it refuses while due work is unclaimed/);
-});

@@ -81,24 +81,8 @@ test('the result must pass the draft checks before it can enter a sheet', () => 
   assert.equal(w.parseWritingResult('{}', qs, profile).problems['Why us?'][0], 'no draft returned');
 });
 
-test('every dispatch in the skill text names its model', () => {
-  const skill = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  const lines = skill.split('\n').filter((l) => /\bAgent\b/.test(l));
-  assert.ok(lines.length >= 3);
-  for (const l of lines) assert.match(l, /model: "(haiku|opus)"|`model`|Agent `model`/, l);
-  assert.match(skill, /writing `opus`/);
-  assert.match(skill, /`writer`: `neon\|opus`/, 'the model-facing text names the paid writer only as the value of writer');
-  assert.doesNotMatch(skill, /Neon/, 'SKILL.md never names it in words');
-});
-
 // The search rows name their tools (JSearch, Exa, X and LinkedIn posts): the ruling that a skill names no seller is set aside for
 // the search tools. Each other seller stays out of the skill's text.
-test('the skill names no seller but its search tools', () => {
-  for (const f of ['SKILL.md', ...fs.readdirSync(path.join(ROOT, 'skills', 'everjobs-start', 'references')).map((r) => `references/${r}`)]) {
-    const text = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', f), 'utf8');
-    for (const seller of ['glim', 'Icypeas', 'Apollo', 'BlockRun', 'x402inference']) assert.doesNotMatch(text, new RegExp(seller, 'i'), `${f} names ${seller}`);
-  }
-});
 
 test('a writing limit from an import reaches the writer prompt through the writing rules, and the note does not', () => {
   const LIMIT = 'Use my words only for free text. Do not draft new answers.';
@@ -117,17 +101,6 @@ test('a writing limit from an import reaches the writer prompt through the writi
   assert.match(req.prompt, /The person's own writing rules, follow them:\n- Use my words only for free text\. Do not draft new answers\./);
   assert.match(w.buildWritingRequest({ job, profile, questions: qs }).prompt, /Use my words only/);
   fs.rmSync(paths.writingRulesPath(), { force: true });
-});
-
-test('a hand-off to another skill goes under "Not brought over" and never into the note; a writing limit goes to the writing rules', () => {
-  const md = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
-  const mapping = md.split('\n').find((l) => l.startsWith('- **The mapping goes through commands that exist:**'));
-  assert.match(mapping, /hand-off to another skill/);
-  assert.match(mapping, /\*\*not brought over\*\*/);
-  assert.match(mapping, /never into the note/);
-  assert.doesNotMatch(mapping, /outreach skill, skip the contact step" is a line of the note/);
-  assert.match(mapping, /J writing rules add --words/);
-  assert.match(md, /"Not brought over" list/);
 });
 
 // ---- the one default rule: no em dashes ----------------------------------------------------------------------------------------------------

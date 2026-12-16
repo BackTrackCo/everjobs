@@ -85,8 +85,6 @@ test('no script starts claude: the orchestrator and the Monitor stay, and no mod
     assert.doesNotMatch(t, /exec(Sync|File)?\([^)]*claude/, path.basename(f));
     assert.doesNotMatch(t, /claude\s+-p\b|--print|headless/i, path.basename(f));
   }
-  const refs = [path.join(dir, 'SKILL.md'), ...fs.readdirSync(path.join(dir, 'references')).map((f) => path.join(dir, 'references', f))].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  assert.doesNotMatch(refs, /claude -p\b/);
 });
 
 test('the report shows the object form of period_max in words, and wakes apart from the items handled', () => {

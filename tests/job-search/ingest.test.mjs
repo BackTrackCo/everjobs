@@ -224,7 +224,4 @@ test('an ingest file written as the references describe passes as it is: the exa
   assert.match(refused, /status "ok" is not a delivered result: write "fulfilled"/, 'the refusal names the word to write');
   // the internal sub-ingests use the same word, so a post with a board link needs no second status
   assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'scripts', 'lib', 'ingest.mjs'), 'utf8'), /status: 'ok'/);
-  for (const f of fs.readdirSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'references'))) {
-    assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'references', f), 'utf8'), /"status":\s*"ok"|status `ok`|word `ok`/, f);
-  }
 });

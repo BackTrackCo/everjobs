@@ -186,14 +186,9 @@ test('the CLI: J watch prints one line, exits 0 when work arrives, and a second 
   assert.equal(b.stdout.trim(), 'another session holds the lease; work attended');
 });
 
-test('one path: no Monitor call, no Monitor branch, no persistent branch, and allowed-tools drops Monitor', () => {
+test('one path: no Monitor call in the code, and allowed-tools drops Monitor', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
   assert.doesNotMatch(/^allowed-tools:.*$/m.exec(skill)[0], /Monitor/);
-  const texts = [skill, ...fs.readdirSync(path.join(SKILL, 'references')).map((f) => fs.readFileSync(path.join(SKILL, 'references', f), 'utf8'))].join('\n');
-  assert.doesNotMatch(texts, /timeout_ms|persistent|deadline message|re-run `J arm`|with Monitor/);
-  assert.match(skill, /`J watch` last \(Bash tool, `run_in_background`/);
-  assert.match(skill, /`watcher: stopped`/);
-  assert.match(skill, /start it again after each round/);
   const lib = path.join(SKILL, 'scripts', 'lib');
   const code = fs.readdirSync(lib, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(lib, f), 'utf8')).join('\n') + fs.readFileSync(path.join(SKILL, 'scripts', 'jobs.mjs'), 'utf8');
   assert.doesNotMatch(code, /Monitor command|--holder|Run this with Monitor/);

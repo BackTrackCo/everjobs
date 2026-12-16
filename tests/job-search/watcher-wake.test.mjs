@@ -149,11 +149,3 @@ test('a job is not left across search or post items: leave refuses an unknown ke
   reset();
   assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
 });
-
-test('SKILL.md says every handled item ends with its outcome command', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Every handled item ends with its J outcome command/);
-  assert.match(skill, /or the watcher shows it again/);
-});

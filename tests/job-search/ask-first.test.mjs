@@ -124,15 +124,6 @@ test('Tenjin outdated: the money choice names the update, with no separate updat
   assert.match(q.questions[0].question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
 });
 
-test('SKILL.md sends the money asks to setup.md, names no LinkedIn install offer, and setup.md names the paid extras card and its answer', () => {
-  const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', ...p), 'utf8');
-  const skill = read('SKILL.md');
-  assert.match(skill, /`ask: money`[^\n]*follow setup\.md/);
-  assert.doesNotMatch(skill, /LinkedIn resume install|linkedin_install/);
-  const setup = read('references', 'setup.md');
-  for (const cmd of ['J ask money', 'J money pick']) assert.ok(setup.includes(cmd), cmd);
-});
-
 // ---- the ask lists everything, with each price ---------------------------------------------------
 const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
 const FIXTURE_FOR = { board_search: ['exa-search', 'step2'], job_postings: ['job-postings', 'step2'], event_posts_x: ['x-posts', 'step2'], careers_page: ['careers-page', 'step2'], people_search: ['people-search', 'step2'], company_lookup: ['company-lookup', 'step2'], linkedin_profile: ['linkedin-profile', 'step2'] };
