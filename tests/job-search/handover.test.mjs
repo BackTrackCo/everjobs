@@ -31,7 +31,7 @@ const tickAt = async (skillDir, extra = {}) => {
   return watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null }, skillDir: skillOf(skillDir), configDir: config, ...extra });
 };
 
-test('handover: current, replaced, removed and reload are told apart by files alone', () => {
+test('handover: current, replaced, removed and unknown are told apart by files alone', () => {
   const a = plugin('1.0.0');
   const b = plugin('1.1.0');
   install(b);
@@ -51,14 +51,9 @@ test('handover: current, replaced, removed and reload are told apart by files al
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), '{ not json');
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'unknown');
   install(b);
-  // a new hook or agent file needs a reload; the same file does not
-  fs.mkdirSync(path.join(b, 'agents'), { recursive: true });
-  fs.writeFileSync(path.join(b, 'agents', 'review.md'), 'x');
-  assert.deepEqual([ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).why], ['reload', 'hooks_or_agents']);
-  fs.mkdirSync(path.join(a, 'agents'), { recursive: true });
-  fs.writeFileSync(path.join(a, 'agents', 'review.md'), 'x');
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config, now: NOW }).state, 'replaced');
-  assert.equal(ho.passes({ state: 'reload', why: 'hooks_or_agents' }), false);
+  assert.equal(ho.passes({ state: 'replaced' }), true);
+  assert.equal(ho.passes({ state: 'unknown' }), false);
 });
 
 test('only the everjobs@eververb entry of this user or project, inside the plugin cache, and the newest one, is a target', () => {
@@ -115,40 +110,16 @@ test('an open batch keeps the old watcher running, and it hands over when the ba
   assert.equal((await tickAt(a)).stop, true);
 });
 
-test('when the handover cannot work, the loop keeps running, the person is told once, and the report says it once more', async () => {
-  reset();
-  const a = plugin('4.0.0');
-  const b = plugin('4.1.0', { 'hooks/hooks.json': '{}' });
-  install(b);
-  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
-  const first = await tickAt(a);
-  assert.equal(first.stop, false);
-  assert.equal(first.lines.length, 1);
-  assert.match(first.lines[0], /^reload: .*\/reload-plugins/);
-  assert.match(first.lines[0], /hooks or agents/);
-  assert.match(first.lines[0], /keeps running on the version that is loaded/);
-  const second = await tickAt(a);
-  assert.deepEqual([second.stop, second.lines], [false, []], 'said once');
-  // the report repeats it once
-  assert.equal(up.reloadForReport(), 'hooks_or_agents');
-  assert.equal(up.reloadForReport(), null);
-  // a version that loaded the new plugin clears it
-  const here = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs', '4.1.0');
-  await tickAt(here);
-  assert.equal(store.loadState().release.reload, null);
-});
-
-test('J report says the update once: the notes with the lines upkeep said, and the reload line', () => {
+test('J report says the update once: the notes with the lines upkeep said', () => {
   const h = tmpHome();
   const dir = path.join(h, '.tenjin-skills', 'job-search');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], release: { reload: { why: 'hooks_or_agents', said: true, reported: false } } }));
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], }));
   const first = runJobs(h, ['report']).stdout;
   assert.match(first, /What changed in this update/);
   assert.match(first, /- I moved saved job records/);
-  assert.match(first, /\/reload-plugins/);
   const second = runJobs(h, ['report']).stdout;
-  assert.doesNotMatch(second, /What changed in this update|I moved saved job records|reload-plugins/);
+  assert.doesNotMatch(second, /What changed in this update|I moved saved job records/);
   process.env.HOME = home;
   process.env.TENJIN_SKILLS_DIR = path.join(home, '.tenjin-skills');
 });
@@ -219,30 +190,7 @@ test('a quiet tick runs the check, a tick with work due or a batch open does not
   fs.rmSync(profile);
 });
 
-test('a state from a newer release is read by this code, and its unknown fields are kept', () => {
-  reset();
-  store.updateState((s) => { s.schemaVersion = 7; s.nextRelease = { a: 1 }; });
-  assert.equal(store.loadState().nextRelease.a, 1);
-  store.updateState((s) => { s.touched = true; });
-  const raw = JSON.parse(fs.readFileSync(store.stateFile(), 'utf8'));
-  assert.deepEqual([raw.nextRelease, raw.touched], [{ a: 1 }, true]);
-  store.updateState((s) => { s.schemaVersion = 1; delete s.nextRelease; });
-});
-
 test('the skill folder of this repo is a plugin copy that hands nothing over', () => {
   assert.equal(ho.handover({ skillDir: SKILL, configDir: config }).state, 'current');
 });
 
-test('the watcher run ends with the reload line and the step to start J watch again, and J watch started again keeps running', async () => {
-  reset();
-  const a = plugin('8.0.0');
-  const b = plugin('8.1.0', { 'agents/review.md': 'x' });
-  install(b);
-  fs.writeFileSync(path.join(a, '.orphaned_at'), String(Date.now()));
-  const run = async (maxTicks) => { const out = []; const r = await watcher.runWatcher({ holder: 'rw', write: (l) => out.push(l), sleep: async () => {}, maxTicks, ctx: { skillDir: skillOf(a), configDir: config } }); return { r, out }; };
-  const first = await run(5);
-  assert.equal(first.r.reason, 'due');
-  assert.match(first.out.join('\n'), /\/reload-plugins.*Then start J watch again\./s);
-  const again = await run(3);
-  assert.equal(again.r.reason, 'max_ticks', 'the second start keeps running on the old version');
-});

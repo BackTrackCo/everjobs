@@ -55,8 +55,8 @@ import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as pers
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
-import { RELOAD_LINE, REASONS, handover, passes } from './lib/handover.mjs';
-import { exitWithParent, instructionsOf, passCall, reloadForReport, reloadToSay } from './lib/updates.mjs';
+import { handover, passes } from './lib/handover.mjs';
+import { exitWithParent, instructionsOf, passCall } from './lib/updates.mjs';
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
@@ -140,10 +140,6 @@ const out = (o, code = 0) => {
   if (code === 0 && !upkeepChecked && process.env.JOB_SEARCH_FROM_BOARD !== '1' && o && typeof o === 'object' && !Array.isArray(o) && o.upkeep === undefined && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
     upkeepChecked = true;
     try { if (stampChanged()) { const u = updateBlock({ notes: attendedTurn({ unattended: process.argv.includes('--unattended') }) }); if (u) o = { ...o, upkeep: u }; } } catch {}
-  }
-  // An update that cannot take over in this session (it adds hooks or agents): the first output says so once.
-  if (code === 0 && o && typeof o === 'object' && !Array.isArray(o) && o.reload === undefined && process.argv[2] !== 'watch') {
-    try { const h = handover(); if (h.state === 'reload' && !batch.isActive() && reloadToSay(h.why)) o = { ...o, reload: RELOAD_LINE(REASONS[h.why]) }; } catch {}
   }
   // After a start, every J command says when the watcher is not running: it must be started again (SKILL.md).
   if (o && typeof o === 'object' && !Array.isArray(o) && process.argv[2] !== 'watch' && process.argv[2] !== 'arm') {
@@ -1552,11 +1548,8 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
-    // An update's news rides an attended report once: the notes with the lines upkeep said (then seen), and the /reload-plugins line when the
-    // handover could not work. A woken turn marks none of it.
+    // An update's news rides an attended report once: the notes with the lines upkeep said (then seen). A woken turn marks none of it.
     if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; delete st.upkeepSaid; }); }
-    const reloadWhy = forPerson ? reloadForReport() : null;
-    if (reloadWhy) process.stdout.write(`\n${RELOAD_LINE(REASONS[reloadWhy])}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     const updateAsk = attendedTurn(flags) ? autoUpdateAsk() : null;
     if (updateAsk) process.stdout.write(`\n${updateAsk}\n`);

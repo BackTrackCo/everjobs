@@ -12,8 +12,8 @@ import { prepareInCode } from './prepare.mjs';
 import { logWake } from './runlog.mjs';
 import { unattendedBatchOpen } from './work.mjs';
 import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
-import { RELOAD_LINE, REASONS, UPDATED_LINE, handover, orphaned } from './handover.mjs';
-import { checkDue, clearReload, reloadToSay, runUpdateCheck } from './updates.mjs';
+import { UPDATED_LINE, handover, orphaned } from './handover.mjs';
+import { checkDue, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
 
 const DAY = 86400000;
@@ -39,17 +39,10 @@ export async function tick(ctx) {
   if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true };
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
   // An updated plugin: the new version takes over, so the watcher exits and `J watch` starts again on it. While a batch of applications is open
-  // the old version finishes it first. When the handover cannot work, the loop keeps running here and the person is told once.
+  // the old version finishes it first.
   const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir, now });
   if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
-  if (h.state === 'current') clearReload();
-  else if (!(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) {
-    if (h.state === 'replaced') return { lines: [UPDATED_LINE], stop: true };
-    if (h.state === 'reload') {
-      const said = reloadToSay(h.why);
-      if (said) return { lines: [RELOAD_LINE(REASONS[h.why])], stop: false };
-    }
-  }
+  if (h.state === 'replaced' && !(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) return { lines: [UPDATED_LINE], stop: true };
   const profile = readProfile();
   // With Tenjin ready, the careers lookups and the kept paid results run in code, never inside an open unattended batch.
   if (fetchImpl && profile.search && profile.search.role && (loadState().tenjin || {}).status === 'ready' && !unattendedBatchOpen()) {

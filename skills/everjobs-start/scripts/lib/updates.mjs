@@ -6,35 +6,13 @@ import { SKILL_DIR } from './paths.mjs';
 import { loadState, updateState } from './store.mjs';
 
 // What an update leaves in state, and what runs it. Everything here is exact (files, flags, a clock, a child's exit code).
-// `state.release`: { reload: { why, said, reported } | null, did: [lines for the next report], check: { lastAt, ok, why } }.
+// `state.release`: { check: { lastAt, ok, why } }.
 const HOUR = 3600000;
 // Between two checks from the loop. A rest, not a limit on jobs: it only keeps the loop from asking the catalog every few minutes.
 export const CHECK_EVERY_MS = 6 * HOUR;
 export const CHECK_STEP_MS = 120000;
 
-const upd = (s) => (s.release ||= { reload: null, did: [] });
-
-// The /reload-plugins line: said once on the first output after the handover cannot work, and once more in the report.
-export function reloadToSay(why) {
-  return updateState((s) => {
-    const u = upd(s);
-    if (u.reload && u.reload.said) return false;
-    u.reload = { why, said: true, reported: false, at: new Date().toISOString() };
-    return true;
-  });
-}
-export function reloadForReport() {
-  return updateState((s) => {
-    const u = upd(s);
-    if (!u.reload || u.reload.reported) return null;
-    u.reload.reported = true;
-    return u.reload.why;
-  });
-}
-export function clearReload() {
-  const u = loadState().release;
-  if (u && u.reload) updateState((s) => { upd(s).reload = null; });
-}
+const upd = (s) => (s.release ||= {});
 
 // Pass one J call to the version that took over. The child is the same command with the same input and output; the exit code is its own.
 // `from` names the folder that handed the call over, so the new version knows that this session still holds the old instructions.

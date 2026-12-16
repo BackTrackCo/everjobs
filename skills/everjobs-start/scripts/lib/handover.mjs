@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SKILL_DIR } from './paths.mjs';
@@ -9,10 +8,6 @@ import { PLUGIN_ID, configDirOf, installedPath } from './autoupdate.mjs';
 // decides: where the new version is, and whether the handover can work. Code checks exact files here and decides no meaning.
 const ENTRY = path.join('scripts', 'jobs.mjs');
 
-export const RELOAD_LINE = (why) => `reload: Job Search was updated, but this session cannot switch to the new version by itself (${why}). Tell the person once to run /reload-plugins. Until then the loop keeps running on the version that is loaded, and nothing is lost. Say it again in the report. Then start J watch again.`;
-export const REASONS = {
-  hooks_or_agents: 'the new version adds hooks or agents, which only a reload loads',
-};
 export const UPDATED_LINE = 'updated: the everjobs plugin was updated, and the new version answers every J call of this session from now on. Run J start status, follow its `instructions` from now on, then start J watch again';
 
 export const pluginRoot = (skillDir = SKILL_DIR) => path.resolve(skillDir, '..', '..');
@@ -47,39 +42,16 @@ export function installedTarget({ skillDir = SKILL_DIR, configDir = configDirOf(
   return found.sort((a, b) => b.updated - a.updated)[0] || null;
 }
 
-// The hooks and agents a plugin folder holds, each with the hash of its file. Claude Code loads these when a session starts or reloads, so a
-// version that adds or changes one cannot take over in a running session.
-function loadedFiles(root) {
-  const out = {};
-  const walk = (dir, rel) => {
-    let names = [];
-    try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const n of names) {
-      const r = path.join(rel, n.name);
-      if (n.isDirectory()) walk(path.join(dir, n.name), r);
-      else { try { out[r] = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, n.name))).digest('hex'); } catch {} }
-    }
-  };
-  for (const d of ['hooks', 'agents']) walk(path.join(root, d), d);
-  return out;
-}
-export function addsLoadedFiles(oldRoot, newRoot) {
-  const a = loadedFiles(oldRoot);
-  const b = loadedFiles(newRoot);
-  return Object.keys(b).some((k) => a[k] !== b[k]);
-}
-
-// current: not marked. unknown: marked, and installed_plugins.json cannot be read, so the old version stays and the next tick looks again. replaced: marked, and the new version can take over. reload: marked, the new version exists, but only /reload-plugins
-// can bring it (`why`). removed: marked, and nothing is installed to take over.
+// current: not marked. unknown: marked, and installed_plugins.json cannot be read, so the old version stays and the next tick looks again.
+// replaced: marked, and the new version can take over. removed: marked, and nothing is installed to take over.
 export function handover({ skillDir = SKILL_DIR, configDir = configDirOf(), now = Date.now() } = {}) {
   if (!orphaned(skillDir)) return { state: 'current' };
   const installed = readInstalled(configDir);
   if (!installed) return { state: 'unknown' };
   const target = installedTarget({ skillDir, configDir, installed });
   if (!target) return { state: 'removed' };
-  if (addsLoadedFiles(pluginRoot(skillDir), target.root)) return { state: 'reload', why: 'hooks_or_agents', target };
   return { state: 'replaced', target };
 }
 
-// Calls pass to the new version in `replaced`. With new hooks or agents they do not: only a reload loads those.
+// Calls pass to the new version in `replaced`.
 export const passes = (h) => h.state === 'replaced';
