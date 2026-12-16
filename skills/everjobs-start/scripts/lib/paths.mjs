@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 export const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+// SKILL.md as a session holds it after a skill load: no front matter, the skill folder filled in. CRLF line ends (a Windows checkout) read as LF.
+export function skillText(dir = SKILL_DIR) {
+  return fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n\n?/, '').replaceAll('${CLAUDE_SKILL_DIR}', dir);
+}
+
 export function rootDir() {
   return process.env.TENJIN_SKILLS_DIR || path.join(os.homedir(), '.tenjin-skills');
 }

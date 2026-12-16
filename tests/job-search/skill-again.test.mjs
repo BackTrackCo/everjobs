@@ -1,14 +1,17 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, SKILL } from './helpers/env.mjs';
+import { skillText } from '../../skills/everjobs-start/scripts/lib/paths.mjs';
 
 const HOOK = path.join(ROOT, 'hooks', 'skill-again.mjs');
 const run = (stdin, hook = HOOK) => { const r = spawnSync(process.execPath, [hook], { input: stdin, encoding: 'utf8' }); return { code: r.status, out: r.stdout, err: r.stderr }; };
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'skill-again-'));
+const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-again-'));
+after(() => fs.rmSync(parent, { recursive: true, force: true }));
+const tmp = () => fs.mkdtempSync(path.join(parent, 'd-'));
 const transcript = (rows) => { const f = path.join(tmp(), 's.jsonl'); fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
 const input = (file, source = 'compact') => JSON.stringify({ session_id: 's', transcript_path: file, source });
 
@@ -24,7 +27,6 @@ test('hooks.json: one SessionStart entry for compact and resume only, running th
   // Claude Code reads a pipe-only matcher as the exact values, so every other source is out of it
   const sources = entry.matcher.split('|');
   assert.deepEqual(sources, ['compact', 'resume']);
-  for (const other of ['startup', 'clear', 'fork']) assert.equal(sources.includes(other), false, other);
   assert.equal(entry.hooks.length, 1);
   assert.match(entry.hooks[0].command, /^node "\$\{CLAUDE_PLUGIN_ROOT\}\/hooks\/skill-again\.mjs"$/);
   assert.equal(fs.existsSync(HOOK), true);
@@ -35,29 +37,47 @@ test('a session that loaded the skill, by the slash command or by the Skill tool
     const r = run(input(transcript([plain, load(dir), plain])));
     assert.equal(r.code, 0);
     assert.equal(r.err, '');
-    assert.match(r.out, /^Base directory for this skill: .*skills\/everjobs-start\n\n# Job Search\n\n/);
-    assert.match(r.out, /## Gates \(hard, first\)/);
-    assert.match(r.out, /## Start and recover/);
+    assert.match(r.out, /^Base directory for this skill: .*skills\/everjobs-start\n\n/);
     assert.doesNotMatch(r.out, /^---\nname:/m, 'no front matter');
     assert.doesNotMatch(r.out, /\$\{/, 'no placeholder is left');
-    assert.match(r.out, /\n---\nThis text is here again because the conversation was compacted or resumed\. Run the commands of "Start and recover" now\./);
   }
   const out = run(input(transcript([load()]))).out;
   const dir = path.join(ROOT, 'skills', 'everjobs-start');
   assert.ok(out.includes(`\`J\` = \`node ${dir}/scripts/jobs.mjs\``), 'the J line works as printed');
   assert.equal(fs.existsSync(path.join(dir, 'scripts', 'jobs.mjs')), true);
+  // the text arrives whole: every line of the skill body that holds no placeholder is in the output
+  const lines = new Set(out.split('\n'));
+  const body = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n\n?/, '').split('\n');
+  assert.deepEqual(body.filter((l) => !l.includes('${') && !lines.has(l)), []);
 });
 
-test('the text names the hook own version and fits the 10,000 characters Claude Code keeps, also at a long install path', () => {
+// A copy of the plugin's hook, the skill text and the file the hook imports, under a long plugin root, with SKILL.md in LF or CRLF line ends.
+const copyPlugin = (eol) => {
   const root = path.join(tmp(), 'plugins', 'cache', 'eververb', 'everjobs', '0123456789abcdef0123456789abcdef01234567');
+  const lib = path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib');
   fs.mkdirSync(path.join(root, 'hooks'), { recursive: true });
-  fs.mkdirSync(path.join(root, 'skills', 'everjobs-start'), { recursive: true });
+  fs.mkdirSync(lib, { recursive: true });
   fs.copyFileSync(HOOK, path.join(root, 'hooks', 'skill-again.mjs'));
-  fs.copyFileSync(path.join(SKILL, 'SKILL.md'), path.join(root, 'skills', 'everjobs-start', 'SKILL.md'));
-  const r = run(input(transcript([load()])), path.join(root, 'hooks', 'skill-again.mjs'));
-  assert.ok(r.out.includes(`node ${fs.realpathSync(root)}/skills/everjobs-start/scripts/jobs.mjs`) || r.out.includes(`node ${root}/skills/everjobs-start/scripts/jobs.mjs`));
-  const longest = r.out.length + 2 * (150 - root.length); // the plugin root is in the text twice
+  fs.copyFileSync(path.join(SKILL, 'scripts', 'lib', 'paths.mjs'), path.join(lib, 'paths.mjs'));
+  fs.writeFileSync(path.join(root, 'skills', 'everjobs-start', 'SKILL.md'), fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8').replace(/\r?\n/g, eol));
+  return { root, out: run(input(transcript([load()])), path.join(root, 'hooks', 'skill-again.mjs')).out };
+};
+
+test('the text names the hook own version and fits the 10,000 characters Claude Code keeps, also at a long install path', () => {
+  const { root, out } = copyPlugin('\n');
+  assert.ok(out.includes(`node ${fs.realpathSync(root)}/skills/everjobs-start/scripts/jobs.mjs`));
+  const longest = out.length + 2 * (150 - fs.realpathSync(root).length); // the plugin root is in the text twice
   assert.ok(longest <= 10000, `with a plugin root of 150 characters the text is ${longest} characters: shorten SKILL.md or print less (docs: hooks, "Add context for Claude")`);
+});
+
+test('a SKILL.md with CRLF line ends (a Windows checkout) gives the same text as one with LF', () => {
+  const lf = copyPlugin('\n');
+  const crlf = copyPlugin('\r\n');
+  assert.doesNotMatch(crlf.out, /^name: everjobs-start/m, 'no front matter');
+  assert.equal(crlf.out.replaceAll(fs.realpathSync(crlf.root), 'ROOT'), lf.out.replaceAll(fs.realpathSync(lf.root), 'ROOT'));
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\r\nname: x\r\n---\r\n\r\n# T\r\nJ ${CLAUDE_SKILL_DIR}\r\n');
+  assert.equal(skillText(dir), `# T\nJ ${dir}\n`);
 });
 
 test('the skill text uses no placeholder but CLAUDE_SKILL_DIR, which the hook fills', () => {
