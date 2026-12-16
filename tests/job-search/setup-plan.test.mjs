@@ -169,7 +169,6 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
   for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').some((l) => l.startsWith(say)), 'the second message lists every way with its number');
   assert.doesNotMatch(r.json.record, /--catch-up \d|--per-round \d/, 'the record template holds no numbers: the defaults are saved by code as defaults');
-  assert.doesNotMatch(r.json.record, /--words "<their words>"(?!\])/, 'no words are asked for a setting the person did not name');
   for (const part of ['mode', 'frequency', 'positions', 'where']) {
     const p = J('ask', 'plan', '--part', part);
     assert.equal(p.json.questions.length, 1);
@@ -455,28 +454,11 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });
 
-test('J start record with no option or --help prints usage and saves nothing; --words with no number option is never the number\'s words', () => {
-  const before = JSON.stringify([ov.loadOverlay().rules, readProfileNow()]);
-  for (const args of [[], ['--help']]) {
-    const r = J('start', 'record', ...args);
-    assert.equal(r.code, 0, r.stdout);
-    assert.equal(r.json.saved, false);
-    assert.match(r.json.usage, /^start record --mode/);
-  }
-  assert.equal(JSON.stringify([ov.loadOverlay().rules, readProfileNow()]), before, 'nothing was saved');
-  // --words with no number option is not saved as the words of a positions rule
-  const words = J('start', 'record', '--mode', 'attended', '--words', 'send anything that scores 80 or higher');
-  assert.equal(words.code, 0, words.stdout);
-  assert.equal(ov.loadOverlay().rules.some((x) => /send anything that scores/.test(x.words || '')), false, 'no rule carries a sentence about something else');
-});
-
-test('a setting the person did not name is saved as a default: where, how often, the number of jobs; their own stay theirs', () => {
+test('no number of jobs named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
-  { const f = pathx.join(home, '.tenjin-skills', 'job-search', 'profile.json'); const cur = JSON.parse(fsx.readFileSync(f, 'utf8')); delete cur.frequency; delete cur.frequencySource; delete cur.apply; fsx.writeFileSync(f, JSON.stringify(cur)); }
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
-  assert.deepEqual([p.frequencySource, p.apply], ['default', { where: 'employer', source: 'default' }]);
   // no number named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
   const st0 = store.loadState();
@@ -484,16 +466,6 @@ test('a setting the person did not name is saved as a default: where, how often,
   assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
   assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 20, 'the first round');
   assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
-  // what they name is theirs, and a later call that leaves it out does not turn it into a default
-  assert.equal(J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'site', '--catch-up', '10', '--per-round', '3', '--words', 'ten now, three a day').code, 0);
-  assert.equal(J('start', 'record', '--mode', 'fill_only').code, 0);
-  const q2 = readProfileNow();
-  assert.deepEqual([q2.frequency, q2.frequencySource, q2.apply], ['every_180m', 'person', { where: 'site', source: 'person' }]);
-  const mine = ov.loadOverlay().rules.find((x) => x.effect === 'period_max');
-  assert.deepEqual([mine.source, mine.words, mine.value.perRound], [undefined, 'ten now, three a day', 3]);
-  // a contact count nobody answered is a default too
-  J('contacts', 'request', '--count', 'default');
-  assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'contact_count').source, 'default');
 });
 
 test('the limit with a default, a named number and a named no-limit; the consent is bound to the default and a widening fails it', () => {

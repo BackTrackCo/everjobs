@@ -157,18 +157,15 @@ test('B3: J rules add --from-choice keeps the option label as the person\'s word
 });
 
 // ---- where the person prefers to apply ---------------------------------------------------------
-test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, saved as a default', () => {
+test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, and a later record keeps it', () => {
   reset();
   runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'default' });
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
-  runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a later call that leaves it out keeps their choice');
-  reset();
-  runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'default' }, 'no answer: the employer\'s site, saved as a default');
+  runJobs(home, ['start', 'record', '--mode', 'fill_only']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a record without --where keeps the person\'s choice');
   assert.ok(!runJobs(home, ['start', 'status']).json.missing.includes('start_questions'));
 });
 
@@ -196,7 +193,7 @@ test('a job with no job-site link takes the employer site, and the employer choi
   const none = mkJob({ status: 'apply_ready' });
   assert.equal(ap.applyPathOf(none, { apply: { where: 'site', source: 'person' } }), 'employer');
   assert.equal(ap.applyPathOf(liJob(42), { apply: { where: 'employer', source: 'person' } }), 'employer');
-  assert.equal(ap.applyPathOf(liJob(43), {}), 'employer', 'no answer means the employer\'s site, saved as a default');
+  assert.equal(ap.applyPathOf(liJob(43), {}), 'employer', 'no answer means the employer\'s site');
   assert.equal(ap.applyPathOf(liJob(44), { apply: { where: 'ask', source: 'person' } }), 'ask');
   assert.equal(ap.applyPathOf(liJob(45, { employerPosting: null }), { apply: { where: 'ask', source: 'person' } }), 'site', 'only a job site exists: no choice to ask');
 });
