@@ -9,8 +9,6 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate Task
 
 `J` = `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (write it out in full, never a variable). Every `J` command prints JSON. Never read or edit `~/.tenjin-skills/` directly. Write temp JSON/reply files to OS temp dir, never the repo.
 
-**At every step:** when the person asks for something everjobs cannot do, say plainly what you cannot do, name the closest thing you can, and ask before you save anything. Never force an answer into a choice that does not fit.
-
 <!-- gates:start -->
 ## Gates (hard, first)
 
