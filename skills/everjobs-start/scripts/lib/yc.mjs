@@ -142,7 +142,7 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
   const fresh = listing.postings.filter((j) => !done.has(j.url));
   const q = profile.search || {};
   const run = ingestImpl || (async (postings) => {
-    const prev = loadState().routed;
+    const skipWas = (loadState().routed || {}).skipReason;
     const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
     for (const h of plan.held) skip(h.detail.replace(/^routed:job_postings/, 'yc'));
     plan.held = [];
@@ -150,7 +150,7 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
     plan.foundBy = foundBy;
     plan.noClock = true;
     const r = persistIngest(plan, now);
-    updateState((s) => { s.routed = prev; }); // a YC read is not a routed search round
+    updateState((s) => { s.routed.skipReason = skipWas; }); // a YC read is not a routed search round: it changes nothing else of `routed`
     return r;
   });
   let kept = 0;
