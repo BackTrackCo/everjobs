@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { NOTE_WORD_CAP, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { setupActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -23,7 +23,7 @@ import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mj
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
-import { hintState, installerHasNoRouter, findTenjin, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
+import { hintState, installerHasNoRouter, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
 import { buildSheet, checkReadBack, checkSheet, completeFromLive, isWork, mapContext, parseGreenhouseQuestions } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
@@ -38,7 +38,7 @@ import { dollars, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
-import { FALLBACK_REASONS, FEATURES, NOT_READY, costChange, partMonths, runningMonth, limitAsk, budgetFor, budgetRaise, dayOf, featureOfMoment, featuresOf, fundAmount, hasChoice, paidSourcesReady, runningFeatures, installInfo, markLines, markWritingLines, moneyCounts, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
+import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, fundAmount, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
@@ -73,7 +73,7 @@ const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the appl
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
 const changedSinceShown = (job) => Boolean(job.approvalShown && job.approvalShown.first && job.approvalShown.first !== job.sheet.hash);
 // The contacts offer comes once, right after the first send, and only when finding people each week asks for no new payment: paid extras
-// on, Tenjin ready, and hiring managers not on yet. Otherwise it never comes: paid extras are asked at most twice.
+// on, Tenjin ready, and hiring managers not on yet. Otherwise it never comes: paid extras are asked once, at setup.
 const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runningFeatures(st).length > 0 && !runningFeatures(st).includes('contacts');
 
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
@@ -363,8 +363,8 @@ function tenjinReady(feature = 'sources') {
   const r = hintState();
   updateState((s) => { s.tenjin = { ...(s.tenjin || {}), status: r.status, version: r.version || null, checkedAt: new Date().toISOString(), balanceCents: Number.isFinite(r.balanceCents) ? r.balanceCents : null }; });
   if (r.status === 'ready') return feature === 'sources' && sourcesOff(loadState()) ? { ran: false, tenjin: 'sources_off', hint: null, next: 'the paid sources are off; the free path runs. They come back with J sources on' } : null;
-  const hint = tenjinHint(loadState(), 'daily_search', readProfile());
-  return { ran: false, tenjin: r.status, hint: hint ? hint.line : null, next: 'nothing was sent to the router; the free path runs. Ask about Tenjin only when a command prints ask: money (the setup choice comes from J ask money; a later ask is asked as printed and recorded with J tenjin ask-done yes|no|never)' };
+  const hint = tenjinHint(loadState(), 'daily_search');
+  return { ran: false, tenjin: r.status, hint: hint ? hint.line : null, next: 'nothing was sent to the router; the free path runs. Ask nothing about Tenjin or money here' };
 }
 
 // The staged copy is deleted when the last job that staged it is done with it: after its upload, and again at every later step
@@ -437,6 +437,32 @@ function dropFeature(s, feature) {
   const next = runningFeatures(s).filter((f) => f !== feature);
   s.money = { ...m, features: next, featuresAt: { ...(m.featuresAt || {}), [feature]: new Date().toISOString() }, ...(feature === 'sources' ? { sourcesOff: true } : {}) };
 }
+// The payment for the paid extras a pick just turned on: the install or the fund step is printed for the parent. The amount is for `features`; the limits a fresh install sets are Job Search's own,
+// sized for every feature that runs. When it needs a payment, the search goes on with the free sources and the paid ones join once J tenjin
+// says ready; `state.tenjinSetup` lets J tenjin say once if the payment did not finish.
+function payFor(features, { searchNow }) {
+  const now = Date.now();
+  updateState((s) => { clearQueuedLookups(s); });
+  // The balance is read again at pick time (read-only), saved, and used: the one saved by an earlier `J tenjin` may be old. A Tenjin that
+  // cannot be read now keeps its saved state.
+  if (['ready', 'unfunded'].includes((loadState().tenjin || {}).status)) {
+    const live = hintState();
+    if (live.status === 'ready' || live.status === 'unfunded') updateState((s) => { s.tenjin = { ...(s.tenjin || {}), status: live.status, version: live.version || null, checkedAt: new Date().toISOString(), balanceCents: Number.isFinite(live.balanceCents) ? live.balanceCents : null }; });
+  }
+  const status = (loadState().tenjin || {}).status;
+  const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features, budgetFeatures: runningFeatures(loadState()), status, balanceCents: (loadState().tenjin || {}).balanceCents, now, searchNow });
+  const waits = NOT_READY.includes(status);
+  updateState((s) => {
+    s.money = { ...moneyOf(s), answer: 'pick', answeredAt: new Date(now).toISOString(), amount: install.amount };
+    if (install.budget !== null) s.money.budget = { usd: install.budget, setBy: 'job-search', at: new Date(now).toISOString() };
+    s.tenjinSetup = waits ? { at: new Date(now).toISOString() } : null;
+  });
+  const next = waits
+    ? 'follow install.steps: say install.say as written, run the command, then watch for the funds in the background and go on; the search never waits for the payment, and the paid sources join once J tenjin says ready'
+    : install.covered ? 'Tenjin is ready and its balance covers this: no install, no fund step; a limit below what the features need gets the limit ask'
+      : 'Tenjin is ready and holds a balance, so the picked features run now on it. Say the balance sentence (install.amountLine), run the fund command for the top-up, then J tenjin, then plan the round with the picked features (J search facts) and run it through the router. A limit below what the features need gets the limit ask';
+  return { recorded: 'pick', features, amount: install.amount, install, next, ...budgetNote() };
+}
 function featureSwitch(feature, sub) {
   const label = { sources: 'more job sources', contacts: 'hiring managers', writing: 'better writing' }[feature];
   if (sub === 'off') {
@@ -453,13 +479,12 @@ function featureSwitch(feature, sub) {
     const st = loadState();
     const status = (st.tenjin || {}).status;
     if (NOT_READY.includes(status)) {
-      const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features: [feature], budgetFeatures: featuresOf(st), status, balanceCents: (st.tenjin || {}).balanceCents, now: Date.now() });
+      const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features: [feature], budgetFeatures: featuresOf(st), status, balanceCents: (st.tenjin || {}).balanceCents, now: Date.now(), searchNow: false });
       updateState((s) => {
         if (install.budget !== null) s.money = { ...moneyOf(s), budget: { usd: install.budget, setBy: 'job-search', at: new Date().toISOString() } };
-        s.tenjinSetup = { at: new Date().toISOString(), period: periodStart(Date.now(), frequencyOf(readProfile())) };
-        if (!s.held.some((h) => h.reason === 'tenjin_setup')) s.held.push({ reason: 'tenjin_setup', detail: 'waiting for Tenjin to be ready' });
+        s.tenjinSetup = { at: new Date().toISOString() }; // a payment under way: J tenjin says once if it did not finish
       });
-      return out({ feature, on: true, amount: install.amount, install, next: `say the install sentence and the amount, run the command, then run J tenjin: ${label} runs once Tenjin is ready` });
+      return out({ feature, on: true, amount: install.amount, install, next: `follow install.steps: ${label} runs once J tenjin says ready, and nothing waits for it meanwhile` });
     }
     return out({ feature, on: true, ...budgetNote(), next: `${label} is on; the runway line and the runway ask cover the balance` });
   }
@@ -471,46 +496,36 @@ const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(j
 const SKIPPED_NO_FILL = { error: 'This job was skipped or closed after it was handed out: do not fill it.', why: 'skipped', next: 'close its tab without filling anything and return status "skipped"; nothing is recorded' };
 
 const commands = {
-  // Only sets the hint state the hint moments read. It never stops the start and asks nothing.
+  // Reads the Tenjin state that the money code reads. It never stops the start, and asks nothing but the runway and limit asks of a person whose
+  // features run on Tenjin.
   async tenjin([sub, answer], flags = {}) {
     if (sub === 'ask-done') {
-      // The answer to a later ask goes in the ask ledger (lib/money.mjs): a no is "Not now" with its day, "never" is "Don't ask again". A yes turns on
-      // the one feature that the ask was about (`--feature`, `sources` when none is named; a writing ask is about `writing`).
-      if (!['yes', 'no', 'never'].includes(answer)) return out({ error: 'tenjin ask-done yes|no|never [--kind free_path|writing|runway|limit] [--feature sources|contacts|writing]' }, 2);
-      const kind = ['runway', 'writing', 'limit'].includes(flags.kind) ? flags.kind : 'free_path';
-      const laterKind = kind === 'runway' || kind === 'limit';
-      // what the limit was short of is kept with a no, so the report can say the limit held the features back
+      // The answer to the runway or the limit ask goes in the ask ledger (lib/money.mjs). A limit "Not now" keeps what the limit was short of,
+      // so the report can say the limit held the features back.
+      if (!['yes', 'no'].includes(answer) || !['runway', 'limit'].includes(flags.kind)) return out({ error: 'tenjin ask-done yes|no --kind runway|limit' }, 2);
+      const kind = flags.kind;
       const heldBack = kind === 'limit' && answer === 'no' ? (limitAskNow() || {}).limited : null;
-      const feature = FEATURES.includes(flags.feature) ? flags.feature : kind === 'writing' ? 'writing' : 'sources';
       const res = updateState((s) => {
         s.tenjin = { ...(s.tenjin || {}), askedAt: new Date().toISOString() };
-        if (setupDue(s, { attended: true })) {
-          // the setup choice answered through the older command: yes picks the job sources, no is the free path
-          const t = Date.now();
-          s.money = { ...moneyOf(s), answer: answer === 'yes' ? 'pick' : 'free', answeredAt: new Date(t).toISOString(), ...(answer === 'yes' ? { features: ['sources'], sourcesOff: false } : { noDay: dayOf(t), features: [] }), ...(answer === 'never' ? { dontAsk: true } : {}) };
-        } else {
-          s.money = recordAnswer(s, answer, Date.now(), kind);
-          // a yes to a later ask installs with limits sized from the features that will run: those limits are Job Search's own (a person who had Tenjin ready keeps theirs)
-          if (answer === 'yes' && !laterKind && (s.tenjin || {}).status === 'missing') s.money.budget = { usd: budgetFor(readProfile(), loadOverlay(), FEATURES.filter((f) => f === feature || featuresOf(s).includes(f)), Date.now()), setBy: 'job-search', at: new Date().toISOString() };
-        }
-        // A yes holds the moment as tenjin_setup for this period, until `J tenjin` says ready; then it runs in code.
-        if (answer === 'yes' && !laterKind && (s.tenjin || {}).status !== 'ready') {
-          s.tenjinSetup = { at: new Date().toISOString(), period: periodStart(Date.now(), frequencyOf(readProfile())) };
-          if (!s.held.some((h) => h.reason === 'tenjin_setup')) s.held.push({ reason: 'tenjin_setup', detail: 'waiting for Tenjin to be ready' });
-        }
+        s.money = recordAnswer(s, answer, Date.now(), kind);
         if (heldBack) s.money = { ...s.money, limited: { ...heldBack, at: new Date().toISOString() } };
         if (kind === 'limit' && answer === 'yes') s.money = { ...s.money, limited: null };
-        return { asked: true, answer: answer || null };
+        return { asked: true, answer };
       });
-      if (answer === 'yes' && !laterKind) featureOn([feature]);
-      return out({ ...res, ...(answer === 'yes' && !laterKind ? { feature } : {}), ...((loadState().tenjin || {}).status === 'ready' ? budgetNote() : {}) });
+      return out({ ...res, ...((loadState().tenjin || {}).status === 'ready' ? budgetNote() : {}) });
     }
     const r = hintState();
+    // The items for an attended turn only (old copy, auto-update) are listed here, with the update items when an update is due.
+    // Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
+    const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
+    // A payment for paid extras that did not finish is said once, in an attended turn; Tenjin ready ends the record with nothing to say.
+    let payment = null;
     updateState((s) => {
-      s.held = s.held.filter((h) => h.reason !== 'tenjin_missing' && !(h.reason === 'tenjin_setup' && r.status === 'ready'));
-      if (r.status === 'ready') s.tenjinSetup = null;
+      s.held = s.held.filter((h) => h.reason !== 'tenjin_missing' && h.reason !== 'tenjin_setup'); // tenjin_setup: the hold of older versions
       if (r.status === 'missing') s.held.push({ reason: 'tenjin_missing', detail: 'missing' });
       s.tenjin = { ...(s.tenjin || {}), status: r.status, version: r.version || null, checkedAt: new Date().toISOString(), balanceCents: Number.isFinite(r.balanceCents) ? r.balanceCents : null };
+      if (r.status === 'ready') s.tenjinSetup = null;
+      else if (attendedHere && paymentUnfinished(s)) { payment = { line: PAYMENT_LINE, next: 'say this line once, as written; the free search goes on' }; s.tenjinSetup = null; }
       // a runway ask is made once while the balance is low; it is allowed again after the runway recovers
       if (s.money && s.money.runwayLow && r.status === 'ready') { const rw = runwayOf(s, readProfile(), loadOverlay(), Date.now()); if (rw && rw.days >= 14) s.money = { ...s.money, runwayLow: false }; }
     });
@@ -518,61 +533,41 @@ const commands = {
     const readyNext = paidSourcesReady(stNow)
       ? 'Tenjin is funded and ready, with paid job sources on. Plan the search round (J search facts); J contacts route runs the contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once). Do not offer a free-only search first.'
       : !hasChoice(stNow)
-        ? 'Tenjin is funded and ready, with no feature pick yet. Make the money choice once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
+        ? 'Tenjin is funded and ready, with no paid extras picked yet. Ask the paid extras card once (J ask money, then J money pick <features>) before paid features run; until then the free search runs (J search plan and J work).'
         : 'Tenjin is funded and ready, and paid job sources are off. Run free search (J search plan and J work); J contacts route runs requested contact searches (Bash `run_in_background: true`, with the turn\'s Agent calls started at once).';
-    // The items for an attended turn only (old copy, auto-update) are listed here, with the update items when an update is due.
-    // Not an unattended run: no `--unattended`, no open unattended batch, not the local board (`JOB_SEARCH_FROM_BOARD`). The item's own words skip a wake, a background task and a compaction resume.
-    const attendedHere = flags.unattended !== true && !(batch.isActive() && batch.batchMode() === 'unattended');
     let upkeepHere = null;
     if (attendedHere && process.env.JOB_SEARCH_FROM_BOARD !== '1') { try { upkeepHere = stampChanged() ? updateBlock({ attended: true }) : upkeepAttended(); } catch {} upkeepChecked = true; }
     return out({
       ...r,
       ...(upkeepHere ? { upkeep: upkeepHere } : {}),
+      ...(payment ? { payment } : {}),
       next: r.status === 'ready'
         ? readyNext
-        : 'Tenjin is not ready. The free path runs. Follow printed asks: the setup choice is J ask money, later money asks are recorded with J tenjin ask-done yes|no|never, and a LinkedIn resume install offer is handled in references/setup.md.',
+        : 'Tenjin is not ready, so the free search runs. Money comes up only in the paid extras card at setup (J ask money); ask nothing else about it.',
       ...(r.status === 'ready' ? budgetNote() : {}),
       ...(r.status === 'ready' ? (laterAskPayload(flags.unattended !== true) || {}) : {}),
     });
   },
 
 
-  // The money choice and its ledger. `J ask money` is the one question at setup (and the runway ask); `J money pick` records the picked features.
+  // The paid extras and their ledger. `J ask money` is the card at setup (and the runway ask); `J money pick` records the picked features.
   // Nothing here installs or funds anything: the parent runs the install command it prints, in an attended turn, after the pick.
   async money([sub, ...words], flags = {}) {
     if (sub === 'pick') {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no money pick in an unattended turn: nobody can answer' }, 4);
-      // Only feature IDs, or an empty answer, "none" or "free" (the free path). Other words are refused and nothing is recorded: a guess
-      // from free text could turn on a feature the person declined.
+      // Only feature IDs, or an empty answer, "none" or "free" (the free path). Other words are refused and nothing is recorded: a
+      // guess from free text could turn on a feature the person declined.
       const { features, unrecognized } = parseFeatures(words);
       if (unrecognized.length) return out({ error: `not a feature ID: ${unrecognized.join(', ')}; nothing was recorded`, why: 'not_ids', next: 'pass the IDs of the picked options: "More job sources" is sources, "Hiring managers" is contacts, "Better writing" is writing. For typed text, pass only the features the person picked, never one they declined; if the answer is unclear, ask them once' }, 2);
       const now = Date.now();
-      const profile = readProfile();
-      const overlay = loadOverlay();
       if (!features.length) {
-        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; s.held = s.held.filter((h) => h.reason !== 'tenjin_setup'); clearQueuedLookups(s); });
-        return out({ recorded: 'none', features: [], next: 'the free path runs; I ask again only at a moment that shows Tenjin would add jobs' });
+        updateState((s) => { s.money = { ...moneyOf(s), answer: 'free', answeredAt: new Date(now).toISOString(), noDay: dayOf(now), features: [], sourcesOff: false, amount: null }; s.tenjinSetup = null; clearQueuedLookups(s); });
+        return out({ recorded: 'none', features: [], next: 'the free search runs' });
       }
+      // The setup pick comes before the first search, so the free search starts right after it; a later pick ("add paid extras") says only that the extras join.
+      const searchNow = !hasChoice(loadState());
       featureOn(features, { replace: true });
-      updateState((s) => { clearQueuedLookups(s); });
-      // The balance is read again at pick time (read-only), saved, and used: the one saved by an earlier `J tenjin` may be old. A Tenjin that
-      // cannot be read now keeps its saved state.
-      if (['ready', 'unfunded'].includes((loadState().tenjin || {}).status)) {
-        const live = hintState();
-        if (live.status === 'ready' || live.status === 'unfunded') updateState((s) => { s.tenjin = { ...(s.tenjin || {}), status: live.status, version: live.version || null, checkedAt: new Date().toISOString(), balanceCents: Number.isFinite(live.balanceCents) ? live.balanceCents : null }; });
-      }
-      const status = (loadState().tenjin || {}).status;
-      const install = installInfo({ profile, overlay: loadOverlay(), features, status, balanceCents: (loadState().tenjin || {}).balanceCents, now });
-      // a yes holds the round until Tenjin is ready, as a yes to any ask does; the limits a fresh install sets are Job Search's own
-      updateState((s) => {
-        s.money = { ...moneyOf(s), answer: 'pick', answeredAt: new Date(now).toISOString(), amount: install.amount };
-        if (install.budget !== null) s.money.budget = { usd: install.budget, setBy: 'job-search', at: new Date(now).toISOString() };
-        if (NOT_READY.includes(status)) {
-          s.tenjinSetup = { at: new Date(now).toISOString(), period: periodStart(now, frequencyOf(profile)) };
-          if (!s.held.some((h) => h.reason === 'tenjin_setup')) s.held.push({ reason: 'tenjin_setup', detail: 'waiting for Tenjin to be ready' });
-        }
-      });
-      return out({ recorded: 'pick', features, amount: install.amount, install, next: NOT_READY.includes(status) ? 'say the install sentence and the amount line, run the command, then run J tenjin once the funding step is done (`tenjin balance --wait`, a read-only watch for the funds, may run in the background; run J tenjin when it returns). The round is held until J tenjin says ready, so run no free-only search in the meantime (J search plan and J work wait too)' : install.covered ? 'Tenjin is ready and its balance covers this: no install, no fund step; a limit below what the features need gets the limit ask' : 'Tenjin is ready and holds a balance, so the picked features run now on it. Say the balance sentence (install.amountLine), run the fund command for the top-up, then J tenjin, then plan the round with the picked features (J search facts) and run it through the router. Run no free-only search while the payment is pending. A limit below what the features need gets the limit ask', ...budgetNote() });
+      return out(payFor(features, { searchNow }));
     }
     if (sub === 'budget') {
       // After the person turns on a feature that spends more: print the raise (if any) for the parent to run in this attended turn.
@@ -589,13 +584,13 @@ const commands = {
       }));
     }
     if (sub === 'add-tenjin') {
-      // "add Tenjin": the person asks for it themselves, so the asks and the weekly line start again, and the money question comes back right here:
-      // an explicit request is outside the cap and the cooldown that limit the asks nobody made.
+      // "add paid extras" (or "add Tenjin"): the person asks for it themselves, so the paid extras card comes back right here, whatever the ledger
+      // says: after the free path, and after a payment that did not finish. Only paid extras that already run on a ready Tenjin leave nothing to add.
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
-      updateState((s) => { s.money = { ...moneyOf(s), dontAsk: false, notNow: 0 }; });
+      updateState((s) => { s.money = { ...moneyOf(s), dontAsk: false }; });
       const st = loadState();
       const status = (st.tenjin || {}).status;
-      if (status === 'ready') return out({ reset: true, ready: true, why: 'Tenjin is already set up and funded' });
+      if (status === 'ready' && runningFeatures(st).length) return out({ reset: true, ready: true, features: runningFeatures(st), why: 'paid extras already run on a ready Tenjin', next: 'another one goes on with J sources on, J contacts on or J writing on' });
       const p = moneyQuestion({ profile: readProfile(), overlay: loadOverlay(), status, version: (st.tenjin || {}).version, now: Date.now() });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out({ reset: true, ...p });
@@ -604,7 +599,7 @@ const commands = {
       const st = loadState();
       const profile = readProfile();
       const overlay = loadOverlay();
-      return out({ money: moneyOf(st), features: featuresOf(st), counts: moneyCounts(st, profile, overlay, Date.now()), runway: runwayOf(st, profile, overlay, Date.now()), month: monthCents(st, profile, overlay, Date.now()) });
+      return out({ money: moneyOf(st), features: featuresOf(st), runway: runwayOf(st, profile, overlay, Date.now()), month: monthCents(st, profile, overlay, Date.now()) });
     }
     return out({ error: 'money status | pick <features> | budget | budget-set <usd> | add-tenjin' }, 2);
   },
@@ -1535,8 +1530,6 @@ const commands = {
         st.uploadLines = [];
         st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
       }
-      // a weekly or monthly line is marked as shown only when the text the person got carried it
-      if (money.lines.length && text.includes(money.lines[0])) markLines(st, money.mark);
       markWritingLines(st, text);
       for (const c of st.consentLog || []) c.acked = true;
       markShown(st); // the person is shown the waiting items now: no push repeats them
@@ -1571,9 +1564,6 @@ const commands = {
         process.stdout.write(`\nlater (for you, not the person): ${JSON.stringify({ words: laterSaved.words, approved: sent.approved, approvedUnchanged: sent.unchanged, ask: 'J ask later' })}\n`);
       }
     }
-    if (all) flushHints(text); else takeHints(); // the short report carries no hint line: nothing is recorded as shown
-    // The reply ends with one line on what Tenjin adds. It is not part of the report file. No price.
-    if (!findTenjin()) process.stdout.write('\nTenjin is not installed. With it I can also add more job-board listings and find people to write to. Ask me to set it up.\n');
   },
 
   async ingest([file], flags = {}) {
@@ -1932,9 +1922,7 @@ const commands = {
     if (sub === 'plan') {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
       const st = loadState();
-      // A pick or a yes that waits for the install or the funds holds the round: no free-only search runs meanwhile.
-      if (setupActive(st, profile, Date.now())) return out({ held: 'tenjin_setup', next: 'the picked features wait for Tenjin to be ready: run no free-only search now. Finish the install or funding step, run J tenjin (`tenjin balance --wait` may watch for the funds in the background), and plan the round once it says ready' });
-      // Ask first: while the session's Tenjin ask is due, the ask is printed in place of the free queries.
+      // The paid extras card comes first: while it is due, it is printed in place of the free queries. A payment under way holds nothing.
       const ask = askFirst(st, 'daily_search', { unattended: flags.unattended === true || batch.isActive() && batch.batchMode() === 'unattended' });
       if (ask) return out(ask);
       const plan = webPlan(profile, st.routed.lastSearchAt);
@@ -2167,9 +2155,7 @@ const commands = {
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
       const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
-      // A later change adds one more page here, last: the paid extras page, only when the free search came up short. Nothing else goes after it.
-      const extras = [];
-      const pages = [...referrals, ...answers, ...extras];
+      const pages = [...referrals, ...answers];
       const cards = cardsOf(pages);
       for (const c of cards) { const bad = qs.validateAsk({ questions: c.questions }, { marker: false }); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       updateState((s) => {
@@ -2275,7 +2261,7 @@ const commands = {
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
     if (kind === 'money') {
-      if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; the money line goes in the report' }, 4);
+      if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
       const st = loadState();
       const profile = readProfile();
       const overlay = loadOverlay();
@@ -2289,7 +2275,7 @@ const commands = {
         if (r) p = { ...r.question, kind: 'runway', record: 'J tenjin ask-done yes|no --kind runway' };
         else { const la = limitAskNow(); if (la) p = { ...la.question, kind: 'limit', commands: la.commands, record: 'J tenjin ask-done yes|no --kind limit' }; }
       }
-      if (!p) return out({ asked: false, why: (st.tenjin || {}).status === 'ready' ? 'Tenjin is ready and its runway is long enough' : 'the money choice was made, or this is not a new install' });
+      if (!p) return out({ asked: false, why: (st.tenjin || {}).status === 'ready' ? 'Tenjin is ready and its runway is long enough' : 'the paid extras card was answered' });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
@@ -2724,7 +2710,7 @@ const commands = {
       }
       // only the claim for what was left: a job's contacts item, not the job's other items
       releaseClaims(s, (key, reason) => keys.includes(key) || (reason === 'contacts_requested' && keys.includes(`contacts:${key}`)));
-      return { left: keys.length, reason: flags.reason, ...(keys.some((k) => itemKind(k) === 'contacts') && flags.unattended !== true ? { askTenjin: askFirst(s, 'contacts') } : {}) };
+      return { left: keys.length, reason: flags.reason };
     }));
   },
   // The person said "try again" about a job: it is due work again.
