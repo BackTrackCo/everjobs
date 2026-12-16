@@ -54,20 +54,33 @@ test('a required label asking for an ID, birth date or bank detail stops', () =>
   }
 });
 
-test('EEO is the person\'s own text: a form with the fields needs it, the match to the form\'s options is recorded per job, and nothing is guessed', () => {
+test('EEO is the person\'s own text: a required form field needs it, the match to the form\'s options is recorded per job, and nothing is guessed', () => {
   const drafts = d('Fine.');
-  const none = s.buildSheet({ job: mkJob(), questions: questions(), profile: { ...profile, eeoText: undefined }, drafts });
+  const required = () => questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: true } : q));
+  const none = s.buildSheet({ job: mkJob(), questions: required(), profile: { ...profile, eeoText: undefined }, drafts });
   assert.equal(none.eeoMissing, true);
   assert.equal(none.eeoFields[0].noText, true, 'no saved text yet: the one plain question comes first');
   assert.match(s.checkSheet(none).problems.join(' '), /voluntary demographic/);
   const saved = { ...profile, eeoText: 'Gender: Female (test placeholder)' };
-  const unmatched = s.buildSheet({ job: mkJob(), questions: questions(), profile: saved, drafts });
+  const unmatched = s.buildSheet({ job: mkJob(), questions: required(), profile: saved, drafts });
   assert.equal(unmatched.eeoMissing, true, 'text saved, but this form\'s field is not matched to its options yet: never guessed');
   assert.equal(unmatched.fields.some((f) => f.label === 'Gender'), false);
   assert.equal(unmatched.eeoFields[0].noText, false);
-  const matched = s.buildSheet({ job: mkJob({ eeoAnswers: { gender: 'Female' } }), questions: questions(), profile: saved, drafts });
+  const matched = s.buildSheet({ job: mkJob({ eeoAnswers: { gender: 'Female' } }), questions: required(), profile: saved, drafts });
   assert.equal(matched.fields.find((f) => f.label === 'Gender').value, 'Female');
   assert.equal(matched.fields.find((f) => f.label === 'Gender').tag, 'fact');
+});
+
+test('an optional demographic field never holds a job: with or without saved text it stays empty', () => {
+  const drafts = d('Fine.');
+  const optional = questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: false } : q));
+  for (const eeoText of [undefined, 'Gender: Female (test placeholder)']) {
+    const sheet = s.buildSheet({ job: mkJob(), questions: optional, profile: { ...profile, eeoText }, drafts });
+    assert.equal(sheet.eeoMissing, false);
+    assert.equal(sheet.fields.some((f) => f.label === 'Gender'), false, 'nothing is filled that the person did not match');
+    assert.deepEqual(sheet.unanswered.map((u) => u.label), []);
+    assert.equal(s.checkSheet(sheet).ok, true);
+  }
 });
 
 test('a changed live form stops on a new required field or a required forbidden one; a new optional field stays empty', () => {
@@ -133,7 +146,7 @@ const TWILIO_AI = 'By checking this box, I confirm I have read, reviewed and und
 const NEXTDOOR = 'I certify that all information provided in this application is true and accurate.';
 const DATADOG = 'I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.';
 const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
-test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, except in fully auto', async () => {
+test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, unless the person let it agree to legal terms', async () => {
   const twilio = { label: TWILIO_AI, required: true, type: 'multi_value_multi_select', options: ['Acknowledge'] };
   const yesNo = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
   const auto = { ...profile, applyMode: 'auto_no_new' };
@@ -148,8 +161,8 @@ test('the writer says what kind each box is: an attestation is covered by the ap
   // the live form adds the same field: it is asked, never ticked
   const live = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: auto }) });
   assert.deepEqual(s.completeFromLive(live, [twilio], auto), [TWILIO_AI]);
-  // fully auto agrees to legal terms for the person, on the prepared form and on the live form
-  const full = { ...profile, applyMode: 'auto_write' };
+  // with the terms permission (all fully auto did, for an older profile), it agrees to legal terms for the person, on the prepared form and on the live form
+  const full = { ...auto, autoAllow: ['terms'] };
   const agreed = s.buildSheet({ job, questions: [twilio, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: full });
   assert.deepEqual([agreed.unanswered, agreed.fields.map((f) => [f.label, f.value, f.src])], [[], [[TWILIO_AI, 'Acknowledge', 'legal'], [NEXTDOOR, 'Yes', 'attest'], [DATADOG, 'Yes', 'legal']]]);
   const liveFull = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: full }) });
@@ -190,7 +203,7 @@ test('a box the writer calls a work question is answered for the job, never tick
 
 test('fill-only for this job or for its company makes the attestation wait for the person\'s own yes', async () => {
   const { addRule, removeRule, loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const auto = { ...profile, applyMode: 'auto_write' };
+  const auto = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
   const rule = addRule({ effect: 'fill_only', value: 'Globex', words: 'I submit Globex myself' });
   try {
     const fieldMap = await kinds({ [CERTIFY]: 'attest' });
@@ -198,7 +211,7 @@ test('fill-only for this job or for its company makes the attestation wait for t
       const sheet = s.buildSheet({ job, questions: [yesNoQ(CERTIFY)], profile: auto });
       assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[CERTIFY, 'attest']]);
       const live = { ...job, sheet: s.buildSheet({ job, questions: [], profile: auto }) };
-      assert.deepEqual(s.completeFromLive(live, [yesNoQ(CERTIFY)], auto, loadOverlay()), [CERTIFY], 'the live form\'s attestation waits too, also in fully auto');
+      assert.deepEqual(s.completeFromLive(live, [yesNoQ(CERTIFY)], auto, loadOverlay()), [CERTIFY], 'the live form\'s attestation waits too, also when it may agree to legal terms');
     }
   } finally {
     removeRule(rule.id);

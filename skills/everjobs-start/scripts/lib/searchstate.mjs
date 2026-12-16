@@ -5,6 +5,10 @@ import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
+import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
+import { hnOff } from './hn.mjs';
+import { ycOff } from './yc.mjs';
 
 // The search state and its plain counts. The parent session plans each search round and sizes it from what the round needs; nothing
 // here plans, repeats or caps a search. Code counts, the model decides. The state lives in `state.search`:
@@ -19,7 +23,7 @@ export const searchOf = (state) => {
   se.seq ||= 0;
   return se;
 };
-export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'paid', 'web'];
+export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'freelance', 'paid', 'web'];
 const live = (j) => !['skipped', 'closed'].includes(j.status);
 const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 
@@ -78,8 +82,8 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   return n;
 };
 // A job with no finder's number from the search of a slice (a sweep, a boards command, a paid search or a web hand-in) counts as "no
-// match" and is read last. A job with no number from another source (a watched board, a link from the person, the watcher's own reads,
-// the post review) is read first.
+// match" and is read last. A job with no number from another source (a link from the person, a job from `J boards read`,
+// a post review job of an older setup) is read first. A post review job now has its number from the review.
 export const isSliceFound = (j) => j.slice === true;
 export const checkRank = (j) => (j.finder ? j.finder.fit : isSliceFound(j) ? -1 : Infinity);
 // The jobs that wait for the check, by the finder's number.
@@ -92,7 +96,12 @@ export function checkBacklog(state) {
   return n;
 }
 // The fit jobs that wait for the person (checked, and not yet applied to).
-export const fitWaiting = (state) => Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status)).length;
+// A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
+// pick is open its jobs count, so the first search is sized as before.
+export const fitWaiting = (state, profile = {}, now = Date.now()) => {
+  const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
+  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !(leftOut && awaitsKeep(state, j))).length;
+};
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const awaitingCheck = (state) => Object.values(state.jobs).filter(unchecked).length + (state.posts || []).filter((p) => p.status === 'new').length;
 
@@ -117,7 +126,7 @@ export function recommendedNumber(state, profile, now) {
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
   const set = periodLimit(overlay, { profile, now });
-  const waiting = fitWaiting(state);
+  const waiting = fitWaiting(state, profile, now);
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
     return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
   }
@@ -129,7 +138,7 @@ export function needOf(state, profile, overlay, now) {
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 const inputText = (h) => {
   const i = h.input || {};
-  if (h.kind === 'sweep') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote, countries: (i.words || {}).countries, perCompany: (i.words || {}).perCompany });
+  if (h.kind === 'sweep') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote });
   if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
   if (h.kind === 'web') return short(i.slice || '');
   if (h.kind === 'hn') return short(i.words || []);
@@ -164,11 +173,11 @@ export function searchFacts(state, profile, overlay, now) {
   const sources = (by) => ({ ...countsBy(state, by), found: jobs.filter((j) => j.foundBy === by).length });
   return {
     note: noteOf(),
-    person: { role: s.role || null, roleWords: s.roleWords || [], places: profile.places || (s.place ? [s.place] : []), remote: s.remote === true, freelance: profile.freelance || 'off' },
+    person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
     need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: checkBacklog(state), withFinderNumber: jobs.filter((j) => live(j) && j.status === 'new' && j.finder).length },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
-    free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: profile.hn === false ? 'Hacker News is off for this person' : undefined, lastAt: (state.hn || {}).lastAt || null, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { lastAt: (state.yc || {}).lastAt || null } },
+    free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,
     history: recent,

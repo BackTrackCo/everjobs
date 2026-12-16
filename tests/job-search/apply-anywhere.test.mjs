@@ -53,9 +53,8 @@ test('apply next hands that job out on a host that is on no list, and never gate
   // a deny-listed host is the only host gate
   job.employerPosting.url = 'https://www.linkedin.com/jobs/view/5';
   assert.equal(ap.applyNext({ state: s, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, overlay: empty, mode: 'attended', now: NOW, batchOpen: true }).queue[0].reason, 'platform_url');
-  // unattended rules may name any hiring system, or any
-  const u = { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['*'] };
-  assert.deepEqual(ap.unattendedProblems({ unattended: u }), [], 'no EEO text is needed for the unattended consent');
+  // sending automatically names no hiring system, and needs no EEO text
+  assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'no EEO text is needed for the unattended consent');
 });
 
 test('the deny list holds the sites named in the plan, and only the deny list gates the browser', () => {
@@ -158,13 +157,15 @@ test('B3: J rules add --from-choice keeps the option label as the person\'s word
 });
 
 // ---- where the person prefers to apply ---------------------------------------------------------
-test('the start records where to apply as the person\'s setting; no answer means the employer\'s site', () => {
+test('the start records where to apply as the person\'s setting; no answer means the employer\'s site, and a later record keeps it', () => {
   reset();
+  runJobs(home, ['start', 'record', '--mode', 'attended']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
-  runJobs(home, ['start', 'record', '--mode', 'attended']);
-  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
+  runJobs(home, ['start', 'record', '--mode', 'fill_only']);
+  assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' }, 'a record without --where keeps the person\'s choice');
   assert.ok(!runJobs(home, ['start', 'status']).json.missing.includes('start_questions'));
 });
 

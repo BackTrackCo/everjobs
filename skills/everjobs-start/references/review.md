@@ -31,21 +31,20 @@ The score orders the jobs inside a mark: the person sees fit jobs first, then po
 - **50 to 59:** two small doubts of the kinds above that the text shows (for example the level one step off and the remote terms not clear). Such a job is `possible`, with both doubts in `line`: the person decides.
 - **Below 50:** three or more doubts that the text shows, or one condition of the person that the text shows is probably not met. A condition that the text does not show is not a doubt that counts toward `no`. Such a job is `no`, unless the note says the person wants it.
 
-An unattended submit goes only to a `fit` job at a score of 90 or more, so give 90 or more only when the text shows every part. A `possible` job never goes unattended.
+Besides the jobs the person kept at the pick, an unattended submit goes only to a `fit` job at a score of 90 or more, so give 90 or more only when the text shows every part.
 
 ## Place verdict and contact titles
 
-- **Place verdict:** every `rank` op sets `"placeFit": "yes" | "no" | "unsure"` against `person.places` (in `J review show`), and copies that list verbatim into `"placeFitFor"` (unattended submits trust `yes` only while `places` match). Remote is `yes` only if workable from those places (`"Remote - US only"` is `no` for Canada). An area that the person's note accepts (for example "US remote roles are fine") counts as one of the places, so "Remote - US only" is then `yes`. Use `unsure` when missing or ambiguous; watch same-named cities across countries or states.
+- **Place verdict:** every `rank` op sets `"placeFit": "yes" | "no" | "unsure"` against `person.places` (in `J review show`), and copies that list verbatim into `"placeFitFor"` (unattended submits trust `yes` only while `places` match). Remote is `yes` only if workable from those places (`"Remote - US only"` is `no` for Canada). An area that the person's note accepts (for example "US remote roles are fine") counts as one of the places, so "Remote - US only" is then `yes`. With no places and `remote` true (a person who works only remote), an office or hybrid job is `no`, and a remote job is `yes` only when the note or the resume shows that the person can work from where the job allows. Use `unsure` when missing or ambiguous; watch same-named cities across countries or states.
 - **Contact titles:** every `rank` op lists 1 to 4 titles of people who lead or hire for that specific team, taken from the posting (for example, `Head of Design`, `Design Manager` for a product designer; never default to engineering leaders for non-engineering roles).
 
 ## Warnings (never skip for these)
 
-A warning never changes the mark (a `fit` job with a layoff stays `fit`, with the warning and hold).
+A warning never changes the mark (a `fit` job with a hold warning stays `fit`, with the warning and hold).
 
-- **Layoff or hiring freeze (last 3 months):** not searched in the review. Code emits `layoff_due` when a `fit` job enters a set of 10, before it is prepared: one free `WebSearch` call (never a Tenjin tool), then one `layoff` op, with `"warning"` when you find one (code sets the hold) and without it when you find none. `possible` jobs are checked only if the person says yes later.
 - **Unnamed client:** if employer is `<Site>, client not named`, add warning `unnamed company` with `"hold": true`. A listing with an apply link is a job; a post asking for a DM or email is a lead, not a job.
 - **Other warnings:** stealth or unnamed company, recruiter post, contract role (only when `person.freelance` is `off`), or vague responsibilities.
-- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (a `layoff` op with a warning sets it for a layoff or freeze) (code checks the flag, not warning text, to block unattended submits).
+- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (code checks the flag, not warning text, to block unattended submits).
 - Keep `"not confirmed open"` on any job not listed on an employer board; never remove it.
 
 ## Output

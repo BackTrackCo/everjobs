@@ -9,6 +9,7 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
+const modes = await import(`${S}modes.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const work = await import(`${S}work.mjs`);
@@ -35,7 +36,7 @@ test('no question or option text names the free-text option; a form option that 
   const ok = { questions: [{ header: 'Missing fact', question: 'How did you hear?', options: [{ label: 'Other job boards', description: 'the form\'s option' }, { label: 'LinkedIn', description: 'x' }] }] };
   assert.deepEqual(qs.validateAsk(ok), []);
   assert.equal(qs.START_RESUME_QUESTION, undefined);
-  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveListQuestion(3), qs.autoModeQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
+  for (const p of [qs.startQuestions(), qs.approveCard([ready(1), ready(2), ready(3), ready(4), ready(5)]), qs.laterQuestion({ unchanged: 3 }), qs.contactsOfferQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
 });
 
 test('a place or a role is a plain question with the guess in its text; a fact uses the form\'s own options or a plain list', () => {
@@ -47,13 +48,6 @@ test('a place or a role is a plain question with the guess in its text; a fact u
   const many = qs.factQuestion({ label: 'Status?', options: ['a', 'b', 'c', 'd'] });
   assert.match(many.plain, /Its options are: a; b; c; d\./);
   assert.match(qs.factQuestion({ label: 'Phone?' }).plain, /What should I answer/);
-});
-
-test('the follow-up has no "through Other" option, recommends no outcome, and asks what they said in a plain question', () => {
-  const f = qs.followUpQuestion({ company: 'Acme', title: 'Engineer' });
-  assert.deepEqual(f.questions[0].options.map((o) => o.label), ['No reply yet', 'They replied', 'Interview', 'Rejected'], 'only the person knows what happened');
-  assert.deepEqual(qs.validateAsk(f), []);
-  assert.match(qs.followUpDetail({ company: 'Acme' }).plain, /What did Acme say/);
 });
 
 // ---- answers from the skill's own records ---------------------------------------------------------
@@ -84,16 +78,19 @@ test('record: a saved answer wins, a free-text field gets the phrase of where th
   assert.equal(build(board, HEAR(null, 'input_text')).fields[0].value, 'Greenhouse job board');
   assert.equal(build({ ...board, via: 'hn' }, HEAR(null, 'input_text')).fields[0].value, 'Hacker News');
   assert.ok(sheet.TAGS.includes('record'));
-  assert.deepEqual(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))), { ok: true, problems: [] }, 'a record field needs no writing consent');
+  assert.deepEqual(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))), { ok: true, problems: [] }, 'a record field is not new writing');
 });
 
 // ---- fill it, I submit; the mode; may-submit; withdraw; the state line ---------------------------------
-test('"Fill it, I submit" is in every approval and records fill-only for that job only, with one state line', () => {
+test('the approval page sends, changes or skips that one job; J approve --fill-only still records fill-only for that job only, with one state line', () => {
   const a = ready(1);
   const b = ready(2);
   reset([a, b]);
   const ask = J('ask', 'approval', '--key', a.key).json;
-  assert.deepEqual(ask.questions[0].options.map((o) => o.label), ['Yes, apply (Recommended)', 'Fill it, I submit', 'Not this one']);
+  assert.equal(ask.questions.length, 1);
+  assert.equal(ask.record[qs.SEND_IT], `J approve ${a.key}`, 'the yes is for this job only');
+  assert.match(ask.record['Not this one'], new RegExp(`^J approve ${a.key} --withdraw --skip`));
+  assert.ok(!ask.questions[0].options.some((o) => /fill/i.test(o.label)), 'filling for the person to submit is its own mode, not a page option');
   const r = J('approve', a.key, '--fill-only');
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.state, 'Submitted: none. Filling, never submitting: Co1.');
@@ -101,8 +98,6 @@ test('"Fill it, I submit" is in every approval and records fill-only for that jo
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
   assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
-  // the list question and its groups of 12
-  assert.deepEqual(qs.approveListQuestion(7).questions[0].options.map((o) => o.label), ['Approve all 7 listed (Recommended)', 'Fill all 7, I submit', 'Pick in groups of 12', 'Not now']);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
   assert.equal(J('approve', '--all', '--fill-only').json.fillOnly, true);
@@ -115,7 +110,7 @@ test('"Approve all listed" covers only the sheets the report lists: in auto_no_n
   const possible = ready(13, { mark: 'possible', fit: 70 });
   reset([sent, drafted, possible], { applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
   assert.match(J('report').stdout, /Need your yes \(1\)/);
-  assert.match(J('ask', 'approve').json.questions[0].question, /^1 application sheets/);
+  assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key), [possible.key]);
   assert.equal(J('approve', '--all').code, 0);
   assert.deepEqual(Object.keys(store.loadState().approvals), [possible.key], 'the jobs the report did not list get no yes: the fit job goes on its own, the draft waits for J writing approve');
 });
@@ -223,20 +218,20 @@ test('"Just open the pages" opens each prepared job\'s employer page, in rank or
 // ---- Claude in Chrome, and what the reminder shows --------------------------------------------------
 test('with Chrome off every option that needs it carries the note, once in the question text; on adds none', () => {
   const off = qs.startQuestions({ chromeOff: true }).questions[0];
-  const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(need, ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit']);
+  const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label.replace(/ \(Recommended\)$/, ''));
+  assert.deepEqual(need, ['attended', 'auto', 'fill_only'].map((k) => modes.MODES[k].name));
   assert.ok(off.question.includes(qs.CHROME_SENTENCE));
   assert.equal(off.question.split(qs.CHROME_SENTENCE).length, 2, 'said once');
-  assert.ok(!off.options.at(-1).description.includes(qs.CHROME_NOTE), 'Just open the pages needs no Chrome');
+  assert.ok(!off.options.find((o) => o.label === modes.MODES.open_only.name).description.includes(qs.CHROME_NOTE), 'finding the jobs needs no Chrome');
   assert.doesNotMatch(JSON.stringify(qs.startQuestions({ chromeOff: false })), /Needs Claude in Chrome/);
   const job = ready(31);
   const ap1 = qs.approvalQuestions(job, 'ask', { chromeOff: true }).questions[0];
   const noted = ap1.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
   assert.deepEqual(noted, ['Employer\'s site (I apply)', 'Fill it, I submit']);
   const plainApproval = qs.approvalQuestions(job, 'employer', { chromeOff: true }).questions[0].options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(plainApproval, ['Yes, apply (Recommended)', 'Fill it, I submit']);
-  const list = qs.approveListQuestion(4, { chromeOff: true }).questions[0].options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
-  assert.deepEqual(list, ['Approve all 4 listed (Recommended)', 'Fill all 4, I submit']);
+  assert.deepEqual(plainApproval, [qs.SEND_IT], 'only the send needs Chrome');
+  const list = qs.approveCard([31, 32, 33, 34, 35].map((n) => ready(n)), { chromeOff: true }).questions[0].options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label);
+  assert.deepEqual(list, ['Send all 5']);
   assert.deepEqual(qs.validateAsk(qs.startQuestions({ chromeOff: true })), []);
   reset([ready(32)]);
   J('chrome', 'set', 'off');
@@ -265,19 +260,24 @@ test('J chrome set on clears chrome_disconnected and no_chrome_tools holds and j
   assert.equal(J('chrome', 'set', 'maybe').code, 2);
 });
 
-test('the reminder is built from what is known: unknown both sentences, on the /config sentence, a sent push the rest', () => {
+test('the reminder is built from what is known: unknown both sentences, on the /config sentence, a sent push the rest; only the first setup message carries it', () => {
   const both = qs.rcReminder({ rc: 'unknown' });
-  assert.match(both, /^Type \/rc to get these notifications on your phone and answer from the Claude app while this session keeps running here\. Then open \/config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone\.$/);
-  assert.equal(qs.rcReminder({ rc: 'on' }), 'Then open /config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone.');
+  assert.match(both, /^Type \/rc\b.*\/config/);
+  assert.equal(qs.rcReminder({ rc: 'on' }), both.slice(both.indexOf('Then open /config')), 'Remote Control on: no /rc sentence');
   assert.equal(qs.rcReminder({ rc: 'unknown', pushSent: true }), 'Then open /config and turn on "Push when actions required", so questions reach your phone.', 'a sent push proves Remote Control and the other setting');
+  const record = () => J('start', 'record', '--mode', 'attended').json.say;
   reset();
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, both);
+  assert.ok(record().endsWith(both), 'the first setup message ends with the tip');
+  assert.doesNotMatch(record(), /\/rc|\/config/, 'a later change says only what changed');
+  reset();
   J('rc', 'set', 'on');
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, qs.rcReminder({ rc: 'on' }));
+  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on' })));
   assert.equal(J('rc', 'set', 'maybe').code, 2);
   assert.equal(J('ask', 'start').json.reminder, qs.rcReminder({ rc: 'on' }));
+  reset();
+  J('rc', 'set', 'on');
   J('notify', 'result', 'sent');
-  assert.equal(J('start', 'record', '--mode', 'attended').json.reminder, qs.rcReminder({ rc: 'on', pushSent: true }), 'a push that was sent proves Remote Control and one setting');
+  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on', pushSent: true })), 'a push that was sent proves Remote Control and one setting');
   assert.doesNotMatch(JSON.stringify(qs.startQuestions()), /Remote Control/);
 });
 
@@ -300,12 +300,12 @@ test('SKILL.md: the every-start order, approvals only from J ask, withdraw first
   const start = skill.indexOf('`J start status`, `J chrome set on|off`');
   assert.ok(start > 0 && start < skill.indexOf('`J arm`') && skill.indexOf('`J arm`') < skill.indexOf('then `J work --commit`'));
   assert.match(skill, /`J rc set on\|unknown`/);
-  assert.match(skill, /Approvals come only from `J ask approval\|approve`/);
+  assert.match(skill, /Approvals come only from `J ask approval\|approve\|dryrun`/);
   assert.match(skill, /`J approve <key\|--all> --withdraw`/);
   assert.match(skill, /`J may-submit <key> <sheet hash>`/);
   const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'questions.md'), 'utf8');
   assert.match(q, /plain question with your guess in its text/);
-  assert.match(q, /No question or option text names the tool's own free-text option/);
+  assert.match(q, /No question or option text of our own names the tool's own free-text option/);
   assert.match(skill, /references\/questions\.md has every rule/, 'SKILL.md points to the one place');
   const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
   assert.match(setup, /After `claude --chrome --resume` nothing runs by itself/);

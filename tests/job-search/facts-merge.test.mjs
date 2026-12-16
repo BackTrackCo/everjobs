@@ -29,18 +29,19 @@ function prepared(n, company, questions) {
   J('sheet', 'check', j.key);
   return j;
 }
-const callsOf = (r) => r.json.calls.flatMap((c) => c.questions);
+const pagesOf = (r) => r.json.cards.flatMap((c) => c.questions);
+const profileNow = () => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
 
-test('the same fact asked by two forms is one question that names both jobs and fills both', () => {
+test('the same fact asked by two forms is one page that names both jobs and fills both', () => {
   reset();
   const a = prepared(1, 'Acme Placeholder', [q('Current company')]);
   const b = prepared(2, 'Beta Placeholder', [q('Current employer')]);
   const r = J('ask', 'facts');
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.count, 1, 'one merged question');
-  const m = r.json.plain.message;
-  assert.match(m, /Acme Placeholder, Engineer, Berlin; Beta Placeholder, Engineer, Berlin/, 'each job by company, title and place');
-  assert.equal(r.json.calls.length, 0, 'no fixed options: a plain message');
+  assert.equal(r.json.count, 1, 'one merged page');
+  const [page] = pagesOf(r);
+  assert.match(page.question, /Acme Placeholder and Beta Placeholder ask\./, 'the page names the jobs that ask it');
+  assert.equal(r.json.cards[0].ids[0], 'fact:current_company');
   const done = J('facts', 'answer', 'fact:current_company', 'Placeholder Corp');
   assert.equal(done.code, 0, done.stdout);
   assert.deepEqual(done.json.jobs.map((x) => x.missing), [0, 0], 'both sheets are complete');
@@ -58,7 +59,7 @@ test('a fact the profile or an earlier answer already gives is never asked', () 
   const a = prepared(4, 'Acme Placeholder', [sel('Are you open to relocation?', ['Yes', 'No'])]);
   const asked = J('ask', 'facts');
   assert.equal(asked.json.count, 1);
-  const ans = J('facts', 'answer', asked.json.calls[0].ids[0], 'Yes');
+  const ans = J('facts', 'answer', asked.json.cards[0].ids[0], 'Yes');
   assert.equal(ans.code, 0, ans.stdout);
   assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), 'utf8')).entries.length, 1, ans.stdout);
   const b = prepared(5, 'Beta Placeholder', [sel('Are you open to relocation?', ['Yes', 'No'])]);
@@ -67,45 +68,82 @@ test('a fact the profile or an earlier answer already gives is never asked', () 
   assert.ok(a.key);
 });
 
-test('a fixed-option question goes through the question tool with the form\'s own options, and the answer fills every job', () => {
+test('a fixed-option question shows the form\'s own options, and the answer fills every job', () => {
   reset();
   const a = prepared(6, 'Acme Placeholder', [sel('Are you authorized to work in the country?', ['Yes', 'No'])]);
   const b = prepared(7, 'Beta Placeholder', [sel('Are you authorized to work in the country?', ['Yes', 'No'])]);
   const r = J('ask', 'facts');
-  const [only] = callsOf(r);
-  assert.equal(r.json.calls.length, 1);
-  assert.equal(only.header, 'Missing fact');
+  const [only] = pagesOf(r);
+  assert.equal(r.json.cards.length, 1);
   assert.deepEqual(only.options.slice(0, 2).map((o) => o.label), ['Yes', 'No'], 'word for word');
-  assert.match(only.question, /Acme Placeholder, Engineer, Berlin; Beta Placeholder, Engineer, Berlin/);
-  assert.equal(r.json.plain, null);
-  const id = r.json.calls[0].ids[0];
+  assert.match(only.question, /Acme Placeholder and Beta Placeholder ask/);
+  const id = r.json.cards[0].ids[0];
   const done = J('facts', 'answer', id, 'No');
   assert.deepEqual(done.json.jobs.map((x) => x.missing), [0, 0]);
   assert.equal(store.loadState().jobs[a.key].sheet.fields.find((f) => /authorized/.test(f.label)).value, 'No');
   assert.equal(store.loadState().jobs[b.key].sheet.fields.find((f) => /authorized/.test(f.label)).value, 'No');
 });
 
-test('more than 4 fixed-option questions give consecutive calls of at most 4, and many jobs are named by a count', () => {
+test('more than 4 pages give a second card right after the first, and many jobs are named by a count', () => {
   reset();
   const questions = Array.from({ length: 6 }, (_, i) => sel(`Pick option number ${i + 1}?`, ['Alpha', 'Beta']));
   for (let n = 10; n < 15; n++) prepared(n, `Company ${n} Placeholder`, questions);
+  assert.equal(J('ask', 'facts').json.count, 6, 'more than one card of open questions: the model groups them by meaning first');
+  assert.equal(J('facts', 'merge', '--json', '[]').code, 0);
   const r = J('ask', 'facts');
-  assert.deepEqual(r.json.calls.map((c) => c.questions.length), [4, 2]);
-  for (const c of r.json.calls) assert.ok(c.questions.length <= 4);
-  assert.match(r.json.calls[0].questions[0].question, /and 2 more/);
-  assert.ok(r.json.calls[0].questions[0].question.length <= 300);
+  assert.deepEqual(r.json.cards.map((c) => c.questions.length), [4, 2]);
+  for (const c of r.json.cards) assert.equal(new Set(c.questions.map((x) => x.header)).size, c.questions.length, 'no two tabs of a card share a name');
+  assert.match(r.json.cards[0].questions[0].question, /and 2 more ask/);
+  assert.ok(r.json.cards[0].questions[0].question.length <= 300);
 });
 
-test('questions with no fixed options come in one plain message, merged and naming their jobs', () => {
+test('a typed question offers the likely answers first: working now puts two weeks first, else right away', () => {
   reset();
   prepared(20, 'Acme Placeholder', [q('Earliest start date'), q('Notice period')]);
   prepared(21, 'Beta Placeholder', [q('When can you start?'), q('Notice period')]);
   const r = J('ask', 'facts');
-  assert.equal(r.json.calls.length, 0);
-  assert.equal(r.json.count, 2);
-  assert.equal(r.json.plain.ids.length, 2);
-  assert.match(r.json.plain.message, /1\. .*Acme Placeholder, Engineer, Berlin; Beta Placeholder, Engineer, Berlin/);
-  assert.match(r.json.plain.message, /2\. .*Acme Placeholder, Engineer, Berlin; Beta Placeholder, Engineer, Berlin/);
+  assert.equal(r.json.count, 2, 'one page each, merged across the jobs');
+  const start = pagesOf(r).find((x) => x.header === 'Start date');
+  assert.match(start.question, /^When can you start\? Acme Placeholder and Beta Placeholder ask\.$/);
+  assert.equal(start.options[0].label, 'Right away', 'nothing says they work now');
+  assert.equal(pagesOf(r).find((x) => x.header === 'Notice').options[0].label, 'None');
+  reset({ facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', current_company: 'Placeholder Corp' } });
+  prepared(22, 'Acme Placeholder', [q('Earliest start date')]);
+  const working = J('ask', 'facts');
+  assert.equal(pagesOf(working)[0].options[0].label, 'In 2 weeks', 'working now: notice first');
+  const done = J('facts', 'answer', 'fact:start_date', 'In 2 weeks');
+  assert.deepEqual(done.json.jobs.map((x) => x.missing), [0]);
+  assert.equal(profileNow().facts.start_date, 'In 2 weeks', 'saved and used again');
+  reset({ resumeText: 'Engineer, Acme Placeholder, 2022 - Present. Engineer, Beta Placeholder, 2019 - 2022.' });
+  prepared(25, 'Acme Placeholder', [q('Earliest start date')]);
+  assert.equal(pagesOf(J('ask', 'facts'))[0].options[0].label, 'In 2 weeks', 'a role on the resume that runs to the present');
+});
+
+test('the pay page offers the job\'s own range, which fills that job and is not kept as a fact for other jobs', () => {
+  reset();
+  const j = prepared(23, 'Acme Placeholder', [q('Expected salary in euros')]);
+  store.updateState((s) => { s.jobs[j.key].salary = '€70,000 - €90,000 per year'; });
+  const r = J('ask', 'facts');
+  const pay = pagesOf(r).find((x) => x.header === 'Pay');
+  assert.equal(pay.options[0].label, 'The job\'s range, €70K–€90K');
+  const done = J('facts', 'answer', 'fact:salary_expectation', pay.options[0].label);
+  assert.deepEqual(done.json.jobs.map((x) => x.missing), [0]);
+  assert.equal(store.loadState().jobs[j.key].sheet.fields.find((f) => /salary/i.test(f.label)).value, '€70K–€90K');
+  assert.equal(profileNow().facts.salary_expectation, undefined, 'one job\'s range is not the person\'s pay for every job');
+});
+
+test('"Not now" saves nothing and the job waits; the page\'s Skip label skips the job', () => {
+  reset();
+  const a = prepared(24, 'Acme Placeholder', [q('Current company')]);
+  const r = J('ask', 'facts');
+  assert.deepEqual(pagesOf(r)[0].options.map((o) => o.label), ['Not now', 'Skip Acme Placeholder']);
+  const later = J('facts', 'answer', 'fact:current_company', 'Not now');
+  assert.equal(later.json.recorded, 0);
+  assert.equal(store.loadState().jobs[a.key].status, 'prepared');
+  assert.equal(profileNow().facts.current_company, undefined);
+  J('ask', 'facts');
+  J('facts', 'answer', 'fact:current_company', 'Skip Acme Placeholder');
+  assert.equal(store.loadState().jobs[a.key].status, 'skipped');
 });
 
 test('forms with different option lists: one list is shown, a form that does not hold it is asked on its own', () => {
@@ -136,7 +174,7 @@ test('nothing is asked in a turn the watcher woke: the jobs hold and the push sa
 
 test('every part of the push line is a plain phrase, never a bare reason code', () => {
   reset();
-  const reasons = ['captcha', 'login', 'email_code', 'assessment', 'account', 'upload_blocked', 'needs_facts', 'unknown_field', 'forbidden_field', 'eeo_missing', 'fill_problem', 'injection_suspected', 'writing_needs_yes', 'needs_resume_file', 'form_changed'];
+  const reasons = ['captcha', 'login', 'email_code', 'assessment', 'account', 'upload_blocked', 'needs_facts', 'unknown_field', 'forbidden_field', 'eeo_missing', 'fill_problem', 'injection_suspected', 'new_answer_needs_yes', 'needs_resume_file', 'form_changed'];
   for (const r of reasons) {
     reset();
     const j = mkJob({ key: `https://boards.greenhouse.io/x/jobs/${r}`, status: 'apply_ready', company: 'Acme Placeholder', parked: { key: 'k', reasons: [r] } });
@@ -157,12 +195,11 @@ test('a 4-option question shows all 4 and no skip; a long list shows the first t
   reset();
   prepared(40, 'Acme Placeholder', [sel('Preferred contact time?', ['Morning', 'Noon', 'Afternoon', 'Evening']), sel('Preferred team size?', ['Small', 'Medium', 'Large', 'Very large', 'Prefer not to say', 'Other'])]);
   const r = J('ask', 'facts');
-  const qs = callsOf(r);
+  const qs = pagesOf(r);
   const four = qs.find((x) => /contact time/.test(x.question));
   assert.deepEqual(four.options.map((o) => o.label), ['Morning', 'Noon', 'Afternoon', 'Evening'], 'all 4, no Skip');
   const team = qs.find((x) => /team size/.test(x.question));
   assert.deepEqual(team.options.map((o) => o.label), ['Small', 'Medium', 'Large', 'Prefer not to say']);
-  assert.equal(r.json.plain, null);
   for (const x of qs) assert.ok(x.options.length <= 4);
   assert.equal(facts.toolOptions(['A', 'B', 'C', 'D', 'E']).join(','), 'A,B,C,D', 'no decline option: the 4th');
   assert.equal(facts.toolOptions(['A', 'Other', 'B', 'C', 'D', 'Decline to answer']).join(','), 'A,B,C,Decline to answer');
@@ -173,7 +210,7 @@ test('a typed answer that matches the form\'s full list fills it, and one that m
   reset();
   const a = prepared(41, 'Acme Placeholder', [sel('Preferred team size?', ['Small', 'Medium', 'Large', 'Very large', 'Prefer not to say', 'Other'])]);
   const b = prepared(42, 'Beta Placeholder', [sel('Preferred team size?', ['Small', 'Medium', 'Large', 'Very large', 'Prefer not to say', 'Other'])]);
-  const id = J('ask', 'facts').json.calls[0].ids[0];
+  const id = J('ask', 'facts').json.cards[0].ids[0];
   const done = J('facts', 'answer', id, '  very LARGE ');
   assert.equal(done.code, 0, done.stdout);
   assert.deepEqual(done.json.needsMapping, []);
@@ -181,7 +218,7 @@ test('a typed answer that matches the form\'s full list fills it, and one that m
   assert.equal(store.loadState().jobs[b.key].sheet.passed, true);
   reset();
   const c = prepared(43, 'Gamma Placeholder', [sel('Preferred team size?', ['Small', 'Medium', 'Large', 'Very large', 'Prefer not to say', 'Other'])]);
-  const id2 = J('ask', 'facts').json.calls[0].ids[0];
+  const id2 = J('ask', 'facts').json.cards[0].ids[0];
   const none = J('facts', 'answer', id2, 'Huge');
   assert.deepEqual(none.json.needsMapping, [c.key]);
   assert.equal(store.loadState().jobs[c.key].sheet.passed, false, 'not guessed');

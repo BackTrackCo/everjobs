@@ -18,7 +18,7 @@ const { workList } = await import(`${S}work.mjs`);
 const NOW = Date.parse('2026-12-02T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const profile = { applyMode: 'attended' };
-const auto = { applyMode: 'auto_careful', unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } };
+const auto = { applyMode: 'auto_careful', places: ['Berlin'], unattended: { minScore: 70 } };
 const reset = () => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
@@ -135,32 +135,18 @@ test('a job held for a referral frees its slot', async () => {
   assert.ok(nums(inSet()).includes(11), 'the held job freed its slot');
 });
 
-test('a fit job that enters the set gets its layoff search before it is prepared, and a found layoff holds it', async () => {
+test('a fit job that enters the set is prepared at once: no layoff search waits, and a stored layoff mark is ignored', async () => {
   reset();
   seed(2);
   await run();
   const st = store.loadState();
-  const [a, b] = ['1', '2'].map((n) => st.jobs[`https://boards.greenhouse.io/acme/jobs/${n}`]);
+  const a = st.jobs['https://boards.greenhouse.io/acme/jobs/1'];
   assert.equal(a.status, 'shortlisted');
-  assert.equal(a.layoffDue, true, 'it entered the set: its search is due');
-  assert.equal(workList({ now: NOW }).items.filter((i) => i.reason === 'layoff_due').length, 2);
-  assert.equal(workList({ now: NOW }).items.some((i) => i.reason === 'prepare_due'), false);
-  store.updateState((s) => {
-    store.applyOp(s, { op: 'layoff', key: a.key });
-    store.applyOp(s, { op: 'layoff', key: b.key, warning: 'layoffs announced in November' });
-  });
-  const done = store.loadState();
-  assert.equal(done.jobs[a.key].layoffDue, undefined);
-  assert.deepEqual(done.jobs[a.key].holdWarnings || [], [], 'nothing found: no hold');
-  assert.deepEqual(done.jobs[b.key].holdWarnings, ['layoffs announced in November'], 'a layoff holds the job');
+  assert.equal(a.layoffDue, undefined, 'it carries no layoff mark');
   assert.equal(workList({ now: NOW }).items.some((i) => i.reason === 'layoff_due'), false);
+  assert.throws(() => store.applyOp(store.loadState(), { op: 'layoff', key: a.key }), /unknown op|layoff/i);
+  // a job stored with the old mark is prepared like any other
+  store.updateState((s) => { s.jobs[a.key].layoffDue = true; });
   await run();
-  assert.equal(store.loadState().jobs[a.key].layoffDue, undefined, 'a checked job is not asked again');
-  assert.throws(() => store.applyOp(store.loadState(), { op: 'layoff', key: a.key, warning: '  ' }), /layoff warning/);
-});
-
-test('the wake line counts layoff_due items as layoff searches, not as layoffs', () => {
-  assert.equal(report.itemWords('layoff_due', 3), '3 layoff searches');
-  assert.doesNotMatch(report.itemWords('layoff_due', 3), /^3 layoffs$/);
-  assert.match(report.itemWords('layoff_due', 1), /^1 layoff search/);
+  assert.equal(workList({ now: NOW }).items.some((i) => i.reason === 'layoff_due'), false);
 });

@@ -47,15 +47,16 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // What the person answers: a fact, an acknowledgment, or a question code asks as it stands (a choice, a field nobody mapped).
     const facts = job.sheet.unanswered.filter((u) => u.factKey || u.ack || u.ask).map((u) => u.factKey || (u.ack ? `ack:${u.ack}` : u.label));
     job.missingFacts = [...new Set(facts)];
-    // Attended ("Ask me each time"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
+    // Attended ("Fill and send after your yes"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
     // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
     // the job as needs_facts, as before.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
-    if (attended && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length) {
+    if (attended && !job.sheet.unanswered.some((u) => u.project) && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length) {
       job.awaitingApproval = true;
       liftSheetHolds(job);
       return r;
     }
+    job.awaitingApproval = false;
     park(job, [...otherHolds(job), job.sheet.eeoMissing ? 'eeo_missing' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
   }
   return r;
@@ -99,7 +100,6 @@ export async function prepareInCode({ fetch, profile }) {
     for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'shortlisted') continue;
-      if (j.layoffDue) { out.waiting.push(j.key); continue; } // its layoff search comes before it is prepared
       if (!j.questions && fetched[j.key]) j.questions = fetched[j.key];
       if (!j.questions) {
         if (attempted.has(j.key)) j.questionsTried = true; // a failed fetch: the model step takes it

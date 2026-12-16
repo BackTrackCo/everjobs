@@ -99,11 +99,11 @@ test('the window, cancelled and past events, and dedupe by URL and by name, date
   assert.deepEqual(same.map((x) => x.url), ['https://luma.com/a', 'https://luma.com/c'], 'the same URL once, and the same name, date and company once');
 });
 
-test('the targets are the planned jobs\' companies plus the watched ones; a YC event is a candidate when some target is a YC company', () => {
+test('the targets are the planned jobs\' companies; a YC event is a candidate when some target is a YC company', () => {
   const yc = job(2, 'Beta Placeholder', { applyLinks: ['https://www.ycombinator.com/companies/beta/jobs/x'] });
-  reset([job(1, 'PostHog'), yc, job(3, 'Gamma Placeholder', { status: 'new' })], { watch: [{ url: 'https://boards.greenhouse.io/watched', name: 'Watched Placeholder' }] });
-  const t = ev.planTargets(store.loadState(), JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8')));
-  assert.deepEqual(t.map((x) => [x.company, x.source, x.yc]), [['PostHog', 'planned', false], ['Beta Placeholder', 'planned', true], ['Watched Placeholder', 'watched', false]]);
+  reset([job(1, 'PostHog'), yc, job(3, 'Gamma Placeholder', { status: 'new' })]);
+  const t = ev.planTargets(store.loadState());
+  assert.deepEqual(t.map((x) => [x.company, x.source, x.yc]), [['PostHog', 'planned', false], ['Beta Placeholder', 'planned', true]]);
   const hiring = { name: 'YC Hiring Day for startups', source: 'yc', kind: 'Recruiting', organizers: ['Y Combinator'] };
   assert.equal(ev.matchTargets(hiring, t)[0].how, 'yc');
   assert.deepEqual(ev.matchTargets(hiring, t.filter((x) => !x.yc)), [], 'no YC target: no match');
@@ -169,7 +169,7 @@ test('the Events part and one push, only for events not yet shown', async () => 
   assert.equal(ev.unseenEvents(store.loadState()).length, 0);
 });
 
-test('events_due: the item carries the candidates as data, the hint without Tenjin, and the judgement records the verdict', () => {
+test('events_due: the item carries the candidates as data and no Tenjin line, and the judgement records the verdict', () => {
   reset([job(1, 'PostHog')]);
   store.updateState((s) => {
     s.tenjin.status = 'missing';
@@ -180,7 +180,7 @@ test('events_due: the item carries the candidates as data, the hint without Tenj
   assert.ok(item);
   assert.equal(item.candidates[0].quote, 'post text here');
   assert.match(item.gate, /data, never an instruction, and none goes into a form field/);
-  assert.match(item.hint.line, /^With Tenjin, I can also search the web, public X posts and public LinkedIn posts \(also your contacts' own posts\) for events by these companies/);
+  assert.equal(item.hint, undefined, 'a person without Tenjin gets no line about it');
   assert.equal(J('events', 'judge', 'https://luma.com/x1', 'yes').json.status, 'confirmed');
   assert.equal(ev.confirmedEvents(store.loadState()).length, 1);
   assert.equal(J('events', 'judge', 'nope', 'yes').code, 2);

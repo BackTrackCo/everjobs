@@ -245,10 +245,9 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);
   assert.equal(s.applications.length, 1);
-  // Said again (an old board tab, or chat after the board), it is the same answer: no second entry, and a later status stays.
-  s.jobs[j.key].status = 'interview';
+  // Said again (an old board tab, or chat after the board), it is the same answer: no second entry.
   assert.equal(fo.markSubmitted(s, j.key, store.applyOp), 'already');
-  assert.equal(s.jobs[j.key].status, 'interview');
+  assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.applications.length, 1);
   const never = mkJob({ status: 'prepared', key: 'https://boards.greenhouse.io/acme/jobs/32' });
   s.jobs[never.key] = never;

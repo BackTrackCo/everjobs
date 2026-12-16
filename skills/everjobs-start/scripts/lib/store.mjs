@@ -5,6 +5,7 @@ import { isYc } from './platforms.mjs';
 import { ensureDir, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
+import { frequencyOf, periodStart } from './schedule.mjs';
 
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the
@@ -18,11 +19,34 @@ const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
 export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?? -1) - (a.fit ?? -1);
 // A job that passed the check: it was reviewed (or went on) and the check kept it as fit or possible. Intros and emails go only to
 // the contacts of such a job; the contacts of a new job wait for its check.
-// Left out: new (not checked), skipped and closed (dropped or gone), rejected and withdrawn (over). `stopped` is in: the browser stopped a job that
-// passed the check, and the person applies by hand. confirmed, interview and offer follow `submitted`. The slot holds (parked, referral hold, opened,
+// Left out: new (not checked), skipped and closed (dropped or gone). `stopped` is in: the browser stopped a job that
+// passed the check, and the person applies by hand. The slot holds (parked, referral hold, opened,
 // filled, waiting for a yes) are not statuses: those jobs stay shortlisted, prepared or apply_ready.
-const CHECKED_STATUSES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted', 'confirmed', 'interview', 'offer', 'stopped'];
+const CHECKED_STATUSES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted', 'stopped'];
 export const passedCheck = (j) => Boolean(j) && CHECKED_STATUSES.includes(j.status) && MARKS.includes(j.mark);
+// The first-run pick (`state.start.pick`, set by the first `J start record` only, never with `--no-pick`): the first search stops at the
+// list, and only the jobs the person keeps (`J keep`) are worked on. While the pick is pending every job waits for it. After it, a job
+// the person could see in it (checked by the time the list was shown, `shownAt`, else `doneAt`) and did not keep stays out; a job checked
+// later follows the normal rules.
+// With no pick (an existing person, or `--no-pick`) nothing waits. One predicate for every gate: the planned jobs, the shortlist, the
+// page and contact work.
+export const pickPending = (state) => ((state.start || {}).pick || {}).status === 'pending';
+// A pending pick the person saw (`shownAt`) and did not answer before a new period began: the next committed round ends it with no
+// answer (`J work --commit`), and until then the search counts its jobs as left out, so that round's search is due.
+export const pickLapsed = (state, profile = {}, now = Date.now()) => {
+  const pick = (state.start || {}).pick || {};
+  return pick.status === 'pending' && Boolean(pick.shownAt) && periodStart(now, frequencyOf(profile)) > Date.parse(pick.shownAt);
+};
+// The jobs the person kept that are still live: passed the check and not done with (sent, closed or skipped).
+export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !graph().terminal.includes(j.status));
+export function awaitsKeep(state, job) {
+  const pick = (state.start || {}).pick;
+  if (!pick || !job || job.kept) return false;
+  if (pick.status === 'pending') return true;
+  // The list the person saw was saved when it was shown (`shownAt`): a job checked after that was never in it, nor in its counts.
+  const checked = Date.parse(job.checkedAt || '');
+  return Number.isFinite(checked) && checked <= Date.parse(pick.shownAt || pick.doneAt);
+}
 const CONTACT_TITLES_MAX = 4;
 
 export function emptyState() {
@@ -30,20 +54,17 @@ export function emptyState() {
     schemaVersion: SCHEMA_VERSION,
     notesSeen: LATEST_NOTE, // a new person has no update notes to catch up on
     jobs: {},
-    sources: {},
-    sweep: { lastAt: null },
     approvals: {},
     applications: [],
     imports: {},
     money: {},
     paidCalls: [],
     contacts: {},
-    signals: { counts: {}, observations: [] },
     held: [],
     repairs: { seq: 0, requests: {}, replays: {} },
     lease: null,
     update: { lastCheckAt: null, status: null, installed: null, waiting: null },
-    consent: { unattended: null, writing: null, dryRun: { records: [], confirmedAt: null } },
+    consent: { unattended: null, dryRun: { records: [], confirmedAt: null } },
     notified: {},
     shown: {},
     chrome: null,
@@ -55,7 +76,6 @@ export function emptyState() {
     rcPushSaid: false,
     hostsReported: [],
     rounds: [],
-    queryYield: {},
     stops: [],
     answerV: 0,
     watcher: { sent: [], fingerprint: null, notify: null },
@@ -73,8 +93,7 @@ export function emptyState() {
     applyYourself: [],
     posts: [],
     routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [], roundLock: null },
-    watched: null,
-    hn: { seen: [], thread: null, lastRead: 0, lastAt: null, remaining: 0 },
+    hn: { seen: [], lastAt: null, remaining: 0 },
     search: { boards: [], history: [], seq: 0 },
     emails: null,
     watcherEver: false,
@@ -197,6 +216,9 @@ export function applyOp(state, op) {
       if (op.rev === undefined && reviewStale(job)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);
       job.reviewedHash = job.hash;
       delete job.reviewAgain;
+      // The time of the first check, kept through any later review: the first-run pick reads it to tell a job the person could see in
+      // the pick from one a later search found.
+      job.checkedAt ||= new Date().toISOString();
       break;
     case 'titles':
       // The contact lookup's titles for a job's own team: nothing else changes, so a review that is due stays due.
@@ -209,24 +231,15 @@ export function applyOp(state, op) {
       // hold: the review judged this warning one the person sees before any unattended submit
       if (op.hold === true) job.holdWarnings = [...new Set([...(job.holdWarnings || []), String(op.warning).slice(0, 120)])];
       break;
-    case 'layoff': {
-      // The layoff search of a job in a set of 10 is done. A found layoff or freeze is a warning with hold, so the job never goes unattended.
-      if (op.warning !== undefined && !String(op.warning).trim()) throw new Error('layoff warning must be text, or left out when nothing was found');
-      if (op.warning) applyOp(state, { op: 'warn', key: op.key, warning: op.warning, hold: true });
-      delete job.layoffDue;
-      job.layoffCheckedAt = new Date().toISOString();
-      break;
-    }
     case 'transition': {
       const allowed = g.transitions[job.status] || [];
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (mark it possible and name the reason in line)'}`);
+      if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
       // A one-time clarification is useful only while its draft is pending.
       if (g.terminal.includes(op.to) || op.to === 'submitted') delete job.projectReplies;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
-      // A fit job that enters a set of 10 gets its layoff search before it is prepared (a `layoff` op ends it).
-      if (op.to === 'shortlisted' && job.mark === 'fit' && !job.layoffCheckedAt) job.layoffDue = true;
       if (op.to === 'submitted') { job.fillReady = null; job.submitNow = null; job.inFlight = null; }
       if (op.to === 'skipped') job.skipReason = String(op.reason || 'no reason given').slice(0, 160);
       if (op.to === 'submitted') {
@@ -269,13 +282,9 @@ export function applyOp(state, op) {
     case 'approve':
       if (!job.sheet || job.sheet.hash !== op.sheetHash) throw new Error('the yes must name this job and its current sheet hash');
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
-      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString() };
+      // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
+      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
       break;
-    case 'signal': {
-      const k = op.kind + (op.reason ? `:${op.reason}` : '');
-      state.signals.counts[k] = (state.signals.counts[k] || 0) + 1;
-      break;
-    }
   }
 }
 
@@ -317,9 +326,8 @@ export function view(state, { keys, limit = 30 } = {}) {
   };
 }
 
-// Keep state.json bounded over long runs without dropping a ledger entry, live jobs, or active offers/interviews. A pruned job's last
-// status stays on its ledger entries, so an old application keeps its outcome after its job record is gone.
-const PRUNE_STATUSES = new Set(['skipped', 'closed', 'rejected', 'withdrawn']);
+// Keep state.json bounded over long runs without dropping a ledger entry, a live job or an applied one.
+const PRUNE_STATUSES = new Set(['skipped', 'closed']);
 const PRUNE_JOB_MS = 90 * 86400000;
 // An ended job keeps the start and the end of its posting, 2,000 characters, until it is pruned: only a live job needs the whole text.
 // Its hash stays, so a read of the same posting later is not a change.
@@ -341,7 +349,6 @@ export function compactState(state, now = Date.now()) {
     if (!j.appliedImport && typeof j.desc === 'string' && j.desc.length > ENDED_TEXT_KEEP) j.desc = `${j.desc.slice(0, ENDED_SIDE).trimEnd()} ... ${j.desc.slice(-ENDED_SIDE).trimStart()}`;
     const ts = Date.parse(j.statusAt || j.lastSeen || j.firstSeen || '');
     if (!Number.isFinite(ts) || now - ts <= PRUNE_JOB_MS) continue;
-    for (const a of state.applications || []) if (a.key === key && a.source !== 'import') a.status = j.status;
     delete state.jobs[key];
     prunedKeys.add(key);
     jobsPruned++;

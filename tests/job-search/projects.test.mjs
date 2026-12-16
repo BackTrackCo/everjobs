@@ -61,7 +61,7 @@ async function fixture({ paid = false, facts = {}, applyMode = 'attended', value
   assert.equal(r.code, 0, r.stdout);
   const get = () => store.loadState().jobs.one;
   const ask = J('ask', 'facts');
-  return { get, J, run, add, submit, issue, start, ask, id: ask.plain?.ids[0] };
+  return { get, J, run, add, submit, issue, start, ask, id: ask.cards?.[0]?.ids[0] };
 }
 
 for (const paid of [false, true]) test((paid ? 'Neon' : 'Opus') + ' uses a project clarification once, then remembers the fact for a differently worded question', async () => {
@@ -70,8 +70,8 @@ for (const paid of [false, true]) test((paid ? 'Neon' : 'Opus') + ' uses a proje
   assert.match(prompt(start), /"missing"/);
   assert.equal(get().sheet.passed, false);
   assert.equal(readProfile().facts[project], undefined, 'a writer can ask, never save');
-  assert.match(ask.plain.message, /How did you check your work on Player reporting/);
-  assert.ok(!ask.plain.message.includes(field));
+  assert.match(ask.cards[0].questions[0].question, /How did you check your work on Player reporting/);
+  assert.ok(!ask.cards[0].questions[0].question.includes(field));
   assert.equal(ask.projects[0].project, project);
   assert.match(J('ask', 'approval', '--key', 'one').next, /J ask facts/);
   const saved = J('facts', 'answer', id, note);
@@ -194,10 +194,22 @@ test('one-time evidence is isolated from other questions, applications and later
   assert.equal(loadAnswers().entries.length, 0);
 });
 
+test('deferring a project question keeps the job waiting without saving a fact or offering approval', async () => {
+  const { get, J, run, id } = await fixture();
+  assert.equal(get().awaitingApproval, false);
+  assert.deepEqual(J('ask', 'approve').others, []);
+  assert.equal(run('approve', 'one', '--facts', JSON.stringify({ [project]: note })).code, 4);
+  assert.equal(J('facts', 'answer', id, 'Not now').recorded, 0);
+  assert.deepEqual(J('fact', 'projects').projects, {});
+  assert.equal(loadAnswers().entries.length, 0);
+  assert.equal(J('ask', 'facts').projects[0].id, id);
+  assert.equal(get().sheet.passed, false);
+});
+
 test('a normal null can use an applicant-identified project. A second gap returns to the person without retrying', async () => {
   const { J, id, ask, issue, submit, get } = await fixture({ value: null, applyMode: 'auto_no_new' });
   assert.equal(ask.projects, undefined);
-  assert.ok(ask.plain.message.includes(field));
+  assert.ok(ask.cards[0].questions[0].question.includes(field));
   assert.ok(get().parked.reasons.includes('needs_facts'));
   assert.equal(J('ask', 'facts', '--unattended').asked, false);
   J('facts', 'answer', id, note, '--project', project);
@@ -218,7 +230,7 @@ test('untrusted hint text cannot create a project or change the fact behind a di
   const { ask, run, J, id, get } = await fixture({ value: { project: 'project_invented', missing: 'role' } });
   assert.equal(ask.projects, undefined);
   assert.equal(get().drafts[field], null);
-  assert.ok(!ask.plain.message.includes('project_invented'));
+  assert.ok(!ask.cards[0].questions[0].question.includes('project_invented'));
   assert.equal(run('facts', 'answer', id, note, '--project', 'first_name').code, 2);
   assert.equal(run('facts', 'answer', id, note, '--project', 'project_../bad').code, 2);
   assert.deepEqual(J('fact', 'projects').projects, {});
@@ -317,7 +329,7 @@ test('two employers missing the same project check ask once and receive independ
   assert.equal(r.code, 0, r.stdout);
   const ask = J('ask', 'facts');
   assert.equal(ask.count, 1);
-  assert.match(ask.plain.message, /First employer.*Next employer/);
+  assert.match(ask.cards[0].questions[0].question, /First employer.*Next employer/);
   const [{ id, fields }] = ask.projects;
   assert.deepEqual(fields, [{ job: 'one', label: field }, { job: 'two', label: second }]);
   assert.equal(run('facts', 'answer', id, note, '--once').code, 2, 'a restricted answer needs an exact target');

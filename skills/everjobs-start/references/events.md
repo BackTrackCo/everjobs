@@ -1,8 +1,8 @@
 # Events by target companies
 
-Finds upcoming meetups, talks, hackathons, office hours, demo days and recruiting events that target companies (the planned jobs' companies and the watched ones) host, sponsor or speak at, near the person's place or online. The skill never registers, RSVPs, signs in, creates an account or fills a form on an event site (`J events open <id>` opens the page in Chrome for the person).
+Finds upcoming meetups, talks, hackathons, office hours, demo days and recruiting events that target companies (the planned jobs' companies) host, sponsor or speak at, near the person's place or online. The skill never registers, RSVPs, signs in, creates an account or fills a form on an event site (`J events open <id>` opens the page in Chrome for the person).
 
-- **On or off:** `J ask contacts` also asks `"Also find events by these companies?"`: `J events on` or `J events off`.
+- **On or off:** `J ask contacts` also asks `"Also find events by these companies?"`: `J events on` or `J events off`. A yes to the contacts offer after the first send (`J ask contacts-offer`) also turns events on: `J events on`.
 - **Window:** the next 60 days (a filter, not a cap); an `events_window_days` rule changes it.
 - **Free, in code:** `J events run` reads public event pages, logged out.
 - **With Tenjin:** `J events route` also searches the web, X posts and LinkedIn posts through the router. Links code cannot read wait in `pages`.

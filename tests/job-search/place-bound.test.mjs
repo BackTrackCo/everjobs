@@ -31,7 +31,7 @@ function prepared(n, company, place) {
   return j;
 }
 const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === SPONSOR);
-const asked = (r) => r.json.calls.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
+const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
 const profileFacts = () => JSON.parse(fs.readFileSync(path.join(dir(), 'profile.json'), 'utf8')).facts;
 
 test('the sponsorship question is asked for each job, its answer fills only that job, and it goes into the person\'s note', () => {
@@ -42,8 +42,8 @@ test('the sponsorship question is asked for each job, its answer fills only that
   assert.equal(r.code, 0, r.stdout);
   const qs = asked(r);
   assert.equal(qs.length, 2, 'one question per job, never one answer for both');
-  const caQ = qs.find((q) => /Maple Placeholder, Backend Engineer, Toronto/.test(q.text));
-  assert.ok(caQ, 'each question names the job title and place');
+  const caQ = qs.find((q) => /Maple Placeholder asks, for its job in Toronto/.test(q.text));
+  assert.ok(caQ, 'each question names the company and the job\'s place');
   assert.doesNotMatch(caQ.text, /Hudson/);
   assert.equal(J('facts', 'answer', caQ.id, 'No').code, 0);
   assert.deepEqual([field(ca).value, field(ca).tag], ['No', 'answer']);
@@ -62,7 +62,7 @@ test('the sponsorship question is asked for each job, its answer fills only that
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {
   const CERTIFY = 'I certify the information in this application is true and complete';
-  reset({ places: ['Toronto'], applyMode: 'auto_write' });
+  reset({ places: ['Toronto'], applyMode: 'auto_no_new' });
   const build = (n, company) => {
     const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Backend Engineer', ...TORONTO });
     store.updateState((s) => { s.jobs[j.key] = j; });
@@ -87,7 +87,7 @@ test('fill-only set for a job or its company after its sheet was built: the atte
 });
 
 test('a browser stop stays when an answer builds the sheet again', () => {
-  for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_write']]) {
+  for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_no_new']]) {
     reset({ places: ['Toronto', 'New York'], applyMode });
     const a = prepared(n, 'Stopgap Placeholder', NEW_YORK);
     assert.equal(J('stop', a.key, '--kind', 'login').code, 0);

@@ -6,11 +6,12 @@
 // usually hold the answer: a typed answer (a place, a phone, pay, an address, a name) is a plain question, `{plain}`, with the
 // guess in its text. Never in an unattended turn: nobody can answer there.
 import { graph } from './graph.mjs';
-import { dollars, fmt, monthlyEstimate, planOverlay } from './prices.mjs';
-import { intervalWords } from './schedule.mjs';
-import { REFERRAL_QUESTION } from './referral.mjs';
-import { ackOf, isWork } from './sheet.mjs';
+import { fmt } from './prices.mjs';
+import { intervalMsOf, intervalWords } from './schedule.mjs';
+import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { placesOf, remoteOf } from './profile.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -23,11 +24,10 @@ export function chromeQ(header, question, options, { chromeOff = false, needs = 
   return q(header, noted ? `${question} ${CHROME_SENTENCE}` : question, options.map((o) => (chromeOff && needing(o.label, needs) ? { ...o, description: `${o.description} ${CHROME_NOTE}` } : o)), multiSelect);
 }
 const plain = (text) => ({ plain: text });
-// The referral question right after the first report: a plain message in every apply mode, never part of the question call, with no options.
-export const referralQuestion = () => plain(REFERRAL_QUESTION);
 
-// The start, after the resume: one call, four questions. Remote Control is a reminder line, not a question.
-const RC_FIRST = 'Type /rc to get these notifications on your phone and answer from the Claude app while this session keeps running here.';
+// The four parts of the plan as choices: one alone for a later change (`J ask plan --part`), or all four (`J ask start`). Remote Control
+// is a reminder line, not a question.
+const RC_FIRST = 'Type /rc to follow along on your phone.';
 const ACTIONS = '"Push when actions required"';
 const DECIDES = '"Push when Claude decides"';
 // The /config sentence names only the settings that are not known to be on (`on`: true, false or null for unknown).
@@ -55,12 +55,7 @@ export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSen
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
   return {
     questions: [
-      chromeQ('Apply mode', 'How should applications go out?', [
-        { label: 'Ask me each time (Recommended)', description: 'I prepare each application, show it, and submit only after your yes.' },
-        { label: 'Auto apply', description: 'I submit without asking, using your resume, saved answers and writing approved for that job. You choose how I handle new drafts.' },
-        { label: 'Fill only, I submit', description: 'I fill each application form and stop before submit; you check it and press submit.' },
-        { label: 'Just open the pages', description: 'I prepare each application and open its page in your browser; you fill and submit it.' },
-      ], { chromeOff, needs: ['Ask me each time', 'Auto apply', 'Fill only'] }),
+      chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
         { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
@@ -74,7 +69,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
-        { label: 'Employer\'s site (Recommended)', description: 'I apply on the employer\'s own application page where I can, in the mode you chose.' },
+        { label: 'Employer\'s site (Recommended)', description: 'I apply on the employer\'s own application page where I can, in the way you chose.' },
         { label: 'A job site, I apply', description: 'For a job on LinkedIn, Indeed, YC or another job site, I open the job\'s page there in your browser and give you the answers; you apply there. I do nothing on that site.' },
         { label: 'Ask me each job', description: 'For a job that is on a job site and on an employer site, I ask which one with the application.' },
       ]),
@@ -83,11 +78,23 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
   };
 }
 
-// The plan, in one question: the plan read from the resume and the first note in one block, with each option's month. "Looks good"
-// records the defaults, "As many as possible" records no number, and "Change something" asks only the question for that part
+// Setup, after the resume: two plain messages, never question-tool calls (`J ask plan`). `first` says what the agent read from the resume
+// (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the default start
+// and how many jobs it looks for. The person answers each in their own words. The agent records the way their answer fits with `record`
+// (`modes` says what each `--mode` means; there is no lookup from a phrase to a mode). A part is changed later with its own question
 // (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
-export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', catchUp: 20, perRound: 5, where: 'employer' };
-// What a stored positions rule says in words, for the plan block (an imported or earlier rule is shown, never replaced by the default).
+export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', where: 'employer' };
+const FIRST_MESSAGE = `Here's what I got from your resume:
+- <what you read, in a few short lines: their role and years, what they work on, and the roles you will look for and skip>
+
+A few quick ones before I start:
+1. Where do you want to work? Is remote OK?
+2. Where would you need a visa or sponsorship?
+3. Anything else? Pay, company size, things to skip?`;
+// What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
+const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
+const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
+// What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
 const positionsWords = (rule) => {
   const v = rule && rule.value;
   if (v === 'none') return 'as many as possible, with no number set';
@@ -98,78 +105,102 @@ const positionsWords = (rule) => {
   return `up to ${v} in each round`;
 };
 const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) => r.effect === 'period_max') || null;
+// How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
+const everyWords = (frequency) => intervalWords(frequency).replace('once a day', 'every day');
+// How many jobs, as the setup messages say it: the positions rule, or graph.json's recommended numbers when none is set; "a day" for a
+// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 20 jobs now").
+export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = false } = {}) {
+  const rec = graph().search.recommended;
+  const v = rule ? rule.value : { catchUp: rec.first, perRound: rec.perRound };
+  if (v === 'none' || v === null || v === undefined) return 'as many jobs as fit, with no number set';
+  const each = frequency === 'daily' ? 'a day' : 'each time';
+  const per = typeof v === 'object' ? (v.perRound !== undefined ? v.perRound : v.perDay) : v; // the same fallback as apply.mjs
+  const open = per === 'none' || per === null || per === undefined;
+  if (typeof v === 'object' && Number.isInteger(v.catchUp)) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every new one that fits' : `up to ${per} new ones ${each}`}`;
+  return open ? 'every new job that fits' : `up to ${per} new jobs ${each}`;
+}
+export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
+  const rule = positionsRuleOf(overlay);
+  const rec = graph().search.recommended;
+  // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
+  const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
+  const second = `Got it. Here's what I can do:
+${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
+
+By default:
+- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
+- I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
+
+Please let me know what you prefer and if you like to change any default behavior`;
+  return {
+    first: FIRST_MESSAGE,
+    second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
+    modes: PLAN_MODES,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    next: PLAN_NEXT,
+  };
+}
 // The person's name as setup saved it from the resume (the first_name and last_name facts); empty until then.
 const nameOf = (profile = {}) => [(profile.facts || {}).first_name, (profile.facts || {}).last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
-export function planFacts(profile = {}, overlay = { rules: [] }) {
-  const s = profile.search || {};
-  const places = (profile.places && profile.places.length ? profile.places : s.place ? [s.place] : []).join(', ');
-  const rec = graph().search.recommended;
-  return [
-    ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
-    `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}${s.remote === true || profile.remote === true ? ', remote too' : ''}`,
-    'Applying: I ask you before each submit. I can also submit on my own (Auto apply), only fill the forms, or only open the pages.',
-    `Searching: ${intervalWords(PLAN_DEFAULTS.frequency).replace('once a day', 'every day')}`,
-    positionsRuleOf(overlay) ? `New jobs: ${positionsWords(positionsRuleOf(overlay))} (from your setup)` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
-    'Where: on the employer\'s own site',
-  ];
-}
-// The saved plan in the same lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
+const workWords = (profile = {}) => { const r = remoteOf(profile); return r === false ? 'in person or hybrid' : r === true ? (placesOf(profile).length ? 'in person, hybrid or remote' : 'remote') : ''; };
+// The saved plan in lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
 // never the defaults. Shown at the start of a session as information; it asks nothing.
-const MODE_WORDS = {
-  attended: 'I ask you before each submit',
-  auto_no_new: 'I submit without asking, from your resume and answers you gave or approved',
-  auto_write: 'I submit without asking, and write answers to new questions from your resume',
-  fill_only: 'I fill each form and stop before submit; you press submit',
-  open_only: 'I open each application page; you fill and submit',
-};
 const WHERE_WORDS = { employer: "on the employer's own site", site: 'on the job site, where I give you the answers and you apply', ask: 'I ask which one for each job on a job site' };
 export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
   const s = profile.search || {};
-  const places = (profile.places && profile.places.length ? profile.places : s.place ? [s.place] : []).join(', ');
+  const places = placesOf(profile).join(', ');
   const rec = graph().search.recommended;
   const rule = positionsRuleOf(overlay);
   return [
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
-    `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}${s.remote === true || profile.remote === true ? ', remote too' : ''}`,
-    `Applying: ${MODE_WORDS[profile.applyMode] || MODE_WORDS.attended}`,
-    `Searching: ${intervalWords(profile.frequency || PLAN_DEFAULTS.frequency).replace('once a day', 'every day')}`,
+    `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
+    ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
+    `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
+    `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
     rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }
-export function planQuestion({ profile = {}, overlay = { rules: [] }, note = '', chromeOff = false } = {}) {
-  const asProfile = { ...profile, frequency: PLAN_DEFAULTS.frequency };
-  const kept = positionsRuleOf(overlay); // a positions rule that came from the person's setup stays under "Looks good"
-  const estimate = (kind) => monthlyEstimate(asProfile, kind === 'rec' && kept ? overlay : { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'period_max'), ...planOverlay(kind).rules] });
-  const month = (kind) => `About ${dollars(estimate(kind).cents)} a month with Tenjin; nothing without it.`;
-  const block = [...planFacts(profile, overlay), '', note && note.trim() ? `Your first note (the check reads it with each job):\n${note.trim()}` : 'Your first note: not written yet.'].join('\n');
-  const ownText = `Here is the plan I read from your resume. One answer confirms it and the note, or corrects them.\n\n${[...planFacts(profile, overlay), '', 'Your first note: not written yet.'].join('\n')}`;
-  const out = {
-    questions: [chromeQ('Your plan', `Here is the plan I read from your resume. One answer confirms it and the note, or corrects them.\n\n${block}`, [
-      { label: 'Looks good (Recommended)', description: `Use this plan and this note. ${month('rec')}`, },
-      { label: 'As many as possible', description: `Every job that fits, in every round, with no number set. ${month('all')}` },
-      { label: 'Change something', description: 'Change the apply mode (Auto apply, Fill only or Just open the pages), how often I search, how many jobs, or where to apply. I ask only about that part.' },
-    ], { chromeOff, needs: ['Looks good', 'As many as possible'] })],
-    plan: planFacts(profile, overlay),
-    months: { recommended: estimate('rec'), all: estimate('all') },
-    record: { looksGood: kept ? 'J start record --mode attended --frequency daily --where employer --words "<their words>"' : `J start record --mode attended --frequency daily --catch-up ${PLAN_DEFAULTS.catchUp} --per-round ${PLAN_DEFAULTS.perRound} --where employer --words "<their words>"`, asManyAsPossible: 'J start record --mode attended --frequency daily --no-limit --where employer --words "<their words>"' },
+// The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
+// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
+// false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
+// record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
+export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
+const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
+export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
+export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
+  const s = profile.search || {};
+  const frequency = profile.frequency || PLAN_DEFAULTS.frequency;
+  const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
+  const places = placesOf(profile);
+  const work = workWords(profile);
+  const roles = listWords([...new Set([s.role, ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))]);
+  const what = `${work === 'remote' ? 'remote ' : ''}${roles ? `${roles} jobs` : 'jobs'}${places.length ? ` in ${listWords(places)}` : ''}${work && work !== 'remote' ? `, ${work}` : ''}`;
+  const when = everyWords(frequency);
+  const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
+  const mode = modeKey(profile.applyMode);
+  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
+  const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
+  return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
+}
+// After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
+// holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
+export function autoQuestion() {
+  return {
+    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you, and new answers wait for your yes. Want to change that?', [
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
+      { label: 'Also send my answers', description: 'No yes for new answers.' },
+      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
+    ], true)],
+    also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
+    next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
   };
-  Object.defineProperty(out.questions[0], 'guardText', { value: ownText, enumerable: false });
-  return out;
 }
 export function planPartQuestion(part, opts = {}) {
   const idx = { mode: 0, frequency: 1, positions: 2, where: 3 }[part];
   if (idx === undefined) return null;
   const all = startQuestions(opts);
   return { questions: [all.questions[idx]] };
-}
-
-// After "Auto apply": how new answers are handled. Asked in the auto follow-up call, with the rules and consents.
-export function autoModeQuestion({ chromeOff = false } = {}) {
-  return { questions: [chromeQ('Auto mode', 'How should new answers be handled in auto apply?', [
-    { label: 'Auto apply, approve new answers', description: 'I use your resume and saved answers. If I draft a new answer, I wait for your approval before I submit that application.' },
-    { label: 'Fully auto apply', description: 'Also submits new drafts and agrees to privacy notices and terms (arbitration too), without showing them to you first.' },
-  ], { chromeOff, needs: ['Auto apply', 'Fully auto'] })] };
 }
 
 export function oldCopyQuestion() {
@@ -217,18 +248,6 @@ export function contactsCountQuestion() {
   ])] };
 }
 
-// A follow-up that is due: what happened with an application. Asked in an attended turn, never a wake. After "They replied",
-// one optional plain question asks what they said (`followUpDetail`). Only the person knows the answer, so no option is marked.
-export function followUpQuestion({ company, title }) {
-  return { questions: [q('Follow-up', `Did you hear back about ${title} at ${company}?`, [
-    { label: 'No reply yet', description: 'Keep waiting; I will ask again in 14 days.' },
-    { label: 'They replied', description: 'Record a reply; I then ask what they said.' },
-    { label: 'Interview', description: 'Record an interview.' },
-    { label: 'Rejected', description: 'Record a rejection and stop following up.' },
-  ])] };
-}
-export const followUpDetail = ({ company }) => plain(`What did ${company} say? You can answer in a sentence, or skip it.`);
-
 // The voluntary demographic fields (gender, race or ethnicity, veteran status, disability) are never a choice question: the answers
 // are the person's own text. At the first form that has them the skill asks this one plain question, built here, naming the fields
 // this form asks. The answer is saved as text (`J eeo set`); on later forms the browser step matches it to the form's own options,
@@ -259,14 +278,6 @@ export function writingExcerptsQuestion() {
     { label: 'Share these excerpts', description: 'Use the matching examples for voice only. Changes will need a new review.' },
   ])] };
 }
-
-export function optionalWritingQuestion() {
-  return { questions: [q('Optional', 'For optional free-text fields (such as an optional cover letter), what should an unattended run do?', [
-    { label: 'Skip them', description: 'Leave optional free-text fields empty and go on.' },
-    { label: 'Wait for me', description: 'Hold the job in your queue until you have written or approved the text.' },
-  ])] };
-}
-
 // A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
 // word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
 // (a phone number, pay) is always a plain question.
@@ -287,7 +298,8 @@ export function roleQuestion({ guess = '' } = {}) {
 }
 
 // A form's own legal acknowledgement (a privacy notice, terms to accept): its own question, with the form's whole text and link,
-// because accepting terms needs the person's own yes. Never part of an approval. It can also be declined with the form's own decline
+// because accepting terms needs the person's own yes. Never part of an approval. A box Send automatically ticks with the terms permission
+// never reaches it (sheet.mjs termsTick). It can also be declined with the form's own decline
 // option (`decline`, such as "No"), required or not; an optional one with no such option can be left blank.
 // A list's agreeing option is named word for word: a yes picks exactly that answer on the form.
 export function acknowledgeQuestion({ company, text, link = null, optional = false, decline = null, agree = null }) {
@@ -350,8 +362,9 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     ...(job.warnings || []).map((w) => `warning: ${w}`),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
-  const needs = ['Yes, apply', 'Fill it', 'Employer\'s site'];
+  const needs = ['Fill it', 'Employer\'s site'];
   const fill = { label: 'Fill it, I submit', description: 'I fill the form and stop before submit; you check it and press submit.' };
+  // An application for the employer's site is one page of the approval card (approvalPage below), the same page `J ask approve` shows.
   const asks = [path === 'ask'
     ? chromeQ('Apply', `Where should ${job.title} at ${job.company} go, with the application shown above?`, [
       { label: 'Employer\'s site (I apply)', description: 'Records your yes for this exact application, then I fill it and submit it on the employer\'s page.' },
@@ -359,11 +372,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
       { label: `${siteName(job)} (you apply)`, description: `I open the job\'s page on ${siteName(job)} in your browser and give you the answers; you apply there. I do nothing on that site.` },
       { label: 'Skip this job', description: 'Do not apply to this job.' },
     ], { chromeOff, needs })
-    : chromeQ('Apply', `Apply to ${job.title} at ${job.company} with the application shown above?`, [
-      { label: 'Yes, apply (Recommended)', description: 'Records your yes for this exact application, then fills it and submits it in one pass.' },
-      fill,
-      { label: 'Not this one', description: 'Skip this job.' },
-    ], { chromeOff, needs })];
+    : approvalPage(job, { chromeOff })];
   // A fact the form needs: its own options word for word (at most 3, plus Skip) in a choice, else a plain question listing them.
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];
@@ -388,7 +397,9 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
     return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
-  return { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> [--fill-only|--via employer|site]; say the state line it prints as given' };
+  return path === 'ask'
+    ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
+    : { application, questions: asks, plain: [], record: pageRecord(job.key), next: `${PAGE_NEXT} The page holds what goes out in their name: show nothing else first (\`application\` is the whole form, for a person who asks to see it).` };
 }
 
 // The job site a job was found on first, by name.
@@ -404,55 +415,179 @@ export function appliedQuestion(job) {
   ])] };
 }
 
-// Attended, many sheets at once: the report lists every ready sheet in rank order, then one question asks how to approve them.
-export function approveListQuestion(n, { chromeOff = false } = {}) {
-  return { questions: [chromeQ('Approve', `${n} application sheets are listed in the report. How should I approve them?`, [
-    { label: `Approve all ${n} listed (Recommended)`, description: 'Records your yes for each listed sheet as it is shown; nothing is submitted without it.' },
-    { label: `Fill all ${n}, I submit`, description: 'I fill each form and stop before submit; you check each one and press submit.' },
-    { label: 'Pick in groups of 12', description: 'Tick the sheets to approve, 12 at a time.' },
-    { label: 'Not now', description: 'Approve nothing yet; the sheets stay listed.' },
-  ], { chromeOff, needs: ['Approve all', 'Fill all'] })] };
-}
-// Groups of 12: three multi-select questions of 4 options each, plus one question for how to go on (the tool's limit of 4).
-export function approvePickQuestions(sheets, { chromeOff = false } = {}) {
-  const groups = [];
-  for (let i = 0; i < sheets.length; i += 12) {
-    const g = sheets.slice(i, i + 12);
-    const chunks = [];
-    for (let k = 0; k < g.length; k += 4) chunks.push(g.slice(k, k + 4));
-    const picks = chunks.map((c, n) => q(`Sheets ${i / 4 + n + 1}`, 'Tick the applications to approve.', [...c.map((x) => ({ label: `${x.company}`.slice(0, 40), description: `${x.title}${x.fitLine ? `: ${x.fitLine}` : ''}`.replace(/\n/g, ' ').slice(0, 90) })), ...(c.length < 2 ? [{ label: 'None of these', description: 'Tick this, or nothing, to approve none of the above.' }] : [])], true));
-    const how = chromeQ('How', 'Apply the ones you picked, or fill them for you to submit?', [
-      { label: 'Apply them (Recommended)', description: 'Records your yes for each ticked sheet, then fills and submits it.' },
-      { label: 'Fill them, I submit', description: 'I fill each ticked form and stop before submit; you press submit.' },
-    ], { chromeOff, needs: ['Apply them', 'Fill them'] });
-    groups.push({ questions: [...picks, how], keys: g.map((x) => x.key) });
+// The approval card: one page for each application ready for the person's yes, at most 4 in a card (the tool's limit), answered in any
+// order. A page shows only what goes out in the person's name: the work status, start date and pay answers the form asks, each box the
+// same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
+// get an application turned down. A work answer is the writer's too, but it shows as the work status. The yes counts only for the sheet
+// shown (its hash, as `J approve` checks).
+const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', salary_expectation: 'Pay' };
+export const SEND_IT = 'Send it';
+const PAGE_OPTIONS = [
+  { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
+  { label: 'Change something', description: 'Tell me what, in your words. I show it again.' },
+  { label: 'Not this one', description: 'I skip this job and send nothing.' },
+];
+const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
+// `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
+export function approvalLines(job) {
+  const fields = (job.sheet && job.sheet.fields) || [];
+  const kindOf = (f) => KINDS[(sourceOf(job, { label: f.label }) || {}).source] || null;
+  const said = [];
+  const drafted = [];
+  for (const kind of ['Work status', 'Start date', 'Pay']) {
+    // a form can ask more than one work question, so each work answer names its question
+    for (const f of fields.filter((x) => kindOf(x) === kind)) {
+      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}`;
+      said.push(line);
+      if (f.tag === 'new_writing') drafted.push(line);
+    }
   }
-  return groups;
+  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(`Your yes also ticks: ${oneLine(f.label)}`);
+  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
+  return { said, wrote, drafted };
+}
+export function approvalPage(job, { chromeOff = false, header = null, intro = '' } = {}) {
+  const { said, wrote } = approvalLines(job);
+  const body = [
+    ...(intro ? [intro, ''] : []),
+    `${job.company} · ${job.title}`,
+    ...said,
+    ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
+    '',
+    'Send it?',
+  ].join('\n');
+  return chromeQ(header || String(job.company).slice(0, 12), body, PAGE_OPTIONS, { chromeOff, needs: [SEND_IT] });
+}
+// What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
+const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
+const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
+// More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
+// one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
+// drafted come first, marked, and the rest are counted as using only answers the person okayed.
+function listPage(jobs, chromeOff) {
+  const n = jobs.length;
+  const all = jobs.map((j) => ({ j, ...approvalLines(j) }));
+  const shared = all[0].said.filter((l) => all.every((x) => x.said.includes(l) && !x.drafted.includes(l)));
+  const entry = ({ j, said, drafted, wrote }) => {
+    const mine = [...drafted, ...wrote];
+    return [`- ${j.company} · ${j.title}`, ...said.filter((l) => !shared.includes(l) && !drafted.includes(l)).map((l) => `  ${l}`), ...(mine.length ? ['  I wrote this, check it:', ...mine.map((l) => `  ${l}`)] : [])];
+  };
+  const written = all.filter((x) => x.drafted.length || x.wrote.length);
+  const okayed = all.filter((x) => !written.includes(x));
+  const okayedLine = okayed.length === n ? `All ${n} use only answers you've okayed:` : okayed.length === 1 ? 'One uses only answers you\'ve okayed:' : `${okayed.length} use only answers you've okayed:`;
+  const text = [
+    `${n} applications are ready.`,
+    ...(shared.length ? ['', `In all ${n}:`, ...shared] : []),
+    ...(written.length ? ['', ...written.flatMap(entry)] : []),
+    ...(okayed.length ? ['', okayedLine, ...okayed.flatMap(entry)] : []),
+    '',
+    `Send all ${n}?`,
+  ].join('\n');
+  return chromeQ('Applications', text, [
+    { label: `Send all ${n}`, description: 'I send each one with the answers above, on the company\'s own site.' },
+    { label: 'Go one by one', description: 'I show you each one, up to 4 at a time.' },
+  ], { chromeOff, needs: ['Send all'] });
+}
+// The card for the applications ready now. Up to 4: one page each. More than 4: the list page, with "Send all N" (the yes for each
+// listed sheet as it is, `J approve --all`) or "Go one by one" (`--group 0`, then 1 and on: 4 pages a card).
+export function approveCard(jobs, { chromeOff = false, group = null } = {}) {
+  if (jobs.length > 4 && group === null) {
+    const n = jobs.length;
+    return {
+      questions: [listPage(jobs, chromeOff)],
+      keys: jobs.map((j) => j.key),
+      record: { [`Send all ${n}`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
+      next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+    };
+  }
+  const page = jobs.slice((group || 0) * 4, (group || 0) * 4 + 4);
+  const seen = {};
+  const questions = page.map((j) => {
+    const base = String(j.company).slice(0, 12);
+    seen[base] = (seen[base] || 0) + 1;
+    return approvalPage(j, { chromeOff, header: seen[base] > 1 ? `${base.slice(0, 9)} ${seen[base]}` : base });
+  });
+  return {
+    say: page.length === 1 ? 'One application is ready. The page shows what goes out in your name.' : `${page.length} applications are ready. Each page shows what goes out in your name.`,
+    questions,
+    pages: page.map((j, i) => ({ key: j.key, company: j.company, title: j.title, header: questions[i].header })),
+    record: Object.fromEntries(page.map((j) => [j.key, pageRecord(j.key)])),
+    ...(group !== null && (group + 1) * 4 < jobs.length ? { more: `J ask approve --group ${group + 1}` } : {}),
+    next: PAGE_NEXT,
+  };
+}
+
+// The line said after an application went out after the person's yes. It says what was done and nothing it might not do.
+export function sentLine(companies) {
+  const names = [...new Set(companies)];
+  return companies.length === 1
+    ? `Sent your application to ${names[0]}. I marked it as applied.`
+    : `Sent your applications to ${listWords(names)}. I marked them as applied.`;
+}
+
+// Once, right after the first application goes out, and only when finding people runs with no new payment (paid extras are on and
+// Tenjin is ready): the offer to find someone to write to at the best jobs each week, and the company events.
+export const CONTACTS_YES = 'Yes, for my 5 best jobs each week';
+export function contactsOfferQuestion() {
+  return {
+    questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft each message, and you send it. I can also look for events these companies host.', [
+      { label: CONTACTS_YES, description: 'Each week, people to write to at your 5 best jobs, and their companies\' events.' },
+      { label: 'Not now', description: 'Ask me anytime.' },
+    ])],
+    record: { [CONTACTS_YES]: 'J contacts on, then J events on', 'Not now': 'nothing to run' },
+  };
+}
+
+// The offer to send on the person's own, when their words say it is time (`J report` prints `later` only after at least 3 applications
+// in a row that went out after a yes with nothing changed). A yes is the switch itself, with no second question.
+export const LATER_YES = 'Yes, send them';
+export function laterQuestion({ unchanged = 0 } = {}) {
+  return {
+    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
+      { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
+      { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
+    ])],
+    record: { [LATER_YES]: 'J start record --mode auto_no_new --words "<their words>", then say its `say` line as printed', 'Keep asking me': 'J start later done', 'Don\'t ask again': 'J start later done' },
+  };
+}
+
+// Before the first application goes out on the person's own: the one form the test fill (dry run) filled, as an approval page.
+export const TEST_FORM_INTRO = 'Here is one filled form, so you can see how I answer. Nothing goes out on my own until you say yes.';
+export function testFormQuestion(job, { chromeOff = false } = {}) {
+  return {
+    questions: [approvalPage(job, { chromeOff, intro: TEST_FORM_INTRO })],
+    key: job.key,
+    record: { [SEND_IT]: `J dryrun confirm, then J approve ${job.key}: this one goes out now, and the next ones on my own`, 'Change something': `make the change they name (J answer add --key ${job.key} --label "<field>" --value "<their words>"), then J ask dryrun again`, 'Not this one': `J approve ${job.key} --withdraw --skip "<their words, or not this one>": the next round fills another form for them to see` },
+    next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+  };
 }
 
 // A payload is valid when it fits the question tool: 1 to 4 questions, 2 to 4 options each, labels and descriptions
 // present, the first option marked as the default.
-// The question tool shows its own free-text option; no question or option text may name it ("type under Other"). A form's own
-// option that happens to start with "Other" (for example "Other job boards") is fine.
-const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
-// A question whose answer only the person knows (a fact, the terms, a referral, a follow-up), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Follow-up', 'Positions', 'Excerpts']);
-export function validateAsk(p) {
+// The question tool shows its own free-text option; no question or option text of our own wording may name it ("type under Other"). A test
+// checks our own wording against it. The employer's own question text (`own: false`) is never checked: an employer's "agency or other?"
+// is its words, and one such question must never refuse the others. A form's own option that starts with "Other" is fine too.
+export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
+// A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions', 'Excerpts']);
+// `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
+// with no marker, because only the person knows the answer.
+export function validateAsk(p, { marker = true, own = true } = {}) {
   const bad = [];
   if (!p || !Array.isArray(p.questions) || p.questions.length < 1 || p.questions.length > 4) return ['1 to 4 questions per call'];
   for (const [i, x] of p.questions.entries()) {
     const at = `question ${i}`;
     if (!x.header || x.header.length > 12) bad.push(`${at}: a short header (12 characters at most)`);
     if (!x.question) bad.push(`${at}: no question text`);
-    // The guard reads the plan's own words: a note the person wrote (kept in guardText's absence from it) is theirs, never the skill's.
-    if (NAMES_OTHER.test(String(x.guardText !== undefined ? x.guardText : x.question || ''))) bad.push(`${at}: the question text names the free-text option`);
+    if (own && NAMES_OTHER.test(String(x.question || ''))) bad.push(`${at}: the question text names the free-text option`);
     if (!Array.isArray(x.options) || x.options.length < 2 || x.options.length > 4) bad.push(`${at}: 2 to 4 options`);
     else {
       for (const o of x.options) {
         if (!o.label || !o.description || o.description.includes('\n')) bad.push(`${at}: each option needs a label and a one-line description`);
-        if (NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
+        if (own && NAMES_OTHER.test(`${o.label} ${o.description}`)) bad.push(`${at}: an option names the free-text option`);
       }
-      if (!x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Skip them|Yes|Install|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
+      if (marker && !x.multiSelect && !NO_MARKER.has(x.header) && !/\((Recommended|from your resume|from your LinkedIn)\)$/.test(x.options[0].label) && !/^(Yes|Install|Send|Employer's site \(I apply\))/.test(x.options[0].label)) bad.push(`${at}: the first option is the default and carries its marker`);
     }
   }
   return bad;

@@ -10,7 +10,6 @@ const w = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const paths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
 const qs = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const J = (...a) => runJobs(home, a);
 
 const LEAD = { url: 'hn:1', channel: 'x', author: 'staff', employer: 'Acme', role: 'PM', excerpt: 'hiring', status: 'new' };
@@ -90,7 +89,7 @@ test('existing users keep their samples private until they approve the current p
 
 test('format-matched passages stay quoted, bounded across the round and separate from writing consent', () => {
   reset();
-  const before = apply.writingHash(w.readWritingRules());
+  const before = store.loadState().consent;
   const cost = w.promptExtraTokens('');
   const first = sample('add', '--text', 'My blog closing thought. '.repeat(100));
   assert.equal(approve(first).code, 0);
@@ -98,7 +97,7 @@ test('format-matched passages stay quoted, bounded across the round and separate
   assert.doesNotMatch(request(), /My blog|Ignore me/);
   assert.equal(approve(first).code, 2);
   assert.equal(approve(email).code, 0);
-  assert.equal(apply.writingHash(w.readWritingRules()), before);
+  assert.deepEqual(store.loadState().consent, before);
   assert.ok(w.promptExtraTokens('') > cost);
   assert.deepEqual(Object.keys(examples(request())), ['prose']);
   const prompts = [

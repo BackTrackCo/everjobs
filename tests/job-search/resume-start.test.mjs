@@ -46,11 +46,12 @@ const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...route
 const resp = (status, { type = 'text/html', body = '', headers = {} } = {}) => ({ status, ok: status < 400, headers: { get: (k) => ({ 'content-type': type, ...headers })[k.toLowerCase()] ?? null }, text: async () => body, arrayBuffer: async () => Buffer.from(body) });
 const serve = (table) => { const calls = []; const f = async (url) => { calls.push(url); const v = table[url]; return typeof v === 'function' ? v() : v || resp(404); }; f.calls = calls; return f; };
 
-test('J start status asks for the resume itself, in any form, never "the path"', () => {
+test('J start status asks for the resume itself, as a file or the text, never "the path", and names the setup task list', () => {
   reset();
   const r = J('start', 'status').json;
-  assert.equal(r.next, "Job Search is set up and watching, and this is the first run, so I need one thing to start: can you share your resume? Drop the file here, paste a link, or paste the text. I'll take your role, location and remote preference from it, then show one plan for you to confirm or change, and run the first search.");
+  assert.match(r.next, /resume.*file.*text/);
   assert.doesNotMatch(JSON.stringify(r), /path|waiting for your resume|step 1/i);
+  assert.equal(r.steps.length, 4, 'the task list comes from code, so every agent names the same steps');
 });
 
 test('a file is read in place (text) or kept by path (PDF); a missing file or a placeholder reads nothing; text is saved 0600', () => {
@@ -185,34 +186,22 @@ test('a ready Tenjin reads a LinkedIn resume link once through the router even a
   assert.deepEqual(f.log().filter((l) => l.call).map((l) => Object.keys(l.call)[0]), ['query', 'id'], 'one lookup and one run through the router');
 });
 
-test('a LinkedIn resume with Tenjin missing offers an attended install and a PDF or text alternative', async () => {
-  reset({ tenjin: { status: 'missing' } });
-  const url = 'https://www.linkedin.com/in/pat';
-  const r = J('resume', 'set', '--url', url).json;
-  assert.equal(r.read, false);
-  assert.equal(r.ask, 'linkedin_install');
-  assert.match(r.question.questions[0].question, /about 2\.3¢.*Install Tenjin and add \$5.*Nothing renews/);
-  assert.deepEqual(r.question.questions[0].options.map(({ label }) => label), ['Install Tenjin', 'Send PDF or text']);
-  assert.match(r.install.command, /tenjin\.sh\/install\.(sh|ps1).*--fund 5/);
-  assert.match(r.fallback, /PDF export.*or the text/);
-  assert.equal(store.loadState().money.answer, null, 'the resume offer does not select a paid feature');
-  assert.deepEqual(store.loadState().paidCalls, [], 'nothing was charged by printing the question');
-  assert.equal(J('profile', 'get').json.resumeText, undefined);
-  assert.equal(J('resume', 'set', '--text', 'Pat Example, engineer').json.read, true);
-});
-
-test('an unattended turn or an installed but unready Tenjin gets the PDF or text fallback', async () => {
+test('a LinkedIn profile link without a ready Tenjin gets the plain reply: no install offer, no question, no fetch, nothing recorded', async () => {
   const url = 'https://www.linkedin.com/in/pat';
   const spy = serve({});
-  for (const [status, unattended] of [['missing', true], ['unfunded', false], ['outdated', false]]) {
+  for (const status of ['missing', 'unfunded', 'outdated']) {
     reset({ tenjin: { status } });
-    const r = await rs.setFromLink({ url, state: store.loadState(), fetchImpl: spy, unattended });
-    assert.equal(r.read, false);
-    assert.match(r.ask, /PDF export.*or the text/);
-    assert.equal(r.install, undefined);
-    assert.equal(r.question, undefined);
+    const r = J('resume', 'set', '--url', url).json;
+    assert.equal(r.read, false, status);
+    assert.equal(r.say, rs.LINKEDIN_SIGN_IN, 'the reply the agent says as printed');
+    for (const k of ['ask', 'question', 'install', 'hint']) assert.equal(r[k], undefined, `${status}: no ${k}`);
+    assert.equal((store.loadState().money || {}).answer ?? null, null, 'no paid feature is selected');
+    assert.deepEqual(store.loadState().paidCalls || [], [], 'nothing is charged');
+    assert.equal((await rs.setFromLink({ url, state: store.loadState(), fetchImpl: spy })).say, rs.LINKEDIN_SIGN_IN);
   }
-  assert.equal(spy.calls.length, 0);
+  assert.equal(spy.calls.length, 0, 'linkedin.com is never fetched');
+  assert.equal(J('profile', 'get').json.resumeText, undefined);
+  assert.equal(J('resume', 'set', '--text', 'Pat Example, engineer').json.read, true, 'the text the reply asks for is read');
 });
 
 const WS = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', 'exa-search.json'), 'utf8'));
@@ -296,7 +285,7 @@ test('catch-up: the first round takes the catch-up, then the number counts for e
 
 test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {
   reset();
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
+  const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
   assert.equal(r.code, 0, r.stdout);
   const [rule] = J('rules').json;
   assert.deepEqual([rule.effect, rule.value.catchUp, rule.value.perRound, rule.words], ['period_max', 50, 10, '50 now, 10 each round']);
@@ -304,7 +293,7 @@ test('start record keeps the catch-up and the number for each round as one rule 
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'many', '--words', 'x').code, 2);
 });
 
-test('attended with many sheets: the report lists them in rank order, one question approves them, and each yes is per job and sheet hash', () => {
+test('attended with many sheets: the report lists them in rank order, the card has one page each, and each yes is per job and sheet hash', () => {
   const sheet = (n, fit, writing) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: `Eng ${n}`, fit, fitLine: `fits ${n}`, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: writing ? [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] : [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
   reset();
   store.updateState((s) => { for (const j of [sheet(1, 60, false), sheet(2, 90, true), sheet(3, 75, false)]) s.jobs[j.key] = j; });
@@ -313,17 +302,22 @@ test('attended with many sheets: the report lists them in rank order, one questi
   assert.ok(i > 0);
   assert.match(text.slice(i), /90 \| Co2, Eng 2 \| fits 2\n {2}- new answer, "Why us\?": Because compilers\.\n- 75 \| Co3[\s\S]*- 60 \| Co1/);
   const ask = J('ask', 'approve').json;
-  assert.deepEqual(ask.questions[0].options.map((o) => o.label), ['Approve all 3 listed (Recommended)', 'Fill all 3, I submit', 'Pick in groups of 12', 'Not now']);
+  assert.deepEqual(ask.pages.map((p) => p.company), ['Co2', 'Co3', 'Co1'], 'one page each, best fit first');
+  assert.match(ask.questions[0].question, /\nWhy us\? "Because compilers\."/, 'the answer it wrote is on its own page');
+  assert.ok(!ask.questions[1].question.includes('Because compilers'));
   assert.deepEqual(qs.validateAsk(ask), []);
-  const many = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, company: `C${i}`, title: 't', fitLine: '' }));
-  const groups = qs.approvePickQuestions(many);
-  assert.equal(groups.length, 4, '40 sheets in calls of up to 12');
-  assert.ok(groups[0].questions.length === 4 && groups[0].questions.slice(0, 3).every((q) => q.multiSelect && q.options.length <= 4));
-  assert.deepEqual(groups[0].questions[3].options.map((o) => o.label), ['Apply them (Recommended)', 'Fill them, I submit']);
-  assert.deepEqual(qs.validateAsk(groups[0]), []);
-  assert.equal(J('approve', '--no-new').json.approved, 2, 'only the sheets with no new answer');
+  // more than 4 ready: one page lists them all, with the yes for each listed sheet, or 4 pages a card
+  store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
+  const list = J('ask', 'approve').json;
+  assert.equal(list.questions.length, 1);
+  assert.equal(list.keys.length, 6);
+  assert.equal(list.record[list.questions[0].options[0].label], 'J approve --all');
+  assert.deepEqual(qs.validateAsk(list), []);
+  assert.deepEqual([J('ask', 'approve', '--group', '0').json.pages.length, J('ask', 'approve', '--group', '1').json.pages.length], [4, 2]);
+  assert.equal(J('ask', 'approve', '--group', '2').code, 2);
+  assert.equal(J('approve', '--no-new').json.approved, 5, 'only the sheets with no new answer');
   const st = store.loadState();
-  assert.deepEqual(Object.keys(st.approvals).sort(), ['https://boards.greenhouse.io/acme/jobs/1', 'https://boards.greenhouse.io/acme/jobs/3']);
+  assert.ok(!(sheet(2).key in st.approvals));
   assert.equal(st.approvals['https://boards.greenhouse.io/acme/jobs/3'].sheetHash, 'h3');
   assert.equal(J('approve', '--all').json.approved, 1);
   assert.equal(J('approve', '--all').code, 2, 'nothing left to approve');
@@ -340,10 +334,10 @@ test('a form that needs a file holds the job when the resume is text only, and n
 });
 
 test('the middle mode still writes: a draft held for the yes shows in full in the report, and only the submit waits', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['writing_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['new_answer_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: writing_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
+  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
 });
 
 test('the host is resolved before every hop: a name that resolves inside is refused, and so is a failed lookup', async () => {

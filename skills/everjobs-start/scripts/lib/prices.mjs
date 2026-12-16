@@ -20,7 +20,7 @@ const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_
 export const searchRange = () => [Math.min(...SEARCH_NEEDS.map(price)), Math.max(...SEARCH_NEEDS.map(price))];
 export const searchText = () => { const [lo, hi] = searchRange(); return lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`; };
 // What the paid searches of the history cost, from the prices in graph.json (a tool id has its price key).
-const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin' };
+const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin', 'anyapi-upwork-jobs': 'freelance_jobs' };
 export const toolCents = (tool) => price(TOOL_PRICE[tool] || 'board_search');
 export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(toolCents(e.tool)) : 0), 0) / 10;
 export const contactsCents = () => price('people_search');
@@ -31,17 +31,7 @@ export function paceText(frequency = 'daily') {
   return `Each paid search costs about ${searchText()}. A search round happens ${again}, and the number of paid searches in it depends on how many jobs you need`;
 }
 
-// The hint lines, one per moment, said once.
-export function hintLines() {
-  return {
-    daily_search: `With Tenjin, each search can also cover job postings from LinkedIn, Indeed and other job boards, posts on X and LinkedIn, and company job boards directly. Your session plans the round and short helper runs do the searches, so they use some of your Claude usage, and so does the check of each new job. About ${searchText()} for each paid search.`,
-    employer_posting: `With Tenjin, I can look up this company's careers page to find its own application page, for about ${fmt(price('careers_page'))}.`,
-    contacts: `With Tenjin, I can search for a hiring manager or team lead for the jobs where I found nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when I first need to look up the company's website.`,
-    events: `With Tenjin, I can also search the web, public X posts and public LinkedIn posts (also your contacts' own posts) for events by these companies, for about ${fmt(price('board_search') + price('event_posts_x') + price('event_posts_linkedin'))} a company, and a little more for each contact.`,
-    linkedin_resume: `With Tenjin, I can read your LinkedIn profile from this link, once, for about ${fmt(price('linkedin_profile'))}.`,
-    writing: `Tenjin’s writer can draft these answers with the same facts, rules and approved excerpts for about ${fmt(Math.round(writerJobCents({ applications: 3, intros: 1 }) / 3))} an application at the default pace. More of your Claude plan stays free.`,
-  };
-}
+// The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).
 export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})` : ''} is out of date. Update it to turn these on again.`;
 
 // The list in the ask: each capability with its own price.
@@ -98,7 +88,9 @@ const tenth = (c) => Math.round(c * 10) / 10;
 // The cost of `rounds` rounds, the first one the plan's first round.
 function costOf(profile, overlay, now, rounds, spanDays) {
   const { m, first, next } = planModel(profile, overlay, now);
-  const searchesCents = first.searchCents + (rounds - 1) * next.searchCents;
+  // A person who looks for freelance work also runs one or two Upwork searches a round (the one paid freelance source).
+  const upwork = ['also', 'only'].includes(profile.freelance) ? m.upworkSearchesPerRound.value * price('freelance_jobs') : 0;
+  const searchesCents = first.searchCents + upwork + (rounds - 1) * (next.searchCents + upwork);
   const pagesCents = first.pageCents + (rounds - 1) * next.pageCents;
   const jobs = first.jobs + (rounds - 1) * next.jobs;
   const contactRule = ruleValue(overlay, 'contact_count');

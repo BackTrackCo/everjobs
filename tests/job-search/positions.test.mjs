@@ -12,11 +12,12 @@ const sched = await import('../../skills/everjobs-start/scripts/lib/schedule.mjs
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
 const rule = (value) => ({ rules: [{ id: 'r', effect: 'period_max', value, words: 'x', date: '2026-11-23' }], lessons: [] });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] }, search: { role: 'engineer' } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer' } };
 
 // ---- the start questions: four in one call after the resume ------------------
 test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
@@ -31,19 +32,18 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
   assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
-  assert.deepEqual(p.questions[0].options.map((o) => o.label), ['Ask me each time (Recommended)', 'Auto apply', 'Fill only, I submit', 'Just open the pages']);
+  const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
+  assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
+  assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
   assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
-  assert.match(p.questions[0].options[1].description, /writing approved for that job/);
-  assert.match(q.autoModeQuestion().questions[0].options[0].description, /draft a new answer.*wait for your approval before I submit that application/);
-  assert.deepEqual(q.autoModeQuestion().questions[0].options.map((o) => o.label), ['Auto apply, approve new answers', 'Fully auto apply']);
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 
-test('the other questions go through the same tool: resume choice, Tenjin ask, EEO, optional writing, facts, the yes', () => {
-  const all = [q.resumeChoiceQuestion({ header: 'Role', question: 'Which role?', guess: 'Backend engineer', next: 'Data engineer' }), money.moneyQuestion({ status: 'missing' }), money.freePathQuestion({ line: { text: 'Tenjin adds X.' }, month: 'About $1 a month.', status: 'unfunded' }), q.optionalWritingQuestion(), q.factQuestion({ label: 'Work authorization', options: ['Yes', 'No'] }), q.sheetYesQuestion({ company: 'Acme', title: 'Engineer' })];
+test('the other questions go through the same tool: resume choice, the paid extras card, EEO, facts, the yes', () => {
+  const all = [q.resumeChoiceQuestion({ header: 'Role', question: 'Which role?', guess: 'Backend engineer', next: 'Data engineer' }), money.moneyQuestion({ status: 'missing' }), q.factQuestion({ label: 'Work authorization', options: ['Yes', 'No'] }), q.sheetYesQuestion({ company: 'Acme', title: 'Engineer' })];
   for (const p of all) assert.deepEqual(q.validateAsk(p), [], JSON.stringify(p).slice(0, 80));
   assert.match(all[0].questions[0].options[0].label, /\(from your resume\)$/);
-  assert.equal(all[4].questions[0].options.at(-1).label, 'Skip this job');
+  assert.equal(all[2].questions[0].options.at(-1).label, 'Skip this job');
   assert.deepEqual(q.validateAsk({ questions: [] }), ['1 to 4 questions per call']);
   assert.ok(q.validateAsk({ questions: [{ header: 'A', question: 'q', options: [{ label: 'only', description: 'one' }] }] }).length);
 });
@@ -65,7 +65,7 @@ test('start record: the mode, the frequency and the count are kept; no answer to
   assert.deepEqual([prof.applyMode, prof.frequency, prof.frequencySource], ['attended', 'twice_daily', 'person']);
   const rules = runJobs(home, ['rules']).json;
   assert.deepEqual(rules.map((x) => [x.effect, x.value, x.words]), [['period_max', 5, 'up to 5 per period']]);
-  assert.match(r.json.reminder, /\/rc/, 'a reminder line, not a question; nothing recorded');
+  assert.match(r.json.say, /\/rc/, 'the /rc tip is a line of the message after setup, not a question; nothing recorded');
   assert.equal(store.loadState().start.rcOfferedAt, undefined);
   // no answer to the count: nothing is recorded, so there is no limit
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
@@ -157,9 +157,10 @@ test('the work-list commit marks the sheets as brought, once', () => {
 test('auto: the count limits the applications of one period; the rest wait and none is dropped', () => {
   const jobs = readyJobs(4);
   const s = stateOf(jobs);
-  ap.recordConsent(s, profile, empty, NOW, 'skip');
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(profile, empty) };
-  const next = (o) => ap.applyNext({ state: s, profile: { ...profile, frequency: 'daily' }, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
+  const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
+  ap.recordConsent(s, auto, empty, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
   for (const j of jobs) j.fit = 90;
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
@@ -171,9 +172,9 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const third = next(o);
   assert.equal(third.refused, 'period_max');
   assert.equal(Object.values(s.jobs).filter((j) => j.status === 'apply_ready').length, 2, 'the rest are waiting, not dropped');
-  const later = ap.applyNext({ state: s, profile: { ...profile, frequency: 'daily' }, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
+  const later = ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
   assert.ok(later.handout, 'the next period');
-  assert.ok(ap.applyNext({ state: s, profile, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
+  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
 });
 
 test('the positions rule keeps the words and date, and is a number or none', () => {

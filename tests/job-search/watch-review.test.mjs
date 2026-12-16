@@ -53,7 +53,7 @@ test('8: an approved job with no Chrome tools, an auto mode with no consent, and
   reset({ jobs: { [j.key]: j }, approvals: { [j.key]: { sheetHash: 'h2' } } }, { applyMode: 'attended' });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).waitsForPerson, true);
   const k = ready(3);
-  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_write', unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', places: ['x'], unattended: { minScore: 0 } });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === k.key).waitsForPerson, true, 'no consent');
   // a second draft to an address already approached: not due, and J leave email works for what is left
   reset({ leads: [lead(1)] });
@@ -78,7 +78,7 @@ test('38: a lead\'s email must be one of the addresses in the post, compared who
   const run = (email) => ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, postings: [], batch: ['hn:55'], outcomes: [{ url: 'hn:55', outcome: 'lead', role: 'Engineer' }], leads: [{ url: 'hn:55', email }] }, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false, status: 404 }), now: NOW });
   for (const bad of ['g@acme.co', 'ring@acme.com']) {
     const r = await run(bad);
-    assert.match(r.held[0] || '', /not word for word in the post/, bad);
+    assert.match(r.held[0] || '', /not an address that appears in the post/, bad);
   }
   const ok = await run('hiring@acme.com');
   assert.equal(ok.held.length, 0, JSON.stringify(ok.held));
@@ -135,7 +135,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
 test('42: the email wording follows the email consent under the real profile', () => {
-  reset({ leads: [lead(1)] }, { unattended: { roles: ['e'], places: ['x'], minScore: 0, hosts: ['*'] } });
+  reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
   store.updateState((s) => em.recordEmailConsent(s, profile, empty));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
@@ -149,7 +149,7 @@ test('43: reports and pushes say a yes is needed only when one is', () => {
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
   assert.match(attended.push, /waits for your yes/);
-  for (const mode of ['fill_only', 'auto_write', 'auto_no_new']) {
+  for (const mode of ['fill_only', 'auto_no_new']) {
     const v = view({ applyMode: mode });
     assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
     assert.doesNotMatch(v.short, /waiting for your yes/, mode);
