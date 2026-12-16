@@ -152,13 +152,6 @@ export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.
   const intros = weeklyIntros(overlay, next.jobs, rounds, m.daysInMonth);
   return { sources: tenth(base.cents - base.parts.contacts), contacts, writing: tenth(rounds * writingRound(next.jobs, intros)) };
 }
-// What the Upwork searches add to the month of the paid sources for a plan: the month with freelance work on, less the month with it off (the
-// same model, so it moves with the prices and the plan).
-export function upworkMonthCents(profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  const on = featureMonths({ ...profile, freelance: 'also' }, overlay, now).sources;
-  const off = featureMonths({ ...profile, freelance: 'off' }, overlay, now).sources;
-  return tenth(on - off);
-}
 export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const day = busiestDay(profile, overlay, now);
   const withC = busiestDay(profile, withContacts(overlay), now);

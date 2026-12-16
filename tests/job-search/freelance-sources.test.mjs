@@ -195,17 +195,3 @@ test('a person with freelance on and no paid sources gets the free read in the f
   const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
   assert.ok(bullet && ['J freelance read', 'J search jobs --search <id> --unmarked', 'J search mark', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });
-
-test('after J freelance set also, the paid extras question has the Upwork figure and no "if you turn on" line', () => {
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const before = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
-  assert.match(before, /If you turn on freelance work, about \$\d+\.\d\d more a month\./);
-  assert.equal(runJobs(h, ['freelance', 'set', 'also']).code, 0);
-  const wl = runJobs(h, ['work'], { offline: true }).json;
-  const after = runJobs(h, ['ask', 'money']).json.questions[0].options[0].description;
-  assert.doesNotMatch(after, /If you turn on/);
-  assert.match(after, /Upwork/);
-  const month = (d) => Number(d.match(/About \$(\d+\.\d\d) a month\./)[1]);
-  assert.ok(month(after) > month(before), 'the month with freelance on includes the Upwork searches');
-});

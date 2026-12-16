@@ -42,15 +42,8 @@ test('J ask money: the paid extras card, an option for each feature with its own
   assert.deepEqual(x.options.map((o) => o.label), ['More job sources (Recommended)', 'Hiring managers', 'Better writing']);
   const months = prices.featureMonths({ frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   x.options.slice(0, 3).forEach((o, i) => {
-    const own = `About ${prices.dollars(months[FEATURE_LIST[i]])} a month.`;
-    if (i === 0) {
-      // With freelance off, the sources option adds one line for what freelance work would add (tested below).
-      assert.ok(o.description.includes(own), o.description);
-      assert.equal((o.description.match(/\$/g) || []).length, 2, 'its own month and the freelance line');
-    } else {
-      assert.ok(o.description.endsWith(own), o.description);
-      assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
-    }
+    assert.ok(o.description.endsWith(`About ${prices.dollars(months[FEATURE_LIST[i]])} a month.`), o.description);
+    assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
   assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE, 'a missing Tenjin: the card says a pick installs it');
@@ -1391,28 +1384,4 @@ test('the search never waits for a payment: after a pick, J search plan hands ou
   assert.equal(J('search', 'plan').json.held, undefined);
   J('tenjin');
   assert.ok(!store.loadState().held.some((h) => h.reason === 'tenjin_setup'), 'J tenjin drops the old hold');
-});
-
-test('the paid extras question tells a person with freelance off what freelance work would add, from the same numbers as the month', () => {
-  const profile = { frequency: 'daily', freelance: 'off' };
-  const ovl0 = ovl.loadOverlay();
-  const extra = prices.dollars(prices.upworkMonthCents(profile, ovl0, Date.now()));
-  const off = prices.featureMonths(profile, ovl0, Date.now()).sources;
-  const on = prices.featureMonths({ ...profile, freelance: 'also' }, ovl0, Date.now()).sources;
-  assert.ok(on > off, 'the Upwork searches add to the month');
-  assert.equal(extra, prices.dollars(on - off));
-  const d = money.moneyQuestion({ profile, overlay: ovl0 }).questions[0].options[0].description;
-  assert.ok(d.endsWith(` If you turn on freelance work, about ${extra} more a month.`), d);
-  assert.doesNotMatch(d, /Upwork/);
-});
-
-test('the paid extras question for a person with freelance on has no "if you turn on" line and names Upwork, with the month including its searches', () => {
-  for (const freelance of ['also', 'only']) {
-    const profile = { frequency: 'daily', freelance };
-    const ovl0 = ovl.loadOverlay();
-    const d = money.moneyQuestion({ profile, overlay: ovl0 }).questions[0].options[0].description;
-    assert.doesNotMatch(d, /If you turn on/);
-    assert.match(d, /Upwork/);
-    assert.ok(d.endsWith(`About ${prices.dollars(prices.featureMonths(profile, ovl0, Date.now()).sources)} a month.`), d);
-  }
 });
