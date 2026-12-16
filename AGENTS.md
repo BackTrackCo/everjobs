@@ -57,7 +57,7 @@ When you build:
 - Add no migration, fallback, compatibility with an older version, or special case for a case that does not occur. Write one line in the PR description instead: "Not handled: <case>, because <why it does not occur>."
 - A fix that deletes code is better than a fix that adds code. When a fix adds more than 20 lines of code, not counting tests, say in the PR description why a smaller fix does not work.
 - Before you build, read the backlog and the open PRs that touch the same files. Reuse what they add. Never build a second way to do one thing, and never extend what another open PR removes.
-- Each PR description says what it adds and deletes: characters of the docs under `skills/`, lines of code, lines of tests and `J` commands.
+- Each PR description says what it adds and deletes: characters of the docs under `skills/`, lines of code, lines of tests and `J` commands. The `Size` workflow (`scripts/size-report.mjs`) counts them on main and with the PR, and posts them as one comment on the PR.
 
 When you review:
 - Read the backlog first. Review this PR as one change with the other open PRs that touch the same files. A change that builds what another open PR removes, or a second way to do one thing, is a should-fix finding.
