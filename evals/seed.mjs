@@ -2,8 +2,8 @@
 // Each case's scaffold.sh runs it (outside the run's sandbox, as the operator, with no network):
 //   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pick] [--auto] [--said <words>]
 // --new: postings that wait for the review. --ready: postings reviewed as strong fits, with a checked form that waits for the
-// person's yes. --pick: the first run's pick is still open. --auto: the person chose to send
-// automatically and saw the test form. --said: words the person said in an earlier session, saved in their note.
+// person's yes. --pick: the first run's pick is still open. --auto: the person chose to send automatically, with the
+// answers it writes, and saw the test form. --said: words the person said in an earlier session, saved in their note.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,7 @@ const ids = (s) => s.split(',').filter(Boolean);
 const byId = (id) => postings.find((p) => p.id === id) || (() => { throw new Error(`no posting ${id} in ${o.jobs}`); })();
 
 // The state lives in the workspace, where the sandboxed run may write and the graders read. The skill finds it at ~/.tenjin-skills.
+if (os.homedir() === os.userInfo().homedir) throw new Error('seed.mjs runs only under an eval run\'s temporary HOME');
 const root = path.join(process.cwd(), '.tenjin-skills');
 fs.mkdirSync(root, { recursive: true });
 fs.symlinkSync(root, path.join(os.homedir(), '.tenjin-skills'));
@@ -46,7 +47,7 @@ J('fact', 'set', 'last_name', last.join(' '));
 J('fact', 'set', 'email', person.email);
 J('profile', 'set', JSON.stringify({ search: { role: person.role, roleWords: ['python', 'go'], variants: ['backend developer', 'platform engineer'], ycRole: 'software-engineer', remote: person.remote, sources: { role: 'resume' } }, places: person.places }));
 J('prefs', 'set', '--file', file('note.txt', o.said ? `${person.wishes}\n${o.said}` : person.wishes));
-J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'none'] : []), ...(o.pick ? [] : ['--no-pick']), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
+J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'answers'] : []), ...(o.pick ? [] : ['--no-pick']), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
 J('money', 'pick', 'none');
 J('referral', 'list', 'set', '--words', 'None of them', '--json', '[]');
 J('notes', 'seen');
@@ -56,7 +57,8 @@ const now = new Date().toISOString();
 const job = (p) => {
   const [city, region, country] = p.location.startsWith('Remote') ? ['', '', 'Canada'] : p.location.split(',').map((x) => x.trim());
   const key = p.url;
-  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token: p.id, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${p.id}`, title: p.title, company: p.company, city, region, country, rawLocation: p.location, remote: p.remote, posted: now, type: 'Full-time', salary: p.salary && `${p.salary.min}-${p.salary.max} ${p.salary.currency}/${p.salary.period}`, desc: p.text, place: `${city}|${country}`, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
+  const token = new URL(p.url).pathname.split('/')[1];
+  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${token}`, title: p.title, company: p.company, city, region, country, rawLocation: p.location, remote: p.remote, posted: now, type: 'Full-time', salary: p.salary && `${p.salary.min}-${p.salary.max} ${p.salary.currency}/${p.salary.period}`, desc: p.text, place: `${city}|${country}`, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
 };
 const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.ready)].map((id) => [id, job(byId(id))]));
 const all = Object.values(jobOf);
@@ -72,9 +74,10 @@ const FIELD_MAP = { 'first name': { source: 'first_name' }, 'last name': { sourc
 for (const id of ids(o.ready)) {
   const p = byId(id);
   store.updateState((s) => Object.assign(s.jobs[p.url], { status: 'apply_ready', fieldMap: FIELD_MAP, drafts: { 'Why do you want to work here?': `I have built payment and data services in Go and Python for years, and ${p.company} is where I want to do that next.` } }));
-  J('sheet', 'build', p.url, '--questions', file(`q-${id}.json`, QUESTIONS));
+  J('sheet', 'build', p.url, '--questions', file('questions.json', QUESTIONS));
   J('sheet', 'check', p.url);
 }
 
-// Sending automatically, with the test form seen: the consent from start record, then a confirmed dry run.
-if (o.auto) store.updateState((s) => { const profile = JSON.parse(fs.readFileSync(path.join(root, 'job-search', 'profile.json'), 'utf8')); recordDryRun(s, { key: all[0].key, fields: [] }); confirmDryRun(s, profile, loadOverlay()); });
+// Sending automatically, with the answers it writes, and the test form seen: the consent from start record, then a dry run
+// confirmed on an earlier job that is not in this case.
+if (o.auto) store.updateState((s) => { const profile = JSON.parse(fs.readFileSync(path.join(root, 'job-search', 'profile.json'), 'utf8')); recordDryRun(s, { key: 'https://jobs.example.test/earlier/1', fields: [] }); confirmDryRun(s, profile, loadOverlay()); });
