@@ -52,7 +52,7 @@ import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { autoUpdateAnswer, autoUpdateAsk, carryLeftMarks, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
+import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, markFinder, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
@@ -2978,7 +2978,6 @@ async function main() {
   // A command that changes what a submit may do is refused while a batch is open, whoever calls it.
   if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(), flags) && batch.isActive()) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
   if (!['watch', 'arm'].includes(cmd)) costStart = costBefore();
-  carryLeftMarks();
   try {
     await commands[cmd](pos, flags);
     if (cmd !== 'watch') touchLease();

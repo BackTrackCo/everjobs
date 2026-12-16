@@ -266,65 +266,64 @@ test('a stored watch list passes J profile set, a write that saves one is refuse
   assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
 });
 
-// The left hash of no_match and no_careers_page held the watched boards of the company. A state saved before they went has the old value.
+// A job left as no_match or no_careers_page before this change was marked with the hash of the released code, which held the watched boards of
+// its company: `boards: []` for a person with no watch list. The hash still holds `boards: []`, so those marks stay valid with no upkeep step.
 const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-const oldHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
-const leftJob = (n, reason, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
-const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: oldHash(j, boardsOf(j)) } }; } });
-const workNow = () => J('work', '--commit').json;
+const releasedHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
+const leftJob = (n, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
+const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: releasedHash(j, boardsOf(j)) } }; } });
+const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
+const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
 
-test('jobs left before the change stay left after the update: no hash change brings one back and no employer page item is made', () => {
-  reset();
-  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
-  const a = leftJob(1, 'no_match');
-  const b = leftJob(2, 'no_careers_page');
-  seed([[a, 'no_match'], [b, 'no_careers_page']]);
-  const w = workNow();
-  assert.deepEqual((w.items || []).filter((i) => i.reason === 'employer_page'), []);
-  const jobs = store.loadState().jobs;
-  assert.equal(jobs[a.key].left.reason, 'no_match');
-  assert.equal(jobs[b.key].left.reason, 'no_careers_page');
+test('a job left under the released hash stays left on the first command after the update, on each path, with no upkeep step', async () => {
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  const paths = {
+    'J work': () => { const r = J('work'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
+    'J work --commit': () => { const r = J('work', '--commit'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
+    'J report': () => { const r = J('report'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); },
+    'one watcher tick': async () => {
+      const lines = [];
+      const r = await watcher.runWatcher({ holder: 'hl', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
+      assert.deepEqual(r.open || [], ['search'], `only the search is due: ${JSON.stringify({ r, lines })}`);
+    },
+  };
+  for (const [name, run] of Object.entries(paths)) {
+    reset();
+    writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+    const a = leftJob(1);
+    const b = leftJob(2, { employerWebsite: 'https://leftco2.example.test' });
+    seed([[a, 'no_match'], [b, 'no_careers_page']]);
+    assert.equal(store.loadState().upkeepStamp || null, null, 'an update: the stamp is not the installed one');
+    const before = leftOf([a, b]);
+    await run();
+    assert.deepEqual(leftOf([a, b]), before, name);
+    assert.equal(store.loadState().jobs[a.key].left.reason, 'no_match', name);
+    assert.equal(store.loadState().jobs[b.key].left.reason, 'no_careers_page', name);
+  }
 });
 
 test('a left job whose own input changed after it was left still comes back', () => {
   reset();
   writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
-  const a = leftJob(3, 'no_match');
+  const a = leftJob(3);
   seed([[a, 'no_match']]);
   store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
-  const w = workNow();
+  const w = J('work', '--commit').json;
   assert.equal(store.loadState().jobs[a.key].left, null);
   assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
 });
 
+// The accepted limit: a mark made while the company was on the person's watch list held its board, so it differs now and the job comes back once.
 test('a person who had a watch list gets back, once, a left job at a watched company, and the list is removed', () => {
   reset();
   writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 4', ats: 'greenhouse', token: 'leftco4' }] });
-  const a = leftJob(4, 'no_match');
-  const b = leftJob(7, 'no_match');
+  const a = leftJob(4);
+  const b = leftJob(7);
   seed([[a, 'no_match']], () => ['greenhouse:leftco4']);
   seed([[b, 'no_match']]);
-  workNow();
+  J('work', '--commit');
   assert.equal(store.loadState().jobs[a.key].left, null, 'the watched company: back once');
   assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
   assert.equal(readProfile().watch, undefined);
-});
-
-test('the watcher and a routed command carry the left marks before they read them', async () => {
-  reset();
-  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
-  const a = leftJob(8, 'no_careers_page', { employerWebsite: 'https://leftco8.example.test' });
-  seed([[a, 'no_careers_page']]);
-  J('route');
-  const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
-  const needs = routed.jobNeeds(store.loadState(), readProfile(), { rules: [], lessons: [] }, { kinds: ['careers_page'] });
-  assert.deepEqual(needs, [], 'no careers lookup for a job that stays left');
-  assert.equal(store.loadState().jobs[a.key].left.reason, 'no_careers_page');
-  reset();
-  const b = leftJob(9, 'no_match');
-  seed([[b, 'no_match']]);
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-  await watcher.runWatcher({ holder: 'h9', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match');
 });

@@ -127,7 +127,8 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   } else if (reason === 'sign_in') {
     parts = { host: signInHost(job), account: hasAccount(profile, job) };
   } else if (reason === 'no_match' || reason === 'no_careers_page') {
-    parts = { ...base, alsoAt: job.alsoAt || [], links: job.applyLinks || [], ep: ep ? [ep.url, ep.confidence] : null };
+    // `boards: []` keeps the saved mark of a left job, made when the hash held the watched boards: for a person with no watch list it did not change.
+    parts = { ...base, alsoAt: job.alsoAt || [], links: job.applyLinks || [], ep: ep ? [ep.url, ep.confidence] : null, boards: [] };
   } else {
     parts = { ...base, alsoAt: job.alsoAt || [] };
   }
