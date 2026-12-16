@@ -306,7 +306,7 @@ test('the free search names its check with the round\'s room, so the jobs a swee
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 12, new: 12 });
   for (let k = 0; k < 12; k++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/9${k}`, status: 'new', foundBy: 's1', slice: true }); st.jobs[j.key] = j; }
   const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
-  assert.equal(free.check, ss.needOf(st, profile, empty, NOW).need, 'the count is the room of the round');
+  assert.equal(free.check, undefined, 'a slice reads its own picks: no count for a check');
   assert.doesNotMatch(free.gate, /check wave/, 'a slice reads its own picks: no check wave after the searches');
   // with no count none of the sweep's jobs is handed out, and the hint names them
   const none = work.buildWorkList(st, empty, NOW, profile);

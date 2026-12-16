@@ -454,7 +454,7 @@ function workItems(state, overlay, now, profile, opts) {
       // The sweep and the web searches store jobs with no finder's number, which the check takes only with a count: the round's room.
       const only = profile.freelance === 'only';
       const need = needOf(state, profile, overlay, now);
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, ...(!only && Number.isFinite(need.need) ? { check: need.need } : {}), query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
+      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
     }
   }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.

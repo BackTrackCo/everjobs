@@ -68,7 +68,7 @@ Besides the jobs the person kept at the pick, an unattended submit goes only to 
 ## Place verdict and contact titles
 
 - **Place verdict:** every `rank` op sets `"placeFit": "yes" | "no" | "unsure"` against `person.places` (in `J review show`). The verdict names the wants it was judged against (the note, the places, the remote choice and the level words): code saves that with it, and a job is reviewed again before it is sent on its own when one of them changes. Remote is `yes` only if workable from those places (`"Remote - US only"` is `no` for Canada). An area that the person's note accepts (for example "US remote roles are fine") counts as one of the places, so "Remote - US only" is then `yes`. With no places and `remote` true (a person who works only remote), an office or hybrid job is `no`, and a remote job is `yes` only when the note or the resume shows that the person can work from where the job allows. Use `unsure` when missing or ambiguous; watch same-named cities across countries or states.
-- **Contact titles:** every `rank` op lists 1 to 4 titles of people who lead or hire for that specific team, taken from the posting (for example, `Head of Design`, `Design Manager` for a product designer; never default to engineering leaders for non-engineering roles).
+- **Contact titles:** every `rank` op lists 1 to 4 titles of people who lead or hire for that specific team, taken from the posting (for example, `Head of Design`, `Design Manager` for a product designer; never default to engineering leaders for non-engineering roles). A job under 50 needs none.
 
 ## Warnings (never skip for these)
 
