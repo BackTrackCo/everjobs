@@ -7,6 +7,9 @@ import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 
+// The schema of state.json. A release keeps the saved data readable by the version before it (a rollback or an update that has not handed over
+// yet reads the same file), so a release that adds fields keeps this number and a reader keeps the fields it does not know. Raise it only
+// for a change that the older code would misread, and then write `minReader` (the lowest code schema that can still read the file).
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the
 // "leave it" record compare versions, never clocks.
@@ -177,7 +180,9 @@ export function stateFile() {
 export function loadState() {
   const s = readJson(stateFile(), null);
   if (!s) return emptyState();
-  if (s.schemaVersion > SCHEMA_VERSION) throw new Error(`state.json is schema ${s.schemaVersion}, newer than this code (${SCHEMA_VERSION})`);
+  // A newer schema is read as it is and written back whole, so a field this code does not know survives. Only a file that names itself unreadable
+  // by this code (`minReader`) is refused.
+  if (s.schemaVersion > SCHEMA_VERSION && s.minReader > SCHEMA_VERSION) throw new Error(`state.json is schema ${s.schemaVersion}, newer than this code (${SCHEMA_VERSION})`);
   return { ...emptyState(), ...s, notesSeen: s.notesSeen || 0 }; // a state saved before the notes has seen none
 }
 

@@ -128,6 +128,15 @@ test('a real update: the old version hands over, the loop runs on the new one, s
   const after = rules();
   assert.deepEqual(after, before, 'an update widens nothing');
   assert.equal(consentOk().ok, true);
+
+  // 6. The version before reads the data again (a rollback): the state keeps schema 1 and every field it had, and an older reader's rule accepts it.
+  const raw = JSON.parse(fs.readFileSync(path.join(stateDirOf(), 'state.json'), 'utf8'));
+  assert.equal(raw.schemaVersion, 1, 'this release writes the schema the version before reads');
+  const previousReader = (s) => { if (s.schemaVersion > 1) throw new Error('newer than this code'); return s; };
+  assert.doesNotThrow(() => previousReader(raw));
+  const back = J(oldRoot, ['start', 'status'], { env: { ...env, JOB_SEARCH_HANDED_OVER: 'rollback' } }); // the old code itself answers, with no handover
+  assert.equal(back.code, 0, back.stderr);
+  assert.ok(Array.isArray(back.json.missing));
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {
