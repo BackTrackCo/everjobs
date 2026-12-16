@@ -324,8 +324,7 @@ export function view(state, { keys, limit = 30 } = {}) {
   };
 }
 
-// Keep state.json bounded over long runs without dropping a ledger entry, a live job or an applied one. A pruned job's last
-// status stays on its ledger entries, so an old application keeps its outcome after its job record is gone.
+// Keep state.json bounded over long runs without dropping a ledger entry, a live job or an applied one.
 const PRUNE_STATUSES = new Set(['skipped', 'closed']);
 const PRUNE_JOB_MS = 90 * 86400000;
 // An ended job keeps the start and the end of its posting, 2,000 characters, until it is pruned: only a live job needs the whole text.
@@ -348,7 +347,6 @@ export function compactState(state, now = Date.now()) {
     if (!j.appliedImport && typeof j.desc === 'string' && j.desc.length > ENDED_TEXT_KEEP) j.desc = `${j.desc.slice(0, ENDED_SIDE).trimEnd()} ... ${j.desc.slice(-ENDED_SIDE).trimStart()}`;
     const ts = Date.parse(j.statusAt || j.lastSeen || j.firstSeen || '');
     if (!Number.isFinite(ts) || now - ts <= PRUNE_JOB_MS) continue;
-    for (const a of state.applications || []) if (a.key === key && a.source !== 'import') a.status = j.status;
     delete state.jobs[key];
     prunedKeys.add(key);
     jobsPruned++;

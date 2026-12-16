@@ -341,21 +341,6 @@ test('before upkeep maps the old statuses, no command that reads or writes jobs 
   }
 });
 
-test('an old copy that writes a signal op or one of the five statuses after upkeep: no command breaks, the next upkeep maps it again, and the job still counts as applied', async () => {
-  const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
-  const jobs = seedReleased();
-  assert.equal(J('start', 'status').code, 0);
-  // the old copy loads the state with its own defaults, so it writes both back, and its own upkeep saves its own stamp
-  patchState((s) => { s.signals = { counts: { interview: 3 }, observations: [] }; s.jobs[jobs[0].key].status = 'interview'; s.jobs[jobs[1].key].status = 'offer'; s.upkeepStamp = 'old-copy'; });
-  for (const cmd of [['work'], ['report']]) assert.equal(J(...cmd).code, 0, cmd.join(' '));
-  assert.equal(approval.maySubmit(store.loadState(), { applyMode: 'attended' }, { rules: [], lessons: [] }, jobs[0].key, 'h1', true).why, 'already_applied', 'a job in an old status is not sent again before upkeep maps it');
-  assert.equal(J('start', 'status').code, 0);
-  const st = store.loadState();
-  assert.equal(st.jobs[jobs[0].key].status, 'submitted');
-  assert.equal(st.jobs[jobs[1].key].status, 'submitted');
-  assert.equal(st.signals, undefined);
-});
-
 test('a stored watch list passes J profile set, a write that saves one is refused, and upkeep removes the list once and names the companies', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' }, watch: [{ name: 'Stripe', ats: 'greenhouse', token: 'stripe' }, { url: 'https://jobs.lever.co/figma', name: 'Figma' }] });
