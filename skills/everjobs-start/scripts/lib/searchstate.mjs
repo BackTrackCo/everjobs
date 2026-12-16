@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
-import { periodLimit } from './apply.mjs';
+import { periodLimit, underFloor } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
@@ -98,7 +98,7 @@ export function checkBacklog(state) {
 // pick is open its jobs count, so the first search is sized as before.
 export const fitWaiting = (state, profile = {}, now = Date.now()) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !(leftOut && awaitsKeep(state, j))).length;
+  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const awaitingCheck = (state) => Object.values(state.jobs).filter(unchecked).length + (state.posts || []).filter((p) => p.status === 'new').length;

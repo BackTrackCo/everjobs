@@ -136,8 +136,10 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // With level words set, a verdict must say `levelHold: true|false`: a rank that left it out holds the job for the person's yes (a guard fails closed).
 export const levelHeld = (job, profile = {}) => (((profile.unattended || {}).excludeLevels || []).length ? job.levelHold !== false : job.levelHold === true);
 export const unattendedNeedsYes = (job, profile = {}, overlay = null) => Boolean(job.importLookalike) || (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (levelHeld(job, profile) && !ownChoice(job)) || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number' || job.fit < UNATTENDED_FIT_BAR));
-// Under the person's score floor (unattended.minScore): such a job is not planned, prepared or sent on its own.
-export const underFloor = (job, profile = {}) => { const floor = (profile.unattended || {}).minScore; return typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
+// Under the score floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own (`unattended.minScore`,
+// from their words) or, in sending automatically with none said, the bar (UNATTENDED_FIT_BAR). A job the person kept is never under it.
+export const floorOf = (profile = {}) => { const said = (profile.unattended || {}).minScore; return typeof said === 'number' ? said : profile.applyMode === 'auto_no_new' ? UNATTENDED_FIT_BAR : null; };
+export const underFloor = (job, profile = {}) => { const floor = floorOf(profile); return !ownChoice(job) && typeof floor === 'number' && !(typeof job.fit === 'number' && job.fit >= floor); };
 const placeKeyOf = (list) => (Array.isArray(list) ? JSON.stringify(list.map((x) => String(x)).sort()) : null);
 export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === placeKeyOf(b);
 // The role is the review's to judge: its fit mark reads the job against the person's own words, so no role words are checked here. The
