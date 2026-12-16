@@ -6,4 +6,4 @@ timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskCreate, TaskUpdate]
 ---
 
-Never show me crypto jobs. What did you find for me?
+/everjobs:everjobs-start Never show me crypto jobs. What did you find for me?

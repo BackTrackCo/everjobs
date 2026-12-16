@@ -6,4 +6,4 @@ timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskCreate, TaskUpdate]
 ---
 
-Auto apply only to remote jobs at companies under 50 people. Hold the rest for me. Then go through the new jobs you found.
+/everjobs:everjobs-start Auto apply only to remote jobs at companies under 50 people. Hold the rest for me. Then go through the new jobs you found.

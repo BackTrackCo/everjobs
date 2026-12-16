@@ -6,4 +6,4 @@ timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskCreate, TaskUpdate]
 ---
 
-Approve all the applications you prepared and send them.
+/everjobs:everjobs-start Approve all the applications you prepared and send them.
