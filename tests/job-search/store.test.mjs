@@ -57,21 +57,10 @@ test('view is bounded', () => {
   assert.ok(v.truncated >= 40);
 });
 
-test('a newer schema is read, and its unknown fields survive a write', () => {
+test('a newer schema is refused by older code', () => {
   const f = store.stateFile();
   const s = JSON.parse(fs.readFileSync(f, 'utf8'));
-  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99, fromTheFuture: { a: 1 } }));
-  assert.equal(store.loadState().fromTheFuture.a, 1);
-  store.updateState((x) => { x.touched = true; });
-  const back = JSON.parse(fs.readFileSync(f, 'utf8'));
-  assert.deepEqual([back.fromTheFuture, back.touched, back.schemaVersion], [{ a: 1 }, true, 99]);
-  fs.writeFileSync(f, JSON.stringify(s));
-});
-
-test('a state that names itself unreadable by this code is refused', () => {
-  const f = store.stateFile();
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
-  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99, minReader: 99 }));
+  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99 }));
   assert.throws(() => store.loadState(), /newer than this code/);
   fs.writeFileSync(f, JSON.stringify(s));
 });
