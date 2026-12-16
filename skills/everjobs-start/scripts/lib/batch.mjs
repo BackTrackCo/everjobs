@@ -17,7 +17,7 @@ export const STALE_MS = 2 * 60 * 60 * 1000;
 export const BATCH_DENIED = [
   ['rules', 'add'], ['rules', 'remove'],
   ['consent', 'record'], ['writing', 'approve'], ['answer', 'add'], ['fact', 'set'],
-  ['profile', 'set'], ['frequency', 'set'], ['resume', 'job'], ['import', 'undo'], ['start', 'record'], ['watch', 'remove'],
+  ['profile', 'set'], ['frequency', 'set'], ['resume', 'job'], ['import', 'undo'], ['start', 'record'],
   ['dryrun', 'confirm'], ['batch', 'open'],
   ['intros', 'save'], ['contacts', 'count'], ['leads', 'save'], ['leads', 'mark'], ['email', 'approve'], ['email', 'mode'],
 ];

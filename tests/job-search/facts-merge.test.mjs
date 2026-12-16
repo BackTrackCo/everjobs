@@ -88,6 +88,8 @@ test('more than 4 pages give a second card right after the first, and many jobs 
   reset();
   const questions = Array.from({ length: 6 }, (_, i) => sel(`Pick option number ${i + 1}?`, ['Alpha', 'Beta']));
   for (let n = 10; n < 15; n++) prepared(n, `Company ${n} Placeholder`, questions);
+  assert.equal(J('ask', 'facts').json.count, 6, 'more than one card of open questions: the model groups them by meaning first');
+  assert.equal(J('facts', 'merge', '--json', '[]').code, 0);
   const r = J('ask', 'facts');
   assert.deepEqual(r.json.cards.map((c) => c.questions.length), [4, 2]);
   for (const c of r.json.cards) assert.equal(new Set(c.questions.map((x) => x.header)).size, c.questions.length, 'no two tabs of a card share a name');

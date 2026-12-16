@@ -77,8 +77,6 @@ export function intervalWords(freq) {
 // it, as before.
 // The lead before an interval ends when the next run is due: 4 hours, or a sixth of the interval when that is shorter.
 export const dueLead = (interval) => Math.min(4 * HOUR, interval / 6);
-// A daily source (Hacker News, the YC role pages) is due once the time since its last read reaches the interval less that lead.
-export const sourceDue = (lastAtMs, now, frequency) => now - lastAtMs >= (intervalMsOf(frequency) ?? INTERVAL_MS.daily) - dueLead(intervalMsOf(frequency) ?? INTERVAL_MS.daily);
 export function searchIsDue({ lastAt, now, frequency = 'daily', hour = 7 }) {
   if (lastAt === null || lastAt === undefined) return true;
   const interval = intervalMsOf(frequency) ?? INTERVAL_MS.daily;

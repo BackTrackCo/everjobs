@@ -36,7 +36,7 @@ test('no question or option text names the free-text option; a form option that 
   const ok = { questions: [{ header: 'Missing fact', question: 'How did you hear?', options: [{ label: 'Other job boards', description: 'the form\'s option' }, { label: 'LinkedIn', description: 'x' }] }] };
   assert.deepEqual(qs.validateAsk(ok), []);
   assert.equal(qs.START_RESUME_QUESTION, undefined);
-  for (const p of [qs.startQuestions(), qs.followUpQuestion({ company: 'A', title: 'B' }), qs.approveCard([ready(1), ready(2), ready(3), ready(4), ready(5)]), qs.laterQuestion({ unchanged: 3 }), qs.contactsOfferQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
+  for (const p of [qs.startQuestions(), qs.approveCard([ready(1), ready(2), ready(3), ready(4), ready(5)]), qs.laterQuestion({ unchanged: 3 }), qs.contactsOfferQuestion()]) assert.doesNotMatch(JSON.stringify(p), /through Other|under Other|Other:/);
 });
 
 test('a place or a role is a plain question with the guess in its text; a fact uses the form\'s own options or a plain list', () => {
@@ -48,13 +48,6 @@ test('a place or a role is a plain question with the guess in its text; a fact u
   const many = qs.factQuestion({ label: 'Status?', options: ['a', 'b', 'c', 'd'] });
   assert.match(many.plain, /Its options are: a; b; c; d\./);
   assert.match(qs.factQuestion({ label: 'Phone?' }).plain, /What should I answer/);
-});
-
-test('the follow-up has no "through Other" option, recommends no outcome, and asks what they said in a plain question', () => {
-  const f = qs.followUpQuestion({ company: 'Acme', title: 'Engineer' });
-  assert.deepEqual(f.questions[0].options.map((o) => o.label), ['No reply yet', 'They replied', 'Interview', 'Rejected'], 'only the person knows what happened');
-  assert.deepEqual(qs.validateAsk(f), []);
-  assert.match(qs.followUpDetail({ company: 'Acme' }).plain, /What did Acme say/);
 });
 
 // ---- answers from the skill's own records ---------------------------------------------------------
@@ -312,7 +305,7 @@ test('SKILL.md: the every-start order, approvals only from J ask, withdraw first
   assert.match(skill, /`J may-submit <key> <sheet hash>`/);
   const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'questions.md'), 'utf8');
   assert.match(q, /plain question with your guess in its text/);
-  assert.match(q, /No question or option text names the tool's own free-text option/);
+  assert.match(q, /No question or option text of our own names the tool's own free-text option/);
   assert.match(skill, /references\/questions\.md has every rule/, 'SKILL.md points to the one place');
   const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
   assert.match(setup, /After `claude --chrome --resume` nothing runs by itself/);

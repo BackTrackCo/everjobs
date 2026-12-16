@@ -17,7 +17,6 @@ const net = await import(`${S}net.mjs`);
 const plat = await import(`${S}platforms.mjs`);
 const open = await import(`${S}open.mjs`);
 const resume = await import(`${S}resume.mjs`);
-const sweep = await import(`${S}sweep.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const router = await import(`${S}router.mjs`);
 const work = await import(`${S}work.mjs`);
@@ -98,19 +97,6 @@ test('20: different jobs that share a link are separate records', () => {
   assert.notEqual(dedupe.normalizeUrl('https://acme.test/?gh_jid=111'), dedupe.normalizeUrl('https://acme.test/?gh_jid=222'));
 });
 
-// ---- 21 -----------------------------------------------------------------------------------------------------------
-test('21: a sweep does not close a job its own board still lists, and the board copy is not added again', async () => {
-  const ep = { url: 'https://boards.greenhouse.io/acme/jobs/55', system: 'greenhouse', token: 'acme', jobId: '55', source: 'careers_page', confidence: 'confirmed' };
-  const j = mkJob({ key: 'https://www.linkedin.com/jobs/view/9', status: 'shortlisted', employerPosting: ep, board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', place: 'Berlin|', ats: 'greenhouse' });
-  reset([j]);
-  const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 55, title: 'Software Engineer' }]) });
-  const payload = await sweep.runSweep({ state: store.loadState(), profile: { ...profile, watch: [{ url: 'https://boards.greenhouse.io/acme' }] }, overlay: empty, fetch: f, now: NOW });
-  assert.deepEqual(payload.closedKeys, []);
-  sweep.persist(payload);
-  assert.equal(store.loadState().jobs[j.key].status, 'shortlisted');
-  assert.equal(Object.keys(store.loadState().jobs).length, 1, 'the board copy joins the record it belongs to');
-});
-
 // ---- 22 -----------------------------------------------------------------------------------------------------------
 test('22: a different opening on the same board, and a repost after a close, are separate jobs', () => {
   const state = store.emptyState();
@@ -124,23 +110,9 @@ test('22: a different opening on the same board, and a repost after a close, are
   assert.equal(added.length, 1, 'a repost after a close is new');
 });
 
-// ---- 23 -----------------------------------------------------------------------------------------------------------
-test('23: a post with several board links becomes one job per link', async () => {
-  reset();
-  const links = [1, 2, 3].map((n) => `https://boards.greenhouse.io/acme/jobs/${n}`);
-  const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [1, 2, 3].map((id) => ({ id, title: `Software Engineer ${id}` }))) });
-  // an X post found by a web search is kept as a post; code turns the board links in its text into jobs
-  const obj = { need: 'web_search', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, raw: [{ query: 'hiring', results: [{ url: 'https://x.com/a/status/1', title: 'hiring', snippet: `hiring ${links.join(' ')}`, author: 'a' }] }] };
-  await ing.ingest({ obj, state: store.loadState(), profile, overlay: empty, fetch: f, now: NOW });
-  assert.equal(store.loadState().posts.length, 1);
-  const r = await ing.resolveBoardPosts({ profile, overlay: empty, fetch: f, now: NOW });
-  assert.equal(r.added, 3);
-});
-
 // ---- 24 -----------------------------------------------------------------------------------------------------------
-test('24: the routed date window follows windowDays and the routed clock, not the board sweep', async () => {
+test('24: the routed date window follows windowDays', async () => {
   reset();
-  store.updateState((s) => { s.sweep.lastAt = new Date(NOW - 3600000).toISOString(); });
   const old = posting({ postedAt: new Date(NOW - 4 * 86400000).toISOString().slice(0, 10) });
   const r = await ing.ingest({ obj: doc([old]), state: store.loadState(), profile: { ...profile, includeOld: false, windowDays: 30 }, overlay: empty, fetch: fakeFetch({}), now: NOW });
   assert.equal(r.added, 1);

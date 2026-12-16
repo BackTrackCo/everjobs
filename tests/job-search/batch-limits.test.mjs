@@ -25,7 +25,6 @@ const LIMIT_COMMANDS = [
   ['profile', 'set', '{"unattended":{"minScore":0}}'],
   ['frequency', 'set', 'weekly'],
   ['start', 'record', '--mode', 'auto_no_new'],
-  ['watch', 'remove', 'acme'],
   ['dryrun', 'confirm'],
   ['batch', 'open', '--unattended'],
   ['intros', 'save', 'k1', '--result', '/tmp/x'],

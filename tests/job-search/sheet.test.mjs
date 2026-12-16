@@ -54,20 +54,33 @@ test('a required label asking for an ID, birth date or bank detail stops', () =>
   }
 });
 
-test('EEO is the person\'s own text: a form with the fields needs it, the match to the form\'s options is recorded per job, and nothing is guessed', () => {
+test('EEO is the person\'s own text: a required form field needs it, the match to the form\'s options is recorded per job, and nothing is guessed', () => {
   const drafts = d('Fine.');
-  const none = s.buildSheet({ job: mkJob(), questions: questions(), profile: { ...profile, eeoText: undefined }, drafts });
+  const required = () => questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: true } : q));
+  const none = s.buildSheet({ job: mkJob(), questions: required(), profile: { ...profile, eeoText: undefined }, drafts });
   assert.equal(none.eeoMissing, true);
   assert.equal(none.eeoFields[0].noText, true, 'no saved text yet: the one plain question comes first');
   assert.match(s.checkSheet(none).problems.join(' '), /voluntary demographic/);
   const saved = { ...profile, eeoText: 'Gender: Female (test placeholder)' };
-  const unmatched = s.buildSheet({ job: mkJob(), questions: questions(), profile: saved, drafts });
+  const unmatched = s.buildSheet({ job: mkJob(), questions: required(), profile: saved, drafts });
   assert.equal(unmatched.eeoMissing, true, 'text saved, but this form\'s field is not matched to its options yet: never guessed');
   assert.equal(unmatched.fields.some((f) => f.label === 'Gender'), false);
   assert.equal(unmatched.eeoFields[0].noText, false);
-  const matched = s.buildSheet({ job: mkJob({ eeoAnswers: { gender: 'Female' } }), questions: questions(), profile: saved, drafts });
+  const matched = s.buildSheet({ job: mkJob({ eeoAnswers: { gender: 'Female' } }), questions: required(), profile: saved, drafts });
   assert.equal(matched.fields.find((f) => f.label === 'Gender').value, 'Female');
   assert.equal(matched.fields.find((f) => f.label === 'Gender').tag, 'fact');
+});
+
+test('an optional demographic field never holds a job: with or without saved text it stays empty', () => {
+  const drafts = d('Fine.');
+  const optional = questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: false } : q));
+  for (const eeoText of [undefined, 'Gender: Female (test placeholder)']) {
+    const sheet = s.buildSheet({ job: mkJob(), questions: optional, profile: { ...profile, eeoText }, drafts });
+    assert.equal(sheet.eeoMissing, false);
+    assert.equal(sheet.fields.some((f) => f.label === 'Gender'), false, 'nothing is filled that the person did not match');
+    assert.deepEqual(sheet.unanswered.map((u) => u.label), []);
+    assert.equal(s.checkSheet(sheet).ok, true);
+  }
 });
 
 test('a changed live form stops on a new required field or a required forbidden one; a new optional field stays empty', () => {

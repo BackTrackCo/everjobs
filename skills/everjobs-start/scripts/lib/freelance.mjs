@@ -97,7 +97,7 @@ export async function runFreelance({ fetch, profile, now = Date.now(), sleep = s
   let fetched = 0;
   const q = profile.search || {};
   const run = async (postings, source) => {
-    const before = loadState().routed;
+    const skipWas = (loadState().routed || {}).skipReason;
     const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
     for (const h of plan.held) lines.push(`freelance:${source}: ${h.detail.replace(/^routed:job_postings: /, '')}`);
     plan.held = [];
@@ -105,7 +105,7 @@ export async function runFreelance({ fetch, profile, now = Date.now(), sleep = s
     plan.foundBy = foundBy;
     plan.noClock = true;
     const r = persistIngest(plan, now);
-    updateState((s) => { s.routed = before; }); // a free read is not a routed search round
+    updateState((s) => { s.routed.skipReason = skipWas; }); // a free read is not a routed search round: it changes nothing else of `routed`
     return r;
   };
   for (const [i, source] of SOURCES.entries()) {
