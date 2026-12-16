@@ -257,9 +257,10 @@ test('J work lists the new jobs in the order of the finder\'s number and hands o
   const jobs = [mk(1, num(40)), mk(2, num(90)), mk(3, { foundBy: 's1', slice: true }), mk(4, num(70)), mk(5), mk(6, { foundBy: 'hn' }), mk(7, { foundBy: 's1', fromPost: 'hn:1' }), mk(8, { foundBy: 's9' })];
   store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
   const titles = (st, ov, check) => work.buildWorkList(st, ov, NOW, profile, check === undefined ? {} : { check }).items.filter((i) => i.reason === 'new_job').map((i) => i.title);
-  assert.deepEqual(titles(store.loadState(), rule(2)), ['Job 5', 'Job 6', 'Job 7', 'Job 8', 'Job 2', 'Job 4'], 'no count: the jobs of no slice first, then the slice jobs at 70 or more from the top while reads are left');
-  assert.deepEqual(titles(store.loadState(), rule(2), 2), ['Job 5', 'Job 6', 'Job 7', 'Job 8', 'Job 2', 'Job 4', 'Job 1', 'Job 3'], 'the count is for the slice jobs under 70 and with no number');
-  assert.equal(work.buildWorkList(store.loadState(), rule(2), NOW, profile).checkWaits, 2);
+  assert.deepEqual(titles(store.loadState(), rule(2)), ['Job 5', 'Job 6', 'Job 7', 'Job 8'], 'no count: only the jobs of no slice (the post review, J boards read, the watcher)');
+  assert.deepEqual(titles(store.loadState(), rule(2), 2), ['Job 5', 'Job 6', 'Job 7', 'Job 8', 'Job 2', 'Job 4'], 'the count is for the numbered jobs, the first group comes in addition');
+  assert.deepEqual(titles(store.loadState(), rule(2), 4), ['Job 5', 'Job 6', 'Job 7', 'Job 8', 'Job 2', 'Job 4', 'Job 1', 'Job 3'], 'then the slice job with no number');
+  assert.equal(work.buildWorkList(store.loadState(), rule(2), NOW, profile).checkWaits, 4);
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
   const h = tmpHome();
   assert.equal(runJobs(h, ['work', '--check', 'x']).code, 2, '--check is a whole number');
@@ -408,8 +409,8 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   assert.equal(ss.countsBy(store.loadState(), paidRes.search).fromPosts, 0);
   const titles = (ov) => work.buildWorkList(store.loadState(), ov, NOW, profile).items.filter((i) => i.reason === 'new_job').map((i) => i.title);
   const five = titles(rule(5));
-  assert.equal(five[0], 'Read Posting', 'the pasted link comes first; the numbered slice jobs follow from the top of the order');
-  assert.ok(five.every((t, i) => i === 0 || /^(Sweep|Slice)/.test(t)), 'with no count: the numbered slice jobs only, the unmarked lines wait');
+  assert.deepEqual(five, ['Read Posting'], 'the pasted link comes first; the post review job has its number from the review, so it waits with the numbered jobs');
+  assert.equal(five.length, 1, 'with no count: only that one; the numbered jobs and the unmarked lines wait');
   const withCheck = work.buildWorkList(store.loadState(), rule(5), NOW, profile, { check: 5 }).items.filter((i) => i.reason === 'new_job');
-  assert.equal(withCheck.length, 12, 'with --check 5: the numbered jobs and 5 of the unmarked lines');
+  assert.equal(withCheck.length, 6, 'with --check 5: the top 5 numbered jobs, the unmarked lines still wait');
 });

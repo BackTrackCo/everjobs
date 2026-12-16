@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mj
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { claimActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -719,6 +719,7 @@ const commands = {
     const unknown = keys.filter((k) => !Object.hasOwn(st.jobs, k));
     if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
     if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
+    keys = [...new Set(keys)];
     const share = shareOf(flags.share);
     if (share && share.error) return out({ error: share.error }, 2);
     const resume = String(profile.resumeText || '').trim();
@@ -732,22 +733,28 @@ const commands = {
     const wv = wantsVersion(profile);
     const res = updateState((s) => {
       const r = readsOf(s, profile, loadOverlay(), now, share);
+      // `n` is the round's, saved at the first share call: a call that names another one is refused, so no slice can widen its own share.
+      if (share && r.n && share.n !== r.n) return { bad: `this round has ${r.n} slices: pass --share ${share.k}/${r.n}` };
       let room = r.left;
       const shown = [];
       const notShown = [];
       for (const k of keys) {
         const fresh = s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k);
+        // With no share only the read wave reads a job a slice found: the keys it claimed with `J work --commit`.
+        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'pass --share k/n from your prompt. With no k and n in your prompt, only mark your jobs: the read wave reads your picks' };
         if (fresh && room !== null && room <= 0) { notShown.push(k); continue; }
         if (fresh && room !== null) room--;
         shown.push(k);
       }
       const fresh = shown.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
+      if (share && !r.n) searchOf(s).reads = { period: r.period, keys: r.keys, by: r.by, n: share.n };
       if (!shown.length) return { shown, notShown, left: r.left };
-      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
+      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], n: r.n || (share && share.n) || undefined, by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
       // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
       for (const k of shown) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
       return { shown, notShown, left: r.left === null ? null : r.left - fresh.length };
     });
+    if (res.bad) return out({ error: res.bad }, 2);
     if (!res.shown.length) return out({ error: `no reads left for this slice (${res.left} of its share): ${res.notShown.length} job${res.notShown.length === 1 ? '' : 's'} not shown, they wait for the read wave` }, 2);
     keys = res.shown;
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
@@ -1998,6 +2005,7 @@ const commands = {
       const share = shareOf(flags.share);
       if (share && share.error) return out({ error: share.error }, 2);
       const reads = readsOf(loadState(), profile, loadOverlay(), Date.now(), share);
+      if (share && reads.n && share.n !== reads.n) return out({ error: `this round has ${reads.n} slices: pass --share ${share.k}/${reads.n}` }, 2);
       return out(flags.person === true ? { person: facts.person, note: facts.note, readsLeft: reads.left } : { ...facts, readsLeft: reads.left });
     }
     if (sub === 'paid') {

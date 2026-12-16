@@ -137,7 +137,7 @@ export function needOf(state, profile, overlay, now) {
 // The reads of a round (its period): the slices read their best picks in full inside one budget, `judge.readsPerJob` for each job of the
 // person's number. A read counts once for each job a slice found and nobody reviewed yet. Slice k of n (`--share k/n`) may use its share:
 // the budget divided by n, with the remainder dealt one each to the slices 1, 2, ... in that order. What the slices leave unused goes to
-// the read wave, which asks with no share. With no number ("as many as possible") there is no budget.
+// the read wave, which the parent starts after the slices are back (`J work --check`) and which asks with no share. With no number ("as many as possible") there is no budget.
 export function readsOf(state, profile, overlay, now, share = null) {
   const { number } = needOf(state, profile, overlay, now);
   const period = new Date(periodStart(now, frequencyOf(profile))).toISOString();
@@ -145,11 +145,12 @@ export function readsOf(state, profile, overlay, now, share = null) {
   const same = r && r.period === period;
   const keys = same ? r.keys : [];
   const by = same && r.by ? r.by : {};
+  const n = same ? r.n : undefined;
   const budget = number === null ? null : number * graph().judge.readsPerJob;
   const all = budget === null ? null : Math.max(0, budget - keys.length);
-  if (!share || budget === null) return { period, keys, by, budget, left: all };
+  if (!share || budget === null) return { period, keys, by, n, budget, left: all };
   const mine = Math.floor(budget / share.n) + (share.k <= budget % share.n ? 1 : 0);
-  return { period, keys, by, budget, share: mine, left: Math.min(all, Math.max(0, mine - (by[share.k] || 0))) };
+  return { period, keys, by, n, budget, share: mine, left: Math.min(all, Math.max(0, mine - (by[share.k] || 0))) };
 }
 // `--share k/n`: this slice is number k of the n slices of the round.
 export function shareOf(v) {

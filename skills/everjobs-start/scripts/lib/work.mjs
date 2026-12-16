@@ -485,11 +485,10 @@ function workItems(state, overlay, now, profile, opts) {
     if (!cj || (state.contacts[key] || []).length || itemStillLeft(state, `contacts:${key}`, profile, now)) continue;
     items.push({ key, leaveKey: `contacts:${key}`, reason: 'contacts_requested', title: cj.title, company: cj.company, gate: GATES.contacts_requested });
   }
-  // The read wave takes the new jobs in the order of the finder's number. A job with no number from a source that gives none (a job
-  // from `J boards read`, a post review job of an older setup) comes first, and is always handed out. A job a slice found and gave a
-  // number of 70 or more (the read line of references/search.md) is handed out from the top of the order for as long as the round has reads left, with no count from the parent: what the
-  // slices left unread goes to the best numbers of the whole round. A job a slice found under 70 or with no number, and a job from a
-  // board sweep with a number, are handed out only with the parent's count (`J work --check <n>`). Those stay new and are counted in `checkWaits`.
+  // The check reads the new jobs in the order of the finder's number. A job with no number from a source that gives none (a job
+  // from `J boards read`, a post review job of an older setup) comes first, and is always handed out. The jobs from the
+  // search of a slice (numbered, or a slice line with no number) are handed out from the top of the order, and only with the parent's count
+  // (`J work --check <n>`): with none, none. They stay new and are counted in `checkWaits`. Code counts, the parent decides how many.
   { const at = items.map((i, k) => (i.reason === 'new_job' ? k : -1)).filter((k) => k >= 0);
     if (at.length) {
       const need = needOf(state, profile, overlay, now);
@@ -498,18 +497,15 @@ function workItems(state, overlay, now, profile, opts) {
       const sorted = at.map((k) => items[k]).sort((a, b) => rank(b) - rank(a));
       const free = sorted.filter((i) => rank(i) === Infinity);
       const ranked = sorted.filter((i) => rank(i) !== Infinity);
+      // A job a slice found counts against the round's reads (`readsOf`): none is handed out past what is left, so a group is never refused.
       let room = readsOf(state, profile, overlay, now).left ?? Infinity;
       const taken = [];
-      let counted = 0;
-      for (const i of ranked) {
-        const j = state.jobs[i.key];
-        if (isSliceFound(j)) { if (room <= 0) continue; const auto = j.finder && j.finder.fit >= 70; if (!auto && counted >= count) continue; room--; if (!auto) counted++; } else { if (counted >= count) continue; counted++; }
-        taken.push(i);
-      }
+      for (const i of ranked) { if (taken.length >= count) break; if (isSliceFound(state.jobs[i.key])) { if (room <= 0) continue; room--; } taken.push(i); }
       const keep = [...free, ...taken];
       withheldNew = ranked.length - taken.length;
-      // one hint line when the parent gave no count, the need is above 0, and jobs a board sweep stored with a number or with no number wait for a count
-      const readable = ranked.filter((i) => !isSliceFound(state.jobs[i.key]) || (!(state.jobs[i.key].finder && state.jobs[i.key].finder.fit >= 70) && room > 0));
+      // one hint line when the parent gave no count, the need is above 0 and jobs at 70 or more, or jobs a board sweep stored with no
+      // number (the free search's), wait
+      const readable = ranked.filter((i) => !isSliceFound(state.jobs[i.key]) || room > 0);
       const strong = readable.filter((i) => (state.jobs[i.key].finder || {}).fit >= 70).length;
       const sweeps = new Set(((state.search || {}).history || []).filter((h) => h.kind === 'sweep').map((h) => h.id));
       const swept = readable.filter((i) => !state.jobs[i.key].finder && sweeps.has(state.jobs[i.key].foundBy)).length;

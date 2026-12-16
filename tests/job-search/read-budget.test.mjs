@@ -9,13 +9,13 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const key = (n) => `https://boards.greenhouse.io/acme/jobs/${n}`;
 const jobs = (from, to, over = {}) => Array.from({ length: to - from + 1 }, (_, i) => mkJob({ key: key(from + i), status: 'new', hash: `h${from + i}`, ...over }));
 const reset = (...list) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of list.flat()) s.jobs[j.key] = j; });
-const show = (from, to) => runJobs(home, ['review', 'show', '--file', writeKeys(from, to)]);
+const show = (from, to) => runJobs(home, ['review', 'show', '--file', writeKeys(from, to), '--share', '1/1']);
 const writeKeys = (from, to) => { const f = path.join(home, `keys-${from}-${to}.json`); fs.writeFileSync(f, JSON.stringify(Array.from({ length: to - from + 1 }, (_, i) => key(from + i)))); return f; };
 
-test('the reads of a round are one budget that the slices share: 2 for each job of the number, and a slice with nothing to read leaves its reads to the others', () => {
+test('the reads of a round are one budget: 2 for each job of the number, counted once for each job, and a slice with nothing to read leaves its reads unused', () => {
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   reset(jobs(1, 60, { slice: true }));
-  const facts = runJobs(home, ['search', 'facts', '--person']).json;
+  const facts = runJobs(home, ['search', 'facts', '--person', '--share', '1/1']).json;
   assert.equal(facts.readsLeft, 40, 'the first round: 2 for each of the 20 jobs of the recommended number');
   // slice A reads 5 and stops; slice B takes what is left, in two calls of 20 and 15
   assert.equal(show(1, 5).json.readsLeft, 35);
@@ -30,7 +30,7 @@ test('the reads of a round are one budget that the slices share: 2 for each job 
   assert.equal(show(1, 3).code, 0, 'a read of jobs already read this round');
   store.updateState((s) => { s.jobs[key(100)] = mkJob({ key: key(100), status: 'new', hash: 'h100' }); s.jobs[key(101)] = mkJob({ key: key(101), status: 'review_due', hash: 'h101', slice: true }); });
   assert.equal(runJobs(home, ['review', 'show', key(100), key(101)]).code, 0, 'a link from the person and a job that is already reviewed are read freely');
-  assert.equal(runJobs(home, ['search', 'facts', '--person']).json.readsLeft, 0);
+  assert.equal(runJobs(home, ['search', 'facts', '--person', '--share', '1/1']).json.readsLeft, 0);
 });
 
 test('J work hands out no more jobs a slice found than the reads left, so a read wave group is never refused, and says nothing when none is left', () => {
@@ -77,19 +77,50 @@ test('the reads that slices leave unused go to the best numbered jobs of the who
   assert.equal(showShare(1, 11, 31, 34).code, 0);
   assert.equal(showShare(8, 11, 35, 37).code, 0);
   store.updateState((st) => { for (let n = 31; n <= 37; n++) st.jobs[key(n)].status = 'reviewed'; }); // their slices ranked them
-  const wave = () => runJobs(home, ['work'], { offline: true }).json.items.filter((i) => i.reason === 'new_job').map((i) => Number(i.key.split('/').pop()));
+  const wave = () => runJobs(home, ['work', '--check', '40'], { offline: true }).json.items.filter((i) => i.reason === 'new_job').map((i) => Number(i.key.split('/').pop()));
   const first = wave();
-  assert.equal(first.length, 29, 'the jobs at 70 or more, within the 33 reads left, and no parent count is needed');
+  assert.equal(first.length, 33, 'the 33 reads left, after the 7 that the two slices used');
   assert.deepEqual(first.slice(0, 23), Array.from({ length: 23 }, (_, i) => 38 + i), 'the jobs with number 90 come first');
   assert.deepEqual(first.slice(23, 29).sort((a, b) => a - b), [61, 62, 63, 64, 65, 66], 'then the 70s');
-  assert.equal(runJobs(home, ['work', '--check', '10'], { offline: true }).json.items.filter((i) => i.reason === 'new_job').length, 33, 'a count adds the jobs under 70, up to the reads left');
-  // the wave reads them (no share) and 4 more under 70 with a count: the budget is used up and nothing more is handed out
-  store.updateState((s) => { s.search.reads = { ...s.search.reads, keys: [...s.search.reads.keys, ...first.map(key), ...[1, 2, 3, 4].map(key)] }; });
+  assert.ok(first.slice(29).every((n) => n <= 30), 'then the 50s, for the reads that remain');
+  // the wave reads them (no share): the budget is used up and nothing more is handed out
+  store.updateState((s) => { s.search.reads = { ...s.search.reads, keys: [...s.search.reads.keys, ...first.map(key)] }; });
   assert.deepEqual(wave(), [], 'no reads left: no job is handed out');
   // fewer unread jobs than reads left: it stops with the jobs it has
   reset(numbered(1, 5, 80));
   assert.equal(wave().length, 5);
   assert.equal(runJobs(home, ['search', 'facts', '--person']).json.readsLeft, 40);
+});
+
+test('a slice cannot widen its share: the round keeps one n, a call with no share reads nothing a slice found, and a duplicate key costs one read', () => {
+  profileSet();
+  reset(jobs(1, 80, { slice: true }));
+  assert.equal(showShare(1, 11, 1, 2).code, 0);
+  const second = showShare(2, 5, 3, 4);
+  assert.equal(second.code, 2);
+  assert.match(second.json.error, /this round has 11 slices: pass --share 2\/11/);
+  assert.match(runJobs(home, ['search', 'facts', '--person', '--share', '1/1']).json.error, /this round has 11 slices/);
+  assert.equal(store.loadState().jobs[key(3)].reviewRead, undefined);
+  // no share: nothing a slice found is shown, and no read is counted
+  const none = runJobs(home, ['review', 'show', '--file', writeKeys(10, 29)]);
+  assert.equal(none.code, 2);
+  assert.match(none.json.error, /pass --share k\/n from your prompt/);
+  assert.equal(store.loadState().search.reads.keys.length, 2);
+  // a key twice in one call costs one read: 4 reads, 3 keys with two of them repeated, 1 read left
+  const dup = runJobs(home, ['review', 'show', key(40), key(41), key(42), key(40), key(40), '--share', '4/11']);
+  assert.deepEqual([dup.json.jobs.length, dup.json.readsLeft, dup.json.notShown], [3, 1, undefined]);
+  // the read wave claims its keys with J work --commit and then reads them with no share
+  const wave = runJobs(home, ['work', '--commit', '--check', '3', '--groups'], { offline: true }).json;
+  assert.ok(wave.groups && wave.groups.length, JSON.stringify(wave).slice(0, 300));
+  assert.equal(runJobs(home, ['review', 'show', '--file', wave.groups[0].path]).code, 0, 'claimed keys are read with no share');
+});
+
+test('J work hands out no job a slice found without a count: not before the slices read, and not a pile of an earlier period', () => {
+  profileSet();
+  reset(jobs(1, 30, { slice: true, finder: { fit: 85, why: 'x', at: 'x' } }));
+  const handed = (args) => runJobs(home, ['work', ...args], { offline: true }).json.items.filter((i) => i.reason === 'new_job').length;
+  assert.equal(handed([]), 0, 'the reads of slices that have not read yet stay theirs');
+  assert.equal(handed(['--check', '10']), 10, 'the parent counts after the slices are back');
 });
 
 test('with no number ("as many as possible") there is no budget', () => {
@@ -100,5 +131,4 @@ test('with no number ("as many as possible") there is no budget', () => {
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.readsLeft, null);
   assert.equal(show(21, 40).code, 0);
-  assert.equal(showShare(2, 3, 41, 50).json.readsLeft, null, 'a share is no limit when there is no number');
 });
