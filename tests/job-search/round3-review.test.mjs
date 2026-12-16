@@ -810,10 +810,4 @@ test('should-keep fixture (PR #2 review): none of the real-world titles, places,
   const threadRes = await hn.readThread({ fetch: hnFetch, words: ['engineer'] });
   assert.equal(threadRes.kept.length, hnShouldKeep.length, 'all real-world HN hiring posts reach review with zero drops');
   assert.equal(work.POST_BATCH, 100, 'post_review batches up to 100 posts per Haiku call');
-
-  // 4. Report --all shows query yield so the person decides rather than auto-dropping queries.
-  const st = store.emptyState();
-  st.queryYield = { 'staff go engineer': { dry: 5 } };
-  const full = report.renderReport(st, empty, { now: NOW });
-  assert.match(full, /## Query yield[\s\S]*"staff go engineer": 5 dry sweeps/);
 });

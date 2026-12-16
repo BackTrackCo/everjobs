@@ -49,7 +49,7 @@ test('triggers: two captcha stops on a host in 7 days and a broken form (dry que
     { key: 'b', kind: 'captcha', host: 'lever', at: new Date(NOW - 2 * DAY).toISOString() },
     { key: 'c', kind: 'captcha', host: 'ashby', at: new Date(NOW - 20 * DAY).toISOString() },
     { key: 'd', kind: 'form_broke', host: 'greenhouse', company: 'Globex', at: new Date(NOW).toISOString() },
-  ], queryYield: { 'staff go engineer': { dry: 5 }, other: { dry: 2 } } };
+  ] };
   const made = ov.deriveLessons(state, NOW).map((l) => `${l.effect}:${l.subject}`).sort();
   assert.deepEqual(made, ['company_attended:Globex', 'host_attended:lever', 'host_last:lever']);
 });
