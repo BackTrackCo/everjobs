@@ -15,7 +15,7 @@ export const ALLOWED_HOSTS = [
 ];
 
 // The never-automated hosts (job platforms, Y Combinator sites, X) are refused by name before the allow list is read: the
-// skill never fetches, opens or scripts them. Reading X posts goes through the router's supplier, not through here.
+// skill never opens or scripts them, and code reads only the curated paths below. Reading X posts goes through the router's supplier, not through here.
 // A local or private address, by its name or its literal IP: never fetched, at any hop of a redirect.
 export function isLocalHost(host) {
   const h = String(host).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
@@ -87,6 +87,24 @@ export function assertEventRead(url) {
   throw new Error(`not a readable event page: ${host}${u.pathname}`);
 }
 
+// The free freelance readers (freelance.mjs): one host and one path each, GET only, logged out, no redirect followed. We Work Remotely's
+// category feeds and Himalayas' jobs feed. `freelancer.com` and `guru.com` stay on the never-automated list for opening and applying; `upwork.com` and `fiverr.com`
+// have no path here at all.
+export function assertFreelanceRead(url) {
+  const u = new URL(url);
+  const host = u.hostname.toLowerCase();
+  const bad = () => new Error(`not a readable freelance page: ${host}${u.pathname}`);
+  if (u.protocol !== 'https:' || u.hash || u.username || u.password || u.port) throw new Error(`not a readable freelance page: ${url}`);
+  const keys = [...u.searchParams.keys()];
+  const only = (allowed) => keys.every((k) => allowed.includes(k)) && new Set(keys).size === keys.length;
+  if (host === 'weworkremotely.com' && !keys.length) {
+    const m = /^\/categories\/([a-z-]+)\.rss$/.exec(u.pathname);
+    if (m && graph().freelanceRead.wwrCategories.includes(m[1])) return;
+  }
+  if (host === 'himalayas.app' && u.pathname === '/jobs/api' && only(['limit', 'cursor'])) return;
+  throw bad();
+}
+
 export function assertYcRead(url) {
   const u = new URL(url);
   if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== graph().ycRead.host || u.search || u.hash || u.username || u.password || u.port) throw new Error(`not a readable Y Combinator page: ${url}`);
@@ -95,7 +113,8 @@ export function assertYcRead(url) {
 
 // `allowUrl` names one exact URL that may be read once, outside the fixed host list (the resume link the person gave). It
 // never lifts the never-automated list or the local and private addresses, and it is https only.
-export function assertAllowed(url, { allowUrl = null, yc = false, events = false } = {}) {
+export function assertAllowed(url, { allowUrl = null, yc = false, events = false, freelance = false } = {}) {
+  if (freelance) return assertFreelanceRead(url);
   if (events) return assertEventRead(url);
   if (yc) return assertYcRead(url);
   const u = new URL(url);
@@ -111,8 +130,13 @@ export function assertAllowed(url, { allowUrl = null, yc = false, events = false
   if (rawHost !== host || !ALLOWED_HOSTS.includes(host)) throw new Error(`host not allowed: ${rawHost}`);
 }
 
-export async function guardedFetch(url, opts = {}, fetchImpl = globalThis.fetch, { allowUrl = null, lookup, yc = false, events = false } = {}) {
-  assertAllowed(url, { allowUrl, yc, events });
+export async function guardedFetch(url, opts = {}, fetchImpl = globalThis.fetch, { allowUrl = null, lookup, yc = false, events = false, freelance = false } = {}) {
+  assertAllowed(url, { allowUrl, yc, events, freelance });
+  if (freelance) {
+    // Logged out by construction: GET, no cookie, no credentials, a redirect is never followed. Only the accept type of the caller goes through.
+    const h = opts.headers || {};
+    return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'tenjin-skills-job-search', accept: h.accept || 'application/json' } });
+  }
   if (yc || events) {
     // Logged out by construction: no cookie, no credentials, and a redirect is never followed.
     return fetchImpl(url, { method: 'GET', redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'tenjin-skills-job-search', accept: 'text/html' } });

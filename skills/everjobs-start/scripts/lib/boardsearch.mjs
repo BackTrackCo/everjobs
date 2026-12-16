@@ -3,17 +3,16 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
 import { fetchBoard, parseBoardUrl } from './boards.mjs';
-import { employerName } from './employer.mjs';
-import { mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
+import { candidates, employerName, employerWords } from './employer.mjs';
+import { mergeJobs, sha } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { guardedFetch } from './net.mjs';
 import { INDEX_HOSTS, NO_ZSTD, hasZstd, readJobIndex } from './jobindex.mjs';
-import { catchUpDays, isFakeBoard, isFakeJob } from './sweep.mjs';
+import { isFakeBoard, isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
-import { findBoardByName } from './watchlist.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 
-// The board read as a tool: a list of boards in the state (separate from profile.watch), a search box of title and place words, and
+// The board read as a tool: a list of boards in the state a search box of title and place words, and
 // a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that is stored
 // comes from the employer's own board, so its text and its open state are the board's.
 export const READ_AT_ONCE = 10;
@@ -44,8 +43,8 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "countries": ["DE", "Germany"], "text": [...], "perCompany": 3}. Title words are
-// required. See `jobMatches` for the place rule.
+// {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
+// place rule. No country is judged here: the review gives the place verdict, and the finder's number orders the jobs for it.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -54,69 +53,10 @@ export function parseWords(raw) {
     return [...new Set(v.map((x) => x.trim().toLowerCase()).filter(Boolean))];
   };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
-  const w = { title: list('title'), place: list('place'), countries: list('countries'), text: list('text'), remote: raw.remote === true };
+  const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
-  if (raw.perCompany !== undefined) {
-    if (!Number.isInteger(raw.perCompany) || raw.perCompany < 1) throw new Error('words.perCompany must be a whole number of 1 or more');
-    w.perCompany = raw.perCompany;
-  }
+  // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
-}
-// A 2-letter or 3-letter code is compared whole. A name is compared as whole words ("united states" is in "United States of America").
-const wordsOnly = (t) => ` ${String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
-// The country rule of a box with `countries`, for a remote job. The job is in the box when its country field (or the `country_iso` of the
-// index row with the same link) matches a country word of the person, OR its full place text holds one. It is out only when neither
-// matches and the field or the text names a different place. A job with no field and a text that names no place stays.
-// A country word has its forms (graph.json rows.countryAliases, in each direction: USA for US, UK for GB). A name, a region word and a
-// code of three letters match as whole words in any case. A code of two letters matches in the text only in capital letters ("IN" is
-// not the word "in"), and by its position (below).
-const countryOf = (job, indexCountry) => String(job.country || indexCountry || '').trim().toLowerCase();
-const formsOf = (countries) => {
-  const al = graph().rows.countryAliases;
-  const out = new Set();
-  for (const c of countries) {
-    out.add(c);
-    for (const a of al[c] || []) out.add(a);
-    for (const [k, v] of Object.entries(al)) if (v.includes(c)) out.add(k);
-  }
-  return [...out];
-};
-export function countryOk(job, w, indexCountry = '', text = job.rawLocation ?? [job.city, job.region].filter(Boolean).join(', ')) {
-  if (!w.countries.length) return true;
-  const forms = formsOf(w.countries);
-  const field = countryOf(job, indexCountry);
-  if (field && forms.some((f) => (f.length <= 3 ? field === f : wordsOnly(field).includes(wordsOnly(f))))) return true;
-  const hay = wordsOnly(text);
-  // a name or a region word matches as a whole word in any case; a form of three letters (USA, CAN) only in capital letters
-  const capital = (f) => new RegExp(`(^|[^A-Za-z0-9])${f.toUpperCase()}(?![A-Za-z0-9])`).test(String(text));
-  if (forms.filter((f) => f.length > 3).some((f) => hay.includes(wordsOnly(f)))) return true;
-  if (forms.filter((f) => f.length === 3).some(capital)) return true;
-  const own = w.countries.filter((c) => c.length === 2);
-  if (codeInText(own, text)) return true; // the person's own code: by its position
-  // a two-letter form that is not the person's own word (GB for UK) matches in capital letters, anywhere
-  if (forms.filter((f) => f.length === 2 && !own.includes(f)).some(capital)) return true;
-  if (field) return false;
-  return hay.split(' ').every((x) => !x || noPlace().has(x));
-}
-const noPlace = () => new Set(graph().rows.noPlaceWords);
-// A two-letter code in the place text. The text is cut at " - ", at brackets and at the list marks `|` `;` `•` into pieces, and a piece
-// at `,` into parts. In a piece of the form "A, CC" (exactly two parts, A not made of no-place words) CC is a state or a region
-// ("San Francisco, CA", also in a list of places), so it is not a match. In a piece of the form "A, B, CC" (A such a name, not a code,
-// and CC a code) CC is the country and B is a state or a region ("San Francisco, CA, US" is not Canada). In each other position
-// (alone, "Remote, CC", "CC - Remote", the last part of "A, B, CC") the code is a match, when the text has it in capital letters.
-function codeInText(codes, text) {
-  if (!codes.length) return false;
-  for (const piece of String(text).split(/\s+-\s+|[()[\]|;•]/)) {
-    const parts = piece.split(',').map((x) => x.trim()).filter(Boolean);
-    const named = parts.length > 1 && !wordsOnly(parts[0]).split(' ').every((x) => !x || noPlace().has(x));
-    const stateForm = named && parts.length === 2;
-    const regionForm = named && parts.length > 2 && !/^[A-Z]{2,3}$/.test(parts[0]) && /^[A-Z]{2}$/.test(parts.at(-1));
-    for (const [i, part] of parts.entries()) {
-      if ((stateForm && i === 1) || (regionForm && i > 0 && i < parts.length - 1)) continue;
-      if (codes.some((c) => new RegExp(`(^|[^A-Za-z0-9])${c.toUpperCase()}(?![A-Za-z0-9])`).test(part))) return true;
-    }
-  }
-  return false;
 }
 // The place words read the whole place text of the board (`rawLocation`), as the index check reads `row.location`. A job stored before
 // it was kept has only its city and region.
@@ -127,31 +67,30 @@ const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region 
 const squash = (t) => String(t || '').toLowerCase().replace(/[\s-]+/g, '');
 const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
 // A normalized board job against the box. The text filter reads the posting text that the state keeps (the whole posting). Place rule: with place words, a job needs a place word or it is remote and
-// remote is allowed. With no place words and remote on, only remote jobs stay (and `countries` applies). With neither, any place.
-export function jobMatches(job, w, indexCountry = '') {
+// remote is allowed. With no place words and remote on, only remote jobs stay. With neither, any place.
+export function jobMatches(job, w) {
   if (!titleHas(job.title, w.title)) return false;
   if (w.text.length) {
     const d = String(job.desc || '').toLowerCase();
     if (!w.text.some((t) => d.includes(t))) return false;
   }
-  if (!w.place.length) return w.remote ? job.remote === true && countryOk(job, w, indexCountry) : true;
+  if (!w.place.length) return w.remote ? job.remote === true : true;
   if (w.place.some((p) => placeHay(job).includes(p))) return true;
-  return w.remote && job.remote === true && countryOk(job, w, indexCountry);
+  return w.remote && job.remote === true;
 }
 // A row of the daily file against the box: loose on purpose, since the live read decides. The same place rule.
 export function rowMatches(row, w) {
   if (row.stale || !titleHas(row.title, w.title)) return false;
   const isRemote = row.remote === true || /remote/i.test(row.location);
-  const inCountry = () => countryOk({ country: row.country }, w, '', row.location);
-  if (!w.place.length) return w.remote ? isRemote && inCountry() : true;
+  if (!w.place.length) return w.remote ? isRemote : true;
   const hay = `${row.location} ${row.country}`.toLowerCase();
   if (w.place.some((p) => hay.includes(p))) return true;
-  return w.remote && isRemote && inCountry();
+  return w.remote && isRemote;
 }
 
 // A recruiter post is the review's call from the posting (references/review.md): no list of names in code, so no company is flagged by a
 // word inside its name.
-// The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs, which the watched boards read too.
+// The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };
 
 // ---- the board lists (CSV) and the daily job file, each fetched at most one time a day, the last good copy kept ----------------
@@ -279,7 +218,6 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
 // ---- which boards have a match -------------------------------------------------------------------------------------------------
 export function selectBoards(indexRows, lists, w) {
   const found = new Map();
-  const countries = new Map(); // link -> country_iso of each index row of a selected board, for the live filter
   let matched = 0;
   let unmapped = 0;
   const boardOf = (host, row, byName) => {
@@ -299,14 +237,8 @@ export function selectBoards(indexRows, lists, w) {
       const id = boardId(b);
       if (!found.has(id)) found.set(id, { ...b, name: row.company || b.token, from: 'data' });
     }
-    // the country of every index row of a selected board, not only of the rows that matched: its other jobs are read live too
-    for (const row of indexRows[host] || []) {
-      if (!row.country) continue;
-      const b = boardOf(host, row, byName);
-      if (b && found.has(boardId(b))) countries.set(normalizeUrl(row.url), row.country);
-    }
   }
-  return { boards: found, matched, unmapped, countries };
+  return { boards: found, matched, unmapped };
 }
 
 // ---- the sweep -----------------------------------------------------------------------------------------------------------------
@@ -323,13 +255,10 @@ export const showLine = (j) => [j.title, j.company, placeOf(j) || 'no place name
 export const DROPPED_KEEP = 50;
 
 // Reads one board and filters it at once, so memory holds only the matching jobs and never the whole list of the board.
-async function readOneBoard(b, { w, eff, overlay, fetch, now, countries = new Map() }) {
+async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
   const res = await fetchBoard(b, fetch);
   if (!res.ok) return { b, ok: false, reason: res.reason, take: [], dropped: [] };
-  const ic = (j) => countries.get(normalizeUrl(j.url)) || '';
-  const hits = res.jobs.filter((j) => !isFakeJob(j) && jobMatches(j, w, ic(j)));
-  // how many jobs the country rule left out (they would match with no countries in the box)
-  const countryOut = w.countries.length ? res.jobs.filter((j) => jobMatches(j, { ...w, countries: [] }, ic(j)) && !jobMatches(j, w, ic(j))).length : 0;
+  const hits = res.jobs.filter((j) => !isFakeJob(j) && jobMatches(j, w));
   const mine = [];
   const dropped = [];
   for (const j of hits) {
@@ -337,15 +266,8 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now, countries = new Ma
     if (screen.drop.length) { dropped.push({ title: j.title, company: j.company, url: j.url, reasons: screen.drop }); continue; }
     mine.push({ ...j, warnings: screen.warnings });
   }
-  const perCompany = new Map();
-  const take = [];
-  for (const j of mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0))) {
-    const n = perCompany.get(j.company) || 0;
-    if (w.perCompany && n >= w.perCompany) continue;
-    perCompany.set(j.company, n + 1);
-    take.push(j);
-  }
-  return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped, countryOut };
+  const take = mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0));
+  return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped };
 }
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
@@ -354,12 +276,12 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   const w = parseWords(words);
   // `only` is a list of boards (the boards of named companies): the sweep reads those boards and no others, with no index read.
   const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex, zstd })]);
-  const sel = only ? { boards: new Map(), matched: 0, unmapped: 0, countries: new Map() } : selectBoards(idx.rows, lists, w);
+  const sel = only ? { boards: new Map(), matched: 0, unmapped: 0 } : selectBoards(idx.rows, lists, w);
   const boards = new Map(sel.boards);
   if (only) for (const b of only) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });
   else for (const b of boardsOf(state)) if ((b.from === 'model' || b.from === 'found') && b.token && SLUG.test(b.token)) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });
   const eff = effectiveProfile(profile, overlay);
-  eff.windowDays = catchUpDays(state, now, profile.windowDays || 14);
+  eff.windowDays = profile.windowDays || 14;
   const at = new Date(now).toISOString();
   const all = [...boards.values()].filter((b) => !isFakeBoard(b.token));
   const estimate = sweepEstimate(all.length);
@@ -378,17 +300,15 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   const dropped = [];
   const kept = [];
   let droppedTotal = 0;
-  let countryOut = 0;
   let noMatch = 0;
   let read = 0;
   for (let i = 0; i < todo.length; i += batchSize) {
-    const results = await pool(todo.slice(i, i + batchSize), READ_AT_ONCE, (b) => readOneBoard(b, { w, eff, overlay, fetch, now, countries: sel.countries }));
+    const results = await pool(todo.slice(i, i + batchSize), READ_AT_ONCE, (b) => readOneBoard(b, { w, eff, overlay, fetch, now }));
     const part = { at, words: w, jobs: [], entries: [] };
     for (const r of results) {
       part.entries.push({ b: r.b, ok: r.ok });
       if (!r.ok) { unread.push({ board: `${r.b.ats}:${r.b.token}`, from: r.b.from, reason: r.reason }); continue; }
       read++;
-      countryOut += r.countryOut || 0;
       droppedTotal += r.dropped.length;
       for (const d of r.dropped) if (dropped.length < DROPPED_KEEP) dropped.push(d);
       part.jobs.push(...r.take);
@@ -400,12 +320,11 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   }
   return {
     at, jobs: kept, counts, noMatch, unread, dropped, droppedTotal, words: w,
-    fileRowsMatched: sel.matched, unmappedRows: sel.unmapped, boardsRead: read, boardsAsked: all.length, skipped, countryOut, bytes: idx.bytes, estimate, line,
+    fileRowsMatched: sel.matched, unmappedRows: sel.unmapped, boardsRead: read, boardsAsked: all.length, skipped, bytes: idx.bytes, estimate, line,
   };
 }
 
-// Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job, and it leaves profile.watch, the
-// watched sources and the sweep clock alone.
+// Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
   const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep', ...(part.foundBy ? { slice: true } : {}) })), part.at);
   const list = boardsOf(state);
@@ -432,6 +351,23 @@ export function noteFoundBoards(state, jobs) {
 }
 
 // ---- J boards add, read, list --------------------------------------------------------------------------------------------------
+const SYSTEMS = ['greenhouse', 'lever', 'ashby'];
+// A company name to a board: the employer's own board when its name matches (Greenhouse names its boards), or the one board that
+// answers alone. Up to nine free requests. Returns {pick: {ats, token, name}} or {reason: 'none' | 'ambiguous'}.
+export async function findBoardByName(text, fetch) {
+  const words = employerWords(text);
+  const answered = [];
+  for (const token of candidates(text, null)) {
+    for (const ats of SYSTEMS) {
+      const r = await fetchBoard({ ats, token, region: 'us', name: '' }, fetch);
+      if (r.ok) answered.push({ ats, token, owned: ats === 'greenhouse' && employerName(r.jobs[0].company) === words.join(' '), name: ats === 'greenhouse' ? r.jobs[0].company : text });
+    }
+  }
+  const owned = answered.filter((a) => a.owned);
+  const pick = owned.length ? owned[0] : answered.length === 1 ? answered[0] : null;
+  return pick ? { pick } : { reason: answered.length ? 'ambiguous' : 'none' };
+}
+
 // Each entry is a company name, or {name, board} with a guess: "ats:token" or a careers link. Code tries the guess, then the name step.
 export async function addBoards(entries, state, { fetch }) {
   const list = boardsOf(state);

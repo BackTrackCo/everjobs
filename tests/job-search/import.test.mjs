@@ -147,13 +147,13 @@ test('a job resume must be a document of the job, never a key, an env file or a 
 const wl = async () => (await import('../../skills/everjobs-start/scripts/lib/work.mjs'));
 const imported = (companyKey) => ({ key: 'https://x.test/other', companyKey, at: '2026-10-01T00:00:00.000Z', source: 'import', importId: 'imp1' });
 
-test('a submitted job of the skill\'s own keeps its follow-up question even though it has a ledger entry; an imported match does not get one', async () => {
+test('a submitted job, own or imported, raises no follow-up work', async () => {
   const work = await wl();
   const NOW = Date.parse('2026-11-24T12:00:00Z');
   reset();
   const own = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Initech', title: 'Platform Engineer', v: 1 });
   store.updateState((s) => { s.jobs[own.key] = own; s.applications.push({ key: own.key, companyKey: store.companyTitleKey(own), at: own.statusAt }); });
-  assert.ok(work.workList({ now: NOW }).items.some((i) => i.reason === 'follow_up_due' && i.key === own.key), 'the ledger entry of its own submit does not hide the question');
+  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === own.key), false);
   reset();
   const mine = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Hooli', title: 'SRE', v: 1 });
   store.updateState((s) => { s.jobs[mine.key] = mine; s.applications.push({ ...imported(store.companyTitleKey(mine)), key: mine.key }); });

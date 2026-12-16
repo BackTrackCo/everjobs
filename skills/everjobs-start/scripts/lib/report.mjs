@@ -8,6 +8,7 @@ import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
 import { nearLine } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
+import { alreadyApplied } from './fillonly.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
@@ -28,6 +29,7 @@ export const REASONS = {
   multiple_matches: 'more than one job on the board matches',
   no_careers_page: 'no careers page on the employer\'s own site lists the job',
   sign_in_wall: 'the careers page needs a sign-in',
+  marketplace: 'a project on a freelance site; open it and answer on the site',
   yc_platform_only: 'a Y Combinator job with no employer posting found; apply at its Y Combinator link',
 };
 
@@ -55,7 +57,7 @@ export function ruleText(r) {
   return `${r.effect} ${typeof v === 'object' ? JSON.stringify(v) : v}`;
 }
 // What the wake log counts: items handled, in words ("13 new jobs"), apart from the number of wakes.
-const REASON_WORDS = { new_job: 'new job', employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', layoff_due: 'layoff search', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',  need_due: 'search need', email_due: 'email batch' };
+const REASON_WORDS = { new_job: 'new job', employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',  need_due: 'search need', email_due: 'email batch' };
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
@@ -168,11 +170,11 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   }
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
-  const done = jobs.filter((j) => ['submitted', 'confirmed', 'interview', 'offer'].includes(j.status));
+  const done = jobs.filter((j) => j.status === 'submitted');
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
-  const mine = jobs.filter((j) => !j.employerPosting && j.unresolved && live(j) && !['skipped', 'submitted', 'confirmed', 'interview', 'offer'].includes(j.status) && !applied(j));
+  const mine = jobs.filter((j) => !j.employerPosting && j.unresolved && live(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
@@ -279,22 +281,13 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));
   const waiting = jobs.filter((j) => j.status === 'new' && !j.unresolved);
   L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an employer posting ready to apply on (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
-  const dc = (state.lastSweep && state.lastSweep.dropCounts) || {};
-  const sweepDrops = (state.lastSweep && state.lastSweep.dropped) || [];
-  const ingestDrops = state.lastIngestDrops || [];
-  if (Object.keys(dc).length) L.push(`Dropped by code in the last sweep: ${Object.entries(dc).map(([k, n]) => `${n} ${k.replace(/_/g, ' ')}`).join(', ')}.`);
-  const allCodeDrops = [...sweepDrops, ...ingestDrops];
-  if (allCodeDrops.length) {
-    L.push('', `## Dropped by code (${allCodeDrops.length})`);
-    for (const d of allCodeDrops.slice(-40)) {
+  const codeDrops = state.lastIngestDrops || [];
+  if (codeDrops.length) {
+    L.push('', `## Dropped by code (${codeDrops.length})`);
+    for (const d of codeDrops.slice(-40)) {
       const label = [d.title, d.company].filter(Boolean).join(', ') || d.url || '(untitled)';
       L.push(`- ${label}: ${(d.reasons || []).join(', ')}${d.url ? ` | ${d.url}` : ''}`);
     }
-  }
-  const qy = Object.entries(state.queryYield || {});
-  if (qy.length) {
-    L.push('', '## Query yield');
-    for (const [q, y] of qy) L.push(`- "${q}": ${y.dry || 0} dry sweep${(y.dry || 0) === 1 ? '' : 's'}`);
   }
   const dropped = jobs.filter((j) => j.status === 'skipped' && j.skipReason && (!since || Date.parse(j.statusAt || 0) >= Date.parse(since)));
   if (dropped.length) {
@@ -344,9 +337,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   else L.push('- none');
   const noTenjin = state.held.find((h) => h.reason === 'tenjin_missing');
   const skip = noTenjin ? `no Tenjin (${noTenjin.detail})` : state.routed && state.routed.skipReason;
-  if (skip) L.push('', `## The routed search did not run`, `- ${skip}. The watched boards still ran.`);
-  const w = state.watched;
-  if ((profile && profile.watch || []).length) L.push('', `## Watched boards checked: ${w ? `${w.ok} of ${w.checked} answered` : 'none yet'}`);
+  if (skip) L.push('', `## The routed search did not run`, `- ${skip}.`);
   L.push('', `Cost the router reported: ${(state.routed && state.routed.lastCost) || 'none reported'}`);
   const newRules = liveRules(overlay).filter((r) => !since || r.date >= since.slice(0, 10));
   if (newRules.length) {

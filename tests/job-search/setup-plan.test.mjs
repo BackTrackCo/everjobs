@@ -211,7 +211,6 @@ test('busiestDay and the daily budget: a small daily plan, "As many as possible"
 // ---- review round: each blocking finding ------------------------------------------------------------------------------------------
 const mj = (await import('./helpers/env.mjs')).mkJob;
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-const hnlib = await import('../../skills/everjobs-start/scripts/lib/hn.mjs');
 const yclib = await import('../../skills/everjobs-start/scripts/lib/yc.mjs');
 const upl = await import('../../skills/everjobs-start/scripts/lib/uploads.mjs');
 const imp = await import('../../skills/everjobs-start/scripts/lib/import.mjs');
@@ -231,38 +230,6 @@ test('an imported application skips the same posting on every path: no open page
     const list = work.buildWorkList(s, empty, NOW, { applyMode, search: { role: 'engineer' } }).items;
     assert.equal(list.some((i) => i.key === j.key), false, `${applyMode}: the imported job has no work item`);
   }
-});
-
-test('a company and title that match an import under another link are not skipped: the job waits for the person\'s yes', async () => {
-  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-  const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
-  const s = store.emptyState();
-  const j = mj({ key: 'https://boards.greenhouse.io/acme/jobs/77', status: 'reviewed', mark: 'fit', fit: 95, company: 'Acme', title: 'Software Engineer' });
-  const second = mj({ key: 'https://boards.greenhouse.io/acme/jobs/99', status: 'reviewed', mark: 'fit', fit: 95, company: 'Acme', title: 'Software Engineer' });
-  s.jobs[j.key] = j; s.jobs[second.key] = second;
-  imp.importApplied(s, [{ company: 'Acme', title: 'Software Engineer', url: 'https://other-board.test/acme/77' }], { now: Date.now() });
-  assert.equal(imp.appliedBefore(s, j), false, 'not the same posting');
-  assert.equal(j.status, 'reviewed', 'nothing is skipped on the strength of a name');
-  assert.ok(j.importLookalike && second.importLookalike, 'both are flagged');
-  assert.equal(ap.unattendedNeedsYes(j), true, 'automatic sending waits for the yes');
-  assert.equal(work.buildWorkList(s, empty, NOW, { applyMode: 'attended', search: { role: 'engineer' } }).items.some((i) => i.key === j.key), true, 'it stays on the list for the person to decide');
-  // the same link is still the same posting, at any age
-  imp.importApplied(s, [{ company: 'Other', title: 'Designer', url: j.key }], { now: Date.now() });
-  assert.equal(dedupe.importedMatch(s, j) !== null, true);
-  assert.equal(imp.appliedBefore(s, j), true);
-  assert.equal(j.status, 'skipped');
-  assert.equal(j.importLookalike, undefined);
-});
-
-test('Hacker News and YC are due once a round, not on every tick, at an interval of 3 hours', () => {
-  const prof = { search: { role: 'software engineer', ycRole: 'software-engineer' }, frequency: 'every_180m' };
-  const last = new Date(NOW - 60000).toISOString();
-  assert.equal(hnlib.hnDue({ hn: { lastAt: last } }, prof, NOW), false, 'a minute after a read');
-  assert.equal(yclib.ycDue({ yc: { lastAt: last } }, prof, NOW), false);
-  assert.equal(sched.sourceDue(NOW - 60000, NOW, 'every_180m'), false);
-  assert.equal(sched.sourceDue(NOW - 2.6 * H, NOW, 'every_180m'), true, 'a sixth of the interval before it ends (30 minutes)');
-  assert.equal(sched.sourceDue(NOW - 20 * H, NOW, 'daily'), true, 'daily: 4 hours before the end');
-  assert.equal(sched.sourceDue(NOW - 19 * H, NOW, 'daily'), false);
 });
 
 test('two jobs with the same resume name stage in their own folders and never share a path', () => {

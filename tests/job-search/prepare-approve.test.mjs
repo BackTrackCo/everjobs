@@ -26,6 +26,14 @@ const plain = [{ label: 'First name', required: true, type: 'input_text' }, { la
 const student = { label: 'Are you currently a student?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
 const planned = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'reviewed', fit: 90 - n, company: `Co${n}`, title: `Engineer ${n}`, questions: plain, v: 1, layoffCheckedAt: '2026-12-01T00:00:00Z', ...over });
 
+test('a stored job with the mark of the removed layoff check is prepared like any other', async () => {
+  const a = planned(1, { layoffDue: true });
+  const profile = reset([a]);
+  const r = await prep.prepareInCode({ fetch: null, profile });
+  assert.deepEqual(r.ready, [a.key]);
+  assert.equal(store.loadState().jobs[a.key].status, 'apply_ready');
+});
+
 test('a job the skill plans to apply to is prepared with no question and no shortlist step; one outside the period\'s set is left alone', async () => {
   const a = planned(1);
   const b = planned(2);
@@ -161,7 +169,7 @@ const mine = (n, fit, company) => mkJob({ key: `https://www.example-jobs.test/vi
 test('the default report is short: a count line, the planned jobs, what needs the person now, and the --all line; --all is the full report', () => {
   const ready = planned(6, { status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] } });
   const profile = reset([ready, mine(1, 70, 'MixRank'), mine(2, 68, 'Ledgebrook'), mine(3, 66, 'Rippling'), mine(4, 40, 'Lowfit')]);
-  store.updateState((s) => { s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }]; s.watched = { ok: 1, checked: 2 }; });
+  store.updateState((s) => { s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }]; });
   J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/figma' }] }));
   const out = J('report').stdout;
   assert.match(out, /^# Job Search report/);
@@ -173,7 +181,7 @@ test('the default report is short: a count line, the planned jobs, what needs th
   for (const gone of ['Sources held', 'Watched boards', 'Cost the router', 'Apply yourself (', 'Left alone', 'Found on the employer', 'Model wakes']) assert.doesNotMatch(out, new RegExp(gone.replace(/[()]/g, '\\$&')), `${gone} is behind --all`);
   assert.ok(out.split('\n').length < 25);
   const all = J('report', '--all').stdout;
-  for (const here of ['## Sources held this run', '## Watched boards checked', 'Cost the router reported', '## Apply yourself (4)']) assert.ok(all.includes(here), `--all has ${here}`);
+  for (const here of ['## Sources held this run', 'Cost the router reported', '## Apply yourself (4)']) assert.ok(all.includes(here), `--all has ${here}`);
   assert.match(all, /Figma: rate limited/);
   assert.ok(fs.readFileSync(path.join(dir(), 'reports', `${new Date().toISOString().slice(0, 10)}.md`), 'utf8').includes('## Sources held this run'), 'the full report is always saved');
   assert.equal(profile.facts.first_name, 'Ada');

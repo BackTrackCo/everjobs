@@ -2,54 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const sweep = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
-const { normalizeUrl } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { screenJob } = await import('../../skills/everjobs-start/scripts/lib/verify.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
-const gh = () => fixture('greenhouse-figma.json');
-const profile = { watch: [{ name: 'Figma', ats: 'greenhouse', token: 'figma' }], includeOld: true };
-
-test('a sweep reads the board, dedupes, and persists new jobs', async () => {
-  const ff = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/figma': gh() });
-  const payload = await sweep.runSweep({ state: store.loadState(), profile, overlay: empty, fetch: ff, now: NOW });
-  const r1 = sweep.persist(payload);
-  assert.equal(r1.added, gh().jobs.length);
-  assert.equal(ff.calls.length, 1);
-  const payload2 = await sweep.runSweep({ state: store.loadState(), profile, overlay: empty, fetch: ff, now: NOW });
-  assert.equal(sweep.persist(payload2).added, 0);
-});
-
-test('a watched link to a demo board, or a demo job on a real board, stores nothing', async () => {
-  const lever = (jobs) => jobs.map((title, i) => ({ id: `d${i}`, text: title, categories: { location: 'Berlin' }, descriptionPlain: 'x', createdAt: NOW }));
-  const watch = { watch: [{ name: 'Demo', url: 'https://jobs.lever.co/leverdemo-8' }, { name: 'Acme', url: 'https://jobs.lever.co/acme' }], includeOld: true };
-  const ff = fakeFetch({ 'https://api.lever.co/v0/postings/leverdemo-8': lever(['Software Engineer']), 'https://api.lever.co/v0/postings/acme': lever(['DEMO JOB - Engineer', 'Backend Engineer']) });
-  const p = await sweep.runSweep({ state: store.loadState(), profile: watch, overlay: empty, fetch: ff, now: NOW });
-  assert.deepEqual(p.jobs.map((j) => j.title), ['Backend Engineer']);
-  assert.deepEqual(p.dropped.map((d) => [d.title, d.reasons]), [['Software Engineer', ['demo_board']], ['DEMO JOB - Engineer', ['demo_board']]]);
-});
-
-test('closed means absent from the board list', async () => {
-  const board = gh();
-  const gone = board.jobs.pop();
-  const payload = await sweep.runSweep({ state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': board }), now: NOW });
-  assert.ok(payload.closedKeys.includes(normalizeUrl(`https://boards.greenhouse.io/figma/jobs/${gone.id}`)));
-  sweep.persist(payload);
-  assert.equal(store.loadState().jobs[normalizeUrl(`https://boards.greenhouse.io/figma/jobs/${gone.id}`)].status, 'closed');
-});
-
-test('a source that returns nothing is held for the run and named', async () => {
-  const p = await sweep.runSweep({ state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': 429 }), now: NOW });
-  assert.equal(p.held[0].reason, 'source_empty');
-  assert.match(p.held[0].detail, /Figma.*429/);
-  assert.equal(p.jobs.length, 0);
-});
 
 test('place checks in code only warn on the exact fact of a missing place, never guessing place fit', () => {
   const noPlace = mkJob({ city: '', region: '', country: '', remote: false });
@@ -87,28 +49,6 @@ test('watched boards: age never drops a job, a job over 60 days only warns', () 
 
 test('a contract job is neither dropped nor flagged by code: whether it is contract work is the review\'s call', () => {
   assert.deepEqual(screenJob(mkJob({ type: 'Contract', title: 'Contract Engineer' }), {}, empty, NOW), { drop: [], warnings: [] });
-});
-
-test('watched boards: role titles pass straight to review with no code hint; explicit user rules drop with title and reason in report --all', async () => {
-  const roleProfile = { search: { role: 'software engineer' } };
-  const w = (title, extra = {}) => screenJob(mkJob({ title }), { ...roleProfile, ...extra }, empty, NOW, { source: 'watched' });
-  for (const t of ['Account Executive, Enterprise', 'Executive Assistant, CEO', 'Member of Technical Staff', 'SWE II', 'Backend Developer', 'Full-Stack Developer', 'Senior Software Engineer', 'Engineer, Platform']) {
-    assert.deepEqual(w(t).drop, [], `${t} is not dropped in code`);
-    assert.deepEqual(w(t).warnings, [], `${t} carries no heuristic role warning`);
-  }
-  const board = { jobs: [{ id: 1, title: 'Member of Technical Staff' }, { id: 2, title: 'SWE II' }, { id: 3, title: 'Software Engineer' }].map((j) => ({ ...j, company_name: 'Figma', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: '' })) };
-  const payload = await sweep.runSweep({ state: store.emptyState(), profile: { ...roleProfile, watch: [{ url: 'https://boards.greenhouse.io/figma' }] }, overlay: empty, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': board }), now: NOW });
-  assert.equal(payload.jobs.length, 3, 'all 3 watched-board jobs reach Haiku review');
-  // A company the person named still drops in code, and report --all lists each dropped job with title and reason.
-  const ruleOverlay = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Initech' }], lessons: [] };
-  const board2 = { jobs: [{ id: 1, title: 'Account Executive, Enterprise', company_name: 'Initech' }, { id: 3, title: 'Software Engineer' }].map((j) => ({ company_name: 'Figma', ...j, location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: '' })) };
-  const payload2 = await sweep.runSweep({ state: store.emptyState(), profile: { ...roleProfile, watch: [{ url: 'https://boards.greenhouse.io/figma' }] }, overlay: ruleOverlay, fetch: fakeFetch({ 'https://boards-api.greenhouse.io/': board2 }), now: NOW });
-  assert.equal(payload2.jobs.length, 1);
-  assert.deepEqual(payload2.dropCounts, { rule: 1 });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  sweep.persist(payload2);
-  const text = (await import('../../skills/everjobs-start/scripts/lib/report.mjs')).renderReport(store.loadState(), ruleOverlay, { now: NOW });
-  assert.match(text, /## Dropped by code \(1\)[\s\S]*Account Executive, Enterprise, Initech: rule:exclude_company:r1/);
 });
 
 test('cross-source merge keeps one job and records the other URL', () => {
@@ -155,17 +95,10 @@ test('a board that drops a second place changes the job: the old place verdict g
   assert.equal(store.loadState().jobs[key].hash, h);
 });
 
-test('catch-up math: due after 20 hours on the first tick, capped at 14 days', () => {
-  const s = store.emptyState();
-  assert.equal(sweep.sweepDue(s, NOW), true);
-  s.sweep.lastAt = new Date(NOW - 5 * 3600000).toISOString();
-  assert.equal(sweep.sweepDue(s, NOW, { firstTick: true }), false);
-  s.sweep.lastAt = new Date(NOW - 21 * 3600000).toISOString();
-  assert.equal(sweep.sweepDue(s, NOW, { firstTick: true }), true);
-  s.sweep.lastAt = new Date(NOW - 40 * 864e5).toISOString();
-  assert.equal(sweep.catchUpDays(s, NOW), 14);
-  s.sweep.lastAt = new Date(NOW - 3 * 864e5).toISOString();
-  assert.equal(sweep.catchUpDays(s, NOW), 4);
+test('the window runs from the last routed search, at most 14 days, and 14 days when there was none', () => {
+  assert.equal(sweep.catchUpDays(null, NOW), 14);
+  assert.equal(sweep.catchUpDays(new Date(NOW - 40 * 864e5).toISOString(), NOW), 14);
+  assert.equal(sweep.catchUpDays(new Date(NOW - 3 * 864e5).toISOString(), NOW), 4);
 });
 
 test('an unreplaced [PATH TO RESUME] asks and reads nothing', () => {

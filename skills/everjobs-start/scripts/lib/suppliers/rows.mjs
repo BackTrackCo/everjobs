@@ -37,6 +37,16 @@ export const xPosts = {
   mapper: (f) => { const q = need(f, 'anyapi-x-search'); return { query: /\bsince:/.test(q) || !f.since ? q : `${q} since:${String(f.since).slice(0, 10)}`, ...tool('anyapi-x-search').fixed }; },
 };
 
+// Upwork projects (the one paid freelance source; Upwork has no free path from code): the skill words as the query, newest first, the
+// answer's best-quality source. The search takes no date input, so reader.mjs drops a job older than the search's look-back.
+export const upworkJobs = {
+  HOST: 'api.getanyapi.com',
+  KIND: 'freelance_jobs',
+  TOOL: 'anyapi-upwork-jobs',
+  RECORDED: true,
+  mapper: (f) => ({ query: need(f, 'anyapi-upwork-jobs'), ...tool('anyapi-upwork-jobs').fixed }),
+};
+
 // LinkedIn posts: the query with the recency filter that fits the look-back.
 export const linkedinPosts = {
   HOST: 'api.getanyapi.com',

@@ -220,3 +220,198 @@ test('note 4 says what #28 changed in plain statements, and note 1 no longer ask
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });
+
+test('a stored job with the mark of the removed layoff check is cleared by upkeep', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  patchState((s) => { s.jobs = { a: { key: 'a', status: 'shortlisted', layoffDue: true, layoffCheckedAt: '2026-11-01T00:00:00Z' } }; });
+  const r = J('start', 'status');
+  assert.equal(r.code, 0);
+  assert.match(r.json.upkeep.notes, /moved saved job records/);
+  const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  assert.equal(st.jobs.a.layoffDue, undefined, 'nothing waits for a layoff search');
+  assert.equal(st.jobs.a.status, 'shortlisted', 'upkeep changes no status');
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
+});
+
+// What the released code saved for a job after the submit: one of five statuses, the ledger entry that its submit made, and a follow-up mark.
+const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
+const sentJob = (i, status) => mkJob({ key: `https://boards.greenhouse.io/sent${i}/jobs/${i}`, company: `Sent Co ${i}`, title: 'Engineer', status, employerPosting: null, unresolved: 'no_match', statusAt: new Date(Date.now() - 864e5).toISOString(), followUpAsked: '2026-11-01T00:00:00Z', sheet: { hash: `h${i}`, passed: true, eeoMissing: false, fields: [] } });
+const seedReleased = () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' }, search: { role: 'engineer', place: 'Berlin' } });
+  const jobs = OLD_STATUSES.map((st, i) => sentJob(i + 1, st));
+  store.updateState((st) => {
+    st.signals = { counts: { interview: 2, 'rejected:ghosted': 1 }, observations: [] };
+    for (const j of jobs) { st.jobs[j.key] = j; st.applications.push({ key: j.key, companyKey: store.companyTitleKey(j), at: j.statusAt }); }
+  });
+  return jobs;
+};
+const validStatuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).statuses;
+
+test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note prints once', async () => {
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  const first = {
+    'J start status': () => J('start', 'status'),
+    'J work': () => J('work'),
+    'J report': () => J('report'),
+    'one watcher tick': () => watcher.runWatcher({ holder: 'hs', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
+  };
+  for (const [name, run] of Object.entries(first)) {
+    const jobs = seedReleased();
+    const r = await run();
+    if (r && r.code !== undefined) assert.equal(r.code, 0, `${name}: ${(r.stdout || '').slice(0, 200)}`);
+    for (const again of [['start', 'status'], ['work'], ['report']]) assert.equal(J(...again).code, 0, `${name}, then ${again.join(' ')}`);
+    const st = store.loadState();
+    assert.deepEqual(jobs.map((j) => st.jobs[j.key].status), jobs.map(() => 'submitted'), name);
+    assert.ok(Object.values(st.jobs).every((j) => validStatuses.includes(j.status)), name);
+    assert.equal(st.signals, undefined, `${name}: the counts are removed`);
+    assert.ok(jobs.every((j) => st.jobs[j.key].followUpAsked === undefined), `${name}: the follow-up mark is removed`);
+    assert.equal(st.applications.length, jobs.length, `${name}: the ledger is untouched`);
+    assert.equal((st.upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 1, `${name}: said once`);
+  }
+});
+
+test('a job that was in one of the five statuses still counts as applied after upkeep, on each path that checks it', async () => {
+  const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
+  const fo = await import('../../skills/everjobs-start/scripts/lib/fillonly.mjs');
+  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+  const jobs = seedReleased();
+  assert.equal(J('start', 'status').code, 0);
+  const st = store.loadState();
+  const overlay = { rules: [], lessons: [] };
+  const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'attended', places: ['Berlin'] };
+  for (const j of jobs) {
+    const sent = st.jobs[j.key];
+    assert.equal(sent.status, 'submitted', j.company);
+    // the same company and title found again, with a form that passed its check
+    const twin = mkJob({ key: `${j.key}-again`, company: j.company, title: j.title, status: 'apply_ready', fit: 90, sheet: { hash: 'twin', passed: true, eeoMissing: false, fields: [] } });
+    st.jobs[twin.key] = twin;
+    assert.equal(ap.jobFailure({ job: twin, state: st, profile, overlay, mode: 'attended', now: Date.now() }), 'applied_to_company_title_within_90_days', `the duplicate check: ${j.company}`);
+    assert.equal(approval.maySubmit(st, profile, overlay, j.key, 'h1', true).why, 'already_applied', `the approval check: ${j.company}`);
+    assert.equal(fo.alreadyApplied(st, sent), true, `fill-only: ${j.company}`);
+    assert.equal(fo.markSubmitted(st, j.key, store.applyOp), 'already', `fill-only: ${j.company}`);
+    assert.equal(dedupe.markAppliedBefore(sent, { importId: 'imp1' }), false, `an import does not skip it: ${j.company}`);
+    assert.equal(sent.status, 'submitted');
+    delete st.jobs[twin.key];
+  }
+  assert.equal(approval.sentToTell({ jobs: Object.fromEntries(jobs.map((j) => [j.key, { ...st.jobs[j.key], tellSent: true }])) }).length, jobs.length, 'the sent line');
+  assert.match(J('report').stdout, /5 submitted/, 'the report counts them');
+  const w = J('approve', jobs[1].key, '--withdraw');
+  assert.deepEqual(w.json.alreadySent, [jobs[1].key], 'taking back a yes cannot take back the application');
+  const skipped = J('approve', jobs[2].key, '--withdraw', '--skip', 'not for me');
+  assert.equal(skipped.json.why, 'status', 'an applied job cannot be skipped');
+});
+
+// The window before upkeep: the command body runs first and upkeep maps the old statuses after it (a text command, `J report`, never runs it).
+// Every command that merges jobs (the sweep, a board read, an ingest, Hacker News, Y Combinator, freelance) reaches `reconcileImports`, as `J import` does.
+test('before upkeep maps the old statuses, no command that reads or writes jobs turns an applied job into a skipped one or drops its ledger entry', async () => {
+  const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+  const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  const rowsFor = (jobs) => jobs.map((j, i) => ({ company: `Elsewhere ${i}`, title: `Role ${i}`, url: j.key }));
+  const importFile = (jobs) => { const f = path.join(dir, 'applied.json'); fs.writeFileSync(f, JSON.stringify(rowsFor(jobs))); return f; };
+  const paths = {
+    'J import applied (the links of the jobs are in the person\'s own list)': (jobs) => assert.equal(J('import', 'applied', '--file', importFile(jobs)).code, 0),
+    'J import undo': (jobs) => { const r = J('import', 'applied', '--file', importFile(jobs)); assert.equal(J('import', 'undo', r.json.id).code, 0); },
+    'a merge of the same postings (sweep, board read, ingest, hn, yc, freelance)': (jobs) => store.updateState((s) => {
+      s.applications.push(...jobs.map((j, i) => ({ key: j.key, companyKey: `elsewhere ${i}|role ${i}`, at: j.statusAt, source: 'import', importId: 'imp-test0001' })));
+      dedupe.mergeJobs(s, jobs.map((j) => ({ ...j, status: 'new' })), new Date().toISOString());
+    }),
+    'J report': () => { const r = J('report'); assert.equal(r.code, 0); assert.match(r.stdout, /0 for you to apply to yourself/, 'a job that went out is not listed for the person to apply to'); },
+    'J work': () => assert.equal(J('work').code, 0),
+    'J work --commit': () => assert.equal(J('work', '--commit').code, 0),
+    'J start status': () => assert.equal(J('start', 'status').code, 0),
+    'one watcher tick': () => watcher.runWatcher({ holder: 'hw', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
+  };
+  for (const [name, run] of Object.entries(paths)) {
+    const jobs = seedReleased();
+    const before = store.loadState().applications.length;
+    await run(jobs);
+    const st = store.loadState();
+    assert.deepEqual(jobs.map((j) => (['submitted', ...OLD_STATUSES].includes(st.jobs[j.key].status) ? 'applied' : st.jobs[j.key].status)), jobs.map(() => 'applied'), `${name}: every job stays applied`);
+    assert.ok(jobs.every((j) => st.jobs[j.key].appliedImport === undefined), `${name}: nothing is marked applied before by an import`);
+    assert.ok(st.applications.length >= before, `${name}: the ledger keeps every entry`);
+    const sentBefore = jobs.map((j) => approval.maySubmit(st, { applyMode: 'attended' }, { rules: [], lessons: [] }, j.key, 'h1', true).why);
+    assert.deepEqual(sentBefore, jobs.map(() => 'already_applied'), `${name}: none can be sent again`);
+    assert.equal(J('start', 'status').code, 0);
+    assert.deepEqual(jobs.map((j) => store.loadState().jobs[j.key].status), jobs.map(() => 'submitted'), `${name}: then upkeep maps them`);
+  }
+});
+
+test('a stored watch list passes J profile set, a write that saves one is refused, and upkeep removes the list once and names the companies', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' }, watch: [{ name: 'Stripe', ats: 'greenhouse', token: 'stripe' }, { url: 'https://jobs.lever.co/figma', name: 'Figma' }] });
+  const ok = J('profile', 'set', JSON.stringify({ remote: true }));
+  assert.equal(ok.code, 0, ok.stdout.slice(0, 300));
+  assert.equal(J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/acme' }] })).code, 2, 'a write that saves the old field again is refused');
+  const r = J('start', 'status');
+  assert.match(r.json.upkeep.notes, /I stopped watching Stripe and Figma for now\. Name a company when you want me to search its board\./);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')).watch, undefined);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
+});
+
+// A job left as no_match or no_careers_page before this change was marked with the hash of the released code, which held the watched boards of
+// its company: `boards: []` for a person with no watch list. The hash still holds `boards: []`, so those marks stay valid with no upkeep step.
+const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+const releasedHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
+const leftJob = (n, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
+const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: releasedHash(j, boardsOf(j)) } }; } });
+const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
+const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
+
+test('a job left under the released hash stays left on the first command after the update, on each path, with no upkeep step', async () => {
+  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+  const paths = {
+    'J work': () => { const r = J('work'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
+    'J work --commit': () => { const r = J('work', '--commit'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
+    'J report': () => { const r = J('report'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); },
+    'one watcher tick': async () => {
+      const lines = [];
+      const r = await watcher.runWatcher({ holder: 'hl', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
+      assert.deepEqual(r.open || [], ['search'], `only the search is due: ${JSON.stringify({ r, lines })}`);
+    },
+  };
+  for (const [name, run] of Object.entries(paths)) {
+    reset();
+    writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+    const a = leftJob(1);
+    const b = leftJob(2, { employerWebsite: 'https://leftco2.example.test' });
+    seed([[a, 'no_match'], [b, 'no_careers_page']]);
+    assert.equal(store.loadState().upkeepStamp || null, null, 'an update: the stamp is not the installed one');
+    const before = leftOf([a, b]);
+    await run();
+    assert.deepEqual(leftOf([a, b]), before, name);
+    assert.equal(store.loadState().jobs[a.key].left.reason, 'no_match', name);
+    assert.equal(store.loadState().jobs[b.key].left.reason, 'no_careers_page', name);
+  }
+});
+
+test('a left job whose own input changed after it was left still comes back', () => {
+  reset();
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
+  const a = leftJob(3);
+  seed([[a, 'no_match']]);
+  store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
+  const w = J('work', '--commit').json;
+  assert.equal(store.loadState().jobs[a.key].left, null);
+  assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
+});
+
+// The accepted limit: a mark made while the company was on the person's watch list held its board, so it differs now and the job comes back once.
+test('a person who had a watch list gets back, once, a left job at a watched company, and the list is removed', () => {
+  reset();
+  writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 4', ats: 'greenhouse', token: 'leftco4' }] });
+  const a = leftJob(4);
+  const b = leftJob(7);
+  seed([[a, 'no_match']], () => ['greenhouse:leftco4']);
+  seed([[b, 'no_match']]);
+  J('work', '--commit');
+  assert.equal(store.loadState().jobs[a.key].left, null, 'the watched company: back once');
+  assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
+  assert.equal(readProfile().watch, undefined);
+});

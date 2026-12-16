@@ -76,7 +76,7 @@ test('J search facts: the note, the need, the paid tools, the history with its c
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.need.sizeFrom, 'recommended');
   assert.equal(r.json.need.number, 20);
-  assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
+  assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
   assert.equal(r.json.harness.subagentsAtOnce, 20);
   assert.deepEqual(r.json.history, []);
   assert.equal(runJobs(home, ['search', 'facts']).code, 2, 'no search role: an error line');
@@ -399,7 +399,7 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   await ing.ingest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, postings: [{ title: 'Slice Posting', employer: 'SliceCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://example-jobs.test/slice', publisher: 'x' }], description: 'd', sourceUrl: 'https://example-jobs.test/slice' }] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, foundBy: sliceId, noClock: true });
   // the post review
   store.updateState((st) => { st.posts = [{ url: 'hn:7', source: 'hn', status: 'new', text: 'PostCo hiring', author: 'a', postedAt: null, foundBy: 's1' }]; });
-  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: ['hn:7'], outcomes: [{ url: 'hn:7', outcome: 'job' }], postings: [{ title: 'Post Posting', employer: 'PostCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://example-jobs.test/post', publisher: '' }], description: 'd', sourceUrl: 'hn:7' }] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
+  await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: ['hn:7'], outcomes: [{ url: 'hn:7', outcome: 'job', fit: 60, why: 'a fit' }], postings: [{ title: 'Post Posting', employer: 'PostCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://example-jobs.test/post', publisher: '' }], description: 'd', sourceUrl: 'hn:7' }] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
   // J boards read
   store.updateState((st) => { const id = ss.startSearch(st, { kind: 'boards', input: {}, now: NOW }); bs.storeOne(st, { ...mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/900', title: 'Read Posting', company: 'ReadCo', status: undefined }), foundBy: id }, { profile, overlay: empty }); });
   const jobs = Object.values(store.loadState().jobs);
@@ -410,8 +410,8 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   assert.equal(ss.countsBy(store.loadState(), paidRes.search).fromPosts, 0);
   const titles = (ov) => work.buildWorkList(store.loadState(), ov, NOW, profile).items.filter((i) => i.reason === 'new_job').map((i) => i.title);
   const five = titles(rule(5));
-  assert.deepEqual(five.slice(0, 2).sort(), ['Post Posting', 'Read Posting'], 'the post review job and the pasted link come first');
-  assert.equal(five.length, 2, 'with no count: only those two; the numbered jobs and the unmarked lines wait');
+  assert.deepEqual(five, ['Read Posting'], 'the pasted link comes first; the post review job has its number from the review, so it waits with the numbered jobs');
+  assert.equal(five.length, 1, 'with no count: only that one; the numbered jobs and the unmarked lines wait');
   const withCheck = work.buildWorkList(store.loadState(), rule(5), NOW, profile, { check: 5 }).items.filter((i) => i.reason === 'new_job');
-  assert.equal(withCheck.length, 7, 'with --check 5: the top 5 numbered jobs, the unmarked lines still wait');
+  assert.equal(withCheck.length, 6, 'with --check 5: the top 5 numbered jobs, the unmarked lines still wait');
 });

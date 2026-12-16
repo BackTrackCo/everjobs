@@ -119,7 +119,6 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
     ['a fit job above the floor goes at any score', { fit: 76 }, null],
-    ['a job whose layoff search is still due waits', { layoffDue: true }, 'layoff_check_pending'],
     ['a possible job never goes, whatever its score', { mark: 'possible', fit: 99 }, 'possible_job'],
     ['no mark fails closed', { mark: undefined }, 'no_fit_mark'],
     ['a warning review held', { warnings: ['layoffs announced'], holdWarnings: ['layoffs announced'] }, 'warning_blocks_unattended'],
@@ -182,9 +181,15 @@ test('unattended place verdicts: a remote job needs a yes, and a verdict judged 
   assert.deepEqual(item.places, ['New York']);
 });
 
+test('an excluded company is refused before the unattended rules, in both modes and also for a job the person kept', () => {
+  const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [] };
+  for (const [name, p, over, overlay] of [['rule', profile(), { company: 'Globex' }, o], ['kept job', profile(), { company: 'Globex', kept: true }, o]]) {
+    for (const mode of ['attended', 'unattended']) assert.equal(ap.jobFailure({ job: ready(over), state: stateWith(), profile: p, overlay, mode, now: NOW }), 'company_excluded', `${name}, ${mode}`);
+  }
+});
+
 test('unattended: rules and lessons from the person and the skill', () => {
   const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [{ effect: 'host_attended', subject: 'lever', expires: new Date(NOW + 864e5).toISOString() }, { effect: 'company_attended', subject: 'Hooli', expires: new Date(NOW + 864e5).toISOString() }] };
-  assert.equal(ap.unattendedRuleFailure(ready({ company: 'Globex Inc' }), profile(), o, NOW), 'company_excluded');
   assert.equal(ap.unattendedRuleFailure(ready({ ats: 'lever' }), profile(), o, NOW), 'lesson_host_attended');
   assert.equal(ap.unattendedRuleFailure(ready({ company: 'Hooli' }), profile(), o, NOW), 'lesson_company_attended');
 });

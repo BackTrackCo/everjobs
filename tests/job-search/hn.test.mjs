@@ -57,10 +57,9 @@ test('the thread is searched by the caller\'s words: one request for each word, 
   assert.deepEqual(searches.map((u) => new URL(u).searchParams.get('query')), ['software', 'platform']);
   for (const u of searches) {
     assert.match(u, /tags=comment,story_9002/);
-    assert.doesNotMatch(u, /numericFilters/, 'the first read has no cursor');
+    assert.doesNotMatch(u, /numericFilters/, 'the thread is read from its start');
   }
   assert.equal(f.calls.some((u) => /\/item\//.test(u)), false, 'no per-comment request');
-  assert.equal(r.lastRead, 1795000400);
 });
 
 test('a comment keeps the whole links that HN shows cut, so its board links reach the board step', async () => {
@@ -84,39 +83,9 @@ test('only a comment that matches a word reaches review: the full thread is neve
   assert.equal(none.calls.filter((u) => u.startsWith(`${AL}/search?`)).length, 0);
 });
 
-test('words are cleaned: split on commas, de-duplicated, at most ten, and the person\'s role words when the caller gives none', () => {
+test('words are cleaned: split on commas, de-duplicated, and at most ten', () => {
   assert.deepEqual(hn.cleanWords(['Go, kubernetes', 'go', ' machine   learning ', '', null]), ['Go', 'kubernetes', 'machine learning']);
   assert.equal(hn.cleanWords(Array.from({ length: 30 }, (_, i) => `w${i}`)).length, 10);
-  assert.deepEqual(hn.wordsOf(null, { search: { role: 'backend engineer', variants: ['platform engineer'] } }), { words: ['backend engineer', 'platform engineer'], from: 'role' });
-  assert.deepEqual(hn.wordsOf(null, profile, ['go']), { words: ['go'], from: 'caller' });
-  const given = { hn: { words: ['rust'], wordsFrom: 'caller', roleKey: hn.roleKeyOf(profile) } };
-  assert.deepEqual(hn.wordsOf(given, profile), { words: ['rust'], from: 'caller' }, 'the watcher keeps the words a caller gave');
-  assert.deepEqual(hn.wordsOf(given, { search: { ...profile.search, role: 'designer' } }), { words: ['designer'], from: 'role' }, 'a new role makes the caller words stale');
-  assert.equal(hn.wordsOf(given, { search: { ...profile.search, roleWords: ['go'] } }).from, 'role', 'so do new role words');
-  assert.deepEqual(hn.wordsOf(null, { search: { role: 'backend engineer', roleWords: ['golang'], variants: ['platform engineer'] } }).words, ['backend engineer', 'golang', 'platform engineer'], 'the role words are searched too');
-});
-
-test('the cursor is the last read time: the next read asks only for newer comments, and new words start from the beginning', async () => {
-  const f = hnFetch();
-  const r = await hn.readThread({ fetch: f, words: ['engineer'], lastRead: 1795000200, threadSeen: '9002' });
-  assert.deepEqual(r.kept.map((p) => p.url).sort(), ['hn:9107', 'hn:9108']);
-  for (const u of f.calls.filter((x) => x.includes('/search?'))) assert.match(decodeURIComponent(u), /numericFilters=created_at_i>1795000200/);
-  // a new thread starts from the beginning
-  const g = hnFetch();
-  await hn.readThread({ fetch: g, words: ['engineer'], lastRead: 1795000200, threadSeen: '1111' });
-  assert.ok(g.calls.filter((x) => x.includes('/search?')).every((u) => !/numericFilters/.test(u)));
-  // a run with other words than the last run reads the thread again from its start
-  reset();
-  const base = { profile, state: null, sleep: async () => {}, now: Date.parse('2026-11-23T10:00:00Z') };
-  await hn.runHn({ ...base, fetch: hnFetch(), state: store.loadState(), words: ['tokyo'] });
-  assert.deepEqual(store.loadState().posts.map((p) => p.url).filter((u) => !/hn:92/.test(u)), ['hn:9107']);
-  const h = hnFetch();
-  await hn.runHn({ ...base, fetch: h, state: store.loadState(), words: ['berlin'] });
-  assert.ok(h.calls.filter((u) => u.includes('/search?')).every((u) => !/numericFilters/.test(u)), 'new words: no cursor');
-  assert.deepEqual(store.loadState().posts.map((p) => p.url).filter((u) => !/hn:92/.test(u)).sort(), ['hn:9101', 'hn:9107', 'hn:9108']);
-  const same = hnFetch();
-  await hn.runHn({ ...base, fetch: same, state: store.loadState(), words: ['berlin'] });
-  assert.ok(same.calls.filter((u) => u.includes('/search?')).every((u) => /numericFilters/.test(decodeURIComponent(u))), 'the same words: the cursor holds');
 });
 
 test('job stories: new ids only, dead items skipped, one request at a time with a gap, saved as it goes', async () => {
@@ -133,36 +102,33 @@ test('job stories: new ids only, dead items skipped, one request at a time with 
   assert.ok(f2.calls.every((u) => !/\/item\//.test(u)), 'no item is fetched twice');
 });
 
-test('a cut-off job-story read keeps its seen ids and the next run continues', async () => {
+test('a cut-off job-story read keeps its seen ids and the next run continues; the thread is read from its start each time', async () => {
   reset();
   let t = 0;
   const sleep = async (ms) => { t += ms; };
-  const r1 = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), budgetMs: 1000, sleep, clock: () => t, now: Date.parse('2026-11-23T10:00:00Z') });
+  const words = ['software engineer'];
+  const r1 = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), budgetMs: 1000, sleep, clock: () => t, now: Date.parse('2026-11-23T10:00:00Z'), words });
   assert.equal(r1.done, false);
   assert.equal(r1.remaining, 1);
   let s = store.loadState();
   assert.deepEqual(s.hn.seen, [9201, 9202], 'saved although the read did not finish');
   assert.equal(s.hn.lastAt, null, 'not complete');
-  assert.equal(s.hn.lastRead, 1795000300, 'the thread cursor is saved at once');
-  assert.deepEqual(s.hn.words, ['software engineer'], 'with no caller words, the person\'s role words search the thread');
-  assert.equal(hn.hnDue(s, profile, Date.parse('2026-11-23T10:01:00Z')), true);
+  assert.equal(s.hn.thread, undefined, 'no thread cursor is kept');
+  assert.equal(s.hn.words, undefined, 'no word memory is kept');
   const f2 = hnFetch();
   t = 0;
-  const r2 = await hn.runHn({ fetch: f2, profile, state: s, budgetMs: 90000, sleep, clock: () => t, now: Date.parse('2026-11-23T10:02:00Z') });
+  const r2 = await hn.runHn({ fetch: f2, profile, state: s, budgetMs: 90000, sleep, clock: () => t, now: Date.parse('2026-11-23T10:02:00Z'), words });
   assert.equal(r2.done, true);
   assert.ok(f2.calls.every((u) => !/\/item\/920[12]\.json/.test(u)));
-  assert.ok(f2.calls.filter((u) => u.includes('/search?')).every((u) => /numericFilters/.test(decodeURIComponent(u))), 'the thread read continues from its cursor');
+  assert.ok(f2.calls.filter((u) => u.includes('/search?')).every((u) => !/numericFilters/.test(decodeURIComponent(u))), 'the thread is read from its start');
   s = store.loadState();
   assert.equal(s.hn.remaining, 0);
   assert.ok(s.hn.lastAt);
-  assert.equal(hn.hnDue(s, profile, Date.parse('2026-11-23T11:00:00Z')), false);
-  assert.equal(hn.hnDue(s, profile, Date.parse('2026-11-24T11:00:00Z')), true);
-  assert.equal(hn.hnDue(s, { ...profile, hn: false }, Date.parse('2026-11-24T11:00:00Z')), false);
 });
 
 test('only the allowed HN hosts are ever called', async () => {
   const f = hnFetch();
-  await hn.runHn({ fetch: f, profile, state: store.emptyState(), sleep: async () => {} });
+  await hn.runHn({ fetch: f, profile, state: store.emptyState(), sleep: async () => {}, words: ['software'] });
   assert.ok(f.calls.length > 4);
   for (const u of f.calls) assert.ok(['hn.algolia.com', 'hacker-news.firebaseio.com'].includes(new URL(u).hostname), u);
   for (const bad of ['https://news.ycombinator.com/item?id=1', 'https://www.workatastartup.com/jobs', 'https://hn.algolia.com.evil.test/x']) await assert.rejects(net.guardedFetch(bad, {}, async () => ({})), /host not allowed|never-automated host refused/);
@@ -177,9 +143,9 @@ test('the network check: no script fetches news.ycombinator.com or workatastartu
 
 test('kept posts are stored once, as one post_review batch', async () => {
   reset();
-  const r = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), sleep: async () => {}, now: Date.parse('2026-11-23T10:00:00Z') });
-  assert.equal(r.kept, 5, '3 comments that match the role words and 2 job stories');
-  const again = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), sleep: async () => {}, now: Date.parse('2026-11-23T10:00:00Z') });
+  const r = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), sleep: async () => {}, now: Date.parse('2026-11-23T10:00:00Z'), words: ['software engineer'] });
+  assert.equal(r.kept, 5, '3 comments that match the words and 2 job stories');
+  const again = await hn.runHn({ fetch: hnFetch(), profile, state: store.loadState(), sleep: async () => {}, now: Date.parse('2026-11-23T10:00:00Z'), words: ['software engineer'] });
   assert.equal(store.loadState().posts.length, 5, 'posts are stored once');
   const items = work.buildWorkList(store.loadState(), { rules: [], lessons: [] }, Date.parse('2026-11-23T11:00:00Z'), {}).items.filter((i) => i.reason === 'post_review');
   assert.equal(items.length, 1);

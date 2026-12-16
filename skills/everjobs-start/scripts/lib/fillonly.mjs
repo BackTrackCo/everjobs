@@ -29,9 +29,8 @@ export function markFillReady(state, key, now = Date.now()) {
   return j.fillReady;
 }
 
-// Applied already: a sent status, or the skill's own entry in the ledger.
-const SENT = ['submitted', 'confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
-export const alreadyApplied = (state, j) => SENT.includes(j.status) || (state.applications || []).some((a) => a.source !== 'import' && a.key === j.key);
+// Applied already: submitted, or the skill's own entry in the ledger.
+export const alreadyApplied = (state, j) => j.status === 'submitted' || (state.applications || []).some((a) => a.source !== 'import' && a.key === j.key);
 
 // "I submitted it": the job becomes applied. Said again for a job already applied, it changes nothing and returns 'already'. A job past
 // its last submit check (`mayAt`) may be going out in Chrome now: nothing is recorded ('sending'), so Chrome's result can still be.
