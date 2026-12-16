@@ -173,7 +173,7 @@ test('45: no "watcher: stopped" line while a round is open, so a restart is not 
   reset({ jobs: { [j.key]: j }, watcherEver: true });
   const before = J('work');
   assert.equal(before.json.watcher, 'stopped');
-  J('work', '--commit');
+  J('work', '--commit', '--groups');
   const during = J('profile', 'get');
   assert.equal(during.json.watcher, undefined, 'a round is open: start the watcher last');
   store.updateState((s) => { s.claims = {}; });

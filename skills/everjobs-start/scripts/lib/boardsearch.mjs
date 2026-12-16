@@ -44,7 +44,7 @@ const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.fai
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
 // {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
-// place rule. No country is judged here: the review gives the place verdict, and the finder's number orders the jobs for it.
+// place rule. No country is judged here: the review gives the place verdict.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -326,7 +326,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 
 // Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
-  const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep', ...(part.foundBy ? { slice: true } : {}) })), part.at);
+  const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep' })), part.at);
   const list = boardsOf(state);
   for (const { b, ok } of part.entries) {
     const have = list.find((x) => boardId(x) === boardId(b));
@@ -425,6 +425,6 @@ export function storeOne(state, job, { profile, overlay, now = Date.now() }) {
   const at = new Date(now).toISOString();
   if (isFakeJob(job)) return { added: 0, dropped: ['demo_board'] };
   if (screen.drop.length) return { added: 0, dropped: screen.drop };
-  const added = mergeJobs(state, [{ ...job, slice: false, warnings: screen.warnings }], at);
+  const added = mergeJobs(state, [{ ...job, warnings: screen.warnings }], at);
   return { added: added.length, dropped: [] };
 }

@@ -31,7 +31,7 @@ const rank = (jobs) => jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line:
 test('the live-run sequence: ops makes three employer_page items, they are claimed by J work --commit, and the watcher does not exit for them', async () => {
   const jobs = [fresh(1), fresh(2), fresh(3)];
   reset(jobs);
-  assert.equal(J('work', '--commit').json.items.length, 3, 'the round handed out the three new jobs, now claimed');
+  assert.deepEqual(J('work', '--commit', '--groups').json.groups.map((g) => g.count), [3], 'the round handed out the three new jobs, now claimed');
   let n = 0;
   const log = [];
   const sleep = async () => {
@@ -124,9 +124,9 @@ test('a claim ends when its result is ingested, when the item is left, and when 
 test('claims hide nothing from the person: J work still lists claimed items, and items that wait for the person are never claimed', () => {
   const waiting = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/55', status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, v: 1 });
   reset([fresh(8), waiting]);
-  const first = J('work', '--commit').json;
-  assert.equal(first.items.length, 2);
-  assert.equal(J('work').json.items.length, 2, 'the same list again');
+  const first = J('work', '--commit', '--groups').json;
+  assert.deepEqual([first.items.length, first.groups.length], [1, 1]);
+  assert.equal(J('work', '--groups').json.items.length, 1, 'the same list again');
   const claimed = Object.keys(store.loadState().claims);
   assert.equal(claimed.length, 1, 'only the item the model can act on');
   assert.match(claimed[0], /new_job$/);

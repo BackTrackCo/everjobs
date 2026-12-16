@@ -13,7 +13,7 @@ import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
-import { checkBacklog } from './searchstate.mjs';
+import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
@@ -78,7 +78,7 @@ export function pickMessage(state, list, jobs) {
 // Nothing passed the check: say so and suggest one change. What most of the skipped jobs were, and the change, are the agent's to fill
 // from the reasons the check gave (most common first, under the line). While jobs still wait for the check, it says that instead.
 export function nothingFits(state) {
-  const waiting = Object.values(checkBacklog(state)).reduce((a, b) => a + b, 0);
+  const waiting = jobsAwaiting(state);
   if (waiting) return `${waiting} job${waiting === 1 ? '' : 's'} still wait${waiting === 1 ? 's' : ''} for the check, so there is nothing to pick from yet.`;
   const counts = {};
   for (const j of Object.values(state.jobs)) if (j.status === 'skipped' && j.skipReason) counts[j.skipReason] = (counts[j.skipReason] || 0) + 1;
@@ -178,10 +178,9 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
-  { // the jobs that wait for the check, and the paid searches of this period with their cost, from the real searches
-    const b = checkBacklog(state);
-    const waiting = Object.values(b).reduce((n, x) => n + x, 0) - b.noNumberSlice;
-    if (waiting || b.noNumberSlice) L.push(`${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for the check (${b.atLeast80} with a finder's number of 80 or more)${b.noNumberSlice ? `; ${b.noNumberSlice} more from the searches had no number and are read last` : ''}.`);
+  { // the jobs that wait for a read, and the paid searches of this period with their cost, from the real searches
+    const waiting = jobsAwaiting(state);
+    if (waiting) L.push(`${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for a read.`);
     const since = periodStart(now, frequencyOf(profile || {}));
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);

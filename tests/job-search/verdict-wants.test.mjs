@@ -30,7 +30,7 @@ test('a verdict names the wants it judged: a new note with no word about it send
   // the person adds "no junior roles": the model rewrites the note and says nothing about wants
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. No junior roles.')).code, 0);
   assert.equal(failure(job), 'review_due', 'no word means a want changed');
-  const items = work.buildWorkList({ ...store.loadState(), jobs: { [job.key]: { ...job, status: 'apply_ready' } } }, empty, NOW, profile()).items;
+  const items = work.buildWorkList({ ...store.loadState(), jobs: { [job.key]: { ...job, status: 'apply_ready' } } }, empty, NOW, profile(), { groups: true }).items;
   assert.ok(items.some((i) => i.key === job.key && i.reason === 'review_due'), 'the job is reviewed again before it is sent');
 });
 

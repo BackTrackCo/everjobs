@@ -174,7 +174,7 @@ test('unattended place verdicts: a remote job needs a yes, and a verdict judged 
   assert.equal(ap.jobFailure({ job: sf, state: s, profile: moved, overlay: empty(), mode: 'unattended', now: NOW }), 'review_due');
   // the review is handed the person's places to judge against
   const st = stateWith(mkJob({ status: 'new' }));
-  const item = work.buildWorkList(st, empty(), NOW, { places: ['New York'], unattended: { ...U } }).items.find((i) => i.reason === 'new_job');
+  const item = work.buildWorkList(st, empty(), NOW, { places: ['New York'], unattended: { ...U } }, { groups: true }).items.find((i) => i.reason === 'new_job');
   assert.deepEqual(item.places, ['New York']);
 });
 

@@ -483,10 +483,9 @@ test('J boards add keeps the EU region of a Lever board, J boards read takes an 
   assert.deepEqual(added.json.added, [{ name: 'Aave Labs', board: 'lever:aavelabs' }, { name: 'Acme EU', board: 'greenhouse:acme' }]);
   assert.deepEqual(store.loadState().search.boards.map((b) => `${b.ats}:${b.region}:${b.token}:${b.from}`), ['lever:eu:aavelabs:model', 'greenhouse:us:acme:model']);
   const wordsFile = writeJson('w.json', { title: ['designer'], place: ['zurich'] });
-  const sw = await cli(['sweep'], { words: wordsFile, show: true }, f);
+  const sw = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(sw.json.read, 2);
   assert.equal(sw.json.unread.count, 0);
-  assert.ok(sw.json.jobs.some((l) => l.includes('Aave Labs') || l.includes('aavelabs') || l.startsWith('Product Designer')));
   const rd = await cli(['read', 'https://job-boards.eu.greenhouse.io/acme/jobs/101'], {}, f);
   assert.equal(rd.json.open, 'yes');
   assert.equal(rd.json.added, 1);
@@ -626,13 +625,12 @@ test('J boards sweep at the command level: it prints the counts and stores the j
   await bs.loadLists({ fetch: f, now: Date.now() });
   await bs.loadIndexes({ fetch: f, now: Date.now(), zstd: true }); // the day's copies, so the command asks for no file on any Node
   const wordsFile = writeJson('w3.json', BOX);
-  const r = await cli(['sweep'], { words: wordsFile, show: true }, f);
+  const r = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(r.code, 0);
   assert.equal(r.json.read, 3);
   assert.equal(r.json.kept, 3);
   assert.equal(r.json.added, 3);
-  assert.equal(r.json.jobs.length, 3);
-  assert.match(r.json.jobs[0], / \| remote| \| not remote /);
+  assert.equal(r.json.jobs, undefined, 'the sweep prints counts, not a line for each job');
   assert.equal(Object.keys(store.loadState().jobs).length, 3);
   const again = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(again.json.added, 0);

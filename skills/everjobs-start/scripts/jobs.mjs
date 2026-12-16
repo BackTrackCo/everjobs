@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mj
 import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { claimActive, markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -56,7 +56,7 @@ import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, markFinder, readsOf, searchFacts, searchOf, shareOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
@@ -720,41 +720,15 @@ const commands = {
     if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
     if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
     keys = [...new Set(keys)];
-    const share = shareOf(flags.share);
-    if (share && share.error) return out({ error: share.error }, 2);
     const resume = String(profile.resumeText || '').trim();
     const head = {
       note: loadPrefs().note,
       person: reviewPerson(profile),
     };
-    // The round's reads are counted here, under the state lock. A slice reads inside its share (`--share k`): the keys past what it has
-    // left are named and not shown, in the order given, and the slice picks fewer or leaves them to the read wave.
     const now = Date.now();
     const wv = wantsVersion(profile);
-    const res = updateState((s) => {
-      const r = readsOf(s, profile, loadOverlay(), now, share);
-      if (r.bad) return { bad: r.bad };
-      let room = r.left;
-      const shown = [];
-      const notShown = [];
-      for (const k of keys) {
-        const fresh = s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k);
-        // With no share only the read wave reads a job a slice found: the keys it claimed with `J work --commit`.
-        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'this round gives each slice its own reads: run it again with --share <k>, the share number in your prompt. With no share number in your prompt, only mark your jobs: the read wave reads your picks' };
-        if (fresh && room !== null && room <= 0) { notShown.push(k); continue; }
-        if (fresh && room !== null) room--;
-        shown.push(k);
-      }
-      const fresh = shown.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
-      if (!shown.length) return { shown, notShown, left: r.left };
-      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], n: r.n, by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
-      // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
-      for (const k of shown) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
-      return { shown, notShown, left: r.left === null ? null : r.left - fresh.length };
-    });
-    if (res.bad) return out({ error: res.bad }, 2);
-    if (!res.shown.length) return out({ error: `no reads left for this slice (${res.left} of its share): ${res.notShown.length} job${res.notShown.length === 1 ? '' : 's'} not shown, they wait for the read wave` }, 2);
-    keys = res.shown;
+    // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
+    updateState((s) => { for (const k of keys) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() }; });
     // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const st2 = loadState();
@@ -762,7 +736,7 @@ const commands = {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);
-    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, readsLeft: res.left, ...(unknown.length ? { unknown } : {}), ...(res.notShown.length ? { notShown: res.notShown, notShownWhy: 'no reads left for this slice: they wait for the read wave' } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
+    return out({ file, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
   async prefs([sub], flags) {
@@ -799,13 +773,12 @@ const commands = {
       } catch {}
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
-    if (flags.check !== undefined && !/^\d+$/.test(String(flags.check))) return out({ error: 'work --check <n>: a whole number of jobs for the check, from the top of the order of the finder\'s number' }, 2);
-    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, check: flags.check === undefined ? null : Number(flags.check) });
+    const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
     // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.
     let dir = null;
     if (flags.groups !== undefined) {
-      // the jobs for the check as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a check subagent is one line
-      dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-check-')) : String(flags.groups);
+      // every job that waits for a judgment as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a slice is one line
+      dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-slices-')) : String(flags.groups);
       fs.mkdirSync(dir, { recursive: true });
       const keys = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
       // a last group of fewer than 5 jobs is shared with the group before it (two even groups, none above 20: `review show` takes 20),
@@ -819,9 +792,9 @@ const commands = {
         if (halves.every((h) => packGroups(h, size, REVIEW_MAX).length === 1)) chunks.splice(chunks.length - 2, 2, ...halves);
       }
       const groups = chunks.map((c, n) => {
-        const file = path.join(dir, `check-${n + 1}.json`);
+        const file = path.join(dir, `slice-${n + 1}.json`);
         fs.writeFileSync(file, JSON.stringify(c));
-        return { path: file, count: c.length };
+        return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
       });
       wl.groups = groups;
       // the grouped jobs are in the files: printing them one by one again made a large check wave too long to read whole
@@ -1999,18 +1972,7 @@ const commands = {
     if (sub === 'facts') {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
       const facts = searchFacts(loadState(), profile, loadOverlay(), Date.now());
-      // `--person`: only the person and the note, a short answer for a slice
-      const share = shareOf(flags.share);
-      if (share && share.error) return out({ error: share.error }, 2);
-      // The parent sets the count of first-wave slices for the round, once, before it starts them: a new call sets it again.
-      if (flags.slices !== undefined) {
-        if (flags.person !== undefined || flags.share !== undefined) return out({ error: '--slices is for the parent only: a slice passes --share <k> and never --slices' }, 2);
-        if (!/^[1-9]\d*$/.test(String(flags.slices))) return out({ error: '--slices <n>: the count of slices of the first wave, 1 or more' }, 2);
-        updateState((s) => { const r = readsOf(s, profile, loadOverlay(), Date.now()); searchOf(s).reads = { period: r.period, keys: r.keys, by: r.by, n: Number(flags.slices) }; });
-      }
-      const reads = readsOf(loadState(), profile, loadOverlay(), Date.now(), share);
-      if (reads.bad) return out({ error: reads.bad }, 2);
-      return out(flags.person === true ? { person: facts.person, note: facts.note, readsLeft: reads.left } : { ...facts, readsLeft: reads.left });
+      return out(facts);
     }
     if (sub === 'paid') {
       if (!flags.file || flags.file === true) return out({ error: 'search paid --file <file>: [{"tool": "<id>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]. The tools are in `J search facts` (paid.tools).' }, 2);
@@ -2028,18 +1990,6 @@ const commands = {
       const approval = results.some((r) => r.status === 'needs_approval');
       return out({ results, ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
     }
-    if (sub === 'mark') {
-      if (!flags.file || flags.file === true) return out({ error: 'search mark --file <file>: [{"key": "<job key>", "fit": 0-100, "why": "<one short line>"}]' }, 2);
-      let raw;
-      try {
-        raw = readJsonArg(flags.file);
-      } catch (e) {
-        return out({ error: `the file is not JSON (${e.message}): rewrite it` }, 2);
-      }
-      if (!Array.isArray(raw)) return out({ error: 'the file is a JSON list of {key, fit, why}' }, 2);
-      const r = updateState((st) => markFinder(st, raw));
-      return out({ ...r, next: 'the number only sorts the list for the check; it never marks a job fit' }, r.refused.length && !r.stored ? 2 : 0);
-    }
     if (sub === 'round') {
       if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
@@ -2052,19 +2002,8 @@ const commands = {
       const e = searchOf(loadState()).history.find((h) => h.id === kind);
       return e ? out(e) : out({ error: kind ? `no search has the id ${kind}` : 'search input <id>: the full stored entry of a search (its box, the names of --only, the paid entry)' }, 2);
     }
-    if (sub === 'jobs') {
-      const id = flags.search;
-      if (!id || id === true) return out({ error: 'search jobs --search <id> [--unmarked] [--offset <n>] [--limit <n>]: the jobs of one search, one short line each, with the key' }, 2);
-      const st = loadState();
-      if (!searchOf(st).history.some((h) => h.id === id)) return out({ error: `no search has the id ${id}` }, 2);
-      const all = Object.values(st.jobs).filter((j) => (j.foundBy === id || (j.alsoFoundBy || []).includes(id)) && !['skipped', 'closed'].includes(j.status));
-      const list = flags.unmarked === true ? all.filter((j) => !j.finder) : all;
-      const offset = Math.max(0, Number(flags.offset) || 0);
-      const limit = flags.limit === undefined ? list.length : Math.max(0, Number(flags.limit) || 0);
-      return out({ search: id, total: all.length, marked: all.filter((j) => j.finder).length, listed: list.length, offset, lines: list.slice(offset, offset + limit).map((j) => showLine({ ...j, key: j.key })) });
-    }
     if (sub === 'done') return out(updateState((s) => { s.search.needPending = (s.search.needPending || []).filter((n) => n.kind !== kind); return { done: kind }; }));
-    return out({ error: 'search facts | paid --file <file> | mark --file <file> | jobs --search <id> | input <id> | round --done | plan | done <need kind>' }, 2);
+    return out({ error: 'search facts | paid --file <file> | input <id> | round --done | plan | done <need kind>' }, 2);
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
@@ -2754,13 +2693,11 @@ const commands = {
       const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : periodStart(Date.now(), frequencyOf(prof)), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
       if (p.stopped) return out({ stopped: p.stopped, selected: p.estimate.boards, estimateMinutes: p.estimate.minutes, read: 0, ...(p.line ? { line: p.line } : {}) }, 4);
       if (sid) updateState((st) => finishSearch(st, sid, { found: p.jobs.length, new: added, boardsRead: p.boardsRead, selected: p.estimate.boards, unread: p.unread.length, skipped: p.skipped || 0 }));
-      const keys = p.jobs.map((j) => normalizeUrl(j.url));
       const SHOW_UNREAD = 5;
       return out({
         ...(sid ? { search: sid } : {}), ...(only ? { onlyBoards: only.length, noBoard } : {}), selected: p.estimate.boards, skipped: p.skipped || 0, estimateMinutes: p.estimate.minutes, read: p.boardsRead, asked: p.boardsAsked, rowsInFile: p.fileRowsMatched, unmappedRows: p.unmappedRows, kept: p.jobs.length, added, seconds: Math.round((Date.now() - t0) / 100) / 10,
         ...(p.line ? { line: p.line } : {}), boards: p.counts, boardsWithNoMatch: p.noMatch,
         unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
-        ...(flags.show ? { jobs: p.jobs.map((j, i) => showLine({ ...j, key: keys[i] })) } : {}),
       });
     }
     if (sub === 'read') {

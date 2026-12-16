@@ -20,7 +20,8 @@ test('the work-list has items, held, inventory, rules, lessons; an empty one say
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
   assert.equal(r.json.empty, true);
   reset([mkJob()]);
-  assert.equal(work.workList({ now: NOW }).empty, false);
+  assert.equal(work.workList({ now: NOW }).empty, true, 'a job that waits for a judgment is listed only with --groups');
+  assert.equal(work.workList({ now: NOW, groups: true }).empty, false);
   assert.equal(runJobs(home, ['work']).code, 0);
 });
 
@@ -35,10 +36,10 @@ test('J work --commit says to start the watcher last; J work without --commit do
 });
 
 test('every item carries its closed reason and gate text', () => {
-  reset([mkJob(), mkJob({ status: 'shortlisted', needsWriting: true }), mkJob({ status: 'apply_ready' })]);
+  reset([mkJob({ status: 'shortlisted', needsWriting: true }), mkJob({ status: 'apply_ready' })]);
   const wl = work.workList({ now: NOW });
   const reasons = wl.items.map((i) => i.reason).sort();
-  assert.deepEqual(reasons, ['apply_ready', 'new_job', 'prepare_due']);
+  assert.deepEqual(reasons, ['apply_ready', 'prepare_due']);
   for (const i of wl.items) assert.ok(i.gate);
 });
 
@@ -46,8 +47,9 @@ test('J work prints each gate text once: items name their gate, and the text of 
   reset([mkJob(), mkJob(), mkJob(), mkJob({ status: 'apply_ready' })]);
   const lib = work.workList({ now: NOW });
   const printed = runJobs(home, ['work']).json;
-  assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 3);
-  assert.deepEqual(Object.keys(printed.gates).sort(), ['apply_ready', 'new_job']);
+  assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 0);
+  assert.equal(printed.judgeWaits, 3);
+  assert.deepEqual(Object.keys(printed.gates).sort(), ['apply_ready']);
   const raw = runJobs(home, ['work']).stdout;
   assert.ok(raw.indexOf('"gates"') < raw.indexOf('"items"'), 'the gate texts come before the items, so a cut output still has them');
   for (const i of printed.items) {
@@ -117,9 +119,11 @@ test('a quiet watcher tick prints nothing; news prints once', async () => {
   const seen = { sig: null };
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1000, seen })).lines, []);
   store.updateState((s) => { const j = mkJob(); s.jobs[j.key] = j; });
+  assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1500, seen })).lines, [], 'a job that waits for a judgment wakes nobody: the round judges it');
+  store.updateState((s) => { const j = mkJob({ status: 'shortlisted', needsWriting: true }); s.jobs[j.key] = j; });
   const t1 = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
   assert.equal(t1.lines.length, 1);
-  assert.match(t1.lines[0], /1 new_job/);
+  assert.match(t1.lines[0], /1 prepare_due/);
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 3000, seen })).lines, []);
 });
 

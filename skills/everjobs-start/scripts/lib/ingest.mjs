@@ -13,7 +13,6 @@ import { effectiveProfile } from './overlay.mjs';
 import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { loadState, updateState } from './store.mjs';
-import { markFinder } from './searchstate.mjs';
 import { flattenRaw } from './websearch.mjs';
 import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 
@@ -25,8 +24,6 @@ export const DELIVERED = ['fulfilled'];
 const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup'];
 const POSTING_NEEDS = ['job_postings', 'hn_hiring_posts'];
 export const OUTCOMES = ['job', 'lead', 'not_hiring', 'no_fit'];
-// An outcome `job` carries the finder's number of its post's jobs, on the scale of references/slice.md (Pick and read in full).
-const badFit = (x) => (Number.isInteger(x.fit) && x.fit >= 0 && x.fit <= 100 && typeof x.why === 'string' && x.why.trim() && x.why.trim().length <= 200 ? null : `post ${x.url} is marked job and needs "fit" (a whole number from 0 to 100, scored as in references/slice.md) and "why" (a few words) in its outcome: add both and ingest the file again`);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
 // The skill's own shape, never a seller's raw body. Code never guesses a field.
@@ -103,8 +100,6 @@ export function validateIngest(o) {
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
-    const noFit = o.outcomes.filter((x) => x.outcome === 'job').map(badFit).filter(Boolean);
-    if (noFit.length) return noFit.join('; ');
     const missing = o.batch.filter((u) => !seen.has(u));
     if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
@@ -335,7 +330,7 @@ function planPosts({ obj, state, plan }) {
       if (!String(o.role || l.role || '').trim()) return `lead ${o.url}: name the opening for the person in role`;
       plan.leads.push({ url: o.url, key: leadKey(o.url), source: isX ? 'x' : 'hn', channel, author: post.author || '', handle: isX ? String(post.author).replace(/^@/, '') : handle, email: l.email || null, emailFromPost: Boolean(l.email) && emailsIn(text).includes(l.email), employer: o.employer || l.employer || '', role: o.role || l.role || '', place: o.place || l.place || '', excerpt: text.slice(0, 280), postText: String(post.body || post.text || ''), status: 'new', foundAt: new Date().toISOString(), intro: null, joinedJob: null });
     }
-    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null, ...(o.outcome === 'job' ? { fit: o.fit, why: o.why } : {}) });
+    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null });
     return null;
   })(); if (why) bad.push(why); }
   return bad.length ? bad.join('; ') : null;
@@ -485,11 +480,8 @@ export function persistIngest(plan, now = Date.now()) {
   const at = new Date(now).toISOString();
   return updateState((state) => {
     // Each new job records the search that found it (a job from a post: the one that found the post).
-    // A job that a slice saw as a line (a paid listing or a web hand-in of a search) is marked: it is read last when it has no number. A job that the post review made is not.
-    // The post review (its file is the batch of posts) makes jobs that are read first; a listing or a posting that a search found is a line of a slice.
     // A job that the post review made says so, and from which kind of post (hn, x, linkedin, reddit, web): `via` stays `hn` for the sheet.
     if (plan.need === 'hn_hiring_posts') for (const j of plan.jobs) { j.postReview = true; const post = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); if (post && post.source) j.postSource = post.source; }
-    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : plan.need === 'freelance' || /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search or the free freelance read, never a label such as yc or hn
     for (const j of plan.jobs) if (!j.foundBy) { const from = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); j.foundBy = (from && from.foundBy) || plan.foundBy || undefined; }
     const added = mergeJobs(state, plan.jobs, at);
     // The jobs of the answer that were known already keep their keys apart from the new ones (a slice can give them a number); a posting that
@@ -575,9 +567,6 @@ export function persistIngest(plan, now = Date.now()) {
         (state.postOutcomes ||= {})[o.outcome] = (state.postOutcomes[o.outcome] || 0) + 1;
         if (o.reason && o.outcome === 'not_hiring') (state.postReasons ||= {})[o.reason] = (state.postReasons[o.reason] || 0) + 1;
       }
-      // the number of a reviewed post goes to the jobs it made, unless a job already has one
-      const nums = plan.outcomes.filter((o) => o.outcome === 'job' && o.fit !== undefined);
-      if (nums.length) markFinder(state, Object.values(state.jobs).filter((j) => !j.finder).flatMap((j) => { const o = nums.find((x) => x.url === j.fromPost); return o ? [{ key: j.key, fit: o.fit, why: o.why }] : []; }), Date.parse(at) || Date.now());
       for (const l of plan.leads) {
         const dup = (state.leads || []).find((x) => x.key === l.key || isCrossPostText(x.excerpt, l.excerpt));
         if (dup) {

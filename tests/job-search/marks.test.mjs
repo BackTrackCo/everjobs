@@ -148,13 +148,6 @@ test('review show refuses an unknown key (naming it), no key, and more than 20 k
   assert.equal(runJobs(home, ['review']).code, 2);
 });
 
-test('the new_job item points to review show and says how the number becomes the mark', () => {
-  reset(job(60, { status: 'new' }));
-  const item = work.buildWorkList(store.loadState(), empty, NOW, prof()).items.find((i) => i.reason === 'new_job');
-  assert.match(item.gate, /J review show/);
-  assert.match(item.gate, /75 or more is fit, 50 to 74 possible .* under 50 skipped/);
-});
-
 // ---- an auto mode asks for the yes of a job that the unattended gate will not take --------------------------------------
 test('in an auto mode two possible jobs need the person\'s yes: the report asks, the gate does not park, the attended path applies it', async () => {
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
@@ -199,7 +192,7 @@ test('a reviewed job with a score and no mark gets one more check, and the rank 
   const old = (n, status) => job(n, { status, fit: 80, fitLine: 'old line', reviewedHash: `h${n}`, mark: undefined, contactTitles: undefined });
   const fresh = job(81, { status: 'reviewed', fit: 80, mark: 'fit' });
   reset(old(80, 'reviewed'), fresh, old(82, 'apply_ready'));
-  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof()).items.filter((i) => i.reason === 'review_due').map((i) => i.key.split('/').pop()).sort();
+  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof(), { groups: true }).items.filter((i) => i.reason === 'review_due').map((i) => i.key.split('/').pop()).sort();
   assert.deepEqual(due(), ['80', '82'], 'the job that has a mark is not asked again');
   const k = Object.keys(store.loadState().jobs).find((x) => x.endsWith('/82'));
   read(k);
@@ -213,7 +206,7 @@ test('a job past review whose posting text changed is reviewed again, and an unc
   const base = job(95, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], desc: 'Build the editor. Long legal text.' });
   base.hash = base.reviewedHash = dedupe.contentHash(base);
   reset(base);
-  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof()).items.filter((i) => i.reason === 'review_due').map((i) => i.key);
+  const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof(), { groups: true }).items.filter((i) => i.reason === 'review_due').map((i) => i.key);
   const refresh = (desc) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, desc }], new Date(NOW).toISOString()); });
   refresh(base.desc);
   assert.deepEqual(due(), [], 'the same text keeps the review and its place verdict');
@@ -313,9 +306,8 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });
   reset(old);
   store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
-  const due = work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.filter((i) => i.reason === 'review_due');
+  const due = work.buildWorkList(store.loadState(), empty, Date.now(), profile, { groups: true }).items.filter((i) => i.reason === 'review_due');
   assert.deepEqual(due.map((i) => i.key), [old.key]);
-  assert.match(due[0].gate, /a rank op and any warn op it needs \(a warning with its hold\), never a transition/);
   // a transition to skipped is illegal at apply_ready, and the refusal names the job and what to send
   const bad = ops([{ op: 'transition', key: old.key, to: 'skipped', reason: 'level: x' }]);
   assert.equal(bad.code, 2);
@@ -325,7 +317,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   assert.equal(ops([{ op: 'rank', key: old.key, fit: 55, line: 'level is one step above the person', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
   const j = store.loadState().jobs[old.key];
   assert.deepEqual([j.status, j.mark, j.fitLine], ['apply_ready', 'possible', 'level is one step above the person']);
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), prof()).items.some((i) => i.reason === 'review_due'), false);
+  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), prof(), { groups: true }).items.some((i) => i.reason === 'review_due'), false);
   const text = report.renderReport(store.loadState(), ov.loadOverlay(), { now: Date.now(), profile, short: true });
   const need = text.split('## Need your yes')[1] || '';
   assert.match(need, /Co90/);
