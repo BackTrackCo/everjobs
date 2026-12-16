@@ -74,7 +74,7 @@ test('the only rule that drops a job is a company the person named, on an exact 
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, exact, `screen: ${company}`);
     assert.equal(ap.companyExcluded(job, {}, meta), exact, `apply: ${company}`);
     assert.equal(ap.guardNearMatch(job, meta), near, `near: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta), exact ? 'company_excluded' : near ? 'guard_near_match' : null, `unattended: ${company}`);
+    assert.equal(ap.unattendedRuleFailure(job, rules, meta), near ? 'guard_near_match' : null, `unattended: ${company}: the excluded company itself is refused before this check (jobFailure, maySubmit)`);
     assert.equal(ap.unattendedNeedsYes(job, rules, meta), near, `waits for the yes: ${company}`);
   }
   // resolved once: the exact name, an alias and the domain are exact, a longer name is not

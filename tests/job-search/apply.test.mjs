@@ -112,7 +112,6 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
     ['level', { title: 'Junior Engineer' }, 'level_excluded'],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
-    ['excluded company', { company: 'Evilcorp' }, 'company_excluded'],
     ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],

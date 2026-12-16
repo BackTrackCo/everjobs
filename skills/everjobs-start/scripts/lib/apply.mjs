@@ -161,7 +161,6 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   // No verdict, "no" or "unsure" goes to attended. A verdict judged against other places is stale and never gets here (`verdictStale`).
   if (job.placeFit !== 'yes') return 'place_not_in_rules';
   if ((u.excludeLevels || []).some((l) => job.title.toLowerCase().includes(String(l).toLowerCase()))) return 'level_excluded';
-  if (companyExcluded(job, profile, overlay)) return 'company_excluded';
   if (typeof job.fit !== 'number' || underFloor(job, profile)) return 'score_below_rule';
   // A possible job has a doubt the person decides. A fit job goes with no person at any score: 2026-12-16 A1igator removed the score bar, because
   // the same text gave 25 then 13 jobs at 80+ on 120 jobs (a score moves about 4 points per run). Limits: three made-up profiles, one day, free sources.
