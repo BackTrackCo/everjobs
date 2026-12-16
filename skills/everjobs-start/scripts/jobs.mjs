@@ -727,29 +727,27 @@ const commands = {
       note: loadPrefs().note,
       person: reviewPerson(profile),
     };
-    // The round's reads are counted here, under the state lock. A slice reads inside its share (`--share k/n`): the keys past what it has
+    // The round's reads are counted here, under the state lock. A slice reads inside its share (`--share k`): the keys past what it has
     // left are named and not shown, in the order given, and the slice picks fewer or leaves them to the read wave.
     const now = Date.now();
     const wv = wantsVersion(profile);
     const res = updateState((s) => {
       const r = readsOf(s, profile, loadOverlay(), now, share);
-      // `n` is the round's, saved at the first share call: a call that names another one is refused, so no slice can widen its own share.
-      if (share && r.n && share.n !== r.n) return { bad: `this round has ${r.n} slices: pass --share ${share.k}/${r.n}` };
+      if (r.bad) return { bad: r.bad };
       let room = r.left;
       const shown = [];
       const notShown = [];
       for (const k of keys) {
         const fresh = s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k);
         // With no share only the read wave reads a job a slice found: the keys it claimed with `J work --commit`.
-        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'pass --share k/n from your prompt. With no k and n in your prompt, only mark your jobs: the read wave reads your picks' };
+        if (fresh && !share && room !== null && !claimActive(s, { key: k, reason: 'new_job' }, now)) return { bad: 'pass --share <k> from your prompt. With no k in your prompt, only mark your jobs: the read wave reads your picks' };
         if (fresh && room !== null && room <= 0) { notShown.push(k); continue; }
         if (fresh && room !== null) room--;
         shown.push(k);
       }
       const fresh = shown.filter((k) => s.jobs[k].slice === true && s.jobs[k].status === 'new' && !r.keys.includes(k));
-      if (share && !r.n) searchOf(s).reads = { period: r.period, keys: r.keys, by: r.by, n: share.n };
       if (!shown.length) return { shown, notShown, left: r.left };
-      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], n: r.n || (share && share.n) || undefined, by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
+      searchOf(s).reads = { period: r.period, keys: [...r.keys, ...fresh], n: r.n, by: { ...r.by, ...(share && fresh.length ? { [share.k]: (r.by[share.k] || 0) + fresh.length } : {}) } };
       // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
       for (const k of shown) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() };
       return { shown, notShown, left: r.left === null ? null : r.left - fresh.length };
@@ -2004,8 +2002,13 @@ const commands = {
       // `--person`: only the person and the note, a short answer for a slice
       const share = shareOf(flags.share);
       if (share && share.error) return out({ error: share.error }, 2);
+      // The parent sets the count of first-wave slices for the round, once, before it starts them: a new call sets it again.
+      if (flags.slices !== undefined) {
+        if (!/^[1-9]\d*$/.test(String(flags.slices))) return out({ error: '--slices <n>: the count of slices of the first wave, 1 or more' }, 2);
+        updateState((s) => { const r = readsOf(s, profile, loadOverlay(), Date.now()); searchOf(s).reads = { period: r.period, keys: r.keys, by: r.by, n: Number(flags.slices) }; });
+      }
       const reads = readsOf(loadState(), profile, loadOverlay(), Date.now(), share);
-      if (share && reads.n && share.n !== reads.n) return out({ error: `this round has ${reads.n} slices: pass --share ${share.k}/${reads.n}` }, 2);
+      if (reads.bad) return out({ error: reads.bad }, 2);
       return out(flags.person === true ? { person: facts.person, note: facts.note, readsLeft: reads.left } : { ...facts, readsLeft: reads.left });
     }
     if (sub === 'paid') {

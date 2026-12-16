@@ -135,8 +135,9 @@ export function needOf(state, profile, overlay, now) {
 }
 
 // The reads of a round (its period): the slices read their best picks in full inside one budget, `judge.readsPerJob` for each job of the
-// person's number. A read counts once for each job a slice found and nobody reviewed yet. Slice k of n (`--share k/n`) may use its share:
-// the budget divided by n, with the remainder dealt one each to the slices 1, 2, ... in that order. What the slices leave unused goes to
+// person's number. A read counts once for each job a slice found and nobody reviewed yet. Slice k (`--share k`) may use its share: the
+// budget divided by n, the count of first-wave slices that the parent set for the round (`J search facts --slices n`), with the remainder
+// dealt one each to the slices 1, 2, ... in that order. With no n set, no slice has a share. What the slices leave unused goes to
 // the read wave, which the parent starts after the slices are back (`J work --check`) and which asks with no share. With no number ("as many as possible") there is no budget.
 export function readsOf(state, profile, overlay, now, share = null) {
   const { number } = needOf(state, profile, overlay, now);
@@ -149,14 +150,16 @@ export function readsOf(state, profile, overlay, now, share = null) {
   const budget = number === null ? null : number * graph().judge.readsPerJob;
   const all = budget === null ? null : Math.max(0, budget - keys.length);
   if (!share || budget === null) return { period, keys, by, n, budget, left: all };
-  const mine = Math.floor(budget / share.n) + (share.k <= budget % share.n ? 1 : 0);
+  if (!n) return { bad: 'no slice count was set for this round: only mark your jobs, the read wave reads your picks' };
+  if (share.k > n) return { bad: `this round has ${n} slices: your number is 1 to ${n}` };
+  const mine = Math.floor(budget / n) + (share.k <= budget % n ? 1 : 0);
   return { period, keys, by, n, budget, share: mine, left: Math.min(all, Math.max(0, mine - (by[share.k] || 0))) };
 }
-// `--share k/n`: this slice is number k of the n slices of the round.
+// `--share k`: this slice is number k of the round's slices. A `k/n` still passes: only k is read, the round's n is the parent's.
 export function shareOf(v) {
   if (v === undefined) return null;
-  const m = /^(\d+)\/(\d+)$/.exec(String(v));
-  return m && +m[1] >= 1 && +m[1] <= +m[2] ? { k: +m[1], n: +m[2] } : { error: '--share k/n: the number of this slice and the count of slices of the round, 1 up to n' };
+  const m = /^(\d+)(\/\d+)?$/.exec(String(v));
+  return m && +m[1] >= 1 ? { k: +m[1] } : { error: '--share <k>: the number of this slice from your prompt, 1 or more' };
 }
 
 // What the parent reads to plan one round.
