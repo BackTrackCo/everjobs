@@ -147,7 +147,9 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   if ((u.hosts || []).length && !u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
   if (injected(job)) return 'warning_blocks_unattended';
   // A warning the review marked hold (a stealth company, a recruiter post: its judgment) keeps the job for the person.
-  if ((job.holdWarnings || []).length || postedTooLong(job, now)) return 'warning_blocks_unattended';
+  if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
+  // A posting dated over the limit says so as its own reason: the person sees why the job waits for their yes.
+  if (postedTooLong(job, now)) return 'posting_older_than_limit';
   for (const l of activeLessons(overlay, now)) {
     if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';

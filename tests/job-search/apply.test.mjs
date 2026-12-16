@@ -318,7 +318,7 @@ test('there is no score bar: a fit job at 76 goes by itself and a possible job a
 test('a posting dated over 365 days ago waits for the person\'s yes from an unattended submit, and one with no date is not held', () => {
   const ago = (days) => new Date(NOW - days * 86400000).toISOString();
   const fail = (over) => ap.unattendedRuleFailure(ready(over), profile(), empty(), NOW);
-  assert.equal(fail({ posted: ago(366) }), 'warning_blocks_unattended');
+  assert.equal(fail({ posted: ago(366) }), 'posting_older_than_limit', 'its own reason, which says why the job waits');
   assert.equal(fail({ posted: ago(365) }), null, 'exactly 365 days is not over it');
   assert.equal(fail({ posted: ago(30) }), null);
   assert.equal(fail({ posted: null }), null, 'no known date, no hold');
