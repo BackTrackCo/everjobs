@@ -21,13 +21,14 @@ test('the size report counts doc characters, code and test lines and J commands 
   git('commit', '-q', '-m', 'base');
   write('skills/everjobs-start/SKILL.md', 'abcé\n');
   write('skills/everjobs-start/scripts/jobs.mjs', jobs(['start', "'write-prompt'", 'stop']));
+  write('hooks/h.mjs', 'x\n');
   fs.rmSync(path.join(dir, 'tests', 'a.test.mjs'));
   git('add', '-A');
   git('commit', '-q', '-m', 'head');
   const out = execFileSync(process.execPath, [SCRIPT, 'HEAD^', 'HEAD'], { cwd: dir, encoding: 'utf8' });
   const row = (label) => out.split('\n').find((l) => l.startsWith(`| ${label}`)).split('|').slice(2, 5).map((c) => c.trim());
   assert.deepEqual(row('Docs'), ['4', '5', '+1'], 'characters, not bytes');
-  assert.deepEqual(row('Code'), ['11', '14', '+3']);
+  assert.deepEqual(row('Code'), ['11', '15', '+4'], 'hooks count as code');
   assert.deepEqual(row('Tests'), ['2', '0', '-2']);
   assert.deepEqual(row('`J` commands'), ['2', '3', '+1'], 'only the methods of the commands object');
   fs.rmSync(dir, { recursive: true, force: true });

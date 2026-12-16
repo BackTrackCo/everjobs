@@ -25,7 +25,7 @@ const measure = (ref) => {
   const sum = (re, count) => files.filter((f) => re.test(f)).reduce((n, f) => n + count(read(f)), 0);
   return {
     docs: sum(/^skills\/.*\.md$/, (t) => [...t].length),
-    code: sum(/^skills\/.*\.m?js$/, lines),
+    code: sum(/^(skills|hooks)\/.*\.m?js$/, lines),
     tests: sum(/^tests\/.*\.m?js$/, lines),
     commands: files.includes(JOBS) ? commandCount(read(JOBS)) : null,
   };
@@ -37,7 +37,7 @@ const num = (n) => (n === null ? 'n/a' : n.toLocaleString('en-US'));
 const change = (x, y) => (x === null || y === null ? 'n/a' : `${y >= x ? '+' : ''}${(y - x).toLocaleString('en-US')}`);
 const rows = [
   ['Docs under `skills/` (characters)', 'docs'],
-  ['Code under `skills/` (lines)', 'code'],
+  ['Code under `skills/` and `hooks/` (lines)', 'code'],
   ['Tests under `tests/` (lines)', 'tests'],
   ['`J` commands', 'commands'],
 ];
