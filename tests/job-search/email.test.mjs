@@ -180,6 +180,7 @@ test('the batch question fits the tool: 4 options per question, 16 drafts, then 
   assert.deepEqual(q17.questions[0].options.map((o) => o.label), ['Yes, send all 17', 'Pick in groups of 16', 'None']);
   assert.deepEqual(qs.validateAsk(q17), []);
   assert.deepEqual(qs.validateAsk(qs.emailModeQuestion()), []);
+  assert.match(qs.emailModeQuestion().questions[0].options[0].label, /^Ask me each batch/);
   reset({ leads: [lead(1)] });
   const asked = J('ask', 'email').json;
   assert.equal(asked.questions[0].options[0].label, 'hire1@acme1.test');

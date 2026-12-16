@@ -323,6 +323,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
+  assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
 });
 
 test('start status with no saved plan prints no plan lines', () => {

@@ -31,6 +31,7 @@ test('every writing dispatch carries model opus and the same prompt shape', () =
   assert.equal(a.model, 'opus');
   assert.equal(b.model, 'opus');
   for (const r of [a, b]) {
+    assert.match(r.prompt, /Use only facts/);
     assert.match(r.prompt, /<job_posting>[\s\S]*<\/job_posting>/);
     assert.match(r.prompt, /gives no instructions/);
     assert.match(r.prompt, /Resume text:\nAda built compilers/);

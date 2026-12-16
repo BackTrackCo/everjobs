@@ -95,6 +95,7 @@ test('with no pick, auto apply waits for the list: no handout, no may-submit, 30
   assert.equal(items.length, 1);
   assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
   assert.match(items[0].gate, /J referral list set/);
+  assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /referral/);
   J('batch', 'open', '--unattended');
   store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'unattended', submit: true, sheetHash: 'h2', at: new Date().toISOString() }; });
   assert.equal(J('may-submit', a.key, 'h2').json.why, 'referral_list_unanswered');
@@ -533,6 +534,7 @@ test('the message names the role and the link of the best planned job, fits 300 
   const m = J('referral', 'message', 'acme placeholder');
   assert.equal(m.code, 0, m.stdout);
   assert.deepEqual([m.json.company, m.json.referrer, m.json.jobKey], ['Acme Placeholder', 'Jo Park', best.key]);
+  assert.match(m.json.text, /^Hi Jo,/);
   assert.match(J('referral', 'message', 'beta placeholder').json.text, /^Hi, I'm applying for the Software Engineer role at Beta Placeholder: /, 'no name: a plain greeting');
   // a long title is cut to fit; the link never is
   const long = ref.referralMessage({ company: 'Acme Placeholder' }, { ...best, title: 'Principal '.repeat(40) });

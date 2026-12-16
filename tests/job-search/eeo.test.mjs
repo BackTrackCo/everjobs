@@ -148,6 +148,8 @@ test('an old decline_all is kept as the current EEO text; an answers object is k
   assert.equal(J('profile', 'get').json.eeo, undefined);
   assert.equal(J('profile', 'get').json.eeoText, 'gender: placeholder', 'an answers object is kept as text');
   reset({ eeo: 'I would rather not say' });
+  const item = J('start', 'status').json.upkeep.todo.find((t) => t.id === 'old_profile_eeo');
+  assert.match(item.do, /J eeo set/);
   assert.equal(eeoTextOf({ eeo: 'decline_all' }), null, 'the reader reads only eeoText');
   assert.equal(eeoTextOf({ eeoText: ' my words ' }), 'my words');
 });

@@ -188,6 +188,7 @@ test('a link or a file by that name is refused and never followed; an unwritable
       const lines = store.loadState().uploadLines.filter((l) => /cannot be written/.test(l));
       assert.equal(lines.length, 1, 'one report line');
       fs.chmodSync(dir, 0o700);
+      assert.match(J('report', '--all').stdout, /Upload: Acme/);
     }
   } finally { fs.chmodSync(dir, 0o700); delete process.env.CLAUDE_PROJECT_DIR; }
 });
