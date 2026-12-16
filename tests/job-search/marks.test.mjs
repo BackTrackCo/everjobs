@@ -28,7 +28,9 @@ test('markOf makes the mark from the number at the two lines, and nothing else m
 test('rank makes the mark and the move from the number: fit and possible are reviewed, under 50 is skipped with the line as its reason', () => {
   reset(job(1), job(2), job(3));
   const [a, b, c] = Object.keys(store.loadState().jobs);
-  assert.match(ops([{ op: 'rank', key: a, fit: 91, line: 'ok' }]).json.error, /needs a full read/, 'no J review show before it: refused');
+  const unread = ops([{ op: 'rank', key: a, fit: 91, line: 'ok' }]);
+  assert.deepEqual([unread.json.applied, unread.json.needsFullRead], [0, [a]], 'no J review show before it: nothing lands and the job is named');
+  assert.throws(() => store.applyOp(store.loadState(), { op: 'rank', key: a, fit: 91, line: 'ok' }), /needs a full read/, 'the guard in the rank itself stays');
   read(a, b, c);
   assert.match(ops([{ op: 'rank', key: b, fit: 70, line: '  ' }]).json.error, /names its doubts/);
   assert.equal(ops([{ op: 'rank', key: a, fit: 91 }, { op: 'rank', key: b, fit: 66, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: 30, line: 'level: intern role, the person asks for senior' }]).code, 0, 'a fit job needs no line');
@@ -45,7 +47,8 @@ test('a mark that an older check sends is ignored, the person own line moves no 
   read(a);
   assert.equal(ops([{ op: 'rank', key: a, fit: 60, mark: 'fit', line: 'a doubt' }]).code, 0);
   assert.deepEqual([store.loadState().jobs[a].mark, store.loadState().jobs[a].status], ['possible', 'reviewed'], 'the number decides, not the mark');
-  assert.equal(ops([{ op: 'rank', key: b, fit: 90, mark: 'fit', line: 'ok' }]).code, 2, 'a job that J review show did not show');
+  const lone = ops([{ op: 'rank', key: b, fit: 90, mark: 'fit', line: 'ok' }]);
+  assert.deepEqual([lone.code, lone.json.applied, lone.json.needsFullRead], [0, 0, [b]], 'a job that J review show did not show takes nothing and is named');
   assert.deepEqual([store.loadState().jobs[b].mark, store.loadState().jobs[b].status], [undefined, 'new']);
   // the person's own line (`unattended.minScore`) never moves the mark, below or above 75, whatever the rank says
   for (const floor of [0, 60, 85]) {
@@ -135,7 +138,7 @@ test('review show prints each job\'s text, place, pay, open state and warnings, 
 test('review show refuses an unknown key (naming it), no key, and more than 20 keys', () => {
   reset(job(50));
   const [k] = Object.keys(store.loadState().jobs);
-  const unknown = runJobs(home, ['review', 'show', k, 'https://nope.test/1']);
+  const unknown = runJobs(home, ['review', 'show', 'https://nope.test/1']);
   assert.equal(unknown.code, 2);
   assert.match(unknown.json.error, /unknown job: https:\/\/nope\.test\/1/);
   assert.equal(unknown.json.jobs, undefined, 'nothing is printed for a refused call');
@@ -371,3 +374,16 @@ test('the second rank of one new job in one hand-in is dropped alone, and the ru
   assert.deepEqual([store.loadState().jobs[a].mark, store.loadState().jobs[b].mark, store.loadState().jobs[c].mark], ['fit', 'fit', 'possible'], 'the first rank of the job stays');
   assert.equal((store.loadState().runs || []).reduce((n, x) => n + (x.kind === 'review' ? x.items : 0), 0) - before, 3);
 });
+
+test('a hand-in of three ranks with one job not read in full lands two and names one, which stays new with no number', () => {
+  reset(job(140), job(141), job(142));
+  const [a, b, c] = Object.keys(store.loadState().jobs);
+  read(a, c);
+  const r = ops([{ op: 'rank', key: a, fit: 80, line: 'ok' }, { op: 'rank', key: b, fit: 90, line: 'ok' }, { op: 'rank', key: c, fit: 60, line: 'a doubt' }]);
+  assert.deepEqual([r.code, r.json.applied, r.json.ranked, r.json.needsFullRead], [0, 2, 2, [b]]);
+  assert.match(r.json.readNext, /read them with J review show/);
+  const jobs = store.loadState().jobs;
+  assert.deepEqual([jobs[a].mark, jobs[c].mark], ['fit', 'possible']);
+  assert.deepEqual([jobs[b].status, jobs[b].mark, jobs[b].fit], ['new', undefined, undefined]);
+});
+

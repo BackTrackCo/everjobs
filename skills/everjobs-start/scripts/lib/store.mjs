@@ -320,19 +320,21 @@ export function applyOps(ops) {
     // The second rank of one job in one hand-in is dropped the same way.
     const seen = new Set();
     const ignored = [];
+    // A rank for a `new` job that was not read in full is dropped alone too and named, so the slice can read it and send it again.
+    const unread = [];
     const live = !Array.isArray(kept) ? kept : kept.filter((o) => {
       if (!(o && o.op === 'rank' && state.jobs[o.key])) return true;
       const j = state.jobs[o.key];
-      const drop = seen.has(o.key) || (j.status !== 'new' && !j.reviewRead);
+      const drop = seen.has(o.key) || !j.reviewRead;
       seen.add(o.key);
-      if (drop) ignored.push(o.key);
+      if (drop) (j.status === 'new' && !j.reviewRead ? unread : ignored).push(o.key);
       return !drop;
     });
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
     for (const op of live) applyOp(copy, op);
     for (const op of live) applyOp(state, op);
-    return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
+    return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
 }
 
