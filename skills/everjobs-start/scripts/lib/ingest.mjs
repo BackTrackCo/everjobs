@@ -100,10 +100,11 @@ export function validateIngest(o) {
     for (const x of o.outcomes) if (!x || !isStr(x.url) || !OUTCOMES.includes(x.outcome)) return `each outcome needs a url and one of ${OUTCOMES.join(', ')}`;
     const seen = new Set();
     for (const x of o.outcomes) {
-      if (x.outcome === 'job') { const bad = badFit(x); if (bad) return bad; }
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
+    const noFit = o.outcomes.filter((x) => x.outcome === 'job').map(badFit).filter(Boolean);
+    if (noFit.length) return noFit.join('; ');
     const missing = o.batch.filter((u) => !seen.has(u));
     if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
@@ -315,11 +316,11 @@ function planPosts({ obj, state, plan }) {
         if (!post.author) return `post ${o.url} has no author in its record`;
         // An address published word for word in an X post counts like one in an HN comment; with a handle and an address
         // both, the channel is email, and the report still shows the DM link next to it with no second draft.
-        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not word for word in the post: copy it exactly, or with no contact make the post no_fit with reason no_contact`;
+        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not an address that appears in the post (a form like name [at] domain does not count); with no usable address make the post no_fit with reason no_contact`;
         channel = l.email ? 'email' : 'x';
         if (handle && handle.toLowerCase() !== String(post.author).replace(/^@/, '').toLowerCase()) return `lead ${o.url}: the handle must be the post's author from the record`;
       } else if (l.email || handle) {
-        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not word for word in the post: copy it exactly, or with no contact make the post no_fit with reason no_contact`;
+        if (l.email && !emailsIn(text).includes(l.email)) return `lead ${o.url}: the email is not an address that appears in the post (a form like name [at] domain does not count); with no usable address make the post no_fit with reason no_contact`;
         if (!l.email && handle && !text.includes(handle)) return `lead ${o.url}: the handle is not word for word in the post: copy it exactly, or with no contact make the post no_fit with reason no_contact`;
         channel = l.email ? 'email' : 'other';
       } else return `lead ${o.url}: an HN comment needs an email or a handle that appears in it; with none, make the post no_fit with reason no_contact`;

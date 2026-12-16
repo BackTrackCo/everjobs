@@ -242,7 +242,7 @@ test('an address published word for word in an X post counts like one in an HN c
   // a made-up address that is not in the post is refused
   store.updateState((s) => { s.posts = [{ url: 'https://x.com/poster_d/status/104', author: 'poster_d', source: 'x', text: 'Hiring', status: 'new' }]; });
   const bad = await ing.ingest({ obj: { ...obj, batch: ['https://x.com/poster_d/status/104'], outcomes: [{ url: 'https://x.com/poster_d/status/104', outcome: 'lead' }], leads: [{ url: 'https://x.com/poster_d/status/104', email: 'ceo@elsewhere.test' }] }, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false }), now: NOW });
-  assert.match(bad.held[0], /not word for word in the post/);
+  assert.match(bad.held[0], /not an address that appears in the post/);
   // the same checks as any email: a batch yes, 90 days, no attachment
   store.updateState((s) => { for (const l of s.leads) l.intro = { channel: l.channel, subject: l.channel === 'email' ? 'Hello' : null, text: 'A short note.', writtenAt: 'x' }; });
   assert.deepEqual(em.candidates(store.loadState()).map((c) => c.to).sort(), ['b@acme-c.test', 'jobs@acme-a.test'], 'the X lead without an address is never an email');
