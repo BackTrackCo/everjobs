@@ -143,6 +143,8 @@ test('J search paid runs each allowed search by tool id, one process, ingests wh
   const found = Object.values(st.jobs);
   assert.ok(found.length > 0 && found.every((j) => j.foundBy === 's1'));
   assert.equal(st.routed.lastSearchAt, null, 'a paid search does not reset the clock of the free search');
+  const shown = paid.printedResults([{ ...res[0], knownKeys: ['a', 'b'], refused: [{ url: 'x' }] }])[0];
+  assert.deepEqual([shown.keys, shown.knownKeys, shown.kept, shown.known, shown.refused, shown.status], [undefined, undefined, res[0].keys.length, 2, 1, 'ok'], 'counts in place of the lists');
 });
 
 test('J search paid runs under the router lock: with the lock held by a live process, nothing is paid and each search is not run', async () => {

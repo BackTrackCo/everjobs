@@ -52,7 +52,7 @@ import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValu
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
-import { recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
+import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
@@ -2007,7 +2007,10 @@ const commands = {
       if (gate) return out({ ...gate, ...(recovered.length ? { recovered } : {}) }, 4);
       const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch });
       const approval = results.some((r) => r.status === 'needs_approval');
-      return out({ results, ...(recovered.length ? { recovered } : {}), ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
+      // Counts, not lists: up to 8 entries of about 200 postings each would pass the output limit of a Bash call, and the finder reads no key from it
+      // (the jobs are in the state). The status fields come first.
+      const printed = printedResults(results);
+      return out({ results: printed, ...(recovered.length ? { recovered } : {}), ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
     }
     if (sub === 'round') {
       if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);
