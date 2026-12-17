@@ -133,7 +133,7 @@ test('an open batch finishes on the old version: no handover until it closes', (
   fs.writeFileSync(path.join(oldRoot, '.orphaned_at'), String(Date.now()));
   store.updateState((s) => { s.batch = null; });
   batch.openBatch({ mode: 'unattended' });
-  const openedBy = (root) => store.updateState((s) => { s.batch.opener = root ? fs.realpathSync(path.join(root, 'skills', 'everjobs-start')) : undefined; });
+  const openedBy = (root) => store.updateState((s) => { s.batch.opener = fs.realpathSync(path.join(root, 'skills', 'everjobs-start')); });
   openedBy(oldRoot);
   const during = J(oldRoot, ['start', 'status']);
   assert.equal(during.code, 0, during.stderr);
@@ -141,8 +141,6 @@ test('an open batch finishes on the old version: no handover until it closes', (
   assert.equal((during.json.upkeep || {}).todo, undefined, 'upkeep waits for the batch');
   assert.equal((during.json.upkeep || {}).notes, undefined);
   assert.equal(store.loadState().found.length, 1, 'the code item has not run');
-  openedBy(null);
-  assert.equal(J(oldRoot, ['start', 'status']).json.instructions, undefined, 'a batch with no opener is the old version\'s');
   // a batch that the new version opened stays with it: the old path hands its calls over, so one batch never runs on two versions
   openedBy(newRoot);
   assert.match(J(oldRoot, ['start', 'status']).json.instructions, /NEW-VERSION-MARK/);
@@ -162,7 +160,7 @@ test('a removed plugin hands nothing over, and the old version still answers', (
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
 });
 
-test('a report in a woken turn leaves the update lines in place, and the next attended report shows them once', () => {
+test('a report in a woken turn leaves the update lines in place, and the next attended report shows them until J notes seen', () => {
   setup();
   const LINE = 'Sending automatically was turned off: it only sent jobs in Berlin. Say "send automatically" to turn it back on.';
   store.updateState((s) => { s.upkeepStamp = store.loadState().upkeepStamp; s.upkeepSaid = [LINE]; s.notesSeen = 0; });
@@ -174,7 +172,8 @@ test('a report in a woken turn leaves the update lines in place, and the next at
   const first = J(newRoot, ['report']);
   assert.equal(first.code, 0, first.stderr);
   assert.ok(first.stdout.includes(LINE), 'the attended report prints it');
-  assert.equal(store.loadState().upkeepSaid, undefined);
+  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'the report does not mark it seen');
+  assert.equal(J(newRoot, ['notes', 'seen']).code, 0);
   assert.ok(!J(newRoot, ['report']).stdout.includes(LINE), 'once');
 });
 

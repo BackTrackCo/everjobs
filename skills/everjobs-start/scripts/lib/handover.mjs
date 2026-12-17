@@ -15,37 +15,27 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return path.res
 const orphanFile = (skillDir = SKILL_DIR) => path.join(pluginRoot(skillDir), '.orphaned_at');
 export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(orphanFile(skillDir));
 
-const under = (child, parent) => child === parent || child.startsWith(parent + path.sep);
-
 // The version installed_plugins.json names for everjobs@eververb, when it is a working copy of this plugin: the same files, not marked as
-// replaced. Only an entry of scope user, or of this project, with an install path inside the plugin cache of this config folder. The newest
-// `lastUpdated` wins. Null when nothing is installed.
-export function installedTarget({ skillDir = SKILL_DIR, configDir = configDirOf(), cwd = process.cwd(), installed = readInstalled(configDir) } = {}) {
+// replaced. Null when nothing is installed.
+export function installedTarget({ skillDir = SKILL_DIR, configDir = configDirOf() } = {}) {
+  const installed = readInstalled(configDir);
   const entries = ((installed && installed.plugins) || {})[PLUGIN_ID];
   if (!Array.isArray(entries)) return null;
   const here = real(pluginRoot(skillDir));
   const rel = path.relative(pluginRoot(skillDir), skillDir);
-  const cache = real(path.join(configDir, 'plugins', 'cache'));
-  const found = [];
   for (const e of entries) {
     if (!e || typeof e.installPath !== 'string') continue;
-    if (e.scope !== 'user' && !(typeof e.projectPath === 'string' && under(real(cwd), real(e.projectPath)))) continue;
     const root = real(e.installPath);
     const dir = path.join(root, rel);
-    if (!under(root, cache) || root === here || !fs.existsSync(path.join(dir, ENTRY)) || fs.existsSync(path.join(root, '.orphaned_at'))) continue;
-    found.push({ id: PLUGIN_ID, root, skillDir: dir, script: path.join(dir, ENTRY), version: e.version || null, updated: Date.parse(e.lastUpdated) || 0 });
+    if (root === here || !fs.existsSync(path.join(dir, ENTRY)) || fs.existsSync(path.join(root, '.orphaned_at'))) continue;
+    return { script: path.join(dir, ENTRY) };
   }
-  return found.sort((a, b) => b.updated - a.updated)[0] || null;
+  return null;
 }
 
-// current: not marked. unknown: marked, and installed_plugins.json cannot be read, so the old version stays and the next tick looks again.
-// replaced: marked, and the new version can take over. removed: marked, and nothing is installed to take over.
+// current: not marked. replaced: marked, and the new version can take over. removed: marked, and nothing is installed to take over.
 export function handover({ skillDir = SKILL_DIR, configDir = configDirOf() } = {}) {
   if (!orphaned(skillDir)) return { state: 'current' };
-  const installed = readInstalled(configDir);
-  if (!installed) return { state: 'unknown' };
-  const target = installedTarget({ skillDir, configDir, installed });
-  if (!target) return { state: 'removed' };
-  return { state: 'replaced', target };
+  const target = installedTarget({ skillDir, configDir });
+  return target ? { state: 'replaced', target } : { state: 'removed' };
 }
-

@@ -1526,7 +1526,7 @@ const commands = {
     const full = renderReport(s, loadOverlay(), base);
     const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
     // What changed in an update (the release notes and the lines upkeep said), for the person's turn: a woken or unattended report leaves them
-    // out, so they wait for the next attended one and the person sees them once.
+    // out, so they wait for the next attended one.
     const forPerson = attendedTurn(flags);
     const notes = forPerson ? notesText(s) : '';
     const dir = ensureDir(path.join(stateDir(), 'reports'));
@@ -1546,8 +1546,8 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
-    // An update's news rides an attended report once: the notes with the lines upkeep said (then seen). A woken turn marks none of it.
-    if (notes) { process.stdout.write(`\n${notes}\n`); updateState((st) => { st.notesSeen = LATEST_NOTE; delete st.upkeepSaid; }); }
+    // An update's news rides an attended report: the notes with the lines upkeep said. `J notes seen` marks them seen once the person has been told.
+    if (notes) process.stdout.write(`\n${notes}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     const updateAsk = attendedTurn(flags) ? autoUpdateAsk() : null;
     if (updateAsk) process.stdout.write(`\n${updateAsk}\n`);

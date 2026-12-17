@@ -210,7 +210,7 @@ export const ITEMS = [
   {
     id: 'name', kind: 'agent',
     needed: ({ profile }) => hasText(profile.resumeText) && !String((profile.facts || {}).first_name || '').trim(),
-    words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>. If the resume has no name, ask nothing now and go on: a job that needs the name asks for it with J ask facts, and no other job waits.',
+    words: () => 'The name is missing: read it from the saved resume (J resume show) and save it with J fact set first_name <name> and J fact set last_name <name>.',
   },
   {
     id: 'old_rules', kind: 'agent',
@@ -308,7 +308,7 @@ export function upkeep({ save = true, attended = false } = {}) {
   for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || i.id === 'unattended_search_copy'))) {
     if (!it.needed(ctxNow())) continue;
     const line = it.run();
-    // A line for the person is an update note: it stays in the notes (notes.mjs) until an attended `J report` prints it or `J notes seen` clears it.
+    // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen` clears it.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
   if (waiting) return null;

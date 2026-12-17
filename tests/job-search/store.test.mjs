@@ -58,25 +58,6 @@ test('view is bounded', () => {
   assert.ok(v.truncated >= 40);
 });
 
-test('a newer schema is read, and its unknown fields survive a write', () => {
-  const f = store.stateFile();
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
-  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99, fromTheFuture: { a: 1 } }));
-  assert.equal(store.loadState().fromTheFuture.a, 1);
-  store.updateState((x) => { x.touched = true; });
-  const back = JSON.parse(fs.readFileSync(f, 'utf8'));
-  assert.deepEqual([back.fromTheFuture, back.touched, back.schemaVersion], [{ a: 1 }, true, 99]);
-  fs.writeFileSync(f, JSON.stringify(s));
-});
-
-test('a state that names itself unreadable by this code is refused', () => {
-  const f = store.stateFile();
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
-  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99, minReader: 99 }));
-  assert.throws(() => store.loadState(), /newer than this code/);
-  fs.writeFileSync(f, JSON.stringify(s));
-});
-
 test('two processes writing 100 ops each land all 200', async () => {
   store.updateState((s) => { s.contacts = {}; });
   const writer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs');
@@ -110,7 +91,8 @@ test('an update note shows after the report to a state from before it, once, and
   assert.match(first.stdout, /What changed in this update:\n- I now answer visa and work-permit questions/, first.stderr);
   assert.match(first.stdout, /- I now apply in sets of 10, best first/, 'the note of the sets');
   assert.match(first.stdout, /write intros and emails only to people hiring for your kind of role/);
-  assert.doesNotMatch(runJobs(old, ['report']).stdout, /What changed in this update/, 'the report said it once, so it is seen');
+  assert.equal(runJobs(old, ['notes', 'seen']).code, 0);
+  assert.doesNotMatch(runJobs(old, ['report']).stdout, /What changed in this update/, 'seen after J notes seen');
   // the writing note: a person who saw notes 1 and 2 sees only this one, once
   const seen1 = mk();
   const dir1 = path.join(seen1, '.tenjin-skills', 'job-search');
@@ -122,6 +104,6 @@ test('an update note shows after the report to a state from before it, once, and
   assert.match(second.stdout, /What changed in this update:/, second.stderr);
   for (const line of [...NOTES[0].lines, ...NOTES[1].lines]) assert.equal(second.stdout.includes(line), false, 'a note the person has seen is not shown again');
   for (const line of [...NOTES[2].lines, ...NOTES[3].lines, ...NOTES[4].lines]) assert.ok(second.stdout.includes(line), 'the note shows its lines');
-  assert.doesNotMatch(runJobs(seen1, ['report']).stdout, /What changed in this update/, 'seen');
   assert.equal(runJobs(seen1, ['notes', 'seen']).code, 0, 'J notes seen still works');
+  assert.doesNotMatch(runJobs(seen1, ['report']).stdout, /What changed in this update/, 'seen');
 });

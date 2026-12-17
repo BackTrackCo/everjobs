@@ -30,7 +30,7 @@ const tickAt = async (skillDir, extra = {}) => {
   return watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null }, skillDir: skillOf(skillDir), configDir: config, ...extra });
 };
 
-test('handover: current, replaced, removed and unknown are told apart by files alone', () => {
+test('handover: current, replaced and removed are told apart by files alone', () => {
   const a = plugin('1.0.0');
   const b = plugin('1.1.0');
   install(b);
@@ -46,33 +46,9 @@ test('handover: current, replaced, removed and unknown are told apart by files a
   install(path.join(cache, 'missing'));
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed');
   fs.rmSync(path.join(config, 'plugins', 'installed_plugins.json'));
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'unknown', 'no installed_plugins.json: the old version stays, and the next tick looks again');
-  fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), '{ not json');
-  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'unknown');
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed', 'no installed_plugins.json: nothing is installed to take over');
   install(b);
   assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'replaced');
-});
-
-test('only the everjobs@eververb entry of this user or project, inside the plugin cache, and the newest one, is a target', () => {
-  const a = plugin('7.0.0');
-  const newer = plugin('7.2.0');
-  const older = plugin('7.1.0');
-  const outside = fs.mkdtempSync(path.join(home, 'outside-'));
-  fs.mkdirSync(path.join(outside, 'skills', 'everjobs-start', 'scripts'), { recursive: true });
-  fs.writeFileSync(path.join(outside, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), '//');
-  const entry = (root, extra = {}) => ({ scope: 'user', installPath: root, version: path.basename(root), ...extra });
-  const write = (plugins) => fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins }));
-  const target = () => (ho.installedTarget({ skillDir: skillOf(a), configDir: config, cwd: '/work/mine' }) || {}).version;
-  write({ 'everjobs@eververb': [entry(older, { lastUpdated: '2026-12-01T00:00:00Z' }), entry(newer, { lastUpdated: '2026-12-10T00:00:00Z' })] });
-  assert.equal(target(), '7.2.0', 'the newest');
-  write({ 'everjobs@eververb': [entry(newer, { scope: 'project', projectPath: '/work/other' }), entry(older)] });
-  assert.equal(target(), '7.1.0', 'another project\'s copy is not a target');
-  write({ 'everjobs@eververb': [entry(newer, { scope: 'project', projectPath: '/work', lastUpdated: '2026-12-10T00:00:00Z' }), entry(older, { lastUpdated: '2026-12-01T00:00:00Z' })] });
-  assert.equal(target(), '7.2.0', 'a copy of this project is');
-  write({ 'everjobs@everjobs-dev': [entry(newer)] });
-  assert.equal(target(), undefined, 'a dev-catalog copy is not');
-  write({ 'everjobs@eververb': [entry(outside)] });
-  assert.equal(target(), undefined, 'a path outside the plugin cache is not');
 });
 
 test('the watcher exits with "updated" and not with the stop line when a new version is installed; a removed plugin still stops it', async () => {
@@ -107,7 +83,7 @@ test('an open batch keeps the old watcher running, and it hands over when the ba
   assert.equal((await tickAt(a)).stop, true);
 });
 
-test('J report says the update once: the notes with the lines upkeep said', () => {
+test('J report says the notes with the lines upkeep said until J notes seen', () => {
   const h = tmpHome();
   const dir = path.join(h, '.tenjin-skills', 'job-search');
   fs.mkdirSync(dir, { recursive: true });
@@ -115,8 +91,9 @@ test('J report says the update once: the notes with the lines upkeep said', () =
   const first = runJobs(h, ['report']).stdout;
   assert.match(first, /What changed in this update/);
   assert.match(first, /- I moved saved job records/);
-  const second = runJobs(h, ['report']).stdout;
-  assert.doesNotMatch(second, /What changed in this update|I moved saved job records/);
+  assert.match(runJobs(h, ['report']).stdout, /What changed in this update/, 'the report does not mark them seen');
+  assert.equal(runJobs(h, ['notes', 'seen']).code, 0);
+  assert.doesNotMatch(runJobs(h, ['report']).stdout, /What changed in this update|I moved saved job records/);
   process.env.HOME = home;
   process.env.TENJIN_SKILLS_DIR = path.join(home, '.tenjin-skills');
 });

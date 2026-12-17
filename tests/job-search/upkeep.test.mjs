@@ -250,7 +250,7 @@ const seedReleased = () => {
 };
 const validStatuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).statuses;
 
-test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note stops after the attended report', async () => {
+test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note stops after J notes seen', async () => {
   const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const first = {
     'J start status': () => J('start', 'status'),
@@ -264,11 +264,10 @@ test('a state saved by the released code with a job in each status after submitt
     if (r && r.code !== undefined) assert.equal(r.code, 0, `${name}: ${(r.stdout || '').slice(0, 200)}`);
     const LINE = /moved saved job records/g;
     const prints = (x) => (x.stdout || '').match(LINE)?.length || 0;
-    let reportPrints = null;
     for (const again of [['start', 'status'], ['work'], ['report']]) {
       const x = J(...again);
       assert.equal(x.code, 0, `${name}, then ${again.join(' ')}`);
-      if (again[0] === 'report') reportPrints = prints(x);
+      assert.equal(prints(x), 1, `${name}: ${again.join(' ')} prints the line until J notes seen`);
     }
     const st = store.loadState();
     assert.deepEqual(jobs.map((j) => st.jobs[j.key].status), jobs.map(() => 'submitted'), name);
@@ -276,12 +275,10 @@ test('a state saved by the released code with a job in each status after submitt
     assert.equal(st.signals, undefined, `${name}: the counts are removed`);
     assert.ok(jobs.every((j) => st.jobs[j.key].followUpAsked === undefined), `${name}: the follow-up mark is removed`);
     assert.equal(st.applications.length, jobs.length, `${name}: the ledger is untouched`);
-    // The line repeats in each attended command until the attended J report, which prints it once and marks it seen. After that it is gone and never comes back.
-    assert.equal(reportPrints, 1, `${name}: the attended report prints the line once`);
-    assert.equal((st.upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 0, `${name}: the report marked it seen`);
+    assert.equal(J('notes', 'seen').code, 0);
     assert.equal(prints(J('start', 'status')), 0, `${name}: J start status does not say it again`);
     assert.equal(prints(J('report')), 0, `${name}: J report does not say it again`);
-    assert.equal((store.loadState().upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 0, `${name}: still none after`);
+    assert.equal((store.loadState().upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 0, `${name}: none after J notes seen`);
   }
 });
 
