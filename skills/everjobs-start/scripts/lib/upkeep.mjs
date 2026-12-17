@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { graph } from './graph.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
 import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
@@ -186,7 +187,7 @@ export const ITEMS = [
       updateState((s) => { s.fitMarkNoted = true; });
       const profile = readProfile();
       if (profile.applyMode !== 'auto_no_new' || !consentStatus(loadState()).ok) return null;
-      return "Sending by itself no longer needs a score of 90 or more. Every job marked fit now goes out by itself. To get fewer, tell me a score of your own, for example 'only send from 85 up'.";
+      return `Sending by itself no longer needs a score of 90 or more. Every job marked fit (a score of ${graph().judge.fit} or more) now goes out by itself. To get fewer, tell me a score of your own, for example 'only send from 85 up'.`;
     },
   },
   {

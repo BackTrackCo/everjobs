@@ -15,6 +15,7 @@ const report = await import(`${S}report.mjs`);
 const profileLib = await import(`${S}profile.mjs`);
 const up = await import(`${S}upkeep.mjs`);
 const ov = await import(`${S}overlay.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
 const { workList } = await import(`${S}work.mjs`);
 
 const NOW = Date.parse('2026-12-14T10:00:00Z');
@@ -160,7 +161,7 @@ test('the yes of a released state stays valid, and one note says the score bar i
   const st = store.loadState();
   assert.equal(ap.consentStatus(st, autoProfile, ov.loadOverlay()).ok, true, 'no consent question is due');
   assert.ok(st.consent.dryRun.confirmedAt, 'the test form is kept too');
-  assert.match(notes.notesText(st), /no longer needs a score of 90 or more\. Every job marked fit now goes out by itself\. To get fewer, tell me a score of your own/);
+  assert.match(notes.notesText(st), new RegExp(`no longer needs a score of 90 or more\\. Every job marked fit \\(a score of ${graph().judge.fit} or more\\) now goes out by itself\\. To get fewer, tell me a score of your own`));
   // after `notes seen` and another upkeep it does not come back
   store.updateState((x) => { x.notesSeen = notes.LATEST_NOTE; delete x.upkeepSaid; });
   up.upkeep({ save: false });
