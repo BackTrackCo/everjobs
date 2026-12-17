@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
-import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
+import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
@@ -675,7 +675,7 @@ const commands = {
       const g = guardOf(hit.rule);
       const value = flags.answer === 'same' ? { name: g.name, aliases: [company], domains: [] } : { name: g.name, aliases: [], domains: [], notCovered: [company] };
       const added = addRule({ effect: hit.rule.effect, value, words: hit.rule.words });
-      return out({ ...added, say: flags.answer === 'same' ? `${company} is the same company: ${guardSay(added)}` : `${company} is another company than ${g.name}: it is not held by that rule.` });
+      return out({ ...added, company, answer: flags.answer });
     }
     if (sub === 'add') {
       // A rule asked as a question-tool call: the chosen option's label is the person's words, with the date.
@@ -691,8 +691,7 @@ const commands = {
       const added = addRule({ effect: flags.effect, value, words });
       // A fill_only rule: the ready sheets are built again, so an attestation they ticked waits for the person.
       if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
-      const say = guardSay(added);
-      return out({ ...added, ...(say ? { say, next: 'say the `say` line to the person as printed, so a wrong name, alias or site shows now' } : {}), ...budgetNote() });
+      return out({ ...added, ...budgetNote() });
     }
     if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
     const o = loadOverlay();
@@ -862,7 +861,7 @@ const commands = {
           // needs_facts, never a fill; an unattended turn is never asked
           park(job, ['needs_facts']);
           job.awaitingApproval = false;
-          const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearLine(job, loadOverlay()) });
+          const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
           const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
           return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
@@ -2142,7 +2141,7 @@ const commands = {
       updateState((st) => { markShown(st, [`yes:${flags.key}`]); st.jobs[flags.key].approvalShown = shownNow(st.jobs[flags.key], new Date().toISOString()); }); // the application is shown with this call: no push repeats it
       {
         const prof = readProfile();
-        const ap = qs.approvalQuestions(job, applyPathOf(job, prof), { chromeOff: loadState().chrome === 'off', referral: mayBeRecordOf(prof, job.company), near: nearLine(job, loadOverlay()) });
+        const ap = qs.approvalQuestions(job, applyPathOf(job, prof), { chromeOff: loadState().chrome === 'off', referral: mayBeRecordOf(prof, job.company), near: nearHold(job, loadOverlay()) });
         const bad = ap.questions.length ? qs.validateAsk(ap, { own: false }) : []; // the form's own wording is never refused: an employer's "agency or other?" must not stop an approval
         if (bad.length) return out({ error: bad.join('; ') }, 2);
         return out(ap);
@@ -2223,7 +2222,7 @@ const commands = {
       const profile = readProfile();
       const rows = readySheets(st, profile);
       // A job at a company that only resembles a guarded one is never on the list page or in "Send all": it has its own page, which names the guard.
-      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearLine(st.jobs[r.key], loadOverlay()));
+      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearHold(st.jobs[r.key], loadOverlay()));
       const others = rows.filter((r) => !own.includes(r)).map((r) => ({ key: r.key, company: r.company, ask: `J ask approval --key ${r.key}` }));
       if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : 'nothing waits for a yes' });
       const group = flags.group === undefined ? null : Number(flags.group);

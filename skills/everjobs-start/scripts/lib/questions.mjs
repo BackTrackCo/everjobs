@@ -337,6 +337,8 @@ export function emailModeQuestion() {
 // a fact (`J approve <key> --facts`), the sheet is completed, and the yes covers the completed sheet.
 // `path` is 'ask' when the job is on a job site and on an employer site and the person chose "Ask me each job": the choice joins
 // the approval call, and a job-site pick means the person applies there (the skill opens the page and does nothing on it).
+// The facts of a near hold (guards.mjs `nearHold`), for the model to say in its own words.
+const nearFacts = (n) => `${n.company} is close to the guarded ${n.guard} (${n.effect}) and waits for the person's yes`;
 export function approvalQuestions(job, path = 'employer', { chromeOff = false, referral = null, near = null } = {}) {
   // A filled form waiting for the person (`fill_ready`): the person may be on the phone, so the notice offers "Submit it now",
   // checked by `J may-submit` on the unchanged sheet hash, next to "I'll submit in Chrome" and "Not this one".
@@ -351,7 +353,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const application = [
     ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
-    ...(near ? [`warning: ${near}`] : []),
+    ...(near ? [`warning: ${nearFacts(near)}`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
   const needs = ['Fill it', 'Employer\'s site'];
@@ -364,7 +366,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
       { label: `${siteName(job)} (you apply)`, description: `I open the job\'s page on ${siteName(job)} in your browser and give you the answers; you apply there. I do nothing on that site.` },
       { label: 'Skip this job', description: 'Do not apply to this job.' },
     ], { chromeOff, needs })
-    : approvalPage(job, { chromeOff, intro: near || '' })];
+    : approvalPage(job, { chromeOff, intro: near ? nearFacts(near) : '' })];
   // A fact the form needs: its own options word for word (at most 3, plus Skip) in a choice, else a plain question listing them.
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];

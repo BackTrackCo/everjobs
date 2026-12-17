@@ -84,14 +84,14 @@ test('the only rule that drops a job is a company the person named, on an exact 
   assert.equal(ap.companyExcluded(mkJob({ company: 'Meta' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false);
 });
 
-test('J rules add resolves a company rule, says it back, and a rule for a name without a company is refused', () => {
+test('J rules add resolves a company rule, returns its facts, and a rule for a name without a company is refused', () => {
   const home = tmpHome();
   const r = runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--value', 'Meta Platforms', '--aliases', 'Meta,Facebook', '--domain', 'meta.com', '--words', 'never Meta']);
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(r.json.value, { name: 'Meta Platforms', aliases: ['Meta', 'Facebook'], domains: ['meta.com'] });
-  assert.match(r.json.say, /^I'll never apply to Meta Platforms \(Meta, Facebook, meta\.com\)\. A company with a similar name waits for your yes\.$/);
+  assert.equal(r.json.say, undefined, 'code writes no sentence: the facts are the rule');
   const fill = runJobs(home, ['rules', 'add', '--effect', 'fill_only', '--value', 'Meta', '--words', 'only fill Meta']);
-  assert.match(fill.json.say, /^I'll only fill the forms at Meta, and you press submit\./);
+  assert.deepEqual([fill.json.effect, fill.json.value.name], ['fill_only', 'Meta']);
   assert.equal(runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--words', 'x']).code, 2);
   const again = runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { minScore: 0, hosts: ['*'], excludeCompanies: ['Acme'] } })]);
   assert.equal(again.code, 2);

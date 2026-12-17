@@ -71,22 +71,11 @@ export const guardNear = (job, overlay, effect) => {
   const hits = guardHits(job, overlay, effect);
   return !hits.some((h) => h.match === 'exact') && hits.some((h) => h.match === 'near');
 };
-// One near hold of either guard, for the line that tells the person why the job waits.
-export function nearLine(job, overlay) {
+// One near hold of either guard: the facts, for the model to say in its own words.
+export function nearHold(job, overlay) {
   for (const effect of GUARD_EFFECTS) {
     const hit = guardHits(job, overlay, effect).find((h) => h.match === 'near');
-    if (hit && !guardExact(job, overlay, effect)) {
-      const g = guardOf(hit.rule);
-      return `${job.company} may be ${g.name}, which you ${effect === 'exclude_company' ? 'asked me never to apply to' : 'asked me to only fill, never submit'}: it waits for your yes`;
-    }
+    if (hit && !guardExact(job, overlay, effect)) return { company: job.company, guard: guardOf(hit.rule).name, effect };
   }
   return null;
-}
-// What everjobs says back after it saves a guard: the exact name and the domain, in plain words.
-export function guardSay(rule) {
-  const g = guardOf(rule);
-  if (!g) return null;
-  const also = [...g.aliases.map((a) => a), ...g.domains].filter(Boolean);
-  const target = `${g.name}${also.length ? ` (${also.join(', ')})` : ''}`;
-  return rule.effect === 'exclude_company' ? `I'll never apply to ${target}. A company with a similar name waits for your yes.` : `I'll only fill the forms at ${target}, and you press submit. A company with a similar name waits for your yes.`;
 }

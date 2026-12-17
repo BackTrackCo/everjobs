@@ -175,7 +175,7 @@ export const ITEMS = [
       for (const n of names) if (!have.has(normName(n))) addRule({ effect: 'exclude_company', value: n, words: `Skip ${n} (from your setup answers)` });
       const { excludeCompanies, ...rest } = profile.unattended;
       writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
-      return `I moved ${names.length === 1 ? 'the company' : 'the companies'} you said to skip (${names.join(', ')}) to your rules. A job at a company with a similar name waits for your yes until it is resolved.`;
+      return `I moved ${names.length === 1 ? 'the company' : 'the companies'} you said to skip (${names.join(', ')}) to your rules.`;
     },
   },
   {
@@ -198,14 +198,13 @@ export const ITEMS = [
     run: () => {
       const profile = readProfile();
       const wv = wantsVersion(profile);
-      let left = 0;
       const overlay = loadOverlay();
       updateState((s) => {
-        for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; else if (unstamped(j)) left++; }
+        for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; }
         // The hash of a job left as a low score holds the wants now: save it again, so the upgrade alone brings no left job back.
         for (const j of jobsOf(s)) if (j.left && j.left.reason === 'low_score') j.left = { ...j.left, inputs: inputsHash(s, j, overlay, profile, 'low_score') };
       });
-      return `I marked the reviewed jobs with the wants they were reviewed against.${left ? ` ${left} reviewed against other places will be reviewed again.` : ''}`;
+      return null;
     },
   },
   {
@@ -270,7 +269,7 @@ export const ITEMS = [
     // names and the site, and says it back; until then a job at a company that may be it waits for the person.
     id: 'guards_unresolved', kind: 'agent',
     needed: ({ overlay }) => unresolvedGuards(overlay).length > 0,
-    words: ({ overlay }) => `A company rule is not resolved yet: ${unresolvedGuards(overlay).map((r) => `"${guardOf(r).name}" (${r.effect === 'fill_only' ? 'fill only' : 'never apply'}, ${r.id})`).join('; ')}. For each, from what you know of the company (never a search the person did not ask for), run J rules add --effect <exclude_company|fill_only> --value "<its exact name>" --aliases "<other names, if any>" --domain <its site, if you know it> --words "<the rule's words>", then say the \`say\` line that it prints in one message (in a woken turn put the lines in the report). Ask no question.`,
+    words: ({ overlay }) => `A company rule is not resolved yet: ${unresolvedGuards(overlay).map((r) => `"${guardOf(r).name}" (${r.effect === 'fill_only' ? 'fill only' : 'never apply'}, ${r.id})`).join('; ')}. For each, from what you know of the company (never a search the person did not ask for), run J rules add --effect <exclude_company|fill_only> --value "<its exact name>" --aliases "<other names, if any>" --domain <its site, if you know it> --words "<the rule's words>", then tell the person in one message, in your own words, what you saved (in a woken turn put it in the report). Ask no question.`,
   },
   {
     id: 'old_rules', kind: 'agent',
