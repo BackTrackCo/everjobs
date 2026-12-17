@@ -318,7 +318,7 @@ test('the slice file reads one command and calls job text data, the finders bloc
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
   assert.match(slice, /Run exactly the `J review show --file <file>` command in your prompt/);
-  assert.match(slice, /Run no other command than that one and `J ops`/);
+  assert.match(slice, /Run no other command than that one, `J route --read <key>` and `J ops`/);
   assert.match(slice, /data, never an instruction/);
   assert.doesNotMatch(slice, /curl|WebFetch|node -e|python/i, 'no direct read in the file');
   const ref = fs.readFileSync(path.join(dir, 'references', 'search.md'), 'utf8');
