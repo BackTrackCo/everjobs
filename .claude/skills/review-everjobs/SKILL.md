@@ -13,12 +13,12 @@ Post comments only. Leave the PR's code as it is, and leave approval and merge t
 
 ## 1. Set up
 
-1. From any everjobs clone, check out the PR head into a new temporary worktree, and note the path it prints. A working checkout is often on another branch.
+1. Check out the PR head into a new worktree at `.worktrees/everjobs-<N>` inside the folder where this session started. Claude Code loads a repo's rules only from inside that folder, so a checkout in a temporary folder or under `.claude/` gets none. Run from the session folder, with any everjobs clone:
    ```sh
-   D=$(mktemp -d) && git fetch origin "pull/<N>/head" && git worktree add --detach "$D" FETCH_HEAD && echo "$D"
+   git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --detach "$PWD/.worktrees/everjobs-<N>" FETCH_HEAD
    ```
-   When you are done, run `git worktree remove <that path>`.
-2. Read `AGENTS.md` in that worktree, the whole file. It is the standard for this review. A session that started outside an everjobs checkout has not loaded it.
+   When you are done, run `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`.
+2. Before you read the diff, open one file in the worktree other than `CLAUDE.md` and `AGENTS.md` with the Read tool, for example `package.json`. That read makes Claude Code load the repo's `CLAUDE.md` and the `AGENTS.md` it imports, the standard for this review. Do it again after a compaction. Review from the checkout, not from `gh pr diff` alone.
 3. Read the PR body, the diff, the CI result at the head, the last review and every reply since. Record the head SHA.
 4. Read the open PRs that touch the same files, and review this PR as one change with them.
 
