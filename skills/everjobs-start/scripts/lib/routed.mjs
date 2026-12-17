@@ -6,7 +6,6 @@ import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { recordPaidCall, sourcesOff } from './money.mjs';
 import { isNeverAutomated } from './platforms.mjs';
-import { inPeriodSet, stillLeft } from './work.mjs';
 import { companyNames, nameMatches, websiteOf } from './company.mjs';
 import { employerName } from './employer.mjs';
 import { bigEmployerMatch, isSmall } from './warmpath.mjs';

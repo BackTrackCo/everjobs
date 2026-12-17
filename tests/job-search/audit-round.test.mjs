@@ -321,7 +321,7 @@ test('other_system comes back when a release takes the host off the deny list, a
 const graphObj = (await import(`${S}graph.mjs`)).graph();
 
 test('sign_in comes back when the person says they have an account on that host: J fact set account', () => {
-  const j = noPosting(1, { otherSystem: { system: 'Workday', url: 'https://acme.wd1.test/jobs' } });
+  const j = noPosting(1, { employerWebsite: 'https://acme.wd1.test/jobs' });
   const k = noPosting(2);
   reset([j, k]);
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);

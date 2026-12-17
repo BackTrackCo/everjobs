@@ -135,7 +135,7 @@ test('SKILL.md sends the money asks to setup.md, names no LinkedIn install offer
 
 // ---- the ask lists everything, with each price ---------------------------------------------------
 const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
-const FIXTURE_FOR = { board_search: ['exa-search', 'step2'], job_postings: ['job-postings', 'step2'], event_posts_x: ['x-posts', 'step2'], careers_page: ['careers-page', 'step2'], page_search: ['exa-search', 'step2'], people_search: ['people-search', 'step2'], company_lookup: ['company-lookup', 'step2'], linkedin_profile: ['linkedin-profile', 'step2'] };
+const FIXTURE_FOR = { board_search: ['exa-search', 'step2'], job_postings: ['job-postings', 'step2'], event_posts_x: ['x-posts', 'step2'], page_search: ['exa-search', 'step2'], people_search: ['people-search', 'step2'], company_lookup: ['company-lookup', 'step2'], linkedin_profile: ['linkedin-profile', 'step2'] };
 
 test('each price estimate equals its fixture\'s recorded cost, plus 15% for a routed query only, rounded up to a tenth of a cent', () => {
   assert.equal(graph.prices.checkedAt, '2026-12-01');

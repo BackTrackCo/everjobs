@@ -161,7 +161,7 @@ test('the mode description says it prepares, shows and waits for the yes; the fi
   assert.doesNotMatch(text, /shortlisted it from the report|said yes to a list|Want me to prepare|offer to prepare/i);
 });
 
-const mine = (n, fit, company) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company, fit, title: `Role ${n}`, v: 1 });
+const mine = (n, fit, company) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, company, fit, title: `Role ${n}`, v: 1 });
 
 test('the default report is short: a count line, the planned jobs, what needs the person now, and the --all line; --all is the full report', () => {
   const ready = planned(6, { status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] } });

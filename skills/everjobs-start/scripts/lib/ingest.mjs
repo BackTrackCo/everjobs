@@ -4,16 +4,15 @@ import { boardTarget, fetchBoard } from './boards.mjs';
 import { employerName } from './employer.mjs';
 import { companyNames, nameMatches } from './company.mjs';
 import { applyOp, bump, normLabel } from './store.mjs';
-import { classifyLinks, probeBoards } from './employer.mjs';
+import { classifyLinks } from './employer.mjs';
 import { park } from './work.mjs';
-import { HN_SITE, isNeverAutomated, isYc, linkedinOf, lookupDue, siteLinksOf } from './platforms.mjs';
-import { parseBoardUrl } from './boards.mjs';
+import { HN_SITE, isNeverAutomated, isYc, lookupDue, siteLinksOf } from './platforms.mjs';
 import { contentHash, mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
-import { loadState, updateState } from './store.mjs';
+import { updateState } from './store.mjs';
 import { flattenRaw } from './websearch.mjs';
 import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 
@@ -225,13 +224,12 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     // A project on a freelance marketplace has no employer name and no employer board: no probe, no careers lookup. It is keyed by its
     // own link and stays "apply yourself": the person opens it and answers on the site.
     if (isStr(p.marketplace)) {
-      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, unresolved: 'marketplace', otherSystem: null, workAtStartupUrl: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
+      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
       plan.unresolved++;
       return;
     }
     let boardJob = null;
     let ep = null;
-    let unresolved = null;
     if (cl.target) {
       const t = cl.target;
       const b = await getBoard(t);
@@ -247,34 +245,21 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
         plan.refused.push({ title: p.title || '', company: p.employer || '', url: p.sourceUrl || '', why: `the job is not on its board ${t.ats}:${t.token} any more (closed)` });
         return;
       }
-      ep = { url: t.url, system: t.ats, token: t.token, jobId: String(t.jobId), source: 'apply_link', confidence: 'exact', checkedAt: new Date(now).toISOString() };
-    } else {
-      // Step 2: board probes, free, at most nine requests.
-      const r = await probeBoards({ ...p }, { fetch, now });
-      if (r.match) {
-        boardJob = r.match.job;
-        ep = r.match.employerPosting;
-      } else {
-        unresolved = r.reason;
-        if (!p.applyLinks.length && r.reason === 'no_board') unresolved = 'no_apply_link';
-        if (cl.yc && !cl.other && ['no_board', 'no_apply_link', 'unconfirmed_board', 'no_match'].includes(unresolved)) unresolved = 'yc_platform_only';
-      }
+      ep = { url: t.url, system: t.ats, token: t.token, jobId: String(t.jobId), source: 'apply_link', checkedAt: new Date(now).toISOString() };
     }
     if (tooOld && ep) screen.warnings.push(`posted ${String(p.postedAt).slice(0, 10)}, still open`);
     if (ep) {
       slots[i].push({ ...boardJob, siteLinks: siteLinksOf(p.applyLinks), openConfirmed: true, company: boardJob.company && boardJob.company !== ep.token ? boardJob.company : p.employer, salary: boardJob.salary || salaryText(p.salary), posted: boardJob.posted || p.postedAt, warnings: screen.warnings, via, employerPosting: ep, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), fromPost: p.sourceUrl });
       return;
     }
-    // Unresolved (including older postings with no confirming Greenhouse/Lever/Ashby board): kept with a warning so review and
-    // the person decide; never reaches the apply queue without an exact or confirmed posting.
+    // No board link: the job is kept with a warning and goes to the browser at its own link (a link off the deny list), or to the lookup.
     const key = p.applyLinks.length ? p.applyLinks[0].url : p.sourceUrl;
-    const yc = p.applyLinks.map((l) => l.url).find((u) => /workatastartup\.com/.test(u)) || p.applyLinks.map((l) => l.url).find(isYc) || null;
     const unconfirmedWarn = tooOld && p.postedAt ? `posted ${String(p.postedAt).slice(0, 10)}, not confirmed open` : 'not confirmed open';
     // A job made from a post carries the post's own text (the start, any pay line from the middle, and the end, as a board job does), not the model's line.
     // only when the posting belongs to the outcome of that same post: a posting never gets the text of another post
     const src = (obj.outcomes || []).some((o) => o.url === p.sourceUrl && o.outcome === 'job') ? (state.posts || []).find((x) => x.url === p.sourceUrl) : null;
     const sourceText = src ? String(src.body || src.text || '').replace(/\s+/g, ' ').trim() : '';
-    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, unresolved, fromPost: p.sourceUrl, otherSystem: cl.other, workAtStartupUrl: unresolved === 'yc_platform_only' ? yc : null, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
+    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, fromPost: p.sourceUrl, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
     plan.unresolved++;
   });
   for (const j of slots.flat()) {

@@ -36,7 +36,7 @@ test('web search: a board link is not read by code, it goes to the post review l
   assert.equal(s.posts[0].url, 'https://job-boards.greenhouse.io/acme/jobs/77');
 });
 
-test('web search: a LinkedIn or Indeed result is used from the result only, never fetched, and goes through the employer steps', async () => {
+test('web search: a LinkedIn or Indeed result is used from the result only, never fetched, and is kept for review', async () => {
   reset();
   const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 5, title: 'Software Engineer' }]) });
   const r = await run(webDoc([
@@ -47,7 +47,7 @@ test('web search: a LinkedIn or Indeed result is used from the result only, neve
   assert.ok(f.calls.every((u) => !/linkedin|indeed/.test(u)));
   const jobs = Object.values(store.loadState().jobs);
   const acme = jobs.find((j) => j.company === 'Acme');
-  assert.equal(acme.employerPosting.source, 'board_probe', 'the platform result resolved to the employer board');
+  assert.equal(acme.employerPosting, null, 'a platform result is kept as it is: no board is probed');
   const globex = jobs.find((j) => j.company === 'Globex');
   assert.equal(globex.employerPosting, null);
   assert.ok(globex.warnings.includes('not confirmed open'));
@@ -132,7 +132,7 @@ test('a job with no page code checked stays in the report and never enters the a
   assert.equal(r.handout, null);
   j.employerPosting = page;
   assert.ok(ap.applyNext({ state: s, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, overlay: empty, mode: 'attended', now: NOW, batchOpen: true }).handout);
-  const u = mkJob({ employerPosting: null, openConfirmed: false, unresolved: 'no_board', warnings: ['not confirmed open'], applyLinks: ['https://x.test/1'] });
+  const u = mkJob({ employerPosting: null, openConfirmed: false, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, warnings: ['not confirmed open'], applyLinks: ['https://x.test/1'] });
   const s2 = store.emptyState();
   s2.jobs[u.key] = u;
   assert.match(report.renderReport(s2, empty, { now: NOW }), /Apply yourself \(1\)/);

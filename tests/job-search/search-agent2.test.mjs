@@ -462,7 +462,7 @@ test('J leads mark on a post with no lead is no error', async () => {
   assert.match(r.json.note, /no lead/);
 });
 
-test('the board probes of one hand-in run at the same time, and the jobs keep the order of the file', async () => {
+test('the jobs of one hand-in keep the order of the file', async () => {
   reset();
   let inFlight = 0;
   let most = 0;
@@ -470,7 +470,6 @@ test('the board probes of one hand-in run at the same time, and the jobs keep th
   const list = Array.from({ length: 12 }, (_, i) => posting(100 + i, { applyLinks: [], employer: `Probe ${i}` }));
   const out = await ing.ingest({ obj: doc(list), state: store.loadState(), profile, overlay: empty, fetch: f, now: NOW });
   assert.equal(out.added, 12);
-  assert.ok(most > 1, `requests ran at the same time (most ${most})`);
   assert.deepEqual(out.keys.map((k) => k.slice(-3)), list.map((p) => p.sourceUrl.slice(-3)), 'the order of the file');
 });
 

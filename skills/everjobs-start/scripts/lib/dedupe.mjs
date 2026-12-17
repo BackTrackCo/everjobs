@@ -107,7 +107,7 @@ export function contentHash(job) {
 }
 
 // What a resolved job keeps when the same link comes back from a search that did not resolve it.
-const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'unresolved', 'otherSystem', 'workAtStartupUrl', 'siteLinks'];
+const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
 
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
@@ -164,7 +164,7 @@ export function mergeJobs(state, swept, nowIso) {
 // A job read from a Greenhouse, Lever or Ashby board is the employer's own posting.
 function derivePosting(j, nowIso) {
   if (!j.sourceId || !j.board || !['greenhouse', 'lever', 'ashby'].includes(j.ats)) return null;
-  return { url: j.url, system: j.ats, token: j.board.split(':')[1], jobId: j.sourceId, source: 'apply_link', confidence: 'exact', checkedAt: nowIso };
+  return { url: j.url, system: j.ats, token: j.board.split(':')[1], jobId: j.sourceId, source: 'apply_link', checkedAt: nowIso };
 }
 
 export function duplicateWithin(state, job, now, days) {

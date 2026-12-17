@@ -68,8 +68,7 @@ export function openPage(url, { spawn = spawnSync, platform = process.platform, 
 // The page to open for a job: its employer posting in "Find the jobs" (open_only); in every stronger mode only the fallback, a job
 // the skill must not or cannot fill (its application on a deny-listed host, or a stop at a login or a bot check).
 export function openUrlOf(job, profile = {}) {
-  if (profile.applyMode === 'open_only') return job.employerPosting && job.sheet ? job.employerPosting.url : job.otherSystem ? job.otherSystem.url : null;
-  if (job.otherSystem && job.otherSystem.url) return job.otherSystem.url;
+  if (profile.applyMode === 'open_only') return job.employerPosting && job.sheet ? job.employerPosting.url : null;
   if (job.parked && job.employerPosting && job.parked.reasons.some((r) => ['captcha', 'login', 'sign_in'].includes(r))) return job.employerPosting.url;
   return null;
 }

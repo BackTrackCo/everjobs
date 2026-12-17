@@ -10,11 +10,10 @@ const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs'
 const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const careers = await import('../../skills/everjobs-start/scripts/lib/suppliers/careers.mjs');
 const people = await import('../../skills/everjobs-start/scripts/lib/suppliers/people.mjs');
 const { read } = await reader();
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
-const FX = Object.fromEntries(['careers-page', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
+const FX = Object.fromEntries(['people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
 const sp = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
 const run = (name, key = 'step2') => ({ ...FX[name][key].envelope, result: JSON.stringify(FX[name][key].envelope.result) });
 const empty = { rules: [], lessons: [] };
@@ -34,36 +33,6 @@ function fake(script) {
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
 const needOf = (kind, fields, text = 'x') => ({ kind, text, fields, query: fields });
-
-// ---- the careers-page finder -----------------------------------------------------------
-test('careers: the mapper always sends an absolute https URL', () => {
-  for (const [site, want] of [['anthropic.com', 'https://anthropic.com'], ['https://www.anthropic.com', 'https://www.anthropic.com'], ['http://acme.test', 'https://acme.test'], ['  acme.test ', 'https://acme.test']]) assert.deepEqual(careers.mapper({ website: site }), { url: want });
-  assert.throws(() => careers.mapper({ website: '' }), /no employer website/);
-});
-
-test('careers: a Greenhouse board becomes a board candidate; another vendor or no board gives only the page URL', () => {
-  const rec = FX['careers-page'].step2.envelope.result;
-  const a = read('careers_page', rec, { jobKey: 'k', website: 'anthropic.com' });
-  assert.deepEqual([a.boardLinks, a.careersUrl, a.found, a.careersPageOnly], [['https://boards.greenhouse.io/anthropic'], 'https://www.anthropic.com/careers/jobs', true, false]);
-  const other = { result: { found: true, careers_page: { url: 'https://acme.test/jobs' }, open_positions: { vendor: 'workday', board: 'acme', count: 3 } } };
-  const b = read('careers_page', other, { jobKey: 'k', website: 'acme.test' });
-  assert.deepEqual([b.boardLinks, b.careersPageOnly], [[], true]);
-  const none = read('careers_page', { result: { found: false } }, { jobKey: 'k', website: 'acme.test' });
-  assert.deepEqual([none.boardLinks, none.careersPageOnly, none.careersUrl], [[], false, 'https://acme.test']);
-  for (const v of ['lever', 'ashby']) assert.match(read('careers_page', { result: { found: true, careers_page: { url: 'https://a.test/c' }, open_positions: { vendor: v, board: 'acme' } } }, { jobKey: 'k', website: 'a.test' }).boardLinks[0], new RegExp(v === 'lever' ? 'jobs\\.lever\\.co/acme' : 'jobs\\.ashbyhq\\.com/acme'));
-  assert.throws(() => read('careers_page', { result: {} }, { jobKey: 'k', website: 'a.test' }), /none of found was found/);
-});
-
-test('a rejected input is the mapper\'s bug: that search is held with the reason and never resent', async () => {
-  const rej = FX['careers-page'].step2_rejected.envelope;
-  const f = fake({ answers: [sp('careers-page'), rej] });
-  const [r] = await router.runRound([needOf('careers_page', { jobKey: 'k', website: 'anthropic.com' })], { client: client(f) });
-  assert.equal(r.ok, false);
-  assert.equal(r.status, rej.status);
-  assert.match(r.reason, /rejected this input before any payment/);
-  assert.equal(f.log().filter((l) => l.call).length, 2, 'the run was sent once, never again');
-  assert.deepEqual(careers.mapper({ website: FX['careers-page'].step2_rejected.input.url }), { url: 'https://anthropic.com' }, 'the fixed mapper no longer sends the bare domain');
-});
 
 // ---- the people search -------------------------------------------------------------------
 test('people: the mapper sends the company website and titles, a location only with a city, and the count', () => {

@@ -181,14 +181,14 @@ test('J open opens the exact https URL in the default browser, allows a deny-lis
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {
-    const j = ready(11, { otherSystem: { system: 'linkedin.com', url: 'https://www.linkedin.com/jobs/view/9' } });
+    const j = ready(11, { parked: { key: 'login', reasons: ['login'] } });
     reset([j]);
     const item = work.workList({ now: NOW }).items.find((i) => i.key === j.key);
-    assert.equal(item.reason, 'open_ready', 'a job on a deny-listed host falls back to opening the page');
+    assert.equal(item.reason, 'open_ready', 'a job the browser stopped at falls back to opening its page');
     assert.equal(item.waitsForPerson, true);
     const r = J('open', j.key);
     assert.equal(r.json.opened, 1, r.stdout);
-    assert.deepEqual(f.urls(), ['https://www.linkedin.com/jobs/view/9']);
+    assert.deepEqual(f.urls(), [j.employerPosting.url]);
     assert.ok(store.loadState().jobs[j.key].openedAt);
     assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === j.key && i.reason === 'open_ready'), false, 'opened pages are not due again');
     J('submitted', j.key);

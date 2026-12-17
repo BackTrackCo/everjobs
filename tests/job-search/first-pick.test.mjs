@@ -158,7 +158,7 @@ test('one push once the list is shown, which nothing rides on; a kept pick pushe
 });
 
 test('the count of jobs to apply to yourself leaves out a job already sent and one the person applied to by hand', () => {
-  const own = (n, over = {}) => checked(n, { employerPosting: null, unresolved: true, ...over });
+  const own = (n, over = {}) => checked(n, { employerPosting: null, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, ...over });
   fresh([own(1), own(2, { status: 'submitted' }), own(3)], { record: ['--no-pick'] });
   const imp = path.join(home, 'applied-own.json');
   fs.writeFileSync(imp, JSON.stringify([{ company: 'Co3', title: 'Engineer 3', url: key(3), appliedAt: '2026-11-01' }]));

@@ -8,6 +8,7 @@ import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
+import { applyLinkOf } from './platforms.mjs';
 import { alreadyApplied } from './fillonly.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
@@ -22,15 +23,8 @@ import { placesOf, remoteOf } from './profile.mjs';
 const scoreOf = (j) => (j.mark === 'possible' ? `${j.fit ?? '?'} possible` : j.fit ?? '?');
 
 export const REASONS = {
-  no_apply_link: 'no apply link in the posting',
-  no_board: 'no board of the employer was found',
-  no_match: 'the employer board has no matching job',
-  unconfirmed_board: 'only a board that may not be the employer\'s was found',
-  multiple_matches: 'more than one job on the board matches',
-  no_careers_page: 'no careers page on the employer\'s own site lists the job',
-  sign_in_wall: 'the careers page needs a sign-in',
   marketplace: 'a project on a freelance site; open it and answer on the site',
-  yc_platform_only: 'a Y Combinator job with no employer posting found; apply at its Y Combinator link',
+  no_page: 'no page was found where this job can be applied to',
 };
 
 // An intro is a draft. An email to an address the poster published goes through the Gmail connector after the person's yes
@@ -94,7 +88,7 @@ export function keptState(j, profile = {}) {
   const path = applyPathOf(j, profile);
   if (path === 'site') return `getting your answers for ${siteName(j)}`;
   if (path === 'ask') return "I'll ask you where to apply";
-  return j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) ? 'reading the form' : "finding the company's own page";
+  return applyLinkOf(j) ? 'reading the form' : "finding the company's own page";
 }
 // Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
 const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
@@ -174,7 +168,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
-  const mine = jobs.filter((j) => !j.employerPosting && j.unresolved && live(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
+  const mine = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && live(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
@@ -276,9 +270,9 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   L.push(`## New jobs (${fresh.length})`);
   for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);
   if (fresh.length > 20) L.push(`- and ${fresh.length - 20} more`);
-  const okEp = (j) => j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence);
+  const okEp = (j) => Boolean(j.employerPosting);
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));
-  const waiting = jobs.filter((j) => j.status === 'new' && !j.unresolved);
+  const waiting = jobs.filter((j) => j.status === 'new');
   L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an employer posting ready to apply on (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
   const codeDrops = state.lastIngestDrops || [];
   if (codeDrops.length) {
@@ -302,16 +296,12 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   if (leftItems.length) L.push('', `Left until the next period or news (${leftItems.length}): ${leftItems.map(([k, v]) => `${k} (${v.reason})`).join(', ')}`);
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
   L.push('', `## Found on the employer's site (${found.length})`);
-  for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source}, ${j.employerPosting.confidence})`);
-  const unresolved = jobs.filter((j) => !j.employerPosting && j.unresolved && !['skipped', 'closed'].includes(j.status));
-  const onSite = unresolved.filter((j) => j.otherSystem);
-  L.push('', `## Apply on the employer's site (${onSite.length})`);
-  for (const j of onSite) L.push(`- ${j.title}, ${j.company}: ${j.otherSystem.url} (${j.otherSystem.system}; that site's terms ban automated use)`);
-  const ay = unresolved.filter((j) => !j.otherSystem);
+  for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
+  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !['skipped', 'closed'].includes(j.status));
   L.push('', `## Apply yourself (${ay.length})`);
   for (const j of ay.slice(-20)) {
-    const links = j.workAtStartupUrl ? [j.workAtStartupUrl] : (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
-    L.push(`- ${j.title}, ${j.company}: ${REASONS[j.unresolved] || j.unresolved}. ${links.join(' | ')}`);
+    const links = (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
+    L.push(`- ${j.title}, ${j.company}: ${j.marketplace ? REASONS.marketplace : REASONS.no_page}. ${links.join(' | ')}`);
   }
   const firstHosts = firstApplicationHosts(state);
   if (firstHosts.length) {

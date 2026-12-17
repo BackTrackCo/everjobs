@@ -52,7 +52,7 @@ test('the deny list holds the sites named in the plan, and only the deny list ga
 
 test('classifyLinks no longer reports other systems; other_system means a deny-listed host only', () => {
   const r = emp.classifyLinks([{ url: 'https://acme.wd1.myworkdayjobs.com/en/job/1' }, { url: 'https://www.linkedin.com/jobs/view/3' }]);
-  assert.equal(r.other, null);
+  assert.equal(r.other, undefined);
   assert.equal(r.platform.length, 1);
 });
 

@@ -106,9 +106,9 @@ test('a claim ends when its result is ingested, when the item is left, and when 
   J('work', '--commit');
   const claims = () => Object.keys(store.loadState().claims || {}).map((k) => k.split('|')[0]).sort();
   assert.deepEqual(claims(), [a.key, b.key, c.key].sort());
-  // ingest of the careers-page result for a job
+  // ingest of the page lookup for a job
   const file = path.join(dir(), 'careers.json');
-  fs.writeFileSync(file, JSON.stringify({ need: 'careers_page', jobKey: a.key, careersUrl: 'https://co5.test/careers', status: 'fulfilled', boardLinks: [], otherLinks: [] }));
+  fs.writeFileSync(file, JSON.stringify({ need: 'careers_page', jobKey: a.key, status: 'fulfilled', applyUrl: null, reason: 'none found' }));
   J('ingest', file);
   assert.ok(!claims().includes(a.key), 'ingest ends the claim');
   // J leave ends it too

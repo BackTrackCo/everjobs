@@ -138,10 +138,10 @@ test('monthlyEstimate follows the prices in graph.json, the interval and the num
   // a dearer price raises the month by the same factor on that part
   const graph = gmod.graph(); // the same cached object that the library reads
   const before = prices.monthlyEstimate({ frequency: 'daily' }, empty, NOW).parts.applicationPages;
-  graph.prices.needs.careers_page.estimateCents *= 2;
+  graph.prices.needs.page_search.estimateCents *= 2;
   graph.prices.needs.posting_read.estimateCents *= 2;
   const after = prices.monthlyEstimate({ frequency: 'daily' }, empty, NOW).parts.applicationPages;
-  graph.prices.needs.careers_page.estimateCents /= 2;
+  graph.prices.needs.page_search.estimateCents /= 2;
   graph.prices.needs.posting_read.estimateCents /= 2;
   assert.ok(Math.abs(after - 2 * before) < 0.2);
   // more rounds cost more; a bigger number for each round costs more; as many as possible is the most

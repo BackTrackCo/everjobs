@@ -96,7 +96,7 @@ export function planTargets(state) {
   for (const j of Object.values(state.jobs || {})) {
     if (!LIVE.includes(j.status) || !j.employerPosting || !j.company) continue;
     const k = employerName(j.company);
-    const yc = [...(j.applyLinks || []), j.workAtStartupUrl, ...(j.siteLinks || []).map((s) => s.url)].some((u) => /(^|\.)ycombinator\.com|workatastartup\.com/.test(String(u || '').replace(/^https?:\/\//, '').split('/')[0]));
+    const yc = [...(j.applyLinks || []), ...(j.siteLinks || []).map((s) => s.url)].some((u) => /(^|\.)ycombinator\.com|workatastartup\.com/.test(String(u || '').replace(/^https?:\/\//, '').split('/')[0]));
     t.set(k, { company: j.company, key: k, yc: yc || (t.get(k) || {}).yc || false, source: 'planned' });
   }
   return [...t.values()];

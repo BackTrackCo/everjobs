@@ -29,11 +29,10 @@ test('a valid file: the Greenhouse posting is verified on its board and queued; 
   const job = jobs.find((j) => j.employerPosting);
   assert.equal(job.url, `https://boards.greenhouse.io/figma/jobs/${liveId}`);
   assert.equal(job.board, 'greenhouse:figma');
-  assert.equal(job.employerPosting.confidence, 'exact');
   assert.equal(job.employerPosting.source, 'apply_link');
   const open = jobs.find((j) => !j.employerPosting && j.company === 'Globex');
   assert.equal(open.company, 'Globex');
-  assert.equal(open.unresolved, 'unconfirmed_board', 'a board answered under the guessed name, but it is Figma, not Globex');
+  assert.equal(open.employerPosting, null, 'no board is probed: the job goes to review with its own link');
   assert.equal(open.status, 'new');
   const paris = jobs.find((j) => j.company === 'Initech');
   assert.ok(paris, 'Paris posting reaches review');
@@ -144,22 +143,19 @@ test('the report: new jobs with their board, apply yourself with a reason, held 
   const s = store.loadState();
   s.held.push({ reason: 'source_empty', detail: 'Figma (greenhouse:figma): http 500' });
   const text = report.renderReport(s, empty, { now: NOW });
-  assert.match(text, /0 reviewed jobs have an employer posting ready to apply on \(no board yet\); 1 new job still waits for review\./);
-  assert.match(text, /## Apply yourself \(2\)[\s\S]*Globex: only a board that may not be the employer's was found\. https:\/\/www\.example-jobs\.test\/view\/2/);
+  assert.match(text, /0 reviewed jobs have an employer posting ready to apply on \(no board yet\); 3 new jobs still wait for review\./);
   assert.match(text, /## Sources held this run[\s\S]*http 500/);
   assert.doesNotMatch(text, /Watched boards/);
   assert.match(text, /Cost the router reported: \$0\.01/);
   assert.doesNotMatch(text, /did not run/);
 });
 
-test('the ready count: only reviewed jobs with an exact or confirmed employer posting', async () => {
+test('the ready count: only reviewed jobs with an employer posting', async () => {
   reset();
   await run(doc());
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an employer posting ready/);
   store.updateState((st) => { for (const j of Object.values(st.jobs)) if (j.employerPosting) j.status = 'reviewed'; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 reviewed job has an employer posting ready to apply on \(greenhouse:figma\); 0 new jobs still wait/);
-  store.updateState((st) => { for (const j of Object.values(st.jobs)) if (j.employerPosting) j.employerPosting.confidence = 'unconfirmed'; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an employer posting ready/);
+  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 reviewed job has an employer posting ready to apply on \(greenhouse:figma\); 2 new jobs still wait/);
 });
 
 test('the "routed search did not run" row names the reason', async () => {

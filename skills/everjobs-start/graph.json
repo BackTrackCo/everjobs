@@ -204,7 +204,6 @@
     "defaultHour": 7
   },
   "unattendedWindow": {
-    "verifiedHours": 24,
     "duplicateDays": 90
   },
   "staleListingDays": 60,
@@ -227,7 +226,6 @@
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
   "needTemplates": {
-    "careers_page": "find the careers page of {company} from its website {url} and the job board it uses",
     "linkedin_profile": "read the public LinkedIn profile at {url}: return the profile as JSON",
     "people_search": "people search: {role} at {company} ({url}){where}",
     "people_search_warm": "people search: people at {company} ({url}) who worked at {past} before",
@@ -270,11 +268,6 @@
         "via": "tool_id",
         "providerUsd": 0.001,
         "estimateCents": 0.1
-      },
-      "careers_page": {
-        "via": "routed_query",
-        "providerUsd": 0.005,
-        "estimateCents": 0.6
       },
       "page_search": {
         "via": "tool_id",

@@ -29,8 +29,6 @@ export const POST_BATCH = 100;
 // offer; the question comes after that report, never from a word in a post ("no contractors" is not an offer).
 const FREELANCE_CHECK = 'The person has not said whether they want freelance or contract work. Add "freelanceOffer": true to the ingest file when an employer or a client in this batch hires for freelance or contract work (a contract role, a fixed engagement, 1099 work). A post that only names such work, as in "no contractors", or a person who offers their own services, is not such an offer.';
 const ASK_FREELANCE = { why: 'a post review found a freelance or contract offer', question: 'J ask freelance', then: 'J freelance set off|also|only, with the answer' };
-const HOUR = 3600000;
-const DAY = 24 * HOUR;
 const GATES = {
   referral_list: 'Sending automatically waits for one answer for the kept jobs: which of their companies can refer the person. In an attended turn, ask it once with `J ask after-pick` (its Referrals page, in one card with any missing form answers). On a wake, ask nothing: the item holds and the `notify` line tells the person. When the person picks or names the companies they can get a referral at, or says none, run `J referral list set --words "<their words>" --json \'[{"company":"Acme","referrer":"Jo"}]\'`, with each company and any referrer name taken from their answer ([] for none). Never guess a company.',
   referral_pending: 'A referral the person waits for is due for its follow-up: ask "Is your referral at <company> in?" (`J ask referral` builds it), then record `J referral in <company>`, `J referral notyet <company>` or `J referral without <company>`. Until then, the jobs at that company wait: none joins an approval or a round.',
@@ -106,8 +104,8 @@ export const itemKind = (key) => (key === 'search' || key === 'web' || String(ke
 const RULE_EFFECTS = ['exclude_company', 'place', 'remote'];
 export const rulesVersion = (overlay) => (overlay.rules || []).filter((r) => RULE_EFFECTS.includes(r.effect)).map((r) => `${r.effect}=${r.value}`).sort().join('|');
 const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
-// The host a sign-in wall sits on: the other system's page, else the employer's site, else the posting.
-export const signInHost = (job) => hostOf((job.otherSystem && job.otherSystem.url) || job.employerWebsite || (job.employerPosting && job.employerPosting.url) || (job.applyLinks || [])[0] || '');
+// The host a sign-in wall sits on: the employer's site, else the posting.
+export const signInHost = (job) => hostOf(job.employerWebsite || (job.employerPosting && job.employerPosting.url) || (job.applyLinks || [])[0] || '');
 export const hasAccount = (profile, job) => {
   const host = signInHost(job);
   return Boolean(host) && String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean).map(hostOf).some((a) => a === host || host.endsWith(`.${a}`) || a.endsWith(`.${host}`));
@@ -401,12 +399,6 @@ function jobItems(state, overlay, now, profile) {
     }
     if (lookupDue(j) && (j.lookup || (j.status === 'reviewed' && inPeriod(j)))) {
       items.push({ key: j.key, reason: 'employer_page', title: j.title, company: j.company, place: j.city || '', website: j.employerWebsite || null, ...(j.lookup ? { stoppedAs: j.lookup.kind } : {}), gate: GATES.employer_page });
-      continue;
-    }
-    // A job confirmed from the employer's careers page (a system with no board API) is open while that page lists it: the
-    // re-verify reads the page again once the last check is a day old.
-    if (!waits && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.employerPosting && !j.employerPosting.token && j.employerPosting.source === 'careers_page' && (!j.verifiedAt || now - Date.parse(j.verifiedAt) > graph().unattendedWindow.verifiedHours * HOUR)) {
-      items.push({ key: j.key, reason: 'employer_page', title: j.title, company: j.company, website: j.employerWebsite || null, reverify: true, careersUrl: j.employerPosting.url, gate: GATES.employer_page });
       continue;
     }
     // A job the person applies to on a job site: open its page and show the prepared answers, then ask once whether they applied.
