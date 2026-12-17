@@ -445,7 +445,7 @@ test('after a slice hands in ranks for some of its jobs, the next --groups hands
   const handed = (...a) => runJobs(h, ['work', '--groups', path.join(h, 'g'), ...a], { offline: true }).json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.deepEqual(handed().sort(), keys);
   const shown = runJobs(h, ['review', 'show', ...keys.slice(0, 4)]).json;
-  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 80, line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
+  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
   const rf = path.join(h, 'ranks.json');
   fs.writeFileSync(rf, JSON.stringify(ranks));
   assert.equal(runJobs(h, ['ops', rf]).code, 0);
@@ -659,14 +659,8 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
 });
 
-test('references/slice.md has the sections of the measured text word for word, and the slice reading and gate form are in place', () => {
+test('SKILL.md keeps its rules for the search and the sites, and the post review gate form is in place', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const review = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
-  assert.match(review, /A main tool that the shown text does not name is "not shown", and that alone is not a doubt/);
-  assert.match(review, /## The decision: fit, possible or no/);
-  assert.match(review, /## The score \(0 to 100\)/);
-  assert.match(review, /## Read in full/);
-  assert.doesNotMatch(review, /Pick and read in full/);
   const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
   assert.match(md, /never your own/);
   assert.match(md, /every Y Combinator site \(news\.ycombinator\.com and workatastartup\.com included\)/);

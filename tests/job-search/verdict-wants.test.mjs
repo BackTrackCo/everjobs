@@ -60,7 +60,7 @@ test('a rank names the wants that J review show read, also when the wants change
   const before = wantsNow();
   assert.equal(J('review', 'show', j.key).code, 0);
   J('prefs', 'set', '--file', noteFile('Backend. No junior roles.'));
-  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h1', fit: 91, placeFit: 'yes', line: 'ok' }]));
+  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h1', fit: 100, placeFit: 'yes', line: 'ok' }]));
   assert.equal(r.code, 0, r.stdout);
   const saved = store.loadState().jobs[j.key];
   assert.equal(saved.wantsFor, before, 'the verdict judged the note the review read');

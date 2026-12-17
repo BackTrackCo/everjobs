@@ -423,8 +423,8 @@ test('R3 #9: unattended place guard fails closed on review placeFit verdict, val
   const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
   reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: U });
   store.updateState((s) => { s.jobs[j.key].reviewRead = { wants: wants.wantsVersion({ places: ['United States'] }), at: '2026-12-01T00:00:00Z' }; });
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, placeFit: 'yes', line: 'US match' }])).code, 0);
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', line: 'US match' }])).code, 0);
   const ranked = store.loadState().jobs[j.key];
   assert.equal(ranked.placeFit, 'yes');
   assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');

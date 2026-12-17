@@ -26,7 +26,7 @@ const run = async (opts = {}) => {
   const r = await watcher.runWatcher({ write: (l) => lines.push(l), sleep: async () => {}, runner: async () => ({ code: 0 }), ...opts });
   return { ...r, out: lines };
 };
-const rank = (jobs) => jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok' }));
+const rank = (jobs) => jobs.map((j) => ({ op: 'rank', key: j.key, fit: 100, line: 'ok' }));
 
 test('the live-run sequence: ops makes three employer_page items, they are claimed by J work --commit, and the watcher does not exit for them', async () => {
   const jobs = [fresh(1), fresh(2), fresh(3)];

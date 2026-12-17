@@ -7,6 +7,7 @@ const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
 const wants = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const GUARD = { ok: true };
@@ -362,7 +363,9 @@ test('the consent is the one yes of the switch: no later change of the person tu
 });
 
 test('a floor of the person never makes a job go out by itself that the lines call possible or skipped, and the guard reads the same as before the one pass', () => {
-  for (const [floor, number, goes] of [[0, 20, false], [0, 80, true], [60, 65, false], [60, 75, true], [85, 80, false], [85, 90, true], [50, 49, false], [50, 55, false]]) {
+  const { fit: FIT, possible: POSSIBLE } = graph().judge;
+  const HIGH = Math.min(100, FIT + 15);
+  for (const [floor, number, goes] of [[0, POSSIBLE - 1, false], [0, 100, true], [FIT - 10, FIT - 5, false], [FIT - 10, FIT + 5, true], [HIGH, HIGH - 5, false], [HIGH, HIGH, true], [POSSIBLE, POSSIBLE - 1, false], [POSSIBLE, POSSIBLE + 1, false]]) {
     const p = { ...profile(), unattended: { ...U, minScore: floor } };
     const mark = store.markOf(number) || 'possible';
     const j = ready({ fit: number, mark });
