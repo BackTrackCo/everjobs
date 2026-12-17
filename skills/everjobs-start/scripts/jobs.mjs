@@ -828,6 +828,7 @@ const commands = {
       const built = updateState((s) => {
         const job = s.jobs[key];
         if (!job) throw new Error(`unknown job: ${key}`);
+        if (flags.url === undefined && !job.employerPosting) throw new Error('give the page the form is on: --url <page>');
         if (flags.url !== undefined) {
           // The page the browser found the form on: exact checks only. A board posting stays, and a page that differs from the handed-out one is refused.
           const ep = job.employerPosting;

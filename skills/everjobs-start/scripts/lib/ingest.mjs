@@ -52,7 +52,8 @@ export function validateIngest(o) {
     if (!isStr(o.status)) return 'status is missing';
     if (!DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled" (any other word holds the source)`;
     if (!isStr(o.jobKey)) return 'careers_page needs jobKey';
-    if (o.applyUrl !== null && o.applyUrl !== undefined && (!/^https:\/\//.test(String(o.applyUrl)) || isNeverAutomated(o.applyUrl))) return 'applyUrl must be an https page off the deny list, or null';
+    if (o.applyUrl === undefined) return 'applyUrl is missing: write the page, or null when you found none';
+    if (o.applyUrl !== null && (typeof o.applyUrl !== 'string' || !/^https:\/\//.test(o.applyUrl) || isNeverAutomated(o.applyUrl))) return 'applyUrl must be an https page off the deny list, or null';
     return null;
   }
   const q = o.query;
@@ -412,7 +413,7 @@ function planPeople({ obj, state, plan }) {
 function planCareers({ obj, state, plan }) {
   const job = Object.hasOwn(state.jobs, obj.jobKey) ? state.jobs[obj.jobKey] : undefined;
   if (!job || !lookupDue(job)) plan.held.push({ reason: 'source_empty', detail: `routed:careers_page: no lookup is due for ${obj.jobKey}` });
-  else plan.careers = { key: obj.jobKey, applyUrl: obj.applyUrl || null };
+  else plan.careers = { key: obj.jobKey, applyUrl: obj.applyUrl };
   return plan;
 }
 

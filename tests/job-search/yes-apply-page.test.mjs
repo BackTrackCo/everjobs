@@ -40,3 +40,36 @@ test('a yes is void at the first stop at a sign-in, so a lookup page with the sa
   assert.equal(J('sheet', 'build', a.key, '--questions', f).code, 0);
   assert.equal(store.loadState().approvals[a.key], undefined);
 });
+
+test('a lookup hand-in with no applyUrl key is refused: no park, the one lookup stays', () => {
+  const { a } = setup();
+  J('stop', a.key, '--kind', 'login');
+  const hf = path.join(home, 'h2.json');
+  fs.writeFileSync(hf, JSON.stringify({ need: 'careers_page', jobKey: a.key, status: 'fulfilled', url: 'https://c.third.test/apply', reason: 'x' }));
+  J('ingest', hf);
+  const j = store.loadState().jobs[a.key];
+  assert.equal(j.parked || null, null);
+  assert.equal(j.lookup.done, undefined);
+});
+
+test('a stored careers result in the old format is dropped without a park', async () => {
+  const { a } = setup();
+  J('stop', a.key, '--kind', 'login');
+  const { ingest } = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
+  const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+  await ingest({ obj: { need: 'careers_page', jobKey: a.key, status: 'fulfilled', reason: 'old' }, state: store.loadState(), profile: PROFILE, overlay: loadOverlay(), fetch: async () => { throw new Error('no fetch'); }, now: Date.now() });
+  const j = store.loadState().jobs[a.key];
+  assert.equal(j.parked || null, null);
+  assert.equal(j.lookup.done, undefined);
+});
+
+test('a sheet build with no stored apply page and no --url is refused', () => {
+  const a = mkJob({ key: 'https://jobs.acme.test/careers/2', ats: null, status: 'shortlisted', fit: 90, employerPosting: null, company: 'Co2', title: 'Eng 2', questions: Q });
+  store.updateState((s) => { s.jobs[a.key] = a; });
+  const f = path.join(home, 'q.json');
+  fs.writeFileSync(f, JSON.stringify(Q));
+  const r = J('sheet', 'build', a.key, '--questions', f);
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr + r.stdout, /--url/);
+  assert.equal(store.loadState().jobs[a.key].sheet || null, null);
+});
