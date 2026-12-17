@@ -835,8 +835,6 @@ const commands = {
           const url = String(flags.url);
           if (!/^https:\/\//.test(url) || isNeverAutomated(url)) throw new Error('--url must be an https page off the deny list');
           if (job.inFlight && ep && ep.url !== url) throw new Error('this job is handed out at another page: stay on it');
-          // A yes covers the page the person saw: another apply page voids it.
-          if (!(ep && ep.token) && (!ep || ep.url !== url)) delete s.approvals[key];
           if (!(ep && ep.token)) job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
         }
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
@@ -1331,7 +1329,6 @@ const commands = {
       } else if (['login', 'account', 'no_apply'].includes(kind) && !job.lookup) {
         // A first stop at the job's own link does not park it: it waits for the lookup of another page (`employer_page`), and the sheet goes.
         job.lookup = { kind, at: new Date().toISOString() };
-        delete s.approvals[key]; // the next page is another page: the yes was for this one
         job.questions = null;
         delete job.questionsTried;
         job.sheet = null;

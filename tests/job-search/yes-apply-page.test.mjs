@@ -22,23 +22,55 @@ function setup() {
   return { a, f };
 }
 
-test('a yes is void when a sheet build changes the apply page', () => {
+const sheetOf = (k) => store.loadState().jobs[k].sheet;
+const yes = (k) => { const a = store.loadState().approvals[k]; return Boolean(a && sheetOf(k) && a.sheetHash === sheetOf(k).hash); };
+
+test('a yes is bound to the apply page by the sheet hash: the same page keeps it, another page does not match it', () => {
   const { a, f } = setup();
   assert.equal(J('sheet', 'build', a.key, '--questions', f, '--url', 'https://a.acme.test/apply').code, 0);
-  assert.ok(store.loadState().approvals[a.key], 'the same page keeps the yes');
+  assert.ok(yes(a.key), 'the same page keeps the yes');
   assert.equal(J('sheet', 'build', a.key, '--questions', f, '--url', 'https://b.other.test/apply').code, 0);
-  assert.equal(store.loadState().approvals[a.key], undefined);
+  assert.equal(yes(a.key), false);
 });
 
-test('a yes is void at the first stop at a sign-in, so a lookup page with the same fields needs a new yes', () => {
+test('a first stop at a sign-in and a lookup page with the same fields: the yes does not match, and approve --all records nothing for the new page', () => {
   const { a, f } = setup();
+  const h1 = sheetOf(a.key).hash;
+  store.updateState((s) => { s.jobs[a.key].status = 'apply_ready'; s.jobs[a.key].sheet.passed = true; s.shownApprove = { at: new Date().toISOString(), sheets: { [a.key]: h1 } }; });
   J('stop', a.key, '--kind', 'login');
-  assert.equal(store.loadState().approvals[a.key], undefined);
   const hf = path.join(home, 'h.json');
   fs.writeFileSync(hf, JSON.stringify({ need: 'careers_page', jobKey: a.key, status: 'fulfilled', applyUrl: 'https://c.third.test/apply', reason: 'x' }));
   assert.equal(J('ingest', hf).code, 0);
   assert.equal(J('sheet', 'build', a.key, '--questions', f).code, 0);
-  assert.equal(store.loadState().approvals[a.key], undefined);
+  assert.notEqual(sheetOf(a.key).hash, h1, 'the hash carries the page');
+  assert.equal(yes(a.key), false);
+  store.updateState((s) => { s.jobs[a.key].status = 'apply_ready'; s.jobs[a.key].sheet.passed = true; });
+  J('approve', '--all');
+  assert.equal(yes(a.key), false, 'the shown record of the old page does not approve the new one');
+  assert.equal(J('approve', a.key, '--hash', h1).code === 0 && yes(a.key), false, 'the old hash is not accepted');
+});
+
+test('a lookup page for a job that had no link (no lookup record) drops the sheet that was built for the old page', () => {
+  const { a } = setup();
+  return import('../../skills/everjobs-start/scripts/lib/ingest.mjs').then(async ({ ingest }) => {
+    const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
+    store.updateState((st) => { st.jobs[a.key].url = 'https://www.linkedin.com/jobs/view/1'; st.jobs[a.key].employerPosting = { url: 'https://www.linkedin.com/jobs/view/1', system: 'employer_site', token: null, jobId: null, source: 'browser' }; });
+    assert.equal(store.loadState().jobs[a.key].lookup, undefined);
+    await ingest({ obj: { need: 'careers_page', jobKey: a.key, status: 'fulfilled', applyUrl: 'https://c.third.test/apply', reason: 'x' }, state: store.loadState(), profile: PROFILE, overlay: loadOverlay(), fetch: async () => { throw new Error('no fetch'); }, now: Date.now() });
+    const j = store.loadState().jobs[a.key];
+    assert.equal(j.employerPosting.url, 'https://c.third.test/apply');
+    assert.equal(j.sheet, null);
+    assert.equal(yes(a.key), false);
+  });
+});
+
+test('a yes stored before the page was in the hash no longer matches: a plain re-ask, nothing goes out', () => {
+  const { a, f } = setup();
+  store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'oldformhash0000', at: new Date().toISOString() }; s.jobs[a.key].status = 'apply_ready'; });
+  assert.equal(J('sheet', 'build', a.key, '--questions', f, '--url', 'https://a.acme.test/apply').code, 0);
+  assert.equal(yes(a.key), false);
+  const r = J('may-submit', a.key, sheetOf(a.key).hash);
+  assert.notEqual(r.code, 0, 'no submit without a yes for this hash');
 });
 
 test('a lookup hand-in with no applyUrl key is refused: no park, the one lookup stays', () => {

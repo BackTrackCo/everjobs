@@ -304,9 +304,13 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     fields.push({ label: q.label, value, tag, required: q.required, ...(src ? { src } : {}) });
   }
   const sheet = { job: job.key, fields, unanswered, forbidden, unmapped, eeoMissing, eeoFields };
-  sheet.hash = sha(canonical({ job: job.key, fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...unmapped].sort() })).slice(0, 16);
+  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...unmapped].sort() })).slice(0, 16);
   return sheet;
 }
+
+// The page the form is on, in the sheet hash, so a yes, a shown record and an approve --hash are bound to the page they were made for.
+// A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
+export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep.token ? `${ep.system}:${ep.token}:${ep.jobId}` : ep.url || '') : ''; };
 
 // sheet check: the sheet itself, then the live form against the sheet.
 export function checkSheet(sheet, live = null) {
@@ -397,6 +401,6 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       added.push(f.label);
     }
   }
-  if (changed) sheet.hash = sha(canonical({ job: job.key, fields: sheet.fields.map((f) => [f.label, f.value]) })).slice(0, 16);
+  if (changed) sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: sheet.fields.map((f) => [f.label, f.value]) })).slice(0, 16);
   return added;
 }

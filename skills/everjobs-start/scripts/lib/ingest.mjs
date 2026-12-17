@@ -491,7 +491,11 @@ export function persistIngest(plan, now = Date.now()) {
       const j = state.jobs[plan.careers.key];
       const url = plan.careers.applyUrl;
       j.lookup = { kind: 'no_apply', at, ...(j.lookup || {}), done: url ? 'link' : 'none' };
-      if (url) j.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'lookup', checkedAt: at };
+      if (url) {
+        // Another page than the one the sheet was built for: the sheet goes (its hash carries the page), as at a stop.
+        if (!j.employerPosting || j.employerPosting.url !== url) { j.sheet = null; j.questions = null; delete j.questionsTried; }
+        j.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'lookup', checkedAt: at };
+      }
       else park(j, [j.lookup.kind]);
       bump(j);
     }
