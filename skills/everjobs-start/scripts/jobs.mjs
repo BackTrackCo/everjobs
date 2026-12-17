@@ -51,7 +51,7 @@ import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, mes
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
-import { routeContacts, routeEvents, routePage, routeWarmPaths, routedRounds } from './lib/routed.mjs';
+import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
@@ -2738,6 +2738,13 @@ const commands = {
       const gate = tenjinReady();
       if (gate) return out({ spent: false, why: gate.tenjin === 'sources_off' ? 'paid sources are off' : 'Tenjin is not ready' });
       return out(await routePage({ key: flags.page }));
+    }
+    if (flags.read !== undefined) {
+      // The paid read of one job's page, for the reader that could not read it free: it prints the text and nothing else.
+      if (flags.read === true) return out({ error: 'route --read <key>' }, 2);
+      const gate = tenjinReady();
+      if (gate) return out({ spent: false, why: gate.tenjin === 'sources_off' ? 'paid sources are off' : 'Tenjin is not ready' });
+      return out(await routeRead({ key: flags.read, profile: readProfile(), fetch: globalThis.fetch }));
     }
     const profile = readProfile();
     if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);

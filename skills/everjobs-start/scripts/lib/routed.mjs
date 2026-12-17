@@ -175,6 +175,23 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
   return log;
 }
 
+// The paid page read for one job, for the reader that could not read the page free: the same one `exa-contents` call as the batch path,
+// stored the same way (ingest), once for a job (`routedTried.posting_read`). It returns the text for the reader to judge from.
+export async function routeRead({ key, profile, fetch, client = new RouterClient() }) {
+  const j = loadState().jobs[key];
+  if (!j) return { error: `unknown job: ${key}` };
+  if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
+  if ((j.routedTried || {}).posting_read) return { spent: false, why: 'the paid read was done for this job already' };
+  const read = graph().rows.postingRead;
+  const need = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
+  const [r] = await runRound([need], { client });
+  const paid = !(r.prePay || r.unpaid);
+  if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
+  if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
+  await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
+  return { spent: true, text: loadState().jobs[key].desc };
+}
+
 // One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
 // job (`routedTried.web_search`), whatever the answer, unless nothing was paid. The links on a deny-listed host and the ones that are not
 // https are left out. The links go back to the subagent, which checks them; code stores none.

@@ -224,6 +224,52 @@ test('62: a read that fails or returns no text leaves the text and the hold as t
   assert.equal(got.routedTried.posting_read, true);
 });
 
+// ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
+const readOne = (j, f) => routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: client(f) });
+const readCalls = () => store.loadState().paidCalls.filter((c) => c.need === 'posting_read').reduce((n, c) => n + c.n, 0);
+test('J route --read with paid sources on makes the one read, stores the text and prints it; a second call spends nothing', async () => {
+  const j = heldJob(70);
+  reset([j]);
+  const f = fake({ answers: contents('p70', [{ url: j.url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
+  const r = await readOne(j, f);
+  assert.deepEqual(r, { spent: true, text: 'The whole posting, much longer than the snippet.' });
+  assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
+  const got = store.loadState().jobs[j.key];
+  assert.equal(got.desc, r.text);
+  assert.equal(got.holdWarnings, undefined);
+  assert.equal(got.routedTried.posting_read, true);
+  assert.equal(readCalls(), 1);
+  const g = fake({ answers: [] });
+  const again = await readOne(j, g);
+  assert.equal(again.spent, false);
+  assert.deepEqual([calls(g).length, readCalls()], [0, 1]);
+});
+
+test('J route --read with paid sources off spends nothing', async () => {
+  const j = heldJob(71);
+  reset([j]);
+  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
+  const f = fake({ answers: [] });
+  const r = await readOne(j, f);
+  assert.deepEqual([r.spent, r.why, calls(f).length, readCalls()], [false, 'paid sources are off', 0, 0]);
+  assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
+});
+
+test('J route --read that fails or returns no text prints a line, keeps the text and the hold, and records the try', async () => {
+  const a = heldJob(72);
+  const b = heldJob(73);
+  reset([a]);
+  const ra = await readOne(a, fake({ answers: [contents('p72', [])[0], { status: 'failed', reason: 'the provider failed' }] }));
+  assert.deepEqual([ra.spent, typeof ra.why, ra.text], [true, 'string', undefined]);
+  let got = store.loadState().jobs[a.key];
+  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+  reset([b]);
+  const rb = await readOne(b, fake({ answers: contents('p73', [{ url: b.url, text: '' }]) }));
+  assert.equal(rb.text, undefined);
+  got = store.loadState().jobs[b.key];
+  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+});
+
 // ---- 59 ---------------------------------------------------------------------------------------------------------
 test('59: the price of a paid search is the range of the four search tools, with no count of searches', () => {
   assert.deepEqual(prices.searchRange(), [0.2, 0.4]);
