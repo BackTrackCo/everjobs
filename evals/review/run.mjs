@@ -15,7 +15,7 @@ if (!cases.length) throw new Error(`no case named ${ids.join(', ')}`);
 const rules =
   `Follow these review rules:\n\n${read('.claude/skills/review-everjobs/SKILL.md')}\n\n` +
   `The repo rules are this AGENTS.md, in place of the one in the folder:\n\n${read('AGENTS.md')}\n\n` +
-  'This is an eval: skip set-up step 1 (this folder is at the head), skip the backlog and open-PR steps, ' +
+  'This is an eval: skip set-up step 1 (this folder is at the head), skip the open-PR step, ' +
   'post nothing, and print only the review draft. Run single test files only, never `node --test` with no file.';
 const out = mkdtempSync(join(tmpdir(), 'everjobs-review-eval-'));
 
