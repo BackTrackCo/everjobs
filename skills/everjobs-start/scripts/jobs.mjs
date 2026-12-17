@@ -2741,7 +2741,7 @@ const commands = {
       if (flags.page === true) return out({ error: 'route --page <key>' }, 2);
       const gate = tenjinReady();
       if (gate) return out({ spent: false, why: gate.tenjin === 'sources_off' ? 'paid sources are off' : 'paid sources are not ready' });
-      return out(await routePage({ key: flags.page }));
+      return out(await routePage({ key: flags.page, profile: readProfile() }));
     }
     if (flags.read !== undefined) {
       // The paid read of one job's page, for the reader that could not read it free: it prints the text and nothing else.

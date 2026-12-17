@@ -11,14 +11,19 @@ import { bigEmployerMatch, isSmall } from './warmpath.mjs';
 import { dedupeEvents, filterEvents, matchTargets, planTargets, readPage, saveEvents, windowDays } from './events.mjs';
 import { assertEventRead } from './net.mjs';
 import { placesOf } from './profile.mjs';
+import { stillLeft } from './work.mjs';
+import { parkedNow } from './apply.mjs';
 
 // The paid commands that run through the router for one job (`J route --read`, `--page`), the contacts and the events. A need that is held
 // (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
-// A job waits for a paid read when the slice could not read its posting (it holds that warning), and none was tried for it.
-const readDue = (j) => ['new', 'reviewed'].includes(j.status) && (j.holdWarnings || []).includes(graph().rows.postingRead.warning) && !(j.routedTried || {}).posting_read;
+// A job waits for a paid read when it is handed out for a judgment right now (`J review show` left its hand-out record) and none was tried for
+// it. The reader runs this before it adds the hold warning, so the warning is not a condition.
+const readDue = (j) => ['new', 'reviewed'].includes(j.status) && Boolean(j.reviewRead) && !(j.routedTried || {}).posting_read;
+// A job the employer_page item (work.mjs) would list: not finished, not left, not parked, and a reviewed one when the browser stopped at nothing.
+const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.status) && j.status !== 'stopped' && !stillLeft(state, j, overlay, profile) && !parkedNow(j, profile, overlay) && Boolean(j.lookup || j.status === 'reviewed');
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 
@@ -71,12 +76,13 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
 // One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
 // job (`routedTried.web_search`), whatever the answer, unless nothing was paid. The links on a deny-listed host and the ones that are not
 // https are left out. The links go back to the subagent, which checks them; code stores none.
-export async function routePage({ key, client = new RouterClient() }) {
-  const j = loadState().jobs[key];
+export async function routePage({ key, profile = {}, client = new RouterClient() }) {
+  const state = loadState();
+  const j = state.jobs[key];
   if (!j) return { error: `unknown job: ${key}` };
   if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
   if ((j.routedTried || {}).web_search) return { spent: false, why: 'the paid search was done for this job already' };
-  if (!lookupDue(j)) return { spent: false, why: 'no lookup is due for this job' };
+  if (!lookupDue(j) || !pageLive(state, j, profile, loadOverlay())) return { spent: false, why: 'no lookup is due for this job' };
   const query = [j.title, j.company, j.city || (j.remote ? 'remote' : '')].filter(Boolean).join(' ');
   const need = { kind: 'web_search', tool: 'exa-search', text: null, fields: { query }, query: { role: j.title, place: j.city || '', remote: j.remote === true, since: null }, jobKey: key };
   const [r] = await runRound([need], { client });

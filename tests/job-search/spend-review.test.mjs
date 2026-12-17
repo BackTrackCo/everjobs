@@ -155,7 +155,7 @@ test('56: after tenjin mcp exits, the next calls fail at once instead of waiting
 // ---- the paid read of a posting ------------------------------------------------------------------------------------------------
 const HELD = 'posting not read';
 const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
-const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; return j; };
+const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
 const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
 // ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
 const readOne = (j, f) => routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: client(f) });
@@ -204,7 +204,8 @@ test('J route --read that fails or returns no text prints a line, keeps the text
 });
 
 // ---- the reader's score after J route --read ---------------------------------------------------------------------
-const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
+// A new job as the reader meets it: no hold warning yet (the reader adds it only after `J route --read` printed no posting), handed out by `J review show`.
+const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewRead; delete j.warnings; delete j.holdWarnings; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
 const J = (...a) => runJobs(home, a);
 const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok', rev: revs[j.key] })));
 const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
@@ -251,6 +252,20 @@ test('a text change by another path after J review show still drops that score, 
 });
 
 // ---- the paid commands pay only when due, and only when the request went out ------------------------------------
+test('a new job with no warning that J review show handed out pays once, and a job that was not handed out does not pay', async () => {
+  const jobs = [newJob(94), newJob(95)];
+  reset(jobs);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await readOne(jobs[0], f)).spent, calls(f).length], [false, 0], 'not handed out yet');
+  const revs = show([jobs[0]]);
+  const g = fake({ answers: contents('p94', [{ url: jobs[0].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
+  const r = await readOne(jobs[0], g);
+  assert.equal(r.spent, true);
+  assert.equal(store.loadState().jobs[jobs[0].key].desc, r.text);
+  assert.equal((await readOne(jobs[0], fake({ answers: [] }))).spent, false, 'once for a job');
+  assert.equal(J('ops', rankAll([jobs[0]], revs)).json.ranked, 1);
+});
+
 test('J route --read pays only for a job that waits for a read, and a router that did not start spends nothing and records no try', async () => {
   const plain = mkJob({ key: 'https://jobs.example-board.test/view/90', ats: null, status: 'reviewed', desc: 'read in full' });
   const j = heldJob(91);
@@ -261,6 +276,13 @@ test('J route --read pays only for a job that waits for a read, and a router tha
   const r = await routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: bad });
   assert.equal(r.spent, false);
   assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
+});
+
+test('J route --page does not pay for a skipped, left or parked job with an open lookup', async () => {
+  const mk = (n, extra) => mkJob({ key: `https://jobs.example-board.test/view/${n}`, status: 'shortlisted', company: 'Acme', title: 'Eng', lookup: { kind: 'login', at: new Date(NOW).toISOString() }, ...extra });
+  const jobs = [mk(96, { status: 'skipped' }), mk(97, { status: 'closed' }), mk(98, { parked: { reasons: ['needs_facts'], at: new Date(NOW).toISOString() } })];
+  reset(jobs);
+  for (const j of jobs) { const f = fake({ answers: [] }); assert.deepEqual([(await routed.routePage({ key: j.key, profile: prof, client: client(f) })).spent, calls(f).length], [false, 0], j.key); }
 });
 
 test('J route --page pays only for a job whose lookup is due, and a router that did not start spends nothing', async () => {
