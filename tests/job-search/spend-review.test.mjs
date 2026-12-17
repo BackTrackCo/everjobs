@@ -270,6 +270,77 @@ test('J route --read that fails or returns no text prints a line, keeps the text
   assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
 });
 
+// ---- the reader's score after J route --read ---------------------------------------------------------------------
+const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
+const J = (...a) => runJobs(home, a);
+const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok', rev: revs[j.key] })));
+const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
+test('the score of a job that the reader read with J route --read is saved by the J ops that follows, with the others of the pack', async () => {
+  const jobs = [newJob(80), newJob(81), newJob(82)];
+  reset(jobs);
+  const revs = show(jobs);
+  const r = await readOne(jobs[1], fake({ answers: contents('p81', [{ url: jobs[1].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) }));
+  assert.equal(r.spent, true);
+  const res = J('ops', rankAll(jobs, revs)).json;
+  assert.equal(res.ranked, 3, JSON.stringify(res));
+  assert.equal(res.superseded, undefined);
+  const st = store.loadState();
+  for (const j of jobs) assert.equal(st.jobs[j.key].status, 'reviewed');
+  assert.equal(st.jobs[jobs[1].key].desc, r.text);
+  assert.equal(st.jobs[jobs[1].key].reviewedHash, st.jobs[jobs[1].key].hash);
+  assert.equal(store.reviewStale(st.jobs[jobs[1].key]), false, 'no second judgment because of the same read');
+});
+
+test('when the read fails or paid sources are off, nothing changes and every score is saved', async () => {
+  const jobs = [newJob(83), newJob(84)];
+  reset(jobs);
+  const revs = show(jobs);
+  const r = await readOne(jobs[0], fake({ answers: [contents('p83', [])[0], { status: 'failed', reason: 'the provider failed' }] }));
+  assert.equal(r.text, undefined);
+  assert.equal(J('ops', rankAll(jobs, revs)).json.ranked, 2);
+  const more = [newJob(85)];
+  reset(more);
+  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
+  const revs2 = show(more);
+  assert.equal((await readOne(more[0], fake({ answers: [] }))).spent, false);
+  assert.equal(J('ops', rankAll(more, revs2)).json.ranked, 1);
+});
+
+test('a text change by another path after J review show still drops that score, also after a paid read', async () => {
+  const jobs = [newJob(86), newJob(87)];
+  reset(jobs);
+  const revs = show(jobs);
+  await readOne(jobs[0], fake({ answers: contents('p86', [{ url: jobs[0].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) }));
+  store.updateState((st) => { st.jobs[jobs[0].key].desc = 'a sweep changed the text'; st.jobs[jobs[0].key].hash = dedupe.contentHash(st.jobs[jobs[0].key]); st.jobs[jobs[1].key].desc = 'a sweep changed this text'; st.jobs[jobs[1].key].hash = dedupe.contentHash(st.jobs[jobs[1].key]); });
+  const res = J('ops', rankAll(jobs, revs)).json;
+  assert.deepEqual([...res.superseded].sort(), jobs.map((j) => j.key).sort());
+  assert.equal(res.ranked, 0);
+});
+
+// ---- the paid commands pay only when due, and only when the request went out ------------------------------------
+test('J route --read pays only for a job that waits for a read, and a router that did not start spends nothing and records no try', async () => {
+  const plain = mkJob({ key: 'https://jobs.example-board.test/view/90', ats: null, status: 'reviewed', desc: 'read in full' });
+  const j = heldJob(91);
+  reset([plain, j]);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await readOne(plain, f)).spent, calls(f).length], [false, 0]);
+  const bad = new router.RouterClient({ bin: path.join(os.tmpdir(), 'no-such-tenjin-bin'), timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+  const r = await routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: bad });
+  assert.equal(r.spent, false);
+  assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
+});
+
+test('J route --page pays only for a job whose lookup is due, and a router that did not start spends nothing', async () => {
+  const ok = mkJob({ key: 'https://jobs.example-board.test/view/92', status: 'shortlisted', company: 'Acme', title: 'Eng' });
+  const due = mkJob({ key: 'https://jobs.example-board.test/view/93', status: 'shortlisted', company: 'Acme', title: 'Eng', lookup: { kind: 'login', at: new Date(NOW).toISOString() } });
+  reset([ok, due]);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await routed.routePage({ key: ok.key, client: client(f) })).spent, calls(f).length], [false, 0]);
+  const bad = new router.RouterClient({ bin: path.join(os.tmpdir(), 'no-such-tenjin-bin'), timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+  assert.equal((await routed.routePage({ key: due.key, client: bad })).spent, false);
+  assert.equal(store.loadState().jobs[due.key].routedTried, undefined);
+});
+
 // ---- 59 ---------------------------------------------------------------------------------------------------------
 test('59: the price of a paid search is the range of the four search tools, with no count of searches', () => {
   assert.deepEqual(prices.searchRange(), [0.2, 0.4]);

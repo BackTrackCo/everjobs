@@ -104,8 +104,8 @@ export const itemKind = (key) => (key === 'search' || key === 'web' || String(ke
 const RULE_EFFECTS = ['exclude_company', 'place', 'remote'];
 export const rulesVersion = (overlay) => (overlay.rules || []).filter((r) => RULE_EFFECTS.includes(r.effect)).map((r) => `${r.effect}=${r.value}`).sort().join('|');
 const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
-// The host a sign-in wall sits on: the employer's site, else the posting.
-export const signInHost = (job) => hostOf(job.employerWebsite || (job.employerPosting && job.employerPosting.url) || (job.applyLinks || [])[0] || '');
+// The host a sign-in wall sits on: the other system's page (a stored job may still have one, and a left job's mark rests on it), else the employer's site, else the posting.
+export const signInHost = (job) => hostOf((job.otherSystem && job.otherSystem.url) || job.employerWebsite || (job.employerPosting && job.employerPosting.url) || (job.applyLinks || [])[0] || '');
 export const hasAccount = (profile, job) => {
   const host = signInHost(job);
   return Boolean(host) && String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean).map(hostOf).some((a) => a === host || host.endsWith(`.${a}`) || a.endsWith(`.${host}`));

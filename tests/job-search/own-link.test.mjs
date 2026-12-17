@@ -166,7 +166,7 @@ const withPaid = (jobs, on = true) => { reset(jobs); store.updateState((s) => { 
 const paidCalls = () => (store.loadState().paidCalls || []).filter((c) => c.need === 'page_search').reduce((n, c) => n + c.n, 0);
 
 test('J route --page with paid sources on makes one call, prints the links without deny-listed ones, and records the try and the spend', async () => {
-  const a = shortlisted(20);
+  const a = shortlisted(20, { lookup: { kind: 'login', at: new Date().toISOString() } });
   withPaid([a]);
   const f = fake(found([hit('https://careers.acme.test/jobs/20', 'Engineer 20'), hit('https://www.linkedin.com/jobs/view/20'), hit('http://plain.acme.test/20')]));
   const r = await routed.routePage({ key: a.key, client: f.client });
@@ -178,7 +178,7 @@ test('J route --page with paid sources on makes one call, prints the links witho
 });
 
 test('a second J route --page for the same job spends nothing', async () => {
-  const a = shortlisted(21);
+  const a = shortlisted(21, { lookup: { kind: 'login', at: new Date().toISOString() } });
   withPaid([a]);
   await routed.routePage({ key: a.key, client: fake(found([hit('https://careers.acme.test/jobs/21')])).client });
   const g = fake(found([hit('https://careers.acme.test/jobs/21')]));
@@ -197,7 +197,7 @@ test('J route --page with paid sources off spends nothing', async () => {
 });
 
 test('a paid search that fails prints a line, records the try and prints no links', async () => {
-  const a = shortlisted(23);
+  const a = shortlisted(23, { lookup: { kind: 'login', at: new Date().toISOString() } });
   withPaid([a]);
   const r = await routed.routePage({ key: a.key, client: fake([spec, { status: 'failed', reason: 'the provider failed' }]).client });
   assert.equal(r.spent, true);

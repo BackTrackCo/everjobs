@@ -309,11 +309,15 @@ export function companyTitleKey(job) {
   return `${normLabel(job.company)}|${normLabel(job.title)}`;
 }
 
+// A paid read of the job after `J review show` moved its text and its hash (`J route --read` records the old and the new hash): the reader
+// read the new text, so its rev for the old hash counts while the hash is still the one that read made. Any later change drops it.
+const readSince = (job, rev) => Boolean(job.reviewRead && job.reviewRead.readFrom && job.reviewRead.readFrom.from === rev && job.reviewRead.readFrom.to === job.hash);
+
 export function applyOps(ops) {
   return updateState((state) => {
     // A review of text that changed since it was read is superseded: none of that job's ops in the hand-in land (its rank, its
     // warnings, its transition), so a newer review stays and a job due for review stays due.
-    const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && o.rev !== state.jobs[o.key].hash).map((o) => o.key))];
+    const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && o.rev !== state.jobs[o.key].hash && !readSince(state.jobs[o.key], o.rev)).map((o) => o.key))];
     const kept = superseded.length ? ops.filter((o) => !(o && superseded.includes(o.key))) : ops;
     // A rank for a job that is past `new` and was not read for it (another slice ranked it first, or it is not due) changes nothing: only that rank is dropped.
     // The second rank of one job in one hand-in is dropped the same way.

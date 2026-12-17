@@ -73,3 +73,9 @@ test('a sheet build with no stored apply page and no --url is refused', () => {
   assert.match(r.stderr + r.stdout, /--url/);
   assert.equal(store.loadState().jobs[a.key].sheet || null, null);
 });
+
+test('a stored apply page on a deny-listed host is not an apply link', async () => {
+  const { applyLinkOf } = await import('../../skills/everjobs-start/scripts/lib/platforms.mjs');
+  assert.equal(applyLinkOf({ url: 'https://www.linkedin.com/jobs/view/1', employerPosting: { url: 'https://www.linkedin.com/jobs/view/1' } }), null);
+  assert.equal(applyLinkOf({ url: 'https://www.linkedin.com/jobs/view/1', employerPosting: { url: 'https://careers.acme.test/1' } }), 'https://careers.acme.test/1');
+});

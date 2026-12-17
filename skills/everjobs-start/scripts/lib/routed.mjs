@@ -5,7 +5,7 @@ import { ingest } from './ingest.mjs';
 import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { recordPaidCall, sourcesOff } from './money.mjs';
-import { isNeverAutomated } from './platforms.mjs';
+import { isNeverAutomated, lookupDue } from './platforms.mjs';
 import { companyNames, nameMatches, websiteOf } from './company.mjs';
 import { employerName } from './employer.mjs';
 import { bigEmployerMatch, isSmall } from './warmpath.mjs';
@@ -19,6 +19,11 @@ import { placesOf } from './profile.mjs';
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
+// A job waits for a paid read when the slice could not read its posting (it holds that warning), and none was tried for it.
+const readDue = (j) => ['new', 'reviewed'].includes(j.status) && (j.holdWarnings || []).includes(graph().rows.postingRead.warning) && !(j.routedTried || {}).posting_read;
+// A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
+const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
+
 // Needs for one job: the paid read of a held posting, and the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
 export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null, now = Date.now() } = {}) {
   const out = [];
@@ -26,7 +31,7 @@ export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], k
   // A job the slice could not read (it holds that warning): the page's text is read once, paid, by its link.
   const read = graph().rows.postingRead;
   for (const j of kinds.includes('posting_read') ? Object.values(state.jobs) : []) {
-    if (['new', 'reviewed'].includes(j.status) && (j.holdWarnings || []).includes(read.warning) && !(j.routedTried || {}).posting_read) out.push({ kind: read.kind, tool: read.tool, text: null, fields: { jobKey: j.key, url: j.url }, query: null, jobKey: j.key });
+    if (readDue(j)) out.push({ kind: read.kind, tool: read.tool, text: null, fields: { jobKey: j.key, url: j.url }, query: null, jobKey: j.key });
   }
   // The people search never needs an employer website: with one it filters by the company's domain; without one it runs by company
   // name and city, and its results are weak unless their company matches a known domain or the board's company name. A job it does
@@ -57,10 +62,6 @@ const hold = (r, now, { clock = false, paid404 = false } = {}) => updateState((s
 const paused404Kind = (state, kind) => (state.held || []).some((h) => h.status === 'paid_404' && h.kind === kind && h.paused === true);
 
 const covered = (kind) => SUPPLIERS.some((x) => x.kind === kind);
-// A need code cannot run (no input mapper for its kind, or a service it cannot fill) becomes one model item for the round.
-const leaveForModel = (need, round, now, routerAnswered) => updateState((s) => {
-  s.search.needPending = [...(s.search.needPending || []).filter((n) => n.kind !== need.kind), { kind: need.kind, text: need.text, query: need.query, round, at: new Date(now).toISOString(), ...(routerAnswered ? { routerAnswered: true } : {}) }];
-});
 
 const LOCK_MS = 15 * 60 * 1000;
 const LOCK_BEAT_MS = 60 * 1000;
@@ -113,10 +114,6 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
       const round = 0;
       const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['posting_read'], now });
       const needs = all.filter((n) => covered(n.kind) && !paused404Kind(state, n.kind));
-      for (const n of all) if (!covered(n.kind)) {
-        leaveForModel(n, round, now, false);
-        log.push({ round, need: n.kind, ok: false, status: 'model' });
-      }
       const onResult = async (need, r) => {
         refreshLock(lockNow());
         if (r.ok) {
@@ -148,15 +145,6 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
           // so the unfinished round retries cleanly on the next tick.
           hold(r, now, { clock: false });
           log.push({ round, need: need.kind, ok: false, status: r.status });
-        } else if (r.status === 'no_adapter' && need.kind !== 'web_search') {
-          // The router already answered (and charged its routing fee): the model step must not send it to the router again.
-          leaveForModel(need, round, now, true);
-          log.push({ round, need: need.kind, ok: false, status: 'model' });
-        } else if (r.noReader && ['no_input', 'parse_failure'].includes(r.status) && need.kind !== 'web_search') {
-          // An unseen service the loop could not fill or read: hold the detail and leave the round's fallback model step.
-          hold(r, now);
-          leaveForModel(need, round, now, true);
-          log.push({ round, need: need.kind, ok: false, status: 'model', fallbackReason: r.status });
         } else if (isPaid404(r) && !need.jobKey) {
           hold(r, now, { paid404: true });
           log.push({ round, need: need.kind, ok: false, status: 'paid_404' });
@@ -182,13 +170,18 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if (!j) return { error: `unknown job: ${key}` };
   if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
   if ((j.routedTried || {}).posting_read) return { spent: false, why: 'the paid read was done for this job already' };
+  if (!readDue(j)) return { spent: false, why: 'the slice read this posting: no paid read is due for it' };
   const read = graph().rows.postingRead;
   const need = { kind: read.kind, tool: read.tool, text: null, fields: { jobKey: key, url: j.url }, query: null, jobKey: key };
   const [r] = await runRound([need], { client });
-  const paid = !(r.prePay || r.unpaid);
+  const paid = paidOf(r);
   if (paid) updateState((s) => { if (s.jobs[key]) (s.jobs[key].routedTried ||= {}).posting_read = true; });
   if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
+  const before = loadState().jobs[key].hash;
   await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
+  // The reader judges from the text this prints, so its score for a job handed out by `J review show` belongs to the new text: the old and
+  // the new hash are kept on that hand-out, and `J ops` takes the rev of the old one as long as the hash is still the new one.
+  updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.hash !== before) k.reviewRead.readFrom = { from: before, to: k.hash }; });
   return { spent: true, text: loadState().jobs[key].desc };
 }
 
@@ -200,10 +193,11 @@ export async function routePage({ key, client = new RouterClient() }) {
   if (!j) return { error: `unknown job: ${key}` };
   if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
   if ((j.routedTried || {}).web_search) return { spent: false, why: 'the paid search was done for this job already' };
+  if (!lookupDue(j)) return { spent: false, why: 'no lookup is due for this job' };
   const query = [j.title, j.company, j.city || (j.remote ? 'remote' : '')].filter(Boolean).join(' ');
   const need = { kind: 'web_search', tool: 'exa-search', text: null, fields: { query }, query: { role: j.title, place: j.city || '', remote: j.remote === true, since: null }, jobKey: key };
   const [r] = await runRound([need], { client });
-  const paid = !(r.prePay || r.unpaid);
+  const paid = paidOf(r);
   updateState((s) => {
     if (paid && s.jobs[key]) (s.jobs[key].routedTried ||= {}).web_search = true;
     if (r.ok && !r.empty) recordPaidCall(s, 'page_search');
