@@ -135,4 +135,4 @@ When the batch file has `freelanceCheck`, add `"freelanceOffer": true` if an emp
 
 ## A page to apply on
 
-A job goes to the browser at its own link. Only a job whose link stopped the browser (`login`, `account`, `no_apply`) or that has no link off the deny list gets the `employer_page` item: free web search. Hand in `{"need":"careers_page","jobKey":"<key>","status":"fulfilled","applyUrl":"https://..."|null,"reason":".."}`. A second stop, or no page, leaves the job for the person, with the reason in the report.
+A job goes to the browser at its own link. Only a job whose link stopped the browser (`login`, `account`, `no_apply`) or that has no link off the deny list gets the `employer_page` item: free web search, then, when it finds none, `J route --page <key>` once (a paid search that prints links, with paid sources on only), by the same subagent. Hand in `{"need":"careers_page","jobKey":"<key>","status":"fulfilled","applyUrl":"https://..."|null,"reason":".."}`. A second stop, or no page, leaves the job for the person, with the reason in the report.

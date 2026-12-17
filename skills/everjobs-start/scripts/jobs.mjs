@@ -51,7 +51,7 @@ import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, mes
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
-import { routeContacts, routeEvents, routeWarmPaths, routedRounds } from './lib/routed.mjs';
+import { routeContacts, routeEvents, routePage, routeWarmPaths, routedRounds } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
@@ -2731,7 +2731,14 @@ const commands = {
   },
 
   // The careers lookups and the kept paid results, through the router, for one attended or manual run. The watcher does the same on its tick.
-  async route() {
+  async route(_, flags) {
+    if (flags.page !== undefined) {
+      // The paid search for one job's page, for the lookup subagent that found none free: it prints links and nothing else.
+      if (flags.page === true) return out({ error: 'route --page <key>' }, 2);
+      const gate = tenjinReady();
+      if (gate) return out({ spent: false, why: gate.tenjin === 'sources_off' ? 'paid sources are off' : 'Tenjin is not ready' });
+      return out(await routePage({ key: flags.page }));
+    }
     const profile = readProfile();
     if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
     const gate = tenjinReady();

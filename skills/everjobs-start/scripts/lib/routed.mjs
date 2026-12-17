@@ -4,7 +4,8 @@ import { SUPPLIERS } from './suppliers/index.mjs';
 import { ingest } from './ingest.mjs';
 import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
-import { sourcesOff } from './money.mjs';
+import { recordPaidCall, sourcesOff } from './money.mjs';
+import { isNeverAutomated } from './platforms.mjs';
 import { inPeriodSet, stillLeft } from './work.mjs';
 import { companyNames, nameMatches, websiteOf } from './company.mjs';
 import { employerName } from './employer.mjs';
@@ -173,6 +174,26 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
     dropLock();
   }
   return log;
+}
+
+// One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
+// job (`routedTried.web_search`), whatever the answer, unless nothing was paid. The links on a deny-listed host and the ones that are not
+// https are left out. The links go back to the subagent, which checks them; code stores none.
+export async function routePage({ key, client = new RouterClient() }) {
+  const j = loadState().jobs[key];
+  if (!j) return { error: `unknown job: ${key}` };
+  if (sourcesOff(loadState())) return { spent: false, why: 'paid sources are off' };
+  if ((j.routedTried || {}).web_search) return { spent: false, why: 'the paid search was done for this job already' };
+  const query = [j.title, j.company, j.city || (j.remote ? 'remote' : '')].filter(Boolean).join(' ');
+  const need = { kind: 'web_search', tool: 'exa-search', text: null, fields: { query }, query: { role: j.title, place: j.city || '', remote: j.remote === true, since: null }, jobKey: key };
+  const [r] = await runRound([need], { client });
+  const paid = !(r.prePay || r.unpaid);
+  updateState((s) => {
+    if (paid && s.jobs[key]) (s.jobs[key].routedTried ||= {}).web_search = true;
+    if (r.ok && !r.empty) recordPaidCall(s, 'page_search');
+  });
+  if (!r.ok) return { spent: paid, why: `the paid search gave no links (${r.status})` };
+  return { spent: true, links: (r.ingest.results || []).filter((l) => /^https:\/\//.test(l.url) && !isNeverAutomated(l.url)).map((l) => ({ title: l.title || '', url: l.url })) };
 }
 
 // A LinkedIn profile link the person gave as their resume: one routed need, read once, saved as resume.txt with the raw

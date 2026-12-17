@@ -276,6 +276,11 @@
         "providerUsd": 0.005,
         "estimateCents": 0.6
       },
+      "page_search": {
+        "via": "tool_id",
+        "providerUsd": 0.004,
+        "estimateCents": 0.4
+      },
       "people_search": {
         "via": "routed_query",
         "providerUsd": 0.01,

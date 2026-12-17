@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import os from 'node:os';
+import { fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -10,6 +11,8 @@ const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const ap = await import(`${S}apply.mjs`);
+const router = await import(`${S}router.mjs`);
+const routed = await import(`${S}routed.mjs`);
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -141,4 +144,62 @@ test('a job with only deny-listed links goes to the lookup with no browser try, 
   assert.deepEqual(items('prepare_due'), []);
   assert.equal(handIn(a.key, 'https://jobs.acme.test/careers/16').code, 0);
   assert.deepEqual(work.plannedJobs(store.loadState(), PROFILE, empty, NOW).map((j) => j.key), [a.key]);
+});
+
+// ---- the paid search of the same subagent: J route --page ----------------------------------------------------------
+const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
+const EXA = fixture('router/exa-search.json');
+function fake(answers) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
+  const sf = path.join(dir, 'script.json');
+  const lf = path.join(dir, 'log.jsonl');
+  fs.writeFileSync(sf, JSON.stringify({ continueAcross: true, answers }));
+  const bin = path.join(dir, 'tenjin');
+  fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${sf}" FAKE_LOG="${lf}" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+  return { client: new router.RouterClient({ bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } }), calls: () => (fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call && l.call.input) : []) };
+}
+const spec = { ...EXA.step1.json, __text: EXA.step1.text };
+const found = (results) => [spec, { ...EXA.step2.envelope, result: JSON.stringify({ results }) }];
+const hit = (url, title = 'Engineer') => ({ id: url, title, url, highlights: ['text'] });
+const withPaid = (jobs, on = true) => { reset(jobs); store.updateState((s) => { s.money = { answer: 'pick', features: on ? ['sources'] : [] }; }); };
+const paidCalls = () => (store.loadState().paidCalls || []).filter((c) => c.need === 'page_search').reduce((n, c) => n + c.n, 0);
+
+test('J route --page with paid sources on makes one call, prints the links without deny-listed ones, and records the try and the spend', async () => {
+  const a = shortlisted(20);
+  withPaid([a]);
+  const f = fake(found([hit('https://careers.acme.test/jobs/20', 'Engineer 20'), hit('https://www.linkedin.com/jobs/view/20'), hit('http://plain.acme.test/20')]));
+  const r = await routed.routePage({ key: a.key, client: f.client });
+  assert.deepEqual(r, { spent: true, links: [{ title: 'Engineer 20', url: 'https://careers.acme.test/jobs/20' }] });
+  assert.equal(f.calls().length, 1);
+  assert.match(JSON.stringify(f.calls()[0].call.input), /Engineer 20 Co20/);
+  assert.equal(store.loadState().jobs[a.key].routedTried.web_search, true);
+  assert.equal(paidCalls(), 1);
+});
+
+test('a second J route --page for the same job spends nothing', async () => {
+  const a = shortlisted(21);
+  withPaid([a]);
+  await routed.routePage({ key: a.key, client: fake(found([hit('https://careers.acme.test/jobs/21')])).client });
+  const g = fake(found([hit('https://careers.acme.test/jobs/21')]));
+  const r = await routed.routePage({ key: a.key, client: g.client });
+  assert.deepEqual([r.spent, g.calls().length, paidCalls()], [false, 0, 1]);
+});
+
+test('J route --page with paid sources off spends nothing', async () => {
+  const a = shortlisted(22);
+  withPaid([a], false);
+  const f = fake(found([hit('https://careers.acme.test/jobs/22')]));
+  const r = await routed.routePage({ key: a.key, client: f.client });
+  assert.deepEqual([r.spent, r.why, f.calls().length, paidCalls()], [false, 'paid sources are off', 0, 0]);
+  assert.equal((store.loadState().jobs[a.key].routedTried || {}).web_search, undefined);
+  assert.deepEqual(J('route', '--page', a.key).json.spent, false);
+});
+
+test('a paid search that fails prints a line, records the try and prints no links', async () => {
+  const a = shortlisted(23);
+  withPaid([a]);
+  const r = await routed.routePage({ key: a.key, client: fake([spec, { status: 'failed', reason: 'the provider failed' }]).client });
+  assert.equal(r.spent, true);
+  assert.equal(r.links, undefined);
+  assert.equal(store.loadState().jobs[a.key].routedTried.web_search, true);
 });
