@@ -534,7 +534,7 @@ test('the message names the role and the link of the best planned job, fits 300 
   const m = J('referral', 'message', 'acme placeholder');
   assert.equal(m.code, 0, m.stdout);
   assert.deepEqual([m.json.company, m.json.referrer, m.json.jobKey], ['Acme Placeholder', 'Jo Park', best.key]);
-  assert.match(m.json.text, /^Hi Jo,/);
+  assert.match(m.json.text, /^Hi Jo,[\s\S]*Ada$/, "the referrer's and the person's first names");
   assert.match(J('referral', 'message', 'beta placeholder').json.text, /^Hi, I'm applying for the Software Engineer role at Beta Placeholder: /, 'no name: a plain greeting');
   // a long title is cut to fit; the link never is
   const long = ref.referralMessage({ company: 'Acme Placeholder' }, { ...best, title: 'Principal '.repeat(40) });
