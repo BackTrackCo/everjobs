@@ -13,7 +13,7 @@ To release, build a commit with only the plugin's files, push it as a tag, and p
 
 ```sh
 commit=$(sh scripts/release.sh origin/main)
-git push origin "$commit:refs/tags/release-$(git rev-parse --short origin/main)"
+git push origin "${commit}:refs/tags/release-$(git rev-parse --short origin/main)"
 echo "$commit"
 ```
 
