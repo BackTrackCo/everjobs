@@ -238,7 +238,7 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: an exact or confirmed employer posting, above the score floor if set,
+// The jobs the skill plans to apply to: a link off the deny list that needs no lookup, above the score floor if set,
 // best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
 // reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];

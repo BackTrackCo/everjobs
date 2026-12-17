@@ -1639,7 +1639,7 @@ const commands = {
       const sid = slice ? updateState((s) => startSearch(s, { kind: 'web', input: { slice } })) : null;
       r = await ingest({ obj, state, profile: readProfile(), overlay: loadOverlay(), fetch: globalThis.fetch, ...(sid ? { foundBy: sid, noClock: true } : {}) });
       // a refused hand-in leaves no entry in the history
-      if (sid && r.held.length && !r.added && !r.posts && !r.applyYourself && !r.closedOnBoard && !r.dropped && !(r.refused || []).length && r.held.every((d) => !/ unavailable \(/.test(d))) { updateState((s) => dropSearch(s, sid)); r = { ...r }; } else if (sid) { const o = obj || {}; updateState((s) => finishSearch(s, sid, { found: (o.postings || o.results || o.posts || []).length, new: r.added, ...(r.posts ? { posts: r.posts } : {}) })); r = { ...r, search: sid }; }
+      if (sid && r.held.length && !r.added && !r.posts && !r.noBoardLink && !r.closedOnBoard && !r.dropped && !(r.refused || []).length && r.held.every((d) => !/ unavailable \(/.test(d))) { updateState((s) => dropSearch(s, sid)); r = { ...r }; } else if (sid) { const o = obj || {}; updateState((s) => finishSearch(s, sid, { found: (o.postings || o.results || o.posts || []).length, new: r.added, ...(r.posts ? { posts: r.posts } : {}) })); r = { ...r, search: sid }; }
     } catch (e) {
       // The file could not be read as the shape the need takes: say what to rewrite, and let the item come back for it.
       if (obj) updateState((s) => releaseClaims(s, ingestClaims(obj)));
@@ -1647,7 +1647,7 @@ const commands = {
     }
     if (obj) updateState((s) => releaseClaims(s, ingestClaims(obj)));
     if (obj && !r.held.length) updateState((s) => logRun(s, obj.need === 'web_search' ? 'web_search' : obj.need === 'careers_page' ? 'careers' : Array.isArray(obj.batch) ? 'post_review' : obj.need === 'people_search' ? 'contacts' : 'search', 1));
-    return out(r, r.held.length && !r.added && !r.applyYourself && !r.posts ? 4 : 0);
+    return out(r, r.held.length && !r.added && !r.noBoardLink && !r.posts ? 4 : 0);
   },
   // The routed search did not run: no Tenjin, or no request tool before the next session.
   async routed([sub, ...reason]) {

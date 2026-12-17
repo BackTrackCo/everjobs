@@ -93,7 +93,6 @@ export function emptyState() {
     tenjin: { status: null, version: null, checkedAt: null, askedAt: null, declinedAt: null },
     start: null,
     contactsRequested: [],
-    applyYourself: [],
     posts: [],
     routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [], roundLock: null },
     hn: { seen: [], lastAt: null, remaining: 0 },

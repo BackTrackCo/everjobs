@@ -166,7 +166,7 @@ test('the paid extras card names no seller, and every routed need has a price', 
   const text = JSON.stringify(J('ask', 'money').json);
   assert.doesNotMatch(text, /orthogonal|icypeas|exa\b|agentsearch|brave|companyenrich|x402|apollo|blockrun/i);
   assert.doesNotMatch(text, /Neon/, 'nothing the person sees names Neon');
-  const PRICE_KEY = { event_web: 'board_search', event_posts_x: 'event_posts_x', event_posts_linkedin: 'event_posts_linkedin', event_posts_people: 'event_posts_people', job_postings: 'job_postings', web_search: 'board_search', company_lookup: 'company_lookup', careers_page: 'careers_page', people_search: 'people_search', people_search_warm: 'people_search', linkedin_profile: 'linkedin_profile' };
+  const PRICE_KEY = { event_web: 'board_search', event_posts_x: 'event_posts_x', event_posts_linkedin: 'event_posts_linkedin', event_posts_people: 'event_posts_people', job_postings: 'job_postings', web_search: 'board_search', company_lookup: 'company_lookup', people_search: 'people_search', people_search_warm: 'people_search', linkedin_profile: 'linkedin_profile' };
   for (const kind of [...Object.keys(graph.needTemplates), 'web_search', 'company_lookup']) assert.ok(graph.prices.needs[PRICE_KEY[kind] || kind], `${kind} has a price`);
   for (const need of Object.keys(graph.prices.needs)) assert.ok(graph.prices.needs[need].estimateCents > 0, need);
 });

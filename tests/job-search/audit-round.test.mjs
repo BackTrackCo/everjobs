@@ -293,11 +293,6 @@ test('J contacts route runs the router\'s people search in code, keeps each cont
   assert.equal(work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'contacts_requested').key, job.key);
 });
 
-test('the watcher\'s round never runs the people search; it stays an attended request', () => {
-  reset([noPosting(1, { employerWebsite: 'a.test' })], { contactsRequested: ['https://www.linkedin.com/jobs/view/1'] });
-  assert.equal(routed.jobNeeds(store.loadState(), {}, empty, { kinds: ['careers_page'] }).some((n) => n.kind === 'people_search'), false);
-});
-
 // ---- item 12: what brings a left item back ---------------------------------------------------------------
 const due = () => work.workList({ now: NOW, commit: true }).items.map((i) => i.key).filter((k) => k !== 'search');
 test('other_system comes back when a release takes the host off the deny list, and only then', () => {

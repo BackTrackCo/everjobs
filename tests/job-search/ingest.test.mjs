@@ -21,7 +21,7 @@ test('a valid file: the Greenhouse posting is verified on its board and queued; 
   reset();
   const r = await run(doc());
   assert.equal(r.added, 3);
-  assert.equal(r.applyYourself, 2, 'two postings have no employer posting yet (including Paris for review to judge)');
+  assert.equal(r.noBoardLink, 2, 'two postings have no employer posting yet (including Paris for review to judge)');
   assert.equal(r.closedOnBoard, 1, 'a board that no longer lists the job means closed');
   assert.equal(r.dropped, 0, 'place is judged by review, not dropped or hinted in code');
   const s = store.loadState();

@@ -1,5 +1,5 @@
 import { boardTarget } from './boards.mjs';
-import { isNeverAutomated, isYc } from './platforms.mjs';
+import { isNeverAutomated } from './platforms.mjs';
 
 const SUFFIXES = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 
@@ -45,5 +45,5 @@ export function candidates(name, website) {
 export function classifyLinks(links) {
   const platform = links.filter((l) => isNeverAutomated(l.url));
   const usable = links.filter((l) => !isNeverAutomated(l.url));
-  return { platform, usable, target: boardTarget(usable), yc: platform.some((l) => isYc(l.url)) };
+  return { platform, usable, target: boardTarget(usable) };
 }

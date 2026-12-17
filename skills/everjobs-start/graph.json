@@ -143,7 +143,6 @@
     "fill_ready",
     "new_job",
     "review_due",
-    "reverify_due",
     "contacts_requested",
     "prepare_due",
     "apply_ready",
