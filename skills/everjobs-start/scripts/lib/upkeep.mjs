@@ -191,19 +191,6 @@ export const ITEMS = [
     },
   },
   {
-    // The old setup wrote a score floor of 0 the person never said, which made every job wait for a yes. A saved 0 is removed:
-    // the mark is the floor again. Code cannot tell this 0 from one the person said, so the line says how to get it back.
-    id: 'min_score_zero', kind: 'code',
-    needed: ({ profile }) => ((profile || {}).unattended || {}).minScore === 0,
-    run: () => {
-      const profile = readProfile();
-      const { minScore, ...rest } = profile.unattended;
-      writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
-      // Only a person in sending automatically sees a change: there a job with a doubt is set aside and counted in the report.
-      return profile.applyMode === 'auto_no_new' ? `Jobs with a doubt are now set aside and counted in your report, and no longer wait for your yes. Say 'ask me about them too' to get them back.` : null;
-    },
-  },
-  {
     // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
     // job goes back to review for the upgrade alone.
     id: 'verdict_wants', kind: 'code',

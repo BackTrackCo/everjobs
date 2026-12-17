@@ -2,11 +2,11 @@ import test from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { mkJob, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 // In sending automatically with no score floor said, a job that is not `fit` is under the floor: it is not planned, prepared or asked about, takes
 // no room, and one report line says how many. There is no score bar: a fit job goes at any score.
-tmpHome();
+const tmpHome0 = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
@@ -88,26 +88,17 @@ test('the range check: a floor outside 0 to 100 is refused, and a floor the pers
   assert.equal(ap.consentStatus(st, asked, ov.loadOverlay()).ok, true, 'a floor the person names keeps the yes');
 });
 
-test('upkeep removes a saved minScore of 0, says so once', async () => {
+test('a saved minScore of 0 is the person\'s own setting: it stays after upkeep and after J start status', async () => {
   const profile = { eeoText: 'x', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { hosts: ['*'], minScore: 0 } };
   const { writeJsonAtomic } = await import(`${S}paths.mjs`);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   writeJsonAtomic(file, profile);
   store.updateState((s) => { Object.assign(s, store.emptyState()); ap.recordConsent(s, profile, NOW); });
-  assert.equal(ap.consentStatus(store.loadState(), profile, ov.loadOverlay()).ok, true);
   up.upkeep({ save: false });
-  const after = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.equal(after.unattended.minScore, undefined);
-  assert.equal(store.loadState().upkeepSaid.filter((l) => /no longer wait for your yes/.test(l)).length, 1);
-  up.upkeep({ save: false });
-  assert.equal(store.loadState().upkeepSaid.filter((l) => /no longer wait for your yes/.test(l)).length, 1, 'said one time');
-  assert.match(store.loadState().upkeepSaid.join(' '), /Jobs with a doubt are now set aside and counted in your report, and no longer wait for your yes\. Say 'ask me about them too'/);
-  // a person in an attended mode has the 0 removed and hears nothing
-  writeJsonAtomic(file, { ...profile, applyMode: 'attended' });
-  store.updateState((s) => { s.upkeepSaid = []; });
-  up.upkeep({ save: false });
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).unattended.minScore, undefined);
-  assert.deepEqual(store.loadState().upkeepSaid, [], 'attended: no line');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).unattended.minScore, 0);
+  runJobs(tmpHome0, ['start', 'status']);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).unattended.minScore, 0, 'the same after J start status');
+  assert.deepEqual(store.loadState().upkeepSaid || [], [], 'no line for the person');
 });
 
 test('a kept possible job takes a place in the period, a possible job under the floor does not, and the gate still sends the kept one only by its own rules', async () => {
