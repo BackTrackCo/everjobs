@@ -52,7 +52,7 @@ import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValu
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
-import { runPaid, validatePaidFile } from './lib/paid.mjs';
+import { recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
@@ -2003,11 +2003,14 @@ const commands = {
       }
       const v = validatePaidFile(raw, personalOf(profile));
       if (v.faults) return out({ error: `no search was run: ${v.faults.join('; ')}. Nothing was paid: rewrite the file.` }, 2);
+      // A paid answer that an earlier call kept and never ingested (killed between the answer and the ingest, or a state lock timeout) is
+      // ingested first. It pays nothing, so it runs before the gate. This is the one place a paid search starts.
+      const recovered = await recoverPaid({ profile, fetch: globalThis.fetch });
       const gate = tenjinReady();
-      if (gate) return out(gate, 4);
+      if (gate) return out({ ...gate, ...(recovered.length ? { recovered } : {}) }, 4);
       const results = await runPaid({ entries: v.entries, profile, fetch: globalThis.fetch });
       const approval = results.some((r) => r.status === 'needs_approval');
-      return out({ results, ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
+      return out({ results, ...(recovered.length ? { recovered } : {}), ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
     }
     if (sub === 'round') {
       if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);

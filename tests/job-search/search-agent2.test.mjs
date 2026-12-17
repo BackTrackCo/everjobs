@@ -695,3 +695,24 @@ test('a post review job outcome needs no fit and no why: its job is stored new a
   const items = work.buildWorkList(store.loadState(), rule(5), NOW, profile, { groups: true }).items.filter((i) => i.reason === 'new_job');
   assert.deepEqual(items.map((i) => i.title), ['Reviewed Role']);
 });
+
+test('J search paid ingests a paid answer that an earlier call kept beside the state, before anything else, and a second call finds nothing', async () => {
+  reset();
+  const h = tmpHome();
+  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
+  const read = (await import(`${S}reader.mjs`)).readResult('job_postings', JS.step2.envelope.result, {});
+  const id = store.updateState((st) => ss.startSearch(st, { kind: 'paid', input: { tool: 'openwebninja-jsearch', query: 'a' }, now: NOW }));
+  const kept = path.join(h, 'raw.json');
+  fs.writeFileSync(kept, '{}');
+  const side = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'paid-kept.json');
+  fs.mkdirSync(path.dirname(side), { recursive: true });
+  fs.writeFileSync(side, JSON.stringify([{ at: new Date(NOW).toISOString(), kind: 'job_postings', searchId: id, windowDays: 30, ingest: { need: 'job_postings', query: { role: 'b', place: '', remote: false, since: null }, status: 'fulfilled', fullResultPath: kept, cost: null, ...read.ingest } }]));
+  const file = path.join(h, 'paid.json');
+  fs.writeFileSync(file, JSON.stringify([{ tool: 'exa-search', input: { host: 'boards', query: 'backend engineer Toronto' } }]));
+  const first = runJobs(h, ['search', 'paid', '--file', file], { offline: true });
+  assert.deepEqual((first.json.recovered || []).map((d) => d.status), ['recovered'], JSON.stringify(first.json));
+  assert.ok(Object.keys(store.loadState().jobs).length > 0);
+  assert.equal(store.loadState().search.history.find((e) => e.id === id).status, 'ok');
+  assert.equal(fs.existsSync(side), false);
+  assert.equal(runJobs(h, ['search', 'paid', '--file', file], { offline: true }).json.recovered, undefined);
+});
