@@ -7,7 +7,7 @@ import { applyOp, bump, normLabel } from './store.mjs';
 import { careersFromLinks, classifyLinks, probeBoards, resolveFromCareersPage } from './employer.mjs';
 import { HN_SITE, isNeverAutomated, isYc, linkedinOf, siteLinksOf } from './platforms.mjs';
 import { parseBoardUrl } from './boards.mjs';
-import { mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
+import { contentHash, mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { catchUpDays } from './sweep.mjs';
@@ -525,6 +525,16 @@ export function persistIngest(plan, now = Date.now()) {
         j.openConfirmed = true;
         j.verifiedAt = at;
         j.warnings = (j.warnings || []).filter((w) => !/not confirmed open/i.test(w));
+        // The employer's own text, when the board gave one that differs: the job is due for a judgment of it, as for any changed text.
+        // The verdict (place and hold warnings) judged the old text, so it goes with it.
+        if (r.job && isStr(r.job.desc) && contentHash({ ...j, desc: r.job.desc }) !== j.hash) {
+          j.desc = r.job.desc;
+          j.hash = contentHash(j);
+          delete j.placeFit;
+          j.warnings = j.warnings.filter((w) => !(j.holdWarnings || []).includes(w));
+          delete j.holdWarnings;
+          if (j.reviewedHash) j.reviewAgain = true;
+        }
       } else if (plan.careers.reverify) {
         // the page could not be read this time (a sign-in, no listings): nothing changes about an open job
       } else {

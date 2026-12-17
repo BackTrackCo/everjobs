@@ -6,6 +6,7 @@ const home = tmpHome();
 const emp = await import('../../skills/everjobs-start/scripts/lib/employer.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const net = await import('../../skills/everjobs-start/scripts/lib/net.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
@@ -178,6 +179,37 @@ test('careers-page outcomes through ingest: links returned by the Haiku step, an
   assert.equal(done.ats, 'greenhouse');
   const bad = await ing.ingest({ obj: { need: 'careers_page', jobKey: j.key, careersUrl: 'http://acme.test', status: 'fulfilled' }, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({}), now: NOW });
   assert.match(bad.held[0], /https careersUrl/);
+});
+
+test('a careers-page confirm that brings the employer text makes the job due again, with no stale verdict, and the same text changes nothing', async () => {
+  const withText = (text) => { const b = ghBoard('Elsewhere', [{ id: 9, title: 'Software Engineer' }]); b.jobs[0].content = text; return b; };
+  const confirm = async (j, text) => ing.ingest({ obj: { need: 'careers_page', jobKey: j.key, careersUrl: 'https://acme.test/careers', status: 'fulfilled', fullResultPath: '/x', boardLinks: ['https://boards.greenhouse.io/acmeco'] }, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({ [`${GH}/acmeco/`]: withText(text) }), now: NOW });
+  const setup = async (desc) => {
+    reset();
+    await run(doc([posting()]), fakeFetch({}));
+    const j = only();
+    store.updateState((s) => { const x = s.jobs[j.key]; x.status = 'reviewed'; x.desc = desc; x.hash = dedupe.contentHash(x); x.mark = 'fit'; x.fit = 90; x.placeFit = 'yes'; x.reviewedHash = x.hash; x.warnings = ['posting not read']; x.holdWarnings = ['posting not read']; });
+    return only();
+  };
+  let j = await setup('short');
+  assert.equal(ap.unattendedRuleFailure(j, { unattended: {} }, empty, NOW), 'warning_blocks_unattended');
+  await confirm(j, '<p>The whole posting of the employer, much longer than the snippet.</p>');
+  let done = only();
+  assert.match(done.desc, /The whole posting of the employer/);
+  assert.equal(store.reviewStale(done), true);
+  assert.equal(done.placeFit, undefined);
+  assert.equal(done.holdWarnings, undefined);
+  assert.deepEqual(done.warnings, []);
+  assert.ok(work.workList({ now: NOW }).items.some((i) => i.key === done.key && i.reason === 'review_due'));
+  j = await setup('same text');
+  const before = only();
+  await confirm(j, 'same text');
+  done = only();
+  assert.equal(done.hash, before.hash);
+  assert.equal(done.desc, 'same text');
+  assert.equal(store.reviewStale(done), false);
+  assert.equal(done.placeFit, 'yes');
+  assert.deepEqual(done.holdWarnings, ['posting not read']);
 });
 
 test('a Y Combinator link is never opened, and a YC-only posting with nothing else reports the Work at a Startup link', async () => {
