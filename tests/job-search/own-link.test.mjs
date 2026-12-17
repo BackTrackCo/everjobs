@@ -13,6 +13,7 @@ const prep = await import(`${S}prepare.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
+const qs = await import(`${S}questions.mjs`);
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -202,4 +203,11 @@ test('a paid search that fails prints a line, records the try and prints no link
   assert.equal(r.spent, true);
   assert.equal(r.links, undefined);
   assert.equal(store.loadState().jobs[a.key].routedTried.web_search, true);
+});
+
+test('the approval page and the test form page name the host of the page the answers go to', () => {
+  const j = mkJob({ key: 'https://jobs.acme.test/careers/30', ats: null, status: 'apply_ready', company: 'Co30', title: 'Engineer 30', employerPosting: { url: 'https://careers.acme.test/apply/30', system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: '2026-12-10T00:00:00Z' }, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'ada@example.test', tag: 'fact', source: 'facts' }] } });
+  const page = (q) => q.questions[0].question;
+  assert.match(page(qs.testFormQuestion(j)), /Co30 · Engineer 30 · on careers\.acme\.test\n/);
+  assert.match(qs.approvalPage(j).question, /Co30 · Engineer 30 · on careers\.acme\.test\n/);
 });

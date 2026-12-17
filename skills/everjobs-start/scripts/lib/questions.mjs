@@ -12,6 +12,7 @@ import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
+import { hostOf } from './platforms.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -438,7 +439,7 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
   const { said, wrote } = approvalLines(job);
   const body = [
     ...(intro ? [intro, ''] : []),
-    `${job.company} · ${job.title}`,
+    `${job.company} · ${job.title}${job.employerPosting && hostOf(job.employerPosting.url) ? ` · on ${hostOf(job.employerPosting.url)}` : ''}`,
     ...said,
     ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
     '',
