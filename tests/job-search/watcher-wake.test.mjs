@@ -14,7 +14,7 @@ const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs'
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 // a person who named no limit (with no rule saved the default of 20 and 5 applies)
 const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
-const reviewedNoPosting = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.example-jobs.test/view/${i}`], v: 1 });
+const reviewedNoPosting = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.linkedin.com/jobs/view/${i}`], v: 1 });
 import fs from 'node:fs';
 import path from 'node:path';
 const reset = (jobs = []) => {

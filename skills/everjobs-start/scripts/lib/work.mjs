@@ -3,6 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
+import { applyLinkOf } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
@@ -247,7 +248,7 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence) && j.openConfirmed === true) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
+  const ok = (j) => !awaitsKeep(state, j) && (applyLinkOf(j) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !appliedBefore(state, j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return all;
@@ -420,7 +421,7 @@ function jobItems(state, overlay, now, profile) {
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
-      if (j.needsWriting || (!j.questions && (j.questionsTried || j.ats !== 'greenhouse'))) add(j, 'prepare_due');
+      if (j.needsWriting || (!j.questions && (j.questionsTried || j.ats !== 'greenhouse'))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; }
     }
     // A job that waits for the person's referral brings no work and asks no yes until the referral is in or they apply without it.
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });

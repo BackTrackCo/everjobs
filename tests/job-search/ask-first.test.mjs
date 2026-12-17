@@ -19,7 +19,7 @@ const reset = (tenjin, jobs = [], extra = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState(), { tenjin }, extra); for (const j of jobs) s.jobs[j.key] = j; });
   J('profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' } }));
 };
-const noPosting = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, v: 1 });
+const noPosting = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, v: 1 });
 
 const eligible = { start: { moneyEligible: true } };
 const fitNoPosting = (i) => ({ ...noPosting(i), mark: 'fit' });

@@ -22,6 +22,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
+import { isNeverAutomated } from './lib/platforms.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
@@ -827,6 +828,14 @@ const commands = {
       const built = updateState((s) => {
         const job = s.jobs[key];
         if (!job) throw new Error(`unknown job: ${key}`);
+        if (flags.url !== undefined) {
+          // The page the browser found the form on: exact checks only. A board posting stays, and a page that differs from the handed-out one is refused.
+          const ep = job.employerPosting;
+          const url = String(flags.url);
+          if (!/^https:\/\//.test(url) || isNeverAutomated(url)) throw new Error('--url must be an https page off the deny list');
+          if (job.inFlight && ep && ep.url !== url) throw new Error('this job is handed out at another page: stay on it');
+          if (!(ep && ep.token)) job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
+        }
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
         job.questions = questions;
         job.sheet = { ...sheet, passed: false };
@@ -895,7 +904,7 @@ const commands = {
         return { ...r, held: 'fill_problem', show: r.fields, next: 'the job holds as fill_problem with one notification: show the person each field and the value the form has' };
       }), r.ok ? 0 : 4);
     }
-    return out({ error: 'sheet build <key> --questions f | check <key> [--live f] | readback <key> --read f' }, 2);
+    return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f] | readback <key> --read f' }, 2);
   },
 
   async apply([sub], flags) {

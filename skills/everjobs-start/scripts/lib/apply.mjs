@@ -21,7 +21,6 @@ export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
 // answer to the setup card). The handout and the last check before the submit both ask here.
 export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers') ? NEW_ANSWER_HOLD : null);
 
-const HOUR = 3600000;
 
 // ---- unattended consent -------------------------------------------------
 // The positions rule: a number, or no limit. The person's words and date are kept with the rule.
@@ -235,15 +234,13 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
   const path = applyPathOf(job, profile);
   if (path === 'site') return 'site_path'; // opened for the person, who applies there
   if (path === 'ask') return 'where_needs_answer'; // the choice joins the approval call; nothing is handed out before it
-  // Only the employer's own posting, found exactly or confirmed, on any host off the deny list, is ever handed out.
+  // Only a page that code checked exactly is handed out: a link that exists, https, off the deny list.
   const ep = job.employerPosting;
-  if (!ep || !['exact', 'confirmed'].includes(ep.confidence)) return 'no_employer_posting';
-  if (job.openConfirmed !== true) return 'not_confirmed_open';
+  if (!ep) return 'no_apply_link';
   if (isNeverAutomated(ep.url)) return 'platform_url';
   if (!/^https:\/\//.test(String(ep.url || ''))) return 'host_not_allowed';
   if (parkedNow(job, profile, overlay)) return 'parked';
   if (job.noChromeTools) return 'no_chrome_tools';
-  if (!job.verifiedAt || now - Date.parse(job.verifiedAt) > graph().unattendedWindow.verifiedHours * HOUR) return 'not_verified_recently';
   if (!job.sheet || !job.sheet.passed) return 'sheet_not_checked';
   if (job.sheet.eeoMissing) return 'eeo_missing';
   // A resume given as text only has no file: a form that requires one holds this job, which asks once for the file.

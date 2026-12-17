@@ -235,10 +235,7 @@ test('platform and YC URLs are never handed out, and no code fetch reaches them'
     assert.equal(run1(j(url)).queue[0].reason, 'platform_url', url);
     assert.equal(plat.isNeverAutomated(url), true, url);
   }
-  const unconfirmed = j('https://boards.greenhouse.io/acme/jobs/1');
-  unconfirmed.employerPosting.confidence = 'unconfirmed';
-  assert.equal(run1(unconfirmed).queue[0].reason, 'no_employer_posting');
-  assert.equal(run1(mkJob({ status: 'apply_ready', employerPosting: null, sheet: { hash: 'h', passed: true, fields: [] } })).queue[0].reason, 'no_employer_posting');
+  assert.equal(run1(mkJob({ status: 'apply_ready', employerPosting: null, sheet: { hash: 'h', passed: true, fields: [] } })).queue[0].reason, 'no_apply_link');
   assert.ok(run1(j('https://boards.greenhouse.io/acme/jobs/1')).handout);
   assert.equal(plat.isNeverAutomated('https://boards.greenhouse.io/acme'), false);
   // the code's own fetches refuse these hosts too

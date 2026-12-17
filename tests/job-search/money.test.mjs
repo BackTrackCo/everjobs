@@ -438,7 +438,7 @@ test('no text served at a start points to the removed ask command or says to ask
 test('after Stay free nothing at any moment asks for money: the application-page lookup, the search plan and a left contacts item run free', () => {
   const threeDaysAgo = new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10);
   reset({ tenjin: { status: 'missing' }, start: { moneyEligible: true }, money: { answer: 'free', features: [], noDay: threeDaysAgo } });
-  store.updateState((s) => { for (let i = 1; i <= 2; i++) { const j = fit(i, { employerPosting: null, unresolved: 'no_board' }); s.jobs[j.key] = j; } s.contactsRequested = [fit(1).key]; });
+  store.updateState((s) => { for (let i = 1; i <= 2; i++) { const j = fit(i, { key: `https://www.linkedin.com/jobs/view/${i}`, employerPosting: null, unresolved: 'no_board' }); s.jobs[j.key] = j; } s.contactsRequested = [fit(1).key]; });
   J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Berlin' } }));
   const items = J('work').json.items;
   assert.ok(items.some((i) => i.reason === 'employer_page'));
@@ -451,7 +451,7 @@ test('after Stay free nothing at any moment asks for money: the application-page
   assert.equal(left.askTenjin, undefined);
   // with no choice yet, the paid extras card comes first, in place of the free task text
   reset({ tenjin: { status: 'missing' }, start: { moneyEligible: true } });
-  store.updateState((s) => { const j = fit(1, { employerPosting: null, unresolved: 'no_board' }); s.jobs[j.key] = j; });
+  store.updateState((s) => { const j = fit(1, { key: 'https://www.linkedin.com/jobs/view/1', employerPosting: null, unresolved: 'no_board' }); s.jobs[j.key] = j; });
   const first = J('work').json.items.find((i) => i.reason === 'employer_page');
   assert.deepEqual([first.ask.ask, first.ask.kind, first.gate], ['money', 'setup', undefined]);
 });

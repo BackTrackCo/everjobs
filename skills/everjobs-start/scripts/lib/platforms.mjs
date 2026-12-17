@@ -18,6 +18,8 @@ export function isNeverAutomated(url) {
   const h = hostOf(url);
   return Boolean(h && h !== HN_API_HOST && graph().neverHosts.some((b) => h === b || h.endsWith(`.${b}`)));
 }
+// The page where a job is applied to: the stored employer page, else the job's own first https link off the deny list.
+export const applyLinkOf = (job) => (job.employerPosting && job.employerPosting.url) || [job.url, ...(job.applyLinks || [])].find((u) => /^https:\/\//.test(String(u || '')) && !isNeverAutomated(u)) || null;
 export const isYc = (url) => {
   const h = hostOf(url);
   return Boolean(h && (/(^|\.)ycombinator\.com$/.test(h) || /(^|\.)workatastartup\.com$/.test(h)));

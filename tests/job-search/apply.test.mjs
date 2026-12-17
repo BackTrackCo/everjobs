@@ -44,7 +44,7 @@ test('both modes: each common check holds the job', () => {
   const cases = [
     ['platform_url', { employerPosting: { url: 'https://www.linkedin.com/jobs/view/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } }],
     ['host_not_allowed', { employerPosting: { url: 'http://jobs.acme.test/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } }],
-    ['not_verified_recently', { verifiedAt: new Date(NOW - 25 * 3600000).toISOString() }],
+    ['no_apply_link', { employerPosting: null }],
     ['sheet_not_checked', { sheet: { hash: 'sh1', passed: false } }],
     ['sheet_not_checked', { sheet: null }],
     ['eeo_missing', { sheet: { hash: 'sh1', passed: true, eeoMissing: true } }],

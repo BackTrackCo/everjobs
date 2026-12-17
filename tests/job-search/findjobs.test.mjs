@@ -121,15 +121,16 @@ test('an older routed posting is kept with a warning whether confirmed on a boar
   assert.equal(fresh.added, 1);
 });
 
-test('a job whose open state is not confirmed stays in the report and never enters the apply queue', () => {
-  const j = mkJob({ status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, openConfirmed: false });
+test('a job with no page code checked stays in the report and never enters the apply queue', () => {
+  const j = mkJob({ status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: null });
+  const page = { url: 'https://jobs.acme.test/1', system: 'employer_site', token: null, jobId: null, source: 'browser' };
   const s = store.emptyState();
   s.jobs[j.key] = j;
   s.approvals[j.key] = { sheetHash: 'h' };
   const r = ap.applyNext({ state: s, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, overlay: empty, mode: 'attended', now: NOW, batchOpen: true });
-  assert.deepEqual(r.queue, [{ key: j.key, reason: 'not_confirmed_open' }]);
+  assert.deepEqual(r.queue, [{ key: j.key, reason: 'no_apply_link' }]);
   assert.equal(r.handout, null);
-  j.openConfirmed = true;
+  j.employerPosting = page;
   assert.ok(ap.applyNext({ state: s, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, overlay: empty, mode: 'attended', now: NOW, batchOpen: true }).handout);
   const u = mkJob({ employerPosting: null, openConfirmed: false, unresolved: 'no_board', warnings: ['not confirmed open'], applyLinks: ['https://x.test/1'] });
   const s2 = store.emptyState();
