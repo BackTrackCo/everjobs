@@ -8,5 +8,6 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 export GIT_INDEX_FILE="$dir/index"
 # package.json stays: its "type": "module" is how Node 20 reads the vendored .js files.
-git ls-tree -r --full-tree "$ref" -- .claude-plugin/plugin.json LICENSE package.json skills | git update-index --add --index-info
+git ls-tree -r --full-tree "$ref" -- .claude-plugin/plugin.json LICENSE package.json skills > "$dir/files"
+git update-index --add --index-info < "$dir/files"
 git commit-tree "$(git write-tree)" -m "everjobs plugin files from $ref"

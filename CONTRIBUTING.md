@@ -12,9 +12,10 @@ npm run check:dashes
 To release, build a commit with only the plugin's files, push it as a tag, and pin it as the `sha` in eververb:
 
 ```sh
-commit=$(sh scripts/release.sh origin/main)
-git push origin "${commit}:refs/tags/release-$(git rev-parse --short origin/main)"
-echo "$commit"
+git fetch origin &&
+  commit=$(sh scripts/release.sh origin/main) &&
+  git push origin "${commit}:refs/tags/release-$(git rev-parse --short origin/main)" &&
+  echo "pin this sha: $commit"
 ```
 
 Tests use recorded board responses in `tests/job-search/fixtures/` and a temporary `HOME`. They never touch real settings, state or Tenjin config.
