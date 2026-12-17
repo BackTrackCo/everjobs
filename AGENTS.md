@@ -50,7 +50,7 @@ Each thing the person says is kept once, next to whoever reads it and decides wi
 
 Why: one want was kept in up to four places, different code read different copies, and they drifted.
 
-A verdict names what it judged. Code acts on a verdict, to send or to drop, only while the job and what the review was shown about the person are unchanged. Build that version from the review's input, not from a list of fields.
+A verdict names what it judged. Code acts on a verdict, to send or to drop, only while the job and what the review was shown about the person are unchanged. Build what the verdict names from the review's input, not from a list of fields.
 
 ## Before you fix anything
 
@@ -76,7 +76,7 @@ Why: extra code broke this repo before. Each review added one more special case,
 
 Why: a reviewer that looks for problems always finds some, and a builder that patches each one grows the code. These rules bind the reviewer and the builder.
 
-- Review every everjobs PR with the skill in `.claude/skills/review-everjobs/SKILL.md`, from a checkout of the PR. If you wrote the change, a fresh agent reviews it.
+- Review every everjobs PR with `REVIEW.md`, from a checkout of the PR. If you wrote the change, a fresh agent reviews it.
 - Only an open blocking finding holds a merge.
 - The builder fixes each blocking finding in this PR. For each other finding, it fixes it, or declines it with a one-line reason: the finding is wrong, it has no trigger today, or its fix adds code for a case that does not occur. A finding declined with a reason is settled.
 - Before you fix a finding, follow "Before you fix anything".

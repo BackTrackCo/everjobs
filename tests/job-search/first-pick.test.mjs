@@ -211,7 +211,7 @@ test('after the card: the answers are saved and used again, a job waits for its 
   assert.equal(J('referral', 'list', 'set', '--words', 'Co2, Priya can refer me', '--json', '[{"company":"Co2","referrer":"Priya Shah"}]').code, 0);
   assert.equal(J('facts', 'answer', 'fact:start_date', 'Right away').code, 0);
   assert.equal(profileNow().facts.start_date, 'Right away', 'saved for later forms');
-  assert.match(J('ask', 'after-pick', '--done').json.say, /Co2/, 'the line names the job that waits for its referral');
+  assert.match(J('ask', 'after-pick', '--done').json.say, /Co2.*Priya/, 'the line names the job that waits for its referral, and the referrer');
   assert.equal(J('ask', 'after-pick', '--done').json.say, null, 'said once');
   const job2 = store.loadState().jobs[key(2)];
   assert.equal(apply.referralHeld(job2, profileNow(), empty, { submitNow: true }), true, 'the job waits for the referral');
