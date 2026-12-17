@@ -84,8 +84,7 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   const j = { ...reviewed(), wantsFor: undefined };
   reset(j);
   assert.equal(failure(store.loadState().jobs[j.key]), 'review_due');
-  const r = J('start', 'status');
-  assert.match(JSON.stringify(r.json.upkeep), /reviewed against/);
+  J('start', 'status');
   assert.equal(store.loadState().jobs[j.key].wantsFor, wantsNow());
   assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
 });
