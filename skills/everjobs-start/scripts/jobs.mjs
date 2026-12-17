@@ -44,8 +44,7 @@ import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMo
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
-import { normalizeUrl } from './lib/dedupe.mjs';
-import { addAndStore, boardsOf, persistBox, readOne, runBoxSweep, showLine, storeOne } from './lib/boardsearch.mjs';
+import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
@@ -2699,16 +2698,7 @@ const commands = {
         unread: { count: p.unread.length, first: p.unread.slice(0, SHOW_UNREAD) }, dropped: p.droppedTotal,
       });
     }
-    if (sub === 'read') {
-      if (!arg) return out({ error: 'boards read <job link>' }, 2);
-      const r = await readOne(arg, { fetch, boards: boardsOf(loadState()) });
-      if (!r.job) return out({ line: r.line, ...(r.closed ? { open: 'no' } : {}) });
-      const stored = updateState((st) => { const id = startSearch(st, { kind: 'boards', input: { link: normalizeUrl(arg) } }); const x = storeOne(st, { ...r.job, foundBy: id }, { profile: readProfile(), overlay: loadOverlay() }); finishSearch(st, id, { found: 1, new: x.added }); return { ...x, search: id }; });
-      // The posting text stays in the store, out of stdout: the check reads it whole from the file of `J review show`.
-      const { text, ...job } = reviewView({ ...r.job, key: normalizeUrl(r.job.url), openConfirmed: true });
-      return out({ open: 'yes', ...stored, job: { ...job, chars: text.length }, line: showLine({ ...r.job, key: normalizeUrl(r.job.url) }) });
-    }
-    return out({ error: 'boards list | add --file <file> | sweep --words <file> | read <job link>' }, 2);
+    return out({ error: 'boards list | add --file <file> | sweep --words <file>' }, 2);
   },
   // Example intros: one writer call per job, for the contacts with a channel. Never sent.
   async intros([sub, key], flags) {

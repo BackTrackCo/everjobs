@@ -340,7 +340,7 @@ test('the slice file reads one command and calls job text data, the finders bloc
   assert.doesNotMatch(ref, /J search next|J search rows|search writer/i, 'the parts of the fixed rounds and the writer are gone');
 });
 
-test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review, J boards read) each reach a slice file', async () => {
+test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review) each reach a slice file', async () => {
   reset();
   const bs = await import(`${S}boardsearch.mjs`);
   const ing = await import(`${S}ingest.mjs`);
@@ -358,8 +358,6 @@ test('jobs stored through the real paths (a box sweep, a paid listing, a --slice
   // the post review
   store.updateState((st) => { st.posts = [{ url: 'hn:7', source: 'hn', status: 'new', text: 'PostCo hiring', author: 'a', postedAt: null, foundBy: 's1' }]; });
   await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, batch: ['hn:7'], outcomes: [{ url: 'hn:7', outcome: 'job'}], postings: [{ title: 'Post Posting', employer: 'PostCo', city: 'Toronto', region: '', country: 'CA', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: [{ url: 'https://example-jobs.test/post', publisher: '' }], description: 'd', sourceUrl: 'hn:7' }] }, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW });
-  // J boards read
-  store.updateState((st) => { const id = ss.startSearch(st, { kind: 'boards', input: {}, now: NOW }); bs.storeOne(st, { ...mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/900', title: 'Read Posting', company: 'ReadCo', status: undefined }), foundBy: id }, { profile, overlay: empty }); });
   const jobs = Object.values(store.loadState().jobs);
   assert.equal(ss.countsBy(store.loadState(), 's1').fromPosts, 1, 'only the post review job counts as made from a post');
   assert.equal(ss.countsBy(store.loadState(), paidRes.search).fromPosts, 0);

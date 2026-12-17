@@ -23,17 +23,17 @@ const webDoc = (results) => ({ need: 'web_search', query: { role: 'software engi
 const run = (obj, f, profile = prof) => ing.ingest({ obj, state: store.loadState(), profile, overlay: empty, fetch: f, now: NOW });
 
 // ---- 1. free web searches ------------------------------------------------
-test('web search: a board link becomes the employer posting, read from the board API', async () => {
+test('web search: a board link is not read by code, it goes to the post review like any page', async () => {
   reset();
   const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 77, title: 'Software Engineer' }]) });
-  const r = await run(webDoc([{ url: 'https://job-boards.greenhouse.io/acme/jobs/77' }]), f);
-  assert.equal(r.added, 1);
-  const j = Object.values(store.loadState().jobs)[0];
-  assert.equal(j.employerPosting.confidence, 'exact');
-  assert.equal(j.employerPosting.source, 'apply_link');
-  assert.equal(j.openConfirmed, true);
-  assert.equal(j.via, 'web');
-  assert.ok(f.calls.every((u) => u.startsWith('https://boards-api.greenhouse.io/')), 'only the board API is called');
+  const r = await run(webDoc([{ url: 'https://job-boards.greenhouse.io/acme/jobs/77', title: 'Software Engineer at Acme', snippet: 'Acme is hiring a software engineer in Berlin' }]), f);
+  assert.equal(r.added, 0);
+  assert.equal(f.calls.length, 0, 'no board fetch');
+  const s = store.loadState();
+  assert.equal(Object.keys(s.jobs).length, 0);
+  assert.equal(s.posts.length, 1);
+  assert.equal(s.posts[0].source, 'web');
+  assert.equal(s.posts[0].url, 'https://job-boards.greenhouse.io/acme/jobs/77');
 });
 
 test('web search: a LinkedIn or Indeed result is used from the result only, never fetched, and goes through the employer steps', async () => {
@@ -76,7 +76,7 @@ test('web search: the schema is checked, and nothing is guessed', async () => {
 
 test('every need, the free web search included, is delivered only with the one word fulfilled; ok is refused and the refusal names the word', async () => {
   const f = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 77, title: 'Software Engineer' }]) });
-  const board = [{ url: 'https://boards.greenhouse.io/acme/jobs/77' }];
+  const board = [{ url: 'https://boards.greenhouse.io/acme/jobs/77', title: 'Software Engineer', company: 'Acme', city: 'Berlin' }];
   reset();
   assert.equal((await run(webDoc(board), f)).added, 1, 'fulfilled, and no fullResultPath');
   reset();

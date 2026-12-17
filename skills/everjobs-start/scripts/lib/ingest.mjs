@@ -203,11 +203,9 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   const via = need === 'hn_hiring_posts' ? 'hn' : need === 'web_search' ? 'web' : 'routed';
   let postings = obj.postings || [];
   if (need === 'web_search') {
-    const w = await webPostings(obj.results, getBoard, state, foundBy);
+    const w = await webPostings(obj.results, state, foundBy);
     postings = w.postings;
     plan.posts.push(...w.posts);
-    plan.closed += w.closed;
-    for (const d of w.held) if (!plan.held.some((h) => h.detail === d)) plan.held.push({ reason: 'source_empty', detail: `routed:web_search: ${d}` });
   }
   // The postings are read at the same time, 10 at a time, as the box sweep reads boards (each posting's board probes stay in order).
   const slots = postings.map(() => []);
@@ -366,10 +364,10 @@ export function leadKey(url) {
   return /^hn:/.test(url) ? url : normalizeUrl(url);
 }
 
-// A web search result becomes a posting, a post for review, or nothing. A board link is read from the board's own API
-// (the result's title and place are not trusted over it). A platform result is used only from the result itself.
-async function webPostings(results, getBoard, state, foundBy = null) {
-  const out = { postings: [], posts: [], closed: 0, held: [], ownServices: 0 };
+// A web search result becomes a posting, a post for review, or nothing. A result with no company goes to the post review, a board link included.
+// A platform result is used only from the result itself.
+async function webPostings(results, state, foundBy = null) {
+  const out = { postings: [], posts: [], ownServices: 0 };
   const known = new Set((state.posts || []).map((p) => p.url));
   // A post goes to the post review. The review reads the whole post (`body`, or `text` when the post is short). `text`, the first 1,000
   // characters, is only the key of the duplicate check and of the seen-post hash. The whole text stays on the post, and code puts it on
@@ -386,20 +384,6 @@ async function webPostings(results, getBoard, state, foundBy = null) {
     const k = resultKind(r.url);
     if (k.post) {
       queue(r, k.x ? 'x' : k.reddit ? 'reddit' : 'linkedin');
-      continue;
-    }
-    if (k.board) {
-      const b = await getBoard(k.board);
-      if (!b.ok) {
-        out.held.push(`board ${k.board.ats}:${k.board.token} unavailable (${b.reason})`);
-        continue;
-      }
-      const j = b.jobs.find((x) => x.sourceId === String(k.board.jobId));
-      if (!j) {
-        out.closed++;
-        continue;
-      }
-      out.postings.push({ title: j.title, employer: j.company, city: j.city, region: j.region, country: j.country, remote: j.remote, postedAt: j.posted, employmentType: j.type || '', salary: null, applyLinks: [{ url: k.board.url, publisher: k.board.ats }], description: j.desc || '', sourceUrl: r.url, __fromBoard: true });
       continue;
     }
     // A result with no company (a search's page) goes to the post review.

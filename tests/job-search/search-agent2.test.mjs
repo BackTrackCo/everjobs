@@ -50,7 +50,7 @@ const posting = (n, over = {}) => ({ title: `Backend Engineer ${n}`, employer: `
 const doc = (postings, over = {}) => ({ need: 'job_postings', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, postings, ...over });
 
 // ---- A1: the end of a round is a record the parent writes ---------------------------------------------------------------
-test('J yc, J boards read and J hn --words do not close the plan item; J search round --done does, and the first period reads that record', () => {
+test('J yc and J hn --words do not close the plan item; J search round --done does, and the first period reads that record', () => {
   const h = tmpHome();
   store.updateState((s) => { s.money = { answer: 'pick', features: ['sources'] }; });
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, yc: false })]);

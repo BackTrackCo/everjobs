@@ -250,8 +250,6 @@ export async function pool(items, size, fn) {
   }));
   return out;
 }
-const placeOf = (j) => [j.city, j.region, j.country].filter(Boolean).join(', ');
-export const showLine = (j) => [j.title, j.company, placeOf(j) || 'no place named', j.remote ? 'remote' : 'not remote', j.salary || 'no pay shown', j.key || j.url].join(' | ');
 export const DROPPED_KEEP = 50;
 
 // Reads one board and filters it at once, so memory holds only the matching jobs and never the whole list of the board.
@@ -405,26 +403,4 @@ export async function addAndStore(entries, { fetch, load, update }) {
   const r = await addBoards(entries, load(), { fetch });
   const boards = update((st) => { const keep = boardsOf(st); for (const b of r.added) if (!keep.some((x) => x.ats === b.ats && x.token === b.token && x.region === b.region)) keep.push({ name: b.name, ats: b.ats, token: b.token, region: b.region, from: 'model', lastRead: null }); return keep.length; });
   return { ...r, boards };
-}
-
-// One job by its link, live from its board. Returns {job} or {line}. `boards` is the board list: a board that is known there gives its name.
-export async function readOne(link, { fetch, boards = [] }) {
-  const p = parseBoardUrl(link);
-  if (!p || !graph().hosts.includes(p.ats) || !p.token || !SLUG.test(p.token)) return { line: 'That link is not a Greenhouse, Lever or Ashby job link, so there is no board to read it from.' };
-  if (!p.jobId) return { line: 'That link names a board but no job. Paste the link of one job.' };
-  const region = apiRegion(p.ats, p.region);
-  const known = boards.find((b) => b.ats === p.ats && b.token === p.token);
-  const res = await fetchBoard({ ats: p.ats, token: p.token, region, name: (known && known.name) || '' }, fetch);
-  if (!res.ok) return { line: `The board did not answer (${res.reason}), so the job is not confirmed open.` };
-  const job = res.jobs.find((j) => String(j.sourceId) === String(p.jobId));
-  return job ? { job } : { line: 'The job is not on its board any more, so it is closed.', closed: true };
-}
-export function storeOne(state, job, { profile, overlay, now = Date.now() }) {
-  const eff = effectiveProfile(profile, overlay);
-  const screen = screenJob(job, eff, overlay, now, { source: 'watched' });
-  const at = new Date(now).toISOString();
-  if (isFakeJob(job)) return { added: 0, dropped: ['demo_board'] };
-  if (screen.drop.length) return { added: 0, dropped: screen.drop };
-  const added = mergeJobs(state, [{ ...job, warnings: screen.warnings }], at);
-  return { added: added.length, dropped: [] };
 }
