@@ -273,7 +273,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const okEp = (j) => Boolean(j.employerPosting);
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));
   const waiting = jobs.filter((j) => j.status === 'new');
-  L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an employer posting ready to apply on (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
+  L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
   const codeDrops = state.lastIngestDrops || [];
   if (codeDrops.length) {
     L.push('', `## Dropped by code (${codeDrops.length})`);
@@ -295,7 +295,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const leftItems = Object.entries(state.leftItems || {});
   if (leftItems.length) L.push('', `Left until the next period or news (${leftItems.length}): ${leftItems.map(([k, v]) => `${k} (${v.reason})`).join(', ')}`);
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
-  L.push('', `## Found on the employer's site (${found.length})`);
+  L.push('', `## Apply pages found (${found.length})`);
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
   const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !['skipped', 'closed'].includes(j.status));
   L.push('', `## Apply yourself (${ay.length})`);

@@ -143,19 +143,19 @@ test('the report: new jobs with their board, apply yourself with a reason, held 
   const s = store.loadState();
   s.held.push({ reason: 'source_empty', detail: 'Figma (greenhouse:figma): http 500' });
   const text = report.renderReport(s, empty, { now: NOW });
-  assert.match(text, /0 reviewed jobs have an employer posting ready to apply on \(no board yet\); 3 new jobs still wait for review\./);
+  assert.match(text, /0 reviewed jobs have an apply page ready \(no board yet\); 3 new jobs still wait for review\./);
   assert.match(text, /## Sources held this run[\s\S]*http 500/);
   assert.doesNotMatch(text, /Watched boards/);
   assert.match(text, /Cost the router reported: \$0\.01/);
   assert.doesNotMatch(text, /did not run/);
 });
 
-test('the ready count: only reviewed jobs with an employer posting', async () => {
+test('the ready count: only reviewed jobs with an apply page', async () => {
   reset();
   await run(doc());
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an employer posting ready/);
+  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /0 reviewed jobs have an apply page ready/);
   store.updateState((st) => { for (const j of Object.values(st.jobs)) if (j.employerPosting) j.status = 'reviewed'; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 reviewed job has an employer posting ready to apply on \(greenhouse:figma\); 2 new jobs still wait/);
+  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 reviewed job has an apply page ready \(greenhouse:figma\); 2 new jobs still wait/);
 });
 
 test('the "routed search did not run" row names the reason', async () => {
