@@ -1,6 +1,13 @@
+---
+name: review-everjobs
+description: Review or re-review a BackTrackCo/everjobs pull request. vraspar's sessions and A1igator's loop both run this skill for every everjobs review, so both reviews follow one set of rules. Use for "review everjobs #N", a BackTrackCo/everjobs PR link, or a re-review of one.
+metadata:
+  internal: true
+---
+
 # Review an everjobs PR
 
-vraspar's sessions and A1igator's loop both follow this file for every everjobs review and re-review. Find the cause, not the next patch. Do not generate work.
+vraspar's sessions and A1igator's loop both run this skill for every everjobs review and re-review. It is marked internal, so the skills installer does not give it to users. Find the cause, not the next patch. Do not generate work.
 
 Why: each review finding came with a local fix, and the builder applied every fix. The yes to sending automatically on #29 took three rounds of patches before the cause, a hash of every setting, was deleted. A reviewer that looks for problems always finds some.
 

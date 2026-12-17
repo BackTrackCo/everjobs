@@ -76,9 +76,8 @@ Why: extra code broke this repo before. Each review added one more special case,
 
 Why: a reviewer that looks for problems always finds some, and a builder that patches each one grows the code. These rules bind the reviewer and the builder.
 
-- Review every everjobs PR with `REVIEW.md`, from a checkout of the PR. If you wrote the change, a fresh agent reviews it.
+- Review every everjobs PR with the skill in `.claude/skills/review-everjobs/SKILL.md`, from a checkout of the PR.
 - Only an open blocking finding holds a merge.
 - The builder fixes each blocking finding in this PR. For each other finding, it fixes it, or declines it with a one-line reason: the finding is wrong, it has no trigger today, or its fix adds code for a case that does not occur. A finding declined with a reason is settled.
-- Before you fix a finding, follow "Before you fix anything".
 - Two review rounds at most. After the second, vraspar and A1igator decide what is still open.
 - Keep each finding in this PR's review. vraspar and A1igator decide scope and what goes to the backlog. Write down a decision only after one of them states it, with a link.
