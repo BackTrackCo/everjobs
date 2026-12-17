@@ -36,8 +36,9 @@ The whole suite, three runs per case: the same command without `--case` and `--r
 or two small ones; saved as `possible`) or no (skipped). `by` says who decided: a person for 6 of the 48 piles, else Opus and Sonnet,
 which marked each posting alone and agreed. `also` is the neighbor pile that a marker named on a close call that nobody confirmed. It
 is never strong, and the grader accepts it too. Erin (Toronto, remote only) and Lucas (Berlin, office or hybrid, German Blue Card)
-are made up; the postings are real public postings. `node evals/score.mjs <person> <state.json>...` scores end states kept with `--keep-temp`: per
-run, the postings right out of 24 and the two bad mistakes (a job put in strong that is not strong, a strong job skipped).
+are made up; the postings are real public postings. `node evals/score.mjs <person> <state.json>...` scores end states kept
+with `--keep-temp`: per run, the postings right out of 24 and the two bad mistakes (a job put in strong that is not strong, a strong
+job skipped).
 
 ## Data
 
