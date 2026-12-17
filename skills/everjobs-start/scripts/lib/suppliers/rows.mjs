@@ -29,7 +29,7 @@ export const postingRead = {
   mapper: (f) => { if (!/^https?:\/\//.test(f.url || '')) throw new Error('the job has no link to read'); return { urls: [f.url], ...graph().rows.postingRead.fixed }; },
 };
 
-// The job listing search: short queries, three pages for one price, the person's country, the search's own remote flag.
+// The job listing search: short queries, twenty pages for one price, the person's country, the search's own remote flag.
 export const jsearch = {
   HOST: 'x402.openwebninja.com',
   KIND: 'job_postings',

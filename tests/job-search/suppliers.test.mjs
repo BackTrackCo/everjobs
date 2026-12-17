@@ -90,7 +90,7 @@ test('paid searches: with Tenjin they run in code by tool id, ingest board-confi
   assert.deepEqual(calls.filter((c) => c.tool), [{ tool: 'openwebninja-jsearch' }, { tool: 'exa-search' }]);
   assert.equal(calls.some((c) => typeof c.query === 'string'), false, 'no {query} route for a search');
   const sent = calls.filter((c) => c.id).map((c) => c.input);
-  assert.deepEqual(sent[0], { query: 'software engineer jobs in new york city', num_pages: 3, date_posted: 'month' }, 'three pages for one price, its own look-back, no work_from_home for a search that is not remote');
+  assert.deepEqual(sent[0], { query: 'software engineer jobs in new york city', num_pages: 20, date_posted: 'month' }, 'twenty pages for one price, its own look-back, no work_from_home for a search that is not remote');
   assert.deepEqual(sent[1], { query: 'software engineer New York', type: 'lite', numResults: 10, includeDomains: ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co'] });
   const s = store.loadState();
   assert.ok(s.held.filter((h) => h.detail.startsWith('routed:web_search')).every((h) => /board .* unavailable/.test(h.detail)), 'only a board lookup may hold it (no board answers in this test), never the router call');

@@ -163,7 +163,7 @@ test('webPlan, row mappers, Reddit ingest and report adapt cleanly to freelance 
   assert.ok(planOnly.queries.every((q) => /freelance|contract|forhire/i.test(q)));
 
   // A freelance search is a row like any other: the writer puts the words in the query, and the row's own remote flag decides the call.
-  assert.deepEqual(rowsSup.jsearch.mapper({ query: 'freelance contract software engineer jobs in berlin', remote: false, days: 30 }), { query: 'freelance contract software engineer jobs in berlin', num_pages: 3, date_posted: 'month' });
+  assert.deepEqual(rowsSup.jsearch.mapper({ query: 'freelance contract software engineer jobs in berlin', remote: false, days: 30 }), { query: 'freelance contract software engineer jobs in berlin', num_pages: 20, date_posted: 'month' });
   assert.equal(rowsSup.jsearch.mapper({ query: 'freelance contract software engineer jobs', remote: true, days: 2, country: 'DE' }).work_from_home, true);
 
   // Reddit freelance post ingests cleanly as a post without requiring a company field

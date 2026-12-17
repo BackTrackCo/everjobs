@@ -42,7 +42,7 @@ test('a row goes by catalog tool id, then {id, input}; a fulfilled envelope beco
   assert.deepEqual(calls[0], { tool: 'openwebninja-jsearch' }, 'the free spec by tool id: no {query}, no routing decision');
   assert.deepEqual(Object.keys(calls[1]).sort(), ['id', 'input']);
   assert.equal(calls[1].id, J.spec.id, 'the offer id is read from the top level of the spec answer');
-  assert.deepEqual(calls[1].input, { ...FX['job-postings'].step2.input, num_pages: 3 }, 'the mapper makes the input the recorded run used, with three pages for the same price');
+  assert.deepEqual(calls[1].input, { ...FX['job-postings'].step2.input, num_pages: 20 }, 'the mapper makes the input the recorded run used, with twenty pages for the same price');
   assert.equal(r.ingest.need, 'job_postings');
   assert.equal(r.ingest.status, 'fulfilled');
   assert.ok(fs.existsSync(r.ingest.fullResultPath), 'result saved to a file and passed as fullResultPath');
