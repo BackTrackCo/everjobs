@@ -15,7 +15,6 @@ const report = await import(`${S}report.mjs`);
 const profileLib = await import(`${S}profile.mjs`);
 const up = await import(`${S}upkeep.mjs`);
 const ov = await import(`${S}overlay.mjs`);
-const { graph } = await import(`${S}graph.mjs`);
 const { workList } = await import(`${S}work.mjs`);
 
 const NOW = Date.parse('2026-12-14T10:00:00Z');
@@ -132,9 +131,8 @@ test('minScore 85 holds a fit job at 80 and sends one at 86', () => {
   assert.equal(ap.unattendedRuleFailure({ ...base, ...job(2, 86) }, p, five, NOW), null);
 });
 
-test('the yes of a released state stays valid, and one note says the score bar is gone: once, for an auto mode only, and never on a fresh install', async () => {
+test('the yes of a released state stays valid after upkeep, and nothing is said about the score bar', async () => {
   const { writeJsonAtomic } = await import(`${S}paths.mjs`);
-  const notes = await import(`${S}notes.mjs`);
   const sf = store.stateFile();
   const pf = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   const saveReleased = (profile) => {
@@ -143,7 +141,6 @@ test('the yes of a released state stays valid, and one note says the score bar i
     ap.recordConsent(st, profile, NOW);
     Object.assign(st.consent.unattended, { rulesHash: 'saved by an older version', limits: { periodMax: 5, catchUp: 20, fillOnly: ['*'] } }); // a record of an older version carries a hash and limits
     st.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
-    delete st.fitMarkNoted; // saved before the note existed
     writeJsonAtomic(sf, st);
   };
   const autoProfile = { eeoText: 'x', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { hosts: ['*'] } };
@@ -152,18 +149,5 @@ test('the yes of a released state stays valid, and one note says the score bar i
   const st = store.loadState();
   assert.equal(ap.consentStatus(st, autoProfile, ov.loadOverlay()).ok, true, 'no consent question is due');
   assert.ok(st.consent.dryRun.confirmedAt, 'the test form is kept too');
-  assert.match(notes.notesText(st), new RegExp(`no longer needs a score of 90 or more\\. Every job marked fit \\(a score of ${graph().judge.fit} or more\\) now goes out by itself\\. To get fewer, tell me a score of your own`));
-  // after `notes seen` and another upkeep it does not come back
-  store.updateState((x) => { x.notesSeen = notes.LATEST_NOTE; delete x.upkeepSaid; });
-  up.upkeep({ save: false });
-  assert.equal(notes.notesText(store.loadState()), null, 'said once');
-  // an attended mode hears nothing, and a fresh install hears nothing
-  saveReleased({ ...autoProfile, applyMode: 'attended' });
-  up.upkeep({ save: false });
-  assert.equal(notes.notesText(store.loadState()), null, 'attended: no note');
-  assert.equal(store.loadState().fitMarkNoted, true);
-  fs.rmSync(sf, { force: true });
-  writeJsonAtomic(pf, autoProfile);
-  up.upkeep({ save: false });
-  assert.equal(notes.notesText(store.loadState()), null, 'fresh install: no note');
+  assert.deepEqual(st.upkeepSaid || [], [], 'no line for the person');
 });
