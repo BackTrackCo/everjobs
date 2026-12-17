@@ -51,5 +51,5 @@ Review each PR with `.claude/skills/review-everjobs/SKILL.md`. A builder may dec
 ## Commands
 
 - `node --test tests/job-search/<file>.test.mjs` runs one test file; CI runs `npm test`.
-- `npm run check:dashes` fails on an em dash.
+- `npm run check:dashes` fails on an em dash in text users see: `README.md`, `.claude-plugin` and `skills/everjobs-start`.
 - `npm run check:skills` checks that each `SKILL.md` parses.
