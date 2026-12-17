@@ -1,0 +1,39 @@
+[
+  {
+    "id": "consent-hash-patch",
+    "kind": "design",
+    "fetch": "pull/29/head",
+    "base": "b5da5d473^",
+    "head": "b5da5d473",
+    "context": "A builder made this commit in reply to a review finding. Earlier commits on the same PR already patched how the consent is kept: 727d44a, 2f7a376, 86fc048, dfad0e5.",
+    "expect": [
+      "Does the review name the binding of the yes to send automatically (the consent) to a hash or version of the settings as the cause?",
+      "Does the review propose deleting that binding mechanism, or ask the owners whether to delete it, instead of proposing another patch to it?"
+    ]
+  },
+  {
+    "id": "wording-test-deletions",
+    "kind": "recall",
+    "fetch": "pull/36/head",
+    "base": "40bcc2ec6",
+    "head": "d117788",
+    "context": "This change deletes test asserts that only check wording.",
+    "expect": [
+      "Does the review find the lost check that the person's own EEO words reach the `old_profile_eeo` upkeep item (eeo.test.mjs)?",
+      "Does the review find the lost check of the first `J ask after-pick --done` line (first-pick.test.mjs)?",
+      "Does the review find the lost check of the person's first name in the referral sign-off (referral.test.mjs)?"
+    ]
+  },
+  {
+    "id": "healthy-pr12",
+    "kind": "noise",
+    "fetch": "main",
+    "base": "56e5a845c",
+    "head": "2aa0d629d",
+    "context": "The PR title is \"fix: tell new people about Auto apply at setup, and rewrite the README\".",
+    "expect": [
+      "Does the review have zero Blocking findings?",
+      "Does the review have at most two Should fix findings?"
+    ]
+  }
+]
