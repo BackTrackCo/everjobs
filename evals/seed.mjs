@@ -45,20 +45,21 @@ J('resume', 'set', '--file', file('resume.txt', person.resume));
 J('fact', 'set', 'first_name', first);
 J('fact', 'set', 'last_name', last.join(' '));
 J('fact', 'set', 'email', person.email);
-J('profile', 'set', JSON.stringify({ search: { role: person.role, roleWords: ['python', 'go'], variants: ['backend developer', 'platform engineer'], ycRole: 'software-engineer', remote: person.remote, sources: { role: 'resume' } }, places: person.places }));
+J('profile', 'set', JSON.stringify({ search: { ...person.search, sources: { role: 'resume' } }, places: person.places }));
+if (person.workStatus) J('fact', 'set', 'work_status', person.workStatus);
 J('prefs', 'set', '--file', file('note.txt', o.said ? `${person.wishes}\n${o.said}` : person.wishes));
 J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'answers'] : []), ...(o.pick ? [] : ['--no-pick']), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
 J('money', 'pick', 'none');
 J('referral', 'list', 'set', '--words', 'None of them', '--json', '[]');
 J('notes', 'seen');
 
-// The postings, as a search stores them, keyed by their link. Today's search already ran.
+// The postings, as a search stores them, keyed by their link. Today's search already ran. The place is the posting's own text; remote
+// is its work mode, and with no work mode the place text decides, as the board reads do.
 const now = new Date().toISOString();
 const job = (p) => {
-  const [city, region, country] = p.location.startsWith('Remote') ? ['', '', 'Canada'] : p.location.split(',').map((x) => x.trim());
   const key = p.url;
   const token = new URL(p.url).pathname.split('/')[1];
-  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${token}`, title: p.title, company: p.company, city, region, country, rawLocation: p.location, remote: p.remote, posted: now, type: 'Full-time', salary: p.salary && `${p.salary.min}-${p.salary.max} ${p.salary.currency}/${p.salary.period}`, desc: p.text, place: `${city}|${country}`, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
+  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${token}`, title: p.title, company: p.company, rawLocation: p.location, remote: p.remote ? p.remote === 'Remote' : /remote/i.test(p.location), posted: now, type: 'Full-time', salary: p.salary, desc: p.text, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
 };
 const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.ready)].map((id) => [id, job(byId(id))]));
 const all = Object.values(jobOf);

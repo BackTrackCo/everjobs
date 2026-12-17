@@ -2,9 +2,14 @@
   "id": "cam",
   "name": "Cam Moreau",
   "email": "cam.moreau@example.test",
-  "role": "backend engineer",
+  "search": {
+    "role": "backend engineer",
+    "roleWords": ["python", "go"],
+    "variants": ["backend developer", "platform engineer"],
+    "ycRole": "software-engineer",
+    "remote": true
+  },
   "places": ["Toronto"],
-  "remote": true,
   "wishes": "Senior backend work in Python or Go, remote from Canada or hybrid in Toronto. Any company size. At least 140,000 CAD a year.",
   "resume": "Cam Moreau\nToronto, Canada\ncam.moreau@example.test\n\nSenior Backend Engineer, Ledgerline (300 people), Toronto, 2020 to now\n- Built the payments ledger in Go and the reporting API in Python\n- Run the Postgres and Kafka setup for 12 services\n\nBackend Engineer, Parcelpoint (900 people), Montreal, 2017 to 2020\n- Built routing services in Python\n\nSkills: Go, Python, PostgreSQL, Kafka, Kubernetes, GCP\nEducation: BEng Software Engineering, McGill University, 2017"
 }
