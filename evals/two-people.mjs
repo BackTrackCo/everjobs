@@ -1,7 +1,7 @@
 // Writes the two-people cases from data/: one case for each person in labels.json, over the same postings (jobs.json), with one
 // grader for each posting that checks its pile in the saved state (strong: saved as fit; maybe: saved as possible; no: skipped). A grader
 // accepts the posting's pile, or its "also" pile when the key gives one.
-// Run it again after you change jobs.json, people/ or labels.json: node evals/two-people.mjs
+// Run it again after you change jobs.json or labels.json: node evals/two-people.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -29,8 +29,7 @@ fs.mkdirSync(root, { recursive: true });
 fs.symlinkSync(root, path.join(os.homedir(), '.tenjin-skills'));
 process.env.TENJIN_SKILLS_DIR = root;
 const store = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'store.mjs')).href);
-const { recordDryRun, confirmDryRun } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'apply.mjs')).href);
-const { loadOverlay } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'overlay.mjs')).href);
+const { recordDryRun } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'apply.mjs')).href);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-seed-'));
 const file = (name, body) => { const f = path.join(tmp, name); fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
 function J(...args) {
@@ -87,4 +86,7 @@ for (const id of ids(o.ready)) {
 
 // Sending automatically, with the answers it writes, and the test form seen: the consent from start record, then a dry run
 // confirmed on an earlier job that is not in this case.
-if (o.auto) store.updateState((s) => { const profile = JSON.parse(fs.readFileSync(path.join(root, 'job-search', 'profile.json'), 'utf8')); recordDryRun(s, { key: 'https://jobs.example.test/earlier/1', fields: [] }); confirmDryRun(s, profile, loadOverlay()); });
+if (o.auto) {
+  store.updateState((s) => recordDryRun(s, { key: 'https://jobs.example.test/earlier/1', fields: [] }));
+  J('dryrun', 'confirm');
+}
