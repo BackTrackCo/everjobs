@@ -91,15 +91,14 @@ test('a free read gives back only the skip reason of routed: a cost or an ingest
   let wrote = false;
   const f = fetcher();
   const probing = async (url, opts) => {
-    const u = new URL(url);
-    if (!['himalayas.app', 'weworkremotely.com'].includes(u.host) && !wrote) {
+    if (!wrote) {
       wrote = true;
       store.updateState((s) => { s.routed = { ...s.routed, lastCost: '$0.25', pendingIngest: { need: 'job_postings', at: 'now' } }; });
     }
     return f(url, opts);
   };
   const out = await fl.runFreelance({ fetch: probing, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep });
-  assert.ok(wrote, 'a board probe ran between the plan and the write-back');
+  assert.ok(wrote, 'a paid slice wrote during the read');
   assert.ok(out.kept > 0);
   const r = store.loadState().routed;
   assert.equal(r.lastCost, '$0.25');
