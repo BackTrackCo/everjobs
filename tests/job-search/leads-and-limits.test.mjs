@@ -21,32 +21,12 @@ const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState
 const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-11-23' }], lessons: [] });
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } };
 
-// ---- fix 4: limits that loosen need a new consent ---------------------------------
-test('adding or lowering period_max, or adding fill_only, only tightens and keeps the consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
-  const status = (s, o) => ap.consentStatus(s, profile, o).ok;
-  const base = consentWith(empty);
-  assert.equal(status(base, rule('period_max', 5)), true, 'adding a limit tightens');
-  assert.equal(status(base, rule('fill_only', true)), true, 'adding fill-only tightens');
-  const limited = consentWith(rule('period_max', 10));
-  assert.equal(status(limited, rule('period_max', 5)), true, 'lowering tightens');
-  assert.equal(status(limited, rule('period_max', 10)), true, 'the same is fine');
-});
-
-test('removing or raising period_max, or removing fill_only, loosens an unattended run and needs a new consent', () => {
-  const consentWith = (o) => { const s = store.emptyState(); ap.recordConsent(s, profile, o, NOW); return s; };
-  const status = (s, o) => ap.consentStatus(s, profile, o);
-  const limited = consentWith(rule('period_max', 10));
-  for (const o of [empty, rule('period_max', 'none'), rule('period_max', 20)]) assert.deepEqual(status(limited, o), { ok: false, reason: 'rules_changed' });
-  const fill = consentWith(rule('fill_only', true));
-  assert.equal(status(fill, empty).reason, 'rules_changed');
-  assert.equal(status(fill, rule('fill_only', 'acme')).reason, 'rules_changed', 'a named company is looser than every job');
-  const named = consentWith(rule('fill_only', 'acme'));
-  assert.equal(status(named, rule('fill_only', true)).ok, true);
-  assert.equal(status(named, empty).reason, 'rules_changed');
-  // a new consent under the new limits is valid again
-  const again = consentWith(empty);
-  assert.equal(status(again, empty).ok, true);
+// ---- the person's own change of a limit keeps the consent ---------------------------------
+test('adding, lowering, raising or removing period_max or fill_only keeps the consent', () => {
+  const consentWith = () => { const s = store.emptyState(); ap.recordConsent(s, profile, NOW); return s; };
+  for (const o of [empty, rule('period_max', 5), rule('period_max', 10), rule('period_max', 'none'), rule('period_max', 20), rule('fill_only', true), rule('fill_only', 'acme')]) {
+    assert.deepEqual(ap.consentStatus(consentWith(), o), { ok: true });
+  }
 });
 
 // ---- the notification line carries no Tenjin line -------------------------------------

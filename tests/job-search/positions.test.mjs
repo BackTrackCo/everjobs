@@ -160,8 +160,8 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const jobs = readyJobs(4);
   const s = stateOf(jobs);
   const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
-  ap.recordConsent(s, auto, empty, NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  ap.recordConsent(s, auto, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
   for (const j of jobs) j.fit = 90;
   const o = rule(2);

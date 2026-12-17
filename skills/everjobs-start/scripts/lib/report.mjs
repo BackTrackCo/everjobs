@@ -142,7 +142,7 @@ const live = (j) => !graph().terminal.includes(j.status);
 export const yesNeeded = (state, profile, j, overlay) => !state.approvals[j.key] && (guardNearMatch(j, overlay || { rules: [] }) ? (profile || {}).applyMode !== 'open_only' : !j.fillOnly && !['fill_only', 'open_only'].includes((profile || {}).applyMode)) && (!String((profile || {}).applyMode || '').startsWith('auto') || unattendedNeedsYes(j, overlay)) && !referralHeld(j, profile || {}, overlay);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
 const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
-const mailLine = (state, profile, overlay, n) => (emailConsentCurrent(state, profile || {}, overlay)
+const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
 const loopLine = (state, profile, now) => {
@@ -222,7 +222,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
   const mail = pendingEmails(state);
-  if (mail.length) L.push('', mailLine(state, profile, overlay, mail.length));
+  if (mail.length) L.push('', mailLine(state, mail.length));
   const warm = Object.values(state.alsoWorked || {}).filter((x) => x.hints && x.hints.length);
   if (warm.length) {
     L.push('', '## Also worked at (people you could ask; the skill never contacts them, and none counts as a referral unless you say so)');
@@ -372,7 +372,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const l of leads) L.push(`- ${l.author || l.handle || l.email}${l.employer ? `, ${l.employer}` : ''}${l.role ? `, ${l.role}` : ''}: ${l.url}${l.intro ? `. ${introNote(l.intro, l.channel === 'x' ? l.handle : null, l.channel === 'email' ? l.email : null, l.emailFromPost)}${l.channel === 'email' && l.source === 'x' && l.handle ? ` DM link, if you prefer to write there: ${dmLink(l.handle, '').profile}` : ''}` : ''}`);
   }
   const mail = pendingEmails(state);
-  if (mail.length) L.push('', mailLine(state, profile, overlay, mail.length));
+  if (mail.length) L.push('', mailLine(state, mail.length));
   const warm = Object.values(state.alsoWorked || {}).filter((x) => x.hints && x.hints.length);
   if (warm.length) {
     L.push('', '## Also worked at (people you could ask; the skill never contacts them, and none counts as a referral unless you say so)');

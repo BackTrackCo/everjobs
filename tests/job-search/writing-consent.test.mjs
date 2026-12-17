@@ -87,8 +87,8 @@ const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, plac
 const consentedState = (job) => {
   const s = store.emptyState();
   s.jobs[job.key] = job;
-  ap.recordConsent(s, auto, empty, NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  ap.recordConsent(s, auto, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   return s;
 };
 const next = (s, o = {}) => ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true, ...o });
@@ -183,7 +183,7 @@ test('consent record is refused while a batch is open; revoke is always allowed'
   g.closeBatch();
   const ok = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(ok.code, 0, ok.stdout);
-  assert.ok(store.loadState().consent.unattended.rulesHash);
+  assert.ok(store.loadState().consent.unattended.at);
   assert.equal(runJobs(home, ['consent', 'revoke', 'unattended']).json.revoked, 'unattended');
   assert.equal(store.loadState().consent.unattended, null);
 });

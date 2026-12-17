@@ -72,7 +72,7 @@ test('"Meta Platforms, Inc." is never applied to without a yes when the person e
 test('upkeep turns each company in the settings into a rule, keeps every name, and the consent stays valid', () => {
   reset();
   setProfile(profile({ unattended: { hosts: ['*'], excludeCompanies: ['Acme', 'Meta'] } }));
-  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), NOW, 'skip'); });
   assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).ok, true);
   const r = J('start', 'status');
   assert.match(JSON.stringify(store.loadState().upkeepSaid || []), /moved the companies you said to skip \(Acme, Meta\)/);
@@ -95,23 +95,22 @@ test('resolving a text rule into aliases and a site leaves the consent valid and
   reset();
   setProfile(profile());
   ov.addRule({ effect: 'exclude_company', value: 'Meta', words: 'never Meta' });
-  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), NOW, 'skip'); });
   assert.match(JSON.stringify(J('start', 'status').json.upkeep.todo), /guards_unresolved/);
   assert.equal(J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta', '--aliases', 'Meta Platforms,Facebook', '--domain', 'meta.com', '--words', 'never Meta').code, 0);
   assert.deepEqual(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()), { ok: true });
   assert.equal(J('start', 'status').json.upkeep, undefined);
 });
 
-test('a resolved fill-only rule counts by its name: removing one of two is a loosening, and resolving keeps the consent', () => {
+test('removing a resolved fill-only rule keeps the consent: the person set the limit and the person changed it', () => {
   reset();
   setProfile(profile());
   ov.addRule({ effect: 'fill_only', value: { name: 'Meta', aliases: [], domains: [] }, words: 'fill Meta' });
   ov.addRule({ effect: 'fill_only', value: { name: 'Google', aliases: [], domains: [] }, words: 'fill Google' });
-  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
-  assert.deepEqual([...ap.limitsOf(ov.loadOverlay()).fillOnly].sort(), ['google', 'meta']);
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), NOW, 'skip'); });
   assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).ok, true);
   ov.removeRule(ov.loadOverlay().rules.find((x) => x.value.name === 'Meta').id);
-  assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).reason, 'rules_changed', 'Meta would be sent on its own');
+  assert.equal(ap.consentStatus(store.loadState()).ok, true, 'sending goes on under the new settings');
 });
 
 test('a near match says why it waits on the card and in the report, and the answer covers the company, not one job', () => {
@@ -147,7 +146,7 @@ test('a text rule resolved under its longer name stays one rule, the consent sta
   reset();
   setProfile(profile());
   ov.addRule({ effect: 'exclude_company', value: 'Meta', words: 'never Meta' });
-  store.updateState((s) => { ap.recordConsent(s, readProfile(), ov.loadOverlay(), NOW, 'skip'); });
+  store.updateState((s) => { ap.recordConsent(s, readProfile(), NOW, 'skip'); });
   assert.equal(J('rules', 'add', '--effect', 'exclude_company', '--value', 'Meta Platforms', '--aliases', 'Meta,Facebook', '--domain', 'meta.com', '--words', 'never Meta').code, 0);
   const rules = ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company');
   assert.equal(rules.length, 1);

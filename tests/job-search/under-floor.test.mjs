@@ -81,10 +81,10 @@ test('the range check: a floor outside 0 to 100 is refused, and a floor changes 
   }
   const base = { applyMode: 'auto_no_new', places: ['Berlin'], unattended: { hosts: ['*'] } };
   const st = store.emptyState();
-  ap.recordConsent(st, base, ov.loadOverlay(), NOW);
+  ap.recordConsent(st, base, NOW);
   assert.equal(ap.consentStatus(st, base, ov.loadOverlay()).ok, true);
   const asked = { ...base, unattended: { ...base.unattended, minScore: 80 } };
-  assert.equal(ap.consentStatus(st, asked, ov.loadOverlay()).reason, 'rules_changed', 'a floor the person names is a new yes, asked once');
+  assert.equal(ap.consentStatus(st, asked, ov.loadOverlay()).ok, true, 'a floor the person names keeps the yes');
 });
 
 test('upkeep removes a saved minScore of 0, says so once', async () => {
@@ -92,7 +92,7 @@ test('upkeep removes a saved minScore of 0, says so once', async () => {
   const { writeJsonAtomic } = await import(`${S}paths.mjs`);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   writeJsonAtomic(file, profile);
-  store.updateState((s) => { Object.assign(s, store.emptyState()); ap.recordConsent(s, profile, ov.loadOverlay(), NOW); });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); ap.recordConsent(s, profile, NOW); });
   assert.equal(ap.consentStatus(store.loadState(), profile, ov.loadOverlay()).ok, true);
   up.upkeep({ save: false });
   const after = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -148,8 +148,9 @@ test('the yes of a released state stays valid, and one note says the score bar i
   const saveReleased = (profile) => {
     writeJsonAtomic(pf, profile);
     const st = store.emptyState();
-    ap.recordConsent(st, profile, ov.loadOverlay(), NOW); // the hash is the one the released code saved: the rules and the person's settings
-    st.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: st.consent.unattended.rulesHash };
+    ap.recordConsent(st, profile, NOW);
+    Object.assign(st.consent.unattended, { rulesHash: 'saved by an older version', limits: { periodMax: 5, catchUp: 20, fillOnly: ['*'] } }); // a record of an older version carries a hash and limits
+    st.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
     delete st.fitMarkNoted; // saved before the note existed
     writeJsonAtomic(sf, st);
   };
@@ -158,7 +159,7 @@ test('the yes of a released state stays valid, and one note says the score bar i
   up.upkeep({ save: false });
   const st = store.loadState();
   assert.equal(ap.consentStatus(st, autoProfile, ov.loadOverlay()).ok, true, 'no consent question is due');
-  assert.equal(st.consent.dryRun.rulesHash, ov.rulesHash(autoProfile, ov.loadOverlay()), 'the test form is kept too');
+  assert.ok(st.consent.dryRun.confirmedAt, 'the test form is kept too');
   assert.match(notes.notesText(st), /no longer needs a score of 90 or more\. Every job marked fit now goes out by itself\. To get fewer, tell me a score of your own/);
   // after `notes seen` and another upkeep it does not come back
   store.updateState((x) => { x.notesSeen = notes.LATEST_NOTE; delete x.upkeepSaid; });

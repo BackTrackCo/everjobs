@@ -114,7 +114,7 @@ test('a second email to the same address within 90 days is refused; after 90 day
   assert.equal(late.handout.id, n.id);
 });
 
-test('unattended email needs its own consent: refused inside a batch, bound to the rules hash, revocable', () => {
+test('unattended email needs its own consent: refused inside a batch, kept through their own changes, revocable', () => {
   reset({ leads: [lead(1)] });
   const [d] = J('email', 'batch').json.drafts;
   assert.equal(J('email', 'connector', 'send').code, 0);
@@ -129,10 +129,10 @@ test('unattended email needs its own consent: refused inside a batch, bound to t
   assert.equal(h.id, d.id);
   assert.equal(h.via, 'send');
   assert.match(h.instruction, /connector's send tool/);
-  // a rule that changes the hash makes the consent stale
+  // a rule the person adds keeps the consent
   J('rules', 'add', '--effect', 'exclude_company', '--value', 'Salesco', '--words', 'no Salesco');
-  assert.equal(J('email', 'next', '--unattended').json.queue[0].reason, 'no_email_consent');
-  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.ok(store.loadState().consent.email);
+  assert.notEqual(J('email', 'next', '--unattended').json.queue[0].reason, 'no_email_consent');
   J('consent', 'revoke', 'email');
   assert.equal(store.loadState().consent.email, null);
   assert.equal(J('email', 'next', '--unattended').json.handout, null);
@@ -193,7 +193,7 @@ test('pending drafts are an item that waits for the person, until the email cons
   const item = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'email_due');
   assert.equal(item().waitsForPerson, true);
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 intro email draft to approve/);
-  store.updateState((s) => em.recordEmailConsent(s, {}, empty));
+  store.updateState((s) => em.recordEmailConsent(s));
   assert.equal(item().waitsForPerson, false);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 intro email draft will be sent to the addresses the posters published \(you gave consent for that\)/, 'under the consent no yes is needed, and the report says so');
 });

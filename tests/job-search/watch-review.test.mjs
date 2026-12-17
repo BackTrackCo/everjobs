@@ -139,7 +139,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 test('42: the email wording follows the email consent under the real profile', () => {
   reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
-  store.updateState((s) => em.recordEmailConsent(s, profile, empty));
+  store.updateState((s) => em.recordEmailConsent(s));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /will be sent to the addresses the posters published/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /none goes without it/);

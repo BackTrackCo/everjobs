@@ -163,7 +163,7 @@ test('in an auto mode two possible jobs need the person\'s yes: the report asks,
   const low = ready(71, { mark: 'possible', fit: 79, fitLine: 'doubt' });
   const good = ready(72, { mark: 'fit', fit: 76 });
   reset(poss, low, good);
-  store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
+  store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
   // the report asks for a yes for the two, and not for the job that the gate takes
   const text = report.renderReport(store.loadState(), ov.loadOverlay(), { now: Date.now(), profile, short: true });
   const need = text.split('## Need your yes')[1] || '';
@@ -240,7 +240,7 @@ test('an automatic round never hands out or holds a job whose posting changed af
   const j = job(96, { status: 'apply_ready', fit: 95, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh96', passed: true, eeoMissing: false, fields: [] }, desc: 'Build the editor.' });
   j.reviewedHash = j.hash = dedupe.contentHash(j);
   reset(j);
-  store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
+  store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[j.key], url: j.key, desc: 'Build the editor. Pay: $180,000 - $210,000.' }], new Date().toISOString()); });
   batch.openBatch({ mode: 'unattended', uploadPath: null });
   const before = runJobs(home, ['apply', 'next', '--unattended']);
@@ -308,7 +308,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });
   reset(old);
-  store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
+  store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
   const due = work.buildWorkList(store.loadState(), empty, Date.now(), profile, { groups: true }).items.filter((i) => i.reason === 'review_due');
   assert.deepEqual(due.map((i) => i.key), [old.key]);
   // a transition to skipped is illegal at apply_ready, and the refusal names the job and what to send

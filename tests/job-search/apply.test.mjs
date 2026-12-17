@@ -94,8 +94,8 @@ test('a browser result with no Chrome tools holds the job: not handed out again,
 const consented = (extra = {}) => {
   const p = profile();
   const s = stateWith();
-  ap.recordConsent(s, p, empty(), NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(p, empty()) };
+  ap.recordConsent(s, p, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   Object.assign(s, extra);
   return s;
 };
@@ -197,31 +197,43 @@ test('unattended: no submit without a recorded consent', () => {
   assert.equal(run(s, { mode: 'unattended' }).refused, 'no_consent');
 });
 
-test('unattended: a changed rules hash needs a new consent', () => {
+test('unattended: whatever the person changes in their own settings or rules, sending goes on and the test form yes and the email yes stay', async () => {
+  const em = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
+  const change = {
+    'a higher floor': { profile: { ...profile(), unattended: { ...U, minScore: 85 } } },
+    'a lower floor': { profile: { ...profile(), unattended: { ...U, minScore: 50 } } },
+    'a host no longer skipped': { profile: { ...profile(), unattended: { ...U, hosts: ['greenhouse', 'lever', 'ashby'] } } },
+    'a daily limit': { overlay: { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 20, perDay: 20 } }], lessons: [] } },
+    'a company no longer skipped': { overlay: empty() },
+    'a new rule': { overlay: { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] } },
+  };
+  for (const [what, o] of Object.entries(change)) {
+    const j = ready();
+    const s = consented({ consent: { ...consented().consent, email: { at: new Date(NOW).toISOString() } } });
+    s.jobs[j.key] = j;
+    const r = run(s, { mode: 'unattended', ...o });
+    assert.equal(r.refused, null, `${what}: sending goes on`);
+    assert.equal(ap.consentStatus(s).ok && ap.dryRunDone(s) && em.emailConsentCurrent(s), true, `${what}: the three yes stay`);
+  }
+  // the person changing their own search needs no new yes: the verdict names the wants it judged, so the Berlin verdict is reviewed again
   const j = ready();
   const s = consented();
   s.jobs[j.key] = j;
-  assert.ok(run(s, { mode: 'unattended' }).handout);
-  const changed = { ...profile(), unattended: { ...U, minScore: 50 } };
-  assert.equal(run(s, { mode: 'unattended', profile: changed }).refused, 'rules_changed');
-  // the person changing their own search needs no new yes: the verdict names the wants it judged, so the Berlin verdict is reviewed again
   const moved = run(s, { mode: 'unattended', profile: { ...profile(), places: ['Munich'] } });
   assert.deepEqual([moved.refused, moved.queue], [null, [{ key: j.key, reason: 'review_due' }]]);
-  const withRule = { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] };
-  assert.equal(run(s, { mode: 'unattended', overlay: withRule }).refused, 'rules_changed');
 });
 
 test('unattended: the dry run never hands out a submit, and submit needs the confirmed dry run', () => {
   const j = ready();
   const s = consented();
   s.jobs[j.key] = j;
-  s.consent.dryRun = { records: [], confirmedAt: null, rulesHash: null };
+  s.consent.dryRun = { records: [], confirmedAt: null };
   const dry = run(s, { mode: 'unattended' });
   assert.equal(dry.handout.dryRun, true);
   assert.equal(dry.handout.submit, false);
-  assert.throws(() => ap.confirmDryRun(s, profile(), empty()), /no records/);
+  assert.throws(() => ap.confirmDryRun(s), /no records/);
   ap.recordDryRun(s, { key: j.key, fields: {} });
-  ap.confirmDryRun(s, profile(), empty(), NOW);
+  ap.confirmDryRun(s, NOW);
   const live = run(s, { mode: 'unattended' });
   assert.equal(live.handout.dryRun, false);
   assert.equal(live.handout.submit, true);
@@ -259,7 +271,7 @@ test('unattended refuses to start without an open batch', () => {
 
 test('consent needs a place in the search, and no EEO text or rules of its own; no rule or lesson can record it', () => {
   const s = stateWith();
-  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: U }, empty()), /no place/);
+  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: U }), /no place/);
   assert.equal(s.consent.unattended, null);
   assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'the unattended consent needs no EEO text and no unattended rules');
   for (const effect of ['unattended_consent', 'consent']) assert.throws(() => ov.addRule({ effect, value: true, words: 'yes do it' }), /vocabulary/);
@@ -270,9 +282,9 @@ test('a person who works only remote records consent with no city; an empty plac
   const remoteOnly = { places: [], search: { remote: true }, unattended: U };
   assert.deepEqual(ap.unattendedProblems(remoteOnly), []);
   const s = stateWith();
-  assert.ok(ap.recordConsent(s, remoteOnly, empty(), NOW).at, 'consent recorded');
+  assert.ok(ap.recordConsent(s, remoteOnly, NOW).at, 'consent recorded');
   for (const p of [{ places: [] }, { places: [], search: { remote: false } }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), { ...p, unattended: U }, empty(), NOW), /no place/);
+    assert.throws(() => ap.recordConsent(stateWith(), { ...p, unattended: U }, NOW), /no place/);
   }
   // the review's verdict decides the place; one judged for other wants is stale and is reviewed again
   assert.notEqual(ap.unattendedRuleFailure(ready(), remoteOnly, empty(), NOW), 'place_not_in_rules');
@@ -342,16 +354,11 @@ test('the rest of the sending guard is unchanged by the one judging pass: each o
   assert.equal(f({ kept: true, placeFit: 'no', mark: 'possible', fit: 10 }), null, 'a job the person kept is theirs');
 });
 
-test('a lower line of the person asks the consent again, because the profile it is bound to changed', () => {
-  const p70 = profile();
-  const p60 = { ...profile(), unattended: { ...U, minScore: 60 } };
-  const p75 = { ...profile(), unattended: { ...U, minScore: 75 } };
-  assert.notEqual(ov.rulesHash(p70, empty()), ov.rulesHash(p60, empty()), 'a lower line');
-  assert.notEqual(ov.rulesHash(p70, empty()), ov.rulesHash(p75, empty()), 'a higher line');
+test('the consent is the one yes of the switch: no later change of the person turns it off', () => {
   const s = store.emptyState();
-  ap.recordConsent(s, p70, empty(), NOW);
-  assert.equal(ap.consentStatus(s, p70, empty()).ok, true);
-  assert.deepEqual(ap.consentStatus(s, p60, empty()), { ok: false, reason: 'rules_changed' });
+  ap.recordConsent(s, profile(), NOW);
+  for (const minScore of [0, 60, 75, 85]) assert.equal(ap.consentStatus(s, { ...profile(), unattended: { ...U, minScore } }).ok, true, `floor ${minScore}`);
+  assert.deepEqual(ap.consentStatus({ consent: { unattended: null } }), { ok: false, reason: 'no_consent' });
 });
 
 test('a floor of the person never makes a job go out by itself that the lines call possible or skipped, and the guard reads the same as before the one pass', () => {

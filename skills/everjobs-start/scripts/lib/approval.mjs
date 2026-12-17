@@ -52,9 +52,9 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (verdictStale(job, profile)) return { ok: false, why: 'review_due' };
     if (profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' }; // a profile with no mode is attended
     if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
-    const cs = consentStatus(state, profile, overlay);
+    const cs = consentStatus(state);
     if (!cs.ok) return { ok: false, why: cs.reason };
-    if (!dryRunDone(state, profile, overlay)) return { ok: false, why: 'dry_run_not_confirmed' };
+    if (!dryRunDone(state)) return { ok: false, why: 'dry_run_not_confirmed' };
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };

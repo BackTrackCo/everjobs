@@ -8,9 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay, rulesHash } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
-import { keepConsentThrough } from './consentmove.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
@@ -134,10 +133,7 @@ export const ITEMS = [
       const off = before.applyMode === 'auto_no_new' ? copyOffLine(before) : null;
       const kept = Object.fromEntries(Object.entries(unattended).filter(([k]) => !SEARCH_COPY.includes(k)));
       const next = { ...profile, ...(Object.keys(kept).length ? { unattended: kept } : {}), ...(off ? { applyMode: 'attended' } : {}) };
-      const consentOk = !off && consentStatus(loadState(), before, loadOverlay()).ok;
       writeJsonAtomic(profileFile(), next);
-      // The same yes, for the same jobs: the consent follows the rules without the copy.
-      if (consentOk) updateState((s) => { s.consent.unattended.rulesHash = rulesHash(next, loadOverlay()); });
       return off;
     },
   },
@@ -167,7 +163,7 @@ export const ITEMS = [
   },
   {
     // The companies a setup copied into `unattended.excludeCompanies` move to the one home, the exclude_company rule. Nothing turns off: the rule
-    // holds the same name, and the consent stays valid (keepConsentThrough).
+    // holds the same name.
     id: 'exclude_companies', kind: 'code',
     needed: ({ profile }) => excludedInSettings(profile).length > 0,
     run: () => {
@@ -189,7 +185,7 @@ export const ITEMS = [
     run: () => {
       updateState((s) => { s.fitMarkNoted = true; });
       const profile = readProfile();
-      if (profile.applyMode !== 'auto_no_new' || !consentStatus(loadState(), profile, loadOverlay()).ok) return null;
+      if (profile.applyMode !== 'auto_no_new' || !consentStatus(loadState()).ok) return null;
       return "Sending by itself no longer needs a score of 90 or more. Every job marked fit now goes out by itself. To get fewer, tell me a score of your own, for example 'only send from 85 up'.";
     },
   },
@@ -375,10 +371,9 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
   const did = [];
-  // Only the move of a company to its rule keeps a current consent: it changes no limit. Any other code item that changed one would fail the consent.
   for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
-    const line = ['exclude_companies', 'min_score_zero'].includes(it.id) ? keepConsentThrough(() => it.run()) : it.run();
+    const line = it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen`.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }

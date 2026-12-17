@@ -130,8 +130,8 @@ test('the whole path: the gate refuses it with no person, the report waits for a
   job.wantsFor = wantsVersion(prof); // the verdict judged this person
   const state = store.emptyState();
   state.jobs[job.key] = job;
-  apply.recordConsent(state, prof, empty, NOW2);
-  state.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW2).toISOString(), rulesHash: ov.rulesHash(prof, empty) };
+  apply.recordConsent(state, prof, NOW2);
+  state.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW2).toISOString() };
   const next = (mode) => apply.applyNext({ state, profile: prof, overlay: empty, mode, now: NOW2, batchOpen: true });
   // no person: refused, and the reason is one that never parks it
   const un = next('unattended');

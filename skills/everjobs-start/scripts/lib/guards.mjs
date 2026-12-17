@@ -27,7 +27,7 @@ export const guardNames = (g) => [g.name, ...g.aliases].map(employerName).filter
 // A saved guard that an incoming one is the same company as: they share a name or an alias. Resolving "Meta" as "Meta Platforms" finds the rule
 // for "Meta", so it is one rule, never two.
 export const sameGuard = (a, b) => { const x = guardNames(a); return guardNames(b).some((n) => x.includes(n)); };
-// The saved guard keeps its name (the consent is bound to it), and gains the other name as an alias, the aliases, the sites and the companies
+// The saved guard keeps its name, and gains the other name as an alias, the aliases, the sites and the companies
 // the person said are another company.
 export function mergeGuards(old, incoming) {
   const uniq = (a) => [...new Set(a)];

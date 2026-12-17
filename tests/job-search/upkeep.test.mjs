@@ -81,7 +81,7 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
     reset();
     const p = { ...base, unattended: { ...copy, minScore: 70 } };
     writeProfile(p);
-    store.updateState((s) => { recordConsent(s, p, loadOverlay()); }); // the yes on file, given under the copy
+    store.updateState((s) => { recordConsent(s, p); }); // the yes on file, given under the copy
     assert.deepEqual(consentStatus(store.loadState(), readProfile(), loadOverlay()), { ok: true });
     patchState((s) => { delete s.upkeepStamp; }); // as after an update
   };
@@ -111,7 +111,7 @@ test('a woken round that reads the update first turns sending automatically off 
   reset();
   const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
   writeProfile(p);
-  store.updateState((s) => { recordConsent(s, p, loadOverlay()); });
+  store.updateState((s) => { recordConsent(s, p); });
   patchState((s) => { delete s.upkeepStamp; }); // as after an update
   const woken = J('batch', 'open', '--unattended');
   assert.equal(woken.code, 0, woken.stdout);

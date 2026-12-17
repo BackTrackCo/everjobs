@@ -1,5 +1,5 @@
 import { sha } from './dedupe.mjs';
-import { canonical, rulesHash, ruleValue } from './overlay.mjs';
+import { canonical, ruleValue } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
 import { verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
@@ -54,9 +54,9 @@ export function addBatch(state, now = Date.now()) {
   return list;
 }
 
-export const emailConsentCurrent = (state, profile, overlay) => Boolean(state.consent.email && state.consent.email.rulesHash === rulesHash(profile, overlay));
-export function recordEmailConsent(state, profile, overlay, now = Date.now()) {
-  state.consent.email = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString() };
+export const emailConsentCurrent = (state) => Boolean(state.consent.email);
+export function recordEmailConsent(state, now = Date.now()) {
+  state.consent.email = { at: new Date(now).toISOString() };
   return state.consent.email;
 }
 
@@ -82,7 +82,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
 // matches its recorded hash and passes the recipient checks. The model sends exactly what is handed out.
 export function nextEmail(state, { profile, overlay, unattended = false, now = Date.now() }) {
   const e = emailState(state);
-  const consent = emailConsentCurrent(state, profile, overlay);
+  const consent = emailConsentCurrent(state);
   const queue = [];
   const via = e.connector === 'send' || e.connector === 'drafts' ? e.connector : 'none';
   for (const c of candidates(state)) {

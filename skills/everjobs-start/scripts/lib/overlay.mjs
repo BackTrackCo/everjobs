@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { graph } from './graph.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
@@ -36,7 +35,7 @@ function sameRuleSlot(a, b) {
 // The word rules that were code drops. They are gone: the person's words go into the note, and the check judges each job against it.
 const MOVED_TO_NOTE = ['exclude_term', 'require_term', 'min_pay', 'employment_type', 'note'];
 // A rule of an older version with one of those effects does nothing now. It is never shown as a live rule: one notice line tells
-// what to do with it (its words go into the note, then the rule is removed). It still changes the consent hash, so removing it fails the consent unless J rules remove keeps it (consentmove.mjs).
+// what to do with it (its words go into the note, then the rule is removed).
 export const isOldRule = (r) => Boolean(r) && MOVED_TO_NOTE.includes(r.effect);
 export const liveRules = (overlay) => ((overlay && overlay.rules) || []).filter((r) => !isOldRule(r));
 export function oldRulesNotice(overlay) {
@@ -173,10 +172,4 @@ export function canonical(v) {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
-}
-// The hash an unattended consent is bound to: the person's confirmed settings and rules.
-export function rulesHash(profile, overlay) {
-  // Limits and notifications only tighten what a submit may do, so they do not change the hash the consent is bound to.
-  const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.effect === 'exclude_company' && guardOf(r) ? guardOf(r).name : r.value]).sort();
-  return crypto.createHash('sha256').update(canonical({ unattended: profile.unattended || null, rules })).digest('hex');
 }

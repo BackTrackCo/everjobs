@@ -8,10 +8,9 @@ import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRulesPath, writingSamplesPath } from './lib/paths.mjs';
 import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, pickPending, recordWriting, updateState, view } from './lib/store.mjs';
 
-import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule, rulesHash } from './lib/overlay.mjs';
+import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
-import { keepConsentThrough } from './lib/consentmove.mjs';
 import { guardHits, guardOf, guardSay, nearLine } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
@@ -675,7 +674,7 @@ const commands = {
       if (!hit) return out({ error: `no guard holds ${company} for a similar name` }, 2);
       const g = guardOf(hit.rule);
       const value = flags.answer === 'same' ? { name: g.name, aliases: [company], domains: [] } : { name: g.name, aliases: [], domains: [], notCovered: [company] };
-      const added = keepConsentThrough(() => addRule({ effect: hit.rule.effect, value, words: hit.rule.words }));
+      const added = addRule({ effect: hit.rule.effect, value, words: hit.rule.words });
       return out({ ...added, say: flags.answer === 'same' ? `${company} is the same company: ${guardSay(added)}` : `${company} is another company than ${g.name}: it is not held by that rule.` });
     }
     if (sub === 'add') {
@@ -689,13 +688,13 @@ const commands = {
         const list = (v) => (v === undefined || v === true ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean));
         value = { name: value, aliases: list(flags.aliases), domains: list(flags.domain) };
       }
-      const added = keepConsentThrough(() => addRule({ effect: flags.effect, value, words }));
+      const added = addRule({ effect: flags.effect, value, words });
       // A fill_only rule: the ready sheets are built again, so an attestation they ticked waits for the person.
       if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
       const say = guardSay(added);
       return out({ ...added, ...(say ? { say, next: 'say the `say` line to the person as printed, so a wrong name, alias or site shows now' } : {}), ...budgetNote() });
     }
-    if (sub === 'remove') return out({ removed: keepConsentThrough(() => removeRule(rest[0])) });
+    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
@@ -1161,12 +1160,12 @@ const commands = {
     if (sub !== 'record' || !['unattended', 'email'].includes(which)) return out({ error: 'consent record unattended | record email | revoke unattended|email' }, 2);
     return out(updateState((s) => {
       if (which === 'email') {
-        const c = em.recordEmailConsent(s, readProfile(), loadOverlay());
+        const c = em.recordEmailConsent(s);
         em.emailState(s).modeAsked = c.at;
         (s.consentLog ||= []).push({ at: c.at, what: 'email consent recorded (sends to published addresses without a yes each batch)' });
         return c;
       }
-      const c = recordConsent(s, readProfile(), loadOverlay(), Date.now());
+      const c = recordConsent(s, readProfile(), Date.now());
       (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'unattended consent recorded' });
       return c;
     }));
@@ -1299,7 +1298,7 @@ const commands = {
         s.jobs[key].inFlight = null;
         return recordDryRun(s, { key, ...readJsonArg(json) });
       }
-      if (sub === 'confirm') return confirmDryRun(s, readProfile(), loadOverlay());
+      if (sub === 'confirm') return confirmDryRun(s);
       throw new Error('dryrun record <key> <json> | confirm');
     }) || { ok: true });
   },
@@ -2083,7 +2082,7 @@ const commands = {
       positions = 'no limit';
       addRule({ effect: 'period_max', value: 'none', words: String(flags.words || 'As many as possible: no number of positions') });
     } else if (flags.positions === undefined || flags.positions === true || flags.positions === 'skip') {
-      positions = 'skip'; // no number named: nothing is saved, and `periodLimit` and `limitsOf` read the default of graph.json (20 now, 5 a round)
+      positions = 'skip'; // no number named: nothing is saved, and `periodLimit` reads the default of graph.json (20 now, 5 a round)
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
@@ -2105,12 +2104,12 @@ const commands = {
     updateState((s) => {
       s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
-      recordConsent(s, nextProfile, overlay, Date.now());
+      recordConsent(s, nextProfile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
       // 3 applications the person said yes to already went out (as many as the offer to send on their own needs): they have seen how it
       // answers, so these count as the test form. Before that, the first form it fills on its own waits for their yes (J ask dryrun).
       const seen = approvedSent(s).approved >= LATER_FLOOR;
-      if (seen) s.consent.dryRun = { records: [], confirmedAt: now, rulesHash: rulesHash(nextProfile, overlay), from: 'approved_sent' };
+      if (seen) s.consent.dryRun = { records: [], confirmedAt: now, from: 'approved_sent' };
       // the offer to send on their own is answered by this switch
       if (s.start.later && !s.start.later.doneAt) s.start.later = { ...s.start.later, doneAt: now };
       consent = { ok: true, testForm: !seen };
@@ -2121,12 +2120,12 @@ const commands = {
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
     const auto = mode === 'auto_no_new';
-    const consentNow = auto ? consentStatus(stAfter, nextProfile, overlay) : null;
+    const consentNow = auto ? consentStatus(stAfter) : null;
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
     // yes to the offer to send on their own gets the way's own line.
-    const testForm = auto && !dryRunDone(stAfter, nextProfile, overlay);
+    const testForm = auto && !dryRunDone(stAfter);
     const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
-    // An auto mode whose consent is off (taken back, or the rules changed since) sends nothing on its own until the rules are shown back.
+    // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
@@ -2268,7 +2267,7 @@ const commands = {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the filled form waits for the person' }, 4);
       const st = loadState();
       const job = testFormWaiting(st);
-      if (!job || dryRunDone(st, readProfile(), loadOverlay())) return out({ asked: false, why: 'no filled form waits for a first look' });
+      if (!job || dryRunDone(st)) return out({ asked: false, why: 'no filled form waits for a first look' });
       updateState((s) => { s.jobs[job.key].approvalShown = shownNow(s.jobs[job.key], new Date().toISOString()); markShown(s, [`yes:${job.key}`]); });
       const card = qs.testFormQuestion(job, { chromeOff: st.chrome === 'off' });
       const bad = qs.validateAsk(card);
@@ -2787,7 +2786,7 @@ const commands = {
       const r = updateState((s) => {
         const list = em.addBatch(s);
         const e = em.emailState(s);
-        return { drafts: list.map((c) => ({ id: c.id, to: c.to, subject: c.subject, text: c.text, employer: c.employer, role: c.role })), mode: em.emailConsentCurrent(s, profile, overlay) ? 'auto' : 'ask', askMode: !e.modeAsked && !em.emailConsentCurrent(s, profile, overlay), connector: e.connector };
+        return { drafts: list.map((c) => ({ id: c.id, to: c.to, subject: c.subject, text: c.text, employer: c.employer, role: c.role })), mode: em.emailConsentCurrent(s) ? 'auto' : 'ask', askMode: !e.modeAsked && !em.emailConsentCurrent(s), connector: e.connector };
       });
       return out({ ...r, next: r.drafts.length ? (r.askMode ? 'J ask email-mode first ("Ask me each batch": J email mode ask; "Send without asking": J consent record email), then J ask email, then J email approve <ids>' : r.mode === 'auto' ? 'J email next --unattended' : 'J ask email, then J email approve <ids> --skip-rest') : 'no drafts' });
     }
@@ -2907,7 +2906,7 @@ const commands = {
     });
     if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
     const overlay = loadOverlay();
-    const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState(), profile, overlay);
+    const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState());
     // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
     const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({

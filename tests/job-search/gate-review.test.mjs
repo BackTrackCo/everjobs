@@ -56,8 +56,7 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'already_checked', 'the one pass');
   // no yes is needed or used in an unattended batch, and an attended yes on file does not stand in for the checks
-  store.updateState((s) => { s.jobs[a.key].mayAt = null; s.consent.unattended.rulesHash = 'old'; });
-  assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'rules_changed');
+  store.updateState((s) => { s.jobs[a.key].mayAt = null; });
   store.updateState((s) => { s.consent.unattended = null; });
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'no_consent');
 });
@@ -108,12 +107,10 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   setProfile({ applyMode: 'attended' });
-  store.updateState((s) => { s.consent.unattended.rulesHash = require_hash(); });
   J('batch', 'open', '--unattended');
   const r = J('apply', 'next', '--unattended');
   assert.equal(r.json.refused, 'not_auto_mode');
   assert.equal(r.json.handout, null);
-  function require_hash() { return store.loadState().consent.unattended.rulesHash; }
 });
 
 test('1: a profile with no mode is attended: with consent, rules and a confirmed dry run on file, nothing goes out by itself', () => {
@@ -334,15 +331,6 @@ test('15: an unattended batch refuses every command that records a yes or loosen
   const b = job(19, { sheet: { hash: 'h19', passed: false, eeoMissing: false, unanswered: [], forbidden: [], fields: [] } });
   store.updateState((s) => { s.jobs[b.key] = b; });
   assert.equal(J('ops', JSON.stringify([{ op: 'approve', key: b.key, sheetHash: 'h19' }])).code, 2, 'a yes on a sheet that did not pass is refused');
-});
-
-// ---- 16 -----------------------------------------------------------------------------------------------------------
-test('16: a larger catch-up number needs a new consent', () => {
-  const overlayWith = (v) => ({ rules: [{ effect: 'period_max', value: v }] });
-  const was = ap.limitsOf(overlayWith({ catchUp: 5, perDay: 2, at: new Date().toISOString() }));
-  assert.equal(ap.loosened(was, ap.limitsOf(overlayWith({ catchUp: 50, perDay: 2, at: new Date().toISOString() }))), true);
-  assert.equal(ap.loosened(was, ap.limitsOf(overlayWith({ catchUp: 3, perDay: 2, at: new Date().toISOString() }))), false, 'tightening needs none');
-  assert.equal(ap.loosened(ap.limitsOf(overlayWith(2)), ap.limitsOf(overlayWith({ catchUp: 50, perDay: 2, at: new Date().toISOString() }))), true);
 });
 
 // ---- 17 -----------------------------------------------------------------------------------------------------------

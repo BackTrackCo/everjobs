@@ -11,7 +11,7 @@ import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
 import { guardExact, guardNear, guardOf } from './guards.mjs';
-import { activeLessons, rulesHash, ruleValue } from './overlay.mjs';
+import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 
@@ -55,13 +55,11 @@ export function unattendedProblems(profile) {
 
 // Only an attended yes records it: the switch into sending automatically (`J start record`), or `J consent record unattended` after
 // the rules were shown back.
-export function recordConsent(state, profile, overlay, now = Date.now()) {
+export function recordConsent(state, profile, now = Date.now()) {
   const problems = unattendedProblems(profile);
   if (problems.length) throw new Error(`cannot record consent: ${problems.join('; ')}`);
-  // Limits that only tighten stay out of the hash, but the consent remembers the limits it was given under: removing or
-  // raising the positions rule, or removing a fill-only rule, loosens an unattended run and needs a new consent.
-  state.consent.unattended = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString(), limits: limitsOf(overlay) };
-  state.consent.dryRun = { records: [], confirmedAt: null, rulesHash: null };
+  state.consent.unattended = { at: new Date(now).toISOString() };
+  state.consent.dryRun = { records: [], confirmedAt: null };
   return state.consent.unattended;
 }
 
@@ -71,41 +69,20 @@ export function revokeConsent(state, which) {
   else throw new Error('revoke unattended or email');
 }
 
-export function limitsOf(overlay) {
-  const fill = (overlay.rules || []).filter((r) => r.effect === 'fill_only').map((r) => { const g = guardOf(r); return g ? g.name.toLowerCase().replace(/\s+/g, ' ') : '*'; });
-  // With no rule, the limits the consent is given under are the default ones (graph.json), so a later widening fails it.
-  const v = ruleValue(overlay, 'period_max') ?? (({ first, perRound }) => ({ catchUp: first, perRound }))(graph().search.recommended);
-  const catchUp = v && typeof v === 'object' && Number.isInteger(v.catchUp) ? v.catchUp : null;
-  return { periodMax: periodLimit(overlay, { ignoreCatchUp: true }), catchUp, fillOnly: [...new Set(fill)] };
-}
-// The most one period may hold under these limits: the catch-up number in the first period, else the number for each round.
-const firstCap = (l) => (l.catchUp !== null && l.catchUp !== undefined ? l.catchUp : l.periodMax === null || l.periodMax === undefined ? Infinity : l.periodMax);
-// True when the current limits are looser than the ones the consent was given under.
-export function loosened(was, now) {
-  if (!was) return false;
-  if (was.periodMax !== null && (now.periodMax === null || now.periodMax > was.periodMax)) return true;
-  if (firstCap(now) > firstCap({ catchUp: was.catchUp ?? null, periodMax: was.periodMax })) return true;
-  if (was.fillOnly.includes('*') && !now.fillOnly.includes('*')) return true;
-  return was.fillOnly.some((v) => v !== '*' && !now.fillOnly.includes(v) && !now.fillOnly.includes('*'));
-}
-
-export function consentStatus(state, profile, overlay) {
-  const c = state.consent.unattended;
-  if (!c) return { ok: false, reason: 'no_consent' };
-  if (c.rulesHash !== rulesHash(profile, overlay) || loosened(c.limits, limitsOf(overlay))) return { ok: false, reason: 'rules_changed' };
-  return { ok: true };
+// The one yes: the switch into sending automatically. The person's later changes to their settings and rules never turn it off.
+export function consentStatus(state) {
+  return state.consent.unattended ? { ok: true } : { ok: false, reason: 'no_consent' };
 }
 
 export function recordDryRun(state, record) {
   state.consent.dryRun.records.push({ ...record, submitted: false });
 }
-export function confirmDryRun(state, profile, overlay, now = Date.now()) {
-  if (!consentStatus(state, profile, overlay).ok) throw new Error('record the unattended consent first');
+export function confirmDryRun(state, now = Date.now()) {
+  if (!consentStatus(state).ok) throw new Error('record the unattended consent first');
   if (!state.consent.dryRun.records.length) throw new Error('the dry run has no records to review');
   state.consent.dryRun.confirmedAt = new Date(now).toISOString();
-  state.consent.dryRun.rulesHash = rulesHash(profile, overlay);
 }
-export const dryRunDone = (state, profile, overlay) => Boolean(state.consent.dryRun.confirmedAt && state.consent.dryRun.rulesHash === rulesHash(profile, overlay));
+export const dryRunDone = (state) => Boolean(state.consent.dryRun.confirmedAt);
 // The test fill (dry run) is one form the person sees before anything goes out on its own: once one is filled, it waits for their yes
 // (`J ask dryrun`, then `J dryrun confirm`). A job they skipped, or one that ended, no longer waits: the next round fills another.
 export function testFormWaiting(state) {
@@ -187,9 +164,9 @@ export function applyNext(ctx) {
     // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
     // file, but nothing is submitted without a yes until they turn it on again; a profile with no mode is attended, as everywhere else.
     if (profile.applyMode !== 'auto_no_new') return out({ refused: 'not_auto_mode' });
-    const cs = consentStatus(state, profile, overlay);
+    const cs = consentStatus(state);
     if (!cs.ok) return out({ refused: cs.reason });
-    dry = !dryRunDone(state, profile, overlay);
+    dry = !dryRunDone(state);
     // One test form at a time: a filled one waits for the person's yes, and nothing else is filled until then.
     if (dry && testFormWaiting(state)) return out({ refused: 'test_form_waits' });
   }

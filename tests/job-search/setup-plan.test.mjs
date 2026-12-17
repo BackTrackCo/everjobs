@@ -480,16 +480,6 @@ test('the limit with a default, a named number and a named no-limit; the consent
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
-  // the consent of a person with nothing saved shows the default as the limit, and a widening fails it
-  const lim = ap.limitsOf(none);
-  assert.deepEqual([lim.periodMax, lim.catchUp], [rec.perRound, rec.first]);
-  const prof = { eeoText: 'x', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0, hosts: ['*'] } };
-  const st = store.emptyState();
-  ap.recordConsent(st, prof, none, NOW2, 'skip');
-  assert.equal(ap.consentStatus(st, prof, none).ok, true);
-  const wide = { rules: [{ effect: 'period_max', value: 'none', words: 'no limit', id: 'x' }], lessons: [] };
-  assert.equal(ap.loosened(st.consent.unattended.limits, ap.limitsOf(wide)), true, 'no limit is wider than the default');
-  assert.equal(ap.loosened(st.consent.unattended.limits, ap.limitsOf({ rules: [{ effect: 'period_max', value: 3 }] })), false, 'a lower number is tighter');
   // the words say the default number, never "no limit"
   assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs now, then up to ${rec.perRound} new ones a day`));
 });

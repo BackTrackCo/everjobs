@@ -214,12 +214,12 @@ export function itemVersion(job) {
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
   if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
-  if (item.reason === 'email_due') return !emailConsentCurrent(state, profile, overlay);
+  if (item.reason === 'email_due') return !emailConsentCurrent(state);
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
     if (job.noChromeTools) return true; // held on its own reason: nothing for the model to do until Chrome is back
     const auto = String(profile.applyMode || '').startsWith('auto');
-    if (auto && !consentStatus(state, profile, overlay).ok) return true; // an auto mode with no current consent waits for the person
+    if (auto && !consentStatus(state).ok) return true; // an auto mode with no current consent waits for the person
     if (guardNearMatch(job, overlay)) return !state.approvals[item.key]; // a company that only resembles a guarded one waits for a yes in every mode
     return !((auto && !unattendedNeedsYes(job, overlay)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
   }
@@ -623,7 +623,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const parts = [];
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
   if (yes) parts.push(`${yes} application${yes > 1 ? 's wait' : ' waits'} for your yes`);
-  if (mails.length) parts.push(`${mails[0].slice(6)} intro email draft${mails[0].slice(6) === '1' ? '' : 's'} to ${emailConsentCurrent(state, readJson(path.join(stateDir(), 'profile.json'), {}), overlay) ? 'send' : 'approve'}`);
+  if (mails.length) parts.push(`${mails[0].slice(6)} intro email draft${mails[0].slice(6) === '1' ? '' : 's'} to ${emailConsentCurrent(state) ? 'send' : 'approve'}`);
   if (stops.length) {
     const j = state.jobs[stops[0].slice(5)];
     parts.push(`${stops.length} stop${stops.length > 1 ? 's need' : ' needs'} you${stops.length === 1 && j ? ` at ${j.company}` : ''} (${j && j.parked ? [...new Set(j.parked.reasons.map(plainReason))].join(', ') : 'a stop'})`);
