@@ -13,7 +13,7 @@ In short: code keeps the hard limits, and the model reads the person. Each thing
 everjobs is a skill: a model that works for a person, with code around it. The model is good at reading what a person means and at judging a job, a post or a form. Code is good at doing the same thing every time. Split the work along that line:
 
 - **Code does what has one right answer, or what must hold every time.** It checks exact facts: the same URL, a job already applied to, a required field that is empty, the shape of what the model hands back. It guards actions (see below). It runs the loop: schedule, state, subagents, pacing, reads of boards and APIs, cost and reports.
-- **The model does everything that needs judgment.** That includes what the person meant, whether a job fits, what a form field asks for, which company a name means, what a typed date is, and what to ask the person and how.
+- **The model does everything that needs judgment.** That includes what the person meant, whether a job fits, what a form field asks for, which company a name means, what a typed date is, which page is the same job and where to apply, and what to ask the person and how.
 
 To sort any piece of code, ask: **does it decide what something means, or what the person wants?** If it does, the call belongs to the model. If it only checks, guards, counts, orders or runs things, it can be code. Use this question on every case, including cases that no example here names. The examples below show the idea. They are not a list to match against.
 
@@ -28,7 +28,7 @@ Here is what goes wrong when code decides meaning. Each of these followed its co
 
 Some limits must hold even when the model is wrong, or when a page tries to trick it. These are guards, and they stay in code:
 - consent: a yes counts only for what the person saw, which is the exact form and the warnings on the job. A pick is not a yes to a warning the person never saw.
-- allowed sites, and the employer's own posting
+- allowed sites: never a site on the deny list, where the person is logged in and an automated action can get the account banned, and a stop at any sign-in or account creation
 - fields that are never filled (ID numbers, birth dates, bank details, passwords), demographic (EEO) fields filled only from the person's own words, and uploads of the staged file only
 - money: amounts, timing and limits
 - a score bar before a job the person did not pick is sent on its own
