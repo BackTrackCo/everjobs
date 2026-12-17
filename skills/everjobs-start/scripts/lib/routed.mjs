@@ -19,22 +19,14 @@ import { placesOf } from './profile.mjs';
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
-// Needs for one job: the employer's careers page for a reviewed job with no employer posting, and the people search for a
-// job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
-export function jobNeeds(state, profile, overlay, { kinds = ['careers_page', 'people_search'], keys = null, skips = null, now = Date.now() } = {}) {
+// Needs for one job: the paid read of a held posting, and the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
+export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null, now = Date.now() } = {}) {
   const out = [];
   const count = (() => { const r = (overlay.rules || []).filter((x) => x.effect === 'contact_count').pop(); return r && r.value !== 'all' ? Number(r.value) : undefined; })();
   // A job the slice could not read (it holds that warning): the page's text is read once, paid, by its link.
   const read = graph().rows.postingRead;
   for (const j of kinds.includes('posting_read') ? Object.values(state.jobs) : []) {
     if (['new', 'reviewed'].includes(j.status) && (j.holdWarnings || []).includes(read.warning) && !(j.routedTried || {}).posting_read) out.push({ kind: read.kind, tool: read.tool, text: null, fields: { jobKey: j.key, url: j.url }, query: null, jobKey: j.key });
-  }
-  for (const j of kinds.includes('careers_page') ? Object.values(state.jobs) : []) {
-    const site = j.employerWebsite;
-    // The same jobs the free employer-page step would take: above the score floor, within this period's most, and not left.
-    if (j.status === 'reviewed' && !j.employerPosting && !j.careersChecked && !(j.routedTried || {}).careers_page && site && !stillLeft(state, j, overlay, profile) && inPeriodSet(state, j, profile, overlay, now) && ['no_board', 'unconfirmed_board', 'no_match', 'no_apply_link', 'yc_platform_only'].includes(j.unresolved)) {
-      out.push({ kind: 'careers_page', text: fill('careers_page', { company: j.company, url: site }), fields: { jobKey: j.key, website: site, company: j.company }, query: null, jobKey: j.key });
-    }
   }
   // The people search never needs an employer website: with one it filters by the company's domain; without one it runs by company
   // name and city, and its results are weak unless their company matches a known domain or the board's company name. A job it does
@@ -119,7 +111,7 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
       refreshLock(lockNow());
       const state = loadState();
       const round = 0;
-      const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['posting_read', 'careers_page'], now });
+      const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['posting_read'], now });
       const needs = all.filter((n) => covered(n.kind) && !paused404Kind(state, n.kind));
       for (const n of all) if (!covered(n.kind)) {
         leaveForModel(n, round, now, false);

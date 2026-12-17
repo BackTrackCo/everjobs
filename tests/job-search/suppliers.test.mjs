@@ -54,39 +54,6 @@ test('careers: a Greenhouse board becomes a board candidate; another vendor or n
   assert.throws(() => read('careers_page', { result: {} }, { jobKey: 'k', website: 'a.test' }), /none of found was found/);
 });
 
-test('careers through the router: the run envelope needs no label; the board goes through the probe and match rule for confirmed', async () => {
-  const f = fake({ answers: [sp('careers-page'), run('careers-page')] });
-  assert.equal(FX['careers-page'].step2.envelope.label, undefined, 'the recorded envelope has no label');
-  const job = { key: 'https://www.example-jobs.test/view/1', url: 'https://www.example-jobs.test/view/1', title: 'Software Engineer', company: 'Anthropic', city: 'New York', remote: false, posted: '2026-11-20T00:00:00Z', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', employerWebsite: 'anthropic.com', hash: 'h', warnings: [], parked: null, v: 1 };
-  reset();
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const need = routed.jobNeeds(store.loadState(), {}, empty)[0];
-  assert.equal(need.kind, 'careers_page');
-  assert.match(need.text, /Anthropic/);
-  const [r] = await router.runRound([need], { client: client(f) });
-  assert.equal(r.ok, true);
-  assert.equal(r.ingest.jobKey, job.key);
-  const fetch = fakeFetch({ [`${GH}/anthropic/`]: ghBoard('Anything', [{ id: 9, title: 'Software Engineer' }]) });
-  await ing.ingest({ obj: r.ingest, state: store.loadState(), profile: {}, overlay: empty, fetch, now: NOW });
-  const done = store.loadState().jobs[job.key];
-  assert.equal(done.employerPosting.source, 'careers_page');
-  assert.equal(done.employerPosting.confidence, 'confirmed');
-  assert.equal(done.careersChecked, true);
-  assert.equal(routed.jobNeeds(store.loadState(), {}, empty).length, 0, 'asked once');
-});
-
-test('careers: a page the router found but not read keeps its address, and the model reads the listings', async () => {
-  const job = { key: 'https://x.test/1', url: 'https://x.test/1', title: 'Engineer', company: 'Acme', city: 'New York', status: 'reviewed', employerPosting: null, unresolved: 'no_board', hash: 'h', warnings: [], v: 1 };
-  reset();
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const obj = { need: 'careers_page', status: 'fulfilled', ...read('careers_page', { result: { found: true, careers_page: { url: 'https://acme.test/jobs' }, open_positions: { vendor: 'workday', board: 'acme' } } }, { jobKey: job.key, website: 'acme.test' }) };
-  await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({}), now: NOW });
-  const after = store.loadState().jobs[job.key];
-  assert.equal(after.careersUrl, 'https://acme.test/jobs');
-  assert.equal(after.careersChecked, undefined, 'the model still reads the page');
-  assert.equal(after.otherSystem, undefined);
-});
-
 test('a rejected input is the mapper\'s bug: that search is held with the reason and never resent', async () => {
   const rej = FX['careers-page'].step2_rejected.envelope;
   const f = fake({ answers: [sp('careers-page'), rej] });

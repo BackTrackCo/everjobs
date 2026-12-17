@@ -1325,6 +1325,14 @@ const commands = {
         // The browser result reported no Chrome tools. One reason, one notification, nothing submitted, not applied.
         job.noChromeTools = true;
         if (!s.held.some((h) => h.reason === 'no_chrome_tools' && h.detail === job.company)) s.held.push({ reason: 'no_chrome_tools', detail: job.company });
+      } else if (['login', 'account', 'no_apply'].includes(kind) && !job.lookup) {
+        // A first stop at the job's own link does not park it: it waits for the lookup of another page (`employer_page`), and the sheet goes.
+        job.lookup = { kind, at: new Date().toISOString() };
+        job.questions = null;
+        delete job.questionsTried;
+        job.sheet = null;
+        job.status = 'shortlisted';
+        bump(job);
       } else {
         if (kind === 'injection_suspected') job.warnings = [...new Set([...(job.warnings || []), 'injection_suspected'])];
         park(job, [kind]);

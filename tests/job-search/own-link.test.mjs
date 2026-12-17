@@ -73,3 +73,72 @@ test('apply next hands out a page with no open or verified field on the job', ()
   const r = ap.applyNext({ state: s, profile: { eeoText: PROFILE.eeoText }, overlay: empty, mode: 'attended', now: NOW, batchOpen: true });
   assert.equal(r.handout.url, 'https://apply.acme.test/form/1');
 });
+
+// ---- the stop, the one lookup and the second try ----------------------------------------------------------------------
+const handIn = (key, applyUrl, reason = 'found') => {
+  const f = path.join(home, 'lookup.json');
+  fs.writeFileSync(f, JSON.stringify({ need: 'careers_page', jobKey: key, status: 'fulfilled', applyUrl, reason }));
+  return J('ingest', f);
+};
+const items = (reason) => work.buildWorkList(store.loadState(), empty, NOW, PROFILE).items.filter((i) => i.reason === reason);
+const shortlisted = (n, over = {}) => ownLink(n, { status: 'shortlisted', questions: QUESTIONS, ...over });
+
+test('a first login, account or no_apply stop does not park: the job waits for the lookup and is not planned meanwhile', () => {
+  for (const [n, kind] of [[10, 'login'], [11, 'account'], [12, 'no_apply']]) {
+    const a = shortlisted(n);
+    reset([a]);
+    assert.equal(J('stop', a.key, '--kind', kind).code, 0);
+    const j = store.loadState().jobs[a.key];
+    assert.equal(j.parked || null, null, kind);
+    assert.equal(j.lookup.kind, kind);
+    assert.equal(j.sheet || null, null);
+    assert.deepEqual(items('employer_page').map((i) => i.key), [a.key], kind);
+    assert.deepEqual(items('prepare_due'), [], 'no browser try while the lookup is due');
+    assert.deepEqual(work.plannedJobs(store.loadState(), PROFILE, empty, NOW), []);
+  }
+});
+
+test('a captcha stop still parks the job at once', () => {
+  const a = shortlisted(13);
+  reset([a]);
+  J('stop', a.key, '--kind', 'captcha');
+  const j = store.loadState().jobs[a.key];
+  assert.deepEqual([j.parked.reasons, j.lookup], [['captcha'], undefined]);
+});
+
+test('a page from the lookup gives one more try at that page, and a second stop parks the job with no new lookup', () => {
+  const a = shortlisted(14);
+  reset([a]);
+  J('stop', a.key, '--kind', 'login');
+  assert.equal(handIn(a.key, 'https://careers.acme.test/jobs/14').code, 0);
+  const j = store.loadState().jobs[a.key];
+  assert.deepEqual([j.employerPosting.url, j.employerPosting.source, j.lookup.done], ['https://careers.acme.test/jobs/14', 'lookup', 'link']);
+  assert.deepEqual(items('employer_page'), []);
+  assert.equal(items('prepare_due')[0].url, 'https://careers.acme.test/jobs/14');
+  J('stop', a.key, '--kind', 'account');
+  const after = store.loadState().jobs[a.key];
+  assert.deepEqual(after.parked.reasons, ['account']);
+  assert.deepEqual(items('employer_page'), [], 'no loop');
+  assert.notEqual(handIn(a.key, 'https://other.acme.test/14').code, 0, 'a second hand-in is refused');
+});
+
+test('no page from the lookup parks the job for the person, and a deny-listed answer is refused', () => {
+  const a = shortlisted(15);
+  reset([a]);
+  J('stop', a.key, '--kind', 'no_apply');
+  assert.notEqual(handIn(a.key, 'https://www.linkedin.com/jobs/view/15').code, 0);
+  assert.equal(store.loadState().jobs[a.key].parked || null, null);
+  assert.equal(handIn(a.key, null, 'none found').code, 0);
+  const j = store.loadState().jobs[a.key];
+  assert.deepEqual([j.parked.reasons, j.lookup.done], [['no_apply'], 'none']);
+  assert.deepEqual(items('employer_page'), []);
+});
+
+test('a job with only deny-listed links goes to the lookup with no browser try, and a page found plans it', () => {
+  const a = ownLink(16, { key: 'https://www.linkedin.com/jobs/view/16', applyLinks: ['https://www.indeed.com/viewjob?jk=16'] });
+  reset([a]);
+  assert.deepEqual(items('employer_page').map((i) => i.key), [a.key]);
+  assert.deepEqual(items('prepare_due'), []);
+  assert.equal(handIn(a.key, 'https://jobs.acme.test/careers/16').code, 0);
+  assert.deepEqual(work.plannedJobs(store.loadState(), PROFILE, empty, NOW).map((j) => j.key), [a.key]);
+});

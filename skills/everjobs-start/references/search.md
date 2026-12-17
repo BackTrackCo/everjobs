@@ -133,10 +133,6 @@ When the batch file has `freelanceCheck`, add `"freelanceOffer": true` if an emp
 
 **Status word rule:** every delivered ingest file uses `fulfilled`. Any other status (`unverified`, `running`, `needs_approval`, `needs_input`, `unpaid`, `failed`, `native`), schema error or empty list holds that source for the round.
 
-## Finding the employer's own posting
+## A page to apply on
 
-Jobs found on platforms (LinkedIn, Indeed, Glassdoor, ZipRecruiter, etc.) or X are never automated (`J open` opens them as `open_ready`). Include `employerWebsite` when present. Code resolves a job in this order: a direct Greenhouse, Lever or Ashby apply link (`exact`); a probed employer-owned board with one job matching normalized title, city (or both remote) and date within 60 days (`confirmed`; never a near match); then the careers page (`employer_page`). For a reviewed unresolved job, code tries the routed careers-page finder first when Tenjin is ready with paid job sources on; otherwise Haiku locates and reads the employer's careers page via web search (code never fetches it) and ingests:
-
-`{"need":"careers_page","jobKey":"<key>","careersUrl":"https://...","status":"fulfilled","boardLinks":[...],"otherLinks":[...],"listings":[{"title":"..","url":"<application page>","city":"..","remote":false}],"signIn":false}` (optional `"linkedinUrl"`).
-
-Linked boards or matching listings on the employer's own domain (off the deny list) become `confirmed`; deny-listed hosts become `"apply yourself"` (`other_system`); `signIn: true` stops. `reverify` re-reads the page to confirm the listing is still open. Only `exact` and `confirmed` postings reach the apply queue; all others appear as "apply yourself" with one reason (YC jobs carry their YC link).
+A job goes to the browser at its own link. Only a job whose link stopped the browser (`login`, `account`, `no_apply`) or that has no link off the deny list gets the `employer_page` item: free web search. Hand in `{"need":"careers_page","jobKey":"<key>","status":"fulfilled","applyUrl":"https://..."|null,"reason":".."}`. A second stop, or no page, leaves the job for the person, with the reason in the report.

@@ -20,6 +20,9 @@ export function isNeverAutomated(url) {
 }
 // The page where a job is applied to: the stored employer page, else the job's own first https link off the deny list.
 export const applyLinkOf = (job) => (job.employerPosting && job.employerPosting.url) || [job.url, ...(job.applyLinks || [])].find((u) => /^https:\/\//.test(String(u || '')) && !isNeverAutomated(u)) || null;
+// A job waits for another page: its first link stopped the browser (`job.lookup`, set by `J stop`, ended by the hand-in), or it has no link
+// off the deny list. A project on a freelance site is the person's to open.
+export const lookupDue = (job) => !job.marketplace && (job.lookup ? !job.lookup.done : !applyLinkOf(job));
 export const isYc = (url) => {
   const h = hostOf(url);
   return Boolean(h && (/(^|\.)ycombinator\.com$/.test(h) || /(^|\.)workatastartup\.com$/.test(h)));

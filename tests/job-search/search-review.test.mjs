@@ -56,16 +56,6 @@ test('6: a board linked from a page that is not the employer\'s, and named for a
   assert.ok((await emp.resolveFromCareersPage(p, named, { fetch: f2, now: NOW, website: 'acme.test' })).match);
 });
 
-// ---- 7 ------------------------------------------------------------------------------------------------------------
-test('7: a careers lookup is tried once per job, whatever its answer', () => {
-  const j = mkJob({ key: 'https://www.example-jobs.test/view/7', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Co7', employerWebsite: 'co7.test' });
-  reset([j]);
-  const needs = () => routed.jobNeeds(store.loadState(), profile, empty, { kinds: ['careers_page'] });
-  assert.equal(needs().length, 1);
-  store.updateState((s) => { (s.jobs[j.key].routedTried ||= {}).careers_page = true; });
-  assert.equal(needs().length, 0);
-});
-
 // ---- 19 -----------------------------------------------------------------------------------------------------------
 test('19: a repeat posting keeps the employer posting its careers page confirmed', () => {
   const key = 'https://www.example-jobs.test/view/19';

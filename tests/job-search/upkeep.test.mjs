@@ -357,9 +357,10 @@ test('a stored watch list passes J profile set, a write that saves one is refuse
 // A job left as no_match or no_careers_page before this change was marked with the hash of the released code, which held the watched boards of
 // its company: `boards: []` for a person with no watch list. The hash still holds `boards: []`, so those marks stay valid with no upkeep step.
 const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const workLib = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const releasedHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
-const leftJob = (n, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
+const leftJob = (n, extra = {}) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
 const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: releasedHash(j, boardsOf(j)) } }; } });
 const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
 const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
@@ -399,7 +400,8 @@ test('a left job whose own input changed after it was left still comes back', ()
   store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
   const w = J('work', '--commit').json;
   assert.equal(store.loadState().jobs[a.key].left, null);
-  assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
+  assert.ok((w.items || []).every((i) => i.reason !== 'employer_page'), 'a link off the deny list needs no lookup');
+  assert.ok(workLib.plannedJobs(store.loadState(), {}, { rules: [] }, Date.now()).some((j) => j.key === a.key), 'the new link plans the job');
 });
 
 // The accepted limit: a mark made while the company was on the person's watch list held its board, so it differs now and the job comes back once.

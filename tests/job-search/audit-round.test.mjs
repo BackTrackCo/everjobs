@@ -44,32 +44,9 @@ function fake(script) {
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
 const sp = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
-const noPosting = (i, over = {}) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, employerWebsite: `co${i}.test`, v: 1, ...over });
+const noPosting = (i, over = {}) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, employerWebsite: `co${i}.test`, v: 1, ...over });
 
 // ---- item 2: per need, no all-or-nothing --------------------------------------------------
-test('routed needs run one by one: a need with an unknown supplier becomes one Haiku item', async () => {
-  reset();
-  const J = FX['job-postings'];
-  const unknown = { ...J.step1.json, __text: 'Request: GET https://unknown-seller.example/search\n' };
-  const f = fake({ answers: [unknown, sp('exa-search'), { ...FX['exa-search'].step2.envelope, result: JSON.stringify(FX['exa-search'].step2.envelope.result) }] });
-  const prof = { places: ['New York'], includeOld: true, search: { role: 'software engineer', place: 'New York City' } };
-  const nj = noPosting(1);
-  reset([nj]);
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.ok(log.some((l) => l.need === 'careers_page' && l.status === 'model'), 'the uncovered need is left for the model');
-  const s = store.loadState();
-  assert.equal(s.held.filter((h) => h.detail.includes('careers_page')).length, 1, 'the report names the held unknown seller');
-  assert.match(s.held.find((h) => h.detail.includes('careers_page')).detail, /no_input/);
-  assert.equal(f.log().filter((l) => l.call).length, 1, 'no payment step for the unknown supplier');
-  const wl = work.buildWorkList(s, empty, NOW, prof);
-  const item = wl.items.find((i) => i.reason === 'need_due');
-  assert.equal(item.key, 'need:careers_page');
-  assert.ok(!wl.items.some((i) => i.reason === 'web_search_due'), 'with Tenjin the web search is never a model item');
-  // the item closes with its outcome command, and a left one comes back at the next period
-  assert.equal(runJobs(home, ['search', 'done', 'careers_page']).code, 0);
-  assert.equal(store.loadState().search.needPending.length, 0);
-});
-
 test('a need with no reader falls back to the model step when inputs do not fit, and reads directly via the generic reader when they do', async () => {
   reset();
   const J = FX['job-postings'];
@@ -317,7 +294,7 @@ test('J contacts route runs the router\'s people search in code, keeps each cont
 });
 
 test('the watcher\'s round never runs the people search; it stays an attended request', () => {
-  reset([noPosting(1, { employerWebsite: 'a.test' })], { contactsRequested: ['https://www.example-jobs.test/view/1'] });
+  reset([noPosting(1, { employerWebsite: 'a.test' })], { contactsRequested: ['https://www.linkedin.com/jobs/view/1'] });
   assert.equal(routed.jobNeeds(store.loadState(), {}, empty, { kinds: ['careers_page'] }).some((n) => n.kind === 'people_search'), false);
 });
 

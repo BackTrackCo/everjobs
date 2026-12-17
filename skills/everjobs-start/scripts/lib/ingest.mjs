@@ -4,8 +4,9 @@ import { boardTarget, fetchBoard } from './boards.mjs';
 import { employerName } from './employer.mjs';
 import { companyNames, nameMatches } from './company.mjs';
 import { applyOp, bump, normLabel } from './store.mjs';
-import { careersFromLinks, classifyLinks, probeBoards, resolveFromCareersPage } from './employer.mjs';
-import { HN_SITE, isNeverAutomated, isYc, linkedinOf, siteLinksOf } from './platforms.mjs';
+import { classifyLinks, probeBoards } from './employer.mjs';
+import { park } from './work.mjs';
+import { HN_SITE, isNeverAutomated, isYc, linkedinOf, lookupDue, siteLinksOf } from './platforms.mjs';
 import { parseBoardUrl } from './boards.mjs';
 import { contentHash, mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
@@ -51,19 +52,8 @@ export function validateIngest(o) {
   if (o.need === 'careers_page') {
     if (!isStr(o.status)) return 'status is missing';
     if (!DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled" (any other word holds the source)`;
-    if (!isStr(o.jobKey) || !/^https:\/\//.test(String(o.careersUrl || ''))) return 'careers_page needs jobKey and an https careersUrl';
-    for (const k of ['boardLinks', 'otherLinks']) if (o[k] !== undefined && !(Array.isArray(o[k]) && o[k].every(isStr))) return `${k} must be a list of links`;
-    if (o.signIn !== undefined && typeof o.signIn !== 'boolean') return 'signIn must be true or false';
-    if (o.found !== undefined && typeof o.found !== 'boolean') return 'found must be true or false';
-    if (o.linkedinUrl !== undefined && o.linkedinUrl !== null && !linkedinOf([o.linkedinUrl])) return 'linkedinUrl must be the job\'s own LinkedIn https link';
-    if (o.listings !== undefined) {
-      if (!Array.isArray(o.listings)) return 'listings must be a list of {title, url, city, remote}';
-      for (const [i, l] of o.listings.entries()) {
-        if (!l || !isStr(l.title) || !/^https:\/\//.test(String(l.url || ''))) return `listing ${i}: title and an https url are required`;
-        if (l.city !== undefined && typeof l.city !== 'string') return `listing ${i}: city must be text`;
-        if (l.remote !== undefined && typeof l.remote !== 'boolean') return `listing ${i}: remote must be true or false`;
-      }
-    }
+    if (!isStr(o.jobKey)) return 'careers_page needs jobKey';
+    if (o.applyUrl !== null && o.applyUrl !== undefined && (!/^https:\/\//.test(String(o.applyUrl)) || isNeverAutomated(o.applyUrl))) return 'applyUrl must be an https page off the deny list, or null';
     return null;
   }
   const q = o.query;
@@ -183,7 +173,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     plan.held.push({ reason: 'source_empty', detail: `routed:${need}: ${reason}` });
     return plan;
   }
-  if (need === 'careers_page') return planCareers({ obj, state, fetch, now, plan });
+  if (need === 'careers_page') return planCareers({ obj, state, plan });
   if (need === 'people_search') return planPeople({ obj, state, plan, now });
   if (need === 'company_lookup') return planCompany({ obj, state, plan });
   if (need === 'posting_read') {
@@ -433,27 +423,11 @@ function planPeople({ obj, state, plan }) {
   return plan;
 }
 
-// Step 3: a Haiku step read the employer's careers page and returned its links. Code fetches nothing from that page;
-// it runs the ownership and job checks through the board APIs only.
-async function planCareers({ obj, state, fetch, now, plan }) {
+// The hand-in of the lookup subagent: a page where the job can be applied to, or null. Code checks the link exactly (validateIngest) and that a lookup is due.
+function planCareers({ obj, state, plan }) {
   const job = Object.hasOwn(state.jobs, obj.jobKey) ? state.jobs[obj.jobKey] : undefined;
-  if (!job) {
-    plan.held.push({ reason: 'source_empty', detail: `routed:careers_page: unknown job ${obj.jobKey}` });
-    return plan;
-  }
-  if (obj.careersPageOnly) {
-    // The router found the employer's page but not what it lists: the page's address is kept, and the employer_page item
-    // has the model read the listings (the open check goes through that page).
-    plan.careers = { key: obj.jobKey, pageOnly: obj.careersUrl, result: { reason: 'careers_page_found' } };
-    return plan;
-  }
-  const page = careersFromLinks({ boardLinks: obj.boardLinks || [], otherLinks: obj.otherLinks || [], signIn: obj.signIn === true, listings: obj.listings || [], careersUrl: obj.careersUrl });
-  const posting = { title: job.title, employer: job.company, city: job.city, remote: job.remote, postedAt: job.posted };
-  const r = await resolveFromCareersPage(posting, page, { fetch, now, website: job.employerWebsite });
-  // A job already confirmed from the careers page stays open while the page lists it; a page that lists jobs and no longer
-  // lists this one closes it (the re-verify).
-  const reverify = Boolean(job.employerPosting && !job.employerPosting.token && job.employerPosting.source === 'careers_page');
-  plan.careers = { key: obj.jobKey, linkedinUrl: linkedinOf([obj.linkedinUrl]), closed: reverify && !r.match && page.kind === 'listing' && r.reason === 'no_match', reverify, result: r.match ? { employerPosting: r.match.employerPosting, job: r.match.job } : { reason: r.reason, other: r.other || null } };
+  if (!job || !lookupDue(job)) plan.held.push({ reason: 'source_empty', detail: `routed:careers_page: no lookup is due for ${obj.jobKey}` });
+  else plan.careers = { key: obj.jobKey, applyUrl: obj.applyUrl || null };
   return plan;
 }
 
@@ -526,37 +500,14 @@ export function persistIngest(plan, now = Date.now()) {
       storeText(j, plan.read.text);
       bump(j);
     }
-    if (plan.careers && plan.careers.pageOnly) {
+    if (plan.careers) {
+      // A page gives the job one more try in the browser. No page parks it for the person, for the reason it stopped. One lookup for a job, no loop.
       const j = state.jobs[plan.careers.key];
-      j.careersUrl = plan.careers.pageOnly;
+      const url = plan.careers.applyUrl;
+      j.lookup = { kind: 'no_apply', at, ...(j.lookup || {}), done: url ? 'link' : 'none' };
+      if (url) j.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'lookup', checkedAt: at };
+      else park(j, [j.lookup.kind]);
       bump(j);
-    } else if (plan.careers) {
-      const j = state.jobs[plan.careers.key];
-      const r = plan.careers.result;
-      j.careersChecked = true;
-      if (plan.careers.linkedinUrl) j.siteLinks = siteLinksOf([...(j.siteLinks || []).map((x) => x.url), plan.careers.linkedinUrl]);
-      bump(j); // the careers-page result is news about this job
-      if (plan.careers.closed) {
-        j.status = 'closed';
-        j.statusAt = at;
-        j.openConfirmed = false;
-      } else if (r.employerPosting) {
-        j.employerPosting = r.employerPosting;
-        j.unresolved = null;
-        j.ats = r.employerPosting.system;
-        j.board = r.employerPosting.token ? `${r.employerPosting.system}:${r.employerPosting.token}` : null;
-        j.sourceId = r.employerPosting.jobId;
-        j.applyLinks = [r.employerPosting.url];
-        j.openConfirmed = true;
-        j.verifiedAt = at;
-        j.warnings = (j.warnings || []).filter((w) => !/not confirmed open/i.test(w));
-        if (r.job && isStr(r.job.desc)) storeText(j, r.job.desc);
-      } else if (plan.careers.reverify) {
-        // the page could not be read this time (a sign-in, no listings): nothing changes about an open job
-      } else {
-        j.unresolved = r.reason;
-        j.otherSystem = r.other || j.otherSystem || null;
-      }
     }
     const existingUrls = new Set((state.posts || []).map((p) => p.url));
     const existingPostTexts = [...(state.posts || []).map((p) => p.text), ...(state.leads || []).map((l) => l.excerpt)].filter(Boolean);
@@ -594,7 +545,7 @@ export function persistIngest(plan, now = Date.now()) {
     state.held = [...state.held.filter((h) => !String(h.detail).startsWith(`routed:${plan.need}`)), ...plan.held];
     if (plan.cost) recordPaidCall(state, plan.need);
     state.routed = { ...(state.routed || {}), skipReason: null, lastSearchAt: plan.noClock || plan.need === 'people_search' ? (state.routed || {}).lastSearchAt || null : at, lastCost: plan.cost || (state.routed || {}).lastCost || null };
-    return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, applyYourself: plan.unresolved, careers: plan.careers ? (plan.careers.result.reason || 'resolved') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
+    return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, applyYourself: plan.unresolved, careers: plan.careers ? (plan.careers.applyUrl ? 'page' : 'none') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
   });
 }
 

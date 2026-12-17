@@ -284,7 +284,8 @@ test('R3 #4: stageUpload writes .gitignore inside .job-search-upload so git stat
   }
 });
 
-const lookupJob = (n) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${n}`, employerWebsite: `co${n}.test`, fit: 80 });
+// A job the slice could not read: the routed round reads its page once, paid.
+const lookupJob = (n) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, holdWarnings: ['posting not read'], warnings: ['posting not read'], company: `Co${n}`, fit: 80 });
 // ---- Finding 5: round lock heartbeat keeps long rounds locked ----------------------------------------------------
 test('R3 #5: routedRounds refreshes roundLock.at while running so long rounds never lose the lock', async () => {
   reset([lookupJob(1), lookupJob(2)], { search: { role: 'software engineer', place: 'New York City' } });
@@ -333,7 +334,7 @@ test('R3 #6: busy router.lock records held router_busy without stamping lastSear
     assert.ok(paid.length > 0 && paid.every((e) => e.status === 'router_busy'), JSON.stringify(log));
     const st = store.loadState();
     assert.equal(st.routed.lastSearchAt, null, 'lastSearchAt must not be stamped when blocked by router.lock');
-    assert.equal((st.jobs['https://www.example-jobs.test/view/1'].routedTried || {}).careers_page, undefined, 'a lookup that did not run is not marked tried: it retries on the next tick');
+    assert.equal((st.jobs['https://www.example-jobs.test/view/1'].routedTried || {}).posting_read, undefined, 'a lookup that did not run is not marked tried: it retries on the next tick');
     assert.ok(st.held.some((h) => /router_busy/.test(h.detail)), 'held records router_busy');
   } finally {
     fs.rmSync(lockFile, { force: true });

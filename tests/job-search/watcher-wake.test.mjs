@@ -99,7 +99,7 @@ test('a left item comes back only on its triggers: news about the job, the perso
   runJobs(home, ['fact', 'set', 'phone', '+49 151 0000000']);
   assert.ok(!due().includes(j.key), 'a saved form fact revives no left job (B1)');
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);
-  runJobs(home, ['fact', 'set', 'account', 'example-jobs.test']);
+  runJobs(home, ['fact', 'set', 'account', 'linkedin.com']);
   assert.ok(due().includes(j.key), 'the person says they have an account there: it comes back');
   // the person says "try again"
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);

@@ -88,19 +88,6 @@ test('32: two processes never run the same round', async () => {
   assert.equal(store.loadState().routed.roundLock, null, 'the lock is released');
 });
 
-// ---- 33 -----------------------------------------------------------------------------------------------------------
-test('33: a paid careers lookup follows the score floor, the period limit and a job that was left', () => {
-  const mk = (i, fit) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, fit });
-  const jobs = Array.from({ length: 10 }, (_, i) => mk(i, i < 4 ? 90 - i : 40));
-  reset(jobs);
-  const profile = { ...prof, unattended: { minScore: 70 } };
-  const needs = (overlay = empty) => routed.jobNeeds(store.loadState(), profile, overlay, { kinds: ['careers_page'], now: NOW });
-  assert.equal(needs().length, 4, 'only the jobs above the floor');
-  assert.equal(needs({ rules: [{ effect: 'period_max', value: 2 }] }).length, 2, 'only the period\'s most');
-  store.updateState((s) => { const j = s.jobs[jobs[0].key]; j.left = { reason: 'no_match', inputs: work.inputsHash(s, j, empty, profile, 'no_match'), at: new Date(NOW).toISOString() }; });
-  assert.equal(needs().length, 3, 'a job that was left is not looked up');
-});
-
 // ---- 34 -----------------------------------------------------------------------------------------------------------
 test('34: close waits for tenjin mcp to exit after stdin closes, and kills only after the shutdown time', async () => {
   const quick = mockProc({ reply: (m) => quick.stdout.write(ok(m.id, {})), exitOnEnd: 250 });
@@ -183,21 +170,6 @@ test('56: after tenjin mcp exits, the next calls fail at once instead of waiting
   const t0 = Date.now();
   await assert.rejects(c.request({ query: 'q' }, 30_000), /exited/);
   assert.ok(Date.now() - t0 < 500);
-});
-
-// ---- 57 ---------------------------------------------------------------------------------------------------------
-test('57: a need the router answered but code cannot read does not go to the router again', async () => {
-  reset();
-  const J = FX['job-postings'];
-  const unknown = { ...J.step1.json, __text: 'Request: GET https://unknown-seller.example/search\n' };
-  const f = fake({ answers: [unknown, sp('exa-search'), env('exa-search')] });
-  reset([mkJob({ key: 'https://www.example-jobs.test/view/57', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Co57', employerWebsite: 'co57.test', fit: 80 })]);
-  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  const s = store.loadState();
-  const pending = s.search.needPending.find((n) => n.kind === 'careers_page');
-  assert.equal(pending.routerAnswered, true);
-  const item = work.buildWorkList(s, empty, NOW, prof).items.find((i) => i.key === 'need:careers_page');
-  assert.match(item.gate, /Do not send the need to the router again/);
 });
 
 // ---- the paid read of a posting ------------------------------------------------------------------------------------------------
