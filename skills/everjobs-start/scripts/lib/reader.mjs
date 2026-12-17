@@ -195,6 +195,8 @@ const SHAPES = {
   // Every result with a link is kept, with the text the search found. A job link on a board is confirmed on the board's own API, whose
   // date decides; any other result goes to the post review as a post, with its title and text.
   web_search: ({ rows }, k, result) => ({ results: rows.filter((r) => /^https?:\/\//i.test(r.url)).map((r) => ({ url: r.url, title: r.title, ...(r.snippet ? { snippet: r.snippet } : {}), postedAt: readPublished(r.publishedDate, r.retrievedAt || str(getPath(result, 'retrieved_at'))) })) }),
+  // The text of one page. A page with no text is a failed read: nothing is stored from it.
+  posting_read: ({ rows }, k, result, fields) => { if (!rows.length) throw new Error('the page returned no text'); return { jobKey: fields.jobKey, text: rows[0].text }; },
   event_web: ({ rows }) => ({ results: rows.filter((r) => /^https:\/\//.test(r.url)).map((r) => ({ url: r.url, title: r.title.slice(0, 200) })) }),
   // A board candidate when the board system is Greenhouse, Lever or Ashby (it still goes through the board probe and the job match for
   // `confirmed`); otherwise only the careers page, for "apply on the employer's site".

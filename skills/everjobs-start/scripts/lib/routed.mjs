@@ -24,6 +24,11 @@ const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, 
 export function jobNeeds(state, profile, overlay, { kinds = ['careers_page', 'people_search'], keys = null, skips = null, now = Date.now() } = {}) {
   const out = [];
   const count = (() => { const r = (overlay.rules || []).filter((x) => x.effect === 'contact_count').pop(); return r && r.value !== 'all' ? Number(r.value) : undefined; })();
+  // A job the slice could not read (it holds that warning): the page's text is read once, paid, by its link.
+  const read = graph().rows.postingRead;
+  for (const j of kinds.includes('posting_read') ? Object.values(state.jobs) : []) {
+    if (['new', 'reviewed'].includes(j.status) && (j.holdWarnings || []).includes(read.warning) && !(j.routedTried || {}).posting_read) out.push({ kind: read.kind, tool: read.tool, text: null, fields: { jobKey: j.key, url: j.url }, query: null, jobKey: j.key });
+  }
   for (const j of kinds.includes('careers_page') ? Object.values(state.jobs) : []) {
     const site = j.employerWebsite;
     // The same jobs the free employer-page step would take: above the score floor, within this period's most, and not left.
@@ -114,7 +119,7 @@ export async function routedRounds({ profile, fetch, client = new RouterClient()
       refreshLock(lockNow());
       const state = loadState();
       const round = 0;
-      const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['careers_page'], now });
+      const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['posting_read', 'careers_page'], now });
       const needs = all.filter((n) => covered(n.kind) && !paused404Kind(state, n.kind));
       for (const n of all) if (!covered(n.kind)) {
         leaveForModel(n, round, now, false);

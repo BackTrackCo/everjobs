@@ -21,7 +21,7 @@ import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 // One status word for every need, model-written files included: the router envelope's word, `fulfilled`. Any other word
 // holds the source, and the refusal names the word to write.
 export const DELIVERED = ['fulfilled'];
-const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup'];
+const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup', 'posting_read'];
 const POSTING_NEEDS = ['job_postings', 'hn_hiring_posts'];
 export const OUTCOMES = ['job', 'lead', 'not_hiring', 'no_fit'];
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
@@ -36,6 +36,10 @@ export function validateIngest(o) {
     if (!isStr(o.jobKey)) return 'company_lookup needs jobKey';
     for (const k of ['domain', 'name', 'legalName', 'linkedinUrl']) if (o[k] !== null && o[k] !== undefined && typeof o[k] !== 'string') return `${k} must be text or null`;
     return null;
+  }
+  if (o.need === 'posting_read') {
+    if (!isStr(o.status) || !DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled"`;
+    return isStr(o.jobKey) && isStr(o.text) ? null : 'posting_read needs jobKey and a text';
   }
   if (o.need === 'people_search') {
     if (!isStr(o.status)) return 'status is missing';
@@ -182,6 +186,10 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (need === 'careers_page') return planCareers({ obj, state, fetch, now, plan });
   if (need === 'people_search') return planPeople({ obj, state, plan, now });
   if (need === 'company_lookup') return planCompany({ obj, state, plan });
+  if (need === 'posting_read') {
+    if (Object.hasOwn(state.jobs, obj.jobKey)) Object.assign(plan, { read: { key: obj.jobKey, text: obj.text }, noClock: true });
+    return plan;
+  }
   const eff = effectiveProfile(profile, overlay);
   // The routed window runs from the last routed search, never from the board sweep's clock; a window the person set holds.
   eff.windowDays = profile.windowDays || windowDays || catchUpDays((state.routed || {}).lastSearchAt || null, now, 14);
@@ -460,6 +468,18 @@ export function joinLeads(state) {
   }
 }
 
+// A text that differs from the stored one (the employer's board, or the page that a paid read returned): the job is due for a judgment
+// of it, as for any changed text. The verdict (place and hold warnings) judged the old text, so it goes with it.
+function storeText(j, desc) {
+  if (contentHash({ ...j, desc }) === j.hash) return;
+  j.desc = desc;
+  j.hash = contentHash(j);
+  delete j.placeFit;
+  j.warnings = (j.warnings || []).filter((w) => !(j.holdWarnings || []).includes(w));
+  delete j.holdWarnings;
+  if (j.reviewedHash) j.reviewAgain = true;
+}
+
 export function persistIngest(plan, now = Date.now()) {
   const at = new Date(now).toISOString();
   return updateState((state) => {
@@ -501,6 +521,11 @@ export function persistIngest(plan, now = Date.now()) {
       state.contactsRequested = (state.contactsRequested || []).filter((k) => k !== job.key);
     }
     for (const pj of plan.jobs) authorContact(state, pj, plan);
+    if (plan.read) {
+      const j = state.jobs[plan.read.key];
+      storeText(j, plan.read.text);
+      bump(j);
+    }
     if (plan.careers && plan.careers.pageOnly) {
       const j = state.jobs[plan.careers.key];
       j.careersUrl = plan.careers.pageOnly;
@@ -525,16 +550,7 @@ export function persistIngest(plan, now = Date.now()) {
         j.openConfirmed = true;
         j.verifiedAt = at;
         j.warnings = (j.warnings || []).filter((w) => !/not confirmed open/i.test(w));
-        // The employer's own text, when the board gave one that differs: the job is due for a judgment of it, as for any changed text.
-        // The verdict (place and hold warnings) judged the old text, so it goes with it.
-        if (r.job && isStr(r.job.desc) && contentHash({ ...j, desc: r.job.desc }) !== j.hash) {
-          j.desc = r.job.desc;
-          j.hash = contentHash(j);
-          delete j.placeFit;
-          j.warnings = j.warnings.filter((w) => !(j.holdWarnings || []).includes(w));
-          delete j.holdWarnings;
-          if (j.reviewedHash) j.reviewAgain = true;
-        }
+        if (r.job && isStr(r.job.desc)) storeText(j, r.job.desc);
       } else if (plan.careers.reverify) {
         // the page could not be read this time (a sign-in, no listings): nothing changes about an open job
       } else {

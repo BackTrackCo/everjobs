@@ -15,6 +15,7 @@ const routed = await import(`${S}routed.mjs`);
 const work = await import(`${S}work.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const paid = await import(`${S}paid.mjs`);
+const dedupe = await import(`${S}dedupe.mjs`);
 
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -197,6 +198,58 @@ test('57: a need the router answered but code cannot read does not go to the rou
   assert.equal(pending.routerAnswered, true);
   const item = work.buildWorkList(s, empty, NOW, prof).items.find((i) => i.key === 'need:careers_page');
   assert.match(item.gate, /Do not send the need to the router again/);
+});
+
+// ---- the paid read of a posting ------------------------------------------------------------------------------------------------
+const HELD = 'posting not read';
+const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
+const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; return j; };
+const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
+test('60: a job held as not read gets one paid read of its link, once: the new text, no hold, due again, and a second round pays nothing', async () => {
+  const j = heldJob(60);
+  reset([j]);
+  const f = fake({ answers: contents('p60', [{ url: j.url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
+  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
+  assert.ok(log.some((l) => l.need === 'posting_read' && l.ok), JSON.stringify(log));
+  assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
+  const got = store.loadState().jobs[j.key];
+  assert.equal(got.desc, 'The whole posting, much longer than the snippet.');
+  assert.equal(got.holdWarnings, undefined);
+  assert.deepEqual(got.warnings, []);
+  assert.equal(got.placeFit, undefined);
+  assert.equal(store.reviewStale(got), true, 'due for a judgment again');
+  assert.equal(store.loadState().paidCalls.filter((c) => c.need === 'posting_read').reduce((n, c) => n + c.n, 0), 1);
+  store.updateState((st) => { st.jobs[j.key].holdWarnings = [HELD]; st.jobs[j.key].warnings = [HELD]; });
+  const g = fake({ answers: [] });
+  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 1000 });
+  assert.equal(calls(g).length, 0, 'tried once, also when the new text gets the hold again');
+});
+
+test('61: with paid sources off, a held job is not read', async () => {
+  const j = heldJob(61);
+  reset([j]);
+  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
+  const f = fake({ answers: [] });
+  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
+  assert.equal(log[0].status, 'sources_off');
+  assert.equal(calls(f).length, 0);
+});
+
+test('62: a read that fails or returns no text leaves the text and the hold as they were, and the job counts as tried', async () => {
+  const a = heldJob(62);
+  const b = heldJob(63);
+  reset([a]);
+  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(fake({ answers: [contents('p62', [])[0], { status: 'failed', reason: 'the provider failed' }] })), now: NOW });
+  let got = store.loadState().jobs[a.key];
+  assert.equal(got.desc, 'a snippet');
+  assert.deepEqual(got.holdWarnings, [HELD]);
+  assert.equal(got.routedTried.posting_read, true);
+  reset([b]);
+  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(fake({ answers: contents('p63', [{ url: b.url, text: '' }]) })), now: NOW });
+  got = store.loadState().jobs[b.key];
+  assert.equal(got.desc, 'a snippet');
+  assert.deepEqual(got.holdWarnings, [HELD]);
+  assert.equal(got.routedTried.posting_read, true);
 });
 
 // ---- 59 ---------------------------------------------------------------------------------------------------------

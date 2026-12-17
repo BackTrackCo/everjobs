@@ -64,7 +64,7 @@ const roundCents = (jobs) => {
   const m = model();
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
-  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * m.applicationPageShare.value * price('careers_page'), jobs: forJobs };
+  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('careers_page') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
 // The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
 export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });
