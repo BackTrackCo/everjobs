@@ -34,7 +34,7 @@ const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) 
 const hashOf = (k) => store.loadState().jobs[k].sheet.hash;
 
 // ---- 1 ------------------------------------------------------------------------------------------------------------
-test('1: an auto mode passes may-submit only through its own checks: consent, rules hash, dry run, period limit, apply mode', () => {
+test('1: an auto mode passes may-submit only through its own checks: consent, dry run, period limit, apply mode', () => {
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);

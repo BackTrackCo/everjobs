@@ -75,7 +75,7 @@ test('replay: with no floor said, exactly the fit jobs and the kept jobs go out 
   assert.deepEqual(byDefault.map((j) => j.key), now.map((j) => j.key), 'the same set as with a floor of 0');
 });
 
-test('the range check: a floor outside 0 to 100 is refused, and a floor changes the rules hash so the consent is asked again', () => {
+test('the range check: a floor outside 0 to 100 is refused, and a floor the person names keeps the consent', () => {
   for (const [v, ok] of [[0, true], [80, true], [100, true], [-1, false], [101, false]]) {
     const bad = profileLib.validateProfile({ unattended: { hosts: ['*'], minScore: v } });
     assert.equal(bad.some((m) => /minScore/.test(m)), !ok, String(v));

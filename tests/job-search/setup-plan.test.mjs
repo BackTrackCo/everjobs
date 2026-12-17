@@ -468,7 +468,7 @@ test('no number of jobs named: nothing is saved, and the limit is read from grap
   assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
 });
 
-test('the limit with a default, a named number and a named no-limit; the consent is bound to the default and a widening fails it', () => {
+test('the limit with a default, a named number and a named no-limit', () => {
   const rec = gmod.graph().search.recommended;
   const NOW2 = Date.parse('2026-12-14T10:00:00Z');
   const none = { rules: [], lessons: [] };
