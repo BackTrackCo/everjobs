@@ -522,7 +522,7 @@ test('the proof counts and prices the same span: every paid search there has bee
 test('the balance a routed command reads is kept, so the runway line is current', () => {
   reset({ tenjin: { status: 'ready', balanceCents: 999 } });
   stubTenjin(2);
-  J('route', 'bogus');
+  J('contacts', 'route', 'bogus');
   fs.rmSync(path.join(home, '.local', 'bin', 'tenjin'), { force: true });
   assert.ok(store.loadState().tenjin.balanceCents !== 999);
 });
@@ -826,8 +826,8 @@ test('J sources off keeps the search on its free paths, also with Tenjin ready, 
   const gate = J('search', 'paid', '--file', path.join(home, 'none.json'));
   assert.notEqual(gate.code, 0);
   stubTenjin(5);
-  const careers = J('route');
-  assert.equal(careers.json.tenjin, 'sources_off', 'the careers page lookup is skipped');
+  const read = J('route', '--read', 'k');
+  assert.equal(read.json.why, 'paid sources are off', 'the paid read is skipped');
   assert.equal(J('sources', 'on').json.on, true);
   assert.equal(money.sourcesOff(store.loadState()), false);
   assert.equal(search(store.loadState()).routed, true);

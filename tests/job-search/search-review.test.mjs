@@ -246,7 +246,5 @@ test('5: a paid result with a bad link is held with its reason, and its search i
   const s = store.loadState();
   assert.equal(s.search.history[0].new, 0, 'the search ran, and its file was held');
   assert.ok(s.held.some((h) => /routed:job_postings: posting \d+: every apply link must start with http/.test(h.detail)));
-  const again = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } }), now: NOW + 60000 });
-  assert.equal(again.some((l) => l.need), false, 'nothing is paid again by itself a minute later');
 });
 

@@ -94,7 +94,7 @@ export function emptyState() {
     start: null,
     contactsRequested: [],
     posts: [],
-    routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [], roundLock: null },
+    routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [] },
     hn: { seen: [], lastAt: null, remaining: 0 },
     search: { boards: [], history: [], seq: 0 },
     emails: null,

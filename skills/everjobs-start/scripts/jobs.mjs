@@ -51,7 +51,7 @@ import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, mes
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
 import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
-import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths, routedRounds } from './lib/routed.mjs';
+import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
 import { runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
@@ -2750,12 +2750,7 @@ const commands = {
       if (gate) return out({ spent: false, why: gate.tenjin === 'sources_off' ? 'paid sources are off' : 'paid sources are not ready' });
       return out(await routeRead({ key: flags.read, profile: readProfile(), fetch: globalThis.fetch }));
     }
-    const profile = readProfile();
-    if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
-    const gate = tenjinReady();
-    if (gate) return out(gate, 4);
-    const log = await routedRounds({ profile, fetch: globalThis.fetch });
-    return out({ rounds: log });
+    return out({ error: 'route --page <key> | --read <key>' }, 2);
   },
 
   // "Leave it": the item stays in the report but is not due work until there is news about the job, an answer from the

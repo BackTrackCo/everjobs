@@ -52,7 +52,7 @@ function mockProc({ reply, exitOnEnd = null, neverExits = false }) {
 const ok = (id, text) => JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(text) }] } }) + '\n';
 
 // ---- 31 -----------------------------------------------------------------------------------------------------------
-test('31: a paid result is kept the moment it arrives and ingested at once; a kept one is finished at the next start without paying again', async () => {
+test('31: a paid result is kept the moment it arrives and ingested at once; an old kept result with no search id is dropped', async () => {
   reset();
   const J = FX['job-postings'];
   const f = fake({ answers: [{ ...J.step1.json, __text: J.step1.text }, env('job-postings'), sp('exa-search'), env('exa-search')] });
@@ -62,30 +62,10 @@ test('31: a paid result is kept the moment it arrives and ingested at once; a ke
   await paid.runPaid({ entries: v.entries, profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
   clearInterval(watch);
   assert.deepEqual(store.loadState().routed.pendingIngest, [], 'ingested results leave the kept list');
-  // a run killed between paying and ingesting leaves the result kept: the next start ingests it first
-  store.updateState((st) => { st.routed.lastSearchAt = new Date(NOW).toISOString(); st.routed.pendingIngest = [{ at: 'a1', kind: 'job_postings', round: 0, ingest: { need: 'job_postings', status: 'fulfilled', query: { role: 'software engineer', place: 'New York City', remote: false, since: null }, fullResultPath: '/x', postings: [{ title: 'Kept Engineer', employer: 'Keptco', employerWebsite: null, city: 'New York', region: '', country: '', remote: false, employmentType: '', postedAt: null, salary: null, applyLinks: [{ url: 'https://www.example-jobs.test/kept', publisher: 'X' }], description: 'x', sourceUrl: 'https://www.example-jobs.test/kept' }] } }]; });
-  const g = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 60000 });
-  assert.ok(log.some((l) => l.status === 'recovered' && l.need === 'job_postings'), JSON.stringify(log));
-  assert.ok(Object.values(store.loadState().jobs).some((j) => j.company === 'Keptco'), 'the kept result became a job');
+  // a kept result with no search id is of a kind that nothing ingests any more: the next start drops it, and nothing is paid
+  store.updateState((st) => { st.routed.pendingIngest = [{ at: 'a1', kind: 'posting_read', round: 0, ingest: { need: 'posting_read', jobKey: 'k', text: 'x' } }]; });
+  assert.deepEqual(await paid.recoverPaid({ profile: prof, fetch: fakeFetch({}), now: NOW + 60000 }), []);
   assert.deepEqual(store.loadState().routed.pendingIngest, []);
-  assert.equal(g.log().filter((l) => l.call).length, 0, 'nothing was paid for again');
-});
-
-// ---- 32 -----------------------------------------------------------------------------------------------------------
-test('32: two processes never run the same round', async () => {
-  reset();
-  store.updateState((s) => { s.routed.roundLock = { pid: process.ppid, at: new Date(NOW).toISOString() }; });
-  const f = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW + 1000 });
-  assert.deepEqual(log, [{ need: 'round', ok: false, status: 'already_running' }]);
-  assert.equal(f.log().length, 0, 'nothing started');
-  // a lock left by a process that is gone, or an old one, is taken over
-  store.updateState((s) => { s.routed.roundLock = { pid: 999999, at: new Date(NOW).toISOString() }; });
-  const g = fake({ answers: [] });
-  const log2 = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 1000 });
-  assert.notDeepEqual(log2[0] && log2[0].status, 'already_running');
-  assert.equal(store.loadState().routed.roundLock, null, 'the lock is released');
 });
 
 // ---- 34 -----------------------------------------------------------------------------------------------------------
@@ -106,16 +86,16 @@ test('34: close waits for tenjin mcp to exit after stdin closes, and kills only 
 });
 
 // ---- 35 -----------------------------------------------------------------------------------------------------------
-test('35: a recorded Stay free is honoured, a new lease is not a new session, and route commands run only with a ready Tenjin', () => {
+test('35: a recorded Stay free is honoured, a new lease is not a new session, and the contacts route runs only with a ready Tenjin', () => {
   reset();
   store.updateState((s) => { delete s.money; s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; s.lease = { holder: 'a', heartbeat: new Date().toISOString() }; });
   assert.ok(work.askFirst(store.loadState(), 'daily_search'));
   assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
   store.updateState((s) => { s.lease = { holder: 'b', heartbeat: new Date().toISOString() }; });
   assert.equal(work.askFirst(store.loadState(), 'daily_search'), null);
-  // J route and J contacts route do nothing without a ready Tenjin
+  // J contacts route does nothing without a ready Tenjin
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'e', place: 'x' } })]);
-  for (const c of [['route'], ['contacts', 'route', 'k']]) {
+  for (const c of [['contacts', 'route', 'k']]) {
     const r = runJobs(home, c);
     assert.equal(r.code, 4, c.join(' '));
     assert.equal(r.json.ran, false);
@@ -126,11 +106,11 @@ test('35: a recorded Stay free is honoured, a new lease is not a new session, an
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'tenjin'), '#!/bin/sh\ncase "$1" in --version) echo "0.0.1";; *) exit 1;; esac\n', { mode: 0o755 });
   try {
-    const free = runJobs(home, ['route']);
+    const free = runJobs(home, ['contacts', 'route', 'k']);
     assert.equal(free.json.tenjin, 'outdated');
     assert.equal(free.json.hint, null, 'Stay free: nothing it stops');
     store.updateState((s) => { s.money = { ...s.money, answer: 'pick', features: ['sources'] }; });
-    assert.match(runJobs(home, ['route']).json.hint, /out of date/);
+    assert.match(runJobs(home, ['contacts', 'route', 'k']).json.hint, /out of date/);
   } finally { fs.rmSync(path.join(dir, 'tenjin'), { force: true }); }
 });
 
@@ -177,53 +157,6 @@ const HELD = 'posting not read';
 const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
 const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; return j; };
 const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
-test('60: a job held as not read gets one paid read of its link, once: the new text, no hold, due again, and a second round pays nothing', async () => {
-  const j = heldJob(60);
-  reset([j]);
-  const f = fake({ answers: contents('p60', [{ url: j.url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.ok(log.some((l) => l.need === 'posting_read' && l.ok), JSON.stringify(log));
-  assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
-  const got = store.loadState().jobs[j.key];
-  assert.equal(got.desc, 'The whole posting, much longer than the snippet.');
-  assert.equal(got.holdWarnings, undefined);
-  assert.deepEqual(got.warnings, []);
-  assert.equal(got.placeFit, undefined);
-  assert.equal(store.reviewStale(got), true, 'due for a judgment again');
-  assert.equal(store.loadState().paidCalls.filter((c) => c.need === 'posting_read').reduce((n, c) => n + c.n, 0), 1);
-  store.updateState((st) => { st.jobs[j.key].holdWarnings = [HELD]; st.jobs[j.key].warnings = [HELD]; });
-  const g = fake({ answers: [] });
-  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 1000 });
-  assert.equal(calls(g).length, 0, 'tried once, also when the new text gets the hold again');
-});
-
-test('61: with paid sources off, a held job is not read', async () => {
-  const j = heldJob(61);
-  reset([j]);
-  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
-  const f = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.equal(log[0].status, 'sources_off');
-  assert.equal(calls(f).length, 0);
-});
-
-test('62: a read that fails or returns no text leaves the text and the hold as they were, and the job counts as tried', async () => {
-  const a = heldJob(62);
-  const b = heldJob(63);
-  reset([a]);
-  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(fake({ answers: [contents('p62', [])[0], { status: 'failed', reason: 'the provider failed' }] })), now: NOW });
-  let got = store.loadState().jobs[a.key];
-  assert.equal(got.desc, 'a snippet');
-  assert.deepEqual(got.holdWarnings, [HELD]);
-  assert.equal(got.routedTried.posting_read, true);
-  reset([b]);
-  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(fake({ answers: contents('p63', [{ url: b.url, text: '' }]) })), now: NOW });
-  got = store.loadState().jobs[b.key];
-  assert.equal(got.desc, 'a snippet');
-  assert.deepEqual(got.holdWarnings, [HELD]);
-  assert.equal(got.routedTried.posting_read, true);
-});
-
 // ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
 const readOne = (j, f) => routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: client(f) });
 const readCalls = () => store.loadState().paidCalls.filter((c) => c.need === 'posting_read').reduce((n, c) => n + c.n, 0);
@@ -352,3 +285,10 @@ test('59: the price of a paid search is the range of the four search tools, with
   for (const t of Object.values(g.rows.tools)) assert.ok(g.prices.needs[{ web_search: 'board_search' }[t.kind] || t.kind], `${t.kind} has a price`);
 });
 
+
+test('a bare J route says which flag it needs and spends nothing', () => {
+  reset();
+  const r = runJobs(home, ['route']);
+  assert.equal(r.code, 2);
+  assert.match(r.json.error, /--page <key> \| --read <key>/);
+});

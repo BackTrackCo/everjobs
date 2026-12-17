@@ -7,10 +7,8 @@ import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
 import { lastRoundAt } from './searchstate.mjs';
 import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
-import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
 import { logWake } from './runlog.mjs';
-import { unattendedBatchOpen } from './work.mjs';
 import { stampChanged, upkeep } from './upkeep.mjs';
 
 const DAY = 86400000;
@@ -27,7 +25,7 @@ export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.r
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
 
-// One tick: heartbeat, the careers lookups and kept paid results, compaction, then say something only if work is due.
+// One tick: heartbeat, compaction, then say something only if work is due.
 // Returns the lines to print. A quiet tick returns none.
 export async function tick(ctx) {
   const { holder, now = Date.now(), fetchImpl, startHash } = ctx;
@@ -37,14 +35,6 @@ export async function tick(ctx) {
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
   if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
   const profile = readProfile();
-  // With Tenjin ready, the careers lookups and the kept paid results run in code, never inside an open unattended batch.
-  if (fetchImpl && profile.search && profile.search.role && (loadState().tenjin || {}).status === 'ready' && !unattendedBatchOpen()) {
-    try {
-      await routedRounds({ profile, fetch: fetchImpl, now, client: ctx.routerClient });
-    } catch (e) {
-      updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('routed:run')), { reason: 'source_empty', detail: `routed:run: ${e.message}` }]; });
-    }
-  }
   const s2 = loadState();
   if (!s2.lastCompactAt || now - Date.parse(s2.lastCompactAt) >= DAY) {
     try {

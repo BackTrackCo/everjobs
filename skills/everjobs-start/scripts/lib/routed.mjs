@@ -1,6 +1,5 @@
 import { graph } from './graph.mjs';
-import { RouterClient, RouterError, isPaid404, runNeed, runRound, withRouterLock } from './router.mjs';
-import { SUPPLIERS } from './suppliers/index.mjs';
+import { RouterClient, RouterError, runNeed, runRound, withRouterLock } from './router.mjs';
 import { ingest } from './ingest.mjs';
 import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
@@ -11,11 +10,10 @@ import { employerName } from './employer.mjs';
 import { bigEmployerMatch, isSmall } from './warmpath.mjs';
 import { dedupeEvents, filterEvents, matchTargets, planTargets, readPage, saveEvents, windowDays } from './events.mjs';
 import { assertEventRead } from './net.mjs';
-import { recoverPaid } from './paid.mjs';
 import { placesOf } from './profile.mjs';
 
-// With Tenjin, the careers lookups run in code through the router: the needs go one at a time (router.mjs), each result is
-// ingested, and a lookup that is held (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
+// The paid commands that run through the router for one job (`J route --read`, `--page`), the contacts and the events. A need that is held
+// (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
@@ -24,15 +22,10 @@ const readDue = (j) => ['new', 'reviewed'].includes(j.status) && (j.holdWarnings
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 
-// Needs for one job: the paid read of a held posting, and the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
-export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null, now = Date.now() } = {}) {
+// Needs for one job: the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
+export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null } = {}) {
   const out = [];
   const count = (() => { const r = (overlay.rules || []).filter((x) => x.effect === 'contact_count').pop(); return r && r.value !== 'all' ? Number(r.value) : undefined; })();
-  // A job the slice could not read (it holds that warning): the page's text is read once, paid, by its link.
-  const read = graph().rows.postingRead;
-  for (const j of kinds.includes('posting_read') ? Object.values(state.jobs) : []) {
-    if (readDue(j)) out.push({ kind: read.kind, tool: read.tool, text: null, fields: { jobKey: j.key, url: j.url }, query: null, jobKey: j.key });
-  }
   // The people search never needs an employer website: with one it filters by the company's domain; without one it runs by company
   // name and city, and its results are weak unless their company matches a known domain or the board's company name. A job it does
   // not search is named in `skips` with the reason, never skipped in silence.
@@ -47,122 +40,12 @@ export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], k
 }
 
 
-const hold = (r, now, { clock = false, paid404 = false } = {}) => updateState((s) => {
-  const entry = {
-    reason: 'source_empty',
-    ...(paid404 ? { status: 'paid_404', kind: r.need, paused: true } : {}),
-    detail: paid404
-      ? `routed:${r.need}: paid_404: the seller answered 404 on a paid search; held so later rounds do not pay for it again`
-      : `routed:${r.need}: ${r.status}: ${r.reason}`,
-  };
+const hold = (r, now, { clock = false } = {}) => updateState((s) => {
+  const entry = { reason: 'source_empty', detail: `routed:${r.need}: ${r.status}: ${r.reason}` };
   s.held = [...s.held.filter((h) => !String(h.detail).startsWith(`routed:${r.need}:`)), entry];
   if (clock) s.routed.lastSearchAt = new Date(now).toISOString();
   if (r.status === 'wallet_unavailable') s.routed.skipReason = 'wallet_unavailable: run the searches in an attended turn';
 });
-const paused404Kind = (state, kind) => (state.held || []).some((h) => h.status === 'paid_404' && h.kind === kind && h.paused === true);
-
-const covered = (kind) => SUPPLIERS.some((x) => x.kind === kind);
-
-const LOCK_MS = 15 * 60 * 1000;
-const LOCK_BEAT_MS = 60 * 1000;
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-// One routed round at a time: a watcher tick and a `J route` never both pay for the same needs. A lock left by a process that is
-// gone, or older than the longest round, is taken over. Long rounds refresh the lock periodically and after each need.
-function takeLock(now) {
-  return updateState((s) => {
-    const l = s.routed.roundLock;
-    if (l && now - Date.parse(l.at) < LOCK_MS && l.pid !== process.pid && alive(l.pid)) return false;
-    s.routed.roundLock = { pid: process.pid, at: new Date(now).toISOString() };
-    return true;
-  });
-}
-export function refreshLock(now = Date.now()) {
-  updateState((s) => {
-    if (s.routed.roundLock && s.routed.roundLock.pid === process.pid) s.routed.roundLock.at = new Date(now).toISOString();
-  });
-}
-const dropLock = () => updateState((s) => { if (s.routed.roundLock && s.routed.roundLock.pid === process.pid) s.routed.roundLock = null; });
-
-// Each need runs on its own: one that cannot run in code never stops the others. An uncovered need is left as a Haiku item
-// for the round's wake. A paid result is kept in state the moment it arrives and ingested at once, so a run that is killed
-// between paying and ingesting finishes the ingest first at the next start and never pays for it again.
-export async function routedRounds({ profile, fetch, client = new RouterClient(), now = Date.now(), lock, lockBeatMs = LOCK_BEAT_MS, clock = null }) {
-  const log = [];
-  // The paid sources are one of the person's features: turned off, nothing here pays, also with Tenjin ready.
-  if (sourcesOff(loadState())) return [{ need: 'round', ok: false, status: 'sources_off' }];
-  if (!takeLock(now)) return [{ need: 'round', ok: false, status: 'already_running' }];
-  const lockNow = () => (clock ? clock() : Math.max(now, Date.now()));
-  const beatTimer = lockBeatMs > 0 ? setInterval(() => { try { refreshLock(lockNow()); } catch {} }, lockBeatMs) : null;
-  if (beatTimer && typeof beatTimer.unref === 'function') beatTimer.unref();
-  try {
-    // 1. a result paid for in an earlier run that was never ingested
-    await recoverPaid({ profile, fetch, now }); // a paid search result that an earlier run kept: its own search id
-    for (const p of (loadState().routed.pendingIngest || []).filter((x) => !x.searchId)) {
-      refreshLock(lockNow());
-      try {
-        await ingest({ obj: p.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
-        log.push({ round: p.round, need: p.kind, ok: true, status: 'recovered' });
-      } catch (e) {
-        hold({ need: p.kind, status: 'ingest_failed', reason: e.message }, now);
-        log.push({ round: p.round, need: p.kind, ok: false, status: 'ingest_failed' });
-      }
-      updateState((s) => { s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.at !== p.at || x.kind !== p.kind); });
-    }
-    {
-      refreshLock(lockNow());
-      const state = loadState();
-      const round = 0;
-      const all = jobNeeds(state, profile, loadOverlay(), { kinds: ['posting_read'], now });
-      const needs = all.filter((n) => covered(n.kind) && !paused404Kind(state, n.kind));
-      const onResult = async (need, r) => {
-        refreshLock(lockNow());
-        if (r.ok) {
-          const mark = { at: new Date().toISOString(), kind: need.kind, round, ingest: r.ingest };
-          const keep = r.ingest.fullResultPath !== null; // a supplier whose terms allow immediate use only is never saved
-          if (keep) updateState((s) => { (s.routed.pendingIngest ||= []).push(mark); });
-          let out;
-          try {
-            out = await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
-          } catch (e) {
-            // A paid result is never paid for twice: a result that cannot be ingested is held with its reason, the rest of the
-            // round goes on, and every attempt on a job's careers lookup counts as tried.
-            hold({ need: need.kind, status: 'ingest_failed', reason: e.message }, now);
-            if (need.jobKey) updateState((s) => { if (s.jobs[need.jobKey]) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; });
-            if (keep) updateState((s) => { s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.at !== mark.at); });
-            log.push({ round, need: need.kind, ok: false, status: 'ingest_failed' });
-            return;
-          }
-          updateState((s) => {
-            // A search the model step was left for is answered by the mapped read now: that step is no longer due.
-            if (s.search.needPending) s.search.needPending = s.search.needPending.filter((n) => n.kind !== need.kind);
-            s.routed.lastCost = r.cost || s.routed.lastCost;
-            if (need.jobKey && s.jobs[need.jobKey]) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true;
-            if (keep) s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.at !== mark.at);
-          });
-          log.push({ round, need: need.kind, ok: true, status: 'fulfilled', added: out.added });
-        } else if (r.status === 'router_busy') {
-          // Another process held router.lock past the wait window: record the hold without stamping lastSearchAt or marking tried,
-          // so the unfinished round retries cleanly on the next tick.
-          hold(r, now, { clock: false });
-          log.push({ round, need: need.kind, ok: false, status: r.status });
-        } else if (isPaid404(r) && !need.jobKey) {
-          hold(r, now, { paid404: true });
-          log.push({ round, need: need.kind, ok: false, status: 'paid_404' });
-        } else {
-          hold(r, now);
-          if (need.jobKey) updateState((s) => { if (s.jobs[need.jobKey]) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; });
-          log.push({ round, need: need.kind, ok: false, status: r.status });
-        }
-      };
-      await runRound(needs, { client, onResult, lock });
-    }
-  } finally {
-    if (beatTimer) clearInterval(beatTimer);
-    dropLock();
-  }
-  return log;
-}
-
 // The paid page read for one job, for the reader that could not read the page free: the same one `exa-contents` call as the batch path,
 // stored the same way (ingest), once for a job (`routedTried.posting_read`). It returns the text for the reader to judge from.
 export async function routeRead({ key, profile, fetch, client = new RouterClient() }) {

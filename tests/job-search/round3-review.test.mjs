@@ -284,63 +284,6 @@ test('R3 #4: stageUpload writes .gitignore inside .job-search-upload so git stat
   }
 });
 
-// A job the slice could not read: the routed round reads its page once, paid.
-const lookupJob = (n) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, holdWarnings: ['posting not read'], warnings: ['posting not read'], company: `Co${n}`, fit: 80 });
-// ---- Finding 5: round lock heartbeat keeps long rounds locked ----------------------------------------------------
-test('R3 #5: routedRounds refreshes roundLock.at while running so long rounds never lose the lock', async () => {
-  reset([lookupJob(1), lookupJob(2)], { search: { role: 'software engineer', place: 'New York City' } });
-  let virtualNow = NOW;
-  const lockSnapshots = [];
-  const client = {
-    timeouts: router.TIMEOUTS,
-    async start() {},
-    async close() {},
-    async request() {
-      virtualNow += 10 * 60 * 1000; // simulate a slow 10-minute step
-      await new Promise((r) => setTimeout(r, 35));
-      const l = store.loadState().routed.roundLock;
-      if (l) lockSnapshots.push(Date.parse(l.at));
-      return { status: 'failed', reason: 'test stop' };
-    },
-  };
-  await routed.routedRounds({
-    profile: { search: { role: 'software engineer', place: 'New York City' } },
-    fetch: fakeFetch({}),
-    client,
-    now: NOW,
-    lockBeatMs: 10,
-    clock: () => virtualNow,
-  });
-  assert.ok(lockSnapshots.length >= 2, `expected multiple snapshots, got ${lockSnapshots.length}`);
-  assert.ok(lockSnapshots.at(-1) >= NOW + 20 * 60 * 1000, 'lock timestamp advanced past 15m TTL during the run');
-  assert.equal(store.loadState().routed.roundLock, null, 'lock dropped on completion');
-});
-
-// ---- Finding 6: busy router.lock does not drop search round silently ---------------------------------------------
-test('R3 #6: busy router.lock records held router_busy without stamping lastSearchAt or marking a lookup tried', async () => {
-  reset([lookupJob(1)], { search: { role: 'software engineer', place: 'New York City' } });
-  const lockFile = path.join(process.env.TENJIN_SKILLS_DIR, 'router.lock');
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, token: 'busy-holder', at: Date.now() }));
-  try {
-    const log = await routed.routedRounds({
-      profile: { search: { role: 'software engineer', place: 'New York City' } },
-      fetch: fakeFetch({}),
-      client: new router.RouterClient({ bin: null }),
-      now: NOW,
-      lock: { lockFile, timeoutMs: 30, pollMs: 10 },
-    });
-    const paid = log.filter((e) => e.need);
-    assert.ok(paid.length > 0 && paid.every((e) => e.status === 'router_busy'), JSON.stringify(log));
-    const st = store.loadState();
-    assert.equal(st.routed.lastSearchAt, null, 'lastSearchAt must not be stamped when blocked by router.lock');
-    assert.equal((st.jobs['https://www.example-jobs.test/view/1'].routedTried || {}).posting_read, undefined, 'a lookup that did not run is not marked tried: it retries on the next tick');
-    assert.ok(st.held.some((h) => /router_busy/.test(h.detail)), 'held records router_busy');
-  } finally {
-    fs.rmSync(lockFile, { force: true });
-  }
-});
-
 // ---- Finding 7: changing referrer clears the stale draft -----------------------------------------------------------
 test('R3 #7: changing referrer via referral name or referral list set clears the saved draft', () => {
   reset([mkReadyJob(7, 'Acme Placeholder')]);

@@ -208,8 +208,8 @@ test('a kept paid result with a search id is ingested at the next start, and not
   fs.writeFileSync(keptFile, '{}');
   store.updateState((s) => { s.routed.pendingIngest = [{ at: new Date(NOW).toISOString(), kind: 'job_postings', searchId: id, windowDays: 30, ingest: { need: 'job_postings', query: { role: 'b', place: '', remote: false, since: null }, status: 'fulfilled', fullResultPath: keptFile, cost: null, ...read.ingest } }]; });
   const f = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.deepEqual(log, []);
+  const log = await (await import(`${S}paid.mjs`)).recoverPaid({ profile, fetch: fakeFetch({}), now: NOW });
+  assert.deepEqual(log, [{ search: id, status: 'recovered' }]);
   const st = store.loadState();
   assert.equal(st.routed.pendingIngest.length, 0);
   assert.equal(f.calls().length, 0, 'no router call');

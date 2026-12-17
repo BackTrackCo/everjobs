@@ -103,6 +103,8 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
     updateState((s) => { const have = new Set((s.routed.pendingIngest ||= []).map((x) => x.at)); for (const m of side) if (!have.has(m.at)) s.routed.pendingIngest.push(m); });
     sideChange((l) => l.filter((x) => !side.some((m) => m.at === x.at)));
   }
+  // A kept result with no search id is of a kind that nothing ingests any more: dropped, with no effect.
+  updateState((s) => { s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.searchId); });
   for (const p of (loadState().routed.pendingIngest || []).filter((x) => x.searchId)) {
     try {
       const out = await ingest({ obj: p.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now, noClock: true, foundBy: p.searchId, windowDays: p.windowDays });
