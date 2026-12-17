@@ -108,9 +108,9 @@ A web finder is one Agent `model: "haiku"` step with the exact queries from `J s
 
 Its prompt says: fill `company`, `place` and `remote` for job-platform results from the snippet only (drop results without a company; invent nothing); never fetch a platform page or open a host on the deny list (copy gate 4's list into the prompt); never search or fetch YC sites directly.
 
-## 4. Model fallback for an unmapped need (`need_due`)
+## 4. Ingest files
 
-Searches wait while an unattended apply batch is open. If Tenjin's `request` tool is unavailable, run `J routed skip <why>` or `J leave need:<kind> --reason no_web_search`. Otherwise state the need in plain words naming no seller (`job_postings`), leaving `needs_approval`, funding, limits and failures to the router. Never resend a need already paid by the router. Write one ingest file (reading `fullResultPath` if fields are missing), run `J ingest <file>`, then `J search done <kind>`:
+One ingest file for `J ingest <file>` (read `fullResultPath` if fields are missing). A search result:
 
 ```json
 {"need":"job_postings","query":{"role":"..","place":"..","remote":false,"since":"2026-11-16"},

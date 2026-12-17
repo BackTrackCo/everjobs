@@ -52,7 +52,7 @@ function mockProc({ reply, exitOnEnd = null, neverExits = false }) {
 const ok = (id, text) => JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(text) }] } }) + '\n';
 
 // ---- 31 -----------------------------------------------------------------------------------------------------------
-test('31: a paid result is kept the moment it arrives and ingested at once; an old kept result with no search id is dropped', async () => {
+test('31: a paid result is kept the moment it arrives and ingested at once', async () => {
   reset();
   const J = FX['job-postings'];
   const f = fake({ answers: [{ ...J.step1.json, __text: J.step1.text }, env('job-postings'), sp('exa-search'), env('exa-search')] });
@@ -62,10 +62,6 @@ test('31: a paid result is kept the moment it arrives and ingested at once; an o
   await paid.runPaid({ entries: v.entries, profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
   clearInterval(watch);
   assert.deepEqual(store.loadState().routed.pendingIngest, [], 'ingested results leave the kept list');
-  // a kept result with no search id is of a kind that nothing ingests any more: the next start drops it, and nothing is paid
-  store.updateState((st) => { st.routed.pendingIngest = [{ at: 'a1', kind: 'posting_read', round: 0, ingest: { need: 'posting_read', jobKey: 'k', text: 'x' } }]; });
-  assert.deepEqual(await paid.recoverPaid({ profile: prof, fetch: fakeFetch({}), now: NOW + 60000 }), []);
-  assert.deepEqual(store.loadState().routed.pendingIngest, []);
 });
 
 // ---- 34 -----------------------------------------------------------------------------------------------------------

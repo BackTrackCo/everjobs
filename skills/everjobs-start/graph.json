@@ -146,7 +146,6 @@
     "contacts_requested",
     "prepare_due",
     "apply_ready",
-    "need_due",
     "email_due",
     "referral_list",
     "referral_pending",

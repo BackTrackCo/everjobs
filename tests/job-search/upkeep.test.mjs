@@ -417,3 +417,21 @@ test('a person who had a watch list gets back, once, a left job at a watched com
   assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
   assert.equal(readProfile().watch, undefined);
 });
+
+test('a stored need that waits for nothing, a careers_page need and a kept result with no search id are cleared by one upkeep item, and a kept result with a search id stays', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  patchState((s) => {
+    s.search = { ...(s.search || {}), needPending: [{ kind: 'careers_page', text: 't', query: {}, round: 0, at: '2026-12-01T00:00:00.000Z' }] };
+    s.routed = { ...(s.routed || {}), pendingIngest: [{ at: 'a1', kind: 'posting_read', ingest: { need: 'posting_read' } }, { at: 'a2', kind: 'job_postings', searchId: 's1', ingest: { need: 'job_postings' } }] };
+  });
+  assert.equal(J('work').json.items.some((i) => String(i.key).startsWith('need:')), false, 'no work item for a need');
+  const r = J('start', 'status');
+  assert.equal(r.code, 0);
+  assert.match(JSON.stringify(r.json.upkeep), /cleared searches/);
+  const st = store.loadState();
+  assert.deepEqual(st.search.needPending, []);
+  assert.deepEqual(st.routed.pendingIngest.map((x) => x.at), ['a2']);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once, then nothing is needed');
+});

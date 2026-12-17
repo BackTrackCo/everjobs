@@ -2021,8 +2021,7 @@ const commands = {
       const e = searchOf(loadState()).history.find((h) => h.id === kind);
       return e ? out(e) : out({ error: kind ? `no search has the id ${kind}` : 'search input <id>: the full stored entry of a search (its box, the names of --only, the paid entry)' }, 2);
     }
-    if (sub === 'done') return out(updateState((s) => { s.search.needPending = (s.search.needPending || []).filter((n) => n.kind !== kind); return { done: kind }; }));
-    return out({ error: 'search facts | paid --file <file> | input <id> | round --done | plan | done <need kind>' }, 2);
+    return out({ error: 'search facts | paid --file <file> | input <id> | round --done | plan' }, 2);
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
@@ -2758,7 +2757,7 @@ const commands = {
   async leave(keys, flags) {
     const jobs = keys.filter((k) => itemKind(k) === 'job');
     const allowed = [...LEAVE_REASONS, ...Object.values(ITEM_LEAVE_REASONS).flat()];
-    if (!keys.length || !allowed.includes(flags.reason)) return out({ error: `leave <key...> --reason <${LEAVE_REASONS.join('|')}> for jobs; ${Object.entries(ITEM_LEAVE_REASONS).map(([k, v]) => `${k === 'search' ? 'search, web, need:<kind>' : 'contacts:<key>'}: ${v.join('|')}`).join('; ')}` }, 2);
+    if (!keys.length || !allowed.includes(flags.reason)) return out({ error: `leave <key...> --reason <${LEAVE_REASONS.join('|')}> for jobs; ${Object.entries(ITEM_LEAVE_REASONS).map(([k, v]) => `${k === 'search' ? 'search, web' : 'contacts:<key>'}: ${v.join('|')}`).join('; ')}` }, 2);
     const overlay = loadOverlay();
     const profile = readProfile();
     return out(updateState((s) => {
@@ -2967,7 +2966,7 @@ const commands = {
 // A lead's intro must fit its channel. Never sent.
 // The claims an ingested result ends: its own item only. A careers result ends that job's employer-page claim, a people search its contacts
 // claim; no other claim on the same job is touched.
-const ingestClaims = (obj) => (key, reason) => (key === obj.jobKey && ((obj.need === 'careers_page' && reason === 'employer_page') || (obj.need === 'people_search' && reason === 'contacts_requested') || (obj.need === 'company_lookup' && reason === 'employer_page'))) || (Array.isArray(obj.batch) && key.startsWith('posts:')) || key === `need:${obj.need}` || (obj.need === 'web_search' && (key === 'web' || key === 'search'));
+const ingestClaims = (obj) => (key, reason) => (key === obj.jobKey && ((obj.need === 'careers_page' && reason === 'employer_page') || (obj.need === 'people_search' && reason === 'contacts_requested') || (obj.need === 'company_lookup' && reason === 'employer_page'))) || (Array.isArray(obj.batch) && key.startsWith('posts:')) || (obj.need === 'web_search' && (key === 'web' || key === 'search'));
 
 function saveLeadIntros(s, r, { strict = true } = {}) {
   const profile = readProfile();

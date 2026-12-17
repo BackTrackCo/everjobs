@@ -213,6 +213,19 @@ export const ITEMS = [
     },
   },
   {
+    // The model fallback for a routed need that code could not run is gone, and so is the paid round that kept results with no search id: a stored need
+    // waits for nothing, and a kept result of that kind is ingested by nothing.
+    id: 'old_search_needs', kind: 'code',
+    needed: ({ raw }) => Boolean(raw && ((raw.search && (raw.search.needPending || []).length) || ((raw.routed && raw.routed.pendingIngest) || []).some((x) => !x.searchId))),
+    run: () => {
+      updateState((s) => {
+        if (s.search) s.search.needPending = [];
+        if (s.routed) s.routed.pendingIngest = (s.routed.pendingIngest || []).filter((x) => x.searchId);
+      });
+      return 'I cleared searches that an older version had left waiting and paid results that nothing reads any more.';
+    },
+  },
+  {
     id: 'optional_eeo_sheets', kind: 'code',
     needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return jobsOf(raw).some((j) => rebuiltWithoutHold(j, profile, answers)); },
     run: () => {
