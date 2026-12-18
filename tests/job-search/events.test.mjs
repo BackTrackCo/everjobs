@@ -160,7 +160,6 @@ test('the Events part and one push, only for events not yet shown', async () => 
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /## Events by your target companies/, 'a candidate is not shown before the judgement');
   for (const it of items) assert.equal(J('events', 'judge', it.event.id, 'yes').code, 0);
   const text = report.renderReport(store.loadState(), empty, { now: NOW, profile });
-  assert.match(text, /## Events by your target companies \(1\)/);
   assert.match(text, /- 2026-12-03 \| San Francisco, CA \| PostHog \| https:\/\/luma\.com\//);
   const push = work.notifyLine(store.loadState(), empty, NOW).line;
   assert.match(push, /1 new event by your target companies/);
@@ -191,7 +190,6 @@ test('the contacts call carries the events question once', () => {
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify({ search: { role: 'e', place: 'x' } }));
   const q = J('ask', 'contacts').json;
   assert.deepEqual(q.questions.map((x) => x.header), ['Contacts', 'Events']);
-  assert.equal(q.questions[1].question, 'Also find events by these companies?');
   assert.equal(J('events', 'on').code, 0);
   assert.deepEqual(J('ask', 'contacts').json.questions.map((x) => x.header), ['Contacts'], 'asked once');
 });

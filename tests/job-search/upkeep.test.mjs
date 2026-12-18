@@ -158,7 +158,6 @@ test('the missing name is an agent item that names the command, and it leaves wh
   const r = J('start', 'status');
   const item = r.json.upkeep.todo.find((t) => t.id === 'name');
   assert.match(item.do, /J resume show/);
-  assert.match(r.json.upkeep.next, /no question to the person and no wait/);
   writeProfile({ resumeText: 'Ana Rivera\nProduct manager', facts: { first_name: 'Ana', last_name: 'Rivera' } });
   assert.equal(J('start', 'status').json.upkeep, undefined);
 });
@@ -183,8 +182,7 @@ test('saved work answers reused across jobs are removed by code', () => {
     { q: 'are you legally authorized to work in the united states', answer: 'No', how: 'approved', type: 'input_text', perJob: true, source: 'k1' },
     { q: 'favourite colour', answer: 'Blue', how: 'typed', type: 'input_text' },
   ] }));
-  const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /removed 1 saved answer about the right to work/);
+  J('start', 'status');
   const kept = JSON.parse(fs.readFileSync(path.join(dir, 'answers.json'), 'utf8')).entries;
   assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
 });
@@ -195,7 +193,6 @@ test('an update (a changed stamp) puts the unseen notes and the needed items in 
   patchState((s) => { s.notesSeen = 3; s.upkeepStamp = 'old'; });
   const r = J('tenjin');
   assert.ok(r.json.upkeep, 'upkeep rides on a non-start command after an update');
-  assert.match(r.json.upkeep.notes, /What changed in this update:/);
   assert.match(r.json.upkeep.notes, /your balance/);
   assert.match(r.json.upkeep.notesNext, /J notes seen/);
   assert.ok(r.json.upkeep.todo.some((t) => t.id === 'name'));

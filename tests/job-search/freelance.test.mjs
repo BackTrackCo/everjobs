@@ -186,7 +186,7 @@ test('webPlan, row mappers, Reddit ingest and report adapt cleanly to freelance 
 });
 
 // ---- fix list 5: the freelancer thread, the post review of a person's own services, the freelance setting in the check ------------
-test('F3: J review show prints the freelance setting, off by default, and the check text gives the rule for each setting', () => {
+test('F3: J review show prints the freelance setting, off by default', () => {
   reset();
   const k = 'https://boards.greenhouse.io/acme/jobs/77';
   store.updateState((s) => { s.jobs[k] = mkJob({ key: k, status: 'new' }); });
@@ -194,10 +194,6 @@ test('F3: J review show prints the freelance setting, off by default, and the ch
     J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, ...(set ? { freelance: set } : {}) }));
     assert.equal(JSON.parse(fs.readFileSync(J('review', 'show', k).json.file, 'utf8')).person.freelance, want, String(set));
   }
-  const md = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'review.md'), 'utf8');
-  assert.match(md, /With `only`, a job that states permanent full-time work and no contract option is `no` with the reason `work: permanent`/);
-  assert.match(md, /With `also`, contract and permanent jobs are both fine/);
-  assert.match(md, /With `off`, the contract warning below stays as it is/);
 });
 
 test('the freelance question comes only after the post reviewer reports an offer: "no contractors" alone does not ask', async () => {

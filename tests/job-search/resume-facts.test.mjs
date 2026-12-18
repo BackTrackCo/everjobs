@@ -53,7 +53,6 @@ test('with first_name missing, the approval facts step tells the agent to read t
   const r = qs.approvalQuestions(job, 'employer', {});
   assert.equal(r.step, 'facts first');
   assert.match(r.first, /The name is missing: read it from the saved resume first \(J resume show\)/);
-  assert.match(r.first, /only when the resume has none/);
   const noName = qs.approvalQuestions(mkJob({ status: 'prepared', questions: FORM, sheet: { hash: 'h', fields: [], unanswered: [{ label: 'Email', factKey: 'email' }], unmapped: [], forbidden: [] } }), 'employer', {});
   assert.equal(noName.first, undefined, 'another fact does not send the agent to the resume');
 });

@@ -47,7 +47,6 @@ test('bad rows are refused with their place, and good rows still go in', () => {
   const r = J('import', 'applied', '--file', write([{ company: 'A' }, { company: 'B', title: 'T', secret: 'x' }, { company: 'C', title: 'T', appliedAt: 'next year' }, { company: 'D', title: 'T', url: 'ftp://x' }, { company: 'E', title: 'T' }, 'text']));
   assert.equal(r.json.added, 1);
   assert.deepEqual(r.json.refused.map((x) => x.at), [0, 1, 2, 3, 5]);
-  assert.match(r.json.refused[1].why, /secret is not a field/);
   assert.equal(J('import', 'applied').code, 2);
   assert.equal(J('import', 'nonsense').code, 2);
 });

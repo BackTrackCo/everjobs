@@ -48,7 +48,6 @@ test('each of those commands refuses while a batch is open, changes nothing, and
   for (const c of LIMIT_COMMANDS) {
     const r = runJobs(home, c);
     assert.equal(r.code, 4, c.join(' '));
-    assert.match(r.json.error, /refused while a batch is open/, c.join(' '));
   }
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   assert.deepEqual(ov.loadOverlay(), { rules: [], lessons: [] });

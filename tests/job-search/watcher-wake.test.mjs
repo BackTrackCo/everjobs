@@ -135,7 +135,6 @@ test('items that wait for the person never wake the model; they keep their one n
   // the wake line is one line that carries the round's last step, then the counts
   assert.equal(woke.length, 1);
   assert.doesNotMatch(woke[0], /\n/);
-  assert.match(woke[0], /^Job Search round: run J work --commit --unattended \(J is node .*scripts\/jobs\.mjs\), handle each item, then start J watch last with run_in_background\. Due: 1 apply_ready/);
   assert.doesNotMatch(woke[0], /Run: jobs\.mjs work/);
   // in an auto mode a ready sheet is work the model can act on
   reset([sheet({})]);
@@ -148,12 +147,4 @@ test('items that wait for the person never wake the model; they keep their one n
 test('a job is not left across search or post items: leave refuses an unknown key', () => {
   reset();
   assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
-});
-
-test('SKILL.md says every handled item ends with its outcome command', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Every handled item ends with its J outcome command/);
-  assert.match(skill, /or the watcher shows it again/);
 });

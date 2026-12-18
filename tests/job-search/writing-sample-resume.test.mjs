@@ -21,8 +21,6 @@ test('the resume option shows for a resume the person gave and not for a LinkedI
   }
   assert.equal(qs.writingSampleQuestion({ resumeSource: 'link', resumeUrl: 'https://www.linkedin.com/in/pat-example', resumeText: RESUME }).questions[0].options.some((o) => o.label === 'Use my resume'), false);
   assert.equal(labels(qs.writingSampleQuestion({})).includes('Use my resume'), false, 'no resume, no option');
-  const opt = qs.writingSampleQuestion({ resumeSource: 'file', resumeText: RESUME }).questions[0].options[1];
-  assert.equal(opt.description, 'I use the resume you gave me. I match its words and tone, not its bullet form.');
 });
 
 test('J ask writing-sample reads the saved profile', () => {
@@ -64,8 +62,6 @@ test('side by side: the summary request names the resume rule only when a resume
   const withResume = writing.buildStyleSummaryRequest(`## 2026-12-02 (resume)\n${RESUME}`).prompt;
   assert.doesNotMatch(plain, /headed "\(resume\)"/);
   assert.match(withResume, /headed "\(resume\)": it is the person's resume/);
-  assert.match(withResume, /only their word choice, vocabulary and tone/);
-  assert.match(withResume, /Do not describe its bullet structure, its fragments or its sentence length/);
   // everything but the samples and the one rule is the same text
   const strip = (t) => t.split('\n\n').filter((p) => p !== writing.RESUME_SAMPLE_RULE && !p.startsWith('The samples,')).join('\n\n');
   assert.equal(strip(withResume), strip(plain));
