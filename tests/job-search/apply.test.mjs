@@ -240,6 +240,24 @@ test('unattended: the dry run never hands out a submit, and submit needs the con
   assert.equal(live.handout.submit, true);
 });
 
+test('only an explicit hiring system limit restricts the form site, including at the last submit check', async () => {
+  const { maySubmit } = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
+  const job = ready({ ats: null, employerPosting: { url: 'https://jobs.eu.lever.co/acme/7', source: 'browser' } });
+  const s = consented();
+  s.jobs[job.key] = job;
+  const h = run(s, { mode: 'unattended' }).handout;
+  assert.equal(h?.submit, true);
+  job.inFlight = { at: new Date(NOW).toISOString(), host: h.host, mode: 'unattended', submit: true, sheetHash: h.sheetHash };
+  const may = (hosts) => maySubmit(s, { ...profile(), unattended: { hosts } }, empty(), job.key, h.sheetHash, true, { now: NOW, mode: 'unattended' });
+  assert.deepEqual(may(['lever']), { ok: true });
+  assert.deepEqual(may(['greenhouse']), { ok: false, why: 'host_not_in_rules' });
+  const other = ready({ employerPosting: { url: 'https://jobs.lever.co.example.test/acme/7', source: 'lookup' } });
+  assert.equal(ap.unattendedRuleFailure(other, profile(), empty()), 'host_not_in_rules');
+  for (const hosts of [undefined, [], ['*']]) {
+    assert.equal(ap.unattendedRuleFailure(other, { unattended: { hosts } }, empty()), null);
+  }
+});
+
 test('unattended: the last submit check says no when a board refresh after the handout cleared the place verdict', async () => {
   const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
   const j = ready();

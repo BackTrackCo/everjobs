@@ -20,6 +20,8 @@ You give no mark. The three kinds below only set the band of your score (`fit`: 
 
 Judge the real work, not only the title words (`Member of Technical Staff`, `SWE II`, `Backend Developer` and `Full-Stack Developer` can all be a Software Engineer) and the real geography (`SF Bay Area`, `Palo Alto`, `NYC`, `Vancouver WA` and `London ON` are different places). A kind of work that the note refuses is other work under any title: judge it by what the job does most. A remote job fits only if a person who lives where this person lives can take it. Read the text of each job before you decide. Do not decide by a script or a keyword rule.
 
+If the evidence shows the posting is a scam, score it below 50 and start `line` with `not a job`, followed by the evidence. Also record a `warn` with `"hold": true` so a job the person already picked cannot go out automatically. Suspicion alone is a warning.
+
 ## The score (0 to 100)
 
 The score is your whole judgment of the job, with no mark beside it: code reads it with lines of its own. Use the same scale for every job, in every call. Do not spread the scores to fill the scale.
@@ -41,6 +43,7 @@ Besides the jobs the person kept at the pick, an unattended submit goes only to 
 
 A warning never changes the score (a job with a hold warning keeps its score, with the warning and hold).
 
+- **Possible scam:** if the posting asks the applicant for money, pressures them to move to WhatsApp or Telegram, or promises implausible pay for little work, judge it in context. If concerned, name the evidence in a warning with `"hold": true`. An unfamiliar site alone is no reason to hold a job.
 - **Unnamed client:** if employer is `<Site>, client not named`, add warning `unnamed company` with `"hold": true`. A listing with an apply link is a job; a post asking for a DM or email is a lead, not a job.
 - **Other warnings:** stealth or unnamed company, recruiter post, contract role (only when `person.freelance` is `off`), or vague responsibilities.
 - **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (code checks the flag, not warning text, to block unattended submits). When the person's note asks to hold a kind of job for their yes and a job is of that kind, add a warning that names that reason with `"hold": true`, and score the job as if that line was not in the note.

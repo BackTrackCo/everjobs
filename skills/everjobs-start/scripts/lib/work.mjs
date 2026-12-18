@@ -3,7 +3,7 @@ import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitle
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
-import { applyLinkOf, lookupDue } from './platforms.mjs';
+import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
@@ -411,7 +411,7 @@ function jobItems(state, overlay, now, profile) {
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
-      if (j.needsWriting || (!j.questions && (j.questionsTried || j.ats !== 'greenhouse'))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; }
+      if (j.needsWriting || (!j.questions && (j.questionsTried || !questionsUrl(j)))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; }
     }
     // A job that waits for the person's referral brings no work and asks no yes until the referral is in or they apply without it.
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });

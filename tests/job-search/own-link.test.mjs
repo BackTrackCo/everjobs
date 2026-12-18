@@ -11,6 +11,7 @@ const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const ap = await import(`${S}apply.mjs`);
+const { contentHash, mergeJobs } = await import(`${S}dedupe.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const qs = await import(`${S}questions.mjs`);
@@ -62,11 +63,29 @@ test('--url stores the page the form is on, and refuses http, the deny list and 
   assert.equal(store.loadState().jobs[a.key].employerPosting.url, 'https://apply.acme.test/form/3');
 });
 
-test('--url never replaces a board posting', () => {
-  const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'reviewed', fit: 80 });
+test('a board alias keeps the sheet identity, but a followed form on another site gets its own', () => {
+  const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed', fit: 80, placeFit: 'yes' });
+  a.hash = contentHash(a);
   reset([a]);
-  assert.equal(J('sheet', 'build', a.key, '--questions', questionsFile(), '--url', 'https://apply.acme.test/form/9').code, 0);
-  assert.equal(store.loadState().jobs[a.key].employerPosting.url, 'https://boards.greenhouse.io/acme/jobs/9');
+  const q = questionsFile();
+  const build = (url) => {
+    assert.equal(J('sheet', 'build', a.key, '--questions', q, '--url', url).code, 0);
+    return store.loadState().jobs[a.key];
+  };
+  const original = build(a.key);
+  const alias = build('https://job-boards.greenhouse.io/acme/jobs/1');
+  assert.equal(alias.sheet.hash, original.sheet.hash);
+  const form = 'https://apply.acme.test/form/1?gh_jid=1';
+  const followed = build(form);
+  assert.equal(followed.employerPosting.url, form);
+  assert.notEqual(followed.sheet.hash, original.sheet.hash);
+  assert.equal(ap.unattendedRuleFailure(followed, { unattended: { hosts: ['greenhouse'] } }, empty), 'host_not_in_rules');
+  assert.equal(ap.unattendedRuleFailure(followed, PROFILE, empty), null);
+  const state = store.loadState();
+  state.approvals[a.key] = { sheetHash: followed.sheet.hash };
+  mergeJobs(state, [a], new Date(NOW).toISOString());
+  assert.equal(state.jobs[a.key].employerPosting.url, form, 'a board refresh cannot redirect an approved form');
+  assert.equal(state.jobs[a.key].sheet.hash, state.approvals[a.key].sheetHash);
 });
 
 test('apply next hands out a page with no open or verified field on the job', () => {
@@ -124,6 +143,19 @@ test('a page from the lookup gives one more try at that page, and a second stop 
   assert.deepEqual(after.parked.reasons, ['account']);
   assert.deepEqual(items('employer_page'), [], 'no loop');
   assert.notEqual(handIn(a.key, 'https://other.acme.test/14').code, 0, 'a second hand-in is refused');
+});
+
+test('a Greenhouse lookup goes to the browser and respects the destination the person chose', () => {
+  const a = mkJob({ status: 'shortlisted', fit: 90, placeFit: 'yes' });
+  reset([a]);
+  assert.equal(J('stop', a.key, '--kind', 'no_apply').code, 0);
+  const url = 'https://jobs.some-aggregator.test/acme-7';
+  assert.equal(handIn(a.key, url).code, 0);
+  const j = store.loadState().jobs[a.key];
+  assert.equal(j.ats, 'greenhouse');
+  assert.equal(ap.unattendedRuleFailure(j, { unattended: { hosts: ['greenhouse'] } }, empty), 'host_not_in_rules');
+  assert.equal(ap.unattendedRuleFailure(j, PROFILE, empty), null);
+  assert.equal(items('prepare_due').find((i) => i.key === a.key)?.url, url);
 });
 
 test('no page from the lookup parks the job for the person, and a deny-listed answer is refused', () => {

@@ -2,6 +2,7 @@ import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
+import { questionsUrl } from './platforms.mjs';
 import { park, plannedJobs, unpark } from './work.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
@@ -61,11 +62,6 @@ export function checkJobSheet(job, live = null, profile = {}) {
 export const writableFields = (sheet) => (sheet.unanswered || []).filter((u) => !u.factKey && !u.ack && !u.live && !u.ask && !u.file && !/^draft failed/.test(u.why));
 // The round's writer call has work on a sheet when a field needs writing or nobody has said yet what fills it.
 export const needsWriter = (sheet) => writableFields(sheet).length > 0 || (sheet.unmapped || []).length > 0;
-
-const questionsUrl = (job) => {
-  const ep = job.employerPosting;
-  return ep && ep.system === 'greenhouse' && ep.token && ep.jobId ? `https://boards-api.greenhouse.io/v1/boards/${ep.token}/jobs/${ep.jobId}?questions=true` : null;
-};
 
 // Prepare in code. A shortlisted job's sheet is built from its questions (Greenhouse publishes them; Lever and Ashby need the
 // browser first, which stays a model step). A sheet with no new writing is checked and goes straight to apply_ready, with no

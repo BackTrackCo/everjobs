@@ -22,7 +22,8 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { isNeverAutomated } from './lib/platforms.mjs';
+import { applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
+import { parseBoardUrl } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
@@ -830,12 +831,16 @@ const commands = {
         if (!job) throw new Error(`unknown job: ${key}`);
         if (flags.url === undefined && !job.employerPosting) throw new Error('give the page the form is on: --url <page>');
         if (flags.url !== undefined) {
-          // The page the browser found the form on: exact checks only. A board posting stays, and a page that differs from the handed-out one is refused.
+          // A followed form gets its own sheet identity. Only another URL for the same board job keeps the token.
           const ep = job.employerPosting;
           const url = String(flags.url);
           if (!/^https:\/\//.test(url) || isNeverAutomated(url)) throw new Error('--url must be an https page off the deny list');
           if (job.inFlight && ep && ep.url !== url) throw new Error('this job is handed out at another page: stay on it');
-          if (!(ep && ep.token)) job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
+          if (url !== ep?.url) {
+            const board = ep?.token && applySystemOf(url) === ep.system && parseBoardUrl(url);
+            if (board && board.token === ep.token && board.jobId === String(ep.jobId)) ep.url = url;
+            else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
+          }
         }
         const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
         job.questions = questions;

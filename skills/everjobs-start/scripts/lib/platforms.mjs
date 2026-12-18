@@ -18,6 +18,15 @@ export function isNeverAutomated(url) {
   const h = hostOf(url);
   return Boolean(h && h !== HN_API_HOST && graph().neverHosts.some((b) => h === b || h.endsWith(`.${b}`)));
 }
+// The system hosting the form can differ from the board that listed the job.
+export function applySystemOf(url) {
+  const host = hostOf(url);
+  return Object.entries(graph().applyHostNames).find(([, names]) => names.includes(host))?.[0];
+}
+export function questionsUrl(job) {
+  const ep = job.employerPosting;
+  return ep && ep.system === 'greenhouse' && ep.token && ep.jobId ? `https://boards-api.greenhouse.io/v1/boards/${ep.token}/jobs/${ep.jobId}?questions=true` : null;
+}
 // The page where a job is applied to: the stored employer page, else the job's own first https link off the deny list.
 export const applyLinkOf = (job) => (job.employerPosting && job.employerPosting.url && !isNeverAutomated(job.employerPosting.url) ? job.employerPosting.url : null) || [job.url, ...(job.applyLinks || [])].find((u) => /^https:\/\//.test(String(u || '')) && !isNeverAutomated(u)) || null;
 // A job waits for another page: its first link stopped the browser (`job.lookup`, set by `J stop`, ended by the hand-in), or it has no link

@@ -5,7 +5,7 @@ import { verdictStale } from './wants.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { hostOf, isNeverAutomated } from './platforms.mjs';
+import { applySystemOf, hostOf, isNeverAutomated } from './platforms.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
@@ -118,7 +118,10 @@ export const samePlaces = (a, b) => placeKeyOf(a) !== null && placeKeyOf(a) === 
 // nothing when they are not set.
 export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   const u = profile.unattended || {};
-  if ((u.hosts || []).length && !u.hosts.includes('*') && !u.hosts.includes(job.ats)) return 'host_not_in_rules';
+  if (u.hosts?.length && !u.hosts.includes('*')) {
+    const system = applySystemOf(job.employerPosting?.url);
+    if (!system || !u.hosts.includes(system)) return 'host_not_in_rules';
+  }
   if (injected(job)) return 'warning_blocks_unattended';
   // A warning the review marked hold (a stealth company, a recruiter post: its judgment) keeps the job for the person.
   if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
