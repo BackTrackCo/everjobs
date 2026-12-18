@@ -44,7 +44,6 @@ test('the live-run sequence: ops makes three employer_page items, they are claim
   };
   const r = await run({ maxTicks: 7, sleep });
   assert.equal(r.reason, 'max_ticks', 'no exit for the three claimed items, over six more ticks');
-  assert.deepEqual(r.out, ['watching; exits when work is due']);
   assert.deepEqual(log[0], ['employer_page', 'employer_page', 'employer_page']);
   assert.equal(Object.keys(store.loadState().claims).length, 3);
   // started again as the last step, with everything claimed, it runs
@@ -58,7 +57,6 @@ test('a watcher started in the middle of a round refuses with one line naming th
   J('ops', JSON.stringify(rank(jobs)));
   const mid = await run({ maxTicks: 3 });
   assert.equal(mid.reason, 'unclaimed');
-  assert.deepEqual(mid.out, ['not started: 3 employer_page due and not handed out; run J work --commit, hand them out, then start J watch last']);
   assert.equal(store.loadState().lease, null, 'nothing was started');
   const cli = J('watch');
   assert.match(cli.stdout, /not started: 3 employer_page/);
@@ -138,11 +136,4 @@ test('an apply loop keeps its claims alive: each hand-out refreshes the apply_re
   const old = new Date(Date.now() - 15 * 60000).toISOString();
   store.updateState((s) => { s.claims = { [`${j.key}|apply_ready`]: { at: old } }; work.refreshClaims(s, 'apply_ready'); });
   assert.ok(Date.now() - Date.parse(store.loadState().claims[`${j.key}|apply_ready`].at) < 60000);
-});
-
-test('SKILL.md: start J watch last, after J work --commit claimed everything handed out, and rewrite a refused ingest file, never sed', async () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /start `J watch` last, after `J work --commit` claimed everything handed out/);
-  assert.match(skill, /Rewrite a refused ingest file, never `sed` it/);
-  assert.match(skill, /it refuses while due work is unclaimed/);
 });

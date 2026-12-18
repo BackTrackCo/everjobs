@@ -23,7 +23,7 @@ import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mj
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
-import { hintState, installerHasNoRouter, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
+import { hintState, installerHasNoRouter, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
 import { buildSheet, checkReadBack, checkSheet, completeFromLive, isWork, mapContext, parseGreenhouseQuestions } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
@@ -202,7 +202,7 @@ function chooseWriter(req, counts = {}, partial = false) {
   if ((st.tenjin || {}).status !== 'ready') return { writer: 'opus', fallback: 'not_ready', ...body, next: 'make the Opus call as printed, then record it with --writer opus --fallback not_ready on the result command' };
   const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens() });
   if (estimateCents > liveRoundLimit()) return { writer: 'opus', fallback: 'needs_approval', ...body, next: 'this one call is over the paid writer\'s per-call share: make the Opus call as printed, then record it with --writer opus --fallback needs_approval' };
-  return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
+  return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
 }
 // The result commands take the writer, the spend and the fallback cause the way `J write-result --round` does.
 function writerFlags(flags) {
@@ -335,7 +335,7 @@ function laterAskPayload(attendedFlag = true) {
   const st = loadState();
   if ((st.tenjin || {}).status !== 'ready' || !attendedFlag || (batch.isActive() && batch.batchMode() === 'unattended')) return null;
   const ra = runwayAsk(st, readProfile(), loadOverlay(), Date.now(), { attended: true });
-  if (ra) return { ask: 'money', kind: 'runway', question: ra.question, install: { say: 'I will add funds to your Tenjin balance', amount: ra.amount, command: `tenjin fund ${ra.amount}` }, next: 'ask it with the question tool; on a yes run the command and J tenjin, then record J tenjin ask-done yes|no --kind runway' };
+  if (ra) return { ask: 'money', kind: 'runway', question: ra.question, install: { say: 'I will add funds to your Tenjin balance', amount: ra.amount, command: `${cliName()} fund ${ra.amount}` }, next: 'ask it with the question tool; on a yes run the command and J tenjin, then record J tenjin ask-done yes|no --kind runway' };
   const la = limitAskNow(attendedFlag);
   return la ? limitPayload(la) : null;
 }
@@ -1386,7 +1386,7 @@ const commands = {
         if (split.some((w) => w.estimateCents > limit)) return outN({ writer: 'opus', fallback: 'needs_approval', ...req, next: 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback needs_approval' });
         const ids = issueParts(split);
         const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
-        return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
+        return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
       } catch (e) {
         return outN({ nothing: true, note: e.message });
       }

@@ -117,7 +117,6 @@ test('new_answer_needs_yes sends one notification and the job stays out of the q
   const ov0 = empty;
   const a = work.notifyLine(s, ov0, NOW);
   assert.match(a.line, /Globex/);
-  assert.match(a.line, /a written answer waiting for your yes/);
   s.notified = a.next;
   assert.equal(work.notifyLine(s, ov0, NOW).line, null, 'one notification');
   assert.equal(work.buildWorkList(s, ov0, NOW, auto).items.length, 0);

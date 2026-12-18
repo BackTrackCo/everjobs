@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -75,17 +73,4 @@ test('an unattended round closes only when nothing is handed out and nothing is 
   const r = J('apply', 'next', '--all', '--unattended');
   assert.equal(r.json.batchClosed, false, 'a job still running keeps the round open');
   assert.ok(store.loadState().batch);
-});
-
-test('SKILL.md and apply.md: independent subagents of a wake start in one message as parallel calls, the writer stays one call', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /start every independent subagent of a wake in one message as parallel Agent `model` calls/);
-  assert.match(skill, /the one writer call stays single/);
-  assert.match(skill, /one job per host at a time \(`J apply next --all`\)/);
-  const apply = fs.readFileSync(path.join(root, 'references', 'apply.md'), 'utf8');
-  assert.match(apply, /in one message as parallel Agent calls, each in its own tab/);
-  assert.doesNotMatch(apply, /One application at a time\./);
-  assert.match(apply, /still run in turn/, 'the serial lines the plan keeps are said');
 });

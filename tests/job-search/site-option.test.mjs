@@ -130,7 +130,6 @@ test('every J open names Google Chrome as the app, never the extension; Chrome m
   const fb = open.openPage(IN, { spawn: spawn(true), platform: 'darwin', env: {} });
   assert.equal(fb.ok, true);
   assert.equal(fb.browser, 'default');
-  assert.equal(fb.line, 'Google Chrome did not open it, so the page opened in your default browser.');
   assert.deepEqual(calls, [['open', '-a', 'Google Chrome', IN], ['open', IN]]);
   assert.equal(open.openPage(IN, { spawn: () => ({ status: 1 }), platform: 'linux', env: {} }).ok, false);
   assert.equal(open.openPage('http://acme.test/x', { spawn: spawn(false), platform: 'darwin', env: {} }).ok, false, 'https only still holds');

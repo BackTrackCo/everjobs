@@ -1,6 +1,6 @@
 # Contributing
 
-Read [AGENTS.md](AGENTS.md) first. Its critical rule decides what goes in code and what the model decides.
+Read [AGENTS.md](AGENTS.md) first.
 
 This repo also holds a dev catalog, `everjobs-dev`, for testing a branch or `main` before a release. A release moves the pinned commit in the eververb catalog (BackTrackCo/eververb). An install copies the whole pinned commit, so never pin a commit of `main`: it holds the tests and the evals. Do not install the dev catalog next to `everjobs@eververb`.
 
