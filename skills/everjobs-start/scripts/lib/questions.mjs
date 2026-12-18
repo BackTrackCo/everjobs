@@ -263,14 +263,21 @@ export function eeoPlainQuestion({ fields = [], company = '' } = {}) {
 // Once, before the first writer call: the person's own writing, so the writer can match its style. Optional.
 export function writingSampleQuestion(profile = null) {
   const resume = profile ? givenResumeText(profile) : '';
-  return { questions: [q('Writing', 'Do you want your emails and answers to sound like you? Share some of your own writing (a cover letter, an email or a post you wrote). The writer matches how you write and takes nothing else from it.', [
-    { label: 'Paste some of my writing (Recommended)', description: 'Paste it in your next message. I measure its style and keep a short summary of it.' },
-    ...(resume ? [{ label: 'Use my resume', description: 'I use the resume you gave me. I match its words and tone, not its bullet form.' }] : []),
+  return { questions: [q('Writing', 'Would you like the writer to match your voice? You can review short excerpts before sharing them with Claude Opus or, if paid writing is on, Tenjin’s writer.', [
+    { label: 'Paste some of my writing (Recommended)', description: 'Paste an email, cover letter or post you wrote. Leave out private details.' },
+    ...(resume ? [{ label: 'Use my resume', description: 'Preview an excerpt from your resume for vocabulary and tone.' }] : []),
     { label: 'Give a file', description: 'Drag in a file, or name a path.' },
     { label: 'Skip', description: 'Write without a sample. You can add one later.' },
   ])] };
 }
 
+// A separate choice because users of older versions agreed only to a summary.
+export function writingExcerptsQuestion() {
+  return { questions: [q('Excerpts', 'May I include the excerpts you just reviewed in future writing requests? Up to 200 of your actual words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can stop sharing at any time.', [
+    { label: 'Keep private', description: 'Write without these excerpts. Keep the samples on this computer.' },
+    { label: 'Share these excerpts', description: 'Use the matching examples for voice only. Changes will need a new review.' },
+  ])] };
+}
 // A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
 // word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
 // (a phone number, pay) is always a plain question.
@@ -370,6 +377,12 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];
   const plainFacts = [];
+  if (sheet.unanswered?.some((u) => u.rewrite || u.project)) {
+    const pending = sheet.unanswered.some((u) => u.rewrite);
+    return { application, step: 'facts first', questions: [], plain: [],
+      next: pending ? 'J write-prompt --round has a project answer to rewrite. Follow prepare.md.' : 'Run J ask facts for the project question and record the reply with J facts answer.',
+      then: 'Run J ask approval --key <job> again with the completed sheet.' };
+  }
   for (const u of (sheet.unanswered || []).filter((x) => x.factKey || x.ack || x.live || x.ask)) {
     // A consent found only on the live form is not in job.questions: its own entry carries the live type and options.
     const form = (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
@@ -557,7 +570,7 @@ export function testFormQuestion(job, { chromeOff = false } = {}) {
 // is its words, and one such question must never refuse the others. A form's own option that starts with "Other" is fine too.
 export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions']);
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions', 'Excerpts']);
 // `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
 export function validateAsk(p, { marker = true, own = true } = {}) {

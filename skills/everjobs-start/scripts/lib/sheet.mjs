@@ -139,7 +139,7 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 //   fact: a profile value by the writer's mapped key, or the referrer's name the person gave (a voluntary demographic answer matched
 //         from the person's own text included)
 //   upload: the resume file
-//   answer: an earlier answer the person gave to the same normalized question (for a work field, one given on the same job)
+//   answer: an earlier answer the person gave to the same normalized question (work answers and approved drafts stay with their job)
 //   record: where the skill found the job, as a phrase, or the form's own option the writer picked for it
 //   new_writing: drafted text the person has not approved for this exact question
 // A field nobody has mapped yet waits for the round's writer call while the job is being prepared (`unmapped`); after that, a required
@@ -223,7 +223,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       open = { label: q.label, why: 'a file field the skill has no file for', file: true };
     } else {
       const work = m && m.source === 'work';
-      const earlier = matchAnswer(q, answers, work ? job.key : null);
+      const resume = m?.source === 'resume';
+      const earlier = matchAnswer(q, answers, job.key, work || resume);
       const options = (q.options || []).filter(Boolean);
       // The referrer's name the person gave wins over an earlier answer, never a guess. A field nobody has mapped waits for the writer
       // before any earlier answer fills it: the writer says whether it is a work question, whose answer holds for its own job only.
@@ -238,9 +239,11 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         value = m.option;
         tag = 'record';
         src = 'referral';
-      } else if (earlier) {
+      } else if (earlier && (!resume || earlier.how === 'typed')) {
         value = earlier.answer;
         tag = 'answer';
+      } else if (resume) {
+        open = ask('the applicant supplies resume text', { resume: true });
       } else if (!m) {
         open = ask('no one said what fills this field');
       } else if (work) {
@@ -267,7 +270,10 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       } else if (options.length) {
         open = ask('a choice the profile does not answer');
       } else if (drafts[q.label] === null) {
-        open = ask('the writer could not answer it from the facts');
+        const project = m.source === 'none' && !hasParts(q) && job.projectGaps?.[q.label];
+        if (m.source === 'none' && !hasParts(q) && job.projectReplies?.[q.label]) {
+          open = { label: q.label, why: 'waiting for the writer to use the project detail', rewrite: true };
+        } else open = ask('the writer could not answer it from the facts', project ? { project } : {});
       } else if (drafts[q.label] !== undefined) {
         const problems = checkDraft(drafts[q.label], { limit: q.maxLength, profile });
         if (!problems.length) {
@@ -280,7 +286,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       }
     }
     if (value === undefined) {
-      if (q.required && !(isEeo(q) && eeoMissing)) unanswered.push(open || { label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
+      if (open?.rewrite || (q.required && !(isEeo(q) && eeoMissing))) unanswered.push(open || { label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
       continue;
     }
     // A field made of several controls carries each part's value, as the form spells it; an answer that does not match every part's own

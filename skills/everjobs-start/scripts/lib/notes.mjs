@@ -13,18 +13,20 @@ export const NOTES = [
   ] },
   { id: 3, lines: [
     'I now greet a person by name only when their post or record gives it, and I sign every email with your first name.',
-    'My writing now follows six default rules, one of them a guide to sounding less like AI. You can ask me to turn off any of them, and your own rules have no size limit.',
-    'Give me a sample of your own writing and I’ll match its style. I use only how it sounds, never its facts.',
+    'You can remove individual writing rules. Your own rules have no size limit.',
   ] },
   { id: 4, lines: [
     'When I ask you to add money, I now show your balance and ask only for what you need on top of it.',
     'I now show your saved search plan at the start. It is information, so there is nothing to answer.',
     'I now take your name, email, phone number, LinkedIn and GitHub from your saved resume before I ask.',
-    'You can now use your resume as a writing sample, so the writer matches its words and tone.',
     'Long searches and lookups now run in the background while we talk.',
   ] },
   { id: 5, lines: [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
+  ] },
+  { id: 6, lines: [
+    'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
+    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

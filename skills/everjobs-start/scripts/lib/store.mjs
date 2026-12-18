@@ -236,6 +236,8 @@ export function applyOp(state, op) {
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (mark it possible and name the reason in line)'}`);
       if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
+      // A one-time clarification is useful only while its draft is pending.
+      if (g.terminal.includes(op.to) || op.to === 'submitted') delete job.projectReplies;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
       if (op.to === 'submitted') { job.fillReady = null; job.submitNow = null; job.inFlight = null; }
@@ -265,11 +267,11 @@ export function applyOp(state, op) {
       if (!text) throw new Error('an intro needs text');
       if (c.channel === 'email') {
         if (!String(op.subject || '').trim()) throw new Error('an email intro needs a subject line');
-        if (text.split(/\s+/).length > 120) throw new Error('an email intro is about 120 words at most');
+        if (text.split(/\s+/).length > 120) throw new Error('an email intro must be at most 120 words');
       } else if (text.length > 300) throw new Error('an X or LinkedIn intro is under 300 characters');
       // The draft check: `op.facts` is the profile's facts, set by the callers that have the profile. A contact made from a post has only a
       // username, so its greeting names no one.
-      const bad = checkMessage(text, { channel: c.channel, profile: { facts: op.facts || {} }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
+      const bad = checkMessage(text, { channel: c.channel, subject: op.subject, profile: { facts: op.facts || {}, resumeText: op.resumeText }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
       if (bad.length) throw new Error(`the intro is refused: ${bad.join('; ')}`);
       c.intro = { channel: c.channel, subject: c.channel === 'email' ? String(op.subject) : null, text, writtenAt: op.at || new Date().toISOString(), sources: [c.sourceUrl] };
       break;

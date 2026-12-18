@@ -726,6 +726,26 @@ test('J contacts count 0 stops the weekly picks: before the next batch, and with
   assert.equal(J('rules').json.find((r) => r.effect === 'contact_count').value, 5, 'the count rule is kept');
 });
 
+test('writing quotes include saved project facts once per round, also in budget estimates', async () => {
+  const writing = await import(`${S}writing.mjs`);
+  const detail = 'I compared the source and report. '.repeat(400);
+  const base = { frequency: 'daily', facts: { first_name: 'Pat' } };
+  const notes = { ...base, facts: { ...base.facts, project_analysis: detail } };
+  const tokens = Math.ceil(JSON.stringify({ project_analysis: detail }).length / 4);
+  assert.equal(writing.projectTokens(base), 0);
+  assert.equal(writing.projectTokens(notes), tokens);
+  const sheets = ['one', 'two'].map((key) => ({ job: { key }, fields: [{ label: 'Your example' }] }));
+  const [round] = writing.splitRound({ sheets, profile: notes });
+  const expected = prices.writerJobCents({ applications: 2, extraInTokens: writing.promptExtraTokens(undefined, { applications: 2 }) + tokens });
+  assert.equal(round.estimateCents, expected);
+  const month = prices.featureMonths(base, empty, NOW);
+  const next = prices.featureMonths(notes, empty, NOW);
+  assert.ok(next.writing > month.writing);
+  assert.equal(next.contacts, month.contacts);
+  assert.equal(next.sources, month.sources);
+  assert.ok(prices.featureDays(notes, empty, NOW).writing > prices.featureDays(base, empty, NOW).writing);
+});
+
 // ---- the amount: about 3 months of the picked features, in whole dollars, at least $5 ---------------------------------------------------
 test('fundAmount: 3 months of the picked features rounded up to a whole dollar, never below $5, for each pick', () => {
   const p = { frequency: 'daily' };
@@ -733,8 +753,10 @@ test('fundAmount: 3 months of the picked features rounded up to a whole dollar, 
   const want = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + months(list)[f], 0) * 3 * 10) / 10 / 100));
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
-  // the default plan, from this code's own months (writing counts the humanizer guide and the other defaults in each call): sources and hiring managers are under $5 alone, writing is the large part
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 23, 5, 27, 25, 29]);
+  // the default plan, from this code's own months (writing counts the current brief in each call): sources and hiring managers are under $5 alone, writing is the large part
+  // The combined quote crosses the whole-dollar boundary by just over two cents for the three months.
+  assert.equal(Math.round((months([]).sources + months([]).writing) * 30) / 10, 2402.1);
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 21, 5, 25, 23, 27]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
@@ -849,8 +871,8 @@ test('the runway ask takes its amount from the features that run', () => {
   assert.equal(amount(state(FEATURE_LIST)), money.fundAmount(p, empty, FEATURE_LIST, NOW));
   assert.ok(amount(state(FEATURE_LIST)) > amount(state(['sources'])));
   const q = money.runwayAsk(state(['writing']), p, empty, NOW, { attended: true }).question.questions[0];
-  assert.match(q.question, /Add \$23 once so that it lasts about 3 months\?$/);
-  assert.equal(q.options[0].label, 'Add $23 once (Recommended)');
+  assert.match(q.question, /Add \$21 once so that it lasts about 3 months\?$/);
+  assert.equal(q.options[0].label, 'Add $21 once (Recommended)');
   // a person who had Tenjin ready before any pick runs nothing paid, so there is nothing to top up
   assert.equal(money.runwayAsk({ ...store.emptyState(), tenjin: { status: 'ready', balanceCents: 5 } }, p, empty, NOW, { attended: true }), null);
 });

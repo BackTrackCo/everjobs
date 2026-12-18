@@ -15,6 +15,37 @@ const email = (body, name = 'Ada') => `${body}\n\nBest,\n${name}`;
 const check = (text, record, channel = 'email') => msg.checkMessage(text, { channel, profile, record: msg.recordOf(record) });
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 
+test('new metrics need the same quantity and unit in applicant evidence, never the example or posting', () => {
+  const facts = { ...profile, resumeText: 'The tool now handles most support tickets. Reached 10,000 lifetime users. Cut processing time by 12.5%. Saved $1.5 million. Served 50 monthly active users.' };
+  const check = (s) => msg.checkWriterDraft(s, { profile: facts, samples: { prose: 'I closed 83% of all issues.' } });
+  assert.deepEqual(check('It handles most support tickets.'), []);
+  assert.deepEqual(check('The tool reached 10k lifetime users. I cut processing time by 12.5 percent.'), []);
+  assert.deepEqual(check('I saved $1,500,000. The service had 50 monthly active users.'), []);
+  for (const text of ['I saved $2M.', 'I saved €1.5 million.', 'It closes 83% of issues.', 'We reached 10K active users.', 'We improved by 10,000%.', 'We were 3x faster.', 'We helped 12.5 million customers.']) {
+    assert.match(check(text).join(), /number or unit missing/, text);
+  }
+  assert.deepEqual(msg.checkDraft('It closes 83% of tickets.', { profile: facts }), [], 'personal edits are allowed to supply new information');
+  assert.deepEqual(msg.checkWriterDraft({ text: 'No.' }), ['expected plain text']);
+  assert.match(msg.checkMessage(email('Hi, I improved it by 83%.'), { profile: facts, channel: 'email', record: msg.recordOf({ text: 'Our goal is 83%.' }) }).join(), /number or unit missing/);
+});
+
+test('a count can omit a product name while keeping its original scope', () => {
+  const profile = { resumeText: 'Shipped to over 10 million Example Android users. Reached 1,200 lifetime Atlas Mobile users.' };
+  const check = (text) => msg.checkWriterDraft(text, { profile });
+  assert.deepEqual(check('Shipped to 10M+ users.'), []);
+  assert.deepEqual(check('Shipped to 10 million Android users.'), []);
+  assert.deepEqual(check('Reached 1,200 lifetime users.'), []);
+  for (const text of ['Shipped to 30M Example Android users.', 'Reached 1,200 users.', 'Reached 1200 monthly active users.', 'Reached 1,200 Atlas Mobile Active Users.']) {
+    assert.match(check(text).join(), /number or unit missing/, text);
+  }
+});
+
+test('an email subject passes the same content checks as the intro', () => {
+  const check = (subject) => msg.checkMessage(email('Hi, I built the import tool.'), { channel: 'email', subject, profile });
+  assert.deepEqual(check('Import tools'), []);
+  for (const subject of ['https://bad.test', 'We cut delays by 82%', 'Hello\nSecond line', 'Email pat@bad.test', '[insert name]']) assert.match(check(subject).join(), /subject/);
+});
+
 test('checkMessage: a greeting names only a person whose name is in the record', () => {
   const rec = { text: 'Acme is hiring a product manager. Reach out to Jane Roe at jane@acme.test.', handles: ['hn_user42'] };
   assert.deepEqual(check(email('Hi Jane,\n\nI fit the role.'), rec), []);

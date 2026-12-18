@@ -416,6 +416,7 @@ function jobItems(state, overlay, now, profile) {
     if (j.status === 'new') {
       if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
+    else if (j.status === 'prepared' && j.sheet?.unanswered?.some((u) => u.rewrite)) add(j, 'prepare_due');
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
       if (j.needsWriting || (!j.questions && (j.questionsTried || j.ats !== 'greenhouse'))) add(j, 'prepare_due');

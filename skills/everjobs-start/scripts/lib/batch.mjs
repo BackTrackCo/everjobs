@@ -16,14 +16,14 @@ export const STALE_MS = 2 * 60 * 60 * 1000;
 // Commands refused while a batch is open, whoever calls them: [command, sub-command or null for any].
 export const BATCH_DENIED = [
   ['rules', 'add'], ['rules', 'remove'],
-  ['consent', 'record'], ['writing', 'approve'], ['answer', 'add'], ['fact', 'set'],
+  ['consent', 'record'], ['writing', 'approve'], ['answer', 'add'], ['fact', 'set'], ['fact', 'remove'], ['facts', 'answer'], ['facts', 'clarify'],
   ['profile', 'set'], ['frequency', 'set'], ['resume', 'job'], ['import', 'undo'], ['start', 'record'],
   ['dryrun', 'confirm'], ['batch', 'open'],
   ['intros', 'save'], ['contacts', 'count'], ['leads', 'save'], ['leads', 'mark'], ['email', 'approve'], ['email', 'mode'],
 ];
 // Also refused while an unattended batch is open: nobody is there to say yes, so nothing may record one or loosen a stop.
 export const UNATTENDED_DENIED = [
-  ['approve', null], ['ask', 'approval'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
+  ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
   ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['eeo', 'skip'], ['eeo', 'answer'], ['agree', null], ['resume', 'set'],
 ];
 // "Not for me" (`approve <key> --withdraw --skip`) only takes a job out: it records no yes, and its own state lock refuses a job past its
