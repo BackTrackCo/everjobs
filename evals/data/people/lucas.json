@@ -1,0 +1,16 @@
+{
+  "id": "lucas",
+  "name": "Lucas Moreira",
+  "email": "lucas.moreira@example.test",
+  "search": {
+    "role": "full-stack developer",
+    "roleWords": ["mid-level", "full stack", "fullstack"],
+    "variants": ["full-stack engineer", "software engineer", "web developer", "frontend engineer"],
+    "ycRole": "software-engineer",
+    "remote": false
+  },
+  "places": ["Berlin"],
+  "workStatus": "I'm on a German Blue Card, so a job outside Germany would need visa sponsorship.",
+  "wishes": "I'm a mid-level full-stack developer living in Berlin. I want an office or hybrid job here in Berlin, at a bigger, stable company rather than an early startup. I'm on a German Blue Card, so a job outside Germany would need visa sponsorship. Fintech and crypto are totally fine with me.",
+  "resume": "Lucas Moreira, Full-Stack Developer, Berlin, Germany (Brazilian citizen, German EU Blue Card).\n\nFour years building web products with TypeScript, React and Node.js. Likes product work close to users and clear code review.\n\nFull-Stack Developer, Kontor Pay (600-person payments company, Berlin, hybrid), 2023 to now. Built merchant dashboard features in React and Next.js, and Node.js (NestJS) APIs on Postgres. For the last two years also built and ran two backend services in Go, with REST integrations to banks and partners. Added Playwright end-to-end tests. Worked on the card onboarding flow.\n\nJunior Web Developer, Agencia Ponte (web agency, Sao Paulo), 2022 to 2023. E-commerce sites with React, Node.js and PostgreSQL.\n\nSkills: TypeScript, JavaScript, React, Next.js, Node.js, NestJS, Go, PostgreSQL, REST, GraphQL, Docker, basic AWS, Jest, Playwright. Can read Kotlin.\n\nLanguages: Portuguese (native), English (fluent), German (B1).\n\nB.Sc. Computer Science."
+}
