@@ -1,5 +1,5 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingConsentCurrent, writingHold } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
@@ -25,9 +25,9 @@ export function stateLine(state, profile, overlay, keys) {
 // stop recorded, the job already submitted or already past this check, a read-back that failed, a company since excluded, or the
 // job site chosen as the place to apply.
 // In an unattended batch there is no yes on file; the job must have been handed out for a submit, and the consent, its rules
-// hash, the dry run, the writing consent, the period limit and the apply mode must all still hold, and the job must still pass the
+// hash, the dry run, the period limit and the apply mode must all still hold, and the job must still pass the
 // unattended rules that its handout passed (a board refresh after the handout can clear its place verdict).
-export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended', writingRulesText = '' } = {}) {
+export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended' } = {}) {
   const job = state.jobs[key];
   if (!job) return { ok: false, why: 'unknown_job' };
   if (!batchActive) return { ok: false, why: 'batch_closed' };
@@ -50,7 +50,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (h.mode !== 'unattended' || h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
     // A posting that changed after its review (also while the form was filled) is reviewed again before any automatic submit.
     if (reviewStale(job)) return { ok: false, why: 'review_due' };
-    if (profile.applyMode && profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' };
+    if (profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' }; // a profile with no mode is attended
     if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
     const cs = consentStatus(state, profile, overlay);
     if (!cs.ok) return { ok: false, why: cs.reason };
@@ -58,7 +58,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };
-    const held = writingHold(job, state, profile, writingConsentCurrent(state, writingRulesText));
+    const held = writingHold(job, profile);
     if (held) return { ok: false, why: held };
     const limit = periodLimit(overlay, { profile, now });
     if (limit !== null) {
@@ -71,3 +71,18 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
   return { ok: true };
 }
+
+// An application the skill sent after the person's yes: not one they submitted themselves from a filled tab or a page it opened.
+const sentAfterYes = (state, key) => { const j = state.jobs[key]; return Boolean(j) && j.status === 'submitted' && !j.fillOnly && !j.openedAt; };
+// The applications the person said yes to that went out, and, newest yes first, how many in a row went out with nothing changed between the
+// first time their page showed and the yes (a yes records `changed` when the sheet it covers is not the one first shown). The offer to send
+// on their own reads it: never before 3 in a row.
+export const LATER_FLOOR = 3;
+export function approvedSent(state) {
+  const sent = Object.entries(state.approvals || {}).filter(([k]) => sentAfterYes(state, k)).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
+  const edited = sent.findIndex(([, a]) => a.changed === true);
+  return { approved: sent.length, unchanged: edited < 0 ? sent.length : edited };
+}
+// The applications an attended round handed out to send (`tellSent`) that went out since the person was last told: the line after a send
+// names each one once. A send the person was not there for shows up in the morning message instead.
+export const sentToTell = (state) => Object.values(state.jobs).filter((j) => j.tellSent && j.status === 'submitted');

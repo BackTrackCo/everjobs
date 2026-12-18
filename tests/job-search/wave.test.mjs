@@ -148,37 +148,29 @@ test('J work --check auto --groups prints calls of at most 8 and keeps groups; J
 
 const wk = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 
-test('layoff and employer templates render the item fields and their gate text, with the real folder', async () => {
+test('the employer template renders the item fields and gate text, with the real folder', async () => {
   const { calls } = await run([
-    { kind: 'layoff', key: 'k1', title: 'Engineer', company: 'Acme' },
     { kind: 'employer', key: 'k2', title: 'Dev', company: 'Beta', website: 'beta.test', careersUrl: 'https://beta.test/c', reverify: true },
     { kind: 'employer', key: 'k3', title: 'Dev', company: 'Gamma' },
   ]);
-  assert.ok(calls[0].prompt.startsWith(`J is node ${SD}/scripts/jobs.mjs. Item layoff_due, job key k1 (Engineer at Acme). `));
-  assert.ok(calls[0].prompt.endsWith(wk.GATES.layoff_due));
-  assert.match(wk.GATES.layoff_due, /\{"op":"layoff","key":"<job key>","warning":"<short text>"\}/);
-  assert.match(calls[1].prompt, /Item employer_page \(re-verify\), job key k2 \(Dev at Beta\), website beta\.test, careers URL https:\/\/beta\.test\/c\. /);
-  assert.ok(calls[1].prompt.endsWith(wk.GATES.employer_page));
-  assert.ok(!/website|careers URL|re-verify/.test(calls[2].prompt.split('. ' + wk.GATES.employer_page)[0].replace('Item employer_page', '')));
+  assert.match(calls[0].prompt, /Item employer_page \(re-verify\), job key k2 \(Dev at Beta\), website beta\.test, careers URL https:\/\/beta\.test\/c\. /);
+  assert.ok(calls[0].prompt.endsWith(wk.GATES.employer_page));
+  assert.ok(!/website|careers URL|re-verify/.test(calls[1].prompt.split('. ' + wk.GATES.employer_page)[0].replace('Item employer_page', '')));
   for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.model, 'haiku'); }
 });
 
-test('J work --commit puts layoff and employer items into calls after the files, 8 to a list; J work does not', () => {
-  const jobs = [
-    ...Array.from({ length: 6 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/L${i}`, status: 'shortlisted', mark: 'fit', layoffDue: true })),
-    ...Array.from({ length: 5 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' })),
-  ];
+test('J work --commit puts gated employer items into calls of at most 8; J work does not', () => {
+  const jobs = Array.from({ length: 11 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' }));
   // a money choice is made: the employer items keep their gate and go into calls
   store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, tenjin: { status: 'ready' } }); for (const j of jobs) s.jobs[j.key] = j; });
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   const r = runJobs(home, ['work', '--commit']);
   const flat = (r.json.calls || []).flat();
-  assert.ok(flat.filter((x) => x.kind === 'layoff').length >= 1);
-  assert.ok(flat.filter((x) => x.kind === 'employer').length >= 1, 'employer items with a gate are in calls');
-  assert.ok((r.json.calls || []).every((l) => l.length <= 8));
-  for (const x of flat) assert.ok(['layoff', 'employer'].includes(x.kind) && x.key && x.company);
-  assert.equal(flat.length, r.json.items.filter((i) => ['layoff_due', 'employer_page'].includes(i.reason)).length);
+  assert.ok(flat.length > 0);
+  assert.deepEqual(flat.map((x) => x.key), r.json.items.filter((i) => i.reason === 'employer_page' && i.gate).map((i) => i.key));
+  assert.ok(flat.every((x) => x.kind === 'employer' && x.company));
+  assert.ok(r.json.calls.every((l) => l.length <= 8));
 });
 
 test('J work --commit with no money choice keeps employer items out of calls: the money ask replaced their gate', () => {
@@ -201,10 +193,11 @@ test('J --help, J -h and J with no command print the same as J help, exit 0', ()
 });
 
 test('J ops takes one bare op object as a list of one, and refuses another non-array with a clear error', () => {
-  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/L1', status: 'shortlisted', mark: 'fit', layoffDue: true })]);
-  const bare = runJobs(home, ['ops', JSON.stringify({ op: 'layoff', key: 'https://boards.greenhouse.io/acme/jobs/L1' })]);
+  const job = mkJob();
+  reset([job]);
+  const bare = runJobs(home, ['ops', JSON.stringify({ op: 'warn', key: job.key, warning: 'Check location' })]);
   assert.equal(bare.code, 0, bare.stdout);
-  assert.equal(store.loadState().jobs['https://boards.greenhouse.io/acme/jobs/L1'].layoffDue, undefined);
+  assert.deepEqual(store.loadState().jobs[job.key].warnings, ['Check location']);
   const bad = runJobs(home, ['ops', JSON.stringify('nope')]);
   assert.notEqual(bad.code, 0);
   assert.match(bad.json.error, /ops must be a JSON array of op objects/);

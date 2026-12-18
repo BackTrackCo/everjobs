@@ -53,10 +53,10 @@ test('apply next refuses without an open batch', () => {
   assert.equal(r.json.refused, 'no_batch');
 });
 
-test('consent is refused until the unattended rules are set, and needs no EEO text', () => {
-  assert.equal(runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']).code, 2);
-  runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { roles: ['engineer'], places: ['Berlin'], minScore: 70, hosts: ['greenhouse'] } })]);
-  const r = runJobs(home, ['consent', 'record', 'unattended', '--optional-writing', 'skip']);
+test('consent is refused until the search has a place, and needs no EEO text', () => {
+  assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 2);
+  runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Berlin'] })]);
+  const r = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(r.code, 0);
   assert.match(r.json.rulesHash, /^[0-9a-f]{64}$/);
 });
@@ -121,10 +121,11 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     [{ places: [{ city: 'San Francisco' }] }, /places must be a list of strings/],
     [{ search: { role: 'x', roleWords: 'dev' } }, /search\.roleWords must be a list of strings/],
     [{ search: { place: 'Berlin' } }, /search needs a role/],
-    [{ watch: ['https://boards.greenhouse.io/acme'] }, /watch must be a list/],
     [{ windowDays: 'ten' }, /windowDays/],
     [{ sweepHour: 25 }, /sweepHour/],
-    [{ unattended: { roles: 'engineer' } }, /unattended\.roles/],
+    [{ unattended: { excludeCompanies: 'Acme' } }, /unattended\.excludeCompanies/],
+    [{ unattended: { excludeLevels: 'junior' } }, /unattended\.excludeLevels/],
+    [{ unattended: { hosts: '*' } }, /unattended\.hosts/],
     [{ facts: { first_name: { a: 1 } } }, /facts/],
     [{ eeo: 'yes' }, /eeo/],
   ]) {
@@ -133,7 +134,7 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     assert.match(r.json.error, msg);
   }
   assert.equal(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null, before);
-  const ok = runJobs(home, ['profile', 'set', JSON.stringify({ places: ['San Francisco'], remote: true, search: { role: 'software engineer', roleWords: ['developer'] }, watch: [{ url: 'https://boards.greenhouse.io/acme' }] })]);
+  const ok = runJobs(home, ['profile', 'set', JSON.stringify({ places: ['San Francisco'], remote: true, search: { role: 'software engineer', roleWords: ['developer'] } })]);
   assert.equal(ok.code, 0);
 });
 

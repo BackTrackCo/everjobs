@@ -1,0 +1,155 @@
+{
+  "output": {
+    "found": true,
+    "data": {
+      "items": [
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797289954,
+          "currency": "USD",
+          "description": "Example Upwork project 0. Made-up text for the test. Needs a React developer.",
+          "duration": "Less than 1 month",
+          "experienceLevel": "Expert",
+          "hourlyRateMax": 35,
+          "hourlyRateMin": 15,
+          "jobId": "910000000000000000",
+          "jobType": "Hourly",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 141,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 0",
+          "url": "https://www.upwork.com/jobs/~02100000000000000000"
+        },
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797285915,
+          "currency": "USD",
+          "description": "Example Upwork project 1. Made-up text for the test. Needs a React developer.",
+          "duration": "Less than 1 month",
+          "experienceLevel": "Expert",
+          "jobId": "910000000000000001",
+          "jobType": "Fixed",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 31,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 1",
+          "url": "https://www.upwork.com/jobs/~02100000000000000001",
+          "budget": "$100"
+        },
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797285666,
+          "currency": "USD",
+          "description": "Example Upwork project 2. Made-up text for the test. Needs a React developer.",
+          "duration": "1 to 3 months",
+          "experienceLevel": "Expert",
+          "hourlyRateMax": 65,
+          "hourlyRateMin": 35,
+          "jobId": "910000000000000002",
+          "jobType": "Hourly",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 240,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 2",
+          "url": "https://www.upwork.com/jobs/~02100000000000000002"
+        },
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797277701,
+          "currency": "USD",
+          "description": "Example Upwork project 3. Made-up text for the test. Needs a React developer.",
+          "duration": "Less than 1 month",
+          "experienceLevel": "Intermediate",
+          "jobId": "910000000000000003",
+          "jobType": "Hourly",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 155,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 3",
+          "url": "https://www.upwork.com/jobs/~02100000000000000003"
+        },
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797275139,
+          "currency": "USD",
+          "description": "Example Upwork project 4. Made-up text for the test. Needs a React developer.",
+          "duration": "1 to 3 months",
+          "experienceLevel": "Expert",
+          "jobId": "910000000000000004",
+          "jobType": "Fixed",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 27,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 4",
+          "url": "https://www.upwork.com/jobs/~02100000000000000004",
+          "budget": "$320"
+        },
+        {
+          "clientLocation": "Exampleland",
+          "clientRating": 4.5,
+          "clientReviewCount": 2,
+          "clientTotalSpent": 1000,
+          "createdUtc": 1797274422,
+          "currency": "USD",
+          "description": "Example Upwork project 5. Made-up text for the test. Needs a React developer.",
+          "duration": "More than 6 months",
+          "experienceLevel": "Intermediate",
+          "hourlyRateMax": 27,
+          "hourlyRateMin": 21,
+          "jobId": "910000000000000005",
+          "jobType": "Hourly",
+          "paymentVerified": true,
+          "premium": null,
+          "proposals": 22,
+          "reposted": null,
+          "tags": [
+            "React",
+            "JavaScript"
+          ],
+          "title": "Example React project 5",
+          "url": "https://www.upwork.com/jobs/~02100000000000000005"
+        }
+      ]
+    }
+  }
+}

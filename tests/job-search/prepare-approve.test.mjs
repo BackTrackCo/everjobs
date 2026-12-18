@@ -26,6 +26,14 @@ const plain = [{ label: 'First name', required: true, type: 'input_text' }, { la
 const student = { label: 'Are you currently a student?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
 const planned = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'reviewed', fit: 90 - n, company: `Co${n}`, title: `Engineer ${n}`, questions: plain, v: 1, layoffCheckedAt: '2026-12-01T00:00:00Z', ...over });
 
+test('a stored job with the mark of the removed layoff check is prepared like any other', async () => {
+  const a = planned(1, { layoffDue: true });
+  const profile = reset([a]);
+  const r = await prep.prepareInCode({ fetch: null, profile });
+  assert.deepEqual(r.ready, [a.key]);
+  assert.equal(store.loadState().jobs[a.key].status, 'apply_ready');
+});
+
 test('a job the skill plans to apply to is prepared with no question and no shortlist step; one outside the period\'s set is left alone', async () => {
   const a = planned(1);
   const b = planned(2);
@@ -86,8 +94,8 @@ test('attended: a missing fact is asked inside the approval, with its fixed answ
   assert.equal(done.code, 0, done.stdout);
   assert.equal(store.loadState().approvals[j.key], undefined, 'saving facts approves nothing');
   const ask2 = J('ask', 'approval', '--key', j.key).json;
-  assert.equal(ask2.questions[0].header, 'Apply', 'the approval comes after, with the completed sheet');
-  assert.deepEqual(ask2.questions[0].options.map((o) => o.label), ['Yes, apply (Recommended)', 'Fill it, I submit', 'Not this one']);
+  assert.equal(ask2.step, undefined, 'the approval comes after, with the completed sheet');
+  assert.equal(ask2.record[qs.SEND_IT], `J approve ${j.key}`);
   const ok = J('approve', j.key);
   assert.equal(ok.code, 0, ok.stdout);
   assert.match(ok.json.state, /^Submitted: none\. Applying next: /);
@@ -108,7 +116,7 @@ test('attended: an answer to a field the writer left blank is on the next approv
   assert.deepEqual(ask.plain.map((p) => p.label), ['Tell us']);
   assert.equal(J('answer', 'add', '--label', 'Tell us', '--value', 'I like building compilers.', '--key', j.key).code, 0);
   const ask2 = J('ask', 'approval', '--key', j.key).json;
-  assert.equal(ask2.questions[0].header, 'Apply', 'the answer is on the sheet: the approval is next');
+  assert.equal(ask2.record[qs.SEND_IT], `J approve ${j.key}`, 'the answer is on the sheet: the approval is next');
   assert.ok(ask2.application.includes('Tell us: I like building compilers. (answer)'));
   // the person corrects it on the complete sheet: the sheet is built again, so the yes goes to the new answer
   assert.equal(J('answer', 'add', '--label', 'Tell us', '--value', 'I like databases.', '--key', j.key).code, 0);
@@ -161,7 +169,7 @@ const mine = (n, fit, company) => mkJob({ key: `https://www.example-jobs.test/vi
 test('the default report is short: a count line, the planned jobs, what needs the person now, and the --all line; --all is the full report', () => {
   const ready = planned(6, { status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] } });
   const profile = reset([ready, mine(1, 70, 'MixRank'), mine(2, 68, 'Ledgebrook'), mine(3, 66, 'Rippling'), mine(4, 40, 'Lowfit')]);
-  store.updateState((s) => { s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }]; s.watched = { ok: 1, checked: 2 }; });
+  store.updateState((s) => { s.held = [{ reason: 'source_empty', detail: 'Figma: rate limited (429)' }]; });
   J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/figma' }] }));
   const out = J('report').stdout;
   assert.match(out, /^# Job Search report/);
@@ -173,21 +181,17 @@ test('the default report is short: a count line, the planned jobs, what needs th
   for (const gone of ['Sources held', 'Watched boards', 'Cost the router', 'Apply yourself (', 'Left alone', 'Found on the employer', 'Model wakes']) assert.doesNotMatch(out, new RegExp(gone.replace(/[()]/g, '\\$&')), `${gone} is behind --all`);
   assert.ok(out.split('\n').length < 25);
   const all = J('report', '--all').stdout;
-  for (const here of ['## Sources held this run', '## Watched boards checked', 'Cost the router reported', '## Apply yourself (4)']) assert.ok(all.includes(here), `--all has ${here}`);
+  for (const here of ['## Sources held this run', 'Cost the router reported', '## Apply yourself (4)']) assert.ok(all.includes(here), `--all has ${here}`);
   assert.match(all, /Figma: rate limited/);
   assert.ok(fs.readFileSync(path.join(dir(), 'reports', `${new Date().toISOString().slice(0, 10)}.md`), 'utf8').includes('## Sources held this run'), 'the full report is always saved');
   assert.equal(profile.facts.first_name, 'Ada');
 });
 
-test('the contacts offer is a question with 5 first, and only when there are planned jobs', () => {
-  reset([mine(1, 70, 'MixRank')]);
-  assert.doesNotMatch(J('report').stdout, /Contacts: I can find someone/, 'no planned jobs, no offer');
-  assert.doesNotMatch(J('report', '--all').stdout, /Contacts: I can find someone/);
+test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has 5 first', () => {
   reset([planned(7)]);
-  assert.match(J('report').stdout, /Contacts: I can find someone to write to/);
-  assert.match(J('report', '--all').stdout, /Contacts: I can find someone to write to/);
+  assert.doesNotMatch(J('report').stdout, /^Contacts:/m, 'planned jobs, and still no offer in the report');
+  assert.doesNotMatch(J('report', '--all').stdout, /^Contacts:/m);
   assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '8 jobs (Recommended)');
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
   assert.match(skill, /J report --all/);
-  assert.match(skill, /ends with a Contacts line/);
 });

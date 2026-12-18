@@ -21,6 +21,7 @@ export const eeoTextOf = (p) => (p && typeof p === 'object' && typeof p.eeoText 
 const OLD_FIELDS = {
   eeo: 'the voluntary demographic answers are the person\'s own text now (eeoText); set it with J eeo set',
   careerOps: 'that compatibility feature no longer exists',
+  watch: 'watched companies are not read by the watcher now: name a company in a search instead',
 };
 export function oldFields(p) {
   if (!p || typeof p !== 'object') return [];
@@ -51,9 +52,6 @@ export function validateProfile(p) {
   if (has('windowDays')) need(num(p.windowDays) && p.windowDays > 0, 'windowDays must be a positive number');
   if (has('sweepHour')) need(Number.isInteger(p.sweepHour) && p.sweepHour >= 0 && p.sweepHour <= 23, 'sweepHour must be a whole number from 0 to 23');
   for (const k of ['resumePath', 'resumeUploadPath', 'resumeText']) if (has(k)) need(isStr(p[k]), `${k} must be text`);
-  if (has('watch')) {
-    need(Array.isArray(p.watch) && p.watch.every((w) => w && typeof w === 'object' && ((isStr(w.url) && w.url) || (isStr(w.ats) && isStr(w.token)))), 'watch must be a list of {"url": "<careers link>"} (or {"ats", "token"})');
-  }
   if (has('search')) {
     const s = p.search;
     need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer"}');
@@ -73,9 +71,10 @@ export function validateProfile(p) {
     const u = p.unattended;
     if (!u || typeof u !== 'object') bad.push('unattended must be an object');
     else {
-      for (const k of ['roles', 'places', 'excludeCompanies', 'excludeLevels', 'hosts']) if (u[k] !== undefined) need(strList(u[k]), `unattended.${k} must be a list of strings`);
+      // Only what the person said for sending automatically, each optional: companies and level words to skip, the hiring systems it may
+      // use ("*" for any) and a lowest score. Places, remote and the role are the search's.
+      for (const k of ['excludeCompanies', 'excludeLevels', 'hosts']) if (u[k] !== undefined) need(strList(u[k]), `unattended.${k} must be a list of strings`);
       if (u.minScore !== undefined) need(num(u.minScore), 'unattended.minScore must be a number');
-      if (u.remote !== undefined) need(typeof u.remote === 'boolean', 'unattended.remote must be true or false');
     }
   }
   return bad;

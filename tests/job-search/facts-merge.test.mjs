@@ -88,6 +88,8 @@ test('more than 4 pages give a second card right after the first, and many jobs 
   reset();
   const questions = Array.from({ length: 6 }, (_, i) => sel(`Pick option number ${i + 1}?`, ['Alpha', 'Beta']));
   for (let n = 10; n < 15; n++) prepared(n, `Company ${n} Placeholder`, questions);
+  assert.equal(J('ask', 'facts').json.count, 6, 'more than one card of open questions: the model groups them by meaning first');
+  assert.equal(J('facts', 'merge', '--json', '[]').code, 0);
   const r = J('ask', 'facts');
   assert.deepEqual(r.json.cards.map((c) => c.questions.length), [4, 2]);
   for (const c of r.json.cards) assert.equal(new Set(c.questions.map((x) => x.header)).size, c.questions.length, 'no two tabs of a card share a name');
@@ -172,7 +174,7 @@ test('nothing is asked in a turn the watcher woke: the jobs hold and the push sa
 
 test('every part of the push line is a plain phrase, never a bare reason code', () => {
   reset();
-  const reasons = ['captcha', 'login', 'email_code', 'assessment', 'account', 'upload_blocked', 'needs_facts', 'unknown_field', 'forbidden_field', 'eeo_missing', 'fill_problem', 'injection_suspected', 'writing_needs_yes', 'needs_resume_file', 'form_changed'];
+  const reasons = ['captcha', 'login', 'email_code', 'assessment', 'account', 'upload_blocked', 'needs_facts', 'unknown_field', 'forbidden_field', 'eeo_missing', 'fill_problem', 'injection_suspected', 'new_answer_needs_yes', 'needs_resume_file', 'form_changed'];
   for (const r of reasons) {
     reset();
     const j = mkJob({ key: `https://boards.greenhouse.io/x/jobs/${r}`, status: 'apply_ready', company: 'Acme Placeholder', parked: { key: 'k', reasons: [r] } });

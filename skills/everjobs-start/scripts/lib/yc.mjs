@@ -3,7 +3,6 @@ import { guardedFetch } from './net.mjs';
 import { planIngest, persistIngest } from './ingest.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
-import { sourceDue, frequencyOf } from './schedule.mjs';
 import { YC_ROLES, placesOf, remoteOf } from './profile.mjs';
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
@@ -19,6 +18,8 @@ const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // YC's role pages, by their own slugs. Which one fits the person's role is the model's call at setup (`search.ycRole`); code checks
 // only that it is one of these. No page named, or "none": no YC read.
+// Why J yc reads nothing for this person, or undefined.
+export const ycOff = (profile) => (profile.yc === false ? 'Y Combinator is off for this person' : profile.freelance === 'only' ? 'Y Combinator jobs are not read when the person wants freelance work only' : undefined);
 export function ycRoleSlug(profile) {
   const r = (profile.search || {}).ycRole;
   return YC_ROLES.includes(r) ? r : null;
@@ -91,8 +92,6 @@ export function toPosting(j, website) {
   return { title: j.title, employer: j.company, employerWebsite: website || null, city: /^remote/i.test(first) ? '' : first, region: '', country: '', rawLocation: j.location, employmentType: j.type || '', remote: /\bremote\b/i.test(j.location), postedAt: null, salary: ycSalary(j.salaryRange), applyLinks: [{ url, publisher: 'Y Combinator' }], description: text ? `${text}.` : '', sourceUrl: url };
 }
 
-export const ycDue = (state, profile, now) => Boolean(profile.search && profile.search.role && profile.yc !== false && profile.freelance !== 'only' && ycRoleSlug(profile) && (!state.yc || !state.yc.lastAt || (state.yc.remaining || 0) > 0 || sourceDue(Date.parse(state.yc.lastAt), now, frequencyOf(profile))));
-
 // One run. One request at a time with the fixed pace between them; a page that fails or changes
 // shape is skipped with one line, never retried; the time budget leaves the rest for the next run.
 export async function runYc({ fetch, profile, state = loadState(), sleep = sleepMs, clock = Date.now, budgetMs = DEFAULT_YC_BUDGET_MS, now = Date.now(), ingestImpl = null, foundBy = 'yc' }) {
@@ -143,7 +142,7 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
   const fresh = listing.postings.filter((j) => !done.has(j.url));
   const q = profile.search || {};
   const run = ingestImpl || (async (postings) => {
-    const prev = loadState().routed;
+    const skipWas = (loadState().routed || {}).skipReason;
     const plan = await planIngest({ obj: { need: 'job_postings', status: 'fulfilled', query: { role: q.role, place: q.place || '', remote: remoteOf(profile) !== false, since: null }, postings }, state: loadState(), profile, overlay: loadOverlay(), fetch, now });
     for (const h of plan.held) skip(h.detail.replace(/^routed:job_postings/, 'yc'));
     plan.held = [];
@@ -151,7 +150,7 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
     plan.foundBy = foundBy;
     plan.noClock = true;
     const r = persistIngest(plan, now);
-    updateState((s) => { s.routed = prev; }); // a YC read is not a routed search round
+    updateState((s) => { s.routed.skipReason = skipWas; }); // a YC read is not a routed search round: it changes nothing else of `routed`
     return r;
   });
   let kept = 0;

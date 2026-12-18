@@ -32,7 +32,7 @@ test('a job that the post review makes from a post carries the post\'s own whole
   assert.equal(post.text.length, 1000, 'text, the first 1,000 characters, is only the key of the duplicate check');
   assert.equal(post.body, long, 'body is the whole post');
   assert.equal(info.postFacts(post).text, long, 'and the post review reads all of it');
-  await run(file(url, [posting(url)], [{ url, outcome: 'job' }]));
+  await run(file(url, [posting(url)], [{ url, outcome: 'job', fit: 60, why: 'a fit' }]));
   const job = Object.values(store.loadState().jobs).find((j) => j.company === 'Acme');
   assert.equal(job.desc, long.replace(/\s+/g, ' ').trim(), 'the whole post: the review reads all of it');
   assert.doesNotMatch(job.desc, /A short line from the model/);
@@ -45,7 +45,7 @@ test('a posting gets the text of its own post only when that post has the outcom
   const one = 'https://x.com/a/status/1';
   const two = 'https://x.com/b/status/2';
   // the outcome is for post 1, but the second posting names post 2
-  await run({ ...file(one, [posting(one), posting(one, { title: 'Platform Engineer', sourceUrl: two, applyLinks: [{ url: 'https://example-jobs.test/other', publisher: 'X' }] })], [{ url: one, outcome: 'job' }]) });
+  await run({ ...file(one, [posting(one), posting(one, { title: 'Platform Engineer', sourceUrl: two, applyLinks: [{ url: 'https://example-jobs.test/other', publisher: 'X' }] })], [{ url: one, outcome: 'job', fit: 60, why: 'a fit' }]) });
   const jobs = Object.values(store.loadState().jobs);
   const mine = jobs.find((j) => j.sourceUrl === one);
   const other = jobs.find((j) => j.sourceUrl === two);

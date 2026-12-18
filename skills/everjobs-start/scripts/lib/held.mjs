@@ -16,7 +16,7 @@ export function resumeHeld(profile) {
         unpark(j);
         j.missingFacts = [];
         n++;
-      } else if (r.length === 1 && r[0] === 'eeo_missing' && eeoTextOf(profile)) {
+      } else if (r.length === 1 && r[0] === 'eeo_missing' && eeoTextOf(profile) && !(j.sheet && j.sheet.eeoMissing)) {
         unpark(j);
         n++;
       }

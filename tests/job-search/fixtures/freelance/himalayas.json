@@ -1,0 +1,209 @@
+{
+ "comments": "fixture",
+ "offset": 0,
+ "limit": 20,
+ "totalCount": 8,
+ "nextCursor": "cursor-2",
+ "jobs": [
+  {
+   "title": "Example Role 0",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 0",
+   "companySlug": "example-0",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": null,
+   "locationRestrictions": [
+    "Portugal"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 0.</p>",
+   "pubDate": 1797298360,
+   "expiryDate": 1802482359,
+   "applicationLink": "https://himalayas.app/companies/example-0/jobs/example-role-0?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-0/jobs/example-role-0"
+  },
+  {
+   "title": "Example Role 1",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 1",
+   "companySlug": "example-1",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 1.</p>",
+   "pubDate": 1797298315,
+   "expiryDate": 1802482315,
+   "applicationLink": "https://himalayas.app/companies/example-1/jobs/example-role-1?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-1/jobs/example-role-1"
+  },
+  {
+   "title": "Example Role 2",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 2",
+   "companySlug": "example-2",
+   "employmentType": "Full Time",
+   "minSalary": 300000,
+   "maxSalary": 350000,
+   "salaryPeriod": "annual",
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 2.</p>",
+   "pubDate": 1797298255,
+   "expiryDate": 1802482255,
+   "applicationLink": "https://himalayas.app/companies/example-2/jobs/example-role-2?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-2/jobs/example-role-2"
+  },
+  {
+   "title": "Example Role 3",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 3",
+   "companySlug": "example-3",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": null,
+   "locationRestrictions": [
+    "Switzerland"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 3.</p>",
+   "pubDate": 1797298251,
+   "expiryDate": 1802482250,
+   "applicationLink": "https://himalayas.app/companies/example-3/jobs/example-role-3?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-3/jobs/example-role-3"
+  },
+  {
+   "title": "Example Role 4",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 4",
+   "companySlug": "example-4",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": null,
+   "locationRestrictions": [
+    "United States"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 4.</p>",
+   "pubDate": 1797298236,
+   "expiryDate": 1802482235,
+   "applicationLink": "https://himalayas.app/companies/example-4/jobs/example-role-4?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-4/jobs/example-role-4"
+  },
+  {
+   "title": "Example Role 5",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 5",
+   "companySlug": "example-5",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": "USD",
+   "locationRestrictions": [
+    "Mexico"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 5.</p>",
+   "pubDate": 1797298229,
+   "expiryDate": 1802482229,
+   "applicationLink": "https://himalayas.app/companies/example-5/jobs/example-role-5?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-5/jobs/example-role-5"
+  },
+  {
+   "title": "Example Contract Role 6",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 6",
+   "companySlug": "example-6",
+   "employmentType": "Contractor",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "currency": null,
+   "locationRestrictions": [
+    "Brazil"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 6.</p>",
+   "pubDate": 1797298223,
+   "expiryDate": 1802482222,
+   "applicationLink": "https://himalayas.app/companies/example-6/jobs/example-role-6?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-6/jobs/example-role-6"
+  },
+  {
+   "title": "Example Role 7",
+   "excerpt": "Made-up excerpt.",
+   "companyName": "Example Company 7",
+   "companySlug": "example-7",
+   "employmentType": "Full Time",
+   "minSalary": 80000,
+   "maxSalary": 125000,
+   "salaryPeriod": "annual",
+   "currency": "USD",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "categories": [
+    "React-Developer"
+   ],
+   "parentCategories": [
+    "Software Engineering"
+   ],
+   "description": "<p>Made-up description for a React role 7.</p>",
+   "pubDate": 1797298217,
+   "expiryDate": 1802482216,
+   "applicationLink": "https://himalayas.app/companies/example-7/jobs/example-role-7?utm_source=api",
+   "guid": "https://himalayas.app/companies/example-7/jobs/example-role-7"
+  }
+ ]
+}

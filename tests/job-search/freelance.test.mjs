@@ -130,7 +130,7 @@ test('HN in the freelance setting reads only the hiring thread: no freelancer th
   assert.deepEqual(hn.cleanWords(['contract designer, part-time go']), ['contract designer', 'part-time go']);
 
   reset();
-  const rOnly = await hn.runHn({ fetch: f, profile: { ...profile, freelance: 'only' }, state: store.loadState(), now: NOW });
+  const rOnly = await hn.runHn({ fetch: f, profile: { ...profile, freelance: 'only' }, state: store.loadState(), now: NOW, words: ['contract designer'] });
   assert.deepEqual(store.loadState().posts.map((p) => p.url).sort(), ['hn:101', 'hn:102'], 'only mode reads the hiring thread (review judges contract fit)');
   assert.equal(rOnly.remaining, 0);
   assert.equal(rOnly.done, true);
