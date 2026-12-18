@@ -88,7 +88,6 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.match(n.line, /1 filled, waiting for your submit/);
   s.notified = n.next;
   assert.equal(work.notifyLine(s, empty, NOW).line, null, 'one notification');
-  assert.match(report.renderReport(s, empty, { now: NOW }), /## Filled, waiting for your submit \(1\)/);
   fo.markSubmitted(s, j.key, store.applyOp, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);

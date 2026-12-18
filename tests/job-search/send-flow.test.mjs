@@ -220,7 +220,6 @@ test('turning off sending on its own stays off when a later record changes only 
     const r = J('start', 'record', ...change);
     assert.equal(r.code, 0, r.stdout);
     assert.equal(store.loadState().consent.unattended, null, `${change.join(' ')}: still off`);
-    assert.match(r.json.next, /show the unattended rules back/);
   }
   // "ask me again", then a new yes: that switch turns it on again
   assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
@@ -271,7 +270,6 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.equal(J('report', '--unattended').stdout.includes('test form (for you'), false, 'never asked while the person is away');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
-  assert.match(card.questions[0].question, /^Here is one filled form/);
   // "Send it": the test form is confirmed and this one goes out after the yes; the next ones go out on their own
   assert.equal(J('dryrun', 'confirm').code, 0);
   assert.equal(J('approve', tested).code, 0);

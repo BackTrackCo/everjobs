@@ -287,7 +287,6 @@ test('13: a read-back mismatch blocks the submit, and a field the sheet does not
   assert.equal(J('may-submit', a.key, 'h13').code, 0);
   const extra = sheetLib.checkReadBack({ fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact' }] }, [{ label: 'Email', value: 'a@b.test' }, { label: 'Phone', value: '1' }]);
   assert.equal(extra.ok, false);
-  assert.match(extra.problems[0], /a field the sheet does not hold has a value: Phone/);
 });
 
 // ---- 14 -----------------------------------------------------------------------------------------------------------

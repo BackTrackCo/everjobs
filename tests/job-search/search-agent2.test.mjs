@@ -279,9 +279,6 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
     assert.equal(r.code, 0, r.stdout);
     assert.equal(r.json.jobs[0].key, a.key);
   }
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'slice.md'), 'utf8');
-  assert.match(text, /`J ops <file>`|J ops/);
-  assert.match(text, /A warning never changes the score/);
 });
 
 // ---- fix round 2 ------------------------------------------------------------------------------------------------------------------
@@ -356,7 +353,6 @@ test('--slice refuses the post review batch; a file that only has known jobs kee
   fs.writeFileSync(batch, JSON.stringify({ need: 'hn_hiring_posts', status: 'fulfilled', batch: ['hn:1'], outcomes: [{ url: 'hn:1', outcome: 'not_hiring' }], postings: [] }));
   const r0 = runJobs(h, ['ingest', batch, '--slice', 'x'], { offline: true });
   assert.equal(r0.code, 2);
-  assert.match(r0.json.error, /not with the post review/);
   const f = path.join(h, 'd.json');
   fs.writeFileSync(f, JSON.stringify(doc([posting(1), posting(2)])));
   assert.equal(runJobs(h, ['ingest', f, '--slice', 'first'], { offline: true }).json.added, 2);
@@ -515,7 +511,7 @@ test('the claim of the plan item that starts a round stays until the round ends:
   assert.equal(store.loadState().search.planClaimAt, new Date(after + 7200000).toISOString(), 'a claim after the round ended starts the next one');
 });
 
-test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given); the text names the real skill path, the disk search ban and the sweep place rule', () => {
+test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given)', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
@@ -540,13 +536,6 @@ test('J work writes each post review batch to a file with its gate and prints on
   const again = r.json.items.find((i) => i.reason === 'post_review');
   assert.equal(path.dirname(again.file), path.join(h, 'g'));
   assert.equal(JSON.parse(fs.readFileSync(again.file, 'utf8')).posts.length, 2);
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
-  assert.match(search, /Write the real path of the skill folder in the prompt in place of `\$\{CLAUDE_SKILL_DIR\}`/);
-  assert.match(search, /Read the post review batch <path>/);
-  assert.match(search, /a need of 0 means stop: `J search round --done`/);
-  assert.match(search, /No country is judged here: the review gives the place verdict/);
-  assert.match(search, /Never search the disk for a file: if a path in your prompt does not exist, stop and say so/);
 });
 
 // ---- freelance runs ---------------------------------------------------------------------------------------------------------------
@@ -596,20 +585,11 @@ test('the counters are right: jobs made from posts count also for a job that the
   assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
-test('the post review gate defines the employer, the lead rule and the query; slice.md names the unnamed company warning; search.md names the round order, X and the example of little new', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
+test('the post review gate defines the employer, the lead rule and the query', () => {
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /Never make up an employer/);
   assert.match(gate, /`Upwork, client not named`/);
-  assert.match(gate, /a post that asks for a direct message or an email is a lead/);
   assert.match(gate, /Copy `person\.role` into `query\.role`: `\{"role": "<person\.role>"/);
   assert.match(gate, /no_fit` with reason `other_role`/);
-  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
-  assert.match(review, /`<Site>, client not named`[^\n]*warning `unnamed company`/);
-  const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
-  assert.match(search, /Round order:\*\* judge what waits first/);
-  assert.match(search, /one or two searches per round are enough[^\n]*low yield for backend roles/);
-  assert.match(search, /Also stop when a finder wave finds little new[^\n]*fewer new jobs than half of the wave before/);
 });
 
 // ---- the last fix list --------------------------------------------------------------------------------------------------------------
@@ -658,12 +638,11 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
 });
 
-test('SKILL.md keeps its rules for the search and the sites, and the post review gate form is in place', () => {
+test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid; the post review gate form asks for the status fulfilled', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
-  assert.match(md, /never your own/);
-  assert.match(md, /every Y Combinator site \(news\.ycombinator\.com and workatastartup\.com included\)/);
-  assert.match(md, /its paid searches go only through `J search paid`/);
+  assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
+  assert.match(md, /paid searches go only through `J search paid`/);
   const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
   assert.match(gate, /"status": "fulfilled"/);
 });

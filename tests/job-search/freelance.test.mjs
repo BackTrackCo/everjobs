@@ -186,7 +186,7 @@ test('webPlan, row mappers, Reddit ingest and report adapt cleanly to freelance 
 });
 
 // ---- fix list 5: the freelancer thread, the post review of a person's own services, the freelance setting in the check ------------
-test('F3: J review show prints the freelance setting, off by default, and the check text gives the rule for each setting', () => {
+test('F3: J review show prints the freelance setting, off by default', () => {
   reset();
   const k = 'https://boards.greenhouse.io/acme/jobs/77';
   store.updateState((s) => { s.jobs[k] = mkJob({ key: k, status: 'new' }); });

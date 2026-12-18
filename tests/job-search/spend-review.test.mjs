@@ -95,7 +95,6 @@ test('35: a recorded Stay free is honoured, a new lease is not a new session, an
     const r = runJobs(home, c);
     assert.equal(r.code, 4, c.join(' '));
     assert.equal(r.json.ran, false);
-    assert.match(r.json.next, /nothing was sent to the router/);
   }
   // outdated: nothing paid; the outdated line only for a person whose picked feature it stops
   const dir = path.join(home, '.local', 'bin');

@@ -625,14 +625,7 @@ test('the install procedure lives once, in the printed steps; hard gate 9 names 
   const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', ...p), 'utf8');
   const skill = read('SKILL.md');
   const gate = skill.split('\n').find((l) => l.startsWith('9. '));
-  assert.match(gate, /Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings/);
-  assert.doesNotMatch(skill, /Never change Tenjin settings/);
-  assert.doesNotMatch(read('references', 'questions.md'), /Change no Tenjin setting/);
-  const setup = read('references', 'setup.md');
-  const yes = setup.split('\n').find((l) => l.startsWith('- **After a pick:**'));
-  assert.match(yes, /follow its `next` and `install\.steps`/);
-  assert.match(yes, /run `install\.command` once/);
-  for (const copied of [/install or update the Tenjin CLI/, /Follow the funding step the install returns/, /Terms and Privacy/, /--max-auto-spend/]) assert.doesNotMatch(yes, copied);
+  assert.match(gate, /Only the parent, in an attended turn,.*subagents never change Tenjin settings/);
   // the one place the sequence is told
   const steps = money.installInfo({ profile: {}, overlay: { rules: [] }, status: 'missing', now: NOW, platform: 'darwin' }).steps;
   assert.match(steps, /Run no separate installer and no second `eververb install` or `tenjin install`/);

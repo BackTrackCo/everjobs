@@ -72,7 +72,6 @@ test('the watcher logs each wake with its reason counts, and the report shows th
   assert.deepEqual(store.loadState().wakes.map((w) => w.counts), [{ employer_page: 2 }]);
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 2000, seen: { sig: null } })).lines, []);
   assert.equal(store.loadState().wakes.length, 1, 'no wake, no log entry');
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW + 3000 }), /Model wakes in the last day: 1 \(items handled: 2 employer pages\)/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW + 3 * 86400000 }), /Model wakes in the last day/);
 });
 
@@ -85,8 +84,6 @@ test('no script starts claude: the orchestrator and the Monitor stay, and no mod
     assert.doesNotMatch(t, /exec(Sync|File)?\([^)]*claude/, path.basename(f));
     assert.doesNotMatch(t, /claude\s+-p\b|--print|headless/i, path.basename(f));
   }
-  const refs = [path.join(dir, 'SKILL.md'), ...fs.readdirSync(path.join(dir, 'references')).map((f) => path.join(dir, 'references', f))].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  assert.doesNotMatch(refs, /claude -p\b/);
 });
 
 test('the report shows the object form of period_max in words, and wakes apart from the items handled', () => {

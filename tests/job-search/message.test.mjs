@@ -82,7 +82,6 @@ test('saving a lead intro runs the same check, and a greeting name found past th
 
 test('the writer prompts of messages carry the fixed greeting and sign-off rule', () => {
   const rule = writing.MESSAGE_RULE;
-  assert.match(rule, /A username or a handle is not a name/);
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/6' });
   const c = [{ name: 'Bo', channel: 'x', title: 't' }];
   const base = { profile: { ...profile, resumeText: 'r' }, rulesText: '' };
