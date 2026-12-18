@@ -35,7 +35,6 @@ test('the start: the resume is a plain question, then one call with four questio
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
-  assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 

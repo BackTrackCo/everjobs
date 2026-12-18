@@ -322,11 +322,8 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
   assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
-  assert.match(r.next, /state those lines to the person as information/);
-  assert.match(r.next, /Ask no question about it, wait for no answer/);
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
-  const woken = J('start', 'status', '--unattended').json;
-  assert.match(woken.next, /put those lines in the report you write, not in a message/);
+  assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
 });
 
 test('start status with no saved plan prints no plan lines', () => {

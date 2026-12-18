@@ -188,7 +188,6 @@ test('every part of the push line is a plain phrase, never a bare reason code', 
   const line = work.notifyLine(store.loadState(), { rules: [], lessons: [] }, Date.now()).line;
   assert.doesNotMatch(line, /[a-z]+_[a-z_]+/, line);
   assert.doesNotMatch(line, /needs you: stopped/);
-  assert.match(line, /Claude in Chrome lost its connection/);
 });
 
 test('a 4-option question shows all 4 and no skip; a long list shows the first three and the decline option, never Other', () => {

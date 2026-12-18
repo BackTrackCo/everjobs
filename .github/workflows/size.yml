@@ -1,0 +1,36 @@
+name: Size
+
+# A number to see, not a gate: no step here fails the build.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # for the one size comment
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the PR's merge commit and its first parent, main
+      - name: Count the docs, code, tests and J commands on main and with this PR
+        id: report
+        continue-on-error: true
+        run: |
+          node scripts/size-report.mjs HEAD^1 HEAD > size.md
+          cat size.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post the counts as one PR comment, updated on each push
+        if: steps.report.outcome == 'success'
+        continue-on-error: true # the token of a PR from a fork cannot comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- size-report -->"))) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@size.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file size.md
+          fi

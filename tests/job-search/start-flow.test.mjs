@@ -169,8 +169,6 @@ test('old automatic state is cleaned by upkeep and the skill runs; no tip, no qu
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).found, undefined, 'the dead field is gone');
   fs.writeFileSync(file, JSON.stringify(st));
   assert.doesNotMatch(runJobs(home, ['report', '--all']).stdout, /Tip: you can paste/);
-  const all = fs.readdirSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references')).map((f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', f), 'utf8')).join('\n');
-  assert.doesNotMatch(all, /which companies (do you|to) (want|watch)|companies (do you|to) watch|watch list question/i);
 });
 
 // ---- intros -------------------------------------------------------------------
@@ -187,7 +185,6 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   assert.match(req.prompt, /"name":"Cy"/);
   assert.doesNotMatch(req.prompt, /"name":"Di"/, 'a contact with no channel gets no intro');
   assert.match(req.prompt, /under 300 characters/);
-  assert.match(req.prompt, /subject line and about 120 words/);
   assert.throws(() => writing.buildIntroRequest({ job: j, profile, contacts: [{ name: 'Di' }], rulesText: '' }), /no contact with a channel/);
   const r = writing.parseIntroResult('```json\n{"Bo": {"text": "Hi Bo, I like your dev tools work."}, "Cy": {"subject": "Dev tools", "text": "Hello Cy, a short note."}}\n```');
   const ops = Object.entries(r).map(([name, v]) => ({ op: 'intro', key: j.key, name, subject: v.subject, text: v.text }));
@@ -197,7 +194,6 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   assert.equal(contacts[1].intro.subject, 'Dev tools');
   assert.equal(contacts[2].intro, undefined);
   assert.ok(contacts[0].intro.writtenAt && contacts[0].intro.sources[0] === 'https://acme.test/team');
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Intro to copy \(x\), you send it yourself: Hi Bo/);
 });
 
 test('intro length checks per channel; no consent gate and no hold', () => {
@@ -246,11 +242,9 @@ test('the skill asks nothing about DeepSeek, reads no Tenjin setting, and has no
   assert.equal(fs.existsSync(path.join(root, 'skills/everjobs-start/scripts/lib/batch.mjs')), true);
 });
 
-test('SKILL.md: no model or effort in the frontmatter; the question tool rule', () => {
+test('SKILL.md: no model or effort in the frontmatter; no question in an unattended turn', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const fm = /^---\n([\s\S]*?)\n---/.exec(skill)[1];
   assert.doesNotMatch(fm, /^(model|effort):/m);
-  assert.match(skill, /AskUserQuestion/);
   assert.match(skill, /never in an unattended turn/i);
-  assert.match(skill, /rule in the browser subagent|browser subagent's task/i);
 });

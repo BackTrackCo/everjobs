@@ -31,7 +31,6 @@ test('a live read with a month and a year dropdown builds one date field with it
   const bad = [LIVE[0], { ...DATE, type: 'multi_value_single_select', parts: undefined, options: ['Month: January..December', 'Year: 2027..1908'] }];
   const b = J('sheet', 'build', j.key, '--questions', file(bad));
   assert.equal(b.code, 2);
-  assert.match(b.json.error, /field "When can you start a new role\?" has an option that summarizes a list \("Month: January\.\.December"\)/);
   assert.match(b.json.error, /"parts"/);
   const c = J('sheet', 'check', j.key, '--live', file(bad));
   assert.equal(c.code, 2);

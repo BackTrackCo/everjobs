@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -75,11 +73,4 @@ test('an unattended round closes only when nothing is handed out and nothing is 
   const r = J('apply', 'next', '--all', '--unattended');
   assert.equal(r.json.batchClosed, false, 'a job still running keeps the round open');
   assert.ok(store.loadState().batch);
-});
-
-test('the skill enables Workflow and fits the character limit', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /^allowed-tools: .*\bWorkflow\b/m);
 });

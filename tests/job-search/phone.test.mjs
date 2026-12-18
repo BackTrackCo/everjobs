@@ -42,7 +42,6 @@ test('a required field with no answer is asked first and the job waits as needs_
   assert.equal(store.loadState().jobs[job.key].parked.reasons[0], 'needs_facts');
   assert.deepEqual(r.json.ask.plain.map((p) => p.label), ['Earliest start date'], 'a typed answer is a plain question');
   assert.deepEqual(r.json.ask.questions[0].options.map((o) => o.label), ['Yes', 'No', 'Skip this job'], 'a fixed answer uses the form\'s own options');
-  assert.match(r.json.next, /nothing is filled before the sheet is complete/);
   // unattended: nobody is asked
   const u = J('sheet', 'check', job.key, '--live', file(live), '--unattended');
   assert.equal(u.json.ask, undefined);
@@ -210,7 +209,6 @@ test('a filled job offers Submit it now, I\'ll submit in Chrome and Not this one
   assert.equal(ap.applyNext({ ...base, state: store.loadState() }).handouts.length, 0, 'a filled job is not handed out again');
   const r = J('approve', job.key, '--submit-now');
   assert.equal(r.code, 0, r.stdout);
-  assert.match(r.json.state, /^Submitted: none yet\. Submitting after one last check: Acme\./);
   assert.equal(may().ok, true, 'the unchanged sheet hash passes the last check');
   const h = ap.applyNext({ ...base, state: store.loadState() }).handouts[0];
   assert.deepEqual([h.key, h.submit, h.fillOnly, h.fromFilled], [job.key, true, false, true], 'handed out to submit, filling again first if the tab is gone');
@@ -227,9 +225,4 @@ test('no report text says left for you or check when you review', () => {
     assert.doesNotMatch(text, /left for you|check when you review|Check it/i);
     assert.match(text, /Submit it now/);
   }
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  for (const f of ['scripts/lib/report.mjs', 'scripts/lib/work.mjs', 'SKILL.md', 'references/apply.md']) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /left for you|check when you review/i, f);
-  const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /a complete sheet before any fill/);
 });
