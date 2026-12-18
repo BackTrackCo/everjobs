@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { installerHasNoRouter } from './tenjin.mjs';
+import { installerHasNoRouter, cliName, cliAfterInstall } from './tenjin.mjs';
 import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
@@ -123,7 +123,7 @@ export function budgetFor(profile, overlay, features, now = Date.now()) {
   const days = featureDays(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now);
   return Math.max(1, Math.ceil((2 * features.reduce((n, f) => n + (days[f] || 0), 0)) / 100));
 }
-// The installer from tenjin.sh ends in `tenjin install "$@"`, so the installer run is itself the install: one command carries the flags.
+// The installer from tenjin.sh ends in the CLI's own `install "$@"`, so the installer run is itself the install: one command carries the flags.
 // sh takes them after `sh -s --`; the PowerShell installer ends in `@args`, so a script block made from it takes them directly.
 export const INSTALLER = {
   sh: (args) => `curl -fsSL https://tenjin.sh/install.sh | sh -s -- ${args}`,
@@ -135,7 +135,7 @@ const installer = (args, platform = process.platform) => (platform === 'win32' ?
 export const installCommand = (usd, budgetUsd, platform = process.platform, noRouter = installerHasNoRouter()) => installer(`--max-auto-spend ${MAX_AUTO_SPEND} --session-budget ${budgetUsd} --fund ${usd}${noRouter ? ' --no-router' : ''}`, platform);
 // --yes only answers the spend question: a refresh writes no limit
 export const refreshCommand = (platform = process.platform) => installer('--refresh --yes', platform);
-export const budgetCommand = (budgetUsd) => `tenjin config set sessionBudget ${budgetUsd}`;
+export const budgetCommand = (budgetUsd) => `${cliName()} config set sessionBudget ${budgetUsd}`;
 // Later, when the person picks a feature that spends more, raise the limit Job Search set. Never lower it, and never touch a limit Job Search did not set.
 // Whose limit it is is decided from Tenjin's live config, not from the ledger: `live` is the live daily budget in whole dollars (null when
 // none is set, undefined when it cannot be read). Job Search raises only a budget it set that still has the value it recorded; a live
@@ -180,7 +180,7 @@ export function partMonths(part, state, profile, overlay, now = Date.now()) {
   if (part === 'positions') return [{ catchUp: 20, perRound: 5 }, { catchUp: 40, perRound: 10 }, { catchUp: 80, perRound: 20 }, 'none'].map((v) => month(profile, withPositions(v)));
   return null;
 }
-export const perCallCommand = (usd) => `tenjin config set maxAutoSpend ${usd}`;
+export const perCallCommand = (usd) => `${cliName()} config set maxAutoSpend ${usd}`;
 // The per-call limit the largest single call needs: a writer round, sized to fit 80% of the limit. At least the default, $1.
 export function perCallNeed(state, overlay) {
   if (!neededFeatures(state, overlay).includes('writing')) return null;
@@ -217,10 +217,10 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
 }
 // Matches the first two sentences of tenjin-agent's ROUTING_FEE_TERMS, without its limits sentence: the person sees no limits.
 export const FEE_SENTENCE = 'Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately.';
-// An outdated CLI is refreshed, then funded by `tenjin fund <usd>`, which opens the Pay page at the chosen amount: the refresh's own funding step is not relayed or followed.
-const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`tenjin fund <usd>\`) yourself, then follow that command's own next step (Pay in the browser)`;
+// An outdated CLI is refreshed, then funded by `fund <usd>`, which opens the Pay page at the chosen amount: the refresh's own funding step is not relayed or followed.
+const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`fund <usd>\` with the \`eververb\` or \`tenjin\` command, whichever is installed) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
-const AFTER_REFRESH = AFTER_INSTALL.replace(FUND_PHRASE, 'do not relay or follow the funding step the refresh returns, because `tenjin fund <usd>` opens the Pay page at the chosen amount (Pay in the browser)');
+const AFTER_REFRESH = AFTER_INSTALL.replace(FUND_PHRASE, 'do not relay or follow the funding step the refresh returns, because the `fund <usd>` step of the command opens the Pay page at the chosen amount (Pay in the browser)');
 // What the parent says after a pick that needs a payment (board 1): the search never waits for the payment. At the setup pick the free
 // search starts now; a later pick (a feature switch, "add paid extras") says only that the extras join.
 export function paymentSay(status, { features = [], searchNow = true } = {}) {
@@ -250,8 +250,10 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
   const covered = status === 'ready' && (top.covered || lastsMonth);
   // Nothing paid runs until this payment is done: the free search goes on meanwhile, and the Pay page in the browser shows the amount.
   const waits = NOT_READY.includes(status);
-  const command = covered ? null : missing ? installCommand(amount, budget === null ? 1 : budget, platform) : outdated ? `${refreshCommand(platform)} && tenjin fund ${amount}` : `tenjin fund ${amount}`;
-  const goOn = `start \`tenjin balance --wait\` (a read-only watch for the funds) with the Bash tool's \`run_in_background: true\` and ${searchNow ? 'start the free search at once (J work)' : 'go on with the turn'}: nothing waits for the payment. When the wait returns, run J tenjin.`;
+  const command = covered ? null : missing ? installCommand(amount, budget === null ? 1 : budget, platform) : outdated ? `${refreshCommand(platform)} && ${cliAfterInstall(`fund ${amount}`, platform)}` : `${cliName()} fund ${amount}`;
+  // Right after the installer the shell picks the name, as for the fund step after a refresh.
+  const watch = needsInstall ? cliAfterInstall('balance --wait', platform) : `${cliName()} balance --wait`;
+  const goOn = `start \`${watch}\` (a read-only watch for the funds) with the Bash tool's \`run_in_background: true\` and ${searchNow ? 'start the free search at once (J work)' : 'go on with the turn'}: nothing waits for the payment. When the wait returns, run J tenjin.`;
   return {
     say: covered ? 'Your Tenjin balance already covers this' : waits ? paymentSay(status, { features, searchNow }) : 'I will add funds to your Tenjin balance',
     amount: covered ? 0 : amount, // a covered balance adds nothing
@@ -261,7 +263,7 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
     covered,
     command,
     steps: covered ? 'Say the sentence above. Run no command: Tenjin and its balance stay as they are.' : needsInstall
-      ? 'Say the sentence above as written, then run the command with your own Bash call in this attended turn: the command is the installer from tenjin.sh with its flags, so it is the whole install. Run no separate installer and no second `tenjin install`. ' + (outdated ? AFTER_REFRESH : AFTER_INSTALL) + ` Then ${goOn} Never in a woken turn.`
+      ? 'Say the sentence above as written, then run the command with your own Bash call in this attended turn: the command is the installer from tenjin.sh with its flags, so it is the whole install. Run no separate installer and no second `eververb install` or `tenjin install`. ' + (outdated ? AFTER_REFRESH : AFTER_INSTALL) + ` Then ${goOn} Never in a woken turn.`
       : waits
         ? `Say the sentence above as written, run the command (the browser opens the Pay step), then ${goOn} Name no limit unless the person asks or a limit stops a call.`
         : 'Say the sentence above and the amount line, run the command (the browser opens the Pay step), then J tenjin. Name no limit unless the person asks or a limit stops a call.',

@@ -33,17 +33,32 @@ export function defaultRun(cmd, args) {
   return { code: r.status === null ? 1 : r.status, stdout: r.stdout || '', stderr: r.stderr || '', error: r.error || null };
 }
 
+// The CLI's command names, newest first. On the EverVerb release, tenjin-cli moves itself to the eververb package, which has no `tenjin`
+// command, so a machine has one or the other; one that has both (only during the move) uses eververb. Both read the same wallet and
+// limits in ~/.tenjin, and subcommands and output stay the same.
+export const CLI_NAMES = ['eververb', 'tenjin'];
+
 export function findTenjin({ env = process.env, home = os.homedir() } = {}) {
   const dirs = [...String(env.PATH || '').split(path.delimiter), path.join(home, '.local', 'bin')].filter(Boolean);
-  for (const d of dirs) {
-    const f = path.join(d, 'tenjin');
-    try {
-      fs.accessSync(f, fs.constants.X_OK);
-      return f;
-    } catch {}
+  for (const name of CLI_NAMES) {
+    for (const d of dirs) {
+      const f = path.join(d, name);
+      try {
+        fs.accessSync(f, fs.constants.X_OK);
+        return f;
+      } catch {}
+    }
   }
   return null;
 }
+
+// The name in a command the agent runs while the CLI is installed: the one findTenjin finds, and `tenjin` when there is none.
+export const cliName = (bin = findTenjin()) => (bin && path.basename(bin) === 'eververb' ? 'eververb' : 'tenjin');
+// A command that runs right after the installer, which may have just put `eververb` in the place of `tenjin` (tenjin.sh installs eververb
+// from the release on): the shell picks the name when the command runs, not when Job Search prints it.
+export const cliAfterInstall = (args, platform = process.platform) => (platform === 'win32'
+  ? `& $(if (Get-Command eververb -ErrorAction SilentlyContinue) { 'eververb' } else { 'tenjin' }) ${args}`
+  : `"$(command -v eververb || echo tenjin)" ${args}`);
 
 // missing | outdated | present. Anything else (wallet, balance) is for `tenjin doctor`.
 export function checkTenjin({ run = defaultRun, bin = findTenjin() } = {}) {
