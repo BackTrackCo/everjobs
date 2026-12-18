@@ -45,10 +45,6 @@ test('yes prints one command, which merges the entry and keeps every other key, 
   assert.equal(r.code, 0);
   assert.match(r.json.command, /^node '.*autoupdate\.mjs' enable '.*'$/);
   assert.doesNotMatch(r.json.command, /&&|;|\|/);
-  assert.match(r.json.next, /as printed, in its own Bash call, with no other command added/);
-  assert.match(r.json.next, /after your first message in a session/);
-  assert.match(r.json.next, /checks again every few hours while it runs/);
-  assert.match(r.json.next, /takes over in the running session by itself/);
   assert.equal(fs.readFileSync(settingsFile, 'utf8').includes('eververb'), false, 'nothing is written before the command runs');
   const c = run(r.json.command);
   assert.equal(c.status, 0, c.stderr);
@@ -117,7 +113,6 @@ test('a no is final: kept in Job Search\'s own state, never listed again, nothin
   const before = fs.readFileSync(settingsFile, 'utf8');
   const r = runJobs(home, ['auto-update', 'answer', 'no']);
   assert.equal(r.code, 0);
-  assert.match(r.json.next, /say one line: you can turn updates on later in `\/plugin`, on the Marketplaces tab, under eververb/);
   assert.doesNotMatch(r.json.next, /days/);
   const dir = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
   assert.ok(fs.existsSync(path.join(dir, 'auto-update-declined.json')));

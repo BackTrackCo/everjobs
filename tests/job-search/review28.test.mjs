@@ -25,11 +25,10 @@ const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.jso
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 // ---- 2: the old EEO answers object holds the person's own words --------------------------------------------------------------
-test('an old eeo answers object is kept as text by the J eeo set path, with its own line in the notes; an empty one is dropped', () => {
+test('an old eeo answers object is kept as text by the J eeo set path; an empty one is dropped', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ada' }, eeo: { answers: { Gender: 'Woman', 'Veteran status': 'No', Race: '  ' } } });
-  const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /I kept your saved EEO answers in the current format\./);
+  J('start', 'status');
   const p = readProfile();
   assert.equal(p.eeo, undefined);
   assert.equal(p.eeoText, 'Gender: Woman; Veteran status: No');

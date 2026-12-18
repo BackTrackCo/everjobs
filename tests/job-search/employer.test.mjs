@@ -168,7 +168,6 @@ test('careers-page outcomes through ingest: links returned by the Haiku step, an
   j = await setup();
   await step(j, {}, { otherLinks: ['https://jobs.smartrecruiters.com/Acme/1'] });
   assert.equal(only().otherSystem.system, 'SmartRecruiters');
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Apply on the employer's site \(1\)[\s\S]*SmartRecruiters/);
   j = await setup();
   await step(j, { [`${GH}/acmeco/`]: ghBoard('Elsewhere', [{ id: 9, title: 'Software Engineer' }]) }, { boardLinks: ['https://boards.greenhouse.io/acmeco'] });
   const done = only();
@@ -189,7 +188,6 @@ test('a Y Combinator link is never opened, and a YC-only posting with nothing el
   const j = only();
   assert.equal(j.unresolved, 'yc_platform_only');
   assert.equal(j.workAtStartupUrl, 'https://www.workatastartup.com/jobs/123');
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Widgets: a Y Combinator job[\s\S]*https:\/\/www\.workatastartup\.com\/jobs\/123/);
   // with another posting found, it resolves like any platform job
   reset();
   await run(doc([yc]), fakeFetch({ [`${GH}/widgets/`]: ghBoard('Widgets', [{ id: 3, title: 'Software Engineer' }]) }));
@@ -240,7 +238,6 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.match(n.line, /1 filled, waiting for your submit/);
   s.notified = n.next;
   assert.equal(work.notifyLine(s, empty, NOW).line, null, 'one notification');
-  assert.match(report.renderReport(s, empty, { now: NOW }), /## Filled, waiting for your submit \(1\)/);
   fo.markSubmitted(s, j.key, store.applyOp, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);

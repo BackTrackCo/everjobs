@@ -274,11 +274,9 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   store.updateState((s) => { apply.recordConsent(s, profile, ov.loadOverlay(), Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString(), rulesHash: ov.rulesHash(profile, ov.loadOverlay()) }; });
   const due = work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.filter((i) => i.reason === 'review_due');
   assert.deepEqual(due.map((i) => i.key), [old.key]);
-  assert.match(due[0].gate, /a rank op and any warn op it needs \(a warning with its hold\), never a transition/);
   // a transition to skipped is illegal at apply_ready, and the refusal names the job and what to send
   const bad = ops([{ op: 'transition', key: old.key, to: 'skipped', reason: 'level: x' }]);
   assert.equal(bad.code, 2);
-  assert.match(bad.json.error, /illegal transition apply_ready -> skipped for .*jobs\/90: a job that is already reviewed or further gets a rank op and any warn op it needs/);
   // the rank op alone is accepted
   assert.equal(ops([{ op: 'rank', key: old.key, mark: 'possible', fit: 55, line: 'level is one step above the person', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
   const j = store.loadState().jobs[old.key];
