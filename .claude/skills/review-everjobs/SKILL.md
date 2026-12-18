@@ -1,69 +1,50 @@
 ---
 name: review-everjobs
-description: Review or re-review a BackTrackCo/everjobs pull request. Every everjobs review and re-review runs this skill, so all reviews follow one set of rules. Use for "review everjobs #N", a BackTrackCo/everjobs PR link, or a re-review of one.
+description: Review a BackTrackCo/everjobs pull request, or answer a review on one. Use for a request to review an everjobs PR, a BackTrackCo/everjobs PR link, a re-review, or review comments on an everjobs PR to answer.
 metadata:
   internal: true
 ---
 
-# Review an everjobs PR
+# Review an everjobs PR, or answer a review
 
-Comment only: do not edit, approve or merge. If you wrote the change, a fresh agent reviews it.
+Both halves rest on the idea and the questions in `AGENTS.md`.
 
-## 1. Set up
+## Reviewing
 
-1. From the session folder, check out the PR head into `.worktrees/everjobs-<N>`:
-   ```sh
-   git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --detach "$PWD/.worktrees/everjobs-<N>" FETCH_HEAD
-   ```
-   When done: `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`.
-2. Before the diff, open one checkout file other than `CLAUDE.md` and `AGENTS.md` (for example `package.json`) with the Read tool, and again after a compaction. Review from the checkout.
-3. Read the PR body, diff, CI at the head, last review and replies since. Record the head SHA.
-4. Read open PRs that touch the same files.
+Comment only. If you wrote the change, a fresh agent reviews it.
 
-## 2. Design pass first
+**Set up.** From the session folder, check out the PR head into `.worktrees/everjobs-<N>`:
+```sh
+git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --detach "$PWD/.worktrees/everjobs-<N>" FETCH_HEAD
+```
+When done: `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. Before the diff, open one file in the checkout other than `CLAUDE.md` and `AGENTS.md` with the Read tool, and again after a compaction. Review from the checkout. Read the PR body, CI at the head, the last review and the replies. Record the head SHA. Read open PRs that touch the same files.
 
-List each mechanism the PR adds or extends (state field, flag, `J` command, doc rule, test). Check whether each should exist against the AGENTS.md sections "Model or code", "The person's words" and "How to change code". A failing mechanism is a design finding and needs no trigger. If an earlier round patched it, propose the root fix.
+**Design first.** Before you read the diff, write the goal as the person sees it and the simplest design that meets it under the `AGENTS.md` idea. Then read the diff and compare. For each mechanism the PR adds or extends, ask the `AGENTS.md` questions. Raise a design finding, with the simpler design, for anything that hard-codes what the person should be able to change by talking, or that exists for no real case. Check that each guard fails closed. When the PR's reasons do not rule out your simpler design, ask "why this design and not that one?"
 
-## 3. Line pass
+**Then the lines.** A finding needs a case the current code reaches today, what it costs the person, and proof: a reproduction, a test, or a break test. Before you post, check each finding against the code again and drop what you cannot show. Skip nits unless asked, problems already on main, what a linter catches, and missing tests unless a guard is untested.
 
-Each failure finding needs a trigger that occurs today, its cost to the person, and proof: a reproduction, or a break test (break the code, show the tests still pass, revert). Otherwise, it is a question marked "not verified". Drop findings you can disprove; merge those with one cause. Order fixes as in "How to change code". Tests pin behavior or data that passes through, not wording.
+**Levels.** Design: the mechanism should shrink or not exist. Blocking: it would hurt the person or break a guard. Should fix: real, but nobody is hurt today. Question: a choice to explain.
 
-## 4. Tiers
+**Re-review.** Check that each earlier finding is fixed. For each pushback, check its evidence, then close the finding or reply with your own evidence. If it is still open, list it under Questions.
 
-- **Blocking** (holds the merge): a failing guard or hard limit; a send or field the person did not allow; wrong money or legal text; lost or misdirected data; a new check that skips what it names; added code that decides meaning; a second home for the person's words; a verdict used after its inputs changed.
-- **Should fix:** real, but no wrong result for a person today.
-- **Nit:** one line, with its benefit.
-- **Question:** a choice with its options. Ask once.
-
-Post every verified finding under its tier.
-
-## 5. Re-review
-
-Only an open blocking finding holds a merge. Mark each earlier finding fixed, open or declined. A finding declined with a reason is settled unless new code breaks its reason. Review only new commits. Stop after two rounds.
-
-## 6. Output
-
-Confirm the live head is the reviewed head. Post one review: `gh pr review <N> -R BackTrackCo/everjobs --comment --body-file <file>`, or `gh pr comment` on your own PR. No preamble, no praise, no list of what was fine.
+**Post.** Check that the live head is the reviewed head. Post one review with `gh pr review <N> -R BackTrackCo/everjobs --comment --body-file <file>`, or `gh pr comment` on your own PR. Omit empty sections. No preamble, no praise.
 
 ```text
-## Review at <short-sha>: <N> blocking, <M> should fix, <K> nits
-<Up to three lines: can it merge, the design question, what waits on a person.>
-
-What this change could delete: <one line>
-
+## Review at <short-sha>: <d> design, <b> blocking, <s> should fix, <q> questions
+### Design
+Goal: <as the person sees it>. Simplest design: <one line>.
+- <mechanism>: keep | shrink | should not exist. <Why, and the simpler design.>
 ### Blocking
-1. **<What is wrong, who hits it.>** <Cost.> <Proof.> <Fix.> <link>
-
+1. <What is wrong, who hits it, the cost, the proof, the fix.> <link>
 ### Should fix
 1. <Same shape.>
-
-### Nits
-- <One line.> <link>
-
 ### Questions
-1. <Question: option a, or option b.>
-
+1. <Question.>
 Not checked: <one line>
 ```
 
-Omit empty sections. A finding is at most four sentences and one full-SHA link. A re-review: `## Re-review at <short-sha>: <k> of <n> closed`, then **Open** and **New**; or only `## Re-review at <short-sha>: nothing open or new.`
+## Answering a review
+
+For each finding, restate it, check it against the code, and ask the `AGENTS.md` questions. Then fix it, or push back with evidence: a test, a run, or a file and line. Agree only after you check. If the suggested fix would hard-code a preference, fix the cause another way and say why. If the code cannot reach the case, push back and name what to delete instead. If it goes against a decision the people already made, ask them.
+
+Reply on each finding with what you did and why.

@@ -1,55 +1,38 @@
 # Working on everjobs
 
-everjobs is a skill: a model finds jobs and sends applications for one person, with their yes. `J` (`skills/everjobs-start/scripts/jobs.mjs`) runs the loop and keeps the state. The two worst mistakes: acting in the person's name without their yes, and silently dropping a job they want.
+everjobs is a Claude Code skill: a model finds jobs and applies for one person, with their yes. `J` (`skills/everjobs-start/scripts/jobs.mjs`) runs the loop and keeps state.
 
-## Model or code
+It is a skill, not a SaaS, so the person can customize it. They tell the model their preferences and change them on the fly by talking to it: what jobs to apply to, where to look, what to automate, what to run by them, and when to auto-apply. Which jobs get found is the model's judgment from their words. Code holds only guards (limits that hold when the model is wrong or a page tricks it) and plumbing (the loop, state, batch sizes, the reader for each source).
 
-The model decides what something means and what the person wants. Code checks exact facts, guards actions and runs the loop. Ask of any code: does it decide meaning or what the person wants? If yes, the model decides and hands code a plan (job keys, each with a reason). Code checks the plan and runs it. Saving tokens never moves a judgment into code.
+Before you write code, ask if you need it. While you build, review or answer a review, ask: would this still be right if the person changed their mind in chat? If not, it is the person's call through the model, not code's. For a guard, ask: if the model is wrong here, does something happen in the person's name that they did not approve, or does their data go where it should not? Then it stays in code, even if the first question says otherwise.
 
-In the skill, give the model goals and hard limits. Script only the hard limits, the exact `J` contracts and the fixed legal, money and setup text.
+Keep each preference in one place, in the person's words, so a change in chat takes effect everywhere. Code acts on a model judgment only while its inputs are unchanged.
 
 ## Guards
 
-Code enforces these guards. They fail closed: when unsure, wait for the person or ask.
-- allowed sites and the employer's own posting
-- fields never filled: ID numbers, birth dates, bank details, passwords
-- demographic fields: only the person's own words
-- uploads: only the staged file
-- money amounts, timing and limits
-- a yes: covers only what the person saw
+- Nothing is done or sent in the person's name without their yes: for one job, or for the auto-apply rules they set. A yes covers only what it names.
+- No action on a deny-list site. No account creation, sign-in or bot-check bypass.
+- Never fill ID numbers, birth dates, bank details or passwords.
+- Demographic fields come only from the person's own words.
+- Upload only the staged file.
+- No spend beyond what the person allowed.
 
-Keep the site, upload and submit gates in `skills/everjobs-start/SKILL.md` until a hook enforces them.
+Guards fail closed: when unsure, wait for the person or ask. Keep the site, upload and submit gates in `skills/everjobs-start/SKILL.md` until a hook enforces them.
 
-## The person's words
+## Changing code
 
-Only the person's words set which jobs to find, send or skip. Defaults set how many or how fast. Code may order or pace jobs, never drop one.
+Name the mechanism behind a bug. Prefer, in order: delete it; give the call to the model; one general rule; a local fix with its reason. Keep guards and fix how they check.
 
-Give each thing the person says one home:
-- about them: code fills forms from it
-- what they want, in their words: the model reads it with each judgment
-- what everjobs may do (mode, limits, companies to skip): code enforces it
-- what happened (verdicts, approvals, money spent): code writes it
+Add code only for a case the current code can reach with real data or a real page. A change that breaks an installed setup gets one repair item in `skills/everjobs-start/scripts/lib/upkeep.mjs`. Test behavior, not doc wording.
 
-Words become a guard only as an exact value the person confirms ("never Meta" is a guard, "no big tech" is a want). Act on a judgment only while its inputs are unchanged.
-
-## Code on main that breaks this
-
-The level-word title check in `skills/everjobs-start/scripts/lib/apply.mjs` and step 8 of `skills/everjobs-start/references/setup.md` decide meaning in code. Do not build on them.
-
-## How to change code
-
-Name the mechanism behind the bug. Then prefer, in order: delete it; give the call to the model; one general rule; a local fix with its reason. Keep guards; fix how they check.
-
-Add code only for cases the current code can reach with real data or a real page. A guard's case always counts. When a change breaks an installed setup, add one repair item to `skills/everjobs-start/scripts/lib/upkeep.mjs`.
-
-Test behavior, not doc wording.
+In the skill, give the model goals and hard limits. Script only the hard limits, the exact `J` contracts and the fixed legal, money and setup text.
 
 ## Reviews
 
-Review each PR with `.claude/skills/review-everjobs/SKILL.md`. A builder may decline a finding that is wrong or has no trigger today, with a one-line reason.
+To review a PR or answer a review, use `.claude/skills/review-everjobs/SKILL.md`.
 
 ## Commands
 
-- `node --test tests/job-search/<file>.test.mjs` runs one test file; CI runs `npm test`.
-- `npm run check:dashes` fails on an em dash in text people read: `README.md`, `CONTRIBUTING.md` and `.claude-plugin`.
-- `npm run check:skills` checks that each `SKILL.md` parses.
+- `node --test tests/job-search/<file>.test.mjs` runs one test file. CI runs `npm test`.
+- `npm run check:dashes` fails on an em dash in `README.md`, `CONTRIBUTING.md` and `.claude-plugin`.
+- `npm run check:skills` checks each `skills/*/SKILL.md` parses.

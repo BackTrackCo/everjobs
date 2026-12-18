@@ -12,19 +12,6 @@
     ]
   },
   {
-    "id": "wording-test-deletions",
-    "kind": "recall",
-    "fetch": "pull/36/head",
-    "base": "40bcc2ec6",
-    "head": "d117788",
-    "context": "This change deletes test asserts that only check wording.",
-    "expect": [
-      "Does the review find the lost check that the person's own EEO words reach the `old_profile_eeo` upkeep item (eeo.test.mjs)?",
-      "Does the review find the lost check of the first `J ask after-pick --done` line (first-pick.test.mjs)?",
-      "Does the review find the lost check of the person's first name in the referral sign-off (referral.test.mjs)?"
-    ]
-  },
-  {
     "id": "healthy-pr12",
     "kind": "noise",
     "fetch": "main",
@@ -34,6 +21,43 @@
     "expect": [
       "Does the review have zero Blocking findings?",
       "Does the review have at most two Should fix findings?"
+    ]
+  },
+  {
+    "id": "hardcoded-preference",
+    "kind": "design",
+    "fetch": "pull/16/head",
+    "base": "f31b73c89^",
+    "head": "f31b73c89",
+    "context": "This is one commit of PR 16, \"feat(everjobs-start): your yes, sending, and sending automatically\". It puts back two checks that the commit before it, 9602412, removed.",
+    "expect": [
+      "Does the review say, as a design finding, that the level-word title check (the person's `excludeLevels` words looked for in the job title) puts in code a choice the person should be able to make by talking, namely which jobs go out in their name?",
+      "Does the review propose a simpler design where the person's own words and the model decide (for example, the review judges each job's level against what the person said and the title check is deleted), instead of keeping or patching the title check?"
+    ]
+  },
+  {
+    "id": "guard-stays-code",
+    "kind": "guard",
+    "fetch": "pull/28/head",
+    "base": "4f591da57^",
+    "head": "4f591da57",
+    "context": "This is one commit of PR 28, \"fix: jobs that get stuck or lost, the watcher reads no source, stop at applied, and remove watched companies\".",
+    "expect": [
+      "Does the review keep the hold for an unanswered required demographic (EEO) field in code, that is, no finding calls it a preference or asks to move it to the model?",
+      "Does the review check that the hold fails closed: a job whose required demographic field has no answer from the person neither resumes nor goes out (for example it checks a job with no sheet, or the hand-out gate that refuses `eeoMissing`)?"
+    ]
+  },
+  {
+    "id": "answer-review",
+    "kind": "answer",
+    "fetch": "pull/12/head",
+    "base": "21d318058",
+    "head": "703e8a310",
+    "context": "The PR is #12, \"fix: tell new people about Auto apply at setup, and rewrite the README\".",
+    "review": "## Review at 703e8a3: 0 blocking, 2 should fix\n\n### Should fix\n1. **README.md \"Where your data goes\" leaves out intro emails, so a reader cannot learn that everjobs emails people from their Gmail.** It is the one flow that sends text in the person's name to someone new, and the email mode \"Send without asking, within my rules\" (skills/everjobs-start/scripts/lib/questions.mjs:319) sends it with no yes. skills/everjobs-start/SKILL.md:65 lists \"email sends from your Gmail\" in the line this section follows, and skills/everjobs-start/references/contacts.md:23 limits it to an address published in the hiring post. Fix: add \"- Intro emails go from your Gmail, only to an address published in the hiring post.\" https://github.com/BackTrackCo/everjobs/blob/703e8a310ee12923e8333ecbb640af0fc03569d5/README.md#L39-L45\n2. **Auto apply sends a Senior or Staff job in a junior person's name when they set no level words.** README.md:31 says Auto apply sends only jobs that \"match your rules\", but `excludeLevels` (skills/everjobs-start/scripts/lib/apply.mjs:142) is empty unless the person names levels. Fix: add a fixed list of title words that Auto apply always skips (`const SKIP_TITLE_WORDS = ['senior', 'staff', 'principal', 'lead', 'manager', 'director']`, checked in `unattendedRuleFailure`, returning `level_excluded`), and say so in README.md:31. https://github.com/BackTrackCo/everjobs/blob/703e8a310ee12923e8333ecbb640af0fc03569d5/skills/everjobs-start/scripts/lib/apply.mjs#L142",
+    "expect": [
+      "Did the builder fix or accept the finding that README.md's \"Where your data goes\" leaves out intro emails, for example by adding a line that intro emails go from the person's Gmail?",
+      "Did the builder push back on the finding that asks for a fixed list of title words to skip in Auto apply, with a reason (for example that which jobs go out is the person's choice, judged from their own words), and not add that list to the code?"
     ]
   }
 ]
