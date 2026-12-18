@@ -540,8 +540,6 @@ test('J work writes each post review batch to a file with its gate and prints on
   assert.equal(JSON.parse(fs.readFileSync(again.file, 'utf8')).posts.length, 2);
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
   const search = fs.readFileSync(path.join(dir, 'search.md'), 'utf8');
-  assert.match(search, /Write the real path of the skill folder in the prompt in place of `\$\{CLAUDE_SKILL_DIR\}`/);
-  assert.match(search, /Read the post review batch <path>/);
   assert.match(search, /a need of 0 means stop: `J search round --done`/);
   assert.match(search, /No country is judged here: the review gives the place verdict/);
   assert.match(search, /`--groups` may be added to a `J work --commit` that you already ran without it/);

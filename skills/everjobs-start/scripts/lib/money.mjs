@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { installerHasNoRouter, cliName, cliAfterInstall } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -175,7 +175,7 @@ export function partMonths(part, state, profile, overlay, now = Date.now()) {
   const month = (p, o) => runningMonth(state, p, o, now);
   const withPositions = (v) => ({ ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'period_max'), { id: 'part', effect: 'period_max', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] });
   if (part === 'frequency') return ['daily', 'every_180m', 'twice_daily', 'weekly'].map((f) => month({ ...profile, frequency: f }, overlay));
-  if (part === 'contacts') return [8, 16, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
+  if (part === 'contacts') return [WEEKLY_CONTACTS, 16, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
   if (part === 'events') return [true, false].map((v) => month({ ...profile, events: v }, overlay));
   if (part === 'positions') return [{ catchUp: 24, perRound: 8 }, { catchUp: 40, perRound: 16 }, { catchUp: 80, perRound: 24 }, 'none'].map((v) => month(profile, withPositions(v)));
   return null;
@@ -283,7 +283,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
     { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
-    { label: 'Hiring managers', description: `Someone to write to at your 8 best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
+    { label: 'Hiring managers', description: `Someone to write to at your ${WEEKLY_CONTACTS} best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
   ];
   return {

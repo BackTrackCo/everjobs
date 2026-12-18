@@ -567,20 +567,21 @@ test('the hiring managers feature is the 8 best jobs each week: the text, the ru
   J('money', 'pick', 'sources,contacts');
   const rule = J('rules').json.find((r) => r.effect === 'contact_count');
   assert.equal(rule.value, 8);
+  assert.match(rule.words, /default/, 'the saved count is marked as a default');
   assert.ok(store.loadState().contactsPlan.on, 'the plan is saved');
   assert.notEqual(J('contacts', 'request').json.ask, 'contacts', 'no second contacts question');
-  // the month and the sizing use 5 a week, not every fit job
-  const five = { rules: [{ effect: 'contact_count', value: 5 }] };
+  // the month and the sizing use the default weekly count, not every fit job
+  const weekly = { rules: [rule] };
   const everyJob = { rules: [{ effect: 'contact_count', value: 'all' }] };
   const p = { frequency: 'every_60m' };
-  assert.ok(prices.monthlyEstimate(p, five, NOW).parts.contacts < prices.monthlyEstimate(p, everyJob, NOW).parts.contacts);
-  assert.ok(prices.monthlyEstimate(p, five, NOW).parts.contacts > 0);
+  assert.ok(prices.monthlyEstimate(p, weekly, NOW).parts.contacts < prices.monthlyEstimate(p, everyJob, NOW).parts.contacts);
+  assert.ok(prices.monthlyEstimate(p, weekly, NOW).parts.contacts > 0);
   // a later pick of every fit job stays a higher pick for the budget raise
   const st = store.loadState();
   st.money = { ...st.money, budget: { usd: 3, setBy: 'job-search', at: 'x' } };
-  const mid = money.budgetRaise(st, p, five, NOW, 3);
+  const mid = money.budgetRaise(st, p, weekly, NOW, 3);
   const hi = money.budgetRaise(st, p, everyJob, NOW, 3);
-  assert.ok(hi && (!mid || hi.usd >= mid.usd), 'every fit job asks for at least what 5 a week asks for');
+  assert.ok(hi && (!mid || hi.usd >= mid.usd), 'every fit job asks for at least what the default weekly count asks for');
   plain();
 });
 
@@ -678,7 +679,9 @@ test('the $10 option in setup order: money choice with no jobs, then the first s
   reset({ ...eligible, tenjin: { status: 'missing' } });
   J('rules', 'add', '--effect', 'contact_count', '--value', '2', '--words', 'two');
   J('ask', 'money'); J('money', 'pick', 'sources,contacts');
-  assert.equal(J('rules').json.find((r) => r.effect === 'contact_count').value, 2);
+  const saved = J('rules').json.find((r) => r.effect === 'contact_count');
+  assert.equal(saved.value, 2);
+  assert.equal(saved.words, 'two');
   store.updateState((s) => { for (let i = 1; i <= 6; i++) { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' } }); s.jobs[j.key] = j; } });
   assert.equal(items(Date.now() + 1000).length, 2);
 });

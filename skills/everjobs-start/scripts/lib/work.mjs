@@ -5,7 +5,7 @@ import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyPathOf, consentStatus, parkReasons, parkedNow, periodLimit, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
-import { outdatedLine } from './prices.mjs';
+import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
@@ -664,7 +664,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
 
 // The work-list command. With commit, the notify line is marked as sent (at most once).
 // The contacts plan the $10 option saved (state.contactsPlan, set when it was chosen): for each week, the best new fit jobs for the person's
-// contact count (5 unless they set their own) are requested through the contacts workflow, the first week from the first review that
+// contact count are requested through the contacts workflow, the first week from the first review that
 // leaves a fit job. A week with no job to take is not used up. Nothing runs before the plan is saved. A job that waits for the person's
 // keep (the first-run pick) is not taken.
 const WEEK = 7 * 86400000;
@@ -674,7 +674,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   if (!runningFeatures(state).includes('contacts')) return []; // nothing paid runs before the person picks it, whatever the weekly plan says
   if (plan.lastAt && now - Date.parse(plan.lastAt) < WEEK) return [];
   const rule = (overlay.rules || []).filter((r) => r.effect === 'contact_count').pop();
-  const n = rule ? (rule.value === 'all' ? Infinity : Number(rule.value) || 8) : 8;
+  const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || WEEKLY_CONTACTS;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
     .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))

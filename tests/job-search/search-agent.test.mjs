@@ -357,7 +357,7 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
-test('the slice file names only J commands, forbids own scripts and direct reads of job sites, and calls job text data; the Agent prompts are short', () => {
+test('the slice file names only J commands, forbids own scripts and direct reads of job sites, and calls job text data', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
   assert.match(slice, /Use only these commands: `J boards sweep/);
@@ -368,12 +368,6 @@ test('the slice file names only J commands, forbids own scripts and direct reads
   assert.match(slice, /`J search mark --file/);
   assert.doesNotMatch(slice, /curl|WebFetch|node -e|python/i, 'no direct read in the file');
   const ref = fs.readFileSync(path.join(dir, 'references', 'search.md'), 'utf8');
-  const prompts = [...ref.matchAll(/```\n(J is node[\s\S]*?)```/g)].map((m) => m[1]);
-  assert.equal(prompts.length, 3, 'one short prompt for a slice, one for a check subagent and one for the post review');
-  assert.match(prompts[0], /references\/slice\.md/);
-  assert.match(prompts[1], /J review show --file <path>/);
-  assert.match(prompts[2], /post review batch <path>/);
-  assert.ok(prompts.every((p) => p.split(/\s+/).length < 70), 'each is a line or two');
   const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
   const row = md.split('\n').find((l) => l.startsWith('| `search_due`'));
   assert.match(md, /search `haiku`/, 'gate 10 holds the search pin');

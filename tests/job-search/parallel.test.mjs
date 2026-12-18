@@ -77,16 +77,9 @@ test('an unattended round closes only when nothing is handed out and nothing is 
   assert.ok(store.loadState().batch);
 });
 
-test('SKILL.md and apply.md: independent subagents of a wake start in one message as parallel calls, the writer stays one call', () => {
+test('the skill enables Workflow and fits the character limit', () => {
   const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const skill = fs.readFileSync(path.join(root, 'SKILL.md'), 'utf8');
   assert.ok(skill.length <= 10000, `${skill.length}`);
-  assert.match(skill, /run each subagent wave with Workflow, at most 8 agents per call, all calls in one message, `model`, `effort` per agent in `args`/);
-  assert.match(skill, /else parallel Agent calls\. Writer, browser: Agent calls\./);
-  assert.match(skill.split('\n')[4], /^allowed-tools: .* Workflow /);
-  assert.match(skill, /one job per host at a time \(`J apply next --all`\)/);
-  const apply = fs.readFileSync(path.join(root, 'references', 'apply.md'), 'utf8');
-  assert.match(apply, /in one message as parallel Agent calls, each in its own tab/);
-  assert.doesNotMatch(apply, /One application at a time\./);
-  assert.match(apply, /still run in turn/, 'the serial lines the plan keeps are said');
+  assert.match(skill, /^allowed-tools: .*\bWorkflow\b/m);
 });

@@ -6,7 +6,7 @@
 // usually hold the answer: a typed answer (a place, a phone, pay, an address, a name) is a plain question, `{plain}`, with the
 // guess in its text. Never in an unattended turn: nobody can answer there.
 import { graph } from './graph.mjs';
-import { fmt } from './prices.mjs';
+import { fmt, WEEKLY_CONTACTS } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
@@ -238,11 +238,11 @@ export function resumeChoiceQuestion({ header, question, guess, next, source = '
   return { questions: [q(header, question, [{ label: `${guess} (from your ${from})`, description: `The best reading of your ${from === 'LinkedIn' ? 'LinkedIn profile, which has no job titles' : 'resume'}. No answer means this one.` }, { label: next, description: 'The next best reading.' }])] };
 }
 
-// Asked the first time the person asks for contacts. No answer means 8; the answer is kept as the contact_count rule.
+// Asked the first time the person asks for contacts. The answer is kept as the contact_count rule.
 export function contactsCountQuestion() {
   const cost = `The free ways are a Haiku step; the router\'s people search runs in code at the router\'s price for each job the free ways left without a contact, plus a company lookup (about ${fmt(graph().prices.needs.company_lookup.estimateCents)}) for a job whose website is not known.`;
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
-    { label: '8 jobs (Recommended)', description: `The 8 best-fitting jobs each week. ${cost}` },
+    { label: `${WEEKLY_CONTACTS} jobs (Recommended)`, description: `The ${WEEKLY_CONTACTS} best-fitting jobs each week. ${cost}` },
     { label: '16 jobs', description: `The 16 best-fitting jobs each week, about twice the work and router price. ${cost}` },
     { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
   ])] };
@@ -514,11 +514,11 @@ export function sentLine(companies) {
 
 // Once, right after the first application goes out, and only when finding people runs with no new payment (paid extras are on and
 // Tenjin is ready): the offer to find someone to write to at the best jobs each week, and the company events.
-export const CONTACTS_YES = 'Yes, for my 8 best jobs each week';
+export const CONTACTS_YES = `Yes, for my ${WEEKLY_CONTACTS} best jobs each week`;
 export function contactsOfferQuestion() {
   return {
     questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft each message, and you send it. I can also look for events these companies host.', [
-      { label: CONTACTS_YES, description: 'Each week, people to write to at your 8 best jobs, and their companies\' events.' },
+      { label: CONTACTS_YES, description: `Each week, people to write to at your ${WEEKLY_CONTACTS} best jobs, and their companies' events.` },
       { label: 'Not now', description: 'Ask me anytime.' },
     ])],
     record: { [CONTACTS_YES]: 'J contacts on, then J events on', 'Not now': 'nothing to run' },

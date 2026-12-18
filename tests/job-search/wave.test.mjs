@@ -41,19 +41,12 @@ test('wave.js runs raw agents in order with the default model, general-purpose, 
   assert.equal(calls[2].prompt, `pc ${SD}/x`, 'raw prompts get the real folder too');
 });
 
-// The documented prompts are the code blocks of search.md section 2, in order: slice, check, post review.
-const doc = fs.readFileSync(path.join(SKILL, 'references', 'search.md'), 'utf8');
-const sec2 = doc.slice(doc.indexOf('## 2. Subagent prompts'), doc.indexOf('## Freelance'));
-const blocks = [...sec2.matchAll(/```\n([\s\S]*?)\n```/g)].map((m) => m[1]);
-const real = (t) => t.split('${CLAUDE_SKILL_DIR}').join(SD);
-
-test('each template renders the exact prompt that search.md documents, and the model and effort of its kind', async () => {
-  assert.equal(blocks.length, 3);
+test('each workflow agent receives its own input, the skill path, model and effort', async () => {
   const { calls } = await run([{ kind: 'slice', spec: 'the words file /tmp/w.json' }, { kind: 'check', file: '/tmp/check-1.json' }, { kind: 'post', file: '/tmp/post-review-1.json' }]);
-  const spec = real(blocks[0]).replace(/Slice: <.*>\.$/, 'Slice: the words file /tmp/w.json.');
-  assert.equal(calls[0].prompt, spec);
-  assert.equal(calls[1].prompt, real(blocks[1]).replace('<path>', '/tmp/check-1.json'));
-  assert.equal(calls[2].prompt, real(blocks[2]).replace('<path>', '/tmp/post-review-1.json'));
+  assert.ok(calls[0].prompt.includes(`${SD}/references/slice.md`) && calls[0].prompt.includes('/tmp/w.json'));
+  assert.ok(calls[1].prompt.includes(`${SD}/references/review.md`) && calls[1].prompt.includes('J review show --file /tmp/check-1.json'));
+  assert.ok(calls[2].prompt.includes('/tmp/post-review-1.json') && calls[2].prompt.includes('J ingest'));
+  assert.ok(calls.every((c) => c.prompt.includes(`${SD}/scripts/jobs.mjs`)));
   assert.deepEqual(calls.map((c) => [c.o.model, c.o.effort]), [['haiku', undefined], ['haiku', 'medium'], ['haiku', undefined]]);
   for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.agentType, 'general-purpose'); }
 });

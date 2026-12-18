@@ -25,26 +25,15 @@ Write the file for `J search paid --file <file>` as `[{"tool": "<id from paid.to
 
 ## 2. Subagent prompts
 
-Keep every prompt to 1-2 lines so parent generation does not stall the wave; full instructions live in `references/slice.md`, `references/review.md` and each post-review batch's `gate`. Start each wave (search slices, check groups, post review batches, employer page and contacts subagents) with the Workflow tool, not one Agent call per subagent: Claude Code wakes the main session once per finished background Agent, but once per Workflow. Never put more than 8 agents in one Workflow call (a ninth waits for a slot): start each list of `calls` that `J work` prints (items `{kind, file}` for check groups and post review batches; with `--commit` also `{kind: "employer", key, title, company, ...}`, one per gated `employer_page` item, at most 8 each) as one Workflow call with the list as `args.agents`, all calls of the wave in one message. Put the wave's other agents (slices, contacts) into a call with room, else into a new call of at most 8. `args` is a JSON object (never a JSON string) and holds only what changes, since `wave.js` holds the three prompts below word for word, the `employer` prompt (from the item's fields and its gate text) and each kind's pinned model and effort: `{"skillDir": "<real path of the skill folder>", "agents": [{"kind": "check", "file": "<path>"}, {"kind": "post", "file": "<path>"}, {"kind": "slice", "spec": "<the text after Slice: , without its final period>"}, {"kind": "raw", "label": "contacts 1", "prompt": "..."}]}`. A `raw` agent has no template (contacts): its `prompt` is written in full, `model` defaults to `haiku`, and `effort` is sent only when given. The first Workflow call of a session reads `${CLAUDE_SKILL_DIR}/workflows/wave.js` and passes its whole text as `script` (a `scriptPath` inside the skill folder is refused); the result names a `Script file:` path, which every later call passes as `scriptPath` with new `args`. It returns `{label, report}` for each agent in order. When the session has no Workflow tool, start each as an Agent call with the full prompt below and `model: "haiku"` (check: `effort: "medium"`), as before. Write the real path of the skill folder in the prompt in place of `${CLAUDE_SKILL_DIR}` (subagents cannot expand that variable).
+Use `${CLAUDE_SKILL_DIR}/workflows/wave.js` for the prompts, models and effort. On the first Workflow call, read that file and pass its contents as `script` (the tool refuses a `scriptPath` in the skill folder). On later calls use the returned `Script file:` path as `scriptPath`. Pass `args` as a JSON object, for example `{"skillDir": "<real path of the skill folder>", "agents": [{"kind": "slice", "spec": "<words file and topic>"}, {"kind": "check", "file": "<path>"}]}`. The result has one `{label, report}` per agent in order.
 
-**Search slice** (include paths to any words, company-names or paid JSON files you wrote). A slice changes state only through `J` commands; a web slice also uses the web search tool.
+Start each list in `J work`'s `calls` as one Workflow call with that list as `args.agents`. Fill spare slots with other agents or start more calls, at most 8 agents per call. Start all calls of a wave in one message. If Workflow is unavailable, use parallel Agent calls with the same prompts from `wave.js` (the `J` prefix and the template in `K` for that kind) and the same settings from gate 10. Write the real path of the skill folder in the prompt in place of `${CLAUDE_SKILL_DIR}`.
 
-```
-J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read ${CLAUDE_SKILL_DIR}/references/slice.md and follow it.
-Slice: <one or two lines naming the words file, company names file, paid file, or web search topic>.
-```
-
-**Check wave:** `J work --commit --check <n> --groups [dir]` writes even group files of at most 20 keys (`groups`; a group count above 8 rounds up to a multiple of 8) and prints `calls`; the jobs in them are not listed again in `items`. `--groups` may be added to a `J work --commit` that you already ran without it (items stay claimed; files cover the same list). Start one agent (`model: "haiku"`, `effort: "medium"`) per file:
-
-```
-J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read ${CLAUDE_SKILL_DIR}/references/review.md, then run J review show --file <path>, read the whole file it names, mark each job and hand the result in with J ops.
-```
-
-**Post review:** each `post_review` item names its batch file (`file`, with the gate, the role of the person, the posts and, until the person answers the freelance question, `freelanceCheck`; `lines`, its line count) and its `count`.
-
-```
-J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read the post review batch <path>, follow its gate, write one ingest file and run J ingest on it.
-```
+- **Search slice** (`slice`): put the task in `spec` in one or two lines, including paths to any words, company names or paid JSON files you wrote.
+- **Check wave** (`check`): `J work --commit --check <n> --groups [dir]` writes even group files of at most 20 keys (`groups`, a group count above 8 rounds up to a multiple of 8). One agent per file. The jobs in them are not listed again in `items`. `--groups` may be added to a `J work --commit` that you already ran without it (items stay claimed, files cover the same list).
+- **Post review** (`post`): each `post_review` item names its batch file (`file`, with the gate, the role of the person, the posts and, until the person answers the freelance question, `freelanceCheck`), its line count (`lines`) and post count (`count`).
+- **Employer page** (`employer`): `--commit` includes each `employer_page` with a gate. If it has an ask instead, handle that first.
+- **Contacts** (`raw`): give the full `prompt` and a `label`.
 
 ## Freelance and contract work (`person.freelance` is `also` or `only`)
 
