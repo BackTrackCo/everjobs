@@ -92,7 +92,7 @@ Its prompt says: fill `company`, `place` and `remote` for job-platform results f
 
 ## 4. Model fallback for an unmapped need (`need_due`)
 
-Searches wait while an unattended apply batch is open. If Tenjin's `request` tool is unavailable, run `J routed skip <why>` or `J leave need:<kind> --reason no_web_search`. Otherwise state the need in plain words naming no seller (`job_postings`), leaving `needs_approval`, funding, limits and failures to the router. Never resend a need already paid by the router. Write one ingest file (reading `fullResultPath` if fields are missing), run `J ingest <file>`, then `J search done <kind>`:
+Searches wait while an unattended apply batch is open. If the Tenjin or EverVerb `request` tool is unavailable, run `J routed skip <why>` or `J leave need:<kind> --reason no_web_search`. Otherwise state the need in plain words naming no seller (`job_postings`), leaving `needs_approval`, funding, limits and failures to the router. Never resend a need already paid by the router. Write one ingest file (reading `fullResultPath` if fields are missing), run `J ingest <file>`, then `J search done <kind>`:
 
 ```json
 {"need":"job_postings","query":{"role":"..","place":"..","remote":false,"since":"2026-11-16"},
