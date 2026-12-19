@@ -771,9 +771,9 @@ const commands = {
       start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',
-      arm: 'arm: takes the watcher lease; prints whether to start J watch (Bash run_in_background) or that one already runs',
+      arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
       work: 'work [--commit] [--unattended] [--groups [dir]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment; --reason prints only those reasons (refused with --commit)',
-      watch: 'watch (no argument): the background watcher, exits when work is due',
+      watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
     };
     return out(name && use[name] ? { [name]: use[name] } : { usage: use });
   },
