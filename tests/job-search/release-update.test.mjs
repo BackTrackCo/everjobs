@@ -138,9 +138,7 @@ test('an open batch finishes on the old version: no handover until it closes', (
   const during = J(oldRoot, ['start', 'status']);
   assert.equal(during.code, 0, during.stderr);
   assert.equal(during.json.instructions, undefined, 'the old version answers while the batch is open');
-  assert.equal((during.json.upkeep || {}).todo, undefined, 'upkeep waits for the batch');
   assert.equal((during.json.upkeep || {}).notes, undefined);
-  assert.equal(store.loadState().found.length, 1, 'the code item has not run');
   // a batch that the new version opened stays with it: the old path hands its calls over, so one batch never runs on two versions
   openedBy(newRoot);
   assert.match(J(oldRoot, ['start', 'status']).json.instructions, /NEW-VERSION-MARK/);

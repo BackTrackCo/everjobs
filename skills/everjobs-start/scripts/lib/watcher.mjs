@@ -68,7 +68,7 @@ export async function tick(ctx) {
   // and nothing repeats on a timer: it wakes when the due set gains an item or an item's version changes.
   const actionable = wl.items.filter((i) => !i.waitsForPerson && !claimActive(claimState, i, now));
   // An upkeep item for the agent is work of the same wake: it wakes the model once, with no question and no wait. It stays listed in the J
-  // output until it is done, so it is tried again at each later wake. Upkeep waits while a batch is open.
+  // output until it is done, so it is tried again at each later wake. During a batch, skip agent wakes for commands like fact set that the batch refuses.
   let upkeepIds = [];
   try { upkeepIds = batchOpen(now) ? [] : agentItems(); } catch {}
   const tokens = [...actionable.map((i) => `${i.key}:${i.reason}:${i.v}`), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
@@ -126,8 +126,8 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
       return { exit: 0, reason: 'lease_held' };
     }
     const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
-    // After an update, upkeep runs here and never blocks the loop. The code items run now (they wait while a batch is open) and what they did goes
-    // into the next report, once. The agent items wake the model in the first tick. The update notes ride the next report too.
+    // After an update, upkeep runs here and never blocks the loop. The code items run now and what they did goes
+    // into the next report, once. Agent items wake the model once the batch closes. The update notes ride the next report too.
     if (stampChanged()) {
       upkeep();
     }

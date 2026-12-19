@@ -16,7 +16,6 @@ import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
-import { isActive as batchOpen } from './batch.mjs';
 import { checkJobSheet } from './prepare.mjs';
 import { buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
@@ -361,17 +360,12 @@ const dueAgentItems = (ctx) => ITEMS.filter((i) => i.kind === 'agent' && !i.only
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
-  // Only guards in use during the batch run now. Every mode needs company exclusions. Only auto_no_new can send automatically,
-  // so an old auto_write profile keeps its copied search until old_profile_fields converts the mode first.
-  const waiting = batchOpen();
-  const batchGuard = (i) => i.id === 'exclude_companies' || (i.id === 'unattended_search_copy' && readProfile().applyMode === 'auto_no_new');
-  for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || batchGuard(i)))) {
+  for (const it of ITEMS.filter((i) => i.kind === 'code')) {
     if (!it.needed(ctxNow())) continue;
     const line = it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen` clears it.
     if (line) updateState((s) => { s.upkeepSaid = [...(s.upkeepSaid || []), line]; });
   }
-  if (waiting) return null;
   const ctx = ctxNow();
   const todo = dueAgentItems(ctx).map((i) => ({ id: i.id, do: i.words(ctx) }));
   const stamped = !todo.length; // an item that is only listed in an attended turn never holds the stamp
