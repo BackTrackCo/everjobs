@@ -692,11 +692,18 @@ const commands = {
         value = { name: value, aliases: list(flags.aliases), domains: list(flags.domain) };
       }
       const added = addRule({ effect: flags.effect, value, words });
-      // A fill_only rule: the ready sheets are built again, so an attestation they ticked waits for the person.
-      if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
+      // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
+      // it tick is ticked.
+      if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
       return out({ ...added, ...budgetNote() });
     }
-    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
+    if (sub === 'remove') {
+      // An ai_use choice taken back: a ready sheet that ticked the box by it is built again, and asks.
+      const aiUse = loadOverlay().rules.some((r) => r.id === rest[0] && r.effect === 'ai_use');
+      const removed = removeRule(rest[0]);
+      if (aiUse) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
+      return out({ removed });
+    }
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
@@ -880,7 +887,7 @@ const commands = {
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
           const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree, and for the AI use page J rules add --effect ai_use), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
@@ -2170,6 +2177,7 @@ const commands = {
   async ask([kind], flags) {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
+      if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
       const job = loadState().jobs[flags.key];
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);
       if (referralHeld(job, readProfile(), loadOverlay(), { submitNow: Boolean(job.fillReady) })) return out({ error: heldForReferral(job), why: 'referral_pending' }, 4); // a filled form offers "Submit it now"

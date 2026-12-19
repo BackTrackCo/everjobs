@@ -8,7 +8,7 @@
 import { graph } from './graph.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { ackOf, isWork, sourceOf } from './sheet.mjs';
+import { AI_USE, ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
@@ -302,6 +302,17 @@ export function acknowledgeQuestion({ company, text, link = null, optional = fal
   ])] };
 }
 
+// A box that says the person did not use AI, or that the application is all their own work (sheet.mjs aiUseOf): asked the first time a
+// form requires one, with the form's own words. The answer is the person's choice for every form (`J rules add --effect ai_use`), never a
+// yes for this job only, and nothing is recommended: it is theirs to make.
+export function aiUseQuestion({ company, text }) {
+  return { questions: [q('AI use', `The ${company} form asks you to confirm this application is your own work, without AI: "${String(text).trim()}" I am an AI, and I fill in your forms. Should I tick boxes like this one? I keep your answer for every form, and you can change it any time.`, [
+    { label: 'Never tick it', description: 'I leave it blank. A form that requires it is not sent, and you can apply there yourself.' },
+    { label: 'Always tick it', description: 'I tick it with the form\'s own yes, on every form that asks.' },
+    { label: 'Skip this job', description: 'Do not apply to this job. I ask again at the next form like this.' },
+  ])] };
+}
+
 export function sheetYesQuestion({ company, title }) {
   return { questions: [q('Apply', `Apply to ${title} at ${company} with the sheet shown above?`, [
     { label: 'Yes, apply (Recommended)', description: 'Records your yes for this job and this exact sheet.' },
@@ -377,14 +388,14 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    const fq = u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
-    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ack: u.ack ? u.label : undefined });
+    const fq = u.ack === AI_USE ? aiUseQuestion({ company: job.company, text: u.label }) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
+    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.label : undefined }) });
     else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: J rules add --effect ai_use --value never|always --from-choice "<the label they chose>", and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -559,7 +570,7 @@ export function testFormQuestion(job, { chromeOff = false } = {}) {
 // is its words, and one such question must never refuse the others. A form's own option that starts with "Other" is fine too.
 export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
-const NO_MARKER = new Set(['Missing fact', 'Terms', 'Referral', 'Positions']);
+const NO_MARKER = new Set(['Missing fact', 'Terms', 'AI use', 'Referral', 'Positions']);
 // `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
 export function validateAsk(p, { marker = true, own = true } = {}) {

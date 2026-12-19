@@ -26,6 +26,9 @@ export const NOTES = [
   { id: 5, lines: [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
   ] },
+  { id: 6, lines: [
+    'On forms I read from now on, a box that says you did not use AI, or that the application is all your own work, stays blank unless you tell me to always tick it. The first form that requires one asks you once, and I keep your answer.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
