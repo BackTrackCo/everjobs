@@ -882,7 +882,7 @@ const commands = {
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
         // phone and cannot fill anything in Chrome.
         const before = job.sheet.hash;
-        const had = new Set((job.sheet.fields || []).map((f) => f.label));
+        const had = new Map((job.sheet.fields || []).map((f) => [f.label, f.value]));
         const missing = completeFromLive(job, live, profile, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => normLabelFn(u.label)));
         const r = checkJobSheet(job, live ? live.filter((f) => !open.has(normLabelFn(f.label))) : live, profile);
@@ -901,7 +901,7 @@ const commands = {
         if (r.ok && job.sheet.hash !== before) {
           if (job.inFlight) job.inFlight.sheetHash = job.sheet.hash;
           if (s.approvals[key] && s.approvals[key].sheetHash !== job.sheet.hash) delete s.approvals[key];
-          return { ...r, sheetHash: job.sheet.hash, alsoFill: job.sheet.fields.filter((f) => !had.has(f.label)).map((f) => ({ label: f.label, value: f.value })), next: 'fill alsoFill with the other fields, and give J may-submit this sheetHash' };
+          return { ...r, sheetHash: job.sheet.hash, alsoFill: job.sheet.fields.filter((f) => had.get(f.label) !== f.value).map((f) => ({ label: f.label, value: f.value })), next: 'fill alsoFill with the other fields, and give J may-submit this sheetHash' };
         }
         return r;
       });

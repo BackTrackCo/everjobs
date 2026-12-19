@@ -397,7 +397,18 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   let changed = false;
   for (const f of live || []) {
     const nl = normLabel(f.label);
-    if (!f.required || known.has(nl) || asked.has(nl) || FORBIDDEN.test(f.label)) continue;
+    if (FORBIDDEN.test(f.label)) continue;
+    // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
+    // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
+    // reading is dropped, and the box is decided below as a new one.
+    const reading = String(f.kind || '').toLowerCase();
+    if (reading === AI_USE) {
+      const was = sheet.fields.find((x) => normLabel(x.label) === nl);
+      if (was && (was.src !== AI_USE || was.value !== aiUseOf(f, overlay).value)) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
+      if (sheet.unanswered.some((u) => normLabel(u.label) === nl && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => normLabel(u.label) !== nl); asked.delete(nl); }
+      sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => normLabel(l) !== nl);
+    }
+    if (!f.required || known.has(nl) || asked.has(nl)) continue;
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
       const mine = (job.eeoAnswers || {})[nl];
@@ -414,7 +425,6 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     // box that says the person did not use AI, anything else for a question). Only that word lets the terms setting tick a required box (an
     // optional one stays blank). With no `kind`, the label words only make the field get asked, and only the person's own yes fills it. A
     // question about a fact is never ticked.
-    const reading = String(f.kind || '').toLowerCase();
     if (reading === AI_USE) {
       const r = aiUseOf(f, overlay);
       if (r.value) { sheet.fields.push({ label: f.label, value: r.value, tag: 'ack', required: true, src: AI_USE }); changed = true; }

@@ -175,3 +175,32 @@ test('a pick from the AI use card saves the choice the person picked: a value th
   assert.deepEqual([aiRules(), rows(store.loadState().jobs[jobs[0].key].sheet.fields)], [['never'], [[PELOTON, 'No', 'ai_use']]]);
 });
 
+test('a box the live read calls ai_use follows the person\'s choice, also when the sheet held it as a legal term with "Yes": the browser gets the new answer and the read-back refuses the old one', () => {
+  const key = 'https://boards.greenhouse.io/peloton/jobs/8399937';
+  // a sheet prepared before ai_use, which read Peloton's box as a legal term: the terms setting ticked it "Yes"
+  const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], fieldMap: { ...fieldMapOf(), [store.normLabel(PELOTON)]: { source: 'legal' } } });
+  const oldSheet = { ...s.buildSheet({ job: old, questions: [peloton], profile: terms, overlay: NONE }), passed: true };
+  assert.deepEqual(rows(oldSheet.fields), [[PELOTON, 'Yes', 'legal']]);
+  // a posting that does not list the box: the first live read calls it a legal term, and the terms setting ticks it
+  const bare = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [] });
+  const bareSheet = { ...s.buildSheet({ job: bare, questions: [], profile: terms, overlay: NONE }), passed: true };
+  const asAi = file('live-peloton-ai.json', [{ ...peloton, kind: 'ai_use' }]);
+  const readBack = (value) => J('sheet', 'readback', key, '--read', file('read-peloton.json', [{ label: PELOTON, value }])).code;
+  // the same first read with no terms setting asks the box as a legal term: the corrected read no longer waits for that yes
+  for (const [seed, p] of [[{ ...old, sheet: oldSheet }, terms], [{ ...bare, sheet: bareSheet }, terms], [{ ...bare, sheet: bareSheet }, attended]]) {
+    reset([seed], p);
+    assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
+    if (!seed.questions.length) {
+      const first = J('sheet', 'check', key, '--live', file('live-peloton-legal.json', [{ ...peloton, kind: 'legal' }]));
+      if (p === terms) assert.deepEqual([first.code, first.json.alsoFill], [0, [{ label: PELOTON, value: 'Yes' }]], first.stdout);
+      else assert.deepEqual([first.json.held, first.json.ask.questions.map((x) => x.header)], ['needs_facts', ['Terms']], first.stdout);
+    }
+    const fixed = J('sheet', 'check', key, '--live', asAi);
+    assert.equal(fixed.code, 0, fixed.stdout);
+    assert.deepEqual(fixed.json.alsoFill, [{ label: PELOTON, value: 'No' }], 'the browser fills the form\'s own "No"');
+    assert.deepEqual(rows(store.loadState().jobs[key].sheet.fields), [[PELOTON, 'No', 'ai_use']]);
+    assert.equal(readBack('Yes'), 4, 'the old "Yes" on the page does not pass');
+    assert.equal(readBack('No'), 0);
+  }
+});
+
