@@ -319,6 +319,22 @@ function roundWriterFallback(part, flags, gaps) {
   };
 }
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
+// A writer's answer that could not be read, for a job being prepared, from `J write-result <key>` or the round's: the first leaves the job
+// due for the next round's writer call, with the cause on the job (`writingFailed`); the second stops it, naming the cause and the
+// required fields it leaves without an answer. `J retry` writes a stopped job again. A job past prepare keeps its sheet. Returns the
+// `next` line, or null when nothing changed.
+function writingUnread(s, job, required) {
+  if (!job || job.status !== 'shortlisted') return null;
+  if (!job.writingFailed) {
+    const need = required.map((l) => `"${l}"`);
+    job.writingFailed = `the writer's answer could not be read${need.length ? `, so ${need.join(', ')} ${need.length > 1 ? 'have' : 'has'} no answer yet` : ''}`;
+    job.needsWriting = true;
+    return 'the next round\'s writer call (J write-prompt --round) writes this job again';
+  }
+  job.status = 'stopped';
+  s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed twice: ${job.writingFailed}` });
+  return `the job stopped: tell the person why; J retry ${job.key} writes it again on their word`;
+}
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
   recordWriting(s, { writer: wf.writer, answers, applications, intros, cents: wf.cents, fallback: wf.fallback });
@@ -1485,11 +1501,28 @@ const commands = {
       if (flags['part-id'] !== undefined && !rec) return out({ error: 'unknown writer part id' }, 2);
       if (rec?.done) return out(alreadySavedPart(rec));
       let r;
+      let text;
       try {
-        r = parseRoundResult(fs.readFileSync(flags.result, 'utf8'));
+        text = fs.readFileSync(flags.result, 'utf8');
+        r = parseRoundResult(text);
       } catch (e) {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
-        throw e;
+        if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
+        // The Opus answer could not be read: each job the part asked to write counts it, as one job's answer does (the part's own jobs
+        // when it has a record, else the round as it stands). Nothing is saved and the part stays open; leads and contacts stay pending.
+        return out(updateState((s) => {
+          const work = rec ? rec.work : partRecord(roundWork(s, profile));
+          const again = [];
+          const stopped = [];
+          const next = [];
+          for (const x of work.sheets) {
+            const line = writingUnread(s, s.jobs[x.key], [...new Set([...x.fields, ...x.map].filter((q) => q.required).map((q) => q.label))]);
+            if (!line) continue;
+            (s.jobs[x.key].status === 'stopped' ? stopped : again).push(x.key);
+            next.push(`${s.jobs[x.key].company}: ${line}`);
+          }
+          return { ok: false, problem: 'the writer\'s answer could not be read', ...(again.length ? { again } : {}), ...(stopped.length ? { stopped } : {}), next: next.length ? next.join('. ') : 'no job changed; the next round\'s writer call (J write-prompt --round) carries any work still due' };
+        }), 4);
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
@@ -1539,26 +1572,16 @@ const commands = {
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. A result that is not JSON leaves
-    // a job being prepared due for the next round's writer call, with the cause on the job (`writingFailed`); a second one stops it, naming
-    // the cause and the fields it leaves without an answer. `J retry` writes a stopped job again. A job past prepare keeps its sheet.
+    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. A result that is not JSON counts
+    // against the job (`writingUnread`).
     const unread = Boolean(r.problems._);
     const next = updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
-      if (!unread) { delete job.writingFailed; return undefined; }
-      if (job.status !== 'shortlisted') return undefined;
-      if (!job.writingFailed) {
-        const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
-        job.writingFailed = `the writer's answer could not be read${need.length ? `, so ${need.join(', ')} ${need.length > 1 ? 'have' : 'has'} no answer yet` : ''}`;
-        job.needsWriting = true;
-        return 'the next round\'s writer call (J write-prompt --round) writes this job again';
-      }
-      job.status = 'stopped';
-      s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed twice: ${job.writingFailed}` });
-      return `the job stopped: tell the person why; J retry ${key} writes it again on their word`;
+      if (!unread) { delete job.writingFailed; return null; }
+      return writingUnread(s, job, asked.filter((q) => q.required).map((q) => q.label));
     });
     return out({ ...r, ok: !unread, ...(next ? { next } : {}) }, unread ? 4 : 0);
   },
