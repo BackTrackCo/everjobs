@@ -25,7 +25,7 @@ Name the mechanism behind a bug. Prefer, in order: delete it; give the call to t
 
 Add code only for a case the current code can reach with real data or a real page. A change that breaks an installed setup gets one repair item in `skills/everjobs-start/scripts/lib/upkeep.mjs`. Test behavior, not doc wording.
 
-Before a fix, name the step of the core rebuild that replaces its code. Each PR description lists `Deletes:`, the code it removes.
+Before a fix, name the step of the core rebuild that replaces its code ([the backlog issue](https://github.com/BackTrackCo/everjobs/issues/30) links the steps). Each PR description lists `Deletes:`, the code it removes.
 
 In the skill, give the model goals and hard limits. Script only the hard limits, the exact `J` contracts and the fixed legal, money and setup text.
 

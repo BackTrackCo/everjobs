@@ -334,11 +334,24 @@ export function checkSheet(sheet, live = null) {
 }
 
 // Before submit: the values read back from the page must equal the sheet. A ticked box (an ack of value "checked") reads back as true,
-// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly. Two values with no letters match on
-// their digits, so a form that writes "(555) 010-0123" as "5550100123" or "$100,000" as "100000" matches; cents add digits, so
-// "$100,000.00" against "100000" does not, and the job stops before submit.
-const digitsOnly = (v) => (/\p{L}/u.test(v) ? null : v.replace(/\D/g, '') || null);
-const sameValue = (got, want) => got === want || (got !== undefined && digitsOnly(got) !== null && digitsOnly(got) === digitsOnly(want));
+// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly. A value with no letters is read as
+// a number: a fraction of one or two digits after "." or "," stays, less its trailing zeros, and every other mark goes. So
+// "(555) 010-0123" and "555.010.0123" match "5550100123", "$100,000.00" matches "100000", and "3.5" does not match "35". A phone with a
+// "+" country code also matches the national number a form with a country picker keeps ("+1 555 010 0123" and "5550100123").
+const asNumber = (v) => {
+  if (/\p{L}/u.test(v)) return null;
+  const m = v.match(/^(.*?)[.,](\d{1,2})$/);
+  const whole = (m ? m[1] : v).replace(/\D/g, '');
+  const fraction = m ? m[2].replace(/0+$/, '') : '';
+  return whole || fraction ? `${whole}${fraction ? `.${fraction}` : ''}` : null;
+};
+const withCountryCode = (long, short, raw) => raw.startsWith('+') && /^\d{7,}$/.test(short) && /^\d+$/.test(long) && long.length - short.length >= 1 && long.length - short.length <= 3 && long.endsWith(short);
+const sameValue = (got, want) => {
+  if (got === want) return true;
+  const g = got === undefined ? null : asNumber(got);
+  const w = asNumber(want);
+  return g !== null && w !== null && (g === w || withCountryCode(g, w, got) || withCountryCode(w, g, want));
+};
 export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];

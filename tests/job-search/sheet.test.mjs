@@ -111,8 +111,12 @@ test('a read-back compares the digits of a value with no letters, so a form that
   assert.deepEqual(s.checkReadBack(sheet, read({ City: 'toronto' })).problems, ['read-back differs: City']);
   assert.deepEqual(s.checkReadBack(sheet, read({ Phone: '' })).problems, ['read-back differs: Phone'], 'an empty field is not a match');
   assert.deepEqual(s.checkReadBack(sheet, read().filter((r) => r.label !== 'Phone')).problems, ['read-back differs: Phone'], 'a missing field is not a match');
-  // Cents add digits: "$100,000.00" read back as "100000" differs, and the job stops before submit.
-  assert.equal(s.checkReadBack({ fields: [{ label: 'Expected salary', value: '$100,000.00', tag: 'answer' }] }, [{ label: 'Expected salary', value: '100000' }]).ok, false);
+  const same = (want, got) => s.checkReadBack({ fields: [{ label: 'X', value: want, tag: 'answer' }] }, [{ label: 'X', value: got }]).ok;
+  assert.equal(same('$100,000.00', '100000'), true, 'a zero fraction is dropped');
+  assert.equal(same('3.5', '35'), false, 'a decimal of one or two digits stays');
+  assert.equal(same('555.010.0123', '5550100123'), true, 'dots between groups of three or more digits are not a decimal');
+  assert.equal(same('+1 555 010 0123', '5550100123'), true, 'a form with a country picker keeps only the national number');
+  assert.equal(same('1 555 010 0123', '5550100123'), false, 'without the "+" the extra digit is not a country code');
 });
 
 test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {
