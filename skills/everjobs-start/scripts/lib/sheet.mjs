@@ -340,7 +340,7 @@ export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep
 export function checkSheet(sheet, live = null) {
   const problems = [];
   if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
-  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said never tick it: ${sheet.aiUseNever.join(', ')}`);
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');
