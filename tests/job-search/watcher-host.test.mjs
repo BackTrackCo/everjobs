@@ -16,9 +16,12 @@ const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const reset = (jobs = []) => {
   fs.rmSync(path.join(dir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(dir(), 'profile.json'), { force: true });
+  fs.rmSync(path.join(dir(), 'run'), { recursive: true, force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   runJobs(home, ['profile', 'set', JSON.stringify({ updates: false })]);
 };
+// the watcher's lease, in its own file
+const setLease = (l) => { fs.mkdirSync(path.join(dir(), 'run'), { recursive: true }); fs.writeFileSync(path.join(dir(), 'run', 'watcher.json'), JSON.stringify(l)); };
 const due = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, v: 1 });
 // the watcher with no network, no real sleep, and its lines collected
 const run = async (opts = {}) => {
@@ -32,7 +35,7 @@ test('a quiet state keeps ticking with no output and never exits because of time
   const r = await run({ maxTicks: 60 });
   assert.equal(r.reason, 'max_ticks', 'it only stopped because the test said so');
   assert.deepEqual(r.out, ['watching; exits when work is due'], 'one start line, then nothing');
-  assert.equal(store.loadState().lease, null, 'the lease is released when it ends');
+  assert.equal(lease.readLease(), null, 'the lease is released when it ends');
 });
 
 // The round's work arrives while the watcher runs, as it does in a live round: `add` runs during the first sleep.
@@ -46,7 +49,7 @@ test('it exits 0 with one line when an actionable wake is due, and that line nam
   assert.equal(r.exit, 0);
   assert.equal(r.out.length, 2);
   assert.match(r.out[1], /^Job Search round: run J work --commit --unattended \(J is node .*scripts\/jobs\.mjs\), handle each item, then start J watch last with run_in_background\. Due: 2 employer_page\.$/);
-  assert.equal(store.loadState().lease, null);
+  assert.equal(lease.readLease(), null);
 });
 
 test('a restarted watcher reads the stored fingerprint: it does not exit again for the same due set, only for a new item or a new version', async () => {
@@ -73,15 +76,15 @@ test('a restarted watcher reads the stored fingerprint: it does not exit again f
 
 test('a second watcher exits at once when another holds the lease; a dead one does not hold it', async () => {
   reset();
-  store.updateState((s) => { s.lease = { holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid }; });
+  setLease({ holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid });
   const second = await run({ maxTicks: 5 });
   assert.equal(second.reason, 'lease_held');
-  assert.equal(store.loadState().lease.holder, 'other', 'the first one keeps it');
+  assert.equal(lease.readLease().holder, 'other', 'the first one keeps it');
   // its process is gone: the lease is reclaimed at once
-  store.updateState((s) => { s.lease.pid = 2147483000; });
+  setLease({ ...lease.readLease(), pid: 2147483000 });
   assert.equal((await run({ maxTicks: 2, sleep: arriving(() => store.updateState((s) => { s.jobs[due(1).key] = due(1); })) })).reason, 'due');
   // stale by time: older than twice the tick interval
-  store.updateState((s) => { s.lease = { holder: 'old', heartbeat: new Date(Date.now() - 3 * 60000).toISOString(), alive: new Date(Date.now() - 3 * 60000).toISOString(), pid: process.pid }; });
+  setLease({ holder: 'old', heartbeat: new Date(Date.now() - 3 * 60000).toISOString(), alive: new Date(Date.now() - 3 * 60000).toISOString(), pid: process.pid });
   assert.notEqual((await run({ maxTicks: 1 })).reason, 'lease_held');
   assert.equal(lease.STALE_MS, 2 * lease.TICK_MS);
 });
@@ -89,9 +92,42 @@ test('a second watcher exits at once when another holds the lease; a dead one do
 test('the watcher records its process id and last tick in the lease', async () => {
   reset();
   let seen;
-  await run({ maxTicks: 2, pid: process.pid, sleep: async () => { seen = seen || store.loadState().lease; } });
+  await run({ maxTicks: 2, pid: process.pid, sleep: async () => { seen = seen || lease.readLease(); } });
   assert.equal(seen.pid, process.pid);
   assert.ok(Date.parse(seen.lastTick) > Date.now() - 60000);
+});
+
+test('a J command that only reads leaves state.json as it was while a watcher runs', async () => {
+  reset();
+  await lease.claimLease({ holder: 'w', pid: process.pid });
+  runJobs(home, ['profile', 'get']); // the first command after an update saves its stamp
+  const before = fs.readFileSync(path.join(dir(), 'state.json'), 'utf8');
+  runJobs(home, ['profile', 'get']);
+  assert.ok(fs.readFileSync(path.join(dir(), 'state.json'), 'utf8') === before, 'no write after the command');
+});
+
+test('the watcher\'s liveness beat and its tick write run/watcher.json, never state.json', async () => {
+  reset();
+  const t = Date.now();
+  await lease.claimLease({ holder: 'w', pid: process.pid, now: t });
+  const before = fs.readFileSync(path.join(dir(), 'state.json'), 'utf8');
+  assert.equal(lease.beat('w', t + 30000), true);
+  assert.equal(lease.heartbeat('w', t + 60000), true);
+  assert.equal(lease.beat('someone-else', t + 61000), false, 'only the holder refreshes it');
+  assert.ok(fs.readFileSync(path.join(dir(), 'state.json'), 'utf8') === before, 'state.json is not rewritten');
+  const file = JSON.parse(fs.readFileSync(path.join(dir(), 'run', 'watcher.json'), 'utf8'));
+  assert.deepEqual([file.holder, file.pid, file.alive], ['w', process.pid, new Date(t + 60000).toISOString()]);
+});
+
+test('a watcher of the version before counts as running while its lease in state.json is fresh, and the next watcher drops that lease', async () => {
+  reset();
+  const now = new Date().toISOString();
+  store.updateState((s) => { s.watcherEver = true; s.lease = { holder: 'old', heartbeat: now, alive: now, lastTick: now, pid: process.pid }; });
+  assert.equal(runJobs(home, ['profile', 'get']).json.watcher, undefined, 'no "watcher: stopped" while the old watcher runs');
+  assert.equal((await run({ maxTicks: 1 })).reason, 'lease_held', 'no second watcher');
+  store.updateState((s) => { s.lease.pid = 2147483000; }); // it handed over and exited
+  assert.equal((await run({ maxTicks: 1, holder: 'new' })).reason, 'max_ticks');
+  assert.equal('lease' in JSON.parse(fs.readFileSync(path.join(dir(), 'state.json'), 'utf8')), false, 'the old lease is gone from state.json');
 });
 
 test('every J command reports watcher: stopped once armed and no watcher lives; none before, none while one runs', () => {
@@ -101,16 +137,16 @@ test('every J command reports watcher: stopped once armed and no watcher lives; 
   assert.equal(runJobs(home, ['profile', 'get']).json.watcher, 'stopped', 'armed, but no watcher is running');
   assert.equal(runJobs(home, ['work']).json.watcher, 'stopped');
   const now = () => new Date().toISOString();
-  store.updateState((s) => { s.lease = { holder: 'w', heartbeat: now(), lastTick: now(), pid: process.pid }; });
+  setLease({ holder: 'w', heartbeat: now(), lastTick: now(), pid: process.pid });
   assert.equal(runJobs(home, ['profile', 'get']).json.watcher, undefined, 'a live watcher with a recent tick');
-  store.updateState((s) => { s.lease.lastTick = new Date(Date.now() - 5 * 60000).toISOString(); s.lease.heartbeat = s.lease.lastTick; });
+  { const at = new Date(Date.now() - 5 * 60000).toISOString(); setLease({ ...lease.readLease(), lastTick: at, heartbeat: at }); }
   assert.equal(runJobs(home, ['profile', 'get']).json.watcher, 'stopped', 'a stale last tick');
   // J commands never write the liveness field
   const before = new Date(Date.now() - 20000).toISOString();
-  store.updateState((s) => { s.lease.alive = before; s.lease.heartbeat = before; s.lease.lastTick = before; });
+  setLease({ ...lease.readLease(), alive: before, heartbeat: before, lastTick: before });
   runJobs(home, ['profile', 'get']);
-  assert.equal(store.loadState().lease.alive, before, 'a J command did not refresh the liveness field');
-  assert.equal(store.loadState().lease.heartbeat, before);
+  assert.equal(lease.readLease().alive, before, 'a J command did not refresh the liveness field');
+  assert.equal(lease.readLease().heartbeat, before);
 });
 
 test('a tick that runs for 5 simulated minutes keeps the watcher running, because its timer refreshes the liveness field', async () => {
@@ -148,15 +184,15 @@ test('a tick that runs for 5 simulated minutes keeps the watcher running, becaus
 test('a dead pid is reclaimed, and a live but reused pid with a stale field is reclaimed too', async () => {
   reset();
   const at = (ms) => new Date(Date.now() - ms).toISOString();
-  store.updateState((s) => { s.lease = { holder: 'dead', heartbeat: at(1000), alive: at(1000), pid: 2147483000 }; });
+  setLease({ holder: 'dead', heartbeat: at(1000), alive: at(1000), pid: 2147483000 });
   assert.equal((await run({ maxTicks: 1 })).reason, 'max_ticks', 'a dead pid with a fresh field');
-  store.updateState((s) => { s.lease = { holder: 'reused', heartbeat: at(10 * 60000), alive: at(10 * 60000), pid: process.pid }; });
+  setLease({ holder: 'reused', heartbeat: at(10 * 60000), alive: at(10 * 60000), pid: process.pid });
   assert.equal(lease.watcherStatus(store.loadState()).running, false);
   assert.equal((await run({ maxTicks: 1 })).reason, 'max_ticks', 'the pid lives but the field is stale: another process now owns that pid');
-  store.updateState((s) => { s.lease = { holder: 'reused', heartbeat: at(10 * 60000), alive: at(10 * 60000), pid: process.pid }; });
+  setLease({ holder: 'reused', heartbeat: at(10 * 60000), alive: at(10 * 60000), pid: process.pid });
   assert.equal(runJobs(home, ['arm']).json.armed, true);
   // a live pid with a fresh field is never reclaimed
-  store.updateState((s) => { s.lease = { holder: 'live', heartbeat: at(5000), alive: at(5000), pid: process.pid }; });
+  setLease({ holder: 'live', heartbeat: at(5000), alive: at(5000), pid: process.pid });
   assert.equal((await run({ maxTicks: 1 })).reason, 'lease_held');
 });
 
@@ -173,9 +209,9 @@ test('the CLI: J watch prints one line, exits 0 when work arrives, and a second 
   store.updateState((s) => { s.jobs[due(7).key] = due(7); });
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 20000))]);
   assert.equal(code, 0);
-  assert.equal(store.loadState().lease, null, 'the exited watcher released the lease');
+  assert.equal(lease.readLease(), null, 'the exited watcher released the lease');
   claimAll();
-  store.updateState((s) => { s.lease = { holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid }; });
+  setLease({ holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid });
   const b = spawnSync(process.execPath, [JOBS, 'watch'], { encoding: 'utf8', env, timeout: 30000 });
   assert.equal(b.status, 0);
 });

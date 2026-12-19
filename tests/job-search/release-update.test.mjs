@@ -14,6 +14,7 @@ const cache = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs');
 const stateDirOf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
+const lease = await import(`${S}lease.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const batch = await import(`${S}batch.mjs`);
@@ -116,8 +117,8 @@ test('a real update: the old version hands over, the loop runs on the new one, t
     await new Promise((r) => setTimeout(r, 600));
     assert.equal(child.exitCode, null, 'a quiet state keeps it running');
     assert.doesNotMatch(out, /not started|restart:/);
-    const lease = store.loadState().lease;
-    assert.ok(lease && Number.isInteger(lease.pid), 'the watcher holds the lease');
+    const held = lease.readLease();
+    assert.ok(held && Number.isInteger(held.pid), 'the watcher holds the lease');
   } finally {
     child.kill('SIGTERM');
     await new Promise((r) => (child.exitCode !== null ? r() : child.on('close', r)));

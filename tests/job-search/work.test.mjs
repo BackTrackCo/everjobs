@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -9,7 +11,7 @@ const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 const overlay = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
-const reset = (jobs = []) => { store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
+const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
 test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
   reset();
@@ -140,12 +142,11 @@ test('arm arms once: a live watcher of another session holds the lease, and a st
   assert.equal(a.json.armed, true);
   assert.match(a.json.watch, /J watch/);
   assert.equal(a.json.monitor, undefined, 'no Monitor command');
-  const live = () => store.updateState((s) => { s.lease = { holder: 'w1', heartbeat: new Date().toISOString(), lastTick: new Date().toISOString(), pid: process.pid }; });
-  live();
+  lease.claimLease({ holder: 'w1', pid: process.pid });
   assert.equal(runJobs(home, ['arm']).json.armed, false, 'a live watcher holds it');
-  store.updateState((s) => { s.lease.lastTick = new Date(Date.now() - 3 * 60000).toISOString(); s.lease.heartbeat = s.lease.lastTick; });
+  lease.claimLease({ holder: 'w1', pid: process.pid, now: Date.now() - 3 * 60000 });
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a lease older than twice the tick interval is reclaimed');
-  store.updateState((s) => { s.lease = { holder: 'w2', heartbeat: new Date().toISOString(), lastTick: new Date().toISOString(), pid: 2147483000 }; });
+  lease.claimLease({ holder: 'w2', pid: 2147483000 });
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a dead process is reclaimed');
 });
 
