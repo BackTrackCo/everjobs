@@ -201,6 +201,32 @@ test('saved work answers reused across jobs are removed by code', () => {
   assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
 });
 
+test('an install from before answers were kept per job: the pay one form saved for every form goes, and a ready form filled from another job is built again', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary in euros';
+  const WHY = 'Why us?';
+  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }] });
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/2', company: 'Beta', status: 'apply_ready', questions: [{ label: WHY, required: true, type: 'textarea' }],
+    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WHY, value: 'For Acme.', tag: 'answer', required: true }] } });
+  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
+    { q: 'expected salary in euros', answer: '90000', how: 'typed', type: 'input_text', source: acme.key },
+    { q: 'why us', answer: 'For Acme.', how: 'approved', type: 'textarea', source: acme.key },
+  ] }));
+  store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  const r = J('start', 'status');
+  assert.match(r.json.upkeep.notes, /90000/);
+  assert.equal(readProfile().facts.salary_expectation, undefined, 'a pay given on one form is not the target');
+  const st = store.loadState();
+  assert.equal(st.jobs[beta.key].sheet.fields.some((f) => f.value === 'For Acme.'), false, 'Acme\'s answer is gone from Beta\'s form');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  // a target the person set on purpose stays
+  J('notes', 'seen');
+  J('fact', 'set', 'salary_expectation', '€80,000');
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, '€80,000');
+});
+
 test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {
   reset();
   writeProfile({ resumeText: 'Ana Rivera', facts: {} });

@@ -115,8 +115,10 @@ function targetPay(target, posted) {
   return { value: String(target), from: `your target, inside the posted range ${shown}` };
 }
 // Pay the person earns now or earned before is theirs to give, never the target: a field mapped to the target that asks it is asked.
-// It only ever asks.
+// A label that also names what they want ("current salary expectations") asks for the target. It only ever asks.
 const PAST_PAY = /\b(current(ly)?|present|previous|prior|past|last|most recent)\b.{0,40}\b(salary|pay|compensation|earnings|income|wages?)\b|\b(did|do) you (earn|make)\b/i;
+const WANT_PAY = /\b(expect\w*|desired?|target|requirements?|looking for|asking)\b/i;
+const pastPay = (label) => PAST_PAY.test(label) && !WANT_PAY.test(label);
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 
@@ -291,7 +293,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         src = 'heard_about';
       } else if (kind === 'salary_expectation') {
         const pay = targetPay(facts.salary_expectation, job.salary);
-        if (PAST_PAY.test(q.label)) open = ask('pay the person earns or earned is theirs to give');
+        if (pastPay(q.label)) open = ask('pay the person earns or earned is theirs to give');
         else if (!pay) open = { label: q.label, why: facts.salary_expectation ? 'the posted pay cannot be compared with the target' : 'no pay target is saved', factKey: kind };
         else if (!options.length) { value = pay.value; tag = 'fact'; from = pay.from; }
         else {

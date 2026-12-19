@@ -303,7 +303,9 @@ test('a saved fact beats an answer saved from an earlier form', async () => {
 test('pay is the target kept inside the posted range, never a number saved from another form', async () => {
   const PAY = 'Expected salary';
   const PAST = 'What did you earn last year?';
-  const fieldMap = await kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation' });
+  const NOW_WANT = 'What are your current salary expectations?';
+  const NOW_EARN = 'Current base salary';
+  const fieldMap = await kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation', [NOW_WANT]: 'salary_expectation', [NOW_EARN]: 'salary_expectation' });
   const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
   const build = (salary, p = target, answers = [], label = PAY) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary }), questions: [{ label, required: true, type: 'input_text' }], profile: p, answers });
   const pay = (...a) => { const sh = build(...a); return sh.fields.length ? [sh.fields[0].value, sh.fields[0].from] : sh.unanswered.map((u) => u.factKey || u.why); };
@@ -322,6 +324,8 @@ test('pay is the target kept inside the posted range, never a number saved from 
   const past = build(null, target, [], PAST);
   assert.deepEqual([past.fields, past.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAST, true, undefined]]], 'asked as the form asks it');
   assert.deepEqual(pay(null, target, [typedFor(PAST, '120000', 'beta', { perJob: true })], PAST), ['120000', undefined], 'the person\'s own answer for this job');
+  assert.deepEqual(pay(null, target, [], NOW_WANT), ['$150,000', 'your target'], 'pay they expect, asked with "current"');
+  assert.equal(build(null, target, [], NOW_EARN).fields.length, 0, 'pay they earn now');
   // the yes card shows the number and where it came from
   const { approvalLines } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
   const job = mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary: '$160,000 - $200,000' });

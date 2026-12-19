@@ -17,7 +17,7 @@ import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { buildSheet } from './sheet.mjs';
+import { buildSheet, sourceOf } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -95,6 +95,23 @@ const copyOffLine = (p, u = p.unattended) => {
     roles && `it only sent ${listWords(u.roles, 'or')} jobs`].filter(Boolean))];
   if (!before.length) return null;
   return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
+};
+
+// Before answers were kept per job, a pay typed on one form was also saved as the target for every form, and a ready form could hold an
+// answer given for another job. The target came from a form when that form's typed pay answer holds the same value (a target set with
+// J fact set never came with one). A ready form is built again when an answer it holds, or its pay once that target goes, changes.
+const isPay = (job, label) => (sourceOf(job, { label }) || {}).source === 'salary_expectation';
+const formPay = (profile, raw, answers) => {
+  const pay = String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
+  const jobs = (raw && raw.jobs) || {};
+  return pay && answers.some((e) => e && e.how === 'typed' && String(e.answer).trim() === pay && jobs[e.source] && isPay(jobs[e.source], e.q)) ? pay : null;
+};
+const staleSheet = (j, profile, answers, payGone = false) => {
+  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.questions) return null;
+  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+  const now = new Map(sheet.fields.map((f) => [f.label, f.value]));
+  const built = new Set(j.questions.map((q) => q.label));
+  return (j.sheet.fields || []).some((f) => built.has(f.label) && (f.tag === 'answer' || (payGone && isPay(j, f.label))) && now.get(f.label) !== f.value) ? sheet : null;
 };
 
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
@@ -244,6 +261,36 @@ export const ITEMS = [
         }
       });
       return null;
+    },
+  },
+  {
+    id: 'answers_per_job', kind: 'code',
+    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return Boolean(formPay(profile, raw, answers)) || jobsOf(raw).some((j) => staleSheet(j, profile, answers)); },
+    run: () => {
+      const answers = loadAnswers().entries;
+      let profile = readProfile();
+      const pay = formPay(profile, loadState(), answers);
+      if (pay) {
+        const { salary_expectation: _gone, ...facts } = profile.facts;
+        profile = { ...profile, facts };
+        writeJsonAtomic(profileFile(), profile);
+      }
+      let n = 0;
+      updateState((s) => {
+        for (const j of jobsOf(s)) {
+          const sheet = staleSheet(j, profile, answers, Boolean(pay));
+          if (!sheet) continue;
+          n += 1;
+          j.sheet = { ...sheet, passed: false };
+          checkJobSheet(j, null, profile);
+          // A yes covers the sheet the person saw: a changed sheet asks again, and a tab filled from the old one is filled again.
+          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
+          j.fillReady = null;
+          j.submitNow = null;
+        }
+      });
+      return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want for every job, or each form asks.`,
+        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' ') || null;
     },
   },
   {
