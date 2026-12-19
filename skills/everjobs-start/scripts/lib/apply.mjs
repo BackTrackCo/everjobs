@@ -126,7 +126,6 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   // A warning the review marked hold (a stealth company, a recruiter post: its judgment) keeps the job for the person.
   if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
   for (const l of activeLessons(overlay, now)) {
-    if (l.effect === 'host_attended' && l.subject === job.ats) return 'lesson_host_attended';
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
   }
   // A company that only resembles a guarded one waits for the person's yes, also a job they picked: the pick did not name that company.
@@ -148,10 +147,20 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 // Pure. ctx: {state, profile, overlay, mode, now, batchOpen}. A job is handed out only in an open batch.
 // Returns {handout} or {refused} plus the jobs that must wait, each with its reason.
 // A handed-out job counts as in flight for 20 minutes (a little longer than the slowest browser step) until it is submitted,
-// filled, stopped or withdrawn. `all` hands out the whole set, one job per host: two jobs on the same host wait for each other, so
-// no site sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
+// filled, stopped or withdrawn. `all` hands out the whole set, one job per company board: two jobs on the same board wait for each
+// other, so no company sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
+// A slot is a company board (its hiring system and board token, as greenhouse:acme), or the host for a job with no board (an employer's own site).
+const slotOf = (ep) => (ep.token ? `${ep.system}:${ep.token}` : hostOf(ep.url));
+// The site a bot check pauses: the hiring system with all its hosts (graph.json applyHostNames), else the host.
+const siteOf = (ep) => applySystemOf(ep.url) || hostOf(ep.url);
+// After a bot check (a captcha stop), its whole site gets no new handout for `captchaPauseMinutes` (graph.json); other sites go on, and forms
+// already handed out finish. Read from the stops, so nothing else is stored.
+export function pausedSites(state, now = Date.now()) {
+  const ms = graph().captchaPauseMinutes * 60000;
+  return new Set((state.stops || []).filter((s) => s.kind === 'captcha' && now - Date.parse(s.at) < ms).map((s) => (state.jobs[s.key] || {}).employerPosting).filter(Boolean).map(siteOf));
+}
 export function applyNext(ctx) {
   const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
   const queue = [];
@@ -178,11 +187,9 @@ export function applyNext(ctx) {
     if (done >= limit) return out({ refused: 'period_max', limit, done });
     room = limit - done;
   }
-  const hostLast = new Set(activeLessons(overlay, now).filter((l) => l.effect === 'host_last').map((l) => l.subject));
-  const cands = Object.values(state.jobs)
-    .filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow))
-    .sort((a, b) => Number(hostLast.has(a.ats)) - Number(hostLast.has(b.ats)));
-  const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => hostOf(j.employerPosting.url)));
+  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow));
+  const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
+  const paused = pausedSites(state, now);
   const handouts = [];
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
@@ -191,17 +198,22 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: why });
       continue;
     }
-    const host = hostOf(job.employerPosting.url);
-    if (all && busy.has(host)) {
-      queue.push({ key: job.key, reason: 'host_busy' }); // waits for its host to free up; never parked
+    if (paused.has(siteOf(job.employerPosting))) {
+      queue.push({ key: job.key, reason: 'site_paused' }); // a bot check paused its site; never parked
       continue;
     }
+    const slot = slotOf(job.employerPosting);
+    if (all && busy.has(slot)) {
+      queue.push({ key: job.key, reason: 'host_busy' }); // waits for its board to free up; never parked
+      continue;
+    }
+    const host = hostOf(job.employerPosting.url);
     const fillOnly = isFillOnly(job, overlay, profile);
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
     handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
-    busy.add(host);
+    busy.add(slot);
     if (!all || dry || handouts.length >= room) break;
   }
   if (handouts.length) return out({ handout: handouts[0], handouts });

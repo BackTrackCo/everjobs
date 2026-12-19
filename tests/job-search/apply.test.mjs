@@ -187,8 +187,7 @@ test('an excluded company is refused before the unattended rules, in both modes 
 });
 
 test('unattended: rules and lessons from the person and the skill', () => {
-  const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [{ effect: 'host_attended', subject: 'lever', expires: new Date(NOW + 864e5).toISOString() }, { effect: 'company_attended', subject: 'Hooli', expires: new Date(NOW + 864e5).toISOString() }] };
-  assert.equal(ap.unattendedRuleFailure(ready({ ats: 'lever' }), profile(), o, NOW), 'lesson_host_attended');
+  const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [{ effect: 'company_attended', subject: 'Hooli', expires: new Date(NOW + 864e5).toISOString() }] };
   assert.equal(ap.unattendedRuleFailure(ready({ company: 'Hooli' }), profile(), o, NOW), 'lesson_company_attended');
 });
 
@@ -309,15 +308,6 @@ test('a person who works only remote records consent with no city; an empty plac
   assert.notEqual(ap.unattendedRuleFailure(ready(), remoteOnly, empty(), NOW), 'place_not_in_rules');
   assert.notEqual(wants.wantsVersion(remoteOnly), ready().wantsFor, 'a verdict judged for another list does not count');
   assert.equal(ap.jobFailure({ job: ready(), state: stateWith(ready()), profile: remoteOnly, overlay: empty(), mode: 'unattended', now: NOW }), 'review_due');
-});
-
-test('hand-out order: a host with a "go last" lesson comes after the others', () => {
-  const a = ready({ ats: 'lever' });
-  const b = ready();
-  const s = stateWith(a, b);
-  for (const j of [a, b]) s.approvals[j.key] = { sheetHash: 'sh1' };
-  const o = { rules: [], lessons: [{ effect: 'host_last', subject: 'lever', expires: new Date(NOW + 864e5).toISOString() }] };
-  assert.equal(run(s, { overlay: o }).handout.key, b.key);
 });
 
 test('a changed posting clears its placeFit verdict so unattended apply fails closed', async () => {
