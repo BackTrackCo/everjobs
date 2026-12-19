@@ -142,7 +142,7 @@ test('every curated path pattern, with sample values, is allowed by the recorded
   assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /robots/i);
 });
 
-test('one request at a time at the fixed pace; jobs go through the employer-posting steps', async () => {
+test('one request at a time at the fixed pace; jobs are kept for review', async () => {
   reset();
   const f = ycFetch();
   const sleep = paced();
@@ -159,12 +159,8 @@ test('one request at a time at the fixed pace; jobs go through the employer-post
   assert.equal(r.fetched, 4);
   const jobs = Object.values(store.loadState().jobs);
   assert.equal(jobs.length >= 3, true);
-  const med = jobs.find((j) => j.company === 'Medplum');
-  assert.ok(med.employerPosting && ['exact', 'confirmed'].includes(med.employerPosting.confidence), 'the employer board is found from the company name and website');
   const kar = jobs.find((j) => j.company === 'Karat Financial');
-  assert.equal(kar.unresolved, 'yc_platform_only');
-  assert.match(kar.workAtStartupUrl, /^https:\/\/www\.ycombinator\.com\/companies\/karat-financial\/jobs\//);
-  assert.match(report.renderReport(store.loadState(), { rules: [], lessons: [] }, { now: NOW }), /Karat Financial: a Y Combinator job with no employer posting found; apply at its Y Combinator link\. https:\/\/www\.ycombinator\.com\/companies\/karat-financial\/jobs\//);
+  assert.equal(kar.employerPosting, null, 'a job that only YC lists has no posting of its own');
   assert.equal(store.loadState().routed.lastSearchAt, null, 'a YC read is not a routed search round');
   // the same page again: nothing is fetched twice
   const again = await yc.runYc({ fetch: ycFetch(), profile, sleep: paced(), now: NOW });
@@ -203,7 +199,6 @@ test('a YC job keeps the pay, the whole place, the experience and the work type 
   await yc.runYc({ fetch: ycFetch(), profile, sleep: paced(), now: NOW });
   // the recorded listing: Karat Financial, "Los Angeles, CA, US / Remote (US)", "$120K - $170K", "6+ years", "Full-time"
   const kar = Object.values(store.loadState().jobs).find((j) => j.company === 'Karat Financial');
-  assert.equal(kar.unresolved, 'yc_platform_only', 'a job that only YC lists');
   assert.equal(kar.salary, '120000-170000 USD/year');
   assert.equal(kar.rawLocation, 'Los Angeles, CA, US / Remote (US)');
   assert.equal(kar.city, 'Los Angeles');

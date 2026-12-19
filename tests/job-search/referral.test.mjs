@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -26,6 +27,7 @@ const reset = (jobs = [], profile = prof()) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   J('profile', 'set', JSON.stringify(profile));
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profile); });
 };
 const job = (n, company, over = {}) => mkJob({ key: `https://jobs.site${n}.test/${company}/jobs/${n}`, status: 'apply_ready', company, title: 'Software Engineer', city: 'Berlin', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), employerPosting: { url: `https://jobs.site${n}.test/${company}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' }, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] }, ...over });
 const profileFile = () => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
@@ -171,6 +173,7 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   J('referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'referral_pending');
   assert.equal(J('approve', a.key).json.why, 'referral_pending');
+  J('ask', 'approve');
   assert.equal(J('approve', '--all').code, 2, 'nothing to approve');
   const list = work.buildWorkList(store.loadState(), empty, Date.now(), profileFile());
   assert.ok(!list.items.some((i) => i.key === a.key), 'no apply_ready item asks the model for a yes');

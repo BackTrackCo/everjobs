@@ -46,9 +46,6 @@ test('a job the skill plans to apply to is prepared with no question and no shor
   assert.equal(s.jobs[a.key].status, 'apply_ready');
   assert.equal(s.jobs[b.key].status, 'reviewed', 'outside this period\'s most');
   assert.ok(!work.buildWorkList(s, empty, Date.now(), profile).items.some((i) => i.reason === 'prepare_due'), 'no prepare item for the model');
-  // a posting that is not exact or confirmed is not planned
-  reset([planned(3, { employerPosting: { ...planned(3).employerPosting, confidence: 'unconfirmed' } })]);
-  assert.deepEqual((await prep.prepareInCode({ fetch: null, profile })).ready, []);
 });
 
 test('a planned job shortlisted in this pass gets its Greenhouse questions in the same pass; only a fetch that ran and failed goes to the model', async () => {
@@ -147,7 +144,7 @@ test('attended: an answer to a field the writer left blank is on the next approv
 });
 
 test('in an auto mode nobody is asked: a missing fact holds the job as needs_facts', async () => {
-  const j = planned(5, { questions: [...plain, student] });
+  const j = planned(5, { questions: [...plain, student], fit: 95 });
   const profile = reset([j], { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new' });
   await prep.prepareInCode({ fetch: null, profile });
   const held = store.loadState().jobs[j.key];
@@ -159,7 +156,7 @@ test('the mode description says it prepares, shows and waits for the yes', () =>
   assert.match(qs.startQuestions().questions[0].options[0].description, /show you, and send each one after your yes/, 'the recommended way waits for the yes');
 });
 
-const mine = (n, fit, company) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company, fit, title: `Role ${n}`, v: 1 });
+const mine = (n, fit, company) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, company, fit, title: `Role ${n}`, v: 1 });
 
 test('the default report is short: a count line, the planned jobs, what needs the person now, and the --all line; --all is the full report', () => {
   const ready = planned(6, { status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] } });

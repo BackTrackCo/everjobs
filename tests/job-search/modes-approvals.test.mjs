@@ -99,6 +99,7 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
+  J('ask', 'approve');
   assert.equal(J('approve', '--all', '--fill-only').json.fillOnly, true);
   assert.equal(store.loadState().jobs[c.key].fillOnly, true);
 });
@@ -106,8 +107,8 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
 test('"Approve all listed" covers only the sheets the report lists: in auto_no_new a fit job with a draft waits for its own yes', () => {
   const sent = ready(11, { mark: 'fit', fit: 95 });
   const drafted = ready(12, { mark: 'fit', fit: 95, sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
-  const possible = ready(13, { mark: 'possible', fit: 70 });
-  reset([sent, drafted, possible], { applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
+  const possible = ready(13, { mark: 'possible', fit: 95 });
+  reset([sent, drafted, possible], { applyMode: 'auto_no_new', unattended: { hosts: ['*'], minScore: 0 }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
   assert.match(J('report').stdout, /Need your yes \(1\)/);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key), [possible.key]);
   assert.equal(J('approve', '--all').code, 0);
@@ -179,14 +180,14 @@ test('J open opens the exact https URL in the default browser, allows a deny-lis
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {
-    const j = ready(11, { otherSystem: { system: 'linkedin.com', url: 'https://www.linkedin.com/jobs/view/9' } });
+    const j = ready(11, { parked: { key: 'login', reasons: ['login'] } });
     reset([j]);
     const item = work.workList({ now: NOW }).items.find((i) => i.key === j.key);
-    assert.equal(item.reason, 'open_ready', 'a job on a deny-listed host falls back to opening the page');
+    assert.equal(item.reason, 'open_ready', 'a job the browser stopped at falls back to opening its page');
     assert.equal(item.waitsForPerson, true);
     const r = J('open', j.key);
     assert.equal(r.json.opened, 1, r.stdout);
-    assert.deepEqual(f.urls(), ['https://www.linkedin.com/jobs/view/9']);
+    assert.deepEqual(f.urls(), [j.employerPosting.url]);
     assert.ok(store.loadState().jobs[j.key].openedAt);
     assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === j.key && i.reason === 'open_ready'), false, 'opened pages are not due again');
     J('submitted', j.key);

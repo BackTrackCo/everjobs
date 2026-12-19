@@ -79,7 +79,7 @@ export function referralHold(profile, job) {
 }
 
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
-const planned = (j) => LIVE.includes(j.status) && j.employerPosting && ['exact', 'confirmed'].includes(j.employerPosting.confidence);
+const planned = (j) => LIVE.includes(j.status) && Boolean(j.employerPosting);
 
 // The message the person sends to ask for the referral, built in code with no model: the role title and the job link of the best planned
 // job at the company, at most 300 characters (the title is cut to fit; the link never is). A draft the person asked for in chat replaces

@@ -16,6 +16,7 @@ const work = await import(`${S}work.mjs`);
 const up = await import(`${S}uploads.mjs`);
 const verify = await import(`${S}verify.mjs`);
 const apply = await import(`${S}apply.mjs`);
+const wants = await import(`${S}wants.mjs`);
 const approval = await import(`${S}approval.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const report = await import(`${S}report.mjs`);
@@ -48,6 +49,7 @@ function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', pl
     for (const j of jobs) s.jobs[j.key] = j;
   });
   J('profile', 'set', JSON.stringify(profile));
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wants.wantsVersion(JSON.parse(fs.readFileSync(path.join(stateDir(), 'profile.json'), 'utf8'))); });
 }
 
 const mkReadyJob = (n, company, over = {}) => mkJob({
@@ -282,62 +284,6 @@ test('R3 #4: stageUpload writes .gitignore inside .job-search-upload so git stat
   }
 });
 
-const lookupJob = (n) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${n}`, employerWebsite: `co${n}.test`, fit: 80 });
-// ---- Finding 5: round lock heartbeat keeps long rounds locked ----------------------------------------------------
-test('R3 #5: routedRounds refreshes roundLock.at while running so long rounds never lose the lock', async () => {
-  reset([lookupJob(1), lookupJob(2)], { search: { role: 'software engineer', place: 'New York City' } });
-  let virtualNow = NOW;
-  const lockSnapshots = [];
-  const client = {
-    timeouts: router.TIMEOUTS,
-    async start() {},
-    async close() {},
-    async request() {
-      virtualNow += 10 * 60 * 1000; // simulate a slow 10-minute step
-      await new Promise((r) => setTimeout(r, 35));
-      const l = store.loadState().routed.roundLock;
-      if (l) lockSnapshots.push(Date.parse(l.at));
-      return { status: 'failed', reason: 'test stop' };
-    },
-  };
-  await routed.routedRounds({
-    profile: { search: { role: 'software engineer', place: 'New York City' } },
-    fetch: fakeFetch({}),
-    client,
-    now: NOW,
-    lockBeatMs: 10,
-    clock: () => virtualNow,
-  });
-  assert.ok(lockSnapshots.length >= 2, `expected multiple snapshots, got ${lockSnapshots.length}`);
-  assert.ok(lockSnapshots.at(-1) >= NOW + 20 * 60 * 1000, 'lock timestamp advanced past 15m TTL during the run');
-  assert.equal(store.loadState().routed.roundLock, null, 'lock dropped on completion');
-});
-
-// ---- Finding 6: busy router.lock does not drop search round silently ---------------------------------------------
-test('R3 #6: busy router.lock records held router_busy without stamping lastSearchAt or marking a lookup tried', async () => {
-  reset([lookupJob(1)], { search: { role: 'software engineer', place: 'New York City' } });
-  const lockFile = path.join(process.env.TENJIN_SKILLS_DIR, 'router.lock');
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
-  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, token: 'busy-holder', at: Date.now() }));
-  try {
-    const log = await routed.routedRounds({
-      profile: { search: { role: 'software engineer', place: 'New York City' } },
-      fetch: fakeFetch({}),
-      client: new router.RouterClient({ bin: null }),
-      now: NOW,
-      lock: { lockFile, timeoutMs: 30, pollMs: 10 },
-    });
-    const paid = log.filter((e) => e.need);
-    assert.ok(paid.length > 0 && paid.every((e) => e.status === 'router_busy'), JSON.stringify(log));
-    const st = store.loadState();
-    assert.equal(st.routed.lastSearchAt, null, 'lastSearchAt must not be stamped when blocked by router.lock');
-    assert.equal((st.jobs['https://www.example-jobs.test/view/1'].routedTried || {}).careers_page, undefined, 'a lookup that did not run is not marked tried: it retries on the next tick');
-    assert.ok(st.held.some((h) => /router_busy/.test(h.detail)), 'held records router_busy');
-  } finally {
-    fs.rmSync(lockFile, { force: true });
-  }
-});
-
 // ---- Finding 7: changing referrer clears the stale draft -----------------------------------------------------------
 test('R3 #7: changing referrer via referral name or referral list set clears the saved draft', () => {
   reset([mkReadyJob(7, 'Acme Placeholder')]);
@@ -414,20 +360,22 @@ test('R3 #9: unattended place guard fails closed on review placeFit verdict, val
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(13, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'unsure' }), parisRule, empty, NOW), 'place_not_in_rules');
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(14, 'Acme', { city: 'London, ON', country: 'CA', placeFit: undefined }), londonRule, empty, NOW), 'place_not_in_rules');
   assert.equal(apply.unattendedRuleFailure(mkReadyJob(15, 'Acme', { city: 'Cambridge, MA', country: 'US', placeFit: 'unsure' }), cambridgeRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes', placeFitFor: ['Paris, France'] }), parisRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined, placeFitFor: undefined }), { ...parisRule, search: { remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
+  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes' }), parisRule, empty, NOW), null);
+  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined }), { ...parisRule, search: { remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
 
-  // rank op records and validates placeFit with the place list it was judged against; later other places make it count for nothing.
-  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, placeFitFor: undefined });
+  // rank op records and validates placeFit and the wants it judged; a later change of the person's places makes the verdict stale.
+  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
   reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: U });
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'yes', placeFitFor: 'United States', line: 'x' }])).code, 2, 'placeFitFor is a list');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 92, mark: 'fit', placeFit: 'yes', placeFitFor: ['United States'], line: 'US match' }])).code, 0);
-  assert.equal(store.loadState().jobs[j.key].placeFit, 'yes');
-  assert.deepEqual(store.loadState().jobs[j.key].placeFitFor, ['United States']);
+  store.updateState((s) => { s.jobs[j.key].reviewRead = { wants: wants.wantsVersion({ places: ['United States'] }), at: '2026-12-01T00:00:00Z' }; });
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', line: 'US match' }])).code, 0);
+  const ranked = store.loadState().jobs[j.key];
+  assert.equal(ranked.placeFit, 'yes');
+  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');
+  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'] }), 'other places are other wants');
   const usRule = { places: ['United States'], unattended: U };
-  assert.equal(apply.unattendedRuleFailure({ ...store.loadState().jobs[j.key], fit: 92 }, usRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure({ ...store.loadState().jobs[j.key], fit: 92 }, parisRule, empty, NOW), 'place_not_in_rules', 'a verdict for other places counts for nothing');
+  assert.equal(apply.unattendedRuleFailure({ ...ranked, fit: 92 }, usRule, empty, NOW), null);
+  assert.equal(apply.jobFailure({ job: { ...ranked, fit: 92 }, state: store.loadState(), profile: { ...usRule, places: ['Paris, France'] }, overlay: empty, mode: 'unattended', now: NOW }), 'review_due', 'a verdict judged for other places waits for a new review');
 });
 
 // ---- Finding 10: company context in writing prompts & generic draft specificity flag -----------------------------

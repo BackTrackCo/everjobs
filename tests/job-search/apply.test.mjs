@@ -7,15 +7,18 @@ const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
+const wants = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const GUARD = { ok: true };
 const DS_OFF = { enabled: false };
 const empty = () => ({ rules: [], lessons: [] });
 // What the person said for sending automatically; the places are the search's.
-const U = { excludeCompanies: ['Evilcorp'], excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
+const U = { excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhouse', 'lever'] };
+const guarded = () => ({ rules: [{ id: 'g', effect: 'exclude_company', value: 'Evilcorp' }], lessons: [] });
 // Sending automatically is the only mode with unattended submits; the attended checks never read it.
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 const run = (state, o = {}) => ap.applyNext({ state, profile: profile(), overlay: empty(), mode: 'attended', now: NOW, batchOpen: true, ...o });
 
@@ -41,7 +44,7 @@ test('both modes: each common check holds the job', () => {
   const cases = [
     ['platform_url', { employerPosting: { url: 'https://www.linkedin.com/jobs/view/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } }],
     ['host_not_allowed', { employerPosting: { url: 'http://jobs.acme.test/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' } }],
-    ['not_verified_recently', { verifiedAt: new Date(NOW - 25 * 3600000).toISOString() }],
+    ['no_apply_link', { employerPosting: null }],
     ['sheet_not_checked', { sheet: { hash: 'sh1', passed: false } }],
     ['sheet_not_checked', { sheet: null }],
     ['eeo_missing', { sheet: { hash: 'sh1', passed: true, eeoMissing: true } }],
@@ -92,8 +95,8 @@ test('a browser result with no Chrome tools holds the job: not handed out again,
 const consented = (extra = {}) => {
   const p = profile();
   const s = stateWith();
-  ap.recordConsent(s, p, empty(), NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(p, empty()) };
+  ap.recordConsent(s, p, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   Object.assign(s, extra);
   return s;
 };
@@ -102,20 +105,18 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
   const cases = [
     ['applies', {}, null],
     ['host not in the person\'s list', { ats: 'ashby' }, 'host_not_in_rules'],
-    ['the role is the review\'s fit mark: no title words are checked', { title: 'Account Manager' }, null],
+    ['a title with no role word: the review judged it, code never reads the title', { title: 'Member of Technical Staff' }, null],
     ['placeFit no', { city: 'Paris, TX', placeFit: 'no' }, 'place_not_in_rules'],
     ['placeFit unsure (fail closed)', { city: 'Cambridge, MA', placeFit: 'unsure' }, 'place_not_in_rules'],
     ['placeFit missing (fail closed)', { city: 'Berlin', placeFit: undefined }, 'place_not_in_rules'],
     ['remote job, remote not said', { city: '', remote: true, placeFit: undefined }, 'place_not_in_rules'],
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
-    ['a yes judged against other places', { placeFitFor: ['San Francisco'] }, 'place_not_in_rules'],
-    ['a yes with no place list', { placeFitFor: undefined }, 'place_not_in_rules'],
     ['level', { title: 'Junior Engineer' }, 'level_excluded'],
     ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
+    ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
-    ['a fit job above the floor and under the bar waits for the person', { fit: 89 }, 'score_below_unattended_bar'],
-    ['a fit job at the bar goes', { fit: ap.UNATTENDED_FIT_BAR }, null],
+    ['a fit job above the floor goes at any score', { fit: 76 }, null],
     ['a possible job never goes, whatever its score', { mark: 'possible', fit: 99 }, 'possible_job'],
     ['no mark fails closed', { mark: undefined }, 'no_fit_mark'],
     ['a warning review held', { warnings: ['layoffs announced'], holdWarnings: ['layoffs announced'] }, 'warning_blocks_unattended'],
@@ -124,7 +125,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
   ];
   for (const [name, over, expected] of cases) {
     const j = ready(over);
-    assert.equal(ap.unattendedRuleFailure(j, profile(), empty()), expected, name);
+    assert.equal(ap.unattendedRuleFailure(j, profile(), guarded()), expected, name);
   }
   // the person's own settings check nothing when they are not set: any hiring system, any level
   const unset = { ...profile(), unattended: { minScore: 70 } };
@@ -160,24 +161,27 @@ test('a posting keeps all of its pay ranges, each with its own currency, for the
   assert.equal(payOf(`The estimated total compensation for this role is $115,500. ${'Benefits text. '.repeat(30)}Life insurance of 2x your salary (up to $525k).`), '$115,500');
 });
 
-test('unattended place verdicts: a remote job needs a yes, and a verdict judged against other places counts for nothing', () => {
+test('unattended place verdicts: a remote job needs a yes, and a verdict judged against other places is stale', () => {
   // (a) a "Remote - US only" job the review judged no for a person in Canada: allowing remote work never skips the verdict
-  const usOnly = ready({ city: '', region: '', remote: true, placeFit: 'no', placeFitFor: ['Toronto'] });
+  const usOnly = ready({ city: '', region: '', remote: true, placeFit: 'no' });
   assert.equal(ap.unattendedRuleFailure(usOnly, { places: ['Toronto'], search: { remote: true }, unattended: U }, empty()), 'place_not_in_rules');
-  // (b) a yes judged against San Francisco, then the person moves their search to New York: the old verdict counts for nothing
-  const sf = ready({ city: 'San Francisco', placeFit: 'yes', placeFitFor: ['San Francisco'] });
-  assert.equal(ap.unattendedRuleFailure(sf, { places: ['New York'], unattended: U }, empty()), 'place_not_in_rules');
-  assert.equal(ap.unattendedRuleFailure(ready({ city: 'New York', placeFit: 'yes', placeFitFor: ['New York'] }), { places: ['New York'], unattended: U }, empty()), null);
-  // the review is handed the places as the person set them last, never a list an older setup copied into the unattended rules
+  // (b) a yes judged for Berlin, then the person moves to New York: the verdict names the wants it judged, so it waits for a new review
+  const sf = ready({ city: 'San Francisco' });
+  const moved = { ...profile(), places: ['New York'] };
+  assert.notEqual(wants.wantsVersion(moved), sf.wantsFor);
+  const s = consented();
+  s.jobs[sf.key] = sf;
+  assert.equal(run(s, { mode: 'unattended' }).handout.key, sf.key, 'the same wants: handed out');
+  assert.equal(ap.jobFailure({ job: sf, state: s, profile: moved, overlay: empty(), mode: 'unattended', now: NOW }), 'review_due');
+  // the review is handed the person's places to judge against
   const st = stateWith(mkJob({ status: 'new' }));
-  const stale = { places: ['New York'], unattended: { ...U, places: ['Berlin'] } };
-  assert.deepEqual(work.buildWorkList(st, empty(), NOW, stale).items.find((i) => i.reason === 'new_job').places, ['New York']);
-  assert.equal(ap.unattendedRuleFailure(ready({ city: 'New York', placeFit: 'yes', placeFitFor: ['New York'] }), stale, empty()), null);
+  const item = work.buildWorkList(st, empty(), NOW, { places: ['New York'], unattended: { ...U } }, { groups: true }).items.find((i) => i.reason === 'new_job');
+  assert.deepEqual(item.places, ['New York']);
 });
 
 test('an excluded company is refused before the unattended rules, in both modes and also for a job the person kept', () => {
   const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [] };
-  for (const [name, p, over, overlay] of [['profile list', profile(), { company: 'Evilcorp' }, empty()], ['rule', profile(), { company: 'Globex Inc' }, o], ['kept job', profile(), { company: 'Evilcorp', kept: true }, empty()]]) {
+  for (const [name, p, over, overlay] of [['rule', profile(), { company: 'Globex' }, o], ['kept job', profile(), { company: 'Globex', kept: true }, o]]) {
     for (const mode of ['attended', 'unattended']) assert.equal(ap.jobFailure({ job: ready(over), state: stateWith(), profile: p, overlay, mode, now: NOW }), 'company_excluded', `${name}, ${mode}`);
   }
 });
@@ -194,34 +198,64 @@ test('unattended: no submit without a recorded consent', () => {
   assert.equal(run(s, { mode: 'unattended' }).refused, 'no_consent');
 });
 
-test('unattended: a changed rules hash needs a new consent', () => {
+test('unattended: whatever the person changes in their own settings or rules, sending goes on and the test form yes and the email yes stay', async () => {
+  const em = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
+  const change = {
+    'a higher floor': { profile: { ...profile(), unattended: { ...U, minScore: 85 } } },
+    'a lower floor': { profile: { ...profile(), unattended: { ...U, minScore: 50 } } },
+    'a host no longer skipped': { profile: { ...profile(), unattended: { ...U, hosts: ['greenhouse', 'lever', 'ashby'] } } },
+    'a daily limit': { overlay: { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 20, perDay: 20 } }], lessons: [] } },
+    'a company no longer skipped': { overlay: empty() },
+    'a new rule': { overlay: { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] } },
+  };
+  for (const [what, o] of Object.entries(change)) {
+    const j = ready();
+    const s = consented({ consent: { ...consented().consent, email: { at: new Date(NOW).toISOString() } } });
+    s.jobs[j.key] = j;
+    const r = run(s, { mode: 'unattended', ...o });
+    assert.equal(r.refused, null, `${what}: sending goes on`);
+    assert.equal(ap.consentStatus(s).ok && ap.dryRunDone(s) && em.emailConsentCurrent(s), true, `${what}: the three yes stay`);
+  }
+  // the person changing their own search needs no new yes: the verdict names the wants it judged, so the Berlin verdict is reviewed again
   const j = ready();
   const s = consented();
   s.jobs[j.key] = j;
-  assert.ok(run(s, { mode: 'unattended' }).handout);
-  const changed = { ...profile(), unattended: { ...U, minScore: 50 } };
-  assert.equal(run(s, { mode: 'unattended', profile: changed }).refused, 'rules_changed');
-  // the person changing their own search needs no new yes: the gate reads the new places, and the Berlin verdict no longer counts
   const moved = run(s, { mode: 'unattended', profile: { ...profile(), places: ['Munich'] } });
-  assert.deepEqual([moved.refused, moved.queue], [null, [{ key: j.key, reason: 'place_not_in_rules' }]]);
-  const withRule = { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] };
-  assert.equal(run(s, { mode: 'unattended', overlay: withRule }).refused, 'rules_changed');
+  assert.deepEqual([moved.refused, moved.queue], [null, [{ key: j.key, reason: 'review_due' }]]);
 });
 
 test('unattended: the dry run never hands out a submit, and submit needs the confirmed dry run', () => {
   const j = ready();
   const s = consented();
   s.jobs[j.key] = j;
-  s.consent.dryRun = { records: [], confirmedAt: null, rulesHash: null };
+  s.consent.dryRun = { records: [], confirmedAt: null };
   const dry = run(s, { mode: 'unattended' });
   assert.equal(dry.handout.dryRun, true);
   assert.equal(dry.handout.submit, false);
-  assert.throws(() => ap.confirmDryRun(s, profile(), empty()), /no records/);
+  assert.throws(() => ap.confirmDryRun(s), /no records/);
   ap.recordDryRun(s, { key: j.key, fields: {} });
-  ap.confirmDryRun(s, profile(), empty(), NOW);
+  ap.confirmDryRun(s, NOW);
   const live = run(s, { mode: 'unattended' });
   assert.equal(live.handout.dryRun, false);
   assert.equal(live.handout.submit, true);
+});
+
+test('only an explicit hiring system limit restricts the form site, including at the last submit check', async () => {
+  const { maySubmit } = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
+  const job = ready({ ats: null, employerPosting: { url: 'https://jobs.eu.lever.co/acme/7', source: 'browser' } });
+  const s = consented();
+  s.jobs[job.key] = job;
+  const h = run(s, { mode: 'unattended' }).handout;
+  assert.equal(h?.submit, true);
+  job.inFlight = { at: new Date(NOW).toISOString(), host: h.host, mode: 'unattended', submit: true, sheetHash: h.sheetHash };
+  const may = (hosts) => maySubmit(s, { ...profile(), unattended: { hosts } }, empty(), job.key, h.sheetHash, true, { now: NOW, mode: 'unattended' });
+  assert.deepEqual(may(['lever']), { ok: true });
+  assert.deepEqual(may(['greenhouse']), { ok: false, why: 'host_not_in_rules' });
+  const other = ready({ employerPosting: { url: 'https://jobs.lever.co.example.test/acme/7', source: 'lookup' } });
+  assert.equal(ap.unattendedRuleFailure(other, profile(), empty()), 'host_not_in_rules');
+  for (const hosts of [undefined, [], ['*']]) {
+    assert.equal(ap.unattendedRuleFailure(other, { unattended: { hosts } }, empty()), null);
+  }
 });
 
 test('unattended: the last submit check says no when a board refresh after the handout cleared the place verdict', async () => {
@@ -236,7 +270,6 @@ test('unattended: the last submit check says no when a board refresh after the h
   assert.deepEqual(may(), { ok: true });
   // the refresh found a changed posting (dedupe.mjs deletes the verdict), so the job waits for a new review or the person's yes
   delete j.placeFit;
-  delete j.placeFitFor;
   assert.deepEqual(may(), { ok: false, why: 'place_not_in_rules' });
 });
 
@@ -257,7 +290,7 @@ test('unattended refuses to start without an open batch', () => {
 
 test('consent needs a place in the search, and no EEO text or rules of its own; no rule or lesson can record it', () => {
   const s = stateWith();
-  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: U }, empty()), /no place/);
+  assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).', unattended: U }), /no place/);
   assert.equal(s.consent.unattended, null);
   assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'the unattended consent needs no EEO text and no unattended rules');
   for (const effect of ['unattended_consent', 'consent']) assert.throws(() => ov.addRule({ effect, value: true, words: 'yes do it' }), /vocabulary/);
@@ -268,14 +301,14 @@ test('a person who works only remote records consent with no city; an empty plac
   const remoteOnly = { places: [], search: { remote: true }, unattended: U };
   assert.deepEqual(ap.unattendedProblems(remoteOnly), []);
   const s = stateWith();
-  assert.ok(ap.recordConsent(s, remoteOnly, empty(), NOW).at, 'consent recorded');
+  assert.ok(ap.recordConsent(s, remoteOnly, NOW).at, 'consent recorded');
   for (const p of [{ places: [] }, { places: [], search: { remote: false } }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), { ...p, unattended: U }, empty(), NOW), /no place/);
+    assert.throws(() => ap.recordConsent(stateWith(), { ...p, unattended: U }, NOW), /no place/);
   }
-  // the review judges a remote job against the empty list, and that verdict passes the place gate
-  const p = remoteOnly;
-  assert.notEqual(ap.unattendedRuleFailure(ready({ placeFitFor: [] }), p, empty(), NOW), 'place_not_in_rules');
-  assert.equal(ap.unattendedRuleFailure(ready({ placeFitFor: ['Berlin'] }), p, empty(), NOW), 'place_not_in_rules', 'a verdict judged for another list does not count');
+  // the review's verdict decides the place; one judged for other wants is stale and is reviewed again
+  assert.notEqual(ap.unattendedRuleFailure(ready(), remoteOnly, empty(), NOW), 'place_not_in_rules');
+  assert.notEqual(wants.wantsVersion(remoteOnly), ready().wantsFor, 'a verdict judged for another list does not count');
+  assert.equal(ap.jobFailure({ job: ready(), state: stateWith(ready()), profile: remoteOnly, overlay: empty(), mode: 'unattended', now: NOW }), 'review_due');
 });
 
 test('hand-out order: a host with a "go last" lesson comes after the others', () => {
@@ -294,21 +327,51 @@ test('a changed posting clears its placeFit verdict so unattended apply fails cl
   const s = stateWith(j);
   mergeJobs(s, [{ ...j, city: 'Paris, TX' }], new Date(NOW).toISOString());
   assert.equal(s.jobs[j.key].placeFit, undefined);
-  assert.equal(s.jobs[j.key].placeFitFor, undefined);
   assert.equal(ap.unattendedRuleFailure(s.jobs[j.key], profile(), empty(), NOW), 'place_not_in_rules');
   assert.match(webPlan({ search: { role: 'Software Engineer', place: 'Berlin', remote: false } }, 0, null, NOW).returns, /"status":"fulfilled"/);
 });
 
-test('the unattended bar is one named constant, 90, and a fit job under it waits for the person\'s yes', () => {
-  assert.equal(ap.UNATTENDED_FIT_BAR, 90);
-  const under = ready({ fit: 85 });
-  const s = stateWith(under);
-  const q = run({ ...s, consent: consented().consent }, { mode: 'unattended' });
-  assert.equal(q.handout, null, 'not handed out with no person');
-  assert.deepEqual(q.queue.map((x) => x.reason), ['score_below_unattended_bar']);
-  // the same job is handed out in an attended batch once the person has said yes
-  const att = stateWith(ready({ fit: 85 }));
+test('there is no score bar: a fit job at 76 goes by itself and a possible job at 85 does not', () => {
+  const q = run({ ...stateWith(ready({ fit: 76 })), consent: consented().consent }, { mode: 'unattended' });
+  assert.ok(q.handout, 'a fit job goes at 76');
+  const p = run({ ...stateWith(ready({ mark: 'possible', fit: 85 })), consent: consented().consent }, { mode: 'unattended' });
+  assert.equal(p.handout, null, 'not handed out with no person');
+  assert.deepEqual(p.queue.map((x) => x.reason), ['possible_job']);
+  const att = stateWith(ready({ mark: 'possible', fit: 85 }));
   att.approvals[Object.keys(att.jobs)[0]] = { sheetHash: 'sh1', at: new Date(NOW).toISOString() };
   assert.ok(run(att).handout, 'attended: the yes decides, not the score');
 });
 
+
+test('the rest of the sending guard is unchanged by the one judging pass: each other condition still decides as before', () => {
+  const p = profile();
+  const f = (over, prof = p) => ap.unattendedRuleFailure(ready(over), prof, empty(), NOW);
+  assert.equal(f({}), null);
+  assert.equal(f({ placeFit: 'unsure' }), 'place_not_in_rules');
+  assert.equal(f({ holdWarnings: ['stealth company'] }), 'warning_blocks_unattended');
+  assert.equal(f({ mark: 'possible', fit: 95 }), 'possible_job');
+  assert.equal(f({ fit: 60 }), 'score_below_rule', 'under the person\'s own line');
+  assert.equal(f({ title: 'Junior Engineer' }), 'level_excluded');
+  assert.equal(f({ kept: true, placeFit: 'no', mark: 'possible', fit: 10 }), null, 'a job the person kept is theirs');
+});
+
+test('the consent is the one yes of the switch: no later change of the person turns it off', () => {
+  const s = store.emptyState();
+  ap.recordConsent(s, profile(), NOW);
+  for (const minScore of [0, 60, 75, 85]) assert.equal(ap.consentStatus(s, { ...profile(), unattended: { ...U, minScore } }).ok, true, `floor ${minScore}`);
+  assert.deepEqual(ap.consentStatus({ consent: { unattended: null } }), { ok: false, reason: 'no_consent' });
+});
+
+test('a floor of the person never makes a job go out by itself that the lines call possible or skipped, and the guard reads the same as before the one pass', () => {
+  const { fit: FIT, possible: POSSIBLE } = graph().judge;
+  const HIGH = Math.min(100, FIT + 15);
+  for (const [floor, number, goes] of [[0, POSSIBLE - 1, false], [0, 100, true], [FIT - 10, FIT - 5, false], [FIT - 10, FIT + 5, true], [HIGH, HIGH - 5, false], [HIGH, HIGH, true], [POSSIBLE, POSSIBLE - 1, false], [POSSIBLE, POSSIBLE + 1, false]]) {
+    const p = { ...profile(), unattended: { ...U, minScore: floor } };
+    const mark = store.markOf(number) || 'possible';
+    const j = ready({ fit: number, mark });
+    const fail = ap.unattendedRuleFailure(j, p, empty(), NOW);
+    assert.equal(fail === null, goes, `floor ${floor}, number ${number}: ${fail}`);
+    assert.equal(ap.unattendedNeedsYes(j, empty(), NOW), mark !== 'fit', `needs a yes: floor ${floor}, number ${number}`);
+    assert.equal(ap.underFloor(j, p), number < floor, `under the floor: floor ${floor}, number ${number}`);
+  }
+});

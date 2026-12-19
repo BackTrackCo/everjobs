@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
@@ -22,6 +23,7 @@ const reset = (extra = {}, profile = {}) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState(), extra); });
   J('profile', 'set', JSON.stringify(profile));
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profile); });
 };
 const lead = (i, over = {}) => ({ url: `hn:${i}`, key: `hn:${i}`, source: 'hn', channel: 'email', author: `poster${i}`, handle: null, email: `hire${i}@acme${i}.test`, emailFromPost: true, employer: `Acme${i}`, role: 'Engineer', place: '', excerpt: 'x', status: 'new', intro: { channel: 'email', subject: 'Hello', text: 'hi' }, ...over });
 const ready = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, fit: 90, verifiedAt: new Date(NOW).toISOString(), sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] }, ...over });
@@ -137,7 +139,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 test('42: the email wording follows the email consent under the real profile', () => {
   reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
-  store.updateState((s) => em.recordEmailConsent(s, profile, empty));
+  store.updateState((s) => em.recordEmailConsent(s));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /will be sent to the addresses the posters published/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /none goes without it/);
@@ -171,7 +173,7 @@ test('45: no "watcher: stopped" line while a round is open, so a restart is not 
   reset({ jobs: { [j.key]: j }, watcherEver: true });
   const before = J('work');
   assert.equal(before.json.watcher, 'stopped');
-  J('work', '--commit');
+  J('work', '--commit', '--groups');
   const during = J('profile', 'get');
   assert.equal(during.json.watcher, undefined, 'a round is open: start the watcher last');
   store.updateState((s) => { s.claims = {}; });

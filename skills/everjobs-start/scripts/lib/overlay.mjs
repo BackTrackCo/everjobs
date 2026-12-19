@@ -1,9 +1,8 @@
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { graph } from './graph.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
-import { companyExcludedBy } from './employer.mjs';
+import { guardExact, guardOf, mergeGuards, sameGuard } from './guards.mjs';
 import { placesOf } from './profile.mjs';
 
 const DAY = 86400000;
@@ -27,7 +26,7 @@ const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
   if (SINGLE_EFFECTS.has(a.effect)) return true;
-  if (TARGET_EFFECTS.has(a.effect)) return normVal(a.value) === normVal(b.value);
+  if (TARGET_EFFECTS.has(a.effect)) { const ga = guardOf(a); const gb = guardOf(b); return (ga ? normVal(ga.name) : normVal(a.value)) === (gb ? normVal(gb.name) : normVal(b.value)); }
   return false;
 }
 
@@ -36,7 +35,7 @@ function sameRuleSlot(a, b) {
 // The word rules that were code drops. They are gone: the person's words go into the note, and the check judges each job against it.
 const MOVED_TO_NOTE = ['exclude_term', 'require_term', 'min_pay', 'employment_type', 'note'];
 // A rule of an older version with one of those effects does nothing now. It is never shown as a live rule: one notice line tells
-// what to do with it (its words go into the note, then the rule is removed). It still changes the consent hash, which fails closed.
+// what to do with it (its words go into the note, then the rule is removed).
 export const isOldRule = (r) => Boolean(r) && MOVED_TO_NOTE.includes(r.effect);
 export const liveRules = (overlay) => ((overlay && overlay.rules) || []).filter((r) => !isOldRule(r));
 export function oldRulesNotice(overlay) {
@@ -48,6 +47,8 @@ export function addRule({ effect, value = null, words, date }) {
   if (MOVED_TO_NOTE.includes(effect)) throw new Error(`${effect} is no longer a rule: code does not match words in a posting. Say it in the person's note (J prefs set --file <file>); the check reads the note with each job`);
   if (!graph().ruleEffects.includes(effect)) throw new Error(`rule effect not in the vocabulary: ${effect}`);
   if (!words || !String(words).trim()) throw new Error('a rule keeps the words the person said');
+  // A company guard names its company: a text, or {name, aliases, domains} (guards.mjs). The model resolves it once, here, and says it back.
+  if (['exclude_company', 'fill_only'].includes(effect) && value !== true && value !== 'all' && !guardOf({ value })) throw new Error(`${effect} names a company: --value "<its exact name>" with --aliases "<other names>" and --domain <its site>${effect === 'fill_only' ? ', or true for every job' : ''}`);
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;
@@ -56,6 +57,12 @@ export function addRule({ effect, value = null, words, date }) {
   }
   const today = date || new Date().toISOString().slice(0, 10);
   return mutate((o) => {
+    // A company guard that names a company already guarded is that rule, resolved further: one rule keeps its name, and gains the rest.
+    if (['exclude_company', 'fill_only'].includes(effect) && guardOf({ value })) {
+      const inc = guardOf({ value });
+      const old = (o.rules || []).find((r) => r.effect === effect && guardOf(r) && sameGuard(guardOf(r), inc));
+      if (old) value = mergeGuards(guardOf(old), inc);
+    }
     const candidate = { effect, value, words: String(words) };
     const prior = [];
     const kept = [];
@@ -136,13 +143,14 @@ export function deriveLessons(state, now = Date.now()) {
   return made;
 }
 
-// Rules take effect on a job. Returns drops (code removes) and warnings. The one drop is a company the person named (companyExcludedBy:
-// whole words of the normalized name, so "Acme Inc" matches "Acme" and "Acmetron" does not). Words in a posting, pay and job type are judged by the check.
+// Rules take effect on a job. Returns drops (code removes) and warnings. The one drop is a company the person named, on an exact match of the
+// name, an alias or the domain (guards.mjs). A near match is never dropped: it waits for the person's yes. Words in a posting, pay and job type
+// are judged by the check.
 export function applyRulesToJob(job, overlay, now = Date.now()) {
   const drops = [];
   const warnings = [];
   for (const r of (overlay && overlay.rules) || []) {
-    if (r.effect === 'exclude_company' && companyExcludedBy(job.company, r.value)) drops.push(`rule:exclude_company:${r.id}`);
+    if (r.effect === 'exclude_company' && guardExact(job, { rules: [r] }, 'exclude_company')) drops.push(`rule:exclude_company:${r.id}`);
   }
   return { drops, warnings };
 }
@@ -164,10 +172,4 @@ export function canonical(v) {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
   return JSON.stringify(v);
-}
-// The hash an unattended consent is bound to: the person's confirmed settings and rules.
-export function rulesHash(profile, overlay) {
-  // Limits and notifications only tighten what a submit may do, so they do not change the hash the consent is bound to.
-  const rules = (overlay.rules || []).filter((r) => !['period_max', 'notify_quiet_hours', 'notify_off', 'contact_count', 'fill_only', 'referral_delay_days', 'events_window_days'].includes(r.effect)).map((r) => [r.effect, r.value]).sort();
-  return crypto.createHash('sha256').update(canonical({ unattended: profile.unattended || null, rules })).digest('hex');
 }

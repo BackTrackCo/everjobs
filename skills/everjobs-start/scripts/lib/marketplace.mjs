@@ -7,7 +7,7 @@ export const plainText = plain;
 export const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 // One marketplace project as an ingest posting. `salary` is {min, max, currency, period} or null.
-// The one form of an unnamed client: references/review.md names the same text, and the review holds a job with it.
+// The one form of an unnamed client: references/slice.md names the same text, and the review holds a job with it.
 export const unnamedClient = (site) => `${site}, client not named`;
 
 export function marketplacePosting({ site, title, url, postedAt = null, description = '', salary = null, employmentType = '', note = '' }) {

@@ -1,7 +1,6 @@
 // A field made of several controls (a month and a year dropdown, or a day, a month and a year) is one field with "type": "date" and
-// "parts": [{"name", "options"}], each part with its own real option labels, word for word. Code matches a typed answer to each part
-// and never guesses: a part it cannot match is left for the form's own mapping.
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+// "parts": [{"name", "options"}], each part with its own real option labels, word for word. The model gives the answer for each part
+// as one of its options (checkParts checks it): code never reads a date out of the person's words.
 const flat = (s) => String(s).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 // A summary of a list in place of option labels: "Month: January..December", "Year: 2027..1908".
@@ -26,7 +25,6 @@ export function partsProblems(fields) {
 }
 
 export const hasParts = (f) => Boolean(f && (f.type === 'date' || (Array.isArray(f.parts) && f.parts.length)));
-const kindOf = (name) => (/month/i.test(name) ? 'month' : /year/i.test(name) ? 'year' : /day/i.test(name) ? 'day' : 'other');
 const article = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 // "a month and a year": the parts by name, for the plain question.
 export function partsPhrase(parts) {
@@ -36,32 +34,18 @@ export function partsPhrase(parts) {
   return withArticle.length === 1 ? withArticle[0] : `${withArticle.slice(0, -1).join(', ')} and ${withArticle[withArticle.length - 1]}`;
 }
 
-// The typed answer, part by part: [{name, value}] with each value as the form spells it, or null when any part cannot be matched.
-export function matchParts(parts, text) {
-  if (!Array.isArray(parts) || !parts.length) return null;
-  const tokens = String(text).normalize('NFKC').split(/[\s,\/.\-]+/).filter(Boolean);
-  const years = tokens.filter((t) => /^\d{4}$/.test(t));
-  const named = tokens.map((t) => t.toLowerCase()).map((t) => MONTHS.findIndex((m) => m === t || (t.length >= 3 && m.startsWith(t)))).filter((i) => i >= 0);
-  const numbers = tokens.filter((t) => /^\d{1,2}$/.test(t)).map(Number);
+// The answer, part by part: [{name, value}], each value one of that part's own options exactly as the form spells it. The model reads the
+// person's words (a date in any form, any language) and gives each part its option, the way it maps any answer to a form's options. Code
+// checks only that every part of the form has one value and that the value is one of its options: it never parses the words. Returns the
+// parts as the form spells them, or null when a part has none or a value that is not an option.
+export function checkParts(formParts, given) {
+  if (!Array.isArray(formParts) || !formParts.length || !Array.isArray(given)) return null;
   const out = [];
-  let used = 0;
-  for (const p of parts) {
-    const kind = kindOf(p.name);
+  for (const p of formParts) {
+    const mine = given.find((g) => g && flat(g.name) === flat(p.name));
+    if (!mine || typeof mine.value !== 'string' || !mine.value.trim()) return null;
     const opts = Array.isArray(p.options) ? p.options.filter(Boolean).map(String) : [];
-    let want;
-    if (kind === 'year') want = years.length ? { text: years[0], num: Number(years[0]) } : null;
-    else if (kind === 'month') {
-      if (named.length) want = { text: MONTHS[named[0]], num: named[0] + 1 };
-      else if (used < numbers.length && numbers[used] >= 1 && numbers[used] <= 12) { want = { num: numbers[used], text: String(numbers[used]) }; used += 1; } else want = null;
-    } else if (kind === 'day') {
-      if (used < numbers.length && numbers[used] >= 1 && numbers[used] <= 31) { want = { num: numbers[used], text: String(numbers[used]) }; used += 1; } else want = null;
-    } else want = tokens.length ? { text: String(text).trim(), num: null } : null;
-    if (!want) return null;
-    let value;
-    if (!opts.length) value = kind === 'month' ? (want.text.length > 2 ? want.text[0].toUpperCase() + want.text.slice(1) : want.text) : want.text;
-    else if (kind === 'month') value = opts.find((o) => flat(o) === MONTHS[want.num - 1]) || opts.find((o) => flat(o).length >= 3 && MONTHS[want.num - 1].startsWith(flat(o).replace(/\.$/, ''))) || opts.find((o) => /^\d{1,2}$/.test(o.trim()) && Number(o) === want.num);
-    else if (kind === 'year' || kind === 'day') value = opts.find((o) => /^\d+$/.test(o.trim()) && Number(o) === want.num);
-    else value = opts.find((o) => flat(o) === flat(want.text));
+    const value = opts.length ? opts.find((o) => o === mine.value) || opts.find((o) => flat(o) === flat(mine.value)) : mine.value.trim();
     if (!value) return null;
     out.push({ name: p.name, value });
   }

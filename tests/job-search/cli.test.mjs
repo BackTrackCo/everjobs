@@ -58,7 +58,7 @@ test('consent is refused until the search has a place, and needs no EEO text', (
   runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Berlin'] })]);
   const r = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(r.code, 0);
-  assert.match(r.json.rulesHash, /^[0-9a-f]{64}$/);
+  assert.ok(r.json.at);
 });
 
 test('stop parks the job, records the stop, two captcha stops on a host make a lesson; one notification', () => {
