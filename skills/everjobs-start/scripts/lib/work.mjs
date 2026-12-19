@@ -386,7 +386,7 @@ function jobItems(state, overlay, now, profile) {
     }
     // A job the writer stopped waits for the person's word: `J retry` writes it again.
     if (j.status === 'stopped') {
-      inventory.push({ key: j.key, title: j.title, company: j.company, stopped: true, next: `its writing failed: J retry ${j.key} writes it again, ${SKIP_STEP.replace('<key>', j.key)}` });
+      inventory.push({ key: j.key, title: j.title, company: j.company, stopped: true, next: `its writing failed${j.writingFailed ? ` twice: ${j.writingFailed}.` : ':'} J retry ${j.key} writes it again, ${SKIP_STEP.replace('<key>', j.key)}` });
       continue;
     }
     if (j.fillReady) {
@@ -411,7 +411,7 @@ function jobItems(state, overlay, now, profile) {
     }
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
-      if (j.needsWriting || (!j.questions && (j.questionsTried || !questionsUrl(j)))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; }
+      if (j.needsWriting || (!j.questions && (j.questionsTried || !questionsUrl(j)))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; if (j.writingFailed) items[items.length - 1].writingFailed = j.writingFailed; }
     }
     // A job that waits for the person's referral brings no work and asks no yes until the referral is in or they apply without it.
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });

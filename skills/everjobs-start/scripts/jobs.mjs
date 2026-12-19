@@ -1539,21 +1539,28 @@ const commands = {
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. Only a result that is not JSON
-    // stops the job, and the stop names the fields it leaves without an answer.
+    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. A result that is not JSON leaves
+    // a job being prepared due for the next round's writer call, with the cause on the job (`writingFailed`); a second one stops it, naming
+    // the cause and the fields it leaves without an answer. `J retry` writes a stopped job again. A job past prepare keeps its sheet.
     const unread = Boolean(r.problems._);
-    updateState((s) => {
+    const next = updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
-      if (unread) {
-        job.status === 'shortlisted' && (job.status = 'stopped');
+      if (!unread) { delete job.writingFailed; return undefined; }
+      if (job.status !== 'shortlisted') return undefined;
+      if (!job.writingFailed) {
         const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
-        s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed${need.length ? ` for ${need.join(', ')}` : ''}` });
+        job.writingFailed = `the writer's answer could not be read${need.length ? `, so ${need.join(', ')} ${need.length > 1 ? 'have' : 'has'} no answer yet` : ''}`;
+        job.needsWriting = true;
+        return 'the next round\'s writer call (J write-prompt --round) writes this job again';
       }
+      job.status = 'stopped';
+      s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed twice: ${job.writingFailed}` });
+      return `the job stopped: tell the person why; J retry ${key} writes it again on their word`;
     });
-    return out({ ...r, ok: !unread }, unread ? 4 : 0);
+    return out({ ...r, ok: !unread, ...(next ? { next } : {}) }, unread ? 4 : 0);
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
@@ -2803,6 +2810,7 @@ const commands = {
         if (job && job.status === 'stopped') {
           applyOp(s, { op: 'transition', key: k, to: 'shortlisted' });
           job.needsWriting = true;
+          delete job.writingFailed;
           s.held = s.held.filter((h) => !(h.reason === 'stopped' && (h.key ? h.key === job.key : String(h.detail || '').startsWith(`${job.company}: writing failed`) && !Object.values(s.jobs).some((o) => o.key !== job.key && o.status === 'stopped' && o.company === job.company))));
           restarted.push(k);
         }

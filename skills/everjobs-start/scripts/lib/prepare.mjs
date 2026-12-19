@@ -144,6 +144,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), j.questions.filter((q) => want.has(q.label)), profile);
     j.drafts = keptDrafts(j.drafts, r);
     j.needsWriting = false;
+    delete j.writingFailed;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };
     applyOp(state, { op: 'transition', key, to: 'prepared' });

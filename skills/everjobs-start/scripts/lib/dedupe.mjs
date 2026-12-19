@@ -109,13 +109,21 @@ export function contentHash(job) {
 // What a resolved job keeps when the same link comes back from a search that did not resolve it.
 const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
+const onBoard = (j) => (j.board && j.sourceId ? `${j.board} ${j.sourceId}` : null);
 
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
 export function mergeJobs(state, swept, nowIso) {
   const added = [];
+  // The stored jobs by board and job id, built once per merge: a heavy state holds thousands of jobs and a sweep brings hundreds.
+  const byBoard = new Map();
+  const index = (x) => { const k = onBoard(x); if (k && !byBoard.has(k)) byBoard.set(k, x); };
+  for (const x of Object.values(state.jobs)) index(x);
   for (const j of swept) {
     let key = normalizeUrl(j.url);
-    let existing = state.jobs[key];
+    // The same posting on the same board is the stored job under whatever link it came: a job stored under the old Greenhouse host keeps
+    // its key, and a changed posting still goes back to review.
+    let existing = state.jobs[key] || byBoard.get(onBoard(j));
+    if (existing) key = existing.key;
     // Another job under the same link (a generic apply link, one comment that lists several roles, no link at all) is its own
     // record: only the same posting on the same board may change a title and a company.
     if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
@@ -139,6 +147,7 @@ export function mergeJobs(state, swept, nowIso) {
       // A job two searches found is one job: it keeps the search that found it first, and names the others.
       const other = j.foundBy && existing.foundBy && j.foundBy !== existing.foundBy ? [...new Set([...(existing.alsoFoundBy || []), j.foundBy])] : existing.alsoFoundBy;
       Object.assign(existing, { ...j, salary, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, drafts: existing.drafts, statusAt: existing.statusAt, ...kept });
+      index(existing);
       if (changed) {
         delete existing.placeFit;
         if (existing.reviewedHash) existing.reviewAgain = true;
@@ -157,6 +166,7 @@ export function mergeJobs(state, swept, nowIso) {
       continue;
     }
     state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ['greenhouse', 'lever', 'ashby'].includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };
+    index(state.jobs[key]);
     added.push(key);
   }
   reconcileImports(state);

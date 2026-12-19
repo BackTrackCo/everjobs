@@ -334,7 +334,24 @@ export function checkSheet(sheet, live = null) {
 }
 
 // Before submit: the values read back from the page must equal the sheet. A ticked box (an ack of value "checked") reads back as true,
-// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly.
+// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly. A value with no letters is read as
+// a number: a fraction of one or two digits after "." or "," stays, less its trailing zeros, and every other mark goes. So
+// "(555) 010-0123" and "555.010.0123" match "5550100123", "$100,000.00" matches "100000", and "3.5" does not match "35". A phone with a
+// "+" country code also matches the national number a form with a country picker keeps ("+1 555 010 0123" and "5550100123").
+const asNumber = (v) => {
+  if (/\p{L}/u.test(v)) return null;
+  const m = v.match(/^(.*?)[.,](\d{1,2})$/);
+  const whole = (m ? m[1] : v).replace(/\D/g, '');
+  const fraction = m ? m[2].replace(/0+$/, '') : '';
+  return whole || fraction ? `${whole}${fraction ? `.${fraction}` : ''}` : null;
+};
+const withCountryCode = (long, short, raw) => raw.startsWith('+') && /^\d{7,}$/.test(short) && /^\d+$/.test(long) && long.length - short.length >= 1 && long.length - short.length <= 3 && long.endsWith(short);
+const sameValue = (got, want) => {
+  if (got === want) return true;
+  const g = got === undefined ? null : asNumber(got);
+  const w = asNumber(want);
+  return g !== null && w !== null && (g === w || withCountryCode(g, w, got) || withCountryCode(w, g, want));
+};
 export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];
@@ -353,7 +370,7 @@ export function checkReadBack(sheet, read) {
       continue;
     }
     const got = by.get(normLabel(f.label));
-    if (got !== String(f.value).trim() && !(f.tag === 'ack' && f.value === 'checked' && /^(true|checked|yes|on)$/i.test(got || ''))) { problems.push(`read-back differs: ${f.label}`); fields.push({ label: f.label, value: got === undefined ? null : got }); }
+    if (!sameValue(got, String(f.value).trim()) && !(f.tag === 'ack' && f.value === 'checked' && /^(true|checked|yes|on)$/i.test(got || ''))) { problems.push(`read-back differs: ${f.label}`); fields.push({ label: f.label, value: got === undefined ? null : got }); }
   }
   // A field the form holds that the fill did not write, with a value in it, was filled by something other than the sheet.
   const known = new Set(sheet.fields.map((f) => normLabel(f.label)));
