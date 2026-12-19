@@ -361,10 +361,11 @@ const dueAgentItems = (ctx) => ITEMS.filter((i) => i.kind === 'agent' && !i.only
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
-  // Upkeep and the stamp wait for the batch to end, except for guards whose old fields the submit check no longer reads.
-  // A copied search can turn automatic sending off. Saved company exclusions must already be in the rules.
+  // Only guards in use during the batch run now. Every mode needs company exclusions. Only auto_no_new can send automatically,
+  // so an old auto_write profile keeps its copied search until old_profile_fields converts the mode first.
   const waiting = batchOpen();
-  for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || i.id === 'unattended_search_copy' || i.id === 'exclude_companies'))) {
+  const batchGuard = (i) => i.id === 'exclude_companies' || (i.id === 'unattended_search_copy' && readProfile().applyMode === 'auto_no_new');
+  for (const it of ITEMS.filter((i) => i.kind === 'code' && (!waiting || batchGuard(i)))) {
     if (!it.needed(ctxNow())) continue;
     const line = it.run();
     // A line for the person is an update note: it stays in the notes (notes.mjs) until `J notes seen` clears it.

@@ -125,6 +125,21 @@ test('a woken round that reads the update first turns sending automatically off 
   assert.equal(J('work').json.notes, undefined);
 });
 
+test('an open batch keeps a saved Berlin-only limit until the old fully auto mode is upgraded', async () => {
+  reset();
+  const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const p = { applyMode: 'auto_write', places: ['Berlin', 'Munich'], unattended: { places: ['Berlin'] } };
+  writeProfile(p);
+  store.updateState((s) => {
+    recordConsent(s, p);
+    s.batch = { mode: 'unattended', touchedAt: new Date().toISOString() };
+  });
+  assert.equal(J('start', 'status').code, 0);
+  assert.deepEqual(readProfile().unattended, p.unattended);
+  assert.equal(J('batch', 'close').code, 0);
+  assert.equal(readProfile().applyMode, 'attended', 'the update cannot start sending in Munich');
+});
+
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
   const unattended = { minScore: 70 };
