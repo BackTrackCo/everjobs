@@ -121,7 +121,7 @@ function pidAlive(pid) {
 
 // A wave of helpers queues its writes on this lock, and each write of a large state holds it for a moment, so a wait of 15 s lost their
 // work. A minute stays under the Bash tool's two-minute default timeout (a call that still cannot get the lock fails with its own error,
-// not killed half-way) and under the watcher's STALE_MS (lib/lease.mjs), so a watcher that waits here never looks stopped.
+// not killed half-way) and under the watcher's STALE_MS (lib/lease.mjs), so one wait here does not make the watcher look stopped.
 const LOCK_WAIT_MS = 60_000;
 // Between tries a waiter sleeps a random time between half and all of a pause that doubles from 5 ms to 100 ms: many waiters do not poll
 // the lock file in a tight loop, and they do not wake all at once.
