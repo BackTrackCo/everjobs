@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
-import { periodLimit } from './apply.mjs';
+import { periodLimit, underFloor } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
@@ -67,12 +67,10 @@ export function finishSearch(state, id, patch) {
 // What a search found, counted from the jobs that carry its id. Counts only: the check decides fit and possible.
 const unchecked = (j) => j.status === 'new' && !j.parked && !j.left && !(j.reviewedHash && j.reviewedHash === j.hash);
 export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
-  const n = { fit: 0, possible: 0, waiting: 0, marked: 0, fromPosts: 0 };
+  const n = { fit: 0, possible: 0, waiting: 0, fromPosts: 0 };
   for (const j of Object.values(state.jobs)) {
     const own = match(j);
-    // Marks and jobs made from posts count every job, also one that the check skipped (a "no" leaves the live set but was marked and found).
-    // A job marked counts under each search that found it (`marked` is the marks that the search's slices gave, not the jobs it found first).
-    if (j.finder && (own || (j.alsoFoundBy || []).includes(by))) n.marked++;
+    // Jobs made from posts count every job, also one that the check skipped (a "no" leaves the live set but was found).
     if (own && (j.postReview === true || (j.via === 'hn' && j.fromPost))) n.fromPosts++;
     if (!own || !live(j)) continue;
     if (j.mark === 'fit') n.fit++;
@@ -81,33 +79,18 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// A job with no finder's number from the search of a slice (a sweep, a boards command, a paid search or a web hand-in) counts as "no
-// match" and is read last. A job with no number from another source (a link from the person, a job from `J boards read`,
-// a post review job of an older setup) is read first. A post review job now has its number from the review.
-export const isSliceFound = (j) => j.slice === true;
-export const checkRank = (j) => (j.finder ? j.finder.fit : isSliceFound(j) ? -1 : Infinity);
-// The jobs that wait for the check, by the finder's number.
-export function checkBacklog(state) {
-  const n = { atLeast80: 0, from70to79: 0, from40to69: 0, under40: 0, noNumberSlice: 0, noNumberOther: 0 };
-  for (const j of Object.values(state.jobs)) {
-    if (!unchecked(j) || !live(j)) continue;
-    if (j.finder) { if (j.finder.fit >= 80) n.atLeast80++; else if (j.finder.fit >= 70) n.from70to79++; else if (j.finder.fit >= 40) n.from40to69++; else n.under40++; } else if (isSliceFound(j)) n.noNumberSlice++; else n.noNumberOther++;
-  }
-  return n;
-}
 // The fit jobs that wait for the person (checked, and not yet applied to).
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before.
 export const fitWaiting = (state, profile = {}, now = Date.now()) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !(leftOut && awaitsKeep(state, j))).length;
+  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
-export const awaitingCheck = (state) => Object.values(state.jobs).filter(unchecked).length + (state.posts || []).filter((p) => p.status === 'new').length;
+export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
+export const awaitingCheck = (state) => jobsAwaiting(state) + (state.posts || []).filter((p) => p.status === 'new').length;
 
-// The size of the search when the person set no number: the size of the setup question's recommended answer, 24 in the first
-// period and then 8 for each round (graph.json `search.recommended`), the same for any interval, as the person's own number is.
-// The first period is the one with no search before it. It is a size for the search, never a cap on what is prepared or applied to.
+// With no saved count, use the same defaults as periodLimit for the first and later rounds.
 export function recommendedNumber(state, profile, now) {
   const rec = graph().search.recommended;
   const start = periodStart(now, frequencyOf(profile));
@@ -125,7 +108,7 @@ export function recommendedNumber(state, profile, now) {
 // number: `sizeFrom: 'all'`, `number: null`, and the need is every job the sources have, so the search stops on the rule of
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
-  const set = periodLimit(overlay, { profile, now });
+  const set = periodLimit(overlay, { profile, now, noDefault: true });
   const waiting = fitWaiting(state, profile, now);
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
     return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
@@ -151,9 +134,9 @@ function compactHistory(state, entries, freq) {
     const per = periodStart(Date.parse(h.at), freq);
     const key = `${h.kind}|${JSON.stringify(h.input)}|${per}`; // the full input: two searches with the same short text stay two lines
     const c = countsBy(state, h.id);
-    const line = out.get(key) || { id: h.id, kind: h.kind, input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, marked: 0, waiting: 0 };
+    const line = out.get(key) || { id: h.id, kind: h.kind, input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, waiting: 0 };
     line.id = h.id; line.ids.push(h.id); line.at = h.at; line.runs++; line.found += h.found || 0; line.new += h.new || 0; line.posts += h.posts || 0;
-    for (const k of ['fit', 'possible', 'marked', 'waiting', 'fromPosts']) line[k] += c[k];
+    for (const k of ['fit', 'possible', 'waiting', 'fromPosts']) line[k] += c[k];
     if (h.status) line.status = h.status;
     if (h.reason && h.status !== 'ok') line.reason = short(h.reason, 80);
     out.set(key, line);
@@ -175,33 +158,11 @@ export function searchFacts(state, profile, overlay, now) {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
     need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait' },
-    counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: checkBacklog(state), withFinderNumber: jobs.filter((j) => live(j) && j.status === 'new' && j.finder).length },
+    counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,
     history: recent,
   };
-}
-
-// The finder's number: a subagent that finds a job gives it a fit number from 0 to 100 and a reason. It sorts the list for the check and
-// never sets the check's mark or score (`mark`, `fit`), and unattended apply never reads it.
-const WHY_MAX = 200;
-export function markFinder(state, list, now = Date.now()) {
-  const refused = [];
-  let stored = 0;
-  for (const [i, m] of list.entries()) {
-    const at = `[${i}]`;
-    if (!m || typeof m !== 'object' || Array.isArray(m)) { refused.push({ at, why: 'an entry is {key, fit, why}' }); continue; }
-    const extra = Object.keys(m).filter((k) => !['key', 'fit', 'why'].includes(k));
-    if (extra.length) { refused.push({ at, key: m.key, why: `${extra.join(', ')} is not a field (the fields are key, fit, why)` }); continue; }
-    let job = typeof m.key === 'string' ? state.jobs[m.key] : null;
-    if (!job && typeof m.key === 'string') { const hit = Object.keys(state.jobs).filter((k) => k.toLowerCase() === m.key.toLowerCase()); if (hit.length === 1) job = state.jobs[hit[0]]; }
-    if (!job) { refused.push({ at, key: m.key, why: 'no job has this key' }); continue; }
-    if (!Number.isInteger(m.fit) || m.fit < 0 || m.fit > 100) { refused.push({ at, key: m.key, why: 'fit is a whole number from 0 to 100' }); continue; }
-    if (typeof m.why !== 'string' || !m.why.trim() || m.why.trim().length > WHY_MAX) { refused.push({ at, key: m.key, why: `why is one short line (at most ${WHY_MAX} characters)` }); continue; }
-    job.finder = { fit: m.fit, why: m.why.trim(), at: new Date(now).toISOString() };
-    stored++;
-  }
-  return { stored, refused };
 }

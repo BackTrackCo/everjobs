@@ -4,16 +4,15 @@ import { boardTarget, fetchBoard } from './boards.mjs';
 import { employerName } from './employer.mjs';
 import { companyNames, nameMatches } from './company.mjs';
 import { applyOp, bump, normLabel } from './store.mjs';
-import { careersFromLinks, classifyLinks, probeBoards, resolveFromCareersPage } from './employer.mjs';
-import { HN_SITE, isNeverAutomated, isYc, linkedinOf, siteLinksOf } from './platforms.mjs';
-import { parseBoardUrl } from './boards.mjs';
-import { mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
+import { classifyLinks } from './employer.mjs';
+import { park } from './work.mjs';
+import { HN_SITE, isNeverAutomated, isYc, lookupDue, siteLinksOf } from './platforms.mjs';
+import { contentHash, mergeJobs, normalizeUrl, sha } from './dedupe.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
-import { loadState, updateState } from './store.mjs';
-import { markFinder } from './searchstate.mjs';
+import { updateState } from './store.mjs';
 import { flattenRaw } from './websearch.mjs';
 import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 
@@ -22,11 +21,9 @@ import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
 // One status word for every need, model-written files included: the router envelope's word, `fulfilled`. Any other word
 // holds the source, and the refusal names the word to write.
 export const DELIVERED = ['fulfilled'];
-const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup'];
+const NEEDS = ['job_postings', 'hn_hiring_posts', 'careers_page', 'web_search', 'people_search', 'company_lookup', 'posting_read'];
 const POSTING_NEEDS = ['job_postings', 'hn_hiring_posts'];
 export const OUTCOMES = ['job', 'lead', 'not_hiring', 'no_fit'];
-// An outcome `job` carries the finder's number of its post's jobs, on the scale of references/slice.md (Scoring candidates).
-const badFit = (x) => (Number.isInteger(x.fit) && x.fit >= 0 && x.fit <= 100 && typeof x.why === 'string' && x.why.trim() && x.why.trim().length <= 200 ? null : `post ${x.url} is marked job and needs "fit" (a whole number from 0 to 100, scored as in references/slice.md) and "why" (a few words) in its outcome: add both and ingest the file again`);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
 // The skill's own shape, never a seller's raw body. Code never guesses a field.
@@ -40,6 +37,10 @@ export function validateIngest(o) {
     for (const k of ['domain', 'name', 'legalName', 'linkedinUrl']) if (o[k] !== null && o[k] !== undefined && typeof o[k] !== 'string') return `${k} must be text or null`;
     return null;
   }
+  if (o.need === 'posting_read') {
+    if (!isStr(o.status) || !DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled"`;
+    return isStr(o.jobKey) && isStr(o.text) ? null : 'posting_read needs jobKey and a text';
+  }
   if (o.need === 'people_search') {
     if (!isStr(o.status)) return 'status is missing';
     if (!DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled" (any other word holds the source)`;
@@ -50,19 +51,9 @@ export function validateIngest(o) {
   if (o.need === 'careers_page') {
     if (!isStr(o.status)) return 'status is missing';
     if (!DELIVERED.includes(o.status)) return `status "${o.status}" is not a delivered result: write "fulfilled" (any other word holds the source)`;
-    if (!isStr(o.jobKey) || !/^https:\/\//.test(String(o.careersUrl || ''))) return 'careers_page needs jobKey and an https careersUrl';
-    for (const k of ['boardLinks', 'otherLinks']) if (o[k] !== undefined && !(Array.isArray(o[k]) && o[k].every(isStr))) return `${k} must be a list of links`;
-    if (o.signIn !== undefined && typeof o.signIn !== 'boolean') return 'signIn must be true or false';
-    if (o.found !== undefined && typeof o.found !== 'boolean') return 'found must be true or false';
-    if (o.linkedinUrl !== undefined && o.linkedinUrl !== null && !linkedinOf([o.linkedinUrl])) return 'linkedinUrl must be the job\'s own LinkedIn https link';
-    if (o.listings !== undefined) {
-      if (!Array.isArray(o.listings)) return 'listings must be a list of {title, url, city, remote}';
-      for (const [i, l] of o.listings.entries()) {
-        if (!l || !isStr(l.title) || !/^https:\/\//.test(String(l.url || ''))) return `listing ${i}: title and an https url are required`;
-        if (l.city !== undefined && typeof l.city !== 'string') return `listing ${i}: city must be text`;
-        if (l.remote !== undefined && typeof l.remote !== 'boolean') return `listing ${i}: remote must be true or false`;
-      }
-    }
+    if (!isStr(o.jobKey)) return 'careers_page needs jobKey';
+    if (o.applyUrl === undefined) return 'applyUrl is missing: write the page, or null when you found none';
+    if (o.applyUrl !== null && (typeof o.applyUrl !== 'string' || !/^https:\/\//.test(o.applyUrl) || isNeverAutomated(o.applyUrl))) return 'applyUrl must be an https page off the deny list, or null';
     return null;
   }
   const q = o.query;
@@ -103,8 +94,6 @@ export function validateIngest(o) {
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
-    const noFit = o.outcomes.filter((x) => x.outcome === 'job').map(badFit).filter(Boolean);
-    if (noFit.length) return noFit.join('; ');
     const missing = o.batch.filter((u) => !seen.has(u));
     if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
@@ -184,9 +173,13 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     plan.held.push({ reason: 'source_empty', detail: `routed:${need}: ${reason}` });
     return plan;
   }
-  if (need === 'careers_page') return planCareers({ obj, state, fetch, now, plan });
+  if (need === 'careers_page') return planCareers({ obj, state, plan });
   if (need === 'people_search') return planPeople({ obj, state, plan, now });
   if (need === 'company_lookup') return planCompany({ obj, state, plan });
+  if (need === 'posting_read') {
+    if (Object.hasOwn(state.jobs, obj.jobKey)) Object.assign(plan, { read: { key: obj.jobKey, text: obj.text }, noClock: true });
+    return plan;
+  }
   const eff = effectiveProfile(profile, overlay);
   // The routed window runs from the last routed search, never from the board sweep's clock; a window the person set holds.
   eff.windowDays = profile.windowDays || windowDays || catchUpDays((state.routed || {}).lastSearchAt || null, now, 14);
@@ -208,11 +201,9 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   const via = need === 'hn_hiring_posts' ? 'hn' : need === 'web_search' ? 'web' : 'routed';
   let postings = obj.postings || [];
   if (need === 'web_search') {
-    const w = await webPostings(obj.results, getBoard, state, foundBy);
+    const w = await webPostings(obj.results, state, foundBy);
     postings = w.postings;
     plan.posts.push(...w.posts);
-    plan.closed += w.closed;
-    for (const d of w.held) if (!plan.held.some((h) => h.detail === d)) plan.held.push({ reason: 'source_empty', detail: `routed:web_search: ${d}` });
   }
   // The postings are read at the same time, 10 at a time, as the box sweep reads boards (each posting's board probes stay in order).
   const slots = postings.map(() => []);
@@ -234,13 +225,12 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     // A project on a freelance marketplace has no employer name and no employer board: no probe, no careers lookup. It is keyed by its
     // own link and stays "apply yourself": the person opens it and answers on the site.
     if (isStr(p.marketplace)) {
-      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, unresolved: 'marketplace', otherSystem: null, workAtStartupUrl: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
+      slots[i].push({ url: p.applyLinks[0].url, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, ...(tooOld && p.postedAt ? [`posted ${String(p.postedAt).slice(0, 10)}`] : [])], via, employerPosting: null, platformLinks: cl.platform, employerWebsite: null, sourceUrl: p.sourceUrl, openConfirmed: false, marketplace: p.marketplace });
       plan.unresolved++;
       return;
     }
     let boardJob = null;
     let ep = null;
-    let unresolved = null;
     if (cl.target) {
       const t = cl.target;
       const b = await getBoard(t);
@@ -256,34 +246,21 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
         plan.refused.push({ title: p.title || '', company: p.employer || '', url: p.sourceUrl || '', why: `the job is not on its board ${t.ats}:${t.token} any more (closed)` });
         return;
       }
-      ep = { url: t.url, system: t.ats, token: t.token, jobId: String(t.jobId), source: 'apply_link', confidence: 'exact', checkedAt: new Date(now).toISOString() };
-    } else {
-      // Step 2: board probes, free, at most nine requests.
-      const r = await probeBoards({ ...p }, { fetch, now });
-      if (r.match) {
-        boardJob = r.match.job;
-        ep = r.match.employerPosting;
-      } else {
-        unresolved = r.reason;
-        if (!p.applyLinks.length && r.reason === 'no_board') unresolved = 'no_apply_link';
-        if (cl.yc && !cl.other && ['no_board', 'no_apply_link', 'unconfirmed_board', 'no_match'].includes(unresolved)) unresolved = 'yc_platform_only';
-      }
+      ep = { url: t.url, system: t.ats, token: t.token, jobId: String(t.jobId), source: 'apply_link', checkedAt: new Date(now).toISOString() };
     }
     if (tooOld && ep) screen.warnings.push(`posted ${String(p.postedAt).slice(0, 10)}, still open`);
     if (ep) {
       slots[i].push({ ...boardJob, siteLinks: siteLinksOf(p.applyLinks), openConfirmed: true, company: boardJob.company && boardJob.company !== ep.token ? boardJob.company : p.employer, salary: boardJob.salary || salaryText(p.salary), posted: boardJob.posted || p.postedAt, warnings: screen.warnings, via, employerPosting: ep, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), fromPost: p.sourceUrl });
       return;
     }
-    // Unresolved (including older postings with no confirming Greenhouse/Lever/Ashby board): kept with a warning so review and
-    // the person decide; never reaches the apply queue without an exact or confirmed posting.
+    // No board link: the job is kept with a warning and goes to the browser at its own link (a link off the deny list), or to the lookup.
     const key = p.applyLinks.length ? p.applyLinks[0].url : p.sourceUrl;
-    const yc = p.applyLinks.map((l) => l.url).find((u) => /workatastartup\.com/.test(u)) || p.applyLinks.map((l) => l.url).find(isYc) || null;
     const unconfirmedWarn = tooOld && p.postedAt ? `posted ${String(p.postedAt).slice(0, 10)}, not confirmed open` : 'not confirmed open';
     // A job made from a post carries the post's own text (the start, any pay line from the middle, and the end, as a board job does), not the model's line.
     // only when the posting belongs to the outcome of that same post: a posting never gets the text of another post
     const src = (obj.outcomes || []).some((o) => o.url === p.sourceUrl && o.outcome === 'job') ? (state.posts || []).find((x) => x.url === p.sourceUrl) : null;
     const sourceText = src ? String(src.body || src.text || '').replace(/\s+/g, ' ').trim() : '';
-    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, unresolved, fromPost: p.sourceUrl, otherSystem: cl.other, workAtStartupUrl: unresolved === 'yc_platform_only' ? yc : null, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
+    slots[i].push({ url: key, ats: null, board: null, title: p.title, company: p.employer, city: p.city, region: p.region, country: p.country, ...(isStr(p.rawLocation) ? { rawLocation: p.rawLocation } : {}), remote: p.remote, posted: p.postedAt, type: p.employmentType, salary: salaryText(p.salary), desc: sourceText.length > String(p.description || '').length ? sourceText : p.description, applyLinks: p.applyLinks.map((l) => l.url), siteLinks: siteLinksOf(p.applyLinks), place: `${p.city}|${p.region}`, warnings: [...screen.warnings, unconfirmedWarn], via, employerPosting: null, fromPost: p.sourceUrl, platformLinks: cl.platform, employerWebsite: p.employerWebsite || null, ...(p.employerWebsite ? { employerWebsiteSource: 'posting' } : {}), sourceUrl: p.sourceUrl, openConfirmed: false });
     plan.unresolved++;
   });
   for (const j of slots.flat()) {
@@ -335,7 +312,7 @@ function planPosts({ obj, state, plan }) {
       if (!String(o.role || l.role || '').trim()) return `lead ${o.url}: name the opening for the person in role`;
       plan.leads.push({ url: o.url, key: leadKey(o.url), source: isX ? 'x' : 'hn', channel, author: post.author || '', handle: isX ? String(post.author).replace(/^@/, '') : handle, email: l.email || null, emailFromPost: Boolean(l.email) && emailsIn(text).includes(l.email), employer: o.employer || l.employer || '', role: o.role || l.role || '', place: o.place || l.place || '', excerpt: text.slice(0, 280), postText: String(post.body || post.text || ''), status: 'new', foundAt: new Date().toISOString(), intro: null, joinedJob: null });
     }
-    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null, ...(o.outcome === 'job' ? { fit: o.fit, why: o.why } : {}) });
+    plan.outcomes.push({ url: o.url, outcome: o.outcome, reason: o.reason || null });
     return null;
   })(); if (why) bad.push(why); }
   return bad.length ? bad.join('; ') : null;
@@ -371,10 +348,10 @@ export function leadKey(url) {
   return /^hn:/.test(url) ? url : normalizeUrl(url);
 }
 
-// A web search result becomes a posting, a post for review, or nothing. A board link is read from the board's own API
-// (the result's title and place are not trusted over it). A platform result is used only from the result itself.
-async function webPostings(results, getBoard, state, foundBy = null) {
-  const out = { postings: [], posts: [], closed: 0, held: [], ownServices: 0 };
+// A web search result becomes a posting, a post for review, or nothing. A result with no company goes to the post review, a board link included.
+// A platform result is used only from the result itself.
+async function webPostings(results, state, foundBy = null) {
+  const out = { postings: [], posts: [], ownServices: 0 };
   const known = new Set((state.posts || []).map((p) => p.url));
   // A post goes to the post review. The review reads the whole post (`body`, or `text` when the post is short). `text`, the first 1,000
   // characters, is only the key of the duplicate check and of the seen-post hash. The whole text stays on the post, and code puts it on
@@ -391,20 +368,6 @@ async function webPostings(results, getBoard, state, foundBy = null) {
     const k = resultKind(r.url);
     if (k.post) {
       queue(r, k.x ? 'x' : k.reddit ? 'reddit' : 'linkedin');
-      continue;
-    }
-    if (k.board) {
-      const b = await getBoard(k.board);
-      if (!b.ok) {
-        out.held.push(`board ${k.board.ats}:${k.board.token} unavailable (${b.reason})`);
-        continue;
-      }
-      const j = b.jobs.find((x) => x.sourceId === String(k.board.jobId));
-      if (!j) {
-        out.closed++;
-        continue;
-      }
-      out.postings.push({ title: j.title, employer: j.company, city: j.city, region: j.region, country: j.country, remote: j.remote, postedAt: j.posted, employmentType: j.type || '', salary: null, applyLinks: [{ url: k.board.url, publisher: k.board.ats }], description: j.desc || '', sourceUrl: r.url, __fromBoard: true });
       continue;
     }
     // A result with no company (a search's page) goes to the post review.
@@ -446,27 +409,11 @@ function planPeople({ obj, state, plan }) {
   return plan;
 }
 
-// Step 3: a Haiku step read the employer's careers page and returned its links. Code fetches nothing from that page;
-// it runs the ownership and job checks through the board APIs only.
-async function planCareers({ obj, state, fetch, now, plan }) {
+// The hand-in of the lookup subagent: a page where the job can be applied to, or null. Code checks the link exactly (validateIngest) and that a lookup is due.
+function planCareers({ obj, state, plan }) {
   const job = Object.hasOwn(state.jobs, obj.jobKey) ? state.jobs[obj.jobKey] : undefined;
-  if (!job) {
-    plan.held.push({ reason: 'source_empty', detail: `routed:careers_page: unknown job ${obj.jobKey}` });
-    return plan;
-  }
-  if (obj.careersPageOnly) {
-    // The router found the employer's page but not what it lists: the page's address is kept, and the employer_page item
-    // has the model read the listings (the open check goes through that page).
-    plan.careers = { key: obj.jobKey, pageOnly: obj.careersUrl, result: { reason: 'careers_page_found' } };
-    return plan;
-  }
-  const page = careersFromLinks({ boardLinks: obj.boardLinks || [], otherLinks: obj.otherLinks || [], signIn: obj.signIn === true, listings: obj.listings || [], careersUrl: obj.careersUrl });
-  const posting = { title: job.title, employer: job.company, city: job.city, remote: job.remote, postedAt: job.posted };
-  const r = await resolveFromCareersPage(posting, page, { fetch, now, website: job.employerWebsite });
-  // A job already confirmed from the careers page stays open while the page lists it; a page that lists jobs and no longer
-  // lists this one closes it (the re-verify).
-  const reverify = Boolean(job.employerPosting && !job.employerPosting.token && job.employerPosting.source === 'careers_page');
-  plan.careers = { key: obj.jobKey, linkedinUrl: linkedinOf([obj.linkedinUrl]), closed: reverify && !r.match && page.kind === 'listing' && r.reason === 'no_match', reverify, result: r.match ? { employerPosting: r.match.employerPosting, job: r.match.job } : { reason: r.reason, other: r.other || null } };
+  if (!job || !lookupDue(job)) plan.held.push({ reason: 'source_empty', detail: `routed:careers_page: no lookup is due for ${obj.jobKey}` });
+  else plan.careers = { key: obj.jobKey, applyUrl: obj.applyUrl };
   return plan;
 }
 
@@ -481,18 +428,27 @@ export function joinLeads(state) {
   }
 }
 
+// A text that differs from the stored one (the employer's board, or the page that a paid read returned): the job is due for a judgment
+// of it, as for any changed text. The verdict (place and hold warnings) judged the old text, so it goes with it.
+function storeText(j, desc) {
+  if (contentHash({ ...j, desc }) === j.hash) return;
+  j.desc = desc;
+  j.hash = contentHash(j);
+  delete j.placeFit;
+  j.warnings = (j.warnings || []).filter((w) => !(j.holdWarnings || []).includes(w));
+  delete j.holdWarnings;
+  if (j.reviewedHash) j.reviewAgain = true;
+}
+
 export function persistIngest(plan, now = Date.now()) {
   const at = new Date(now).toISOString();
   return updateState((state) => {
     // Each new job records the search that found it (a job from a post: the one that found the post).
-    // A job that a slice saw as a line (a paid listing or a web hand-in of a search) is marked: it is read last when it has no number. A job that the post review made is not.
-    // The post review (its file is the batch of posts) makes jobs that are read first; a listing or a posting that a search found is a line of a slice.
     // A job that the post review made says so, and from which kind of post (hn, x, linkedin, reddit, web): `via` stays `hn` for the sheet.
     if (plan.need === 'hn_hiring_posts') for (const j of plan.jobs) { j.postReview = true; const post = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); if (post && post.source) j.postSource = post.source; }
-    for (const j of plan.jobs) if (j.slice === undefined) j.slice = plan.need === 'hn_hiring_posts' ? false : plan.need === 'freelance' || /^s\d+$/.test(String(plan.foundBy || '')) ? true : undefined; // only the id of a slice search or the free freelance read, never a label such as yc or hn
     for (const j of plan.jobs) if (!j.foundBy) { const from = j.fromPost && (state.posts || []).find((p) => p.url === j.fromPost); j.foundBy = (from && from.foundBy) || plan.foundBy || undefined; }
     const added = mergeJobs(state, plan.jobs, at);
-    // The jobs of the answer that were known already keep their keys apart from the new ones (a slice can give them a number); a posting that
+    // The jobs of the answer that were known already keep their keys apart from the new ones; a posting that
     // merged into a known job under another link is named.
     const knownKeys = [];
     plan.refused = plan.refused || [];
@@ -525,36 +481,23 @@ export function persistIngest(plan, now = Date.now()) {
       state.contactsRequested = (state.contactsRequested || []).filter((k) => k !== job.key);
     }
     for (const pj of plan.jobs) authorContact(state, pj, plan);
-    if (plan.careers && plan.careers.pageOnly) {
-      const j = state.jobs[plan.careers.key];
-      j.careersUrl = plan.careers.pageOnly;
+    if (plan.read) {
+      const j = state.jobs[plan.read.key];
+      storeText(j, plan.read.text);
       bump(j);
-    } else if (plan.careers) {
+    }
+    if (plan.careers) {
+      // A page gives the job one more try in the browser. No page parks it for the person, for the reason it stopped. One lookup for a job, no loop.
       const j = state.jobs[plan.careers.key];
-      const r = plan.careers.result;
-      j.careersChecked = true;
-      if (plan.careers.linkedinUrl) j.siteLinks = siteLinksOf([...(j.siteLinks || []).map((x) => x.url), plan.careers.linkedinUrl]);
-      bump(j); // the careers-page result is news about this job
-      if (plan.careers.closed) {
-        j.status = 'closed';
-        j.statusAt = at;
-        j.openConfirmed = false;
-      } else if (r.employerPosting) {
-        j.employerPosting = r.employerPosting;
-        j.unresolved = null;
-        j.ats = r.employerPosting.system;
-        j.board = r.employerPosting.token ? `${r.employerPosting.system}:${r.employerPosting.token}` : null;
-        j.sourceId = r.employerPosting.jobId;
-        j.applyLinks = [r.employerPosting.url];
-        j.openConfirmed = true;
-        j.verifiedAt = at;
-        j.warnings = (j.warnings || []).filter((w) => !/not confirmed open/i.test(w));
-      } else if (plan.careers.reverify) {
-        // the page could not be read this time (a sign-in, no listings): nothing changes about an open job
-      } else {
-        j.unresolved = r.reason;
-        j.otherSystem = r.other || j.otherSystem || null;
+      const url = plan.careers.applyUrl;
+      j.lookup = { kind: 'no_apply', at, ...(j.lookup || {}), done: url ? 'link' : 'none' };
+      if (url) {
+        // Another page than the one the sheet was built for: the sheet goes (its hash carries the page), as at a stop.
+        if (!j.employerPosting || j.employerPosting.url !== url) { j.sheet = null; j.questions = null; delete j.questionsTried; }
+        j.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'lookup', checkedAt: at };
       }
+      else park(j, [j.lookup.kind]);
+      bump(j);
     }
     const existingUrls = new Set((state.posts || []).map((p) => p.url));
     const existingPostTexts = [...(state.posts || []).map((p) => p.text), ...(state.leads || []).map((l) => l.excerpt)].filter(Boolean);
@@ -575,9 +518,6 @@ export function persistIngest(plan, now = Date.now()) {
         (state.postOutcomes ||= {})[o.outcome] = (state.postOutcomes[o.outcome] || 0) + 1;
         if (o.reason && o.outcome === 'not_hiring') (state.postReasons ||= {})[o.reason] = (state.postReasons[o.reason] || 0) + 1;
       }
-      // the number of a reviewed post goes to the jobs it made, unless a job already has one
-      const nums = plan.outcomes.filter((o) => o.outcome === 'job' && o.fit !== undefined);
-      if (nums.length) markFinder(state, Object.values(state.jobs).filter((j) => !j.finder).flatMap((j) => { const o = nums.find((x) => x.url === j.fromPost); return o ? [{ key: j.key, fit: o.fit, why: o.why }] : []; }), Date.parse(at) || Date.now());
       for (const l of plan.leads) {
         const dup = (state.leads || []).find((x) => x.key === l.key || isCrossPostText(x.excerpt, l.excerpt));
         if (dup) {
@@ -595,7 +535,7 @@ export function persistIngest(plan, now = Date.now()) {
     state.held = [...state.held.filter((h) => !String(h.detail).startsWith(`routed:${plan.need}`)), ...plan.held];
     if (plan.cost) recordPaidCall(state, plan.need);
     state.routed = { ...(state.routed || {}), skipReason: null, lastSearchAt: plan.noClock || plan.need === 'people_search' ? (state.routed || {}).lastSearchAt || null : at, lastCost: plan.cost || (state.routed || {}).lastCost || null };
-    return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, applyYourself: plan.unresolved, careers: plan.careers ? (plan.careers.result.reason || 'resolved') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
+    return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, noBoardLink: plan.unresolved, careers: plan.careers ? (plan.careers.applyUrl ? 'page' : 'none') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
   });
 }
 

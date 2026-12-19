@@ -87,7 +87,7 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
   assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'level words and the score floor do not hold the picked job, and it waits for no yes');
   assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
-  assert.equal(gate(jobs[key(3)]), 'level_excluded', 'the same job not picked is held by the level words');
+  assert.equal(gate(jobs[key(3)]), 'level_excluded', 'the same job not picked is held: its verdict did not clear the level words');
   store.applyOps([{ op: 'warn', key: key(1), warning: 'layoffs announced in November', hold: true }]);
   const warned = store.loadState().jobs[key(1)];
   assert.deepEqual([gate(warned), apply.unattendedNeedsYes(warned)], ['warning_blocks_unattended', true], 'a warning that lands after the pick holds the job until the person says yes');
@@ -153,7 +153,7 @@ test('one push once the list is shown, which nothing rides on; a kept pick pushe
 });
 
 test('the count of jobs to apply to yourself leaves out a job already sent and one the person applied to by hand', () => {
-  const own = (n, over = {}) => checked(n, { employerPosting: null, unresolved: true, ...over });
+  const own = (n, over = {}) => checked(n, { employerPosting: null, lookup: { kind: 'no_apply', at: '2026-11-20T00:00:00Z', done: 'none' }, ...over });
   fresh([own(1), own(2, { status: 'submitted' }), own(3)], { record: ['--no-pick'] });
   const imp = path.join(home, 'applied-own.json');
   fs.writeFileSync(imp, JSON.stringify([{ company: 'Co3', title: 'Engineer 3', url: key(3), appliedAt: '2026-11-01' }]));

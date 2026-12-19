@@ -91,15 +91,14 @@ test('a free read gives back only the skip reason of routed: a cost or an ingest
   let wrote = false;
   const f = fetcher();
   const probing = async (url, opts) => {
-    const u = new URL(url);
-    if (!['himalayas.app', 'weworkremotely.com'].includes(u.host) && !wrote) {
+    if (!wrote) {
       wrote = true;
       store.updateState((s) => { s.routed = { ...s.routed, lastCost: '$0.25', pendingIngest: { need: 'job_postings', at: 'now' } }; });
     }
     return f(url, opts);
   };
   const out = await fl.runFreelance({ fetch: probing, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep });
-  assert.ok(wrote, 'a board probe ran between the plan and the write-back');
+  assert.ok(wrote, 'a paid slice wrote during the read');
   assert.ok(out.kept > 0);
   const r = store.loadState().routed;
   assert.equal(r.lastCost, '$0.25');
@@ -164,35 +163,27 @@ test('a marketplace row is never a twin of a later job', async () => {
   assert.equal(Object.keys(state.jobs).length, 2);
 });
 
-test('an unnamed client has one form in the reader and in review.md, so the review hold fires for Upwork projects', async () => {
+test('an unnamed client has one form in the reader and in slice.md, so the review hold fires for Upwork projects', async () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const review = fs.readFileSync(path.join(dir, 'review.md'), 'utf8');
+  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
   const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
-  assert.ok(form, 'review.md names the form of an unnamed client');
+  assert.ok(form, 'slice.md names the form of an unnamed client');
   const named = (site) => `${site}${form[1]}`;
   assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
 });
 
-test('a slice that runs the free read owns its projects: it lists them, marks them, and they reach the check in score order', async () => {
+test('a finder that runs the free read owns its projects: they carry its search id and reach a slice file', async () => {
   reset();
   const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));
   const out = await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, foundBy: sid });
   const jobs = Object.values(store.loadState().jobs);
   assert.equal(jobs.length, 3);
-  assert.ok(jobs.every((j) => j.foundBy === sid && j.slice === true && ss.checkRank(j) === -1), 'no free-read project ranks first');
+  assert.ok(jobs.every((j) => j.foundBy === sid && j.slice === undefined), 'the projects carry the id of the search and no other flag');
   assert.deepEqual(Object.values(out.sources).flatMap((x) => x.keys || []).sort(), Object.keys(store.loadState().jobs).sort(), 'the output carries the job keys');
-  const keys = Object.keys(store.loadState().jobs);
-  const listed = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
-  assert.equal(listed.code, 0, listed.stdout);
-  assert.deepEqual([listed.json.total, listed.json.listed], [3, 3]);
-  const file = path.join(HOME, 'marks.json');
-  fs.writeFileSync(file, JSON.stringify([{ key: keys[1], fit: 88, why: 'matches the role' }]));
-  assert.equal(runJobs(HOME, ['search', 'mark', '--file', file]).json.stored, 1);
-  const after = runJobs(HOME, ['search', 'jobs', '--search', sid, '--unmarked']);
-  assert.deepEqual([after.json.total, after.json.marked, after.json.listed], [3, 1, 2]);
   const work = await import(`${S}/work.mjs`);
-  const order = work.workList({ now: NOW, check: 1 }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
-  assert.deepEqual(order, [keys[1]], 'the scored project reaches the check first, the one with no number waits');
+  assert.deepEqual(work.workList({ now: NOW }).items.filter((i) => i.reason === 'new_job'), [], 'with no --groups none is listed');
+  const keys = work.workList({ now: NOW, groups: true }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
+  assert.deepEqual(keys.sort(), Object.keys(store.loadState().jobs).sort(), 'with --groups every project is handed out for a slice');
 });
 
 test('a feed that does not answer writes one held line and the other feeds are still read', async () => {
@@ -203,7 +194,7 @@ test('a feed that does not answer writes one held line and the other feeds are s
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });
 
-test('a person with freelance on and no paid sources gets the free read in the free path, and the kept projects count in n', () => {
+test('a person with freelance on and no paid sources gets the free read in the free path', () => {
   for (const mode of ['also', 'only']) {
     const h = tmpHome();
     runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
@@ -211,10 +202,10 @@ test('a person with freelance on and no paid sources gets the free read in the f
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
     const gate = wl.gates[item.gate];
-    assert.match(gate, /[Aa]lso run the free freelance boards \(references\/search\.md, 'Freelance boards'\) and add its `kept` to n/, `the free path points to the one home (${mode})`);
+    assert.match(gate, /free freelance boards \(references\/search\.md, 'Freelance boards'\)/, `the free path points to the one home (${mode})`);
   }
   // the one home holds the steps the pointer names
   const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
   const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
-  assert.ok(bullet && ['J freelance read', 'J search jobs --search <id> --unmarked', 'J search mark', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
+  assert.ok(bullet && ['J freelance read', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });

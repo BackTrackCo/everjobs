@@ -44,32 +44,9 @@ function fake(script) {
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
 const sp = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
-const noPosting = (i, over = {}) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, employerWebsite: `co${i}.test`, v: 1, ...over });
+const noPosting = (i, over = {}) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, employerWebsite: `co${i}.test`, v: 1, ...over });
 
 // ---- item 2: per need, no all-or-nothing --------------------------------------------------
-test('routed needs run one by one: a need with an unknown supplier becomes one Haiku item', async () => {
-  reset();
-  const J = FX['job-postings'];
-  const unknown = { ...J.step1.json, __text: 'Request: GET https://unknown-seller.example/search\n' };
-  const f = fake({ answers: [unknown, sp('exa-search'), { ...FX['exa-search'].step2.envelope, result: JSON.stringify(FX['exa-search'].step2.envelope.result) }] });
-  const prof = { places: ['New York'], includeOld: true, search: { role: 'software engineer', place: 'New York City' } };
-  const nj = noPosting(1);
-  reset([nj]);
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  assert.ok(log.some((l) => l.need === 'careers_page' && l.status === 'model'), 'the uncovered need is left for the model');
-  const s = store.loadState();
-  assert.equal(s.held.filter((h) => h.detail.includes('careers_page')).length, 1, 'the report names the held unknown seller');
-  assert.match(s.held.find((h) => h.detail.includes('careers_page')).detail, /no_input/);
-  assert.equal(f.log().filter((l) => l.call).length, 1, 'no payment step for the unknown supplier');
-  const wl = work.buildWorkList(s, empty, NOW, prof);
-  const item = wl.items.find((i) => i.reason === 'need_due');
-  assert.equal(item.key, 'need:careers_page');
-  assert.ok(!wl.items.some((i) => i.reason === 'web_search_due'), 'with Tenjin the web search is never a model item');
-  // the item closes with its outcome command, and a left one comes back at the next period
-  assert.equal(runJobs(home, ['search', 'done', 'careers_page']).code, 0);
-  assert.equal(store.loadState().search.needPending.length, 0);
-});
-
 test('a need with no reader falls back to the model step when inputs do not fit, and reads directly via the generic reader when they do', async () => {
   reset();
   const J = FX['job-postings'];
@@ -314,11 +291,6 @@ test('J contacts route runs the router\'s people search in code, keeps each cont
   assert.equal(work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'contacts_requested').key, job.key);
 });
 
-test('the watcher\'s round never runs the people search; it stays an attended request', () => {
-  reset([noPosting(1, { employerWebsite: 'a.test' })], { contactsRequested: ['https://www.example-jobs.test/view/1'] });
-  assert.equal(routed.jobNeeds(store.loadState(), {}, empty, { kinds: ['careers_page'] }).some((n) => n.kind === 'people_search'), false);
-});
-
 // ---- item 12: what brings a left item back ---------------------------------------------------------------
 const due = () => work.workList({ now: NOW, commit: true }).items.map((i) => i.key).filter((k) => k !== 'search');
 test('other_system comes back when a release takes the host off the deny list, and only then', () => {
@@ -342,7 +314,7 @@ test('other_system comes back when a release takes the host off the deny list, a
 const graphObj = (await import(`${S}graph.mjs`)).graph();
 
 test('sign_in comes back when the person says they have an account on that host: J fact set account', () => {
-  const j = noPosting(1, { otherSystem: { system: 'Workday', url: 'https://acme.wd1.test/jobs' } });
+  const j = noPosting(1, { employerWebsite: 'https://acme.wd1.test/jobs' });
   const k = noPosting(2);
   reset([j, k]);
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);
@@ -359,13 +331,12 @@ test('J leave takes every work-list key; search items come back at the next peri
   const T0 = Date.now(); // `J leave` stamps the period with the real clock
   const c = noPosting(3);
   reset([c], { contactsRequested: [c.key], posts: [{ url: 'https://x.com/a/status/1', author: 'a', source: 'x', text: 't', status: 'new' }] });
-  store.updateState((s) => { s.search.needPending = [{ kind: 'x_hiring_posts', text: 't', query: {}, round: 0, at: new Date(T0).toISOString() }]; });
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'e', place: '' } })]);
   const keys = () => work.buildWorkList(store.loadState(), empty, T0, store.loadState() && JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'))).items.map((i) => i.key);
-  assert.ok(keys().includes('need:x_hiring_posts') && keys().includes('search'));
-  assert.equal(runJobs(home, ['leave', 'search', 'need:x_hiring_posts', '--reason', 'no_web_search']).code, 0);
-  assert.ok(!keys().includes('search') && !keys().includes('need:x_hiring_posts'));
-  assert.equal(work.buildWorkList(store.loadState(), empty, T0 + 86400000 * 2, { search: { role: 'e', place: '' } }).items.some((i) => i.key === 'need:x_hiring_posts'), true, 'comes back at the next period');
+  assert.ok(keys().includes('search'));
+  assert.equal(runJobs(home, ['leave', 'search', '--reason', 'no_web_search']).code, 0);
+  assert.ok(!keys().includes('search'));
+  assert.equal(work.buildWorkList(store.loadState(), empty, T0 + 86400000 * 2, { search: { role: 'e', place: '' } }).items.some((i) => i.key === 'search'), true, 'comes back at the next period');
   assert.equal(runJobs(home, ['leave', `contacts:${c.key}`, '--reason', 'none_found']).code, 0);
   assert.ok(!keys().includes(c.key) || !work.buildWorkList(store.loadState(), empty, T0, {}).items.some((i) => i.reason === 'contacts_requested'));
   assert.equal(runJobs(home, ['leave', `contacts:${c.key}`, '--reason', 'low_score']).code, 2, 'a reason from another kind is refused');
@@ -377,9 +348,9 @@ test('J leave takes every work-list key; search items come back at the next peri
 
 // ---- item 13: the log -------------------------------------------------------------------------------------
 test('subagent runs are logged where their result is recorded, and the report shows the day\'s wakes and runs', () => {
-  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/91', status: 'new', hash: 'h' })]);
+  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/91', status: 'new', hash: 'h', reviewRead: { wants: 'w', at: '2026-12-01T00:00:00Z' } })]);
   const k = 'https://boards.greenhouse.io/acme/jobs/91';
-  assert.equal(runJobs(home, ['ops', JSON.stringify([{ op: 'rank', key: k, fit: 70, mark: 'fit', line: 'ok' }])]).code, 0);
+  assert.equal(runJobs(home, ['ops', JSON.stringify([{ op: 'rank', key: k, fit: 100, line: 'ok' }])]).code, 0);
   const s = store.loadState();
   assert.deepEqual(s.runs.map((r) => [r.kind, r.items]), [['review', 1]]);
   const text = report.renderReport(s, empty, { now: Date.parse(s.runs[0].at) + 1000 });

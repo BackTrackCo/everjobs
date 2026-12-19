@@ -81,7 +81,7 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
     reset();
     const p = { ...base, unattended: { ...copy, minScore: 70 } };
     writeProfile(p);
-    store.updateState((s) => { recordConsent(s, p, loadOverlay()); }); // the yes on file, given under the copy
+    store.updateState((s) => { recordConsent(s, p); }); // the yes on file, given under the copy
     assert.deepEqual(consentStatus(store.loadState(), readProfile(), loadOverlay()), { ok: true });
     patchState((s) => { delete s.upkeepStamp; }); // as after an update
   };
@@ -111,7 +111,7 @@ test('a woken round that reads the update first turns sending automatically off 
   reset();
   const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
   writeProfile(p);
-  store.updateState((s) => { recordConsent(s, p, loadOverlay()); });
+  store.updateState((s) => { recordConsent(s, p); });
   patchState((s) => { delete s.upkeepStamp; }); // as after an update
   const woken = J('batch', 'open', '--unattended');
   assert.equal(woken.code, 0, woken.stdout);
@@ -354,9 +354,10 @@ test('a stored watch list passes J profile set, a write that saves one is refuse
 // A job left as no_match or no_careers_page before this change was marked with the hash of the released code, which held the watched boards of
 // its company: `boards: []` for a person with no watch list. The hash still holds `boards: []`, so those marks stay valid with no upkeep step.
 const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const workLib = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const releasedHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
-const leftJob = (n, extra = {}) => mkJob({ key: `https://www.example-jobs.test/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
+const leftJob = (n, extra = {}) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
 const seed = (jobs, boardsOf = () => []) => store.updateState((s) => { for (const [j, reason] of jobs) { s.jobs[j.key] = { ...j, left: { reason, at: '2026-12-01T00:00:00Z', inputs: releasedHash(j, boardsOf(j)) } }; } });
 const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
 const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
@@ -396,7 +397,8 @@ test('a left job whose own input changed after it was left still comes back', ()
   store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
   const w = J('work', '--commit').json;
   assert.equal(store.loadState().jobs[a.key].left, null);
-  assert.ok((w.items || []).some((i) => i.key === a.key && i.reason === 'employer_page'));
+  assert.ok((w.items || []).every((i) => i.reason !== 'employer_page'), 'a link off the deny list needs no lookup');
+  assert.ok(workLib.plannedJobs(store.loadState(), {}, { rules: [] }, Date.now()).some((j) => j.key === a.key), 'the new link plans the job');
 });
 
 // The accepted limit: a mark made while the company was on the person's watch list held its board, so it differs now and the job comes back once.
@@ -411,4 +413,22 @@ test('a person who had a watch list gets back, once, a left job at a watched com
   assert.equal(store.loadState().jobs[a.key].left, null, 'the watched company: back once');
   assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
   assert.equal(readProfile().watch, undefined);
+});
+
+test('a stored need that waits for nothing, a careers_page need and a kept result with no search id are cleared by one upkeep item, and a kept result with a search id stays', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  patchState((s) => {
+    s.search = { ...(s.search || {}), needPending: [{ kind: 'careers_page', text: 't', query: {}, round: 0, at: '2026-12-01T00:00:00.000Z' }] };
+    s.routed = { ...(s.routed || {}), pendingIngest: [{ at: 'a1', kind: 'posting_read', ingest: { need: 'posting_read' } }, { at: 'a2', kind: 'job_postings', searchId: 's1', ingest: { need: 'job_postings' } }] };
+  });
+  assert.equal(J('work').json.items.some((i) => String(i.key).startsWith('need:')), false, 'no work item for a need');
+  const r = J('start', 'status');
+  assert.equal(r.code, 0);
+  assert.match(JSON.stringify(r.json.upkeep), /cleared searches/);
+  const st = store.loadState();
+  assert.deepEqual(st.search.needPending, []);
+  assert.deepEqual(st.routed.pendingIngest.map((x) => x.at), ['a2']);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once, then nothing is needed');
 });

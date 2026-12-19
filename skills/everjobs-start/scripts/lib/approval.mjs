@@ -1,9 +1,9 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, startAtOf, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
-import { reviewStale } from './dedupe.mjs';
+import { verdictStale } from './wants.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
 // only, never personal details. The model never says it is "recording your yes" without this line.
@@ -49,18 +49,18 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (mode === 'unattended') {
     if (h.mode !== 'unattended' || h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
     // A posting that changed after its review (also while the form was filled) is reviewed again before any automatic submit.
-    if (reviewStale(job)) return { ok: false, why: 'review_due' };
+    if (verdictStale(job, profile)) return { ok: false, why: 'review_due' };
     if (profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' }; // a profile with no mode is attended
     if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
-    const cs = consentStatus(state, profile, overlay);
+    const cs = consentStatus(state);
     if (!cs.ok) return { ok: false, why: cs.reason };
-    if (!dryRunDone(state, profile, overlay)) return { ok: false, why: 'dry_run_not_confirmed' };
+    if (!dryRunDone(state)) return { ok: false, why: 'dry_run_not_confirmed' };
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };
     const held = writingHold(job, profile);
     if (held) return { ok: false, why: held };
-    const limit = periodLimit(overlay, { profile, now });
+    const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
     if (limit !== null) {
       const done = (state.handouts || []).filter((x) => x.counted && Date.parse(x.at) >= periodStart(now, frequencyOf(profile))).length;
       if (done > limit) return { ok: false, why: 'period_max' };

@@ -42,9 +42,9 @@ test('wave.js runs raw agents in order with the default model, general-purpose, 
 });
 
 test('each workflow agent receives its own input, the skill path, model and effort', async () => {
-  const { calls } = await run([{ kind: 'slice', spec: 'the words file /tmp/w.json' }, { kind: 'check', file: '/tmp/check-1.json' }, { kind: 'post', file: '/tmp/post-review-1.json' }]);
-  assert.ok(calls[0].prompt.includes(`${SD}/references/slice.md`) && calls[0].prompt.includes('/tmp/w.json'));
-  assert.ok(calls[1].prompt.includes(`${SD}/references/review.md`) && calls[1].prompt.includes('J review show --file /tmp/check-1.json'));
+  const { calls } = await run([{ kind: 'finder', spec: 'the words file /tmp/w.json' }, { kind: 'slice', file: '/tmp/slice-1.json' }, { kind: 'post', file: '/tmp/post-review-1.json' }]);
+  assert.ok(calls[0].prompt.includes(`${SD}/references/search.md`) && calls[0].prompt.includes('/tmp/w.json'));
+  assert.ok(calls[1].prompt.includes(`${SD}/references/slice.md`) && calls[1].prompt.includes('J review show --file /tmp/slice-1.json'));
   assert.ok(calls[2].prompt.includes('/tmp/post-review-1.json') && calls[2].prompt.includes('J ingest'));
   assert.ok(calls.every((c) => c.prompt.includes(`${SD}/scripts/jobs.mjs`)));
   assert.deepEqual(calls.map((c) => [c.o.model, c.o.effort]), [['haiku', undefined], ['haiku', 'medium'], ['haiku', undefined]]);
@@ -52,17 +52,16 @@ test('each workflow agent receives its own input, the skill path, model and effo
 });
 
 test('labels come from the kind and the file or index', async () => {
-  const { res } = await run([{ kind: 'check', file: '/tmp/d/check-2.json' }, { kind: 'slice', spec: 'x' }]);
-  assert.deepEqual(res.map((r) => r.label), ['check check-2.json', 'slice 2']);
+  const { res } = await run([{ kind: 'slice', file: '/tmp/d/slice-2.json' }, { kind: 'finder', spec: 'x' }]);
+  assert.deepEqual(res.map((r) => r.label), ['slice slice-2.json', 'finder 2']);
 });
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const reset = (jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
-const fin = (fit) => ({ finder: { fit, why: 'x', at: '2026-11-24T00:00:00.000Z' }, foundBy: 's1', slice: true });
 
-test('J work prints counts by reason, --reason filters, --reason with --commit is refused, --check auto counts finder 70 or more', () => {
-  reset([mkJob(fin(90)), mkJob(fin(75)), mkJob(fin(50)), mkJob({ status: 'shortlisted', needsWriting: true })]);
+test('J work prints counts by reason, --reason filters, --reason with --commit is refused', () => {
+  reset([mkJob(), mkJob(), mkJob(), mkJob({ status: 'shortlisted', needsWriting: true })]);
   const all = runJobs(home, ['work']);
   assert.equal(all.code, 0);
   assert.ok(all.json.counts && Object.keys(all.json.counts).length);
@@ -76,15 +75,7 @@ test('J work prints counts by reason, --reason filters, --reason with --commit i
   assert.equal(bad.code, 2);
   assert.match(bad.json.error, /--commit/);
   assert.equal(store.loadState().jobs[Object.keys(store.loadState().jobs)[0]].inFlight, undefined, 'nothing was claimed');
-  const auto = runJobs(home, ['work', '--check', 'auto']);
-  assert.equal(auto.json.checkAuto, 2);
-  assert.equal(auto.json.counts.new_job, 2);
-  // a new job with an older review is review_due and goes out outside the count: it must not add a job under 70 to the check
-  reset([mkJob(fin(90)), mkJob(fin(75)), mkJob(fin(50)), mkJob(fin(50)), mkJob({ ...fin(90), status: 'new', hash: 'h2', reviewedHash: 'h1' })]);
-  const again = runJobs(home, ['work', '--check', 'auto']);
-  assert.equal(again.json.counts.review_due, 1);
-  assert.equal(again.json.checkAuto, 2);
-  assert.equal(again.json.counts.new_job, 2, 'the two jobs under 70 stay out');
+  assert.equal(all.json.judgeWaits, 3);
 });
 
 test('J help gives the usage of every command the Every start line names', () => {
@@ -97,7 +88,7 @@ test('J help gives the usage of every command the Every start line names', () =>
 const info = await import('../../skills/everjobs-start/scripts/lib/postinfo.mjs');
 const sizes = (n) => info.evenGroups(Array.from({ length: n }, (_, i) => i)).map((g) => g.length);
 
-test('check groups: ceil(n/20), a count above 8 rounds up to a multiple of 8, even sizes, none above 20', () => {
+test('slice groups: ceil(n/20), a count above 8 rounds up to a multiple of 8, even sizes, none above 20', () => {
   assert.deepEqual(sizes(83), [17, 17, 17, 16, 16]);
   assert.deepEqual(sizes(160), Array(8).fill(20));
   assert.deepEqual(sizes(165), [...Array(5).fill(11), ...Array(11).fill(10)]);
@@ -118,56 +109,56 @@ test('check groups: ceil(n/20), a count above 8 rounds up to a multiple of 8, ev
   }
 });
 
-test('calls fill a list of 8 before the next, with post batches after the check groups', () => {
-  const files = [...Array.from({ length: 10 }, (_, i) => ({ kind: 'check', file: `c${i}` })), { kind: 'post', file: 'p1' }];
+test('calls fill a list of 8 before the next, with post batches after the slice groups', () => {
+  const files = [...Array.from({ length: 10 }, (_, i) => ({ kind: 'slice', file: `c${i}` })), { kind: 'post', file: 'p1' }];
   const c = info.chunkCalls(files);
   assert.deepEqual(c.map((l) => l.length), [8, 3]);
   assert.deepEqual(c[1].map((x) => x.file), ['c8', 'c9', 'p1']);
   assert.deepEqual(info.chunkCalls([]), []);
 });
 
-test('J work --check auto --groups prints calls of at most 8 and keeps groups; J work without --groups has no calls', () => {
-  const jobs = Array.from({ length: 165 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, ...fin(80) }));
+test('J work --groups gives every waiting job to one slice and keeps the same prompts for Workflow and Agent', async () => {
+  const jobs = Array.from({ length: 165 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, foundBy: 's1' }));
   reset(jobs);
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   assert.equal(plain.json.groups, undefined);
-  const r = runJobs(home, ['work', '--check', 'auto', '--groups']);
+  const r = runJobs(home, ['work', '--commit', '--groups']);
   assert.equal(r.json.groups.length, 16);
   assert.ok(r.json.groups.every((g) => g.count === 10 || g.count === 11));
   assert.deepEqual(r.json.calls.map((l) => l.length), [8, 8]);
-  assert.deepEqual(r.json.calls[0][0], { kind: 'check', file: r.json.groups[0].path });
+  assert.equal(r.json.counts.new_job, jobs.length);
+  const { calls } = await run(r.json.calls.flat());
+  assert.deepEqual(calls.map((c) => c.prompt), r.json.groups.map((g) => g.prompt.replaceAll(SKILL, SD)));
+  const keys = r.json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
+  assert.deepEqual(keys.sort(), jobs.map((j) => j.key).sort());
 });
 
 const wk = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 
-test('the employer template renders the item fields and gate text, with the real folder', async () => {
-  const { calls } = await run([
-    { kind: 'employer', key: 'k2', title: 'Dev', company: 'Beta', website: 'beta.test', careersUrl: 'https://beta.test/c', reverify: true },
-    { kind: 'employer', key: 'k3', title: 'Dev', company: 'Gamma' },
-  ]);
-  assert.match(calls[0].prompt, /Item employer_page \(re-verify\), job key k2 \(Dev at Beta\), website beta\.test, careers URL https:\/\/beta\.test\/c\. /);
-  assert.ok(calls[0].prompt.endsWith(wk.GATES.employer_page));
-  assert.ok(!/website|careers URL|re-verify/.test(calls[1].prompt.split('. ' + wk.GATES.employer_page)[0].replace('Item employer_page', '')));
-  for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.model, 'haiku'); }
-});
-
-test('J work --commit puts gated employer items into calls of at most 8; J work does not', () => {
-  const jobs = Array.from({ length: 11 }, (_, i) => mkJob({ key: `https://example.test/E${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' }));
-  // a money choice is made: the employer items keep their gate and go into calls
+test('J work --commit batches up to five gated employer items per agent, with the live lookup gate', async () => {
+  const jobs = Array.from({ length: 11 }, (_, i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, company: `Co${i}`, employerWebsite: `co${i}.test` }));
   store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, tenjin: { status: 'ready' } }); for (const j of jobs) s.jobs[j.key] = j; });
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   const r = runJobs(home, ['work', '--commit']);
-  const flat = (r.json.calls || []).flat();
-  assert.ok(flat.length > 0);
-  assert.deepEqual(flat.map((x) => x.key), r.json.items.filter((i) => i.reason === 'employer_page' && i.gate).map((i) => i.key));
-  assert.ok(flat.every((x) => x.kind === 'employer' && x.company));
-  assert.ok(r.json.calls.every((l) => l.length <= 8));
+  const flat = r.json.calls.flat();
+  const items = r.json.items.filter((i) => i.reason === 'employer_page' && i.gate);
+  assert.ok(items.length > 5);
+  assert.deepEqual(flat.flatMap((a) => a.jobs.map((j) => j.key)), items.map((i) => i.key));
+  assert.ok(flat.every((a) => a.kind === 'employer' && a.jobs.length <= 5));
+  assert.equal(flat.length, Math.ceil(items.length / 5));
+  const { calls } = await run(flat);
+  calls.forEach(({ prompt, o }, i) => {
+    assert.ok(prompt.startsWith(`J is node ${SD}/scripts/jobs.mjs.`));
+    assert.ok(prompt.includes(JSON.stringify(flat[i].jobs)));
+    assert.ok(prompt.endsWith(wk.GATES.employer_page));
+    assert.equal(o.model, 'haiku');
+  });
 });
 
 test('J work --commit with no money choice keeps employer items out of calls: the money ask replaced their gate', () => {
-  const jobs = Array.from({ length: 3 }, (_, i) => mkJob({ key: `https://example.test/N${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' }));
+  const jobs = Array.from({ length: 3 }, (_, i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, ats: null, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, unresolved: 'no_board' }));
   reset(jobs);
   const r = runJobs(home, ['work', '--commit']);
   const emp = r.json.items.filter((i) => i.reason === 'employer_page');

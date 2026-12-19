@@ -44,7 +44,7 @@ export function packGroups(list, sizeOf, maxCount) {
   return groups;
 }
 
-// The check groups of a wave: G = ceil(n / max) groups, and a G above 8 is rounded up to the next multiple of 8 (a Workflow call runs 8 agents
+// The slices of a wave: G = ceil(n / max) groups, and a G above 8 is rounded up to the next multiple of 8 (a Workflow call runs 8 agents
 // at once), with the keys spread evenly (sizes differ by at most 1, none above `max`).
 export function evenGroups(list, max = 20, per = 8) {
   const n = list.length;

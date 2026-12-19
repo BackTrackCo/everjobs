@@ -39,7 +39,7 @@ export function offerItems() {
   return {
     sources: 'More job sources: postings from LinkedIn, Indeed and other job boards across the web',
     boards: 'A direct search of company job boards (Greenhouse, Lever, Ashby)',
-    posting: `The company's own application page for a job you saw on another site: about ${fmt(price('careers_page'))} a job`,
+    posting: `The company's own application page for a job you saw on another site: about ${fmt(price('page_search'))} a job`,
     contacts: `A hiring manager or team lead to contact when the free search finds nobody: about ${fmt(contactsCents())} a job, or about ${fmt(contactsWithLookupCents())} when the company's website must be looked up first`,
     linkedin: `Your LinkedIn profile link read as your resume: about ${fmt(price('linkedin_profile'))}, once`,
     background: 'Planning the search and checking each new job use some of your Claude usage',
@@ -64,7 +64,7 @@ const roundCents = (jobs) => {
   const m = model();
   const searches = searchesFor(jobs);
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
-  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * m.applicationPageShare.value * price('careers_page'), jobs: forJobs };
+  return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
 // The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
 export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });
@@ -75,7 +75,7 @@ export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'peri
 function planModel(profile, overlay, now) {
   const m = model();
   const rule = ruleValue(overlay, 'period_max');
-  const perRound = periodLimit(overlay, { profile, now, ignoreCatchUp: true });
+  const perRound = periodLimit(overlay, { profile, now, ignoreCatchUp: true, noDefault: true });
   const all = rule !== undefined && rule !== null && perRound === null;
   const rec = graph().search.recommended;
   const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : rule === undefined || rule === null ? rec.first : perRound;

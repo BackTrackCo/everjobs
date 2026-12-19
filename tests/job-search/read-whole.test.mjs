@@ -117,7 +117,7 @@ test('check groups are even, none above 20 jobs, and split further at READ_BATCH
   const mkj = (i, chars) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'new', desc: filler(chars), title: `Role ${i}`, company: `Co ${i}` });
   const put = (jobs) => store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
   const groupsOf = () => {
-    const wl = runJobs(home, ['work', '--check', '200', '--groups']).json;
+    const wl = runJobs(home, ['work', '--groups']).json;
     return wl.groups.map((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')).length);
   };
   // short jobs: 43 make 3 even groups

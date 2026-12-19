@@ -19,7 +19,17 @@ export const exa = {
   mapper: (f) => ({ query: need(f, 'exa-search'), ...tool('exa-search').fixed, ...(hostsOf(f.hosts).length ? { includeDomains: hostsOf(f.hosts).slice(0, tool('exa-search').maxHosts) } : {}) }),
 };
 
-// The job listing search: short queries, three pages for one price, the person's country, the search's own remote flag.
+// The read of one posting page by its link: the page's text, for a job the slice could not read.
+export const postingRead = {
+  HOST: 'api.exa.ai',
+  KIND: 'posting_read',
+  TOOL: 'exa-contents',
+  RECORDED: false,
+  NO_CACHE: true,
+  mapper: (f) => { if (!/^https?:\/\//.test(f.url || '')) throw new Error('the job has no link to read'); return { urls: [f.url], ...graph().rows.postingRead.fixed }; },
+};
+
+// The job listing search: short queries, twenty pages for one price, the person's country, the search's own remote flag.
 export const jsearch = {
   HOST: 'x402.openwebninja.com',
   KIND: 'job_postings',
