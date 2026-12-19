@@ -140,35 +140,36 @@ test('the sheet hash changes when a value changes', () => {
   assert.notEqual(a.hash, b.hash);
 });
 
-// The audited forms: Twilio 8258581 asks the applicant to confirm they read its AI policy; Nextdoor 2080930 and Datadog 8053714 ask for a
-// statement that the application is true.
-const TWILIO_AI = 'By checking this box, I confirm I have read, reviewed and understood the guidelines outlined in the Candidate AI Responsible Use Policy. I affirm that all the information and materials I submit throughout my application and candidacy will reflect my own work and experience.';
+// The audited forms: Airbnb 8485054 asks the applicant to acknowledge its privacy policy; Nextdoor 2080930 and Datadog 8053714 ask for a
+// statement that the application is true. A box that says the person did not use AI is no legal term (ai-use.test.mjs).
+const PRIVACY = 'Airbnb Candidate Privacy Policy';
+const PRIVACY_YES = 'I acknowledge that I have read and understood the Airbnb Candidate Privacy Policy.';
 const NEXTDOOR = 'I certify that all information provided in this application is true and accurate.';
 const DATADOG = 'I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.';
 const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
 test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, unless the person let it agree to legal terms', async () => {
-  const twilio = { label: TWILIO_AI, required: true, type: 'multi_value_multi_select', options: ['Acknowledge'] };
+  const privacy = { label: PRIVACY, required: true, type: 'multi_value_single_select', options: [PRIVACY_YES] };
   const yesNo = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
   const auto = { ...profile, applyMode: 'auto_no_new' };
-  const job = mkJobM({ status: 'prepared', fieldMap: await kinds({ [TWILIO_AI]: 'legal', [NEXTDOOR]: 'attest' }) });
-  const sheet = s.buildSheet({ job, questions: [twilio, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: auto });
-  assert.equal(sheet.fields.some((f) => f.label === TWILIO_AI), false, 'auto apply with approved new answers never ticks the policy confirmation');
-  assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[TWILIO_AI, 'legal'], [DATADOG, 'legal']], 'a box the writer did not call an attestation is legal');
+  const job = mkJobM({ status: 'prepared', fieldMap: await kinds({ [PRIVACY]: 'legal', [NEXTDOOR]: 'attest' }) });
+  const sheet = s.buildSheet({ job, questions: [privacy, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: auto });
+  assert.equal(sheet.fields.some((f) => f.label === PRIVACY), false, 'auto apply with approved new answers never ticks the policy acknowledgment');
+  assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[PRIVACY, 'legal'], [DATADOG, 'legal']], 'a box the writer did not call an attestation is legal');
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value, f.src]), [[NEXTDOOR, 'Yes', 'attest']], 'the accuracy statement is covered by the approval');
   // while the job is prepared, a box that reads as an agreement waits for the writer's word, never filled from storage before it
   const fresh = s.buildSheet({ job: mkJobM({ fieldMap: fieldMapOf() }), questions: [yesNo(DATADOG)], profile: auto });
   assert.deepEqual([fresh.unmapped, fresh.fields], [[DATADOG], []]);
   // the live form adds the same field: it is asked, never ticked
   const live = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: auto }) });
-  assert.deepEqual(s.completeFromLive(live, [twilio], auto), [TWILIO_AI]);
+  assert.deepEqual(s.completeFromLive(live, [privacy], auto), [PRIVACY]);
   // with the terms permission (all fully auto did, for an older profile), it agrees to legal terms the writer named, for the person
   const full = { ...auto, autoAllow: ['terms'] };
-  const agreed = s.buildSheet({ job, questions: [twilio, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: full });
-  assert.deepEqual([agreed.unanswered.map((u) => u.label), agreed.fields.map((f) => [f.label, f.value, f.src])], [[DATADOG], [[TWILIO_AI, 'Acknowledge', 'legal'], [NEXTDOOR, 'Yes', 'attest']]], 'a box the writer did not name is asked by its words, never ticked by the setting');
+  const agreed = s.buildSheet({ job, questions: [privacy, yesNo(NEXTDOOR), yesNo(DATADOG)], profile: full });
+  assert.deepEqual([agreed.unanswered.map((u) => u.label), agreed.fields.map((f) => [f.label, f.value, f.src])], [[DATADOG], [[PRIVACY, PRIVACY_YES, 'legal'], [NEXTDOOR, 'Yes', 'attest']]], 'a box the writer did not name is asked by its words, never ticked by the setting');
   const liveFull = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: full }) });
   // a required agreement only the live form shows is ticked with the terms setting on
-  assert.deepEqual(s.completeFromLive(mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: full }) }), [twilio], full), [TWILIO_AI], 'with no kind from the model the words only ask');
-  assert.deepEqual([s.completeFromLive(liveFull, [{ ...twilio, kind: 'legal' }], full), liveFull.sheet.fields.map((f) => [f.label, f.src])], [[], [[TWILIO_AI, 'legal']]]);
+  assert.deepEqual(s.completeFromLive(mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: full }) }), [privacy], full), [PRIVACY], 'with no kind from the model the words only ask');
+  assert.deepEqual([s.completeFromLive(liveFull, [{ ...privacy, kind: 'legal' }], full), liveFull.sheet.fields.map((f) => [f.label, f.src])], [[], [[PRIVACY, 'legal']]]);
   // and a box the writer read as an ordinary question is never a legal box because of its words
   const consentWords = 'Do you consent to a background check?';
   const ordinary = mkJobM({ status: 'prepared', fieldMap: await kinds({ [consentWords]: 'none' }) });
@@ -235,10 +236,10 @@ test('a required agreement found only on the live form: ticked with the terms se
   const on = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
   const off = { ...profile, applyMode: 'auto_no_new' };
   const fresh = (p) => mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: p }) });
-  const live = [box(BG, { kind: 'legal' }), box(TWILIO_AI, { kind: 'attest' }), box('I agree to the privacy notice', { required: false }), { label: CONVICTION, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'fact' }];
+  const live = [box(BG, { kind: 'legal' }), box(NEXTDOOR, { kind: 'attest' }), box('I agree to the privacy notice', { required: false }), { label: CONVICTION, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'fact' }];
   const j = fresh(on);
   const added = s.completeFromLive(j, live, on);
-  assert.deepEqual(j.sheet.fields.map((f) => [f.label, f.src]), [[BG, 'legal'], [TWILIO_AI, 'legal']], 'required agreements are ticked, a background check included');
+  assert.deepEqual(j.sheet.fields.map((f) => [f.label, f.src]), [[BG, 'legal'], [NEXTDOOR, 'legal']], 'required agreements are ticked, a background check included');
   assert.deepEqual(added, [CONVICTION], 'the optional box stays blank and the fact question waits for the person');
   // the model's reading decides: a box it read as a fact is never ticked by its words
   const k = fresh(on);
@@ -254,7 +255,7 @@ test('a required agreement found only on the live form: ticked with the terms se
   assert.equal(n.sheet.fields.length, 0);
   // the setting off: nothing is ticked
   const o = fresh(off);
-  assert.deepEqual(s.completeFromLive(o, live.slice(0, 2), off).sort(), [BG, TWILIO_AI].sort());
+  assert.deepEqual(s.completeFromLive(o, live.slice(0, 2), off).sort(), [BG, NEXTDOOR].sort());
   assert.equal(o.sheet.fields.length, 0);
 });
 

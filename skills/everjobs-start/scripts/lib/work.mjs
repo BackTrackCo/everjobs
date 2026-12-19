@@ -337,7 +337,7 @@ export function askFirst(state, moment, { unattended = false } = {}) {
 // A held job always names its next step. A reason that has no line of its own gets the general one.
 const SKIP_STEP = 'or skip it: J approve <key> --withdraw --skip "<reason>"';
 const PARK_NEXT = {
-  needs_facts: 'ask its missing answers with J ask facts',
+  needs_facts: 'ask its missing answers with J ask facts, and a box to agree to (terms, or AI use) with J ask approval --key <key>',
   unknown_field: 'ask the form question with J ask facts',
   eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
   forbidden_field: 'the form asks for something that is never filled: the person applies on the page themselves, or skip it',
