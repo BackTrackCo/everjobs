@@ -117,4 +117,7 @@ test('the live check asks the AI use question in the person\'s turn, and holds t
   const woken = J('sheet', 'check', job.key, '--live', live, '--unattended');
   assert.deepEqual([woken.json.held, woken.json.ask], ['needs_facts', undefined]);
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 0, 'nothing is ticked');
+  // the held job's next step asks it with J ask approval: in a woken turn that asks nothing either
+  const later = J('ask', 'approval', '--key', job.key, '--unattended');
+  assert.deepEqual([later.code, later.json.questions], [4, undefined], later.stdout);
 });
