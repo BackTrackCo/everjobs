@@ -1,7 +1,8 @@
 // A form box that says the person did not use AI, or that the application is all their own work. A Yes on a form an AI filled can be
-// false, and these forms say it can cost the job. Only the person's own "always" ticks it; with "never" or no answer it stays blank, and a
-// form that requires it is not sent. The live forms, read 2026-12-19: Peloton 8399937 and Airbnb 8485054 (Greenhouse), Sierra (Ashby),
-// Twilio 8258581. Sierra's never says "AI", so no word list finds it: the writer's reading names the box.
+// false, and these forms say it can cost the job. Only the person's own "always" ticks it. "never" gives a required field the form's own
+// "No" where it has one; a required box with no such answer is not sent. An optional one stays blank. The live forms, read 2026-12-19:
+// Peloton 8399937 and Airbnb 8485054 (Greenhouse), Sierra (Ashby), Twilio 8258581. Sierra's never says "AI", so no word list finds it:
+// the writer's reading names the box.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
