@@ -21,7 +21,9 @@ const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
 // A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked.
-const ready = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
+const withBoard = (n, j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: `co${n}` } } : j);
+// Each job is on its own company board (one apply slot per board, lib/apply.mjs).
+const ready = (n, over = {}) => withBoard(n, mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
