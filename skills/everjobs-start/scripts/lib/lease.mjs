@@ -28,14 +28,18 @@ const aliveAt = (l) => Date.parse(l.alive || l.heartbeat);
 export const leaseFresh = (lease, now) => Boolean(lease && now - aliveAt(lease) < STALE_MS && (lease.pid === undefined || lease.pid === null || pidAlive(lease.pid)));
 
 const leaseFile = () => path.join(stateDir(), 'run', 'watcher.json');
+// Each check of the holder and its write or delete of the lease file is one step under the lease's own lock, run/watcher.lock: a watcher
+// that pauses between the check and the write (a laptop sleep, a stopped process) cannot overwrite or delete the lease that another
+// claimed meanwhile. The lock is held for one read and one write of this small file, and it is not the state lock, so a beat never
+// waits behind a write of state.json.
+const withLeaseLock = (fn) => withLock(fn, { lockFile: path.join(stateDir(), 'run', 'watcher.lock') });
 // The version before kept the lease in state.json (`state.lease`), and its watcher refreshes it there until it hands over to this version
 // at its next tick. Until the next watcher of this version drops it (runWatcher), that lease counts, so no J command says the
 // watcher stopped and no second watcher starts.
 export const readLease = (state) => readJson(leaseFile(), null) || (state && state.lease) || null;
 
-// Two watchers that start at once take turns on the state lock, held only for this small file.
 export function claimLease({ holder = crypto.randomBytes(6).toString('hex'), pid = null, now = Date.now() } = {}) {
-  return withLock(() => {
+  return withLeaseLock(() => {
     const cur = readLease();
     if (leaseFresh(cur, now) && cur.holder !== holder) return { ok: false, heldBy: cur.holder, since: cur.heartbeat };
     const at = new Date(now).toISOString();
@@ -44,12 +48,14 @@ export function claimLease({ holder = crypto.randomBytes(6).toString('hex'), pid
   });
 }
 
-// Only the holder writes its lease after the claim, so a refresh takes no lock. The write is a temp file and a rename: a reader sees a whole file.
+// The write is a temp file and a rename: a reader with no lock sees a whole file.
 function refresh(holder, fields) {
-  const l = readLease();
-  if (!l || l.holder !== holder) return false;
-  writeJsonAtomic(leaseFile(), { ...l, ...fields });
-  return true;
+  return withLeaseLock(() => {
+    const l = readLease();
+    if (!l || l.holder !== holder) return false;
+    writeJsonAtomic(leaseFile(), { ...l, ...fields });
+    return true;
+  });
 }
 
 export function heartbeat(holder, now = Date.now()) {
@@ -58,8 +64,10 @@ export function heartbeat(holder, now = Date.now()) {
 }
 
 export function releaseLease(holder) {
-  const l = readLease();
-  if (l && l.holder === holder) fs.rmSync(leaseFile(), { force: true });
+  withLeaseLock(() => {
+    const l = readLease();
+    if (l && l.holder === holder) fs.rmSync(leaseFile(), { force: true });
+  });
 }
 
 // Is a watcher running? Its process lives and its last tick is recent. `state` is the caller's state, for a lease of the version before.

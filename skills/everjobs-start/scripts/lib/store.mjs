@@ -128,9 +128,9 @@ const LOCK_WAIT_MS = 60_000;
 const RETRY_FIRST_MS = 5;
 const RETRY_MAX_MS = 100;
 
-export function withLock(fn, { timeoutMs = LOCK_WAIT_MS } = {}) {
-  const dir = ensureDir(stateDir());
-  const lockFile = path.join(dir, 'state.lock');
+// `lockFile` names another lock of the same kind: the watcher's lease has its own (lib/lease.mjs).
+export function withLock(fn, { timeoutMs = LOCK_WAIT_MS, lockFile = path.join(stateDir(), 'state.lock') } = {}) {
+  ensureDir(path.dirname(lockFile));
   const start = Date.now();
   let pause = RETRY_FIRST_MS;
   for (;;) {

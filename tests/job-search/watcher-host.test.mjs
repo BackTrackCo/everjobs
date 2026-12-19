@@ -119,6 +119,42 @@ test('the watcher\'s liveness beat and its tick write run/watcher.json, never st
   assert.deepEqual([file.holder, file.pid, file.alive], ['w', process.pid, new Date(t + 60000).toISOString()]);
 });
 
+// Watcher A pauses between its holder check and its write (a laptop sleep, a stopped process) past the stale limit, and B claims.
+test('a watcher that resumes after another claimed its stale lease cannot overwrite or delete that lease', async () => {
+  const { spawn } = await import('node:child_process');
+  const os = await import('node:os');
+  const helper = new URL('./helpers/lease-step.mjs', import.meta.url).pathname;
+  const child = (args) => {
+    const p = spawn(process.execPath, [helper, ...args], { env: process.env });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    return new Promise((res) => p.on('close', (code) => res({ code, out })));
+  };
+  const until = async (file) => { for (let i = 0; i < 500 && !fs.existsSync(file); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(fs.existsSync(file), file); };
+  for (const step of ['heartbeat', 'release']) {
+    reset();
+    const old = Date.now() - 3 * 60000;
+    await lease.claimLease({ holder: 'A', pid: process.pid, now: old });
+    const sig = fs.mkdtempSync(path.join(os.tmpdir(), 'lease-race-'));
+    const a = child([step, 'A', String(old + 1000), sig]); // A's time stamp is from before its pause
+    await until(path.join(sig, 'paused'));
+    const b = child(['claim', 'B', String(process.pid), sig]);
+    await until(path.join(sig, 'claiming'));
+    const early = await Promise.race([b.then(() => true), new Promise((r) => setTimeout(() => r(false), 1000))]); // B's claim lands now unless it waits for A's step
+    fs.writeFileSync(path.join(sig, 'go'), '');
+    const [ra, rb] = await Promise.all([a, b]);
+    assert.equal(ra.code, 0, ra.out);
+    assert.equal(rb.code, 0, rb.out);
+    assert.equal(JSON.parse(rb.out).ok, true, `${step}: B took over the stale lease`);
+    assert.equal(lease.heartbeat('B'), true, `${step}: B can still renew`);
+    assert.equal(lease.readLease().holder, 'B');
+    assert.equal(lease.heartbeat('A'), false, `${step}: A has lost the lease, so its watcher stops`);
+    assert.equal(early, false, `${step}: B's claim waited until A's step was done`);
+    fs.rmSync(sig, { recursive: true, force: true });
+  }
+});
+
 test('a watcher of the version before counts as running while its lease in state.json is fresh, and the next watcher drops that lease', async () => {
   reset();
   const now = new Date().toISOString();
