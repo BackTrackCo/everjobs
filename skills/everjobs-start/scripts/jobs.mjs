@@ -20,7 +20,7 @@ import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
-import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
+import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
@@ -343,9 +343,8 @@ function laterAskPayload(attendedFlag = true) {
   return la ? limitPayload(la) : null;
 }
 // Taken before a change that can move the cost of the running paid features: undefined unless Tenjin is ready in an attended turn.
-function costBefore() {
-  const st = loadState();
-  if ((st.tenjin || {}).status !== 'ready' || (batch.isActive() && batch.batchMode() === 'unattended')) return undefined;
+function costBefore(st) {
+  if ((st.tenjin || {}).status !== 'ready' || (batch.isActive(Date.now(), st) && batch.batchMode(st) === 'unattended')) return undefined;
   return runningMonth(st, readProfile(), loadOverlay(), Date.now());
 }
 // What any command that moved the cost of the running paid features prints, added by out() with no per-command code: the budget raise as
@@ -755,13 +754,12 @@ const commands = {
     return out(loadOverlay().lessons);
   },
 
-  // Arm: reclaim a stale lease and say what to start. The watcher itself is `J watch`, started with the Bash tool's
+  // Arm: say what to start (`J watch` reclaims a stale lease). The watcher itself is `J watch`, started with the Bash tool's
   // run_in_background and started again after each round; its exit is what wakes the session.
   async arm() {
-    const now = Date.now();
-    const st = loadState();
-    if (st.lease && leaseFresh(st.lease, now) && watcherStatus(st, now).running) return out({ armed: false, running: true, heldBy: st.lease.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
-    updateState((s) => { if (s.lease) s.lease = null; s.watcherEver = true; });
+    const ws = watcherStatus(loadState());
+    if (ws.running) return out({ armed: false, running: true, heldBy: ws.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
+    updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
   async work(_, flags) {
@@ -3037,12 +3035,13 @@ async function main() {
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
   // A profile or a state that holds a field from an older version still runs: upkeep (lib/upkeep.mjs) lists what is left to do.
-  // A command that changes what a submit may do is refused while a batch is open, whoever calls it.
-  if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(), flags) && batch.isActive()) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
-  if (!['watch', 'arm'].includes(cmd)) costStart = costBefore();
+  // A command that changes what a submit may do is refused while a batch is open, whoever calls it. The checks before the command
+  // read the state once.
+  const st = loadState();
+  if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(st), flags) && batch.isActive(Date.now(), st)) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
+  if (!['watch', 'arm'].includes(cmd)) costStart = costBefore(st);
   try {
     await commands[cmd](pos, flags);
-    if (cmd !== 'watch') touchLease();
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
     if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.

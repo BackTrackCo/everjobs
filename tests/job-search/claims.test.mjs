@@ -57,7 +57,7 @@ test('a watcher started in the middle of a round refuses with one line naming th
   J('ops', JSON.stringify(rank(jobs)));
   const mid = await run({ maxTicks: 3 });
   assert.equal(mid.reason, 'unclaimed');
-  assert.equal(store.loadState().lease, null, 'nothing was started');
+  assert.equal(lease.readLease(), null, 'nothing was started');
   const cli = J('watch');
   assert.match(cli.stdout, /not started: 3 employer_page/);
   assert.equal(cli.code, 0);

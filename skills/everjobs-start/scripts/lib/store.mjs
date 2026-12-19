@@ -65,7 +65,6 @@ export function emptyState() {
     contacts: {},
     held: [],
     repairs: { seq: 0, requests: {}, replays: {} },
-    lease: null,
     update: { lastCheckAt: null, status: null, installed: null, waiting: null },
     consent: { unattended: null, dryRun: { records: [], confirmedAt: null } },
     notified: {},
@@ -120,10 +119,20 @@ function pidAlive(pid) {
   }
 }
 
-export function withLock(fn, { timeoutMs = 15000 } = {}) {
+// A wave of helpers queues its writes on this lock, and each write of a large state holds it for a moment, so a wait of 15 s lost their
+// work. A minute stays under the Bash tool's two-minute default timeout (a call that still cannot get the lock fails with its own error,
+// not killed half-way) and under the watcher's STALE_MS (lib/lease.mjs), so one wait here does not make the watcher look stopped.
+const LOCK_WAIT_MS = 60_000;
+// Between tries a waiter sleeps a random time between half and all of a pause that doubles from 5 ms to 100 ms: many waiters do not poll
+// the lock file in a tight loop, and they do not wake all at once.
+const RETRY_FIRST_MS = 5;
+const RETRY_MAX_MS = 100;
+
+export function withLock(fn, { timeoutMs = LOCK_WAIT_MS } = {}) {
   const dir = ensureDir(stateDir());
   const lockFile = path.join(dir, 'state.lock');
   const start = Date.now();
+  let pause = RETRY_FIRST_MS;
   for (;;) {
     try {
       const fd = fs.openSync(lockFile, 'wx', 0o600);
@@ -155,7 +164,8 @@ export function withLock(fn, { timeoutMs = 15000 } = {}) {
         continue;
       }
       if (Date.now() - start > timeoutMs) throw new Error('state lock timeout');
-      sleep(5);
+      sleep(pause * (0.5 + Math.random() / 2));
+      pause = Math.min(pause * 2, RETRY_MAX_MS);
     }
   }
   try {
@@ -350,7 +360,6 @@ export function view(state, { keys, limit = 30 } = {}) {
     jobs: jobs.slice(0, limit).map(pick),
     truncated: Math.max(0, jobs.length - limit),
     held: state.held,
-    lease: state.lease,
     update: { status: state.update.status, waiting: state.update.waiting },
   };
 }
