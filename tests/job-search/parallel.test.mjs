@@ -7,6 +7,7 @@ const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const approval = await import(`${S}approval.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
 const J = (...a) => runJobs(home, a);
 const empty = { rules: [], lessons: [] };
 const ep = (host, n) => ({ url: `https://${host}/acme/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' });
@@ -15,8 +16,13 @@ const reset = (jobs) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) { s.jobs[j.key] = j; s.approvals[j.key] = { sheetHash: j.sheet.hash }; } });
   J('profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).' }));
 };
+// A job on a company board of a hiring system, at one of that system's hosts.
+const board = (n, system, token, host) => { const url = `https://${host}/${token}/jobs/${n}`; return job(n, host, { key: url, employerPosting: { url, system, token, jobId: String(n), source: 'apply_link', confidence: 'exact' } }); };
+const gh = (n, token, host = 'job-boards.greenhouse.io') => board(n, 'greenhouse', token, host);
+const pauseMs = () => graph().captchaPauseMinutes * 60000;
+const work = (key) => runJobs(home, ['work'], { offline: true }).json.items.filter((i) => i.key === key).map((i) => i.reason);
 
-test('apply next --all hands out every passing job, one per host; the rest wait for their host and are not parked', () => {
+test('apply next --all hands out every passing job, one per own site with no board; the rest wait for their site and are not parked', () => {
   const a = job(1, 'jobs.one.test'); const b = job(2, 'jobs.two.test'); const c = job(3, 'jobs.one.test'); const d = job(4, 'jobs.three.test');
   reset([a, b, c, d]);
   J('batch', 'open');
@@ -73,4 +79,70 @@ test('an unattended round closes only when nothing is handed out and nothing is 
   const r = J('apply', 'next', '--all', '--unattended');
   assert.equal(r.json.batchClosed, false, 'a job still running keeps the round open');
   assert.ok(store.loadState().batch);
+});
+
+test('apply next --all gives each company board its own slot: two Greenhouse boards go at once, two jobs on one board wait for each other', () => {
+  const a = gh(41, 'acme'); const b = gh(42, 'globex'); const c = gh(43, 'acme', 'boards.greenhouse.io');
+  reset([a, b, c]);
+  J('batch', 'open');
+  const r = J('apply', 'next', '--all');
+  assert.deepEqual(r.json.handouts.map((h) => h.key), [a.key, b.key]);
+  assert.deepEqual(r.json.queue, [{ key: c.key, reason: 'host_busy' }], 'the same board on another Greenhouse host still waits');
+  J('batch', 'close');
+});
+
+test('a bot check pauses its whole hiring site for the set minutes: other sites go on, forms already handed out finish, and the waiting jobs are not parked', () => {
+  const g0 = gh(50, 'initech'); const g1 = gh(51, 'acme'); const g2 = gh(52, 'globex', 'boards.greenhouse.io');
+  const l1 = board(53, 'lever', 'hooli', 'jobs.lever.co'); const o1 = job(54, 'jobs.own.test');
+  reset([g0, g1, g2, l1, o1]);
+  J('batch', 'open');
+  assert.equal(J('apply', 'next').json.handout.key, g0.key);
+  assert.equal(J('apply', 'next').json.handout.key, g1.key);
+  const stop = J('stop', g1.key, '--kind', 'captcha');
+  assert.equal(stop.json.batchClosed, false, 'a bot check does not end the round');
+  assert.equal(J('may-submit', g0.key, g0.sheet.hash).code, 0, 'a Greenhouse form handed out before the stop still finishes');
+  const r = J('apply', 'next', '--all');
+  assert.deepEqual(r.json.handouts.map((h) => h.key), [l1.key, o1.key], 'Lever and an own site go on');
+  assert.deepEqual(r.json.queue, [{ key: g1.key, reason: 'parked' }, { key: g2.key, reason: 'site_paused' }], 'every Greenhouse board waits, on any of its hosts');
+  assert.equal(store.loadState().jobs[g2.key].parked, null);
+  store.updateState((s) => { for (const x of s.stops) x.at = new Date(Date.now() - pauseMs() - 1000).toISOString(); });
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [g2.key], 'after the pause Greenhouse goes again');
+  // a bot check on an own site pauses that site only, also for a job a Greenhouse board listed
+  const g3 = gh(55, 'umbrella');
+  store.updateState((s) => { s.jobs[g3.key] = g3; s.approvals[g3.key] = { sheetHash: g3.sheet.hash }; });
+  J('stop', o1.key, '--kind', 'captcha');
+  assert.equal(o1.ats, 'greenhouse');
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [g3.key]);
+  J('batch', 'close');
+});
+
+test('a bot check after the fill keeps the filled form for the person: it waits as filled, never opens again and is never sent by the skill; one before the fill still opens the page', () => {
+  const a = gh(61, 'acme'); const b = gh(62, 'globex');
+  reset([a, b]);
+  J('batch', 'open');
+  assert.equal(J('apply', 'next').json.handout.key, a.key);
+  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').json.batchClosed, false);
+  const j = store.loadState().jobs[a.key];
+  assert.equal(j.parked, null, 'not parked: the filled form keeps its work');
+  assert.ok(j.fillReady);
+  assert.equal(J('may-submit', a.key, a.sheet.hash).code, 4, 'the skill never presses submit past a bot check');
+  assert.deepEqual(J('apply', 'next', '--all').json.queue, [{ key: b.key, reason: 'site_paused' }], 'the stop pauses its site');
+  assert.deepEqual(work(a.key), ['fill_ready'], 'it waits as a filled form, not as a page to open');
+  assert.doesNotMatch(J('report').stdout, /Submit it now/, 'the skill\'s submit is not offered');
+  assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'captcha');
+  assert.equal(J('approve', a.key, '--submit-now').json.why, 'captcha');
+  assert.ok(!store.loadState().jobs[a.key].submitNow);
+  assert.equal(J('submitted', a.key).code, 0);
+  assert.equal(store.loadState().jobs[a.key].status, 'submitted', 'the person\'s word records it');
+  J('batch', 'close');
+  J('stop', b.key, '--kind', 'captcha');
+  assert.deepEqual(store.loadState().jobs[b.key].parked.reasons, ['captcha']);
+  assert.deepEqual(work(b.key), ['open_ready'], 'before the fill: the page opens for the person');
+  // a filled tab that is gone later takes the same way
+  const c = board(63, 'lever', 'hooli', 'jobs.lever.co');
+  store.updateState((s) => { s.jobs[c.key] = c; });
+  J('stop', c.key, '--kind', 'captcha', '--filled');
+  J('stop', c.key, '--kind', 'captcha');
+  assert.equal(store.loadState().jobs[c.key].fillReady, null);
+  assert.deepEqual(work(c.key), ['open_ready']);
 });

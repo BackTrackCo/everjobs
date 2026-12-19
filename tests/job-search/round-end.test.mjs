@@ -45,20 +45,22 @@ test('a round with a job left to submit stays open; held and parked jobs end it'
   assert.equal(runJobs(home, ['apply', 'next', '--unattended']).json.batchClosed, true);
 });
 
-test('a captcha, chrome_disconnected or no_chrome_tools stop closes an unattended batch; an attended batch stays', () => {
+test('a chrome_disconnected or no_chrome_tools stop closes an unattended batch; a captcha stop leaves the batch open in both modes', () => {
   const j = mkJob();
-  for (const kind of ['captcha', 'chrome_disconnected', 'no_chrome_tools']) {
+  for (const kind of ['chrome_disconnected', 'no_chrome_tools']) {
     setup([j]);
     open('unattended');
     const r = runJobs(home, ['stop', j.key, '--kind', kind]);
     assert.equal(r.json.batchClosed, true, kind);
     assert.equal(b.batchExists(), false);
   }
-  setup([j]);
-  open('attended');
-  assert.equal(runJobs(home, ['stop', j.key, '--kind', 'captcha']).json.batchClosed, false);
-  assert.equal(b.batchExists(), true);
-  runJobs(home, ['batch', 'close']);
+  for (const mode of ['unattended', 'attended']) {
+    setup([j]);
+    open(mode);
+    assert.equal(runJobs(home, ['stop', j.key, '--kind', 'captcha']).json.batchClosed, false, mode);
+    assert.equal(b.batchExists(), true, mode);
+    runJobs(home, ['batch', 'close']);
+  }
 });
 
 test('batch close works in both modes', () => {
