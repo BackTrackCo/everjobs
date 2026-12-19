@@ -1360,7 +1360,7 @@ const commands = {
         closed = true;
       }
       if (kind === 'upload_blocked') { const line = `${job.company}: the resume could not be attached; attach it in the form or try again later`; (s.uploadLines ||= []); if (!s.uploadLines.includes(line)) s.uploadLines.push(line); }
-      return { parked: kind };
+      return kind === 'captcha' && flags.filled === true ? { fillReady: kind } : { parked: kind };
     });
     return out({ ...r, batchClosed: closed });
   },

@@ -121,13 +121,16 @@ test('a bot check after the fill keeps the filled form for the person: it waits 
   reset([a, b]);
   J('batch', 'open');
   assert.equal(J('apply', 'next').json.handout.key, a.key);
-  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').json.batchClosed, false);
+  const stop = J('stop', a.key, '--kind', 'captcha', '--filled').json;
+  assert.deepEqual([stop.batchClosed, stop.parked], [false, undefined], 'the stop does not say the job is parked');
   const j = store.loadState().jobs[a.key];
   assert.equal(j.parked, null, 'not parked: the filled form keeps its work');
   assert.ok(j.fillReady);
   assert.equal(J('may-submit', a.key, a.sheet.hash).code, 4, 'the skill never presses submit past a bot check');
   assert.deepEqual(J('apply', 'next', '--all').json.queue, [{ key: b.key, reason: 'site_paused' }], 'the stop pauses its site');
   assert.deepEqual(work(a.key), ['fill_ready'], 'it waits as a filled form, not as a page to open');
+  const wl = runJobs(home, ['work'], { offline: true }).json;
+  assert.doesNotMatch(wl.gates[wl.items.find((i) => i.key === a.key).gate], /Submit it now/, 'its item does not tell the agent to offer the skill\'s submit');
   assert.doesNotMatch(J('report').stdout, /Submit it now/, 'the skill\'s submit is not offered');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'captcha');
   assert.equal(J('approve', a.key, '--submit-now').json.why, 'captcha');
