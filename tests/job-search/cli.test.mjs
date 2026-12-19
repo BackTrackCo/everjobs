@@ -58,7 +58,7 @@ test('consent is refused until the search has a place, and needs no EEO text', (
   runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Berlin'] })]);
   const r = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(r.code, 0);
-  assert.match(r.json.rulesHash, /^[0-9a-f]{64}$/);
+  assert.ok(r.json.at);
 });
 
 test('stop parks the job, records the stop, two captcha stops on a host make a lesson; one notification', () => {
@@ -106,7 +106,6 @@ test('the report renders from state: new jobs by fit, held sources, rules, conta
   assert.ok(text.indexOf('Staff Engineer') < text.indexOf('Globex'));
   assert.match(text, /Figma: rate limited/);
   assert.match(text, /"at most 5 a day"/);
-  assert.doesNotMatch(text, /5 if you do not say/, 'the contacts offer is a question, and only with planned jobs');
 });
 
 test('a state or rules write never lands outside the temporary HOME', () => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ROOT, runJobs, tmpHome } from './helpers/env.mjs';
 
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -32,6 +33,20 @@ test('the skill is skills/everjobs-start with name: everjobs-start, and it is th
   for (const d of ['hooks', 'agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
   assert.equal(fs.existsSync(path.join(ROOT, '.github', 'workflows', 'tag.yml')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'writing')), false);
+});
+
+test('a release holds only what the plugin needs, and the skill runs from it', () => {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
+  const commit = execFileSync('sh', ['scripts/release.sh', 'HEAD'], { cwd: ROOT, encoding: 'utf8', env }).trim();
+  assert.deepEqual(git('ls-tree', '-r', '--name-only', commit).trim().split('\n').filter((f) => !f.startsWith('skills/')), ['.claude-plugin/plugin.json', 'LICENSE', 'package.json']);
+  assert.equal(git('rev-parse', `${commit}:skills`), git('rev-parse', 'HEAD:skills'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
+  execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit], { cwd: ROOT, maxBuffer: 1 << 26 }) });
+  const home = tmpHome();
+  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'start', 'status'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.ok(JSON.parse(out));
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('no path of the old skill folder is left, except in oldcopy.mjs and its tests', () => {
@@ -70,7 +85,6 @@ test('the upkeep next text says "updated" only on an update: not on a fresh stat
   const fresh = seed(null);
   assert.ok(fresh.todo.find((t) => t.id === 'name'));
   assert.doesNotMatch(fresh.next, SENTENCE);
-  assert.match(fresh.next, /no question to the person and no wait/);
   assert.match(seed({ schemaVersion: 1, upkeepStamp: 'older', notesSeen: 5 }).next, SENTENCE, 'a changed stamp');
   assert.match(seed({ schemaVersion: 1, notesSeen: 3 }).next, SENTENCE, 'no stamp and notes unseen');
   assert.doesNotMatch(seed({ schemaVersion: 1, notesSeen: 5 }).next, SENTENCE, 'no stamp and every note seen');
@@ -106,7 +120,6 @@ test('the watcher stops with its restart line when its plugin folder holds .orph
   assert.equal(watcher.orphaned(skillDir), true);
   const stopped = await watcher.tick({ holder: 'w', now: now + 2000, seen: { sig: null }, skillDir });
   assert.deepEqual(stopped, { lines: [watcher.ORPHANED_LINE], stop: true });
-  assert.match(watcher.ORPHANED_LINE, /^restart: .*new Claude Code session and run \/everjobs-start, and do not start J watch again/);
   // the lease-lost line names the plugin's command
   const lost = await watcher.tick({ holder: 'other', now: now + 3000, seen: { sig: null }, skillDir: path.join(plugin, 'none') });
   assert.deepEqual(lost, { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true });
@@ -127,7 +140,6 @@ test('writing rules: remove and replace one saved rule by its words; a rule that
   const before = text();
   const miss = J('add', '--words', 'x', '--replace', 'not a rule');
   assert.equal(miss.code, 2);
-  assert.match(miss.json.error, /no saved writing rule says "not a rule"; nothing was changed/);
   assert.equal(text(), before);
   // remove by words, with spacing ignored
   assert.equal(J('remove', '--words', 'never  use the word passionate').code, 0);

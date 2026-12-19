@@ -12,6 +12,7 @@ import { ackOf, isWork, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
+import { hostOf } from './platforms.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -122,8 +123,6 @@ export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = f
 export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
   const rule = positionsRuleOf(overlay);
   const rec = graph().search.recommended;
-  // A positions rule brought over from the person's setup stays: the record sets no number over it, and `second` says its numbers.
-  const positions = rule ? '' : ` --catch-up ${rec.first} --per-round ${rec.perRound}`;
   const second = `Got it. Here's what I can do:
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
@@ -136,7 +135,7 @@ Please let me know what you prefer and if you like to change any default behavio
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency}${positions} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
@@ -339,7 +338,9 @@ export function emailModeQuestion() {
 // a fact (`J approve <key> --facts`), the sheet is completed, and the yes covers the completed sheet.
 // `path` is 'ask' when the job is on a job site and on an employer site and the person chose "Ask me each job": the choice joins
 // the approval call, and a job-site pick means the person applies there (the skill opens the page and does nothing on it).
-export function approvalQuestions(job, path = 'employer', { chromeOff = false, referral = null } = {}) {
+// The facts of a near hold (guards.mjs `nearHold`), for the model to say in its own words.
+const nearFacts = (n) => `${n.company} is close to the guarded ${n.guard} (${n.effect}) and waits for the person's yes`;
+export function approvalQuestions(job, path = 'employer', { chromeOff = false, referral = null, near = null } = {}) {
   // A filled form waiting for the person (`fill_ready`): the person may be on the phone, so the notice offers "Submit it now",
   // checked by `J may-submit` on the unchanged sheet hash, next to "I'll submit in Chrome" and "Not this one".
   if (job.fillReady) {
@@ -353,6 +354,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const application = [
     ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
+    ...(near ? [`warning: ${nearFacts(near)}`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
   const needs = ['Fill it', 'Employer\'s site'];
@@ -365,7 +367,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
       { label: `${siteName(job)} (you apply)`, description: `I open the job\'s page on ${siteName(job)} in your browser and give you the answers; you apply there. I do nothing on that site.` },
       { label: 'Skip this job', description: 'Do not apply to this job.' },
     ], { chromeOff, needs })
-    : approvalPage(job, { chromeOff })];
+    : approvalPage(job, { chromeOff, intro: near ? nearFacts(near) : '' })];
   // A fact the form needs: its own options word for word (at most 3, plus Skip) in a choice, else a plain question listing them.
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];
@@ -437,7 +439,7 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
   const { said, wrote } = approvalLines(job);
   const body = [
     ...(intro ? [intro, ''] : []),
-    `${job.company} · ${job.title}`,
+    `${job.company} · ${job.title}${job.employerPosting && hostOf(job.employerPosting.url) ? ` · on ${hostOf(job.employerPosting.url)}` : ''}`,
     ...said,
     ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
     '',

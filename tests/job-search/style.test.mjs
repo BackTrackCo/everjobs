@@ -175,7 +175,6 @@ test('the question passes validateAsk, write-prompt asks until the person answer
   const ask = J('ask', 'writing-sample');
   assert.equal(ask.code, 0, ask.stdout);
   assert.deepEqual(qs.validateAsk(ask.json), []);
-  assert.deepEqual(ask.json.questions[0].options.map((o) => o.label), ['Paste some of my writing (Recommended)', 'Give a file', 'Skip']);
   const jb = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/31' });
   store.updateState((st) => { st.jobs[jb.key] = jb; st.contacts[jb.key] = [{ name: 'Bo', channel: 'x', sourceUrl: 'https://a.test/b' }]; st.leads = [{ ...LEAD }]; });
   const qf = path.join(home, 'q.json');

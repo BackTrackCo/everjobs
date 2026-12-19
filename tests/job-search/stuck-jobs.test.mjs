@@ -131,24 +131,18 @@ const empty = { rules: [], lessons: [] };
 const person = { places: ['Toronto'], includeOld: true, hn: false, yc: false, sweepHour: 0, search: { role: 'software engineer', place: 'Toronto' } };
 const freeState = () => ({ ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] });
 
-test('50 Berlin and 10 Toronto jobs with room for 10 reviews: the scored free search sends the Toronto jobs to the review', () => {
+test('50 Berlin and 10 Toronto jobs: every one is handed out for a slice, in the order of the state, and none is held back by place', () => {
   const st = freeState();
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 60, new: 60 });
-  const marks = [];
   for (let k = 0; k < 60; k++) {
-    const toronto = k >= 50;
-    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 100}`, status: 'new', foundBy: 's1', slice: true, city: toronto ? 'Toronto' : 'Berlin' });
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 100}`, status: 'new', foundBy: 's1', city: k >= 50 ? 'Toronto' : 'Berlin' });
     st.jobs[j.key] = j;
-    marks.push({ key: j.key, fit: toronto ? 90 : 20, why: toronto ? 'place and role fit' : 'another city' });
   }
-  // stored order, no scores: the first jobs come, which are Berlin
-  const unscored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
-  assert.ok(unscored.every((i) => st.jobs[i.key].city === 'Berlin'));
-  const r = ss.markFinder(st, marks, NOW);
-  assert.equal(r.stored, 60);
-  const scored = work.buildWorkList(st, empty, NOW, person, { check: 10 }).items.filter((i) => i.reason === 'new_job');
-  assert.equal(scored.length, 10);
-  assert.ok(scored.every((i) => st.jobs[i.key].city === 'Toronto'), 'the 10 Toronto jobs reach the review');
+  const listed = work.buildWorkList(st, empty, NOW, person).items.filter((i) => i.reason === 'new_job');
+  assert.equal(listed.length, 0, 'with no --groups the jobs are counted, not listed');
+  const all = work.buildWorkList(st, empty, NOW, person, { groups: true });
+  assert.equal(all.items.filter((i) => i.reason === 'new_job').length, 60);
+  assert.deepEqual(all.items.filter((i) => i.reason === 'new_job').map((i) => i.key), Object.keys(st.jobs));
 });
 
 test('J search round --done closes the free search for the period', () => {

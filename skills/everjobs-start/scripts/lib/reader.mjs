@@ -160,7 +160,6 @@ export function normDate(v) {
 // Upwork jobs: each one a marketplace posting. The search has no date input, so a job older than the search's look-back (the `since` the
 // search was made with) is dropped here.
 const UPWORK_SINCE = (fields) => (fields && fields.since ? Date.parse(fields.since) : NaN);
-const BOARD_URL = { greenhouse: (b) => `https://boards.greenhouse.io/${b}`, lever: (b) => `https://jobs.lever.co/${b}`, ashby: (b) => `https://jobs.ashbyhq.com/${b}` };
 const hostOf = (u) => { try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const liPath = (u) => str(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '');
 const slugOf = (u) => (/linkedin\.com\/in\/([^/?#\s]+)/i.exec(str(u)) || [])[1] || '';
@@ -195,18 +194,9 @@ const SHAPES = {
   // Every result with a link is kept, with the text the search found. A job link on a board is confirmed on the board's own API, whose
   // date decides; any other result goes to the post review as a post, with its title and text.
   web_search: ({ rows }, k, result) => ({ results: rows.filter((r) => /^https?:\/\//i.test(r.url)).map((r) => ({ url: r.url, title: r.title, ...(r.snippet ? { snippet: r.snippet } : {}), postedAt: readPublished(r.publishedDate, r.retrievedAt || str(getPath(result, 'retrieved_at'))) })) }),
+  // The text of one page. A page with no text is a failed read: nothing is stored from it.
+  posting_read: ({ rows }, k, result, fields) => { if (!rows.length) throw new Error('the page returned no text'); return { jobKey: fields.jobKey, text: rows[0].text }; },
   event_web: ({ rows }) => ({ results: rows.filter((r) => /^https:\/\//.test(r.url)).map((r) => ({ url: r.url, title: r.title.slice(0, 200) })) }),
-  // A board candidate when the board system is Greenhouse, Lever or Ashby (it still goes through the board probe and the job match for
-  // `confirmed`); otherwise only the careers page, for "apply on the employer's site".
-  careers_page: ({ row }, k, result, fields) => {
-    if (typeof row.found !== 'boolean') throw new Error('the result has no found flag');
-    const site = str(fields.website);
-    const page = row.page || (site ? (/^https?:\/\//i.test(site) ? site.replace(/^http:/i, 'https:') : `https://${site}`) : '');
-    if (!page) throw new Error('no careers page and no employer website');
-    const board = /^[A-Za-z0-9._-]+$/.test(row.board) ? row.board : null;
-    const boardLinks = row.found && BOARD_URL[row.vendor.toLowerCase()] && board ? [BOARD_URL[row.vendor.toLowerCase()](board)] : [];
-    return { jobKey: fields.jobKey, careersUrl: page, found: row.found, careersPageOnly: row.found && !boardLinks.length && Boolean(row.page), boardLinks, otherLinks: [], signIn: false };
-  },
   company_lookup: ({ row }, k, result, fields) => ({ jobKey: fields.jobKey, name: row.name || null, legalName: row.legalName || null, domain: bareDomain(row.domain) || null, linkedinUrl: row.linkedinUrl || null, employees: row.employees || null }),
   // A person whose company host, LinkedIn page or name shows another company is never recorded. One found without a website whose
   // company nothing confirms is weak. Whether a title fits, a headline is out of date, or a place is near the job is the model's and the

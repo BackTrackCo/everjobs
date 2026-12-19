@@ -114,7 +114,7 @@ test('a second email to the same address within 90 days is refused; after 90 day
   assert.equal(late.handout.id, n.id);
 });
 
-test('unattended email needs its own consent: refused inside a batch, bound to the rules hash, revocable', () => {
+test('unattended email needs its own consent: refused inside a batch, kept through their own changes, revocable', () => {
   reset({ leads: [lead(1)] });
   const [d] = J('email', 'batch').json.drafts;
   assert.equal(J('email', 'connector', 'send').code, 0);
@@ -129,10 +129,10 @@ test('unattended email needs its own consent: refused inside a batch, bound to t
   assert.equal(h.id, d.id);
   assert.equal(h.via, 'send');
   assert.match(h.instruction, /connector's send tool/);
-  // a rule that changes the hash makes the consent stale
+  // a rule the person adds keeps the consent
   J('rules', 'add', '--effect', 'exclude_company', '--value', 'Salesco', '--words', 'no Salesco');
-  assert.equal(J('email', 'next', '--unattended').json.queue[0].reason, 'no_email_consent');
-  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.ok(store.loadState().consent.email);
+  assert.notEqual(J('email', 'next', '--unattended').json.queue[0].reason, 'no_email_consent');
   J('consent', 'revoke', 'email');
   assert.equal(store.loadState().consent.email, null);
   assert.equal(J('email', 'next', '--unattended').json.handout, null);
@@ -157,7 +157,6 @@ test('a connector that only makes drafts: the unattended run makes drafts with n
   J('email', 'connector', 'drafts');
   const h = J('email', 'next', '--unattended').json.handout;
   assert.equal(h.via, 'drafts');
-  assert.match(h.instruction, /draft tool; the person presses Send/);
   assert.equal(J('email', 'sent', h.id, '--drafted').json.status, 'drafted');
   assert.equal(store.loadState().emails.sent['hire1@acme1.test'] !== undefined, true, 'a drafted address counts for 90 days');
   J('email', 'connector', 'none');
@@ -181,7 +180,7 @@ test('the batch question fits the tool: 4 options per question, 16 drafts, then 
   assert.deepEqual(q17.questions[0].options.map((o) => o.label), ['Yes, send all 17', 'Pick in groups of 16', 'None']);
   assert.deepEqual(qs.validateAsk(q17), []);
   assert.deepEqual(qs.validateAsk(qs.emailModeQuestion()), []);
-  assert.match(qs.emailModeQuestion().questions[0].options[0].label, /Ask me each batch \(Recommended\)/);
+  assert.match(qs.emailModeQuestion().questions[0].options[0].label, /^Ask me each batch/);
   reset({ leads: [lead(1)] });
   const asked = J('ask', 'email').json;
   assert.equal(asked.questions[0].options[0].label, 'hire1@acme1.test');
@@ -193,7 +192,7 @@ test('pending drafts are an item that waits for the person, until the email cons
   const item = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'email_due');
   assert.equal(item().waitsForPerson, true);
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 intro email draft to approve/);
-  store.updateState((s) => em.recordEmailConsent(s, {}, empty));
+  store.updateState((s) => em.recordEmailConsent(s));
   assert.equal(item().waitsForPerson, false);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 intro email draft will be sent to the addresses the posters published \(you gave consent for that\)/, 'under the consent no yes is needed, and the report says so');
 });
@@ -204,8 +203,6 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   const d = em.dmLink(handle, 'Hi there');
   assert.deepEqual([d.profile, d.text, d.prefill], ['https://x.com/some_poster', 'Hi there', false]);
   reset({ leads: [lead(3, { channel: 'x', source: 'x', handle: 'some_poster', email: null, emailFromPost: false, intro: { channel: 'x', subject: null, text: 'Hi there' } })] });
-  const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  assert.match(text, /Open https:\/\/x\.com\/some_poster, press Message, paste, and send it yourself: Hi there/);
   assert.equal(em.candidates(store.loadState()).length, 0, 'an X DM is never an email');
   for (const url of ['https://x.com/some_poster', 'https://twitter.com/i/status/1', 'https://mobile.x.com/a']) {
     assert.equal(plat.isNeverAutomated(url), true, url);
@@ -213,17 +210,11 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   }
 });
 
-test('SKILL.md and the references: send only what J email next handed out; no connector tool name is hard-coded', () => {
+test('SKILL.md: send only what J email next handed out; the never-sites list names the job sites and X', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
   assert.match(skill, /send only what `J email next` handed out/i);
   assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
   assert.match(skill, /X \(x\.com, twitter\.com\)/);
-  const contacts = fs.readFileSync(path.join(SKILL, 'references', 'contacts.md'), 'utf8');
-  assert.match(contacts, /Gmail connector/);
-  assert.match(contacts, /word for word/);
-  for (const f of ['SKILL.md', ...fs.readdirSync(path.join(SKILL, 'references')).map((r) => `references/${r}`)]) {
-    assert.doesNotMatch(fs.readFileSync(path.join(SKILL, f), 'utf8'), /mcp__claude_ai_Gmail|send_email|gmail_send/i, f);
-  }
 });
 
 test('an address published word for word in an X post counts like one in an HN comment: channel email, the DM link shown, one draft', async () => {

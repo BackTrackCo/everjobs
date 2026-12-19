@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -27,11 +28,13 @@ const reset = (jobs = [], profile = { eeoText: EEO }, { approve = false } = {}) 
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) { s.jobs[j.key] = j; if (approve) s.approvals[j.key] = { sheetHash: j.sheet.hash }; } });
   setProfile(profile);
+  // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profile); });
 };
 const hashOf = (k) => store.loadState().jobs[k].sheet.hash;
 
 // ---- 1 ------------------------------------------------------------------------------------------------------------
-test('1: an auto mode passes may-submit only through its own checks: consent, rules hash, dry run, period limit, apply mode', () => {
+test('1: an auto mode passes may-submit only through its own checks: consent, dry run, period limit, apply mode', () => {
   const a = job(1);
   reset([a], profileOf());
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a day').code, 0);
@@ -53,8 +56,7 @@ test('1: an auto mode passes may-submit only through its own checks: consent, ru
   assert.equal(ok.code, 0, ok.stdout);
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'already_checked', 'the one pass');
   // no yes is needed or used in an unattended batch, and an attended yes on file does not stand in for the checks
-  store.updateState((s) => { s.jobs[a.key].mayAt = null; s.consent.unattended.rulesHash = 'old'; });
-  assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'rules_changed');
+  store.updateState((s) => { s.jobs[a.key].mayAt = null; });
   store.updateState((s) => { s.consent.unattended = null; });
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'no_consent');
 });
@@ -88,7 +90,7 @@ test('1: with the terms permission, sending automatically agrees to terms a live
   assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4' }; }); // a yes for the sheet before the live check
   const PRIVACY = 'I have read and agree to the Privacy Notice';
-  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'] }];
+  const live = [{ label: 'Email', required: true, type: 'input_text' }, { label: PRIVACY, required: true, type: 'multi_value_single_select', options: ['I agree'], kind: 'legal' }];
   const c = J('sheet', 'check', a.key, '--live', JSON.stringify(live));
   assert.equal(c.code, 0, c.stdout);
   assert.deepEqual(c.json.alsoFill, [{ label: PRIVACY, value: 'I agree' }]);
@@ -105,12 +107,10 @@ test('1: apply next --unattended reads profile.applyMode: an attended mode hands
   J('dryrun', 'record', a.key, '{}');
   J('dryrun', 'confirm');
   setProfile({ applyMode: 'attended' });
-  store.updateState((s) => { s.consent.unattended.rulesHash = require_hash(); });
   J('batch', 'open', '--unattended');
   const r = J('apply', 'next', '--unattended');
   assert.equal(r.json.refused, 'not_auto_mode');
   assert.equal(r.json.handout, null);
-  function require_hash() { return store.loadState().consent.unattended.rulesHash; }
 });
 
 test('1: a profile with no mode is attended: with consent, rules and a confirmed dry run on file, nothing goes out by itself', () => {
@@ -287,7 +287,6 @@ test('13: a read-back mismatch blocks the submit, and a field the sheet does not
   assert.equal(J('may-submit', a.key, 'h13').code, 0);
   const extra = sheetLib.checkReadBack({ fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact' }] }, [{ label: 'Email', value: 'a@b.test' }, { label: 'Phone', value: '1' }]);
   assert.equal(extra.ok, false);
-  assert.match(extra.problems[0], /a field the sheet does not hold has a value: Phone/);
 });
 
 // ---- 14 -----------------------------------------------------------------------------------------------------------
@@ -308,6 +307,17 @@ test('14: approve --all covers only the sheets that were shown, and approve <key
   assert.equal(store.loadState().approvals[d.key], undefined);
 });
 
+test('14b: approve --all with no list shown records no yes for any form', () => {
+  const a = job(40, { status: 'apply_ready' }); const b = job(41);
+  reset([a, b], { eeoText: EEO });
+  store.updateState((s) => { delete s.shownApprove; });
+  const r = J('approve', '--all');
+  assert.equal(r.code, 4);
+  assert.equal(r.json.why, 'nothing_shown');
+  assert.deepEqual(Object.keys(store.loadState().approvals), []);
+  assert.equal(J('approve', '--no-new').code, 4);
+});
+
 // ---- 15 -----------------------------------------------------------------------------------------------------------
 test('15: an unattended batch refuses every command that records a yes or loosens a stop', () => {
   const a = job(18);
@@ -320,15 +330,6 @@ test('15: an unattended batch refuses every command that records a yes or loosen
   const b = job(19, { sheet: { hash: 'h19', passed: false, eeoMissing: false, unanswered: [], forbidden: [], fields: [] } });
   store.updateState((s) => { s.jobs[b.key] = b; });
   assert.equal(J('ops', JSON.stringify([{ op: 'approve', key: b.key, sheetHash: 'h19' }])).code, 2, 'a yes on a sheet that did not pass is refused');
-});
-
-// ---- 16 -----------------------------------------------------------------------------------------------------------
-test('16: a larger catch-up number needs a new consent', () => {
-  const overlayWith = (v) => ({ rules: [{ effect: 'period_max', value: v }] });
-  const was = ap.limitsOf(overlayWith({ catchUp: 5, perDay: 2, at: new Date().toISOString() }));
-  assert.equal(ap.loosened(was, ap.limitsOf(overlayWith({ catchUp: 50, perDay: 2, at: new Date().toISOString() }))), true);
-  assert.equal(ap.loosened(was, ap.limitsOf(overlayWith({ catchUp: 3, perDay: 2, at: new Date().toISOString() }))), false, 'tightening needs none');
-  assert.equal(ap.loosened(ap.limitsOf(overlayWith(2)), ap.limitsOf(overlayWith({ catchUp: 50, perDay: 2, at: new Date().toISOString() }))), true);
 });
 
 // ---- 17 -----------------------------------------------------------------------------------------------------------

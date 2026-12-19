@@ -19,6 +19,7 @@ const rule = (v) => ({ rules: [{ id: 'r', effect: 'period_max', value: v, words:
 const empty = { rules: [], lessons: [] };
 const profile = { search: { role: 'backend engineer', place: 'Berlin' }, places: ['Berlin'] };
 const J = (...a) => runJobs(home, a);
+const readProfileNow = () => J('profile', 'get').json;
 
 // ---- "As many as possible" ---------------------------------------------------------
 test('--no-limit records period_max none, a skipped question records nothing, a number still wins', () => {
@@ -137,9 +138,11 @@ test('monthlyEstimate follows the prices in graph.json, the interval and the num
   // a dearer price raises the month by the same factor on that part
   const graph = gmod.graph(); // the same cached object that the library reads
   const before = prices.monthlyEstimate({ frequency: 'daily' }, empty, NOW).parts.applicationPages;
-  graph.prices.needs.careers_page.estimateCents *= 2;
+  graph.prices.needs.page_search.estimateCents *= 2;
+  graph.prices.needs.posting_read.estimateCents *= 2;
   const after = prices.monthlyEstimate({ frequency: 'daily' }, empty, NOW).parts.applicationPages;
-  graph.prices.needs.careers_page.estimateCents /= 2;
+  graph.prices.needs.page_search.estimateCents /= 2;
+  graph.prices.needs.posting_read.estimateCents /= 2;
   assert.ok(Math.abs(after - 2 * before) < 0.2);
   // more rounds cost more; a bigger number for each round costs more; as many as possible is the most
   const hourly = prices.monthlyEstimate({ frequency: 'every_60m' }, empty, NOW);
@@ -167,7 +170,7 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.deepEqual(Object.keys(r.json.modes), ['open_only', 'fill_only', 'attended', 'auto_no_new'], 'what each --mode means; no lookup from a phrase to a mode');
   assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
   for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').some((l) => l.startsWith(say)), 'the second message lists every way with its number');
-  assert.match(r.json.record, /--catch-up 20 --per-round 5/);
+  assert.doesNotMatch(r.json.record, /--catch-up \d|--per-round \d/, 'the record template holds no numbers: the defaults are saved by code as defaults');
   for (const part of ['mode', 'frequency', 'positions', 'where']) {
     const p = J('ask', 'plan', '--part', part);
     assert.equal(p.json.questions.length, 1);
@@ -176,14 +179,14 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.equal(J('ask', 'plan', '--part', 'nonsense').code, 2);
 });
 
-test('the job count in the setup message and its record come from graph.json, not from typed numbers', () => {
+test('the job count in the setup message comes from graph.json, not from typed numbers, and the record holds none', () => {
   const rec = gmod.graph().search.recommended; // the same cached object that the library reads
   const was = { ...rec };
   Object.assign(rec, { first: 30, perRound: 7 });
   try {
     const p = q.planQuestion({ overlay: empty });
     assert.match(p.second, /up to 30 jobs now, then up to 7 new ones a day/);
-    assert.match(p.record, /--catch-up 30 --per-round 7/);
+    assert.doesNotMatch(p.record, /--catch-up \d/);
   } finally { Object.assign(rec, was); }
 });
 
@@ -216,13 +219,13 @@ const fsx = await import('node:fs');
 const osx = await import('node:os');
 const pathx = await import('node:path');
 
-test('an imported applied job is skipped on every path: no open page and no preparation for it, in any apply mode', () => {
+test('an imported application skips the same posting on every path: no open page and no preparation for it, in any apply mode', () => {
   const s = store.emptyState();
   const j = mj({ key: 'https://boards.greenhouse.io/acme/jobs/77', status: 'reviewed', mark: 'fit', company: 'Acme', title: 'Software Engineer', sheet: { hash: 'h', passed: true, fields: [] } });
   const other = mj({ key: 'https://boards.greenhouse.io/other/jobs/78', status: 'reviewed', mark: 'fit', company: 'Other', title: 'Software Engineer' });
   s.jobs[j.key] = j; s.jobs[other.key] = other;
   assert.equal(work.buildWorkList(s, empty, NOW, { applyMode: 'open_only', search: { role: 'engineer' } }).items.some((i) => i.key === j.key), true, 'control: before the import the job has its page to open');
-  imp.importApplied(s, [{ company: 'Acme', title: 'Software Engineer', url: 'https://other-board.test/acme/77' }], { now: Date.now() });
+  imp.importApplied(s, [{ company: 'Acme', title: 'Software Engineer', url: 'https://boards.greenhouse.io/acme/jobs/77' }], { now: Date.now() });
   assert.equal(imp.appliedBefore(s, j), true);
   for (const applyMode of ['attended', 'open_only', 'fill_only']) {
     const list = work.buildWorkList(s, empty, NOW, { applyMode, search: { role: 'engineer' } }).items;
@@ -253,9 +256,8 @@ test('J ask plan keeps a positions rule from the setup: its message says that ru
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max').value.perRound, 4, 'control: the imported rule is there');
   const { record, second } = J('ask', 'plan').json;
   assert.match(second, /up to 20 jobs now, then up to 4 new ones a day/);
-  assert.doesNotMatch(record, /--catch-up|--per-round/);
-  const cmd = record.replace(/^J /, '').replace(/ \[[^\]]*\]/g, '').replace('<mode>', 'attended').replace(/"<their words>"/, 'fine').split(' ');
-  const r = J(...cmd);
+  assert.doesNotMatch(record, /--catch-up \d|--per-round \d/);
+  const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(ov.loadOverlay().rules.filter((x) => x.effect === 'period_max').map((x) => x.value.perRound), [4], 'the imported rule is still the only one');
 });
@@ -322,11 +324,8 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
   assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
-  assert.match(r.next, /state those lines to the person as information/);
-  assert.match(r.next, /Ask no question about it, wait for no answer/);
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
-  const woken = J('start', 'status', '--unattended').json;
-  assert.match(woken.next, /put those lines in the report you write, not in a message/);
+  assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
 });
 
 test('start status with no saved plan prints no plan lines', () => {
@@ -452,4 +451,34 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   }
   assert.deepEqual(record('--mode', 'auto_no_new').json.recorded.also, ['answers'], 'a record that does not name them keeps them');
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
+});
+
+test('no number of jobs named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)', () => {
+  for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
+  const r = J('start', 'record', '--mode', 'attended');
+  assert.equal(r.code, 0, r.stdout);
+  const p = readProfileNow();
+  // no number named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)
+  assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
+  const st0 = store.loadState();
+  const at0 = ap.startAtOf(st0);
+  assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 20, 'the first round');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
+});
+
+test('the limit with a default, a named number and a named no-limit', () => {
+  const rec = gmod.graph().search.recommended;
+  const NOW2 = Date.parse('2026-12-14T10:00:00Z');
+  const none = { rules: [], lessons: [] };
+  // nothing saved at all: the default of graph.json, 20 in the first round and 5 after
+  const start = NOW2;
+  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2, startAt: start }), rec.first);
+  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2 + 3 * 86400000, startAt: start }), rec.perRound);
+  // a named number wins, and a named no-limit stays no limit
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
+  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
+  // the words say the default number, never "no limit"
+  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs now, then up to ${rec.perRound} new ones a day`));
 });

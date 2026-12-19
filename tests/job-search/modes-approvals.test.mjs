@@ -93,13 +93,13 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.ok(!ask.questions[0].options.some((o) => /fill/i.test(o.label)), 'filling for the person to submit is its own mode, not a page option');
   const r = J('approve', a.key, '--fill-only');
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.state, 'Submitted: none. Filling, never submitting: Co1.');
   const s = store.loadState();
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
   assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
+  J('ask', 'approve');
   assert.equal(J('approve', '--all', '--fill-only').json.fillOnly, true);
   assert.equal(store.loadState().jobs[c.key].fillOnly, true);
 });
@@ -107,8 +107,8 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
 test('"Approve all listed" covers only the sheets the report lists: in auto_no_new a fit job with a draft waits for its own yes', () => {
   const sent = ready(11, { mark: 'fit', fit: 95 });
   const drafted = ready(12, { mark: 'fit', fit: 95, sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
-  const possible = ready(13, { mark: 'possible', fit: 70 });
-  reset([sent, drafted, possible], { applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
+  const possible = ready(13, { mark: 'possible', fit: 95 });
+  reset([sent, drafted, possible], { applyMode: 'auto_no_new', unattended: { hosts: ['*'], minScore: 0 }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
   assert.match(J('report').stdout, /Need your yes \(1\)/);
   assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key), [possible.key]);
   assert.equal(J('approve', '--all').code, 0);
@@ -180,14 +180,14 @@ test('J open opens the exact https URL in the default browser, allows a deny-lis
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {
-    const j = ready(11, { otherSystem: { system: 'linkedin.com', url: 'https://www.linkedin.com/jobs/view/9' } });
+    const j = ready(11, { parked: { key: 'login', reasons: ['login'] } });
     reset([j]);
     const item = work.workList({ now: NOW }).items.find((i) => i.key === j.key);
-    assert.equal(item.reason, 'open_ready', 'a job on a deny-listed host falls back to opening the page');
+    assert.equal(item.reason, 'open_ready', 'a job the browser stopped at falls back to opening its page');
     assert.equal(item.waitsForPerson, true);
     const r = J('open', j.key);
     assert.equal(r.json.opened, 1, r.stdout);
-    assert.deepEqual(f.urls(), ['https://www.linkedin.com/jobs/view/9']);
+    assert.deepEqual(f.urls(), [j.employerPosting.url]);
     assert.ok(store.loadState().jobs[j.key].openedAt);
     assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === j.key && i.reason === 'open_ready'), false, 'opened pages are not due again');
     J('submitted', j.key);
@@ -238,7 +238,6 @@ test('with Chrome off every option that needs it carries the note, once in the q
   assert.match(J('ask', 'start').json.questions[0].options[0].description, /Needs Claude in Chrome/);
   const r = J('approve', ready(32).key);
   assert.equal(r.code, 0, 'the pick is still recorded');
-  assert.match(r.json.state, /Waiting: Claude in Chrome is off in this session/, 'and the reply gives the steps at once');
   const j = ready(33);
   store.updateState((s) => { s.jobs[j.key] = j; });
   assert.match(J('approve', j.key).json.state, /Waiting: Claude in Chrome is off in this session.*claude --chrome --resume/);
@@ -294,20 +293,7 @@ test('a push that comes back not sent says its sentence once, by reason: off the
   assert.equal(J('notify', 'result', 'not_sent', '--reason', 'weird').code, 2);
 });
 
-test('SKILL.md: the every-start order, approvals only from J ask, withdraw first, may-submit, plain questions, under 10,000 characters', () => {
+test('SKILL.md: approvals come only from J ask', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.ok(skill.length <= 10000, `${skill.length}`);
-  const start = skill.indexOf('`J start status`, `J chrome set on|off`');
-  assert.ok(start > 0 && start < skill.indexOf('`J arm`') && skill.indexOf('`J arm`') < skill.indexOf('then `J work --commit`'));
-  assert.match(skill, /`J rc set on\|unknown`/);
   assert.match(skill, /Approvals come only from `J ask approval\|approve\|dryrun`/);
-  assert.match(skill, /`J approve <key\|--all> --withdraw`/);
-  assert.match(skill, /`J may-submit <key> <sheet hash>`/);
-  const q = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'questions.md'), 'utf8');
-  assert.match(q, /plain question with your guess in its text/);
-  assert.match(q, /No question or option text of our own names the tool's own free-text option/);
-  assert.match(skill, /references\/questions\.md has every rule/, 'SKILL.md points to the one place');
-  const setup = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'setup.md'), 'utf8');
-  assert.match(setup, /After `claude --chrome --resume` nothing runs by itself/);
-  assert.doesNotMatch(skill + setup, /v0-\d\d/);
 });

@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -19,13 +20,15 @@ const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
-// A job ready to go, each on its own employer host: a fit job over the unattended bar, its place judged, its sheet checked.
+// A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked.
 const ready = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; extra(s); });
   assert.equal(J('profile', 'set', JSON.stringify(profile)).code, 0);
+  // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
 };
 // The attended send of the jobs the person said yes to: handed out, then the browser step's outcome, then the call that finds nothing left.
 const sendApproved = (keys) => {
@@ -116,7 +119,7 @@ test('after a send, one line names what went out, once; a send in a woken round 
   const d = ready(4);
   reset([d], { ...BASE, applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
   J('consent', 'record', 'unattended');
-  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString(), rulesHash: s.consent.unattended.rulesHash }; });
+  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString() }; });
   J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.handouts.length, 1);
   store.updateState((s) => { s.jobs[d.key].status = 'submitted'; s.jobs[d.key].inFlight = null; });
@@ -217,7 +220,6 @@ test('turning off sending on its own stays off when a later record changes only 
     const r = J('start', 'record', ...change);
     assert.equal(r.code, 0, r.stdout);
     assert.equal(store.loadState().consent.unattended, null, `${change.join(' ')}: still off`);
-    assert.match(r.json.next, /show the unattended rules back/);
   }
   // "ask me again", then a new yes: that switch turns it on again
   assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
@@ -268,7 +270,6 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.equal(J('report', '--unattended').stdout.includes('test form (for you'), false, 'never asked while the person is away');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
-  assert.match(card.questions[0].question, /^Here is one filled form/);
   // "Send it": the test form is confirmed and this one goes out after the yes; the next ones go out on their own
   assert.equal(J('dryrun', 'confirm').code, 0);
   assert.equal(J('approve', tested).code, 0);

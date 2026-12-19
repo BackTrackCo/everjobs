@@ -117,6 +117,9 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
   return done;
 }
 
+// What `J search paid` prints for each entry: the status fields, and counts in place of the lists of keys and refused postings.
+export const printedResults = (results) => results.map(({ keys, knownKeys, refused, ...r }) => ({ ...r, ...(keys ? { kept: keys.length } : {}), ...(knownKeys && knownKeys.length ? { known: knownKeys.length } : {}), ...(refused && refused.length ? { refused: refused.length } : {}) }));
+
 // Runs checked entries. Returns one result for each entry: {index, tool, status, search, found, new, keys, posts, cost, reason}.
 // status: ok | empty | needs_approval | not_run (nothing was paid) | held (a payment was sent and the run failed)
 // The router lock covers the payments only. The ingest (which probes boards) runs after the lock is released, so a second subagent's
