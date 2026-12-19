@@ -1112,6 +1112,8 @@ const commands = {
     if (flags.facts !== undefined) {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
       const given = readJsonArg(String(flags.facts));
+      // The pay target fills every form, so it is set only on purpose (J fact set), never from one job's yes card.
+      if (given && Object.hasOwn(given, 'salary_expectation')) return out({ error: 'a pay for this job is saved with J answer add --key <job> --label <label> --value <pay>; J fact set salary_expectation sets the target for every form' }, 2);
       const profile = readProfile();
       const next = { ...profile, facts: { ...(profile.facts || {}), ...(given && typeof given === 'object' && !Array.isArray(given) ? given : {}) } };
       const bad = validateProfile(next);
@@ -1296,9 +1298,10 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label L --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = ((job && job.questions) || []).find((x) => x.label === flags.label) || {};
-    // An answer to a work question holds for this job only, and goes into the person's note for the writer's next jobs.
+    // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
+    // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, { ...q, label: flags.label });
-    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: work });
+    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
     if (work) writeJsonAtomic(profileFile(), withWorkNote(readProfile(), job, flags.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.

@@ -59,6 +59,7 @@ test('a start date offers likely dates that fill each part; a date with no likel
   const entry = loadAnswers()[0];
   assert.deepEqual(entry.parts.map((x) => x.name), ['Month', 'Year']);
   assert.ok(DATE.parts[0].options.includes(entry.parts[0].value) && DATE.parts[1].options.includes(entry.parts[1].value), JSON.stringify(entry.parts));
+  assert.deepEqual(store.loadState().jobs[j.key].sheet.unanswered, [], 'the form takes the parts given for it, and is not asked again');
   const dateOnly = facts.factPages([{ id: 'q:x', label: 'Available from', factKey: null, jobs: [{ key: 'k', company: 'C', title: 't', label: 'Available from', type: 'date', options: [], required: true, parts: DATE.parts }] }]);
   assert.match(dateOnly[0].question.question, /^Available from\? C asks\. Give a month and a year\.$/);
   const choice = facts.factPages([{ id: 'fact:start_date', label: 'When can you start?', factKey: 'start_date', jobs: [{ key: 'k', company: 'C', title: 't', label: 'When can you start?', type: 'multi_value_single_select', options: ['Immediately', 'In 2 weeks'], required: true }] }]);
