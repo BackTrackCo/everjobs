@@ -15,6 +15,7 @@ const store = await import(`${S}store.mjs`);
 const J = (...a) => runJobs(home, a);
 const { plainReason } = await import(`${S}work.mjs`);
 const { checkJobSheet } = await import(`${S}prepare.mjs`);
+const { approvalPage } = await import(`${S}questions.mjs`);
 
 const PELOTON = "Please indicate 'Yes' if you have read and agree to the following statement:\n\nAs an applicant for employment at Peloton, I acknowledge and agree that I have not, and I will not, use AI tools during the application and interview process for Peloton employment unless specifically asked or approved by Peloton to do so. My violation of this rule on AI tools is grounds for disqualification of my candidacy and/or disciplinary action if discovered after I have been hired.";
 const AIRBNB = 'Candidate AI Usage Attestation:\n';
@@ -45,22 +46,28 @@ test('with no answer yet the box is never ticked, by the terms setting, the appr
   }
 });
 
-test('"always" ticks the form\'s own agreeing option; "never" leaves an optional box blank and stops a form that requires one', () => {
+test('"always" picks the form\'s own agreeing option; "never" picks its own decline, leaves an optional box blank, and stops a required box that has no decline', () => {
   const job = mkJob({ status: 'prepared', fieldMap: aiMap() });
   const yes = s.buildSheet({ job, questions: FORM, profile: attended, overlay: said('always') });
   assert.deepEqual(rows(yes.fields), [[PELOTON, 'Yes', 'ai_use'], [AIRBNB, 'I agree', 'ai_use'], [SIERRA, 'checked', 'ai_use'], [TWILIO, 'Acknowledge', 'ai_use']]);
   assert.equal(s.checkSheet(yes).ok, true);
-  // "never", also under the terms setting and with an earlier yes: nothing is ticked and nothing claims no AI was used ("No" is never picked)
+  // "never", also under the terms setting and with an earlier yes: Peloton's list gets its own "No"; nothing is ticked, and a required
+  // box with no such answer (Airbnb's one "I agree", Sierra's checkbox) stops the form
   const never = s.buildSheet({ job: { ...job, acks: { [store.normLabel(PELOTON)]: 'at' } }, questions: FORM, profile: terms, overlay: said('never') });
-  assert.deepEqual([never.fields, never.unanswered, never.forbidden, never.aiUseNever], [[], [], [], [PELOTON, AIRBNB, SIERRA]]);
+  assert.deepEqual([rows(never.fields), never.unanswered, never.forbidden, never.aiUseNever], [[[PELOTON, 'No', 'ai_use']], [], [], [AIRBNB, SIERRA]]);
   assert.equal(s.checkSheet(never).ok, false);
+  // Peloton's form alone goes out with "No", and the approval page names that answer: it never says the box is ticked
+  const alone = s.buildSheet({ job, questions: [peloton], profile: attended, overlay: said('never') });
+  assert.equal(s.checkSheet(alone).ok, true);
+  const shown = approvalPage({ ...job, company: 'Peloton', sheet: alone }).question;
+  assert.ok(shown.includes('"No"') && !/tick/i.test(shown), shown);
   // a missing answer as well: the job waits for the box, because no answer lets that form go out, so the person is not asked for it first
-  const mixed = { ...job, sheet: s.buildSheet({ job, questions: [peloton, { label: 'Phone', required: true, type: 'input_text' }], profile: attended, overlay: said('never') }) };
+  const mixed = { ...job, sheet: s.buildSheet({ job, questions: [airbnb, { label: 'Phone', required: true, type: 'input_text' }], profile: attended, overlay: said('never') }) };
   checkJobSheet(mixed, null, attended);
   assert.deepEqual([mixed.sheet.unanswered.map((u) => u.label), mixed.parked && mixed.parked.reasons], [['Phone'], ['ai_use_never']]);
 });
 
-test('a box only the live form shows, read as ai_use: asked with no answer, ticked with "always", the form stopped with "never", never ticked by the terms setting', () => {
+test('a box only the live form shows, read as ai_use: asked with no answer, ticked with "always", declined or stopped with "never", never ticked by the terms setting', () => {
   const fresh = () => mkJob({ status: 'prepared', sheet: s.buildSheet({ job: mkJob(), questions: [], profile: terms, overlay: NONE }) });
   const live = [{ ...peloton, kind: 'ai_use' }, { ...twilio, kind: 'ai_use' }];
   const asked = fresh();
@@ -70,44 +77,51 @@ test('a box only the live form shows, read as ai_use: asked with no answer, tick
   assert.deepEqual(s.completeFromLive(always, live, terms, said('always')), []);
   assert.deepEqual(rows(always.sheet.fields), [[PELOTON, 'Yes', 'ai_use']], 'the optional live box is not on the sheet: it stays blank');
   const never = fresh();
-  assert.deepEqual(s.completeFromLive(never, live, terms, said('never')), []);
-  assert.deepEqual([never.sheet.fields, never.sheet.forbidden, never.sheet.aiUseNever], [[], [], [PELOTON]]);
+  assert.deepEqual(s.completeFromLive(never, [...live, { ...airbnb, kind: 'ai_use' }], terms, said('never')), []);
+  assert.deepEqual([rows(never.sheet.fields), never.sheet.forbidden, never.sheet.aiUseNever], [[[PELOTON, 'No', 'ai_use']], [], [AIRBNB]]);
   // a sheet built again from the live file keeps the reading: still asked, never asked as a legal term
   const rebuilt = s.buildSheet({ job: mkJob({ status: 'prepared' }), questions: live, profile: terms, overlay: NONE });
   assert.deepEqual([rebuilt.fields, rebuilt.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use']]]);
 });
 
-test('the first form that requires it asks once whether to tick such boxes; the answer is kept in the person\'s words, takes effect on ready sheets and can change', () => {
+test('the first form that requires it asks once, in the form\'s own answers; the answer is kept in the person\'s words for every form, takes effect on ready sheets and can change', () => {
   const questions = [{ label: 'Email', required: true, type: 'input_text' }, peloton];
   const job = mkJob({ key: 'https://boards.greenhouse.io/peloton/jobs/8399937', company: 'Peloton', status: 'prepared', questions, fieldMap: aiMap([peloton]) });
-  store.updateState((st) => { Object.assign(st, store.emptyState()); st.jobs[job.key] = { ...job, sheet: { ...s.buildSheet({ job, questions, profile: attended, overlay: NONE }), passed: false } }; });
+  const other = mkJob({ key: 'https://boards.greenhouse.io/airbnb/jobs/8485054', company: 'Airbnb', status: 'prepared', questions: [airbnb], fieldMap: aiMap([airbnb]) });
+  store.updateState((st) => { Object.assign(st, store.emptyState()); for (const j of [job, other]) st.jobs[j.key] = { ...j, sheet: { ...s.buildSheet({ job: j, questions: j.questions, profile: attended, overlay: NONE }), passed: false } }; });
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify(attended));
-  const card = J('ask', 'approval', '--key', job.key).json;
-  assert.equal(card.step, 'facts first');
-  const page = card.questions.find((x) => x.header === 'AI use');
-  assert.ok(page, JSON.stringify(card.questions));
-  assert.deepEqual(page.options.map((o) => o.label), ['Never tick it', 'Always tick it', 'Skip this job']);
+  const aiPage = (j) => {
+    const card = J('ask', 'approval', '--key', j.key).json;
+    assert.equal(card.step, 'facts first');
+    return card.questions.find((x) => x.header === 'AI use');
+  };
+  // a Yes/No list offers the form's own two answers; a box with one answer offers to tick it or leave it blank
+  const page = aiPage(job);
+  assert.deepEqual(page.options.map((o) => o.label), ['Answer "Yes"', 'Answer "No"', 'Skip this job']);
   assert.ok(page.question.includes(PELOTON.trim()), 'the person reads the form\'s own words');
-  const sheetNow = () => store.loadState().jobs[job.key].sheet;
-  // "Always tick it": kept with the person's words, and the ready sheet ticks the form's own yes
-  const always = J('rules', 'add', '--effect', 'ai_use', '--value', 'always', '--from-choice', 'Always tick it');
+  assert.deepEqual(aiPage(other).options.map((o) => o.label), ['Tick it', 'Leave it blank', 'Skip this job']);
+  const sheetNow = (j) => store.loadState().jobs[j.key].sheet;
+  const ai = (j) => rows(sheetNow(j).fields.filter((f) => f.src === 'ai_use'));
+  const held = (j) => (store.loadState().jobs[j.key].parked || { reasons: [] }).reasons;
+  // 'Answer "Yes"' is "always": kept with the person's words, and every ready sheet takes the form's own yes
+  const always = J('rules', 'add', '--effect', 'ai_use', '--value', 'always', '--from-choice', 'Answer "Yes"');
   assert.equal(always.code, 0, always.stdout);
-  assert.deepEqual(rows(sheetNow().fields.filter((f) => f.label === PELOTON)), [[PELOTON, 'Yes', 'ai_use']]);
-  // a change by talking replaces it, keeps the old words, and takes the tick off the ready sheet: the form is not sent
-  assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never tick that box').code, 0);
+  assert.deepEqual([ai(job), ai(other)], [[[PELOTON, 'Yes', 'ai_use']], [[AIRBNB, 'I agree', 'ai_use']]]);
+  // a change by talking replaces it and keeps the old words: Peloton's form answers its own "No" and goes on; Airbnb's box has no
+  // such answer, so that job waits for the person, who can apply there themselves
+  assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
   const rules = J('rules').json.filter((r) => r.effect === 'ai_use');
-  assert.deepEqual(rules.map((r) => [r.value, r.words, r.history.map((h) => h.words)]), [['never', 'never tick that box', ['Always tick it']]]);
-  assert.deepEqual([sheetNow().fields.some((f) => f.label === PELOTON), sheetNow().forbidden, sheetNow().aiUseNever], [false, [], [PELOTON]]);
-  // the job waits for the person, who can apply there themselves, and the reason they read names their own choice, not a field never filled
-  const held = store.loadState().jobs[job.key].parked.reasons;
-  assert.deepEqual(held, ['ai_use_never']);
-  assert.ok(![plainReason('forbidden_field'), 'ai use never'].includes(plainReason(held[0])), 'its own phrase, not the one for a field never filled');
-  // the choice taken back: a ready sheet that ticked the box asks again
+  assert.deepEqual(rules.map((r) => [r.value, r.words, r.history.map((h) => h.words)]), [['never', 'never say I did not use AI', ['Answer "Yes"']]]);
+  assert.deepEqual([ai(job), held(job)], [[[PELOTON, 'No', 'ai_use']], []]);
+  assert.deepEqual([ai(other), sheetNow(other).forbidden, sheetNow(other).aiUseNever, held(other)], [[], [], [AIRBNB], ['ai_use_never']]);
+  // the reason the person reads names their own choice, not a field never filled
+  assert.ok(![plainReason('forbidden_field'), 'ai use never'].includes(plainReason('ai_use_never')), 'its own phrase, not the one for a field never filled');
+  // "always" again lifts the hold
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'always', '--words', 'tick it after all').code, 0);
-  assert.equal(sheetNow().fields.some((f) => f.label === PELOTON), true);
-  assert.deepEqual((store.loadState().jobs[job.key].parked || { reasons: [] }).reasons, [], 'the hold lifts once the person says always');
+  assert.deepEqual([ai(other), held(other)], [[[AIRBNB, 'I agree', 'ai_use']], []]);
+  // the choice taken back: both ready sheets ask again
   assert.equal(J('rules', 'remove', J('rules').json.find((r) => r.effect === 'ai_use').id).code, 0);
-  assert.deepEqual([sheetNow().fields.some((f) => f.label === PELOTON), sheetNow().unanswered.map((u) => u.ack)], [false, ['ai_use']]);
+  assert.deepEqual([job, other].map((j) => [ai(j), sheetNow(j).unanswered.map((u) => u.ack)]), [[[], ['ai_use']], [[], ['ai_use']]]);
   // only the two choices are kept
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'yes', '--words', 'yes').code, 2);
 });
@@ -122,7 +136,7 @@ test('the live check asks the AI use question in the person\'s turn, and holds t
   seed();
   const here = J('sheet', 'check', job.key, '--live', live);
   assert.equal(here.json.held, 'needs_facts', here.stdout);
-  assert.deepEqual(here.json.ask.questions.map((x) => x.header), ['AI use']);
+  assert.deepEqual(here.json.ask.questions.map((x) => [x.header, x.options.map((o) => o.label)]), [['AI use', ['Tick it', 'Leave it blank', 'Skip this job']]]);
   seed();
   const woken = J('sheet', 'check', job.key, '--live', live, '--unattended');
   assert.deepEqual([woken.json.held, woken.json.ask], ['needs_facts', undefined]);

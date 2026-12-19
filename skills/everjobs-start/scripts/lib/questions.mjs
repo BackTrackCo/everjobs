@@ -303,14 +303,23 @@ export function acknowledgeQuestion({ company, text, link = null, optional = fal
 }
 
 // A box that says the person did not use AI, or that the application is all their own work (sheet.mjs aiUseOf): asked the first time a
-// form requires one, with the form's own words. The answer is the person's choice for every form (`J rules add --effect ai_use`), never a
-// yes for this job only, and nothing is recommended: it is theirs to make.
-export function aiUseQuestion({ company, text }) {
-  return { questions: [q('AI use', `The ${company} form asks you to confirm this application is your own work, without AI: "${String(text).trim()}" I am an AI, and I fill in your forms. Should I tick boxes like this one? I keep your answer for every form, and you can change it any time.`, [
-    { label: 'Never tick it', description: 'I leave it blank. A form that requires it is not sent, and you can apply there yourself.' },
-    { label: 'Always tick it', description: 'I tick it with the form\'s own yes, on every form that asks.' },
-    { label: 'Skip this job', description: 'Do not apply to this job. I ask again at the next form like this.' },
-  ])] };
+// form requires one, with the form's own words and answers (`yes` and `no` from ackOf; a box to tick has no `no`). The answer is the
+// person's choice for every form (`J rules add --effect ai_use`: the first option is always, the second never), never a yes for this job
+// only, and nothing is recommended: it is theirs to make.
+export function aiUseQuestion({ company, text, yes = null, no = null }) {
+  const said = `"${String(text).trim()}" I'm an AI filling in your forms.`;
+  const skip = { label: 'Skip this job', description: 'I ask again at the next form like this.' };
+  return { questions: [no
+    ? q('AI use', `${company} asks: ${said} Should I answer "${yes}" or "${no}"? I'll do the same on every form like this.`, [
+      { label: `Answer "${yes}"`, description: 'On every form that asks.' },
+      { label: `Answer "${no}"`, description: `The form still goes out with "${no}". A form with no such answer waits for you.` },
+      skip,
+    ])
+    : q('AI use', `${company} asks you to confirm: ${said} Should I tick it? I'll do the same on every form like this.`, [
+      { label: 'Tick it', description: 'On every form that asks.' },
+      { label: 'Leave it blank', description: 'A form that requires it isn\'t sent. You can apply there yourself.' },
+      skip,
+    ])] };
 }
 
 export function sheetYesQuestion({ company, title }) {
@@ -388,14 +397,14 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    const fq = u.ack === AI_USE ? aiUseQuestion({ company: job.company, text: u.label }) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
+    const fq = u.ack === AI_USE ? aiUseQuestion({ company: job.company, text: u.label, yes: (ackOf(form) || {}).value, no: (ackOf(form) || {}).decline }) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
     if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.label : undefined }) });
     else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: J rules add --effect ai_use --value never|always --from-choice "<the label they chose>", and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -442,7 +451,8 @@ export function approvalLines(job) {
       if (f.tag === 'new_writing') drafted.push(line);
     }
   }
-  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(`Your yes also ticks: ${oneLine(f.label)}`);
+  // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick
+  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(f.label)}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(f.label)}`);
   const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
   return { said, wrote, drafted };
 }
