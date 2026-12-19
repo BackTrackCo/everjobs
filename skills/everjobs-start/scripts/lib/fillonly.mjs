@@ -21,10 +21,12 @@ export function isFillOnly(job, overlay, profile = {}) {
   return guardExact(job, overlay, 'fill_only');
 }
 
+// A bot check that stopped this fill (`captcha`, set by `J stop --kind captcha --filled`) stays: a late or repeated `J fill done` is the same
+// filled tab, and only the person submits it. The job is filled again only after its sheet changes, which clears `fillReady`.
 export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
   if (!j) throw new Error(`unknown job: ${key}`);
-  j.fillReady = { at: new Date(now).toISOString() };
+  j.fillReady = { at: new Date(now).toISOString(), ...(j.fillReady && j.fillReady.captcha ? { captcha: true } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

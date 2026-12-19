@@ -83,11 +83,49 @@ test('an unattended round closes only when nothing is handed out and nothing is 
 
 test('apply next --all gives each company board its own slot: two Greenhouse boards go at once, two jobs on one board wait for each other', () => {
   const a = gh(41, 'acme'); const b = gh(42, 'globex'); const c = gh(43, 'acme', 'boards.greenhouse.io');
-  reset([a, b, c]);
+  // a first read that followed a link to the same board: stored as an own page with no token (J sheet build --url)
+  const followed = 'https://boards.greenhouse.io/acme/jobs/44';
+  const d = job(44, 'jobs.list.test', { employerPosting: { url: followed, system: 'employer_site', token: null, jobId: null, source: 'browser' } });
+  reset([a, b, c, d]);
   J('batch', 'open');
   const r = J('apply', 'next', '--all');
   assert.deepEqual(r.json.handouts.map((h) => h.key), [a.key, b.key]);
-  assert.deepEqual(r.json.queue, [{ key: c.key, reason: 'host_busy' }], 'the same board on another Greenhouse host still waits');
+  assert.deepEqual(r.json.queue, [{ key: c.key, reason: 'host_busy' }, { key: d.key, reason: 'host_busy' }], 'the same board on another Greenhouse host, or reached by a followed link, still waits');
+  J('batch', 'close');
+});
+
+test('a bot check on a first read pauses the site it showed on: the job\'s first link, or the page a followed link opened', () => {
+  // two jobs with no form page stored yet (a first read), and ready jobs on the sites involved
+  const first = job(81, 'jobs.acme.test', { employerPosting: null, status: 'shortlisted' });
+  const sameSite = job(82, 'jobs.acme.test');
+  const listed = job(83, 'jobs.list.test', { employerPosting: null, status: 'shortlisted' });
+  const followedSite = job(84, 'jobs.followed.test');
+  const listSite = job(85, 'jobs.list.test');
+  reset([first, sameSite, listed, followedSite, listSite]);
+  J('batch', 'open');
+  assert.equal(J('stop', first.key, '--kind', 'captcha').code, 0);
+  assert.equal(J('stop', listed.key, '--kind', 'captcha', '--url', 'https://jobs.followed.test/apply/83').code, 0);
+  const r = J('apply', 'next', '--all');
+  assert.deepEqual(r.json.handouts.map((h) => h.key), [listSite.key], 'the first link of a job whose followed page had the check does not pause');
+  assert.deepEqual(r.json.queue, [{ key: sameSite.key, reason: 'site_paused' }, { key: followedSite.key, reason: 'site_paused' }]);
+  J('batch', 'close');
+});
+
+test('a late or repeated fill done keeps the bot-check handoff: the skill still offers no submit and never sends it, also after the pause', () => {
+  const a = gh(71, 'acme');
+  reset([a]);
+  J('fillonly', a.key, 'on');
+  J('batch', 'open');
+  assert.equal(J('apply', 'next').json.handout.key, a.key);
+  J('stop', a.key, '--kind', 'captcha', '--filled');
+  assert.equal(J('fill', 'done', a.key).code, 0);
+  assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'captcha');
+  assert.equal(J('approve', a.key, '--submit-now').json.why, 'captcha');
+  store.updateState((s) => { for (const x of s.stops) x.at = new Date(Date.now() - pauseMs() - 1000).toISOString(); });
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
+  assert.equal(J('may-submit', a.key, a.sheet.hash).code, 4);
+  assert.match(J('report').stdout, new RegExp(`${a.company}: the form is filled`), 'it still waits for the person');
+  assert.doesNotMatch(J('report').stdout, /Submit it now/);
   J('batch', 'close');
 });
 

@@ -6,6 +6,7 @@ import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { applySystemOf, hostOf, isNeverAutomated } from './platforms.mjs';
+import { parseBoardUrl } from './boards.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
@@ -152,14 +153,18 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
 // A slot is a company board (its hiring system and board token, as greenhouse:acme), or the host for a job with no board (an employer's own site).
-const slotOf = (ep) => (ep.token ? `${ep.system}:${ep.token}` : hostOf(ep.url));
+// A board page stored with no token (a link a first read followed, or one the lookup found) still names its board in its URL.
+const slotOf = (ep) => {
+  const board = ep.token ? { ats: ep.system, token: ep.token } : parseBoardUrl(ep.url);
+  return board && board.token ? `${board.ats}:${board.token}` : hostOf(ep.url);
+};
 // The site a bot check pauses: the hiring system with all its hosts (graph.json applyHostNames), else the host.
-const siteOf = (ep) => applySystemOf(ep.url) || hostOf(ep.url);
+const siteOf = (url) => applySystemOf(url) || hostOf(url);
 // After a bot check (a captcha stop), its whole site gets no new handout for `captchaPauseMinutes` (graph.json); other sites go on, and forms
-// already handed out finish. Read from the stops, so nothing else is stored.
+// already handed out finish. The stop keeps the page the check showed on (`url`, J stop), also on a first read with no form page stored yet.
 export function pausedSites(state, now = Date.now()) {
   const ms = graph().captchaPauseMinutes * 60000;
-  return new Set((state.stops || []).filter((s) => s.kind === 'captcha' && now - Date.parse(s.at) < ms).map((s) => (state.jobs[s.key] || {}).employerPosting).filter(Boolean).map(siteOf));
+  return new Set((state.stops || []).filter((s) => s.kind === 'captcha' && s.url && now - Date.parse(s.at) < ms).map((s) => siteOf(s.url)));
 }
 export function applyNext(ctx) {
   const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
@@ -198,7 +203,7 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: why });
       continue;
     }
-    if (paused.has(siteOf(job.employerPosting))) {
+    if (paused.has(siteOf(job.employerPosting.url))) {
       queue.push({ key: job.key, reason: 'site_paused' }); // a bot check paused its site; never parked
       continue;
     }

@@ -22,7 +22,7 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
+import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
@@ -1328,7 +1328,13 @@ const commands = {
     const r = updateState((s) => {
       const job = s.jobs[key];
       if (!job) throw new Error(`unknown job: ${key}`);
-      s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company });
+      // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
+      // else the job's own link (its form page, or the first-read link when no form page is stored yet).
+      s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
+      // The test fill (a dry run: handed out unattended before any test form was confirmed) that a bot check stopped after the fill is
+      // the one filled form the person sees first: nothing else is filled while it waits (`testFormWaiting`).
+      const testFill = kind === 'captcha' && flags.filled === true && job.inFlight && job.inFlight.mode === 'unattended' && !dryRunDone(s);
+      if (testFill && !s.consent.dryRun.records.some((x) => x.key === key)) recordDryRun(s, { key });
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       job.mayAt = null;
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });

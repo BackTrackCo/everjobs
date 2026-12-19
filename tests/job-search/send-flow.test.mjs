@@ -20,10 +20,10 @@ const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
-// A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked.
-const withBoard = (n, j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: `co${n}` } } : j);
-// Each job is on its own company board (one apply slot per board, lib/apply.mjs).
-const ready = (n, over = {}) => withBoard(n, mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
+// A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked. Its form page has the shape of an
+// employer's own page (no board token or job id), so each host is its own apply slot (lib/apply.mjs).
+const ownPage = (j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: null, jobId: null } } : j);
+const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
@@ -284,4 +284,31 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   const own = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual(own.handouts.map((x) => [x.dryRun, x.submit]), [[false, true]], own.refused || JSON.stringify(own.queue));
   J('batch', 'close');
+});
+
+test('a bot check after the test fill keeps that form as the one that waits; its first look leaves the submit to the person in Chrome', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  J('batch', 'open', '--unattended');
+  const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
+  const other = tested === a.key ? b.key : a.key;
+  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
+  J('batch', 'close');
+  const card = J('ask', 'dryrun').json;
+  assert.equal(card.key, tested);
+  assert.equal(card.record[qs.SEND_IT], undefined, 'the skill offers no send of a form a bot check stopped');
+  assert.ok(!card.questions[0].options.some((o) => o.label === qs.SEND_IT));
+  assert.deepEqual(qs.validateAsk(card), []);
+  // the person's yes to the answers confirms the test form; this one stays theirs to submit, and the next goes out on its own
+  assert.equal(J('dryrun', 'confirm').code, 0);
+  J('batch', 'open', '--unattended');
+  const own = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(own.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, false, true]], own.refused || JSON.stringify(own.queue));
+  assert.equal(J('may-submit', tested, store.loadState().jobs[tested].sheet.hash).code, 4);
+  J('batch', 'close');
+  assert.equal(J('submitted', tested).code, 0);
+  assert.equal(store.loadState().jobs[tested].status, 'submitted');
 });
