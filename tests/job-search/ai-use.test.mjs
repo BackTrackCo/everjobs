@@ -14,6 +14,7 @@ const s = await import(`${S}sheet.mjs`);
 const store = await import(`${S}store.mjs`);
 const J = (...a) => runJobs(home, a);
 const { plainReason } = await import(`${S}work.mjs`);
+const { checkJobSheet } = await import(`${S}prepare.mjs`);
 
 const PELOTON = "Please indicate 'Yes' if you have read and agree to the following statement:\n\nAs an applicant for employment at Peloton, I acknowledge and agree that I have not, and I will not, use AI tools during the application and interview process for Peloton employment unless specifically asked or approved by Peloton to do so. My violation of this rule on AI tools is grounds for disqualification of my candidacy and/or disciplinary action if discovered after I have been hired.";
 const AIRBNB = 'Candidate AI Usage Attestation:\n';
@@ -53,6 +54,10 @@ test('"always" ticks the form\'s own agreeing option; "never" leaves an optional
   const never = s.buildSheet({ job: { ...job, acks: { [store.normLabel(PELOTON)]: 'at' } }, questions: FORM, profile: terms, overlay: said('never') });
   assert.deepEqual([never.fields, never.unanswered, never.forbidden, never.aiUseNever], [[], [], [], [PELOTON, AIRBNB, SIERRA]]);
   assert.equal(s.checkSheet(never).ok, false);
+  // a missing answer as well: the job waits for the box, because no answer lets that form go out, so the person is not asked for it first
+  const mixed = { ...job, sheet: s.buildSheet({ job, questions: [peloton, { label: 'Phone', required: true, type: 'input_text' }], profile: attended, overlay: said('never') }) };
+  checkJobSheet(mixed, null, attended);
+  assert.deepEqual([mixed.sheet.unanswered.map((u) => u.label), mixed.parked && mixed.parked.reasons], [['Phone'], ['ai_use_never']]);
 });
 
 test('a box only the live form shows, read as ai_use: asked with no answer, ticked with "always", the form stopped with "never", never ticked by the terms setting', () => {
