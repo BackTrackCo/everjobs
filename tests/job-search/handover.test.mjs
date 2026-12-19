@@ -1,0 +1,178 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SKILL, runJobs, tmpHome } from './helpers/env.mjs';
+
+const home = tmpHome();
+const config = path.join(home, '.claude');
+const S = '../../skills/everjobs-start/scripts/lib/';
+const store = await import(`${S}store.mjs`);
+const lease = await import(`${S}lease.mjs`);
+const watcher = await import(`${S}watcher.mjs`);
+const ho = await import(`${S}handover.mjs`);
+const up = await import(`${S}updates.mjs`);
+const batch = await import(`${S}batch.mjs`);
+
+const cache = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs');
+const plugin = (version) => {
+  const root = path.join(cache, version);
+  fs.mkdirSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), '// a plugin copy\n');
+  return root;
+};
+const skillOf = (root) => path.join(root, 'skills', 'everjobs-start');
+const install = (...roots) => fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': roots.map((r) => ({ scope: 'user', installPath: r, version: path.basename(r) })) } }));
+const reset = () => { store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.release; }); };
+const NOW = Date.parse('2026-12-11T10:00:00Z');
+const tickAt = async (skillDir, extra = {}) => {
+  await lease.claimLease({ holder: 'w' });
+  return watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null }, skillDir: skillOf(skillDir), configDir: config, ...extra });
+};
+
+test('handover: current, replaced and removed are told apart by files alone', () => {
+  const a = plugin('1.0.0');
+  const b = plugin('1.1.0');
+  install(b);
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'current');
+  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
+  const r = ho.handover({ skillDir: skillOf(a), configDir: config });
+  assert.equal(r.state, 'replaced');
+  assert.equal(r.target.script, fs.realpathSync(path.join(skillOf(b), 'scripts', 'jobs.mjs')));
+  // a target that is itself marked, or has no code, is not a target
+  fs.writeFileSync(path.join(b, '.orphaned_at'), String(NOW));
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed');
+  fs.rmSync(path.join(b, '.orphaned_at'));
+  install(path.join(cache, 'missing'));
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed');
+  fs.rmSync(path.join(config, 'plugins', 'installed_plugins.json'));
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'removed', 'no installed_plugins.json: nothing is installed to take over');
+  install(b);
+  assert.equal(ho.handover({ skillDir: skillOf(a), configDir: config }).state, 'replaced');
+});
+
+test('the watcher exits with "updated" and not with the stop line when a new version is installed; a removed plugin still stops it', async () => {
+  reset();
+  const a = plugin('2.0.0');
+  const b = plugin('2.1.0');
+  install(b);
+  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
+  const r = await tickAt(a);
+  assert.deepEqual(r, { lines: [ho.UPDATED_LINE], stop: true });
+  assert.match(ho.UPDATED_LINE, /^updated: .*Run J start status, follow its `instructions` from now on, then start J watch again$/);
+  assert.doesNotMatch(ho.UPDATED_LINE, /new Claude Code session/);
+  install();
+  const gone = await tickAt(a);
+  assert.deepEqual(gone, { lines: [watcher.ORPHANED_LINE], stop: true });
+});
+
+test('an open batch keeps the old watcher running, and it hands over when the batch closes', async () => {
+  reset();
+  const a = plugin('3.0.0');
+  const b = plugin('3.1.0');
+  install(b);
+  fs.writeFileSync(path.join(a, '.orphaned_at'), String(NOW));
+  batch.openBatch({ mode: 'unattended' });
+  store.updateState((s) => { s.batch.opener = fs.realpathSync(skillOf(a)); });
+  const during = await tickAt(a);
+  assert.equal(during.stop, false, 'the batch finishes on the old version');
+  assert.deepEqual(during.lines, []);
+  store.updateState((s) => { s.batch.opener = fs.realpathSync(skillOf(b)); });
+  assert.equal((await tickAt(a)).stop, true, 'a batch that the new version opened does not hold the old one');
+  batch.closeBatch();
+  assert.equal((await tickAt(a)).stop, true);
+});
+
+test('J report says the notes with the lines upkeep said until J notes seen', () => {
+  const h = tmpHome();
+  const dir = path.join(h, '.tenjin-skills', 'job-search');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 4, upkeepSaid: ['I moved saved job records from an older version to the current fields.'], }));
+  const first = runJobs(h, ['report']).stdout;
+  assert.match(first, /What changed in this update/);
+  assert.match(first, /- I moved saved job records/);
+  assert.match(runJobs(h, ['report']).stdout, /What changed in this update/, 'the report does not mark them seen');
+  assert.equal(runJobs(h, ['notes', 'seen']).code, 0);
+  assert.doesNotMatch(runJobs(h, ['report']).stdout, /What changed in this update|I moved saved job records/);
+  process.env.HOME = home;
+  process.env.TENJIN_SKILLS_DIR = path.join(home, '.tenjin-skills');
+});
+
+// ---- the update check from the loop ----------------------------------------------------------------------------------------
+const eververb = (root) => {
+  fs.writeFileSync(path.join(config, 'settings.json'), JSON.stringify({ extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'BackTrackCo/eververb' }, autoUpdate: true } } }));
+  install(root);
+};
+const scriptDirOf = (root) => path.join(skillOf(root), 'scripts', 'lib');
+
+test('the loop checks for updates only after the yes, at a quiet moment, once in a while, and never with DISABLE_AUTOUPDATER', () => {
+  reset();
+  const a = plugin('5.0.0');
+  const base = { now: NOW, configDir: config, scriptDir: scriptDirOf(a), env: {} };
+  fs.rmSync(path.join(config, 'settings.json'), { force: true });
+  install(a);
+  assert.equal(up.checkDue(base).why, 'not_on', 'no yes, no check');
+  eververb(a);
+  assert.deepEqual(up.checkDue(base), { due: true, why: 'due' });
+  assert.equal(up.checkDue({ ...base, env: { DISABLE_AUTOUPDATER: '1' } }).why, 'disabled');
+  assert.equal(up.checkDue({ ...base, env: { DISABLE_AUTOUPDATER: '0' } }).due, true, 'a zero is not a switch');
+  assert.equal(up.checkDue({ ...base, scriptDir: scriptDirOf(plugin('dev-copy')) }).why, 'dev', 'a copy that is not the installed plugin never checks');
+  store.updateState((s) => { s.release = { ...(s.release || {}), check: { lastAt: new Date(NOW - 3600000).toISOString(), ok: true } }; });
+  assert.equal(up.checkDue(base).why, 'rest');
+  assert.equal(up.checkDue({ ...base, now: NOW + up.CHECK_EVERY_MS }).due, true);
+  assert.equal(up.checkDue({ ...base, env: { DISABLE_AUTOUPDATER: 'true' }, now: NOW + up.CHECK_EVERY_MS }).due, false);
+});
+
+test('the check runs the catalog refresh and then the plugin update, and a failure is recorded and never stops the loop', async () => {
+  reset();
+  const calls = [];
+  const ok = await up.runUpdateCheck({ now: NOW, runner: async (args) => { calls.push(args.join(' ')); return { code: 0 }; } });
+  assert.deepEqual(calls, ['plugin marketplace update eververb', 'plugin update everjobs@eververb']);
+  assert.equal(ok.ok, true);
+  const bad = await up.runUpdateCheck({ now: NOW, runner: async (args) => { calls.push(args.join(' ')); return { code: null, error: 'ENOENT' }; } });
+  assert.deepEqual([bad.ok, bad.why, calls.length], [false, 'ENOENT', 3], 'it stops at the first step that fails');
+  assert.deepEqual(store.loadState().release.check, { lastAt: new Date(NOW).toISOString(), ok: false, why: 'ENOENT' });
+});
+
+test('a quiet tick checks only when enabled, and waits for work and open batches', async (t) => {
+  reset();
+  const a = plugin('6.0.0');
+  eververb(a);
+  const calls = [];
+  const updateRunner = async (args) => { calls.push(args.join(' ')); return { code: 0 }; };
+  const saved = process.env.DISABLE_AUTOUPDATER;
+  t.after(() => {
+    if (saved === undefined) delete process.env.DISABLE_AUTOUPDATER;
+    else process.env.DISABLE_AUTOUPDATER = saved;
+  });
+  process.env.DISABLE_AUTOUPDATER = '1';
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 0, 'the opt-out wins even with catalog updates on');
+  delete process.env.DISABLE_AUTOUPDATER;
+  const quiet = await tickAt(a, { updateRunner });
+  assert.equal(quiet.stop, false);
+  assert.equal(calls.length, 2, 'refresh, then update');
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 2, 'not again within the rest');
+  store.updateState((s) => { s.release.check = null; });
+  batch.openBatch({ mode: 'unattended' });
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 2, 'not while a batch is open');
+  batch.closeBatch();
+  // work due: an upkeep item for the agent wakes the model, and the check waits
+  const profile = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
+  fs.mkdirSync(path.dirname(profile), { recursive: true });
+  fs.writeFileSync(profile, JSON.stringify({ resumeText: 'Someone who works.' }));
+  const busy = await tickAt(a, { updateRunner });
+  assert.match(busy.lines.join(' '), /Due: 1 upkeep/);
+  assert.equal(calls.length, 2);
+  // an item that cannot finish stays listed, but it woke the model once: it does not stop the check at the next rest
+  store.updateState((s) => { s.release.check = null; });
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 4, 'the check runs again with the upkeep item still open');
+  fs.rmSync(profile);
+});
+
+test('the skill folder of this repo is a plugin copy that hands nothing over', () => {
+  assert.equal(ho.handover({ skillDir: SKILL, configDir: config }).state, 'current');
+});

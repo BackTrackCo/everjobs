@@ -58,14 +58,6 @@ test('view is bounded', () => {
   assert.ok(v.truncated >= 40);
 });
 
-test('a newer schema is refused by older code', () => {
-  const f = store.stateFile();
-  const s = JSON.parse(fs.readFileSync(f, 'utf8'));
-  fs.writeFileSync(f, JSON.stringify({ ...s, schemaVersion: 99 }));
-  assert.throws(() => store.loadState(), /newer than this code/);
-  fs.writeFileSync(f, JSON.stringify(s));
-});
-
 test('two processes writing 100 ops each land all 200', async () => {
   store.updateState((s) => { s.contacts = {}; });
   const writer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs');

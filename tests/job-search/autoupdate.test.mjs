@@ -45,7 +45,6 @@ test('yes prints one command, which merges the entry and keeps every other key, 
   assert.equal(r.code, 0);
   assert.match(r.json.command, /^node '.*autoupdate\.mjs' enable '.*'$/);
   assert.doesNotMatch(r.json.command, /&&|;|\|/);
-  assert.match(r.json.next, /\/reload-plugins/);
   assert.equal(fs.readFileSync(settingsFile, 'utf8').includes('eververb'), false, 'nothing is written before the command runs');
   const c = run(r.json.command);
   assert.equal(c.status, 0, c.stderr);

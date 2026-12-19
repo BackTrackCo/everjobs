@@ -75,12 +75,13 @@ test('the watcher logs each wake with its reason counts, and the report shows th
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW + 3 * 86400000 }), /Model wakes in the last day/);
 });
 
-test('no script starts claude: the orchestrator and the Monitor stay, and no model step is a headless process', () => {
+test('no script starts claude but the update check, and no model step is a headless process', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const files = [path.join(dir, 'scripts', 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'scripts', 'lib', f))];
   for (const f of files) {
     const t = fs.readFileSync(f, 'utf8');
-    assert.doesNotMatch(t, /spawn(Sync)?\([^)]*['"`]claude['"`]/, path.basename(f));
+    // The update check runs `claude plugin` commands, and handover.test.mjs checks its arguments.
+    if (path.basename(f) !== 'updates.mjs') assert.doesNotMatch(t, /spawn(Sync)?\([^)]*['"`]claude['"`]/, path.basename(f));
     assert.doesNotMatch(t, /exec(Sync|File)?\([^)]*claude/, path.basename(f));
     assert.doesNotMatch(t, /claude\s+-p\b|--print|headless/i, path.basename(f));
   }

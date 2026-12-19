@@ -42,6 +42,6 @@ export function writeJsonAtomic(file, value) {
 
 export function codeHash() {
   const h = crypto.createHash('sha256');
-  for (const f of ['scripts/jobs.mjs', 'scripts/lib/watcher.mjs', 'scripts/lib/sweep.mjs', 'scripts/lib/work.mjs', 'scripts/lib/routed.mjs', 'scripts/lib/prepare.mjs', 'scripts/lib/ingest.mjs', 'scripts/lib/notes.mjs', 'scripts/lib/upkeep.mjs']) h.update(fs.readFileSync(path.join(SKILL_DIR, f)));
+  for (const f of ['scripts/jobs.mjs', 'scripts/lib/watcher.mjs', 'scripts/lib/sweep.mjs', 'scripts/lib/work.mjs', 'scripts/lib/routed.mjs', 'scripts/lib/prepare.mjs', 'scripts/lib/ingest.mjs', 'scripts/lib/notes.mjs', 'scripts/lib/upkeep.mjs', 'scripts/lib/handover.mjs', 'scripts/lib/updates.mjs']) h.update(fs.readFileSync(path.join(SKILL_DIR, f)));
   return h.digest('hex');
 }

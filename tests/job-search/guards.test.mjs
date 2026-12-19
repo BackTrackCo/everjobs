@@ -91,6 +91,21 @@ test('upkeep turns each company in the settings into a rule, keeps every name, a
   assert.deepEqual(meta.value.aliases.sort(), ['Facebook', 'Meta Platforms']);
 });
 
+test('a saved company exclusion still blocks an approved job when an update finds a batch open', () => {
+  reset();
+  setProfile(profile({ unattended: { excludeCompanies: ['Acme'] } }));
+  const job = ready({ company: 'Acme' });
+  store.updateState((s) => {
+    s.batch = { mode: 'attended', touchedAt: new Date().toISOString() };
+    s.jobs[job.key] = job;
+    s.approvals[job.key] = { sheetHash: job.sheet.hash };
+  });
+  assert.equal(J('start', 'status').code, 0);
+  const next = J('apply', 'next').json;
+  assert.equal(next.handout, null);
+  assert.deepEqual(next.queue, [{ key: job.key, reason: 'company_excluded' }]);
+});
+
 test('resolving a text rule into aliases and a site leaves the consent valid and the list of open items shorter', () => {
   reset();
   setProfile(profile());
