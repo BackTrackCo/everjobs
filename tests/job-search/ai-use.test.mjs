@@ -146,3 +146,32 @@ test('the live check asks the AI use question in the person\'s turn, and holds t
   const later = J('ask', 'approval', '--key', job.key, '--unattended');
   assert.deepEqual([later.code, later.json.questions], [4, undefined], later.stdout);
 });
+
+// A fresh state holding these jobs, the profile, and no rules: the CLI tests below share one home.
+const DIR = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
+const reset = (jobs, p) => {
+  fs.mkdirSync(DIR(), { recursive: true });
+  fs.rmSync(path.join(DIR(), 'rules.json'), { force: true });
+  fs.writeFileSync(path.join(DIR(), 'profile.json'), JSON.stringify(p));
+  store.updateState((st) => { Object.assign(st, store.emptyState()); for (const j of jobs) st.jobs[j.key] = j; });
+};
+const file = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, JSON.stringify(data)); return f; };
+const aiRules = () => J('rules').json.filter((r) => r.effect === 'ai_use').map((r) => r.value);
+
+test('a pick from the AI use card saves the choice the person picked: a value that reverses it, "Skip this job", or a label no card offers saves nothing', () => {
+  const jobs = [peloton, airbnb].map((q, i) => {
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 10}`, company: ['Peloton', 'Airbnb'][i], status: 'prepared', questions: [q], fieldMap: aiMap([q]) });
+    return { ...j, sheet: { ...s.buildSheet({ job: j, questions: [q], profile: attended, overlay: NONE }), passed: false } };
+  });
+  reset(jobs, attended);
+  const pick = (value, label) => J('rules', 'add', '--effect', 'ai_use', '--value', value, '--from-choice', label).code;
+  for (const [value, label] of [['always', 'Answer "No"'], ['never', 'Answer "Yes"'], ['never', 'Tick it'], ['always', 'Leave it blank'], ['always', 'Skip this job'], ['never', 'Skip this job'], ['always', 'Answer "Maybe"']]) {
+    assert.equal(pick(value, label), 2, `${label} with --value ${value}`);
+  }
+  assert.deepEqual(aiRules(), [], 'no choice is saved');
+  assert.deepEqual(jobs.map((j) => store.loadState().jobs[j.key].sheet.fields), [[], []], 'nothing is ticked');
+  // the pick as the person made it is saved
+  assert.equal(pick('never', 'Answer "No"'), 0);
+  assert.deepEqual([aiRules(), rows(store.loadState().jobs[jobs[0].key].sheet.fields)], [['never'], [[PELOTON, 'No', 'ai_use']]]);
+});
+

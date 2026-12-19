@@ -691,6 +691,12 @@ const commands = {
         const list = (v) => (v === undefined || v === true ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean));
         value = { name: value, aliases: list(flags.aliases), domains: list(flags.domain) };
       }
+      // A pick on the AI use card saves what the person picked: a value that reverses it, "Skip this job" or a label no open card offers
+      // is refused. Their words in chat (--words) are the model's reading.
+      if (flags.effect === 'ai_use' && flags['from-choice'] !== undefined) {
+        const picked = qs.aiUseChoice(loadState(), words);
+        if (picked !== value) return out({ error: picked === 'skip' ? '"Skip this job" saves no choice: it skips only this job' : picked ? `"${words}" is --value ${picked}` : `no open AI use card offers "${words}": for the person's own words, use --words` }, 2);
+      }
       const added = addRule({ effect: flags.effect, value, words });
       // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
       // it tick is ticked.

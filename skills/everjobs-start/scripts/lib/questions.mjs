@@ -322,6 +322,24 @@ export function aiUseQuestion({ company, text, yes = null, no = null }) {
     ])] };
 }
 
+// The form field an open entry of a sheet asks about. A consent found only on the live form is not in job.questions: its own entry
+// carries the live type and options.
+const formOf = (job, u) => (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
+const aiUseCard = (job, u, form = formOf(job, u)) => aiUseQuestion({ company: job.company, text: u.label, yes: (ackOf(form) || {}).value, no: (ackOf(form) || {}).decline });
+// What a pick on an open AI use card saves (`J rules add --effect ai_use --from-choice`): the first option is "always", the second
+// "never", and "Skip this job" ("skip") saves nothing. Null for a label that no open card offers, or that means both, so a rule saved
+// from a pick is the pick.
+const AI_USE_PICKS = ['always', 'never', 'skip'];
+export function aiUseChoice(state, label) {
+  const picks = new Set();
+  for (const job of Object.values(state.jobs || {})) {
+    for (const u of ((job.sheet && job.sheet.unanswered) || []).filter((x) => x.ack === AI_USE)) {
+      aiUseCard(job, u).questions[0].options.forEach((o, i) => { if (o.label === String(label).trim()) picks.add(AI_USE_PICKS[i]); });
+    }
+  }
+  return picks.size === 1 ? [...picks][0] : null;
+}
+
 export function sheetYesQuestion({ company, title }) {
   return { questions: [q('Apply', `Apply to ${title} at ${company} with the sheet shown above?`, [
     { label: 'Yes, apply (Recommended)', description: 'Records your yes for this job and this exact sheet.' },
@@ -393,11 +411,10 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const facts = [];
   const plainFacts = [];
   for (const u of (sheet.unanswered || []).filter((x) => x.factKey || x.ack || x.live || x.ask)) {
-    // A consent found only on the live form is not in job.questions: its own entry carries the live type and options.
-    const form = (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
+    const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    const fq = u.ack === AI_USE ? aiUseQuestion({ company: job.company, text: u.label, yes: (ackOf(form) || {}).value, no: (ackOf(form) || {}).decline }) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
+    const fq = u.ack === AI_USE ? aiUseCard(job, u, form) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
     if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.label : undefined }) });
     else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
