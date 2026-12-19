@@ -123,7 +123,8 @@ test('the watcher\'s liveness beat and its tick write run/watcher.json, never st
 test('a watcher that resumes after another claimed its stale lease cannot overwrite or delete that lease', async () => {
   const { spawn } = await import('node:child_process');
   const os = await import('node:os');
-  const helper = new URL('./helpers/lease-step.mjs', import.meta.url).pathname;
+  const { fileURLToPath } = await import('node:url');
+  const helper = fileURLToPath(new URL('./helpers/lease-step.mjs', import.meta.url));
   const child = (args) => {
     const p = spawn(process.execPath, [helper, ...args], { env: process.env });
     let out = '';
