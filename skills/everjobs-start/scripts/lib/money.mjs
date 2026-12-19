@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { installerHasNoRouter, cliName, cliAfterInstall } from './tenjin.mjs';
+import { cliName, cliAfterInstall } from './tenjin.mjs';
 import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
@@ -130,9 +130,7 @@ export const INSTALLER = {
   win32: (args) => `& ([scriptblock]::Create((irm https://tenjin.sh/install.ps1))) ${args}`,
 };
 const installer = (args, platform = process.platform) => (platform === 'win32' ? INSTALLER.win32 : INSTALLER.sh)(args);
-// A fresh install by a CLI release that has it also carries `--no-router` (writes `router.enabled false`: the hooks' offers stop, the request tool
-// keeps working). A refresh takes no such flag and changes no setting.
-export const installCommand = (usd, budgetUsd, platform = process.platform, noRouter = installerHasNoRouter()) => installer(`--max-auto-spend ${MAX_AUTO_SPEND} --session-budget ${budgetUsd} --fund ${usd}${noRouter ? ' --no-router' : ''}`, platform);
+export const installCommand = (usd, budgetUsd, platform = process.platform) => installer(`--max-auto-spend ${MAX_AUTO_SPEND} --session-budget ${budgetUsd} --fund ${usd}`, platform);
 // --yes only answers the spend question: a refresh writes no limit
 export const refreshCommand = (platform = process.platform) => installer('--refresh --yes', platform);
 export const budgetCommand = (budgetUsd) => `${cliName()} config set sessionBudget ${budgetUsd}`;
