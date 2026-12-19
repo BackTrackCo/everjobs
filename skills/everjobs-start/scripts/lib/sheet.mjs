@@ -334,7 +334,11 @@ export function checkSheet(sheet, live = null) {
 }
 
 // Before submit: the values read back from the page must equal the sheet. A ticked box (an ack of value "checked") reads back as true,
-// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly.
+// checked, yes or on; a consent's dropdown choice, its yes or its decline ("No"), must match exactly. Two values with no letters match on
+// their digits, so a form that writes "(555) 010-0123" as "5550100123" or "$100,000" as "100000" matches; cents add digits, so
+// "$100,000.00" against "100000" does not, and the job stops before submit.
+const digitsOnly = (v) => (/\p{L}/u.test(v) ? null : v.replace(/\D/g, '') || null);
+const sameValue = (got, want) => got === want || (got !== undefined && digitsOnly(got) !== null && digitsOnly(got) === digitsOnly(want));
 export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];
@@ -353,7 +357,7 @@ export function checkReadBack(sheet, read) {
       continue;
     }
     const got = by.get(normLabel(f.label));
-    if (got !== String(f.value).trim() && !(f.tag === 'ack' && f.value === 'checked' && /^(true|checked|yes|on)$/i.test(got || ''))) { problems.push(`read-back differs: ${f.label}`); fields.push({ label: f.label, value: got === undefined ? null : got }); }
+    if (!sameValue(got, String(f.value).trim()) && !(f.tag === 'ack' && f.value === 'checked' && /^(true|checked|yes|on)$/i.test(got || ''))) { problems.push(`read-back differs: ${f.label}`); fields.push({ label: f.label, value: got === undefined ? null : got }); }
   }
   // A field the form holds that the fill did not write, with a value in it, was filled by something other than the sheet.
   const known = new Set(sheet.fields.map((f) => normLabel(f.label)));

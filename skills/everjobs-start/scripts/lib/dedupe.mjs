@@ -115,7 +115,10 @@ export function mergeJobs(state, swept, nowIso) {
   const added = [];
   for (const j of swept) {
     let key = normalizeUrl(j.url);
-    let existing = state.jobs[key];
+    // The same posting on the same board is the stored job under whatever link it came: a job stored under the old Greenhouse host keeps
+    // its key, and a changed posting still goes back to review.
+    let existing = state.jobs[key] || (j.board && j.sourceId ? Object.values(state.jobs).find((x) => sameJobOnBoard(x, j)) : undefined);
+    if (existing) key = existing.key;
     // Another job under the same link (a generic apply link, one comment that lists several roles, no link at all) is its own
     // record: only the same posting on the same board may change a title and a company.
     if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {

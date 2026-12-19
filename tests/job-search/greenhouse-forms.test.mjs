@@ -135,24 +135,53 @@ test('a required field the writer cannot answer (a zip code) is asked of the per
   assert.equal(after.passed, true);
 });
 
-test('a single-job writer result that is not JSON stops the job, and the stop names the fields left without an answer', () => {
+test('a single-job writer result that is not JSON: the next round writes the job again, and a second one stops it with the cause', async () => {
+  const work = await import(`${S}work.mjs`);
+  const report = await import(`${S}report.mjs`);
   const j = zipJob();
+  await prep.prepareInCode({ fetch: null, profile: readProfile() });
+  assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'the sheet waits for the writer');
   const qf = path.join(home, 'zip-qs.json');
   const bad = path.join(home, 'zip-bad.txt');
   fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
   assert.equal(J('write-result', j.key, '--questions', qf, '--result', bad).code, 4);
-  const st = store.loadState();
+  let st = store.loadState();
+  assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting], ['shortlisted', true], 'still due for the writer');
+  assert.deepEqual(st.held, [], 'nothing waits for the person');
+  const item = work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile()).items.find((i) => i.key === j.key);
+  assert.equal(item.reason, 'prepare_due');
+  assert.match(item.writingFailed, /could not be read/, 'the model sees why it is due again');
+  assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*written again: the writer's answer could not be read/);
+  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'the round\'s writer call takes it');
+  assert.equal(J('write-result', j.key, '--questions', qf, '--result', bad).code, 4);
+  st = store.loadState();
   assert.equal(st.jobs[j.key].status, 'stopped');
-  assert.match(st.held[0].detail, /^Samsara: writing failed for .*"What is the zip code of your primary residence\?"/);
-  // a null for the field is a question for the person, not a failure
+  assert.match(st.held[0].detail, /^Samsara: writing failed twice: the writer's answer could not be read, so .*"What is the zip code of your primary residence\?"/);
+  assert.match(work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile()).inventory.find((i) => i.key === j.key).next, /failed twice: the writer's answer could not be read/);
+  // J retry gives it two tries again
+  J('retry', j.key);
+  assert.deepEqual([store.loadState().jobs[j.key].status, store.loadState().jobs[j.key].writingFailed], ['shortlisted', undefined]);
+  // a null for the field is a question for the person, not a failure; an answer that reads ends the count of failures
   const j2 = zipJob();
   const none = path.join(home, 'zip-null.json');
   fs.writeFileSync(none, JSON.stringify({ [ZIP]: null }));
+  J('write-result', j2.key, '--questions', qf, '--result', bad);
   const r = J('write-result', j2.key, '--questions', qf, '--result', none);
   assert.deepEqual([r.code, r.json.ok], [0, true]);
   assert.equal(store.loadState().jobs[j2.key].status, 'shortlisted');
   assert.equal(store.loadState().jobs[j2.key].drafts[ZIP], null);
+  assert.equal(store.loadState().jobs[j2.key].writingFailed, undefined);
+  // so does the round writer's answer for the job
+  const j3 = zipJob();
+  J('write-result', j3.key, '--questions', qf, '--result', bad);
+  store.updateState((s) => prep.applyRoundDrafts(s, { [j3.key]: { [ZIP]: null } }, readProfile(), { [j3.key]: { [ZIP]: 'none' } }));
+  assert.equal(store.loadState().jobs[j3.key].writingFailed, undefined);
+  // a job past prepare keeps its sheet and its status, and nothing is held
+  const was = store.loadState().jobs[j3.key].status;
+  assert.notEqual(was, 'shortlisted');
+  for (let n = 0; n < 2; n++) J('write-result', j3.key, '--questions', qf, '--result', bad);
+  assert.deepEqual([store.loadState().jobs[j3.key].status, store.loadState().held], [was, []]);
 });
 
 test('the writer\'s draft for an optional free-text field is kept and filled; one that fails its checks stays empty and asks nothing', () => {

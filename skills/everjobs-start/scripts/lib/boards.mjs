@@ -37,7 +37,7 @@ function parseBoardUrlRaw(raw) {
 
 export function hostedUrl({ ats, region = 'us', token, jobId }) {
   if (!token || !jobId) return null;
-  if (ats === 'greenhouse') return `https://${region === 'eu' ? 'job-boards.eu.greenhouse.io' : 'boards.greenhouse.io'}/${token}/jobs/${jobId}`;
+  if (ats === 'greenhouse') return `https://${region === 'eu' ? 'job-boards.eu.greenhouse.io' : 'job-boards.greenhouse.io'}/${token}/jobs/${jobId}`;
   if (ats === 'lever') return `https://${region === 'eu' ? 'jobs.eu.lever.co' : 'jobs.lever.co'}/${token}/${jobId}`;
   if (ats === 'ashby') return `https://jobs.ashbyhq.com/${token}/${jobId}`;
   return null;

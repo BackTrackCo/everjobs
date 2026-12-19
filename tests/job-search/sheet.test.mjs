@@ -102,6 +102,19 @@ test('a read-back that does not match the sheet stops before submit', () => {
   assert.equal(s.checkReadBack(sheet, read.filter((r) => r.label !== 'Last Name')).ok, false);
 });
 
+test('a read-back compares the digits of a value with no letters, so a form that reformats a phone or a pay number still matches', () => {
+  const sheet = { fields: [{ label: 'Phone', value: '(555) 010-0123', tag: 'fact' }, { label: 'Expected salary', value: '$100,000', tag: 'answer' }, { label: 'City', value: 'Toronto', tag: 'fact' }] };
+  const read = (over = {}) => [{ label: 'Phone', value: '5550100123' }, { label: 'Expected salary', value: '100000' }, { label: 'City', value: 'Toronto' }].map((r) => (r.label in over ? { ...r, value: over[r.label] } : r));
+  assert.equal(s.checkReadBack(sheet, read()).ok, true);
+  assert.deepEqual(s.checkReadBack(sheet, read({ Phone: '5550100124' })).problems, ['read-back differs: Phone'], 'other digits still differ');
+  assert.deepEqual(s.checkReadBack(sheet, read({ 'Expected salary': '100000 USD' })).problems, ['read-back differs: Expected salary'], 'a value with letters is compared exactly');
+  assert.deepEqual(s.checkReadBack(sheet, read({ City: 'toronto' })).problems, ['read-back differs: City']);
+  assert.deepEqual(s.checkReadBack(sheet, read({ Phone: '' })).problems, ['read-back differs: Phone'], 'an empty field is not a match');
+  assert.deepEqual(s.checkReadBack(sheet, read().filter((r) => r.label !== 'Phone')).problems, ['read-back differs: Phone'], 'a missing field is not a match');
+  // Cents add digits: "$100,000.00" read back as "100000" differs, and the job stops before submit.
+  assert.equal(s.checkReadBack({ fields: [{ label: 'Expected salary', value: '$100,000.00', tag: 'answer' }] }, [{ label: 'Expected salary', value: '100000' }]).ok, false);
+});
+
 test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {
   const entries = [{ q: 'when can you start', answer: 'In May', how: 'typed', type: 'input_text', options: null, source: 'other' }];
   const start = [{ label: 'When can you start?', required: true, type: 'input_text' }];
