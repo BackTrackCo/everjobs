@@ -58,6 +58,8 @@ import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as pers
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
+import { handover } from './lib/handover.mjs';
+import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
@@ -1598,7 +1600,10 @@ const commands = {
     const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
     const full = renderReport(s, loadOverlay(), base);
     const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
-    const notes = notesText(s); // what changed in an update, shown after the report until the agent runs `J notes seen`
+    // What changed in an update (the release notes and the lines upkeep said), for the person's turn: a woken or unattended report leaves them
+    // out, so they wait for the next attended one.
+    const forPerson = attendedTurn(flags);
+    const notes = forPerson ? notesText(s) : '';
     const dir = ensureDir(path.join(stateDir(), 'reports'));
     fs.appendFileSync(path.join(dir, `${new Date().toISOString().slice(0, 10)}.md`), `${full}\n\n`, { mode: 0o600 });
     updateState((st) => {
@@ -1616,6 +1621,7 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
+    // An update's news rides an attended report: the notes with the lines upkeep said. `J notes seen` marks them seen once the person has been told.
     if (notes) process.stdout.write(`\n${notes}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).
     const updateAsk = attendedTurn(flags) ? autoUpdateAsk() : null;
@@ -2082,7 +2088,9 @@ const commands = {
         : '';
       const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
-      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
+      // A session that still holds the old SKILL.md gets the new text, once the new version has taken over its calls.
+      const handed = process.env.JOB_SEARCH_HANDED_OVER ? { instructions: instructionsOf(), instructionsNext: `Job Search was updated and the new version now answers this session. The text in \`instructions\` replaces the SKILL.md you hold: follow it from now on. Its references are in ${path.join(SKILL_DIR, 'references')}.` } : {};
+      return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
       // When to offer sending on their own, in the person's words (setup saves them with --later); `done` once it was offered.
@@ -3031,7 +3039,21 @@ function coerce(v) {
   return /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v) : v;
 }
 
+// An older version's `J` passes the call to the version that took over, unless a batch of applications is open: the old version finishes
+// the batch first. An unreadable state counts as open. The new version asks for the same commands and prints its own output.
+async function handedOver() {
+  if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
+  try {
+    const h = handover();
+    if (h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere())) return undefined;
+    const code = await passCall(h.target.script, process.argv.slice(2));
+    return code === null ? undefined : code;
+  } catch { return undefined; }
+}
+
 async function main() {
+  const passed = await handedOver();
+  if (passed !== undefined) { process.exitCode = passed; return; }
   let [cmd, ...rest] = process.argv.slice(2);
   if (cmd === undefined || cmd === '--help' || cmd === '-h') { cmd = 'help'; rest = []; }
   const { pos, flags } = parseArgs(rest);

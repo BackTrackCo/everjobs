@@ -61,7 +61,11 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 ## Update and uninstall
 
-After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb` and start a new session.
+After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb`.
+
+With catalog updates on, everjobs checks for a new version when the search is quiet, at most once every six hours. Setting `DISABLE_AUTOUPDATER=1` turns off both this check and Claude Code’s own automatic updates. The Claude desktop app can set it automatically.
+
+Once a new version is installed, a running search switches to it on the next call after any open batch of applications finishes. The new version's setup work runs by itself, and what it did is in your next report in your own turn.
 
 To uninstall, run `claude plugin uninstall everjobs@eververb`. To remove the catalog too, run `claude plugin marketplace remove eververb`, which also uninstalls every plugin from it. If the catalog comes back at the next start, remove its `extraKnownMarketplaces` entry for eververb from your settings file.
 

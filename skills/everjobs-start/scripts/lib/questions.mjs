@@ -213,8 +213,8 @@ export function oldCopyQuestion() {
 
 export function autoUpdateQuestion() {
   return {
-    questions: [q('Updates', 'May I turn on updates for the everjobs plugin? Claude Code then checks the eververb catalog for a new version after your first message in a session.', [
-      { label: 'Yes, turn on updates', description: 'I turn on auto-update for the eververb catalog in your Claude Code settings. A new version loads in your next session or after /reload-plugins.' },
+    questions: [q('Updates', 'May I turn on updates for the everjobs plugin?', [
+      { label: 'Yes, turn on updates', description: 'I turn on auto-update for the eververb catalog in your Claude Code settings. Once installed, a new version takes over after any open batch finishes.' },
       { label: 'No, keep them off', description: 'I leave updates off and do not ask again. You can turn them on later in /plugin, on the Marketplaces tab, under eververb.' },
     ])],
   };

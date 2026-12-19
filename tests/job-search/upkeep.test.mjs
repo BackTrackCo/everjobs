@@ -125,6 +125,20 @@ test('a woken round that reads the update first turns sending automatically off 
   assert.equal(J('work').json.notes, undefined);
 });
 
+test('a saved Berlin-only limit turns automatic sending off on the first status even in an open batch', async () => {
+  reset();
+  const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const p = { applyMode: 'auto_write', places: ['Berlin', 'Munich'], unattended: { places: ['Berlin'] } };
+  writeProfile(p);
+  store.updateState((s) => {
+    recordConsent(s, p);
+    s.batch = { mode: 'unattended', touchedAt: new Date().toISOString() };
+  });
+  assert.equal(J('start', 'status').code, 0);
+  assert.equal(readProfile().applyMode, 'attended', 'the update cannot start sending in Munich');
+  assert.equal(J('batch', 'close').code, 0);
+});
+
 test('an update moves a fully auto (auto_write) profile to Send automatically with both permissions, so it does what fully auto did; the mode cannot be set again', async () => {
   reset();
   const unattended = { minScore: 70 };
@@ -247,7 +261,7 @@ const seedReleased = () => {
 };
 const validStatuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).statuses;
 
-test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note prints once', async () => {
+test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note stops after J notes seen', async () => {
   const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const first = {
     'J start status': () => J('start', 'status'),
@@ -259,14 +273,23 @@ test('a state saved by the released code with a job in each status after submitt
     const jobs = seedReleased();
     const r = await run();
     if (r && r.code !== undefined) assert.equal(r.code, 0, `${name}: ${(r.stdout || '').slice(0, 200)}`);
-    for (const again of [['start', 'status'], ['work'], ['report']]) assert.equal(J(...again).code, 0, `${name}, then ${again.join(' ')}`);
+    const LINE = /moved saved job records/g;
+    const prints = (x) => (x.stdout || '').match(LINE)?.length || 0;
+    for (const again of [['start', 'status'], ['work'], ['report']]) {
+      const x = J(...again);
+      assert.equal(x.code, 0, `${name}, then ${again.join(' ')}`);
+      assert.equal(prints(x), 1, `${name}: ${again.join(' ')} prints the line until J notes seen`);
+    }
     const st = store.loadState();
     assert.deepEqual(jobs.map((j) => st.jobs[j.key].status), jobs.map(() => 'submitted'), name);
     assert.ok(Object.values(st.jobs).every((j) => validStatuses.includes(j.status)), name);
     assert.equal(st.signals, undefined, `${name}: the counts are removed`);
     assert.ok(jobs.every((j) => st.jobs[j.key].followUpAsked === undefined), `${name}: the follow-up mark is removed`);
     assert.equal(st.applications.length, jobs.length, `${name}: the ledger is untouched`);
-    assert.equal((st.upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 1, `${name}: said once`);
+    assert.equal(J('notes', 'seen').code, 0);
+    assert.equal(prints(J('start', 'status')), 0, `${name}: J start status does not say it again`);
+    assert.equal(prints(J('report')), 0, `${name}: J report does not say it again`);
+    assert.equal((store.loadState().upkeepSaid || []).filter((l) => /moved saved job records/.test(l)).length, 0, `${name}: none after J notes seen`);
   }
 });
 

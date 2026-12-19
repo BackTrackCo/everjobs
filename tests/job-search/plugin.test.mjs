@@ -120,6 +120,8 @@ test('the watcher stops with its restart line when its plugin folder holds .orph
   const live = await watcher.tick({ holder: 'w', now: now + 1000, seen: { sig: null }, skillDir });
   assert.notEqual(live.stop, true, 'a live plugin folder does not stop it');
   fs.writeFileSync(path.join(plugin, '.orphaned_at'), String(now));
+  fs.mkdirSync(path.join(os.homedir(), '.claude', 'plugins'), { recursive: true });
+  fs.writeFileSync(path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {} })); // nothing is installed: removed
   assert.equal(watcher.orphaned(skillDir), true);
   const stopped = await watcher.tick({ holder: 'w', now: now + 2000, seen: { sig: null }, skillDir });
   assert.deepEqual(stopped, { lines: [watcher.ORPHANED_LINE], stop: true });
