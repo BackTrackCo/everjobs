@@ -71,10 +71,12 @@ test('record: where you heard is the writer\'s pick of the form\'s own option fo
   // no option picked for a choice: the person picks, never a word list
   assert.equal(build({ ...board, fieldMap: { 'how did you hear about this role': { source: 'heard_about' } } }, HEAR(['Other job boards'])).unanswered[0].ask, true);
 });
-test('record: a saved answer wins, a free-text field gets the phrase of where the skill found the job, and nothing is guessed', () => {
+test('record: the answer given for this job wins, one given on another form is asked again, a free-text field gets the phrase of where the skill found the job, and nothing is guessed', () => {
   const board = mkJob({});
-  const saved = [{ q: 'how did you hear about this role', answer: 'LLMs', how: 'typed', type: 'multi_value_single_select', options: null }];
+  const saved = [{ q: 'how did you hear about this role', answer: 'LLMs', how: 'typed', type: 'multi_value_single_select', options: null, source: board.key, perJob: true }];
   assert.deepEqual([build(board, HEAR(['Other job boards', 'LLMs']), { answers: saved }).fields[0].value, build(board, HEAR(['Other job boards', 'LLMs']), { answers: saved }).fields[0].tag], ['LLMs', 'answer']);
+  const elsewhere = [{ ...saved[0], source: 'another-job', perJob: false }];
+  assert.equal(build(board, HEAR(['Other job boards', 'LLMs']), { answers: elsewhere }).unanswered[0].ask, true);
   assert.equal(build(board, HEAR(null, 'input_text')).fields[0].value, 'Greenhouse job board');
   assert.equal(build({ ...board, via: 'hn' }, HEAR(null, 'input_text')).fields[0].value, 'Hacker News');
   assert.ok(sheet.TAGS.includes('record'));

@@ -126,10 +126,71 @@ test('the pay page offers the job\'s own range, which fills that job and is not 
   const r = J('ask', 'facts');
   const pay = pagesOf(r).find((x) => x.header === 'Pay');
   assert.equal(pay.options[0].label, 'The job\'s range, €70K–€90K');
-  const done = J('facts', 'answer', 'fact:salary_expectation', pay.options[0].label);
+  const done = J('facts', 'answer', `fact:salary_expectation@${j.key}`, pay.options[0].label);
   assert.deepEqual(done.json.jobs.map((x) => x.missing), [0]);
   assert.equal(store.loadState().jobs[j.key].sheet.fields.find((f) => /salary/i.test(f.label)).value, '€70K–€90K');
   assert.equal(profileNow().facts.salary_expectation, undefined, 'one job\'s range is not the person\'s pay for every job');
+});
+
+// ---- an answer given for one job never fills another job's form ---------------------------------------------------------------
+const fieldOf = (job, label) => (store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === label) || {}).value;
+const askedOn = (job) => store.loadState().jobs[job.key].sheet.unanswered.map((u) => u.label);
+const rebuild = (job, n) => assert.equal(J('sheet', 'build', job.key, '--questions', path.join(home, `q${n}.json`)).code, 0);
+
+test('a pay typed for one form fills that job only, and never becomes the target for other forms', () => {
+  reset();
+  const a = prepared(40, 'Acme Placeholder', [q('Expected salary in euros')]);
+  const b = prepared(41, 'Beta Placeholder', [q('Expected salary in euros')]);
+  const r = J('ask', 'facts');
+  assert.deepEqual(r.json.cards.flatMap((c) => c.ids).sort(), [`fact:salary_expectation@${a.key}`, `fact:salary_expectation@${b.key}`].sort(), 'each job asks its own pay');
+  assert.match(pagesOf(r)[0].question, /^What pay should I give\? (Acme|Beta) Placeholder asks\.$/);
+  assert.equal(J('approve', b.key, '--facts', '{"salary_expectation":"95000"}').code, 2, 'a yes card answers pay for its own job, never the target');
+  assert.equal(J('facts', 'answer', `fact:salary_expectation@${a.key}`, '90000').code, 0);
+  assert.equal(profileNow().facts.salary_expectation, undefined, 'one form\'s pay is not the target');
+  assert.equal(fieldOf(a, 'Expected salary in euros'), '90000');
+  rebuild(b, 41);
+  assert.deepEqual(askedOn(b), ['Expected salary in euros'], 'the next form still asks');
+  // the target the person sets on purpose fills every form
+  assert.equal(J('fact', 'set', 'salary_expectation', '€80,000').code, 0);
+  rebuild(b, 41);
+  assert.equal(fieldOf(b, 'Expected salary in euros'), '€80,000');
+});
+
+test('"Change something" on one job changes that job only', () => {
+  reset();
+  const a = prepared(42, 'Acme Placeholder', [q('Anything else?')]);
+  const b = prepared(43, 'Beta Placeholder', [q('Anything else?')]);
+  assert.equal(J('answer', 'add', '--key', a.key, '--label', 'Anything else?', '--value', 'I have used Acme Placeholder for years.').code, 0);
+  assert.equal(fieldOf(a, 'Anything else?'), 'I have used Acme Placeholder for years.');
+  rebuild(b, 43);
+  assert.equal(fieldOf(b, 'Anything else?'), undefined, 'Beta never gets Acme\'s answer');
+});
+
+test('a referrer typed for one company never fills another company\'s "Referred by"', () => {
+  reset();
+  const a = prepared(44, 'Acme Placeholder', [q('Referred by')]);
+  const b = prepared(45, 'Beta Placeholder', [q('Referred by')]);
+  const r = J('ask', 'facts');
+  assert.equal(r.json.count, 2, 'each company asks its own');
+  const id = r.json.cards.flatMap((c) => c.ids).find((x) => x.endsWith(`@${a.key}`));
+  assert.equal(J('facts', 'answer', id, 'Jane Doe').code, 0);
+  assert.equal(fieldOf(a, 'Referred by'), 'Jane Doe');
+  rebuild(b, 45);
+  assert.equal(fieldOf(b, 'Referred by'), undefined);
+  assert.deepEqual(askedOn(b), ['Referred by']);
+});
+
+test('a form\'s option picked for a saved fact fills that form; after the fact changes, the next form asks again', () => {
+  reset({ facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', location: 'Toronto, ON' } });
+  const city = sel('Location (City)', ['Toronto', 'New York']);
+  const a = prepared(46, 'Acme Placeholder', [city]);
+  const r = J('ask', 'facts');
+  assert.deepEqual(pagesOf(r).map((p) => p.options.map((o) => o.label).slice(0, 2)), [['Toronto', 'New York']]);
+  assert.equal(J('facts', 'answer', r.json.cards[0].ids[0], 'Toronto').code, 0);
+  assert.equal(fieldOf(a, 'Location (City)'), 'Toronto', 'the pick fills the form it was made for');
+  assert.equal(J('fact', 'set', 'location', 'New York, NY').code, 0);
+  const c = prepared(47, 'Gamma Placeholder', [city]);
+  assert.equal(fieldOf(c, 'Location (City)'), undefined, 'the old pick never fills a form after the move');
 });
 
 test('"Not now" saves nothing and the job waits; the page\'s Skip label skips the job', () => {

@@ -56,3 +56,33 @@ test('with first_name missing, the approval facts step tells the agent to read t
   const noName = qs.approvalQuestions(mkJob({ status: 'prepared', questions: FORM, sheet: { hash: 'h', fields: [], unanswered: [{ label: 'Email', factKey: 'email' }], unmapped: [], forbidden: [] } }), 'employer', {});
   assert.equal(noName.first, undefined, 'another fact does not send the agent to the resume');
 });
+
+test('a new resume replaces the contact facts the old one gave; a fact the person set stays', () => {
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.upkeepStamp = paths.codeHash(); });
+  const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
+  fs.rmSync(profileFile, { force: true });
+  J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\nana@old.example\nlinkedin.com/in/anarivera\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana', phone: '+49 151 0000 1111' } }));
+  // setup saves what it reads from the resume in its own spelling
+  J('fact', 'set', 'email', 'Ana@Old.example');
+  const job = mkJob({ status: 'prepared', title: 'PM', company: 'Acme' });
+  store.updateState((s) => { s.jobs = { [job.key]: job }; });
+  const qf = path.join(home, 'q-new-resume.json');
+  fs.writeFileSync(qf, JSON.stringify([...FORM, { label: 'LinkedIn', required: true, type: 'input_text' }, { label: 'Phone', required: true, type: 'input_text' }]));
+  const valueOf = (label) => (store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === label) || {}).value;
+  assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
+  assert.equal(valueOf('LinkedIn'), 'https://www.linkedin.com/in/anarivera');
+  // a new resume as text
+  assert.equal(J('resume', 'set', '--text', 'Ana Rivera\nana@new.example\n').code, 0);
+  const facts = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).facts;
+  assert.deepEqual([facts().email, facts().linkedin, facts().phone], [undefined, undefined, '+49 151 0000 1111'], 'the old resume\'s facts go; the phone the person gave stays');
+  assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
+  assert.deepEqual([valueOf('Email'), valueOf('LinkedIn'), valueOf('Phone')], ['ana@new.example', undefined, '+49 151 0000 1111']);
+  // a new resume as a PDF: its text comes in a second call, after the old text is gone
+  const pdf = path.join(home, 'new-resume.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4 placeholder');
+  assert.equal(J('resume', 'set', '--file', pdf).code, 0);
+  assert.equal(facts().email, undefined);
+  assert.equal(J('resume', 'set', '--text', 'Ana Rivera\nana@third.example\n').code, 0);
+  assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
+  assert.equal(valueOf('Email'), 'ana@third.example');
+});

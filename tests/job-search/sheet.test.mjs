@@ -273,3 +273,97 @@ test('a legal box the person declined is never ticked by the terms setting, on a
   assert.deepEqual(s.completeFromLive(j, [{ label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
   assert.equal(j.sheet.fields.length, 0);
 });
+
+// ---- an answer given for one job never fills another job's form with wrong data ----------------------------------------------
+const { normalizeQuestion } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
+const typedFor = (label, answer, source, extra = {}) => ({ q: normalizeQuestion(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
+
+test('a saved fact beats an answer saved from an earlier form', async () => {
+  // the person answered Toronto and 150000 CAD on Acme's form; then they moved and raised their target
+  const PAY = 'What are your salary expectations?';
+  const fieldMap = await kinds({ Location: 'location', [PAY]: 'salary_expectation' });
+  const qs = [{ label: 'Location', required: true, type: 'input_text' }, { label: PAY, required: true, type: 'input_text' }];
+  const acme = [typedFor('Location', 'Toronto, ON', 'acme'), typedFor(PAY, '150000 CAD', 'acme')];
+  const moved = { ...profile, facts: { ...profile.facts, location: 'New York, NY', salary_expectation: '180000 USD' } };
+  const beta = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: acme });
+  assert.deepEqual(beta.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'New York, NY', 'fact'], [PAY, '180000 USD', 'fact']]);
+  // the person's own change for this one job still wins over the fact on that job
+  const own = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: [typedFor('Location', 'Remote', 'beta', { perJob: true })] });
+  assert.deepEqual(own.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'Remote', 'answer'], [PAY, '180000 USD', 'fact']]);
+  // a date the form splits into parts: the saved answer gives the parts only while it says what the fact says
+  const START = 'When can you start?';
+  const date = { label: START, required: true, type: 'date', parts: [{ name: 'Month', options: ['March', 'April'] }, { name: 'Year', options: ['2027'] }] };
+  const march = [typedFor(START, 'March 2027', 'acme', { type: 'date', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] })];
+  const startMap = await kinds({ [START]: 'start_date' });
+  const start = (when) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: startMap }), questions: [date], profile: { ...profile, facts: { ...profile.facts, start_date: when } }, answers: march });
+  assert.deepEqual(start('March 2027').fields.map((f) => f.value), ['March 2027']);
+  assert.deepEqual(start('April 2027').fields, [], 'the fact changed: the old parts never fill it');
+});
+
+test('pay is the target kept inside the posted range, never a number saved from another form', async () => {
+  const PAY = 'Expected salary';
+  const PAST = 'What did you earn last year?';
+  const NOW_WANT = 'What are your current salary expectations?';
+  const NOW_EARN = 'Current base salary';
+  const fieldMap = await kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation', [NOW_WANT]: 'salary_expectation', [NOW_EARN]: 'salary_expectation' });
+  const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
+  const build = (salary, p = target, answers = [], label = PAY) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary }), questions: [{ label, required: true, type: 'input_text' }], profile: p, answers });
+  const pay = (...a) => { const sh = build(...a); return sh.fields.length ? [sh.fields[0].value, sh.fields[0].from] : sh.unanswered.map((u) => u.factKey || u.why); };
+  assert.deepEqual(pay(null), ['$150,000', 'your target'], 'no posted range: the target');
+  assert.deepEqual(pay('$160,000 - $200,000'), ['160000', 'the bottom of the posted range, $160K–$200K'], 'a range over the target: its bottom');
+  assert.deepEqual(pay('Annual Salary: 100000-140000 USD'), ['140000', 'the top of the posted range, $100K–$140K'], 'a range under the target: its top');
+  assert.deepEqual(pay('$140K – $170K'), ['$150,000', 'your target, inside the posted range $140K–$170K']);
+  for (const posted of ['CA$140,000 - CA$170,000', '€140,000 - €170,000', '$70 - $90 per hour', 'Base: $150,000', 'US: 140000-170000 USD; Canada: 150000-180000 CAD']) assert.deepEqual(pay(posted), ['salary_expectation'], `${posted}: asked, never guessed`);
+  assert.deepEqual(pay('$140K – $170K', { ...profile, facts: { ...profile.facts, salary_expectation: '150000' } }), ['salary_expectation'], 'a target in no currency code can read is not compared with a range');
+  assert.deepEqual(pay(null, profile), ['salary_expectation'], 'no target: asked');
+  // another form's pay never fills this one; the person's own answer for this job does
+  assert.deepEqual(pay(null, target, [typedFor(PAY, '999999', 'acme')]), ['$150,000', 'your target']);
+  assert.deepEqual(pay(null, profile, [typedFor(PAY, '999999', 'acme')]), ['salary_expectation']);
+  assert.deepEqual(pay('$160,000 - $200,000', target, [typedFor(PAY, '175000', 'beta', { perJob: true })]), ['175000', undefined]);
+  // pay the person earns now or earned before is never the target
+  const past = build(null, target, [], PAST);
+  assert.deepEqual([past.fields, past.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAST, true, undefined]]], 'asked as the form asks it');
+  assert.deepEqual(pay(null, target, [typedFor(PAST, '120000', 'beta', { perJob: true })], PAST), ['120000', undefined], 'the person\'s own answer for this job');
+  assert.deepEqual(pay(null, target, [], NOW_WANT), ['$150,000', 'your target'], 'pay they expect, asked with "current"');
+  assert.equal(build(null, target, [], NOW_EARN).fields.length, 0, 'pay they earn now');
+  // the yes card shows the number and where it came from
+  const { approvalLines } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
+  const job = mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary: '$160,000 - $200,000' });
+  job.sheet = build('$160,000 - $200,000');
+  assert.deepEqual(approvalLines(job).said, ['Pay: 160000 (the bottom of the posted range, $160K–$200K)']);
+});
+
+test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {
+  const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const REF = 'Referred by';
+  const HEAR = 'How did you hear about this role?';
+  const opts = ['LinkedIn', 'Hacker News', 'Other'];
+  const hn = mkJobM({ key: 'beta', status: 'prepared', company: 'Beta', via: 'hn' });
+  const fieldMap = { ...hn.fieldMap, [normLabel(HEAR)]: { source: 'heard_about', option: 'Hacker News', by: s.mapContext(hn, profile) } };
+  const job = { ...hn, fieldMap };
+  const ref = (required) => ({ label: REF, required, type: 'input_text' });
+  const hear = { label: HEAR, required: true, type: 'multi_value_single_select', options: opts };
+  // what the person typed on a LinkedIn job at Acme
+  const acme = [typedFor(REF, 'Jane Doe', 'acme'), typedFor(HEAR, 'LinkedIn', 'acme', { type: hear.type, options: opts })];
+  const sh = s.buildSheet({ job, questions: [ref(false), hear], profile, answers: acme });
+  assert.deepEqual(sh.fields.map((f) => [f.label, f.value]), [[HEAR, 'Hacker News']], 'no referrer on record at Beta: the optional field stays blank');
+  assert.deepEqual(s.buildSheet({ job, questions: [ref(true)], profile, answers: acme }).unanswered.map((u) => u.label), [REF], 'a required one is asked');
+  assert.deepEqual(s.buildSheet({ job: hn, questions: [{ label: 'How did you hear about this job?', required: true, type: 'input_text' }], profile, answers: [typedFor('How did you hear about this job?', 'LinkedIn', 'acme')] }).fields.map((f) => f.value), ['Hacker News'], 'with no options: the record\'s phrase');
+  // Beta's own referral, and the person's own answer for Beta
+  const withRef = { ...profile, referrals: { beta: { company: 'Beta', status: 'pending', referrer: 'Sam Lee' } } };
+  assert.deepEqual(s.buildSheet({ job, questions: [ref(true)], profile: withRef, answers: acme }).fields.map((f) => f.value), ['Sam Lee']);
+  assert.deepEqual(s.buildSheet({ job, questions: [ref(true)], profile, answers: [...acme, typedFor(REF, 'Nobody', 'beta', { perJob: true })] }).fields.map((f) => [f.value, f.tag]), [['Nobody', 'answer']]);
+  // "Change something" on Beta's yes card: the person's answer for Beta wins over the record
+  assert.deepEqual(s.buildSheet({ job, questions: [hear], profile, answers: [...acme, typedFor(HEAR, 'Other', 'beta', { type: hear.type, options: opts, perJob: true })] }).fields.map((f) => [f.value, f.tag]), [['Other', 'answer']]);
+});
+
+test('Brazil\'s CPF and RG are never filled; words that only contain those letters are', () => {
+  for (const label of ['CPF', 'Número do CPF', 'RG', 'RG (Registro Geral)', 'Órgão emissor do RG']) {
+    const sheet = s.buildSheet({ job: mkJobM(), questions: [{ label, required: true, type: 'input_text' }], profile });
+    assert.deepEqual(sheet.forbidden, [label], label);
+  }
+  for (const label of ['Cargo pretendido', 'Organization', 'Órgão de classe', 'Target start date', 'RGB color experience', 'Hamburg office']) {
+    const sheet = s.buildSheet({ job: mkJobM({ status: 'prepared' }), questions: [{ label, required: true, type: 'input_text' }], profile });
+    assert.deepEqual(sheet.forbidden, [], label);
+  }
+});
