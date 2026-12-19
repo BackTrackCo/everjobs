@@ -134,12 +134,21 @@ test('the check runs the catalog refresh and then the plugin update, and a failu
   assert.deepEqual(store.loadState().release.check, { lastAt: new Date(NOW).toISOString(), ok: false, why: 'ENOENT' });
 });
 
-test('a quiet tick runs the check, a tick with work due or a batch open does not', async () => {
+test('a quiet tick checks only when enabled, and waits for work and open batches', async (t) => {
   reset();
   const a = plugin('6.0.0');
   eververb(a);
   const calls = [];
   const updateRunner = async (args) => { calls.push(args.join(' ')); return { code: 0 }; };
+  const saved = process.env.DISABLE_AUTOUPDATER;
+  t.after(() => {
+    if (saved === undefined) delete process.env.DISABLE_AUTOUPDATER;
+    else process.env.DISABLE_AUTOUPDATER = saved;
+  });
+  process.env.DISABLE_AUTOUPDATER = '1';
+  await tickAt(a, { updateRunner });
+  assert.equal(calls.length, 0, 'the opt-out wins even with catalog updates on');
+  delete process.env.DISABLE_AUTOUPDATER;
   const quiet = await tickAt(a, { updateRunner });
   assert.equal(quiet.stop, false);
   assert.equal(calls.length, 2, 'refresh, then update');
@@ -167,4 +176,3 @@ test('a quiet tick runs the check, a tick with work due or a batch open does not
 test('the skill folder of this repo is a plugin copy that hands nothing over', () => {
   assert.equal(ho.handover({ skillDir: SKILL, configDir: config }).state, 'current');
 });
-
