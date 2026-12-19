@@ -204,3 +204,17 @@ test('a box the live read calls ai_use follows the person\'s choice, also when t
   }
 });
 
+test('with "never", a required box with no decline holds the live check before any other question: it asks neither a missing answer nor the terms', () => {
+  const key = 'https://boards.greenhouse.io/airbnb/jobs/8485054';
+  const job = mkJob({ key, company: 'Airbnb', status: 'apply_ready', questions: [] });
+  reset([{ ...job, sheet: { ...s.buildSheet({ job, questions: [], profile: attended, overlay: NONE }), passed: true } }], attended);
+  assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
+  const live = file('live-airbnb-mixed.json', [{ ...airbnb, kind: 'ai_use' }, { label: 'Phone', required: true, type: 'input_text' }, { label: 'I agree to the Airbnb privacy policy', required: true, type: 'checkbox', kind: 'legal' }]);
+  const r = J('sheet', 'check', key, '--live', live);
+  assert.equal(r.code, 4, r.stdout);
+  assert.deepEqual([r.json.held, r.json.ask], ['ai_use_never', undefined], r.stdout);
+  assert.deepEqual(store.loadState().jobs[key].parked.reasons, ['ai_use_never']);
+  // the same form read again names the box once
+  assert.equal(J('sheet', 'check', key, '--live', live).json.held, 'ai_use_never');
+  assert.deepEqual(store.loadState().jobs[key].sheet.aiUseNever, [AIRBNB]);
+});
