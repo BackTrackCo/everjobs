@@ -11,8 +11,9 @@ import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
-// it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value.
-const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b/i;
+// it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value. Brazil's CPF and RG count only as
+// words of their own: a letter next to them, accented too ("Órgão", "Cargo"), makes them part of another word.
+const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 // A voluntary demographic field: Greenhouse's compliance and demographic questions (group 'eeo') whatever their label, or a label here.
 const EEO = /\b(gender|race|ethnic\w*|hispanic|latino|veteran\w*|disability|sexual orientation|pronouns?|transgender|sex|person of colou?r|military status|first[- ]generation)\b|lgbt/i;
 const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);

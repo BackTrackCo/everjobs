@@ -273,3 +273,14 @@ test('a legal box the person declined is never ticked by the terms setting, on a
   assert.deepEqual(s.completeFromLive(j, [{ label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
   assert.equal(j.sheet.fields.length, 0);
 });
+
+test('Brazil\'s CPF and RG are never filled; words that only contain those letters are', () => {
+  for (const label of ['CPF', 'Número do CPF', 'RG', 'RG (Registro Geral)', 'Órgão emissor do RG']) {
+    const sheet = s.buildSheet({ job: mkJobM(), questions: [{ label, required: true, type: 'input_text' }], profile });
+    assert.deepEqual(sheet.forbidden, [label], label);
+  }
+  for (const label of ['Cargo pretendido', 'Organization', 'Órgão de classe', 'Target start date', 'RGB color experience', 'Hamburg office']) {
+    const sheet = s.buildSheet({ job: mkJobM({ status: 'prepared' }), questions: [{ label, required: true, type: 'input_text' }], profile });
+    assert.deepEqual(sheet.forbidden, [], label);
+  }
+});
