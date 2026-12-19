@@ -31,5 +31,5 @@ test('the pinned models in the skill match the plan: browser, review, contacts a
 
 test('the start: the task tools are allowed', () => {
   const fm = /^allowed-tools: (.*)$/m.exec(md)[1];
-  for (const tool of ['TaskCreate', 'TaskUpdate', 'TodoWrite']) assert.ok(fm.split(' ').includes(tool), `${tool} is allowed`);
+  for (const tool of ['TaskCreate', 'TaskUpdate', 'TodoWrite', 'Workflow']) assert.ok(fm.split(' ').includes(tool), `${tool} is allowed`);
 });

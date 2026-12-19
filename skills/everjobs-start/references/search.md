@@ -7,7 +7,7 @@ Searches wait while an unattended apply batch is open. Runs when `J work` lists 
 After judging what waits, read `J search facts` for the note, profile, `need`, `counts.awaitingCheck`, `history`, `paid.tools` with prices, and `harness`.
 
 ### Need, round order and stop rules
-- **Need:** `need.need` is the target for the round (the person's number for each round, or the recommended size when unset; `need.sizeFrom` says which) minus `need.fitWaiting`. It sizes the search; in unattended mode the person's own number also caps applying (the recommended size never does). **`sizeFrom: "all"`** ("As many as possible"): there is no number and `need.need` is null. Plan wider than a number would, sized by what the sources hold, and stop on the rule that ends every search: when a wave finds little that is new, or new searches find nothing new.
+- **Need:** `need.need` is the target for the round (the person's number for each round, or the recommended size when unset; `need.sizeFrom` says which) minus `need.fitWaiting`. The round size also limits unattended applications, including when the default applies. **`sizeFrom: "all"`** ("As many as possible"): there is no number and `need.need` is null. Plan wider than a number would, sized by what the sources hold, and stop on the rule that ends every search: when a wave finds little that is new, or new searches find nothing new.
 - **Round order:** judge what waits first (`J work --commit --groups`, Slices in section 2), then read `J search facts`. While `need.need` is above 0, run a finder wave, then judge what it stored the same way, and read `J search facts` again.
 - **Stop:** a need of 0 means stop: `J search round --done` (add `--waves <n>` for the count). Also stop when a finder wave finds little new (for example, fewer new jobs than half of the wave before); `--done` ends the round then too. Only a parent that is cut off leaves `search_due` open, and then the next wake resumes from `history`. `history` counts: `new` is jobs only, `posts` is posts or pages that went to the post review, `fromPosts` is the jobs made from them.
 
@@ -25,24 +25,15 @@ Write the file for `J search paid --file <file>` as `[{"tool": "<id from paid.to
 
 ## 2. Subagent prompts
 
-Keep every prompt to 1-2 lines so parent generation does not stall the wave; full instructions live in `references/search.md` (Finders), `references/slice.md` and each post-review batch's `gate`. Launch each subagent with Agent `model: "haiku"`. Write the real path of the skill folder in the prompt in place of `${CLAUDE_SKILL_DIR}` (subagents cannot expand that variable).
+Use `${CLAUDE_SKILL_DIR}/workflows/wave.js` for the prompts, models and effort. On the first Workflow call, read that file and pass its contents as `script` (the tool refuses a `scriptPath` in the skill folder). On later calls use the returned `Script file:` path as `scriptPath`. Pass `args` as a JSON object, for example `{"skillDir": "<real path of the skill folder>", "agents": [{"kind": "finder", "spec": "<words file and topic>"}, {"kind": "slice", "file": "<path>"}]}`. The result has one `{label, report}` per agent in order.
 
-**Finders** (include paths to any words, company-names or paid JSON files you wrote). A finder runs the source commands and stores jobs. It sees no job text, lists nothing, gives no number and reads no job. It changes state only through `J` commands; a web finder also uses the web search tool.
+Use each list in `J work`'s `calls` as `args.agents` for one Workflow call. Launch each item once, even if a later `J work` still lists it while its agent runs. Fill spare slots with other agents or start more calls, at most 8 agents per call. Start all calls of a wave in one message. Keep the total across all active agents within `harness.subagentsAtOnce` (`wave` with `--groups`), then start the next wave when the last one is back. If Workflow is unavailable, use parallel Agent calls with the same prompts from `wave.js` (the `J` prefix and the template in `K` for that kind) and the same settings from gate 10. Write the real path of the skill folder in the prompt in place of `${CLAUDE_SKILL_DIR}`.
 
-```
-J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read ${CLAUDE_SKILL_DIR}/references/search.md, section "Finders", and follow it.
-Finder: <one or two lines naming the words file, company names file, paid file, or web search topic>.
-```
-
-A finder ends with one line: commands run and jobs stored.
-
-**Slices** (every job that waits for a judgment: new, or due again after a changed text, note, place, role or freelance setting): run `J work --commit --groups [dir]`. It cuts the jobs into `slice-<n>.json` files of up to 20 jobs (fewer when their text is long) and prints for each its `path`, `count` and a ready `prompt`. Copy each `prompt` into an Agent call (`model: "haiku"`, effort `medium`) in the printed order, in waves of up to `wave` calls in one message (printed with `groups`), and start the next wave when the last one is back. Each slice reads its jobs in full once and hands in the scores (`references/slice.md`). `--groups` hands out every job that has no rank yet, so run it only when no slice is out: when the last wave is back, run `J work --commit --groups` once more and run what it prints once: those are the jobs no slice judged. The rest waits for the next round. A link the person pastes goes in as one posting through `J ingest` (the format below) and is judged the same way.
-
-**Post review:** each `post_review` item names its batch file (`file`, with the gate, the role of the person, the posts and, until the person answers the freelance question, `freelanceCheck`; `lines`, its line count) and its `count`.
-
-```
-J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read the post review batch <path>, follow its gate, write one ingest file and run J ingest on it.
-```
+- **Finders** (`finder`): put the task in `spec` in one or two lines, including paths to any words, company names or paid JSON files you wrote. A finder runs the source commands and stores jobs. It sees no job text, lists nothing, gives no number and reads no job. It changes state only through `J` commands; a web finder also uses the web search tool. A finder ends with one line: commands run and jobs stored.
+- **Slices** (`slice`): for every job that waits for a judgment (new, or due again after a changed text, note, place, role or freelance setting), run `J work --commit --groups [dir]`. It cuts the jobs into `slice-<n>.json` files of up to 20 jobs (fewer when their text is long) and prints for each its `path`, `count` and a ready `prompt`. Start one agent per file in the printed order using `calls` or, without Workflow, its `prompt` (`haiku`, effort `medium`). Each slice reads its jobs in full once and hands in the scores (`references/slice.md`). `--groups` hands out every job that has no rank yet, so run it only when no slice is out: when the last wave is back, run `J work --commit --groups` once more and run what it prints once: those are the jobs no slice judged. The rest waits for the next round. A link the person pastes goes in as one posting through `J ingest` (the format below) and is judged the same way.
+- **Post review** (`post`): each `post_review` item names its batch file (`file`, with the gate, the role of the person, the posts and, until the person answers the freelance question, `freelanceCheck`), its line count (`lines`) and post count (`count`).
+- **Employer page** (`employer`): `--commit` groups up to five gated `employer_page` items per agent. If an item has an ask instead, handle that first.
+- **Contacts** (`raw`): give the full `prompt` and a `label`.
 
 ## Finders
 
@@ -95,7 +86,7 @@ It is the round of section 1 and the subagents of section 2, with the paid sourc
 
 **Ask first:** in an attended turn with the paid extras card unanswered, `J search plan` and `J work` (`employer_page`) carry an `ask: "money"` object (`kind: "setup"`, `next`) before anything else. Follow its `next`; references/setup.md ("Money") has the rules. An unattended turn never asks and runs the free path.
 
-A web finder is one Agent `model: "haiku"` step with the exact queries from `J search plan`. It passes the raw results to `J ingest <file> --slice "<what you searched>"` and scores nothing:
+A web finder is one `finder` agent with the exact queries from `J search plan`. It passes the raw results to `J ingest <file> --slice "<what you searched>"` and scores nothing:
 
 ```json
 {"need":"web_search","query":{"role":"..","place":"..","remote":false,"since":"2026-11-16"},

@@ -112,7 +112,7 @@ test('a post past READ_POST_MAX is read on its first 400,000 characters and says
   assert.equal(info.postFacts({ ...post, body: 'short body' }).textCutAt, undefined);
 });
 
-test('check groups close at 20 jobs or at READ_BATCH_CHARS, and the small last group is still shared', () => {
+test('check groups are even, none above 20 jobs, and split further at READ_BATCH_CHARS', () => {
   reset();
   const mkj = (i, chars) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'new', desc: filler(chars), title: `Role ${i}`, company: `Co ${i}` });
   const put = (jobs) => store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
@@ -120,9 +120,9 @@ test('check groups close at 20 jobs or at READ_BATCH_CHARS, and the small last g
     const wl = runJobs(home, ['work', '--groups']).json;
     return wl.groups.map((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')).length);
   };
-  // short jobs: 43 make 20, 20 and 3, and the last is shared with the one before it
+  // short jobs: 43 make 3 even groups
   put(Array.from({ length: 43 }, (_, i) => mkj(i, 3000)));
-  assert.deepEqual(groupsOf(), [20, 12, 11]);
+  assert.deepEqual(groupsOf(), [15, 14, 14]);
   // long jobs: three of 150,000 characters never share a group
   put(Array.from({ length: 3 }, (_, i) => mkj(i, 150000)));
   assert.deepEqual(groupsOf(), [1, 1, 1]);

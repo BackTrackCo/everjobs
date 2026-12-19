@@ -31,14 +31,14 @@ test('--no-limit records period_max none, a skipped question records nothing, a 
   assert.equal(skip, 'skip');
 });
 
-test('needOf: an explicit none gives sizeFrom all and no number; a skip keeps 20 and 5; a number wins', () => {
+test('needOf: an explicit none gives sizeFrom all and no number; a skip keeps 24 and 8; a number wins', () => {
   const st = store.emptyState();
   const all = ss.needOf(st, profile, rule('none'), NOW);
   assert.equal(all.sizeFrom, 'all');
   assert.equal(all.number, null);
   assert.equal(all.need, Number.POSITIVE_INFINITY);
   assert.equal(ss.needOf(st, profile, empty, NOW).sizeFrom, 'recommended');
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, 24);
   assert.deepEqual(ss.needOf(st, profile, rule(20), NOW).sizeFrom, 'number');
   assert.equal(ap.periodLimit(rule('none')), null, 'applying has no cap');
   assert.equal(ss.needOf(st, profile, rule({ catchUp: null, perRound: 'none', at: new Date(NOW).toISOString() }), NOW).sizeFrom, 'all');
@@ -123,7 +123,7 @@ test('the positions question and the saved plan say "each round", never "a day"'
   assert.match(pq.question, /each round/);
   assert.doesNotMatch(JSON.stringify(pq), /\d+ daily|a day|per day/);
   const plan = q.savedPlanFacts(profile, empty);
-  assert.match(JSON.stringify(plan), /up to 5 in each round/);
+  assert.match(JSON.stringify(plan), /up to 8 in each round/);
   assert.doesNotMatch(JSON.stringify(plan), /a day\b/);
 });
 
@@ -453,28 +453,34 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });
 
-test('no number of jobs named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)', () => {
+test('no number of jobs named: nothing is saved, and the limit is read from graph.json (24 in the first round, 8 after)', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
-  // no number named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)
+  // no number named: nothing is saved, and the limit is read from graph.json (24 in the first round, 8 after)
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
   const st0 = store.loadState();
   const at0 = ap.startAtOf(st0);
   assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
-  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 20, 'the first round');
-  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 24, 'the first round');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 8, 'a later round');
 });
 
 test('the limit with a default, a named number and a named no-limit', () => {
   const rec = gmod.graph().search.recommended;
   const NOW2 = Date.parse('2026-12-14T10:00:00Z');
   const none = { rules: [], lessons: [] };
-  // nothing saved at all: the default of graph.json, 20 in the first round and 5 after
+  // nothing saved at all: the default of graph.json
   const start = NOW2;
   assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2, startAt: start }), rec.first);
   assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2 + 3 * 86400000, startAt: start }), rec.perRound);
+  // A saved count, including the former default, still sizes search and caps applications.
+  const saved = rule({ catchUp: 20, perRound: 5, at: new Date(start).toISOString() });
+  for (const [now, expected] of [[start, 20], [start + 3 * 86400000, 5]]) {
+    assert.equal(ss.needOf(store.emptyState(), profile, saved, now).number, expected);
+    assert.equal(ap.periodLimit(saved, { profile, now, startAt: start }), expected);
+  }
   // a named number wins, and a named no-limit stays no limit
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);

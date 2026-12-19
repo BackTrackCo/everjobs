@@ -312,6 +312,7 @@ export function companyTitleKey(job) {
 const readSince = (job, rev) => Boolean(job.reviewRead && job.reviewRead.readFrom && job.reviewRead.readFrom.from === rev && job.reviewRead.readFrom.to === job.hash);
 
 export function applyOps(ops) {
+  if (!Array.isArray(ops)) throw new Error('ops must be a JSON array of op objects');
   return updateState((state) => {
     // A review of text that changed since it was read is superseded: none of that job's ops in the hand-in land (its rank, its
     // warnings, its transition), so a newer review stays and a job due for review stays due.
