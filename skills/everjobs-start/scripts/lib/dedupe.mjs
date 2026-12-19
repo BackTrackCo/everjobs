@@ -7,6 +7,11 @@ const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid
 
 // A link that names one posting by its own id (a board link with a job id) is proven: it keeps its identity whatever the title wording.
 const proven = (base) => { try { return Boolean(parseBoardUrl(base) && parseBoardUrl(base).jobId); } catch { return false; } };
+// The posting a board link names: its board and job id, as the merge names a board job (`greenhouse:acme 777`). One Greenhouse posting
+// has a link on boards.greenhouse.io and one on job-boards.greenhouse.io; an import saved with one is the job read with the other. A link
+// with no board (a company page with only a gh_jid) and any other link name themselves.
+const postingOf = (base) => { const p = parseBoardUrl(base); return p && p.token && p.jobId ? onBoard({ board: `${p.ats}:${p.token}`, sourceId: p.jobId }) : base; };
+const onBoard = (j) => (j.board && j.sourceId ? `${j.board} ${j.sourceId}` : null);
 // A link that more than one role uses (a generic application page): the store keeps the later roles under `link#hash` keys. The link
 // is shared when the jobs on it, or the imported applications on it, name more than one company and title. One job and one import on a
 // link with different wording are the same posting, reworded. A proven posting link is never shared.
@@ -20,12 +25,13 @@ export function sharedLink(state, base) {
   return jobs.size > 1 || imports.size > 1;
 }
 // The import entry (never the skill's own applications) that matches a job, or null. The company and title always match; the link matches
-// for a proven posting, and for a link no other role shares.
+// for a proven posting (by the posting it names), and for a link no other role shares.
 export function importedMatch(state, job) {
   const k = companyTitleKey(job);
   const base = baseOf(job.key);
   const byLink = proven(base) || (!String(job.key).includes('#') && !sharedLink(state, base));
-  return (state.applications || []).find((a) => a.source === 'import' && (a.companyKey === k || (byLink && baseOf(a.key) === base))) || null;
+  const at = byLink && postingOf(base);
+  return (state.applications || []).find((a) => a.source === 'import' && (a.companyKey === k || (byLink && postingOf(baseOf(a.key)) === at))) || null;
 }
 // importedMatch for many jobs of one state that does not change in between (a work list, a board view): the same answer, with the
 // imports, the roles on each link and each link's shared test read once, so thousands of jobs cost one pass and not one each.
@@ -34,12 +40,12 @@ export function importMatcher(state) {
   const first = (m, k, i) => { if (!m.has(k)) m.set(k, i); };
   const add = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
   const byTitle = new Map();
-  const byBase = new Map();
+  const byPosting = new Map();
   const importsAt = new Map();
   apps.forEach((a, i) => {
     if (a.source !== 'import') return;
     first(byTitle, a.companyKey, i);
-    first(byBase, baseOf(a.key), i);
+    first(byPosting, postingOf(baseOf(a.key)), i);
     if (a.companyKey) add(importsAt, baseOf(a.key), a.companyKey);
   });
   if (!byTitle.size) return () => null;
@@ -53,7 +59,7 @@ export function importMatcher(state) {
   return (job) => {
     const base = baseOf(job.key);
     const byLink = isProven(base) || (!String(job.key).includes('#') && !isShared(base));
-    const i = Math.min(byTitle.get(companyTitleKey(job)) ?? Infinity, byLink ? byBase.get(base) ?? Infinity : Infinity);
+    const i = Math.min(byTitle.get(companyTitleKey(job)) ?? Infinity, byLink ? byPosting.get(postingOf(base)) ?? Infinity : Infinity);
     return i === Infinity ? null : apps[i];
   };
 }
@@ -67,10 +73,12 @@ export function markAppliedBefore(job, match) {
   return true;
 }
 // Marks are decided for the whole set of jobs, after a batch is in and after an import lands: the identity of a link is only known once
-// every role on it is. A job the import skipped that no longer matches (a later result showed the link is shared) is restored.
+// every role on it is. A job the import skipped that no longer matches (a later result showed the link is shared) is restored. One
+// matcher serves the whole pass: a mark changes a status, never a key, a title or an import.
 export function reconcileImports(state) {
+  const match = importMatcher(state);
   for (const j of Object.values(state.jobs || {})) {
-    const m = importedMatch(state, j);
+    const m = match(j);
     if (m) markAppliedBefore(j, m);
     else if (j.appliedImport && j.status === 'skipped') { j.status = j.appliedImport.prevStatus; delete j.appliedImport; }
     else if (j.appliedImport && j.status !== 'skipped') delete j.appliedImport;
@@ -109,7 +117,6 @@ export function contentHash(job) {
 // What a resolved job keeps when the same link comes back from a search that did not resolve it.
 const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
-const onBoard = (j) => (j.board && j.sourceId ? `${j.board} ${j.sourceId}` : null);
 
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
 export function mergeJobs(state, swept, nowIso) {
