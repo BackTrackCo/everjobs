@@ -169,6 +169,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
   const fields = [];
   const unanswered = [];
   const forbidden = [];
+  const aiUseNever = [];
   const unmapped = [];
   let eeoMissing = false;
   const eeoFields = [];
@@ -192,7 +193,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       tag = 'upload';
     } else if ((m && m.source === AI_USE) || q.kind === AI_USE) {
       const r = aiUseOf(q, overlay);
-      if (r.hold) forbidden.push(q.label);
+      if (r.hold) aiUseNever.push(q.label);
       else if (r.ask) unanswered.push({ label: q.label, why: AI_USE_WHY, ack: AI_USE });
       if (!r.value) continue;
       value = r.value;
@@ -325,8 +326,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     }
     fields.push({ label: q.label, value, tag, required: q.required, ...(src ? { src } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, unmapped, eeoMissing, eeoFields };
-  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...unmapped].sort() })).slice(0, 16);
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields };
+  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...aiUseNever, ...unmapped].sort() })).slice(0, 16);
   return sheet;
 }
 
@@ -338,6 +339,7 @@ export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep
 export function checkSheet(sheet, live = null) {
   const problems = [];
   if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said never tick it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');
@@ -415,7 +417,7 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     if (reading === AI_USE) {
       const r = aiUseOf(f, overlay);
       if (r.value) { sheet.fields.push({ label: f.label, value: r.value, tag: 'ack', required: true, src: AI_USE }); changed = true; }
-      else if (r.hold) (sheet.forbidden ||= []).push(f.label);
+      else if (r.hold) (sheet.aiUseNever ||= []).push(f.label);
       else { sheet.unanswered.push({ label: f.label, why: AI_USE_WHY, ack: AI_USE, live: true, type: f.type, options: f.options || [] }); added.push(f.label); }
       continue;
     }

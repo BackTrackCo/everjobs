@@ -13,6 +13,7 @@ const S = '../../skills/everjobs-start/scripts/lib/';
 const s = await import(`${S}sheet.mjs`);
 const store = await import(`${S}store.mjs`);
 const J = (...a) => runJobs(home, a);
+const { plainReason } = await import(`${S}work.mjs`);
 
 const PELOTON = "Please indicate 'Yes' if you have read and agree to the following statement:\n\nAs an applicant for employment at Peloton, I acknowledge and agree that I have not, and I will not, use AI tools during the application and interview process for Peloton employment unless specifically asked or approved by Peloton to do so. My violation of this rule on AI tools is grounds for disqualification of my candidacy and/or disciplinary action if discovered after I have been hired.";
 const AIRBNB = 'Candidate AI Usage Attestation:\n';
@@ -50,7 +51,7 @@ test('"always" ticks the form\'s own agreeing option; "never" leaves an optional
   assert.equal(s.checkSheet(yes).ok, true);
   // "never", also under the terms setting and with an earlier yes: nothing is ticked and nothing claims no AI was used ("No" is never picked)
   const never = s.buildSheet({ job: { ...job, acks: { [store.normLabel(PELOTON)]: 'at' } }, questions: FORM, profile: terms, overlay: said('never') });
-  assert.deepEqual([never.fields, never.unanswered, never.forbidden], [[], [], [PELOTON, AIRBNB, SIERRA]]);
+  assert.deepEqual([never.fields, never.unanswered, never.forbidden, never.aiUseNever], [[], [], [], [PELOTON, AIRBNB, SIERRA]]);
   assert.equal(s.checkSheet(never).ok, false);
 });
 
@@ -65,7 +66,7 @@ test('a box only the live form shows, read as ai_use: asked with no answer, tick
   assert.deepEqual(rows(always.sheet.fields), [[PELOTON, 'Yes', 'ai_use']], 'the optional live box is not on the sheet: it stays blank');
   const never = fresh();
   assert.deepEqual(s.completeFromLive(never, live, terms, said('never')), []);
-  assert.deepEqual([never.sheet.fields, never.sheet.forbidden], [[], [PELOTON]]);
+  assert.deepEqual([never.sheet.fields, never.sheet.forbidden, never.sheet.aiUseNever], [[], [], [PELOTON]]);
   // a sheet built again from the live file keeps the reading: still asked, never asked as a legal term
   const rebuilt = s.buildSheet({ job: mkJob({ status: 'prepared' }), questions: live, profile: terms, overlay: NONE });
   assert.deepEqual([rebuilt.fields, rebuilt.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use']]]);
@@ -91,11 +92,15 @@ test('the first form that requires it asks once whether to tick such boxes; the 
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never tick that box').code, 0);
   const rules = J('rules').json.filter((r) => r.effect === 'ai_use');
   assert.deepEqual(rules.map((r) => [r.value, r.words, r.history.map((h) => h.words)]), [['never', 'never tick that box', ['Always tick it']]]);
-  assert.deepEqual([sheetNow().fields.some((f) => f.label === PELOTON), sheetNow().forbidden], [false, [PELOTON]]);
-  assert.deepEqual(store.loadState().jobs[job.key].parked.reasons, ['forbidden_field'], 'the job waits for the person, who can apply there themselves');
+  assert.deepEqual([sheetNow().fields.some((f) => f.label === PELOTON), sheetNow().forbidden, sheetNow().aiUseNever], [false, [], [PELOTON]]);
+  // the job waits for the person, who can apply there themselves, and the reason they read names their own choice, not a field never filled
+  const held = store.loadState().jobs[job.key].parked.reasons;
+  assert.deepEqual(held, ['ai_use_never']);
+  assert.ok(![plainReason('forbidden_field'), 'ai use never'].includes(plainReason(held[0])), 'its own phrase, not the one for a field never filled');
   // the choice taken back: a ready sheet that ticked the box asks again
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'always', '--words', 'tick it after all').code, 0);
   assert.equal(sheetNow().fields.some((f) => f.label === PELOTON), true);
+  assert.deepEqual((store.loadState().jobs[job.key].parked || { reasons: [] }).reasons, [], 'the hold lifts once the person says always');
   assert.equal(J('rules', 'remove', J('rules').json.find((r) => r.effect === 'ai_use').id).code, 0);
   assert.deepEqual([sheetNow().fields.some((f) => f.label === PELOTON), sheetNow().unanswered.map((u) => u.ack)], [false, ['ai_use']]);
   // only the two choices are kept
