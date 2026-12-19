@@ -19,7 +19,7 @@ const reset = (jobs = []) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   runJobs(home, ['profile', 'set', JSON.stringify({ updates: false })]);
 };
-const due = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, v: 1 });
+const due = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, v: 1 });
 // the watcher with no network, no real sleep, and its lines collected
 const run = async (opts = {}) => {
   const lines = [];

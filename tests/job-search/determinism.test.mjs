@@ -19,7 +19,7 @@ const reset = (jobs = []) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
 };
-const noPosting = (i, fit) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, fit, employerWebsite: `co${i}.test`, v: 1 });
+const noPosting = (i, fit) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, fit, employerWebsite: `co${i}.test`, v: 1 });
 
 test('reverify_due is not an item and never wakes: the watcher\'s sweep re-verifies', async () => {
   const j = mkJob({ status: 'reviewed', verifiedAt: new Date(NOW - 3 * 86400000).toISOString() });

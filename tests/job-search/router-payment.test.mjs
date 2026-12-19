@@ -31,15 +31,14 @@ const one = async (envelope) => {
 };
 
 test('whether a payment was sent is decided from the router\'s own fields, never from the provider\'s result', async () => {
-  const careers = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', 'careers-page.json'), 'utf8'));
   // paid and settled: an unverified answer with a settlementTxHash, whose result body says "no charge"
   const settled = { status: 'unverified', supplier: 'x402.openwebninja.com', cost: ['provider price 0.00146 USD'], settlementTxHash: '0x14e3abc', result: JSON.stringify({ jobs: [{ description: 'relocation at no charge' }], note: 'nothing was paid twice, not charged' }), resultCaveat: 'The result does not satisfy its success schema: x' };
   assert.equal((await one(settled)).unpaid, false);
   // payment sent, settlement not known: counts as paid, whatever the text says
   const unknown = { status: 'failed', reason: 'The endpoint answered 404 on the paid request; whether it settled is unknown. The signed payment already left the wallet.', cost: ['provider price 0.0022 USD'], settlement: 'unknown', providerStatus: 404, providerError: JSON.stringify({ error: 'the requested resource was not found (no charge)', code: 'provider_rejected_request' }) };
   assert.equal((await one(unknown)).unpaid, false);
-  // not paid: the recorded refusal of the careers fixture (charged false, payment not accepted, before any payment, a cost of 0)
-  assert.equal((await one(careers.step2_rejected.envelope)).unpaid, true);
+  // not paid: a recorded refusal (charged false, payment not accepted, before any payment, a cost of 0)
+  assert.equal((await one({"status": "failed", "reason": "the seller rejected this input before any payment (HTTP 400)", "cost": ["provider price 0 USD"], "providerStatus": 400, "providerError": "{\"error\": \"invalid_url\", \"charged\": false, \"payment_accepted\": false}"})).unpaid, true);
   // the fields do not decide (no settlement field, a cost above 0, no words that say it): counted as paid
   assert.equal((await one({ status: 'failed', reason: 'upstream answered http 502', cost: ['provider price 0.003 USD'] })).unpaid, false);
   // a status that says no payment, and the approval answer that goes back to the caller
@@ -49,7 +48,7 @@ test('whether a payment was sent is decided from the router\'s own fields, never
 
 test('a request that was never sent is marked prePay; one that was sent is not', async () => {
   const f = fake({ answers: [{ status: 'spec', id: 'o', nextStep: 'Request: GET https://someone-else.test/x' }] });
-  const [a] = await router.runRound([{ kind: 'careers_page', text: 'find the careers page of Acme', fields: { jobKey: 'k', website: 'acme.test', company: 'Acme' }, query: null }], { client: client(f) });
+  const [a] = await router.runRound([{ kind: 'people_search', text: 'find people at Acme', fields: { jobKey: 'k', company: 'Acme' }, query: null }], { client: client(f) });
   assert.equal(a.prePay, true);
   const sent = await one({ status: 'failed', reason: 'upstream answered http 500', cost: ['provider price 0.003 USD'] });
   assert.equal(sent.prePay, undefined);

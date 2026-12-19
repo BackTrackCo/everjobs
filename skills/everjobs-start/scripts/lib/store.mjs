@@ -12,9 +12,12 @@ export const SCHEMA_VERSION = 1;
 // "leave it" record compare versions, never clocks.
 export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
-// The check marks a job it keeps `fit` (the person would apply) or `possible` (one real doubt or two small ones are left, named in the line). A job it
-// does not keep goes to `skipped` with a reason. The score orders jobs inside a mark: every list shows fit jobs, then possible ones.
+// The judge gives a number from 0 to 100 and code makes the mark from it, here and nowhere else: at or over the upper line `fit` (the person would
+// apply), at or over the lower line `possible` (a doubt is left, named in the line), under it null (the job is skipped, with the line as its
+// reason). The lines are in graph.json and nothing else moves them: the person's own `unattended.minScore` only widens or narrows which jobs are asked about (`underFloor`). The number orders jobs
+// inside a mark: every list shows fit jobs, then possible ones.
 export const MARKS = ['fit', 'possible'];
+export const markOf = (number) => { const j = graph().judge; return number >= j.fit ? 'fit' : number >= j.possible ? 'possible' : null; };
 const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
 export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?? -1) - (a.fit ?? -1);
 // A job that passed the check: it was reviewed (or went on) and the check kept it as fit or possible. Intros and emails go only to
@@ -90,9 +93,8 @@ export function emptyState() {
     tenjin: { status: null, version: null, checkedAt: null, askedAt: null, declinedAt: null },
     start: null,
     contactsRequested: [],
-    applyYourself: [],
     posts: [],
-    routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [], roundLock: null },
+    routed: { skipReason: null, lastSearchAt: null, lastCost: null, pendingIngest: [] },
     hn: { seen: [], lastAt: null, remaining: 0 },
     search: { boards: [], history: [], seq: 0 },
     emails: null,
@@ -194,31 +196,43 @@ export function applyOp(state, op) {
   const job = op.key ? state.jobs[op.key] : null;
   if (op.key && !job && op.op !== 'contact') throw new Error(`unknown job: ${op.key}`);
   switch (op.op) {
-    case 'rank':
+    case 'rank': {
       if (typeof op.fit !== 'number' || op.fit < 0 || op.fit > 100) throw new Error('rank needs fit 0..100');
-      if (!MARKS.includes(op.mark)) throw new Error('rank needs mark "fit" or "possible" (a job that does not fit is a transition to skipped with a reason)');
-      if (op.mark === 'possible' && !String(op.line || '').trim()) throw new Error('a possible job names its doubts in line');
+      // Only a job that `J review show` showed in full takes a result: a mark an older check sends is ignored, code makes it from the number.
+      if (!job.reviewRead) throw new Error(`rank of ${op.key} needs a full read: run J review show with it first`);
+      // A job that is already reviewed or further keeps its place when it no longer fits: it is `possible`, and the person decides.
+      const mark = markOf(op.fit) || (job.status === 'new' ? null : 'possible');
+      if (mark !== 'fit' && !String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
       // The titles of the people on this job's own team, for the contact search: the check judges them from the posting.
-      if (op.contactTitles !== undefined && !(Array.isArray(op.contactTitles) && op.contactTitles.length >= 1 && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`rank contactTitles is 1 to ${CONTACT_TITLES_MAX} job titles of up to 60 characters`);
+      if (op.contactTitles !== undefined && !(Array.isArray(op.contactTitles) && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`rank contactTitles is up to ${CONTACT_TITLES_MAX} job titles of up to 60 characters`);
       job.fit = op.fit;
-      job.mark = op.mark;
+      job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
-      job.contactTitles = op.contactTitles ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
+      job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
       // The place verdict and the exact place list it was judged against; a new rank replaces both, so an old verdict never outlives it.
       if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw new Error('rank placeFit must be yes, no or unsure');
-      if (op.placeFitFor !== undefined && !(Array.isArray(op.placeFitFor) && op.placeFitFor.every((x) => typeof x === 'string'))) throw new Error('rank placeFitFor must be the list of places the verdict was judged against');
       job.placeFit = op.placeFit || null;
-      job.placeFitFor = op.placeFitFor || null;
+      // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
+      job.wantsFor = job.reviewRead.wants || null;
+      delete job.reviewRead;
       // The review covers the text it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // text). A job due again takes a rank only with its `rev`.
       if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');
       if (op.rev === undefined && reviewStale(job)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);
       job.reviewedHash = job.hash;
       delete job.reviewAgain;
+      // A new job moves with its mark: reviewed, or skipped with the line as its reason.
+      if (job.status === 'new') {
+        job.status = mark ? 'reviewed' : 'skipped';
+        bump(job);
+        job.statusAt = new Date().toISOString();
+        if (!mark) job.skipReason = job.fitLine.slice(0, 160);
+      }
       // The time of the first check, kept through any later review: the first-run pick reads it to tell a job the person could see in
       // the pick from one a later search found.
       job.checkedAt ||= new Date().toISOString();
       break;
+    }
     case 'titles':
       // The contact lookup's titles for a job's own team: nothing else changes, so a review that is due stays due.
       if (!(Array.isArray(op.contactTitles) && op.contactTitles.length >= 1 && op.contactTitles.length <= CONTACT_TITLES_MAX && op.contactTitles.every((x) => typeof x === 'string' && x.trim() && x.trim().length <= 60))) throw new Error(`titles needs contactTitles: 1 to ${CONTACT_TITLES_MAX} titles of at most 60 characters`);
@@ -232,7 +246,7 @@ export function applyOp(state, op) {
       break;
     case 'transition': {
       const allowed = g.transitions[job.status] || [];
-      if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (mark it possible and name the reason in line)'}`);
+      if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (give it a score under ${g.judge.fit} and name the reason in line)'}`);
       if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
       bump(job);
@@ -293,17 +307,35 @@ export function companyTitleKey(job) {
   return `${normLabel(job.company)}|${normLabel(job.title)}`;
 }
 
+// A paid read of the job after `J review show` moved its text and its hash (`J route --read` records the old and the new hash): the reader
+// read the new text, so its rev for the old hash counts while the hash is still the one that read made. Any later change drops it.
+const readSince = (job, rev) => Boolean(job.reviewRead && job.reviewRead.readFrom && job.reviewRead.readFrom.from === rev && job.reviewRead.readFrom.to === job.hash);
+
 export function applyOps(ops) {
   return updateState((state) => {
     // A review of text that changed since it was read is superseded: none of that job's ops in the hand-in land (its rank, its
     // warnings, its transition), so a newer review stays and a job due for review stays due.
-    const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && o.rev !== state.jobs[o.key].hash).map((o) => o.key))];
-    const live = superseded.length ? ops.filter((o) => !(o && superseded.includes(o.key))) : ops;
+    const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && o.rev !== state.jobs[o.key].hash && !readSince(state.jobs[o.key], o.rev)).map((o) => o.key))];
+    const kept = superseded.length ? ops.filter((o) => !(o && superseded.includes(o.key))) : ops;
+    // A rank for a job that is past `new` and was not read for it (another slice ranked it first, or it is not due) changes nothing: only that rank is dropped.
+    // The second rank of one job in one hand-in is dropped the same way.
+    const seen = new Set();
+    const ignored = [];
+    // A rank for a `new` job that was not read in full is dropped alone too and named, so the slice can read it and send it again.
+    const unread = [];
+    const live = !Array.isArray(kept) ? kept : kept.filter((o) => {
+      if (!(o && o.op === 'rank' && state.jobs[o.key])) return true;
+      const j = state.jobs[o.key];
+      const drop = seen.has(o.key) || !j.reviewRead;
+      seen.add(o.key);
+      if (drop) (j.status === 'new' && !j.reviewRead ? unread : ignored).push(o.key);
+      return !drop;
+    });
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
     for (const op of live) applyOp(copy, op);
     for (const op of live) applyOp(state, op);
-    return { applied: live.length, ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
+    return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
 }
 

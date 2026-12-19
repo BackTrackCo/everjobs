@@ -10,11 +10,10 @@ const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs'
 const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const careers = await import('../../skills/everjobs-start/scripts/lib/suppliers/careers.mjs');
 const people = await import('../../skills/everjobs-start/scripts/lib/suppliers/people.mjs');
 const { read } = await reader();
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
-const FX = Object.fromEntries(['careers-page', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
+const FX = Object.fromEntries(['people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
 const sp = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
 const run = (name, key = 'step2') => ({ ...FX[name][key].envelope, result: JSON.stringify(FX[name][key].envelope.result) });
 const empty = { rules: [], lessons: [] };
@@ -34,69 +33,6 @@ function fake(script) {
 }
 const client = (f) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
 const needOf = (kind, fields, text = 'x') => ({ kind, text, fields, query: fields });
-
-// ---- the careers-page finder -----------------------------------------------------------
-test('careers: the mapper always sends an absolute https URL', () => {
-  for (const [site, want] of [['anthropic.com', 'https://anthropic.com'], ['https://www.anthropic.com', 'https://www.anthropic.com'], ['http://acme.test', 'https://acme.test'], ['  acme.test ', 'https://acme.test']]) assert.deepEqual(careers.mapper({ website: site }), { url: want });
-  assert.throws(() => careers.mapper({ website: '' }), /no employer website/);
-});
-
-test('careers: a Greenhouse board becomes a board candidate; another vendor or no board gives only the page URL', () => {
-  const rec = FX['careers-page'].step2.envelope.result;
-  const a = read('careers_page', rec, { jobKey: 'k', website: 'anthropic.com' });
-  assert.deepEqual([a.boardLinks, a.careersUrl, a.found, a.careersPageOnly], [['https://boards.greenhouse.io/anthropic'], 'https://www.anthropic.com/careers/jobs', true, false]);
-  const other = { result: { found: true, careers_page: { url: 'https://acme.test/jobs' }, open_positions: { vendor: 'workday', board: 'acme', count: 3 } } };
-  const b = read('careers_page', other, { jobKey: 'k', website: 'acme.test' });
-  assert.deepEqual([b.boardLinks, b.careersPageOnly], [[], true]);
-  const none = read('careers_page', { result: { found: false } }, { jobKey: 'k', website: 'acme.test' });
-  assert.deepEqual([none.boardLinks, none.careersPageOnly, none.careersUrl], [[], false, 'https://acme.test']);
-  for (const v of ['lever', 'ashby']) assert.match(read('careers_page', { result: { found: true, careers_page: { url: 'https://a.test/c' }, open_positions: { vendor: v, board: 'acme' } } }, { jobKey: 'k', website: 'a.test' }).boardLinks[0], new RegExp(v === 'lever' ? 'jobs\\.lever\\.co/acme' : 'jobs\\.ashbyhq\\.com/acme'));
-  assert.throws(() => read('careers_page', { result: {} }, { jobKey: 'k', website: 'a.test' }), /none of found was found/);
-});
-
-test('careers through the router: the run envelope needs no label; the board goes through the probe and match rule for confirmed', async () => {
-  const f = fake({ answers: [sp('careers-page'), run('careers-page')] });
-  assert.equal(FX['careers-page'].step2.envelope.label, undefined, 'the recorded envelope has no label');
-  const job = { key: 'https://www.example-jobs.test/view/1', url: 'https://www.example-jobs.test/view/1', title: 'Software Engineer', company: 'Anthropic', city: 'New York', remote: false, posted: '2026-11-20T00:00:00Z', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', employerWebsite: 'anthropic.com', hash: 'h', warnings: [], parked: null, v: 1 };
-  reset();
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const need = routed.jobNeeds(store.loadState(), {}, empty)[0];
-  assert.equal(need.kind, 'careers_page');
-  assert.match(need.text, /Anthropic/);
-  const [r] = await router.runRound([need], { client: client(f) });
-  assert.equal(r.ok, true);
-  assert.equal(r.ingest.jobKey, job.key);
-  const fetch = fakeFetch({ [`${GH}/anthropic/`]: ghBoard('Anything', [{ id: 9, title: 'Software Engineer' }]) });
-  await ing.ingest({ obj: r.ingest, state: store.loadState(), profile: {}, overlay: empty, fetch, now: NOW });
-  const done = store.loadState().jobs[job.key];
-  assert.equal(done.employerPosting.source, 'careers_page');
-  assert.equal(done.employerPosting.confidence, 'confirmed');
-  assert.equal(done.careersChecked, true);
-  assert.equal(routed.jobNeeds(store.loadState(), {}, empty).length, 0, 'asked once');
-});
-
-test('careers: a page the router found but not read keeps its address, and the model reads the listings', async () => {
-  const job = { key: 'https://x.test/1', url: 'https://x.test/1', title: 'Engineer', company: 'Acme', city: 'New York', status: 'reviewed', employerPosting: null, unresolved: 'no_board', hash: 'h', warnings: [], v: 1 };
-  reset();
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const obj = { need: 'careers_page', status: 'fulfilled', ...read('careers_page', { result: { found: true, careers_page: { url: 'https://acme.test/jobs' }, open_positions: { vendor: 'workday', board: 'acme' } } }, { jobKey: job.key, website: 'acme.test' }) };
-  await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({}), now: NOW });
-  const after = store.loadState().jobs[job.key];
-  assert.equal(after.careersUrl, 'https://acme.test/jobs');
-  assert.equal(after.careersChecked, undefined, 'the model still reads the page');
-  assert.equal(after.otherSystem, undefined);
-});
-
-test('a rejected input is the mapper\'s bug: that search is held with the reason and never resent', async () => {
-  const rej = FX['careers-page'].step2_rejected.envelope;
-  const f = fake({ answers: [sp('careers-page'), rej] });
-  const [r] = await router.runRound([needOf('careers_page', { jobKey: 'k', website: 'anthropic.com' })], { client: client(f) });
-  assert.equal(r.ok, false);
-  assert.equal(r.status, rej.status);
-  assert.match(r.reason, /rejected this input before any payment/);
-  assert.equal(f.log().filter((l) => l.call).length, 2, 'the run was sent once, never again');
-  assert.deepEqual(careers.mapper({ website: FX['careers-page'].step2_rejected.input.url }), { url: 'https://anthropic.com' }, 'the fixed mapper no longer sends the bare domain');
-});
 
 // ---- the people search -------------------------------------------------------------------
 test('people: the mapper sends the company website and titles, a location only with a city, and the count', () => {
@@ -154,7 +90,7 @@ test('paid searches: with Tenjin they run in code by tool id, ingest board-confi
   assert.deepEqual(calls.filter((c) => c.tool), [{ tool: 'openwebninja-jsearch' }, { tool: 'exa-search' }]);
   assert.equal(calls.some((c) => typeof c.query === 'string'), false, 'no {query} route for a search');
   const sent = calls.filter((c) => c.id).map((c) => c.input);
-  assert.deepEqual(sent[0], { query: 'software engineer jobs in new york city', num_pages: 3, date_posted: 'month' }, 'three pages for one price, its own look-back, no work_from_home for a search that is not remote');
+  assert.deepEqual(sent[0], { query: 'software engineer jobs in new york city', num_pages: 20, date_posted: 'month' }, 'twenty pages for one price, its own look-back, no work_from_home for a search that is not remote');
   assert.deepEqual(sent[1], { query: 'software engineer New York', type: 'lite', numResults: 10, includeDomains: ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co'] });
   const s = store.loadState();
   assert.ok(s.held.filter((h) => h.detail.startsWith('routed:web_search')).every((h) => /board .* unavailable/.test(h.detail)), 'only a board lookup may hold it (no board answers in this test), never the router call');

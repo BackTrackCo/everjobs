@@ -40,32 +40,6 @@ test('5: a link with no scheme is refused with its reason, never thrown on; a pa
   assert.doesNotThrow(() => dedupe.mergeJobs(store.loadState(), [{ url: '/viewjob?jk=1', title: 'T', company: 'C', place: 'x' }], new Date(NOW).toISOString()));
 });
 
-// ---- 6 ------------------------------------------------------------------------------------------------------------
-test('6: a board linked from a page that is not the employer\'s, and named for another company, is not confirmed', async () => {
-  const p = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', remote: false, postedAt: '2026-11-20T00:00:00Z' };
-  const other = emp.careersFromLinks({ careersUrl: 'https://some-aggregator.example/acme', boardLinks: ['https://boards.greenhouse.io/othercorp/jobs/999'] });
-  const f = fakeFetch({ [`${GH}/othercorp/`]: ghBoard('OtherCorp', [{ id: 999, title: 'Software Engineer' }]) });
-  const r = await emp.resolveFromCareersPage(p, other, { fetch: f, now: NOW, website: 'acme.test' });
-  assert.equal(r.match, undefined);
-  assert.equal(r.reason, 'unconfirmed_board');
-  // linked from the employer's own page it counts; so does a board named like the employer
-  const own = emp.careersFromLinks({ careersUrl: 'https://careers.acme.test/jobs', boardLinks: ['https://boards.greenhouse.io/othercorp/jobs/999'] });
-  assert.equal((await emp.resolveFromCareersPage(p, own, { fetch: f, now: NOW, website: 'acme.test' })).match.employerPosting.confidence, 'confirmed');
-  const named = emp.careersFromLinks({ careersUrl: 'https://x.example/', boardLinks: ['https://boards.greenhouse.io/acme/jobs/5'] });
-  const f2 = fakeFetch({ [`${GH}/acme/`]: ghBoard('Acme', [{ id: 5, title: 'Software Engineer' }]) });
-  assert.ok((await emp.resolveFromCareersPage(p, named, { fetch: f2, now: NOW, website: 'acme.test' })).match);
-});
-
-// ---- 7 ------------------------------------------------------------------------------------------------------------
-test('7: a careers lookup is tried once per job, whatever its answer', () => {
-  const j = mkJob({ key: 'https://www.example-jobs.test/view/7', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Co7', employerWebsite: 'co7.test' });
-  reset([j]);
-  const needs = () => routed.jobNeeds(store.loadState(), profile, empty, { kinds: ['careers_page'] });
-  assert.equal(needs().length, 1);
-  store.updateState((s) => { (s.jobs[j.key].routedTried ||= {}).careers_page = true; });
-  assert.equal(needs().length, 0);
-});
-
 // ---- 19 -----------------------------------------------------------------------------------------------------------
 test('19: a repeat posting keeps the employer posting its careers page confirmed', () => {
   const key = 'https://www.example-jobs.test/view/19';
@@ -272,7 +246,5 @@ test('5: a paid result with a bad link is held with its reason, and its search i
   const s = store.loadState();
   assert.equal(s.search.history[0].new, 0, 'the search ran, and its file was held');
   assert.ok(s.held.some((h) => /routed:job_postings: posting \d+: every apply link must start with http/.test(h.detail)));
-  const again = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } }), now: NOW + 60000 });
-  assert.equal(again.some((l) => l.need), false, 'nothing is paid again by itself a minute later');
 });
 

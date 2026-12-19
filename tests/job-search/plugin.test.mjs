@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ROOT, runJobs, tmpHome } from './helpers/env.mjs';
 
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -32,6 +33,20 @@ test('the skill is skills/everjobs-start with name: everjobs-start, and it is th
   for (const d of ['hooks', 'agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
   assert.equal(fs.existsSync(path.join(ROOT, '.github', 'workflows', 'tag.yml')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'writing')), false);
+});
+
+test('a release holds only what the plugin needs, and the skill runs from it', () => {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
+  const commit = execFileSync('sh', ['scripts/release.sh', 'HEAD'], { cwd: ROOT, encoding: 'utf8', env }).trim();
+  assert.deepEqual(git('ls-tree', '-r', '--name-only', commit).trim().split('\n').filter((f) => !f.startsWith('skills/')), ['.claude-plugin/plugin.json', 'LICENSE', 'package.json']);
+  assert.equal(git('rev-parse', `${commit}:skills`), git('rev-parse', 'HEAD:skills'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
+  execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit], { cwd: ROOT, maxBuffer: 1 << 26 }) });
+  const home = tmpHome();
+  const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'start', 'status'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.ok(JSON.parse(out));
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('no path of the old skill folder is left, except in oldcopy.mjs and its tests', () => {

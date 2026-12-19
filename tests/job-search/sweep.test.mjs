@@ -66,9 +66,9 @@ function require_merge(s, jobs) { return mergeJobs(s, jobs, new Date().toISOStri
 test('an unchanged content hash skips review; a changed one asks again', () => {
   const j = mkJob({ status: 'new', reviewedHash: 'h1', hash: 'h1' });
   store.updateState((s) => { s.jobs = { [j.key]: j }; });
-  assert.deepEqual(work.workList({ now: NOW }).items.filter((i) => i.key === j.key), []);
+  assert.deepEqual(work.workList({ now: NOW, groups: true }).items.filter((i) => i.key === j.key), []);
   store.updateState((s) => { s.jobs[j.key].hash = 'h2'; });
-  assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).reason, 'review_due');
+  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === j.key).reason, 'review_due');
 });
 
 test('a board that drops a second place changes the job: the old place verdict goes, while an unchanged job keeps its hash and verdict', async () => {
@@ -88,7 +88,7 @@ test('a board that drops a second place changes the job: the old place verdict g
   assert.notEqual(j.hash, legacy);
   assert.equal(j.placeFit, undefined, 'the old verdict goes');
   assert.equal(ap.unattendedRuleFailure({ ...j, fit: 95, mark: 'fit' }, { places: ['Berlin'], unattended: { minScore: 50 } }, { rules: [], lessons: [] }), 'place_not_in_rules', 'auto apply cannot use it');
-  assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
+  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
   // a read from a source with no place text keeps the stored one and changes nothing
   const h = j.hash;
   store.updateState((s) => require_merge(s, [{ ...read(undefined), rawLocation: undefined }]));

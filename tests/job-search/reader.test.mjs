@@ -16,8 +16,6 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 function cases() {
   const out = [];
   const add = (name, kind, supplier, result, fields = {}) => out.push({ name, kind, supplier, result, fields });
-  add('careers', 'careers_page', 'careers', res('careers-page.json'), { jobKey: 'k', website: 'https://www.anthropic.com' });
-  add('careers-bare-site', 'careers_page', 'careers', res('careers-page.json'), { jobKey: 'k', website: 'anthropic.com' });
   add('company', 'company_lookup', 'company', res('company-lookup.json'), { jobKey: 'k', company: 'Vercel' });
   add('exa', 'web_search', 'web', res('exa-search.json'), { role: 'software engineer' });
   add('exa-events', 'event_web', 'eventsWeb', res('exa-search.json'), { company: 'Acme' });
@@ -35,9 +33,6 @@ function cases() {
   // the shapes the tests build by hand
   add('li-search-found-false', 'event_posts_linkedin', 'eventsLinkedin', { output: { found: false } }, {});
   add('people-empty', 'people_search', 'people', { success: true, total: 0, leads: [] }, { jobKey: 'k' });
-  add('careers-not-found', 'careers_page', 'careers', { result: { found: false } }, { jobKey: 'k', website: 'https://acme.test' });
-  add('careers-lever', 'careers_page', 'careers', { result: { found: true, careers_page: { url: 'https://acme.test/careers' }, open_positions: { vendor: 'Lever', board: 'acme' } } }, { jobKey: 'k', website: 'https://acme.test' });
-  add('careers-workday', 'careers_page', 'careers', { result: { found: true, careers_page: { url: 'https://acme.test/careers' }, open_positions: { vendor: 'Workday', board: 'acme' } } }, { jobKey: 'k', website: 'https://acme.test' });
   add('exa-wrapped', 'web_search', 'web', { data: { results: [{ url: 'https://jobs.lever.co/acme/123', title: 'Engineer', publishedDate: '6 days ago', retrieved_at: '2026-11-25T00:00:00Z' }, { url: 'https://example.com/x', title: 'no' }] } }, {});
   add('company-url-domain', 'company_lookup', 'company', { name: 'Vercel', domain: 'https://www.Vercel.com/x', socials: { linkedin_url: 'https://www.linkedin.com/company/vercel' }, employees: '501-1K' }, { jobKey: 'k' });
   return out;

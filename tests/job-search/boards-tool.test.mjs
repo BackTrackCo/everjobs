@@ -324,7 +324,7 @@ test('a demo board and a demo job are never read into the state: a listed board,
   assert.ok(!f.calls.some((c) => /leverdemo|olympicagency/.test(c.url)));
 });
 
-test('a board of paid studies is not read, and a job of a recruiting agency carries the recruiter warning', async () => {
+test('a board of paid studies is not read, and a job of a recruiting agency carries no code-made recruiter warning', async () => {
   reset();
   const fake = JSON.parse(fs.readFileSync(path.join(FIX, 'fake-boards.json'), 'utf8'));
   const st = store.emptyState();
@@ -333,27 +333,16 @@ test('a board of paid studies is not read, and a job of a recruiting agency carr
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: { title: ['accountant', 'designer'] }, fetch: f, now: NOW, zstd: true });
   assert.deepEqual(p.jobs.map((j) => j.title), ['Senior Staff Product Designer - AI | Deel'], 'no paid study');
   assert.ok(!f.calls.some((c) => /prolificacademicltd/.test(c.url)));
-  assert.match(p.jobs[0].warnings.join(' '), /recruiter board/);
-  assert.equal(p.counts[0].recruiter, true);
+  assert.doesNotMatch(p.jobs[0].warnings.join(' '), /recruiter/, 'the review judges a recruiter post from its text: code keeps no list of names');
 });
 
-test('a recruiter board is marked in the job warnings, and the names are data in one place', async () => {
+test('no company is flagged as a recruiter by a word inside its name', async () => {
   reset();
   const st = store.emptyState();
-  st.search.boards = [{ name: 'Jobgether', ats: 'lever', token: 'jobgether', region: 'us', from: 'model', lastRead: null }];
-  const f = world({ files: false, lists: false, boards: { [`${LV}jobgether`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-20'), workplaceType: 'remote' }] } });
+  st.search.boards = [{ name: 'Nuclera', ats: 'lever', token: 'nuclera', region: 'us', from: 'model', lastRead: null }];
+  const f = world({ files: false, lists: false, boards: { [`${LV}nuclera`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-01') }] } });
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
-  assert.equal(p.counts[0].recruiter, true);
-  assert.match(p.jobs[0].warnings.join(' '), /recruiter board/);
-  assert.equal(bs.isRecruiter('clera', ''), true);
-  assert.equal(bs.isRecruiter('acme', 'Acme'), false);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(FIX, '..', '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).recruiterBoards, ['clera', 'jobgether', 'hirehire']);
-});
-
-test('the short show line has pay, place and work mode', () => {
-  const line = bs.showLine({ title: 'Product Designer', company: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: true, salary: '60-70k EUR', key: 'k1' });
-  assert.equal(line, 'Product Designer | Acme | Berlin, DE | remote | 60-70k EUR | k1');
-  assert.equal(bs.showLine({ title: 'T', company: 'C', city: '', country: '', remote: false, key: 'k' }), 'T | C | no place named | not remote | no pay shown | k');
+  assert.ok(!p.jobs.some((j) => /recruiter/.test((j.warnings || []).join(' '))));
 });
 
 test('J boards add finds a board by the guess, then by the name, and lists a name with no board', async () => {
@@ -372,21 +361,6 @@ test('J boards add says when two boards could be the company', async () => {
   const r = await bs.addBoards(['Acme'], store.emptyState(), { fetch: f });
   assert.equal(r.added.length, 0);
   assert.match(r.noBoard[0].why, /more than one/);
-});
-
-test('J boards read takes one job by its link, live from its board', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  const ok = await bs.readOne('https://boards.greenhouse.io/acme/jobs/101', { fetch: f });
-  assert.equal(ok.job.title, 'Product Designer');
-  const gone = await bs.readOne('https://boards.greenhouse.io/acme/jobs/555', { fetch: f });
-  assert.equal(gone.closed, true);
-  assert.match((await bs.readOne('https://example.com/x', { fetch: f })).line, /not a Greenhouse, Lever or Ashby job link/);
-  assert.match((await bs.readOne('https://boards.greenhouse.io/acme', { fetch: f })).line, /no job/);
-  assert.match((await bs.readOne('https://boards.greenhouse.io/nobody/jobs/1', { fetch: f })).line, /did not answer/);
-  const stored = store.updateState((s) => bs.storeOne(s, ok.job, { profile: {}, overlay: empty, now: NOW }));
-  assert.equal(stored.added, 1);
-  assert.ok(store.loadState().jobs[normalizeUrl(ok.job.url)]);
 });
 
 test('a board joins the list as found when a job is found on it', () => {
@@ -478,7 +452,7 @@ test('an EU Lever row is read on the EU API, and Greenhouse is always read on th
   assert.ok(!f.calls.some((c) => c.url.includes('boards-api.eu.greenhouse.io')));
 });
 
-test('J boards add keeps the EU region of a Lever board, J boards read takes an EU Greenhouse link, and a sweep reads the added EU board', async () => {
+test('J boards add keeps the EU region of a Lever board, and a sweep reads the added EU board', async () => {
   reset();
   const f = world({ boards: { ...BOARDS, [`${LVEU}aavelabs`]: [leverJob('dddd-4', 'Product Designer')], 'https://api.lever.co/v0/postings/aavelabs': 404 } });
   const file = writeJson('add.json', [{ name: 'Aave Labs', board: 'https://jobs.eu.lever.co/aavelabs' }, { name: 'Acme EU', board: 'https://job-boards.eu.greenhouse.io/acme' }]);
@@ -487,33 +461,15 @@ test('J boards add keeps the EU region of a Lever board, J boards read takes an 
   assert.deepEqual(added.json.added, [{ name: 'Aave Labs', board: 'lever:aavelabs' }, { name: 'Acme EU', board: 'greenhouse:acme' }]);
   assert.deepEqual(store.loadState().search.boards.map((b) => `${b.ats}:${b.region}:${b.token}:${b.from}`), ['lever:eu:aavelabs:model', 'greenhouse:us:acme:model']);
   const wordsFile = writeJson('w.json', { title: ['designer'], place: ['zurich'] });
-  const sw = await cli(['sweep'], { words: wordsFile, show: true }, f);
+  const sw = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(sw.json.read, 2);
   assert.equal(sw.json.unread.count, 0);
-  assert.ok(sw.json.jobs.some((l) => l.includes('Aave Labs') || l.includes('aavelabs') || l.startsWith('Product Designer')));
-  const rd = await cli(['read', 'https://job-boards.eu.greenhouse.io/acme/jobs/101'], {}, f);
-  assert.equal(rd.json.open, 'yes');
-  assert.equal(rd.json.added, 1);
-  assert.equal(rd.json.job.title, 'Product Designer');
-  assert.equal(rd.json.job.text, undefined, 'the posting text stays out of stdout, so a long posting never hides the result');
-  assert.ok(rd.json.job.chars > 0, 'stdout gives the length of the stored text');
 });
 
 test('a found EU Lever board keeps its region', () => {
   const st = store.emptyState();
   bs.noteFoundBoards(st, [mkJob({ company: 'Aave Labs', employerPosting: { system: 'lever', token: 'aavelabs', url: 'https://jobs.eu.lever.co/aavelabs/dddd-4' } }), mkJob({ company: 'Eu Gh', employerPosting: { system: 'greenhouse', token: 'eugh', url: 'https://job-boards.eu.greenhouse.io/eugh/jobs/1' } })]);
   assert.deepEqual(st.search.boards.map((b) => `${b.ats}:${b.region}:${b.token}`), ['lever:eu:aavelabs', 'greenhouse:us:eugh']);
-});
-
-test('J boards read gives a Lever job the board name from the list, when the board is known', async () => {
-  reset();
-  const f = world({ boards: { [`${LV}leverco`]: [leverJob('l1', 'Product Designer')] } });
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Lever Co Real', ats: 'lever', token: 'leverco', region: 'us', from: 'model', lastRead: null }];
-  const known = await bs.readOne('https://jobs.lever.co/leverco/l1', { fetch: f, boards: st.search.boards });
-  assert.equal(known.job.company, 'Lever Co Real');
-  const unknown = await bs.readOne('https://jobs.lever.co/leverco/l1', { fetch: f });
-  assert.equal(unknown.job.company, 'leverco');
 });
 
 test('the text filter reads the whole posting, and the state keeps the whole posting with no second copy', async () => {
@@ -629,13 +585,12 @@ test('J boards sweep at the command level: it prints the counts and stores the j
   await bs.loadLists({ fetch: f, now: Date.now() });
   await bs.loadIndexes({ fetch: f, now: Date.now(), zstd: true }); // the day's copies, so the command asks for no file on any Node
   const wordsFile = writeJson('w3.json', BOX);
-  const r = await cli(['sweep'], { words: wordsFile, show: true }, f);
+  const r = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(r.code, 0);
   assert.equal(r.json.read, 3);
   assert.equal(r.json.kept, 3);
   assert.equal(r.json.added, 3);
-  assert.equal(r.json.jobs.length, 3);
-  assert.match(r.json.jobs[0], / \| remote| \| not remote /);
+  assert.equal(r.json.jobs, undefined, 'the sweep prints counts, not a line for each job');
   assert.equal(Object.keys(store.loadState().jobs).length, 3);
   const again = await cli(['sweep'], { words: wordsFile }, f);
   assert.equal(again.json.added, 0);

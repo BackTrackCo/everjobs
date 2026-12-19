@@ -27,22 +27,8 @@ const reset = (jobs = []) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
 };
 const noPosting = (i, over = {}) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Acme Robotics', title: 'Platform Engineer', city: 'Berlin', employerWebsite: 'https://www.acmerobotics.test', applyLinks: [`https://www.example-jobs.test/view/${i}`], fit: 85, v: 1, ...over });
-const careers = (job, extra = {}) => ({ need: 'careers_page', jobKey: job.key, careersUrl: 'https://careers.acmerobotics.test/jobs', status: 'fulfilled', boardLinks: [], otherLinks: [], signIn: false, ...extra });
-const listing = (over = {}) => ({ title: 'Platform Engineer', url: 'https://acme.wd1.test/en/job/77', city: 'Berlin', remote: false, ...over });
-const ingestCareers = (obj) => ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: fakeFetch({}), now: NOW });
 
 // ---- apply anywhere except a deny list ---------------------------------------------------------
-test('a careers page on the employer\'s own domain that lists the job confirms an application page on any other system', async () => {
-  const job = noPosting(1);
-  reset([job]);
-  await ingestCareers(careers(job, { listings: [listing()] }));
-  const j = store.loadState().jobs[job.key];
-  assert.deepEqual([j.employerPosting.url, j.employerPosting.system, j.employerPosting.source, j.employerPosting.confidence], ['https://acme.wd1.test/en/job/77', 'employer_site', 'careers_page', 'confirmed']);
-  assert.equal(j.openConfirmed, true);
-  assert.equal(j.board, null, 'no board API, so no board name');
-  assert.ok(j.verifiedAt);
-});
-
 test('apply next hands that job out on a host that is on no list, and never gates by host', async () => {
   const job = mkJob({ status: 'apply_ready', fit: 80, sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ats: 'employer_site', employerPosting: { url: 'https://acme.wd1.test/en/job/77', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed', checkedAt: new Date(NOW).toISOString() } });
   const s = store.emptyState();
@@ -64,40 +50,9 @@ test('the deny list holds the sites named in the plan, and only the deny list ga
   assert.ok(batch.includes('applyHostNames'));
 });
 
-test('a listing off the employer\'s own domain, a sign-in page and a deny-listed application page are not confirmed', async () => {
-  const a = noPosting(2);
-  const b = noPosting(3);
-  const c = noPosting(4);
-  const d = noPosting(5);
-  reset([a, b, c, d]);
-  await ingestCareers(careers(a, { careersUrl: 'https://some-aggregator.test/acme', listings: [listing()] }));
-  assert.equal(store.loadState().jobs[a.key].unresolved, 'no_careers_page', 'the page is not the employer\'s own');
-  await ingestCareers(careers(b, { signIn: true }));
-  assert.equal(store.loadState().jobs[b.key].unresolved, 'sign_in_wall');
-  await ingestCareers(careers(c, { listings: [listing({ url: 'https://www.linkedin.com/jobs/view/9' })] }));
-  const cj = store.loadState().jobs[c.key];
-  assert.equal(cj.employerPosting, null);
-  assert.equal(cj.unresolved, 'other_system');
-  assert.equal(cj.otherSystem.url, 'https://www.linkedin.com/jobs/view/9');
-  await ingestCareers(careers(d, { listings: [listing({ title: 'Office Manager' })] }));
-  assert.equal(store.loadState().jobs[d.key].unresolved, 'no_match', 'title and place must match');
-});
-
-test('the open check: a later read that no longer lists the job closes it, and a stale check brings the item back', async () => {
-  const job = noPosting(6);
-  reset([job]);
-  await ingestCareers(careers(job, { listings: [listing()] }));
-  assert.equal(work.workList({ now: NOW }).items.some((i) => i.reason === 'employer_page'), false);
-  const later = NOW + 30 * 3600000;
-  const item = work.workList({ now: later }).items.find((i) => i.reason === 'employer_page');
-  assert.ok(item && item.reverify, 'the careers page is read again once the check is a day old');
-  await ingestCareers(careers(job, { listings: [listing({ title: 'Other Role', url: 'https://acme.wd1.test/en/job/1' })] }));
-  assert.equal(store.loadState().jobs[job.key].status, 'closed');
-});
-
 test('classifyLinks no longer reports other systems; other_system means a deny-listed host only', () => {
   const r = emp.classifyLinks([{ url: 'https://acme.wd1.myworkdayjobs.com/en/job/1' }, { url: 'https://www.linkedin.com/jobs/view/3' }]);
-  assert.equal(r.other, null);
+  assert.equal(r.other, undefined);
   assert.equal(r.platform.length, 1);
 });
 
@@ -123,7 +78,7 @@ test('B1: saving a form fact or an answer revives no job left as low_score', () 
   runJobs(home, ['answer', 'add', '--label', 'x', '--value', 'y']);
   assert.deepEqual(due(), []);
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'staff engineer' } })]);
-  assert.deepEqual(due(), [job.key], 'a changed role does bring it back');
+  assert.deepEqual([...new Set(due())], [job.key], 'a changed role does bring it back, and its verdict is reviewed again');
 });
 
 // ---- B2: a push only for what the person was not shown -------------------------------------------------

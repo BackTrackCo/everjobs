@@ -41,7 +41,7 @@ const J = (root, args, opts = {}) => {
 
 const profileFile = path.join(stateDirOf(), 'profile.json');
 const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
-const consentOk = () => ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay());
+const consentOk = () => ap.consentStatus(store.loadState());
 
 // The person's setup before the update: sending automatically is on (consent given), one old rule is still saved, and four things wait for the update.
 function setup() {
@@ -61,10 +61,10 @@ function setup() {
     s.routed = { ...(s.routed || {}), lastSearchAt: new Date().toISOString() }; // today's search ran: no search round is due
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
-    ap.recordConsent(s, readProfile(), ov.loadOverlay(), Date.now(), 'skip');
+    ap.recordConsent(s, readProfile());
   });
 }
-const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, limits: store.loadState().consent.unattended.limits });
+const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, consent: store.loadState().consent.unattended });
 
 test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
   setup();

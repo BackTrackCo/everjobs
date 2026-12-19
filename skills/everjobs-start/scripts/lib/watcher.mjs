@@ -7,10 +7,8 @@ import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
 import { lastRoundAt } from './searchstate.mjs';
 import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
-import { routedRounds } from './routed.mjs';
 import { prepareInCode } from './prepare.mjs';
 import { logWake } from './runlog.mjs';
-import { unattendedBatchOpen } from './work.mjs';
 import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
 import { UPDATED_LINE, handover, orphaned } from './handover.mjs';
 import { checkDue, runUpdateCheck } from './updates.mjs';
@@ -30,7 +28,7 @@ export { orphaned };
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
 
-// One tick: heartbeat, the careers lookups and kept paid results, compaction, then say something only if work is due.
+// One tick: heartbeat, compaction, then say something only if work is due.
 // Returns the lines to print. A quiet tick returns none.
 export async function tick(ctx) {
   const { holder, now = Date.now(), fetchImpl, startHash } = ctx;
@@ -44,14 +42,6 @@ export async function tick(ctx) {
   if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
   if (h.state === 'replaced' && !(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) return { lines: [UPDATED_LINE], stop: true };
   const profile = readProfile();
-  // With Tenjin ready, the careers lookups and the kept paid results run in code, never inside an open unattended batch.
-  if (fetchImpl && profile.search && profile.search.role && (loadState().tenjin || {}).status === 'ready' && !unattendedBatchOpen()) {
-    try {
-      await routedRounds({ profile, fetch: fetchImpl, now, client: ctx.routerClient });
-    } catch (e) {
-      updateState((st) => { st.held = [...st.held.filter((h) => !String(h.detail).startsWith('routed:run')), { reason: 'source_empty', detail: `routed:run: ${e.message}` }]; });
-    }
-  }
   const s2 = loadState();
   if (!s2.lastCompactAt || now - Date.parse(s2.lastCompactAt) >= DAY) {
     try {
@@ -113,7 +103,7 @@ export async function tick(ctx) {
     for (const id of upkeepIds) if (fresh.includes(`upkeep:${id}:1`)) counts.upkeep = (counts.upkeep || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
-    lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.${counts.new_job ? ' The check takes a count: J work --check <n> (references/search.md).' : ''}`);
+    lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.`);
   }
   const sent = newNotify && (fresh.length || notifyOnly);
   updateState((state) => {
