@@ -68,6 +68,18 @@ export function missingFromResume(profile) {
   return Object.fromEntries(Object.entries(found).filter(([k]) => saved[k] === undefined || String(saved[k]).trim() === ''));
 }
 
+// A new resume replaces the contact facts the old one gave. A saved fact that is what the old resume yields (the same email, phone number
+// or profile handle, in any spelling) came from it: it goes, and missingFromResume takes the new resume's own, or the person is asked. A
+// fact the person set to something else stays. When the new text comes in a second call (a PDF the model reads), the first call has
+// already dropped them. Returns the facts to save.
+const factKeyOf = (k, v) => { const t = String(v ?? '').trim().toLowerCase(); return k === 'phone' ? t.replace(/\D/g, '').slice(-10) : k === 'email' ? t : t.replace(/^.*?(?:linkedin\.com\/in|github\.com)\//, '').replace(/[/?#].*$/, ''); };
+export function factsAfterResume(before, after) {
+  const facts = before && before.facts;
+  const gave = String((before && before.resumeText) || '') === String((after && after.resumeText) || '') ? {} : resumeFacts(before);
+  const from = Object.keys(gave).filter((k) => facts && facts[k] !== undefined && factKeyOf(k, facts[k]) === factKeyOf(k, gave[k]));
+  return from.length ? Object.fromEntries(Object.entries(facts).filter(([k]) => !from.includes(k))) : facts;
+}
+
 // Saves what missingFromResume finds as profile facts, as `J fact set` would, and returns the facts with the one line that says so (a statement
 // for the person). One function for the sheet commands and for upkeep. Null when there is nothing to take or the profile would not validate.
 const FACT_WORDS = { email: 'email', phone: 'phone number', linkedin: 'LinkedIn link', github: 'GitHub link' };
