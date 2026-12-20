@@ -12,9 +12,11 @@ const YEAR = /^(?:year|years|yr|yrs|annum|annual|annually|yearly)$/i;
 // a period word on its own ("Day rate", "hours"), a period adjective ("biweekly"), or Lever's one-time pay
 const PERIOD_WORD = /\b(?:hours?|hrs?|days?|weeks?|wks?|months?|(?:hour|dai|week|bi-?week|fortnight|month|bi-?month|semi-?month|quarter)ly|one[- ]time)\b/i;
 const RANGE = /\d\s?[kK]?\s*(?:[A-Z]{3}\s*)?(?:-|\u2013|\u2014|to)\s*(?:[A-Z]{3}\s*)?(?:[A-Z]{0,3}[$€£])?\s*\d/;
+// Does the text name a period other than the year? The board readers keep such words with the amount by this same check (boards.mjs).
+export const otherPeriod = (text) => { const t = String(text || ''); return PERIOD_WORD.test(t) || [...t.matchAll(PERIOD)].some((m) => !YEAR.test(m[1])); };
 export function payAmounts(text) {
   const t = String(text || '');
-  if (PERIOD_WORD.test(t) || [...t.matchAll(PERIOD)].some((m) => !YEAR.test(m[1]))) return null;
+  if (otherPeriod(t)) return null;
   const codes = t.match(/\b[A-Z]{3}\b|[A-Z]{1,3}\$|[$€£]/g) || [];
   const signs = [...new Set(codes.map((c) => SIGNS[c] || null))];
   if (signs.length !== 1 || !signs[0]) return null;

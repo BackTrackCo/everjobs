@@ -344,6 +344,8 @@ test('a posted pay by another period, or two amounts that are not one range, is 
   const lever = (salaryRange) => normalizeLever([{ id: 'x', text: 'T', categories: {}, descriptionPlain: 'x', salaryRange }], { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
   const asked = [
     gh('Pay range: $4,000 - $5,000 every two weeks.'),
+    gh('Pay range: $4,000 - $5,000 every 2 weeks.'),
+    gh('Pay range: $4,000 - $5,000 every other week.'),
     lever({ min: 4000, max: 5000, currency: 'USD', interval: 'bi-week-salary' }),
     lever({ min: 5000, max: 9000, currency: 'USD', interval: 'per-month-salary' }),
     lever({ min: 10000, max: 20000, currency: 'USD', interval: 'one-time' }),

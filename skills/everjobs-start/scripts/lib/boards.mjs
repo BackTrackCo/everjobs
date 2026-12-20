@@ -1,5 +1,6 @@
 import { guardedFetch } from './net.mjs';
 import { normalizeUrl } from './dedupe.mjs';
+import { otherPeriod } from './joblines.mjs';
 
 // URL parsing -----------------------------------------------------------
 // A job id that is cut (a link that ends with an ellipsis, a Greenhouse id that is not a number, or the start of a UUID that is not whole) is not
@@ -130,13 +131,20 @@ const OTHER_CURRENCIES = new RegExp(`^(?:\\s*\\/\\s*(?:(?:${CODE}|${SIGN})\\s?${
 const PERIOD_WORD = '(hourly|daily|weekly|bi-?weekly|monthly|annual|yearly)';
 const PERIOD_BEFORE = new RegExp(`\\b(?:${PERIOD_WORD}\\s+(?:base\\s+)?(?:pay|rate|wage|salary|compensation)\\b[^.\\d]{0,30}|${PERIOD_WORD}(?:\\s+[a-z]+){1,2}\\s*(?:of|is|:)?|per\\s+(hour|day|week|two\\s+weeks|month)\\s*:?)\\s*$`, 'i');
 const PERIOD_OF = { hr: 'hour', hour: 'hour', h: 'hour', hourly: 'hour', day: 'day', daily: 'day', week: 'week', wk: 'week', weekly: 'week', 'two weeks': 'two weeks', biweekly: 'two weeks', 'bi-weekly': 'two weeks', month: 'month', mo: 'month', monthly: 'month' };
+// Any other period in the words right after the amount (up to four, before any punctuation) stays as the posting wrote it ("every 2
+// weeks", "paid every other week", "fortnightly"), so nothing reads that pay as yearly. The sheet's own check (joblines.mjs) decides what
+// names a period; words that name none, or the year, add nothing.
+const WORDS_AFTER = /^,?\s?(\/?\s*(?:[a-z0-9-]+\s+){0,3}[a-z][a-z-]*)/i;
 function periodOf(t, from, end) {
   const rest = t.slice(end, end + 120);
-  const a = PERIOD_AFTER.exec(rest.slice(OTHER_CURRENCIES.exec(rest)[0].length));
+  const after = rest.slice(OTHER_CURRENCIES.exec(rest)[0].length);
+  const a = PERIOD_AFTER.exec(after);
   const b = a ? null : PERIOD_BEFORE.exec(t.slice(Math.max(0, from - 60), from));
   const word = a ? a[1] || a[2] : b && (b[1] || b[2] || b[3]);
   const p = word && PERIOD_OF[word.toLowerCase().replace(/\s+/g, ' ')];
-  return p ? ` per ${p}` : '';
+  if (p) return ` per ${p}`;
+  const raw = !word && WORDS_AFTER.exec(after);
+  return raw && otherPeriod(raw[1]) ? ` ${raw[1].trim().replace(/\s+/g, ' ')}` : '';
 }
 const amountOf = (n) => (/k$/i.test(n) ? parseFloat(n) * 1000 : /^\d{1,3}(?:\.\d{3})+$/.test(n) ? Number(n.replace(/\./g, '')) : parseFloat(n.replace(/,/g, '')));
 function salaryText(t, m) {

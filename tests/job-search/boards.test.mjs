@@ -202,6 +202,7 @@ test('a pay by the hour, day, week, two weeks or month keeps its period, so the 
   assert.equal(gh('Base pay: $5,000 monthly.'), '$5,000 per month', 'the m of monthly is not millions');
   assert.equal(gh('Monthly salary: \u20ac5,000 - \u20ac6,000.'), '\u20ac5,000 - \u20ac6,000 per month', 'a pay word right before names it');
   assert.equal(gh('Pay range: $4,000 - $5,000 every two weeks.'), '$4,000 - $5,000 per two weeks');
+  assert.equal(gh('Pay range: $4,000 - $5,000 every 2 weeks.'), '$4,000 - $5,000 every 2 weeks', 'a period the reader does not name stays as written');
   assert.equal(gh('Salary: $150,000 - $180,000 USD per year.'), '$150,000 - $180,000 USD', 'a pay by the year, as before');
 });
 
