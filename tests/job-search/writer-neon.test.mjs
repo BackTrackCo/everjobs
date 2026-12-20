@@ -668,6 +668,44 @@ test('an incomplete or unreadable Neon part names the same part id in the Opus r
   assert.deepEqual(state.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
 });
 
+test('a paid writer\'s settled spend is recorded once: refused Opus answers record nothing, the same command with an answer that reads saves the part and its spend, and a replay adds nothing', async () => {
+  const job = await fresh('ready', ['writing']);
+  const { id } = J('write-prompt', '--round').json.parts[0];
+  const bad = path.join(home, 'opus-unread.txt');
+  fs.writeFileSync(bad, 'I cannot answer this.');
+  // the paid writer's answer does not read: the Opus call it prints carries the part id and the settled spend
+  const neon = J('write-result', '--round', '--result', bad, '--part-id', id, '--writer', 'neon', '--spent', '212000');
+  assert.equal(neon.code, 4, neon.stdout);
+  const opusFlags = neon.json.next.split(' --result <file> ')[1].split(' ');
+  const handIn = (file) => J('write-result', '--round', '--result', file, ...opusFlags);
+  for (let n = 0; n < 2; n++) assert.notEqual(handIn(bad).code, 0, 'an Opus answer that is not JSON is refused');
+  let st = store.loadState();
+  assert.deepEqual([st.paidCalls, st.writing, st.held], [[], undefined, []], 'nothing recorded');
+  assert.deepEqual([st.jobs[job.key].status, st.jobs[job.key].needsWriting], ['shortlisted', true]);
+  // the same command with an answer that reads saves the part and its spend once
+  const good = result(job, 'opus-after-refusal.json');
+  const saved = handIn(good);
+  assert.equal(saved.code, 0, saved.stdout);
+  assert.equal(saved.json.alreadySaved, undefined);
+  assert.notEqual(store.loadState().jobs[job.key].status, 'shortlisted', 'the job is written');
+  assert.equal(handIn(good).json.alreadySaved, true);
+  assert.equal(handIn(bad).json.alreadySaved, true, 'a late unreadable copy changes nothing either');
+  st = store.loadState();
+  assert.deepEqual(st.writing.rounds.map(({ writer, fallback, cents }) => [writer, fallback, cents]), [['opus', 'parse', 21.2]]);
+  assert.deepEqual(st.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
+  // one job's answers: a refused Opus answer records nothing, so the spend comes in once with the answer that reads
+  const two = await round(2);
+  const qf = path.join(home, 'one-qs.json');
+  fs.writeFileSync(qf, JSON.stringify(QS));
+  const one = (file) => J('write-result', two.key, '--questions', qf, '--result', file, '--writer', 'opus', '--fallback', 'parse', '--spent', '100000');
+  assert.notEqual(one(bad).code, 0);
+  const answer = path.join(home, 'one-good.json');
+  fs.writeFileSync(answer, JSON.stringify({ 'First name': 'Ada', 'Why this team?': 'I like compilers.' }));
+  assert.equal(one(answer).code, 0);
+  st = store.loadState();
+  assert.deepEqual([st.writing.rounds.length, st.paidCalls.map(({ n }) => n)], [2, [2]]);
+});
+
 test('an Opus round that leaves a lead out hands back what is missing, the lead stays pending, and the prompt asks for every lead', async () => {
   const j = await fresh('ready', ['writing']);
   store.updateState((s) => { s.leads = [{ url: 'hn:777', key: 'hn:777', source: 'hn', channel: 'email', author: 'poster', handle: null, email: 'jobs@acme.test', emailFromPost: true, employer: 'Acme', role: 'PM', place: '', excerpt: 'Acme hires.', postText: 'Acme hires.', status: 'new', intro: null, joinedJob: null }]; });

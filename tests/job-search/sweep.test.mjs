@@ -95,6 +95,17 @@ test('a board that drops a second place changes the job: the old place verdict g
   assert.equal(store.loadState().jobs[key].hash, h);
 });
 
+test('a job stored under the old Greenhouse host stays one job when its board is read under the new host, and a changed place still sends it back to review', () => {
+  const old = 'https://boards.greenhouse.io/acme/jobs/78';
+  const read = (rawLocation, place) => ({ url: 'https://job-boards.greenhouse.io/acme/jobs/78', ats: 'greenhouse', board: 'greenhouse:acme', sourceId: '78', title: 'Backend Engineer', company: 'Acme', city: place, region: '', country: '', remote: false, type: '', salary: null, desc: 'build things', rawLocation, place: `${place}|` });
+  const stored = { ...read('Berlin', 'Berlin'), url: old, key: old, hash: 'h-old', reviewedHash: 'h-old', status: 'reviewed', placeFit: 'yes', placeFitFor: ['Berlin'], firstSeen: new Date().toISOString(), warnings: [], parked: null };
+  store.updateState((s) => { s.jobs = { [old]: stored }; require_merge(s, [read('Toronto', 'Toronto')]); });
+  const jobs = Object.values(store.loadState().jobs);
+  assert.deepEqual(jobs.map((j) => j.key), [old], 'one job, under the key it was stored with');
+  assert.equal(jobs[0].placeFit, undefined, 'the place verdict goes, so sending automatically cannot use it');
+  assert.equal(jobs[0].reviewAgain, true);
+});
+
 test('the window runs from the last routed search, at most 14 days, and 14 days when there was none', () => {
   assert.equal(sweep.catchUpDays(null, NOW), 14);
   assert.equal(sweep.catchUpDays(new Date(NOW - 40 * 864e5).toISOString(), NOW), 14);
