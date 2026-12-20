@@ -175,17 +175,10 @@
     "ai_use"
   ],
   "lessonEffects": [
-    "host_last",
-    "host_attended",
     "company_attended",
     "fewer_queries"
   ],
   "lessonTriggers": {
-    "captcha_stops_on_host": {
-      "count": 2,
-      "windowDays": 7,
-      "effect": "host_attended"
-    },
     "form_broke_fill": {
       "effect": "company_attended"
     },
@@ -198,6 +191,7 @@
     30,
     60
   ],
+  "captchaPauseMinutes": 30,
   "sweep": {
     "maxCatchUpDays": 14,
     "defaultHour": 7

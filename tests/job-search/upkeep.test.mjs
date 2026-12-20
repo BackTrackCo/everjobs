@@ -455,3 +455,25 @@ test('a stored need that waits for nothing, a careers_page need and a kept resul
   J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'said once, then nothing is needed');
 });
+
+test('an update removes the saved bot-check lessons and frees the jobs they held; a bot-check stop and other lessons stay', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  const later = new Date(Date.now() + 30 * 864e5).toISOString();
+  fs.writeFileSync(path.join(dir, 'rules.json'), JSON.stringify({ rules: [], lessons: [
+    { id: 'l1', effect: 'host_attended', subject: 'lever', evidence: ['a'], expires: later, text: 'jobs there wait' },
+    { id: 'l2', effect: 'host_last', subject: 'lever', evidence: ['a'], expires: later, text: 'go last' },
+    { id: 'l3', effect: 'company_attended', subject: 'Hooli', evidence: ['b'], expires: later, text: 'Hooli waits' },
+  ] }));
+  const a = mkJob({ key: 'a', status: 'apply_ready', parked: { key: 'a@h1', reasons: ['lesson_host_attended'] } });
+  const b = mkJob({ key: 'b', status: 'apply_ready', parked: { key: 'b@h1', reasons: ['captcha', 'lesson_host_attended'] } });
+  patchState((s) => { s.jobs = { a, b }; });
+  assert.equal(J('start', 'status').code, 0);
+  const rules = JSON.parse(fs.readFileSync(path.join(dir, 'rules.json'), 'utf8'));
+  assert.deepEqual(rules.lessons.map((l) => l.id), ['l3']);
+  const st = store.loadState();
+  assert.equal(st.jobs.a.parked, null);
+  assert.deepEqual(st.jobs.b.parked.reasons, ['captcha']);
+  J('notes', 'seen');
+  assert.equal(J('start', 'status').json.upkeep, undefined, 'nothing is needed after that');
+});

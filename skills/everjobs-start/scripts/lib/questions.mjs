@@ -473,7 +473,7 @@ export function approvalLines(job) {
   const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
   return { said, wrote, drafted };
 }
-export function approvalPage(job, { chromeOff = false, header = null, intro = '' } = {}) {
+export function approvalPage(job, { chromeOff = false, header = null, intro = '', ask = 'Send it?', options = PAGE_OPTIONS } = {}) {
   const { said, wrote } = approvalLines(job);
   const body = [
     ...(intro ? [intro, ''] : []),
@@ -481,9 +481,9 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
     ...said,
     ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
     '',
-    'Send it?',
+    ask,
   ].join('\n');
-  return chromeQ(header || String(job.company).slice(0, 12), body, PAGE_OPTIONS, { chromeOff, needs: [SEND_IT] });
+  return chromeQ(header || String(job.company).slice(0, 12), body, options, { chromeOff, needs: [SEND_IT] });
 }
 // What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
 const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
@@ -581,11 +581,22 @@ export function laterQuestion({ unchanged = 0 } = {}) {
 
 // Before the first application goes out on the person's own: the one form the test fill (dry run) filled, as an approval page.
 export const TEST_FORM_INTRO = 'Here is one filled form, so you can see how I answer. Nothing goes out on my own until you say yes.';
+// A bot check stopped the test form after the fill (`J stop --kind captcha --filled`): only the person can submit it, in Chrome, so the page
+// offers no send. Their yes is to how the form is answered: the next forms go out on their own.
+const TEST_FORM_CHECKED = 'A bot check stopped it after I filled it, so only you can submit it: finish the check in Chrome and press submit.';
+const NEXT_ONES_YES = 'Yes, send the next ones';
 export function testFormQuestion(job, { chromeOff = false } = {}) {
+  const checked = Boolean(job.fillReady && job.fillReady.captcha);
+  const [, change, skip] = PAGE_OPTIONS;
+  const yes = checked
+    ? { [NEXT_ONES_YES]: `J dryrun confirm: the next ones go out on my own. This one waits in Chrome for the person; when they say they submitted it, J submitted ${job.key}` }
+    : { [SEND_IT]: `J dryrun confirm, then J approve ${job.key}: this one goes out now, and the next ones on my own` };
   return {
-    questions: [approvalPage(job, { chromeOff, intro: TEST_FORM_INTRO })],
+    questions: [checked
+      ? approvalPage(job, { chromeOff, intro: `${TEST_FORM_INTRO} ${TEST_FORM_CHECKED}`, ask: 'Do these answers look right?', options: [{ label: NEXT_ONES_YES, description: 'You submit this one in Chrome. I send the next ones on my own.' }, change, skip] })
+      : approvalPage(job, { chromeOff, intro: TEST_FORM_INTRO })],
     key: job.key,
-    record: { [SEND_IT]: `J dryrun confirm, then J approve ${job.key}: this one goes out now, and the next ones on my own`, 'Change something': `make the change they name (J answer add --key ${job.key} --label "<field>" --value "<their words>"), then J ask dryrun again`, 'Not this one': `J approve ${job.key} --withdraw --skip "<their words, or not this one>": the next round fills another form for them to see` },
+    record: { ...yes, 'Change something': `make the change they name (J answer add --key ${job.key} --label "<field>" --value "<their words>"), then J ask dryrun again`, 'Not this one': `J approve ${job.key} --withdraw --skip "<their words, or not this one>": the next round fills another form for them to see` },
     next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
   };
 }
