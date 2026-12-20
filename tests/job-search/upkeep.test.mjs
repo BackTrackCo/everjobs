@@ -220,11 +220,40 @@ test('an install from before answers were kept per job: the pay one form saved f
   const st = store.loadState();
   assert.equal(st.jobs[beta.key].sheet.fields.some((f) => f.value === 'For Acme.'), false, 'Acme\'s answer is gone from Beta\'s form');
   assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
-  // a target the person set on purpose stays
+  // the old evidence is used once: the person can set the same number back as their target, and it stays
   J('notes', 'seen');
-  J('fact', 'set', 'salary_expectation', '€80,000');
+  J('fact', 'set', 'salary_expectation', '90000');
   J('start', 'status');
-  assert.equal(readProfile().facts.salary_expectation, '€80,000');
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, '90000');
+});
+
+test('a pay the person gives for one job never removes the target they set, even when it is the same number', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary in euros';
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/3', status: 'prepared', questions: [{ label: PAY, required: true, type: 'input_text' }] });
+  store.updateState((s) => { s.jobs = { [job.key]: job }; });
+  assert.equal(J('answer', 'add', '--key', job.key, '--label', PAY, '--value', '90000').code, 0);
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, '90000');
+});
+
+test('an install from before: a ready form that sent the target as the pay the person earns now is built again and asks', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
+  const NOW = 'Current base salary';
+  // the old code's map and sheet: the target filled the pay they earn now
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/4', company: 'Beta', status: 'apply_ready', questions: [{ label: NOW, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [NOW]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: NOW, value: '$150,000', tag: 'fact', required: true }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label), j.sheet.passed], [[], [NOW], false], 'asked, never the target');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
+  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
 });
 
 test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {

@@ -17,7 +17,7 @@ import { answersFile, loadAnswers } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { buildSheet, sourceOf } from './sheet.mjs';
+import { PAY_KINDS, buildSheet, sourceOf } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -97,21 +97,23 @@ const copyOffLine = (p, u = p.unattended) => {
   return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
 };
 
-// Before answers were kept per job, a pay typed on one form was also saved as the target for every form, and a ready form could hold an
-// answer given for another job. The target came from a form when that form's typed pay answer holds the same value (a target set with
-// J fact set never came with one). A ready form is built again when an answer it holds, or its pay once that target goes, changes.
-const isPay = (job, label) => (sourceOf(job, { label }) || {}).source === 'salary_expectation';
-const formPay = (profile, raw, answers) => {
+// Before answers were kept per job, a pay typed on one form was saved for every form: as the target, and as an answer. Such an old answer
+// (typed, with no per-job mark, on a pay question of a job still in the state) is marked for its own job, once; when it holds the target's
+// value, the target came from it and goes. A pay given for one job now is always marked, so a target the person sets later is never taken
+// for one. A ready form is built again when an answer on it changes, or a pay that the old code filled (a pay with no `from`: the target in
+// "Current base salary" too) or that came from the removed target.
+const isPay = (job, label) => PAY_KINDS.includes((sourceOf(job, { label }) || {}).source);
+const oldPay = (raw, answers) => { const jobs = (raw && raw.jobs) || {}; return answers.filter((e) => e && e.how === 'typed' && !e.perJob && jobs[e.source] && isPay(jobs[e.source], e.q)); };
+const formPay = (profile, old) => {
   const pay = String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
-  const jobs = (raw && raw.jobs) || {};
-  return pay && answers.some((e) => e && e.how === 'typed' && String(e.answer).trim() === pay && jobs[e.source] && isPay(jobs[e.source], e.q)) ? pay : null;
+  return pay && old.some((e) => String(e.answer).trim() === pay) ? pay : null;
 };
 const staleSheet = (j, profile, answers, payGone = false) => {
   if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.questions) return null;
   const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
   const now = new Map(sheet.fields.map((f) => [f.label, f.value]));
   const built = new Set(j.questions.map((q) => q.label));
-  return (j.sheet.fields || []).some((f) => built.has(f.label) && (f.tag === 'answer' || (payGone && isPay(j, f.label))) && now.get(f.label) !== f.value) ? sheet : null;
+  return (j.sheet.fields || []).some((f) => built.has(f.label) && (f.tag === 'answer' || (isPay(j, f.label) && (payGone || !f.from))) && now.get(f.label) !== f.value) ? sheet : null;
 };
 
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
@@ -265,15 +267,22 @@ export const ITEMS = [
   },
   {
     id: 'answers_per_job', kind: 'code',
-    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return Boolean(formPay(profile, raw, answers)) || jobsOf(raw).some((j) => staleSheet(j, profile, answers)); },
+    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return oldPay(raw, answers).length > 0 || jobsOf(raw).some((j) => staleSheet(j, profile, answers)); },
     run: () => {
-      const answers = loadAnswers().entries;
+      const store = loadAnswers();
+      const answers = store.entries;
       let profile = readProfile();
-      const pay = formPay(profile, loadState(), answers);
+      const old = oldPay(loadState(), answers);
+      const pay = formPay(profile, old);
       if (pay) {
         const { salary_expectation: _gone, ...facts } = profile.facts;
         profile = { ...profile, facts };
         writeJsonAtomic(profileFile(), profile);
+      }
+      // the old answers are for their own job from now on, so this runs once
+      if (old.length) {
+        for (const e of old) e.perJob = true;
+        writeJsonAtomic(answersFile(), store);
       }
       let n = 0;
       updateState((s) => {
@@ -290,7 +299,7 @@ export const ITEMS = [
         }
       });
       return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want for every job, or each form asks.`,
-        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' ') || null;
+        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again under the new rules: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}, and pay comes only from your target kept inside the posted range, or from you.`].filter(Boolean).join(' ') || null;
     },
   },
   {
