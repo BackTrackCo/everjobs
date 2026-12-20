@@ -20,7 +20,7 @@ import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
-import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.mjs';
+import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
@@ -319,6 +319,9 @@ function roundWriterFallback(part, flags, gaps) {
   };
 }
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
+// An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
+// open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
+const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
   recordWriting(s, { writer: wf.writer, answers, applications, intros, cents: wf.cents, fallback: wf.fallback });
@@ -343,9 +346,8 @@ function laterAskPayload(attendedFlag = true) {
   return la ? limitPayload(la) : null;
 }
 // Taken before a change that can move the cost of the running paid features: undefined unless Tenjin is ready in an attended turn.
-function costBefore() {
-  const st = loadState();
-  if ((st.tenjin || {}).status !== 'ready' || (batch.isActive() && batch.batchMode() === 'unattended')) return undefined;
+function costBefore(st) {
+  if ((st.tenjin || {}).status !== 'ready' || (batch.isActive(Date.now(), st) && batch.batchMode(st) === 'unattended')) return undefined;
   return runningMonth(st, readProfile(), loadOverlay(), Date.now());
 }
 // What any command that moved the cost of the running paid features prints, added by out() with no per-command code: the budget raise as
@@ -768,13 +770,12 @@ const commands = {
     return out(loadOverlay().lessons);
   },
 
-  // Arm: reclaim a stale lease and say what to start. The watcher itself is `J watch`, started with the Bash tool's
+  // Arm: say what to start (`J watch` reclaims a stale lease). The watcher itself is `J watch`, started with the Bash tool's
   // run_in_background and started again after each round; its exit is what wakes the session.
   async arm() {
-    const now = Date.now();
-    const st = loadState();
-    if (st.lease && leaseFresh(st.lease, now) && watcherStatus(st, now).running) return out({ armed: false, running: true, heldBy: st.lease.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
-    updateState((s) => { if (s.lease) s.lease = null; s.watcherEver = true; });
+    const ws = watcherStatus(loadState());
+    if (ws.running) return out({ armed: false, running: true, heldBy: ws.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
+    updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
   async work(_, flags) {
@@ -1502,11 +1503,14 @@ const commands = {
       if (flags['part-id'] !== undefined && !rec) return out({ error: 'unknown writer part id' }, 2);
       if (rec?.done) return out(alreadySavedPart(rec));
       let r;
+      let text;
       try {
-        r = parseRoundResult(fs.readFileSync(flags.result, 'utf8'));
+        text = fs.readFileSync(flags.result, 'utf8');
+        r = parseRoundResult(text);
       } catch (e) {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
-        throw e;
+        if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
+        return out(refusedWriterResult, 2);
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
@@ -1556,21 +1560,15 @@ const commands = {
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. Only a result that is not JSON
-    // stops the job, and the stop names the fields it leaves without an answer.
-    const unread = Boolean(r.problems._);
+    if (r.problems._) return out(refusedWriterResult, 2);
+    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built.
     updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
-      if (unread) {
-        job.status === 'shortlisted' && (job.status = 'stopped');
-        const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
-        s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed${need.length ? ` for ${need.join(', ')}` : ''}` });
-      }
     });
-    return out({ ...r, ok: !unread }, unread ? 4 : 0);
+    return out({ ...r, ok: true });
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
@@ -3055,12 +3053,13 @@ async function main() {
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
   // A profile or a state that holds a field from an older version still runs: upkeep (lib/upkeep.mjs) lists what is left to do.
-  // A command that changes what a submit may do is refused while a batch is open, whoever calls it.
-  if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(), flags) && batch.isActive()) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
-  if (!['watch', 'arm'].includes(cmd)) costStart = costBefore();
+  // A command that changes what a submit may do is refused while a batch is open, whoever calls it. The checks before the command
+  // read the state once.
+  const st = loadState();
+  if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(st), flags) && batch.isActive(Date.now(), st)) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
+  if (!['watch', 'arm'].includes(cmd)) costStart = costBefore(st);
   try {
     await commands[cmd](pos, flags);
-    if (cmd !== 'watch') touchLease();
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
     if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.

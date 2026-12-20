@@ -14,7 +14,8 @@ test('board URLs parse for each host, including gh_jid pages', () => {
   assert.deepEqual(parseBoardUrl('https://jobs.lever.co/1inch/abc-123/apply'), { ats: 'lever', region: 'us', token: '1inch', jobId: 'abc-123' });
   assert.deepEqual(parseBoardUrl('https://jobs.ashbyhq.com/Linear/uuid/application'), { ats: 'ashby', region: 'us', token: 'Linear', jobId: 'uuid' });
   assert.equal(parseBoardUrl('https://example.com/jobs/1'), null);
-  assert.equal(hostedUrl({ ats: 'greenhouse', token: 'figma', jobId: '123' }), 'https://boards.greenhouse.io/figma/jobs/123');
+  // boards.greenhouse.io answers 301 to job-boards.greenhouse.io (checked 2026-12-19): the link is built on the host the form is on.
+  assert.equal(hostedUrl({ ats: 'greenhouse', token: 'figma', jobId: '123' }), 'https://job-boards.greenhouse.io/figma/jobs/123');
 });
 
 test('tracking parameters and fragments never change the job key', () => {
@@ -30,7 +31,7 @@ test('recorded fixtures normalize to postings with the fields the sweep needs', 
     assert.ok(list.length > 0);
     for (const j of list) { assert.ok(j.title && j.url && j.company); assert.ok(Array.isArray(j.applyLinks) && j.applyLinks.length); assert.equal(typeof j.remote, 'boolean'); }
   }
-  assert.match(gh[0].url, /^https:\/\/boards\.greenhouse\.io\/figma\/jobs\/\d+$/);
+  assert.match(gh[0].url, /^https:\/\/job-boards\.greenhouse\.io\/figma\/jobs\/\d+$/);
   assert.match(lv[0].url, /^https:\/\/jobs\.lever\.co\/1inch\//);
   assert.match(ab[0].applyLinks[0], /^https:\/\/jobs\.ashbyhq\.com\/linear/i);
 });
