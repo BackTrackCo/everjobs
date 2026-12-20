@@ -5,9 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT, runJobs, tmpHome } from './helpers/env.mjs';
-import { NOTES } from '../../skills/everjobs-start/scripts/lib/notes.mjs';
-
-const LATEST = Math.max(...NOTES.map((n) => n.id));
+import { LATEST_NOTE } from '../../skills/everjobs-start/scripts/lib/notes.mjs';
 
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
@@ -88,9 +86,9 @@ test('the upkeep next text says "updated" only on an update: not on a fresh stat
   const fresh = seed(null);
   assert.ok(fresh.todo.find((t) => t.id === 'name'));
   assert.doesNotMatch(fresh.next, SENTENCE);
-  assert.match(seed({ schemaVersion: 1, upkeepStamp: 'older', notesSeen: LATEST }).next, SENTENCE, 'a changed stamp');
+  assert.match(seed({ schemaVersion: 1, upkeepStamp: 'older', notesSeen: LATEST_NOTE }).next, SENTENCE, 'a changed stamp');
   assert.match(seed({ schemaVersion: 1, notesSeen: 3 }).next, SENTENCE, 'no stamp and notes unseen');
-  assert.doesNotMatch(seed({ schemaVersion: 1, notesSeen: LATEST }).next, SENTENCE, 'no stamp and every note seen');
+  assert.doesNotMatch(seed({ schemaVersion: 1, notesSeen: LATEST_NOTE }).next, SENTENCE, 'no stamp and every note seen');
 });
 
 test('note 5 says where Job Search lives, once, with no command, and a new state has seen it', () => {
