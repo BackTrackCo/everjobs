@@ -8,8 +8,9 @@
 import { graph } from './graph.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { AI_USE, ackOf, isWork, sourceOf } from './sheet.mjs';
+import { AI_USE, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
+import { PAY_QUESTION } from './facts.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
@@ -273,7 +274,8 @@ export function writingSampleQuestion(profile = null) {
 // A missing fact with fixed answers (for example work authorization): a choice only with the form's own options, word for
 // word, when they fit (at most 3, plus "Skip this job"); otherwise a plain question that lists them. One without fixed answers
 // (a phone number, pay) is always a plain question.
-// A work question (`perJob`: the right to work, a visa, relocation) is answered for this job only, never reused.
+// A question whose answer depends on its job (`perJob`: the right to work, pay, a referral, where the job was found) is answered for this
+// job only, never reused.
 export function factQuestion({ label, options = [], perJob = false }) {
   const opts = options.filter(Boolean);
   const reuse = perJob ? '' : ', and reuse it for the same question';
@@ -390,7 +392,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   }
   const sheet = job.sheet || { fields: [], unanswered: [] };
   const application = [
-    ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`),
+    ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.from || f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
     ...(near ? [`warning: ${nearFacts(near)}`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
@@ -414,14 +416,18 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    const fq = u.ack === AI_USE ? aiUseCard(job, u, form) : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: isWork(job, { ...form, label: u.label }) });
+    // With no pay target saved, the pay is the general question (facts.mjs), never one form's: its answer is the target for every form.
+    const fq = u.ack === AI_USE ? aiUseCard(job, u, form)
+      : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
+        : u.factKey === 'salary_expectation' ? plain(PAY_QUESTION)
+          : factQuestion({ label: u.label, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, label: u.label }) });
     if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.label : undefined }) });
     else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name, for this job only; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -463,7 +469,7 @@ export function approvalLines(job) {
   for (const kind of ['Work status', 'Start date', 'Pay']) {
     // a form can ask more than one work question, so each work answer names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}`;
+      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
       said.push(line);
       if (f.tag === 'new_writing') drafted.push(line);
     }
