@@ -284,8 +284,9 @@ function partRecord(w) {
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
 }
-// Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved: a refreshed prompt adds
-// new parts and never rewrites the ones already issued. `--part-id <id>` names one; `--part <n>` is the nth part of the latest issue.
+// Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved or an Opus result
+// for it does not read: a refreshed prompt adds new parts and never rewrites the ones already issued. `--part-id <id>` names one; `--part <n>`
+// is the nth part of the latest issue.
 function issueParts(split) {
   return updateState((s) => {
     const rp = s.roundParts && Array.isArray(s.roundParts.issued) ? s.roundParts : { seq: 0, issued: [] };
@@ -308,6 +309,16 @@ function issuedPart(st, flags) {
   return null;
 }
 const alreadySavedPart = (part) => ({ ok: true, alreadySaved: true, part: part.id, next: 'this part was already saved; nothing changed and no spend was added' });
+// Closes a part with the cross-process state lock held, for a result that reads and one that does not: another process may have handed in the
+// same part. Returns the reply for a part that is unknown or already closed, else null. A replay changes nothing; a new try is a new prompt's part.
+function closePart(s, rec) {
+  if (!rec) return null;
+  const issued = issuedPart(s, { 'part-id': rec.id });
+  if (!issued) return { error: 'unknown writer part id' };
+  if (issued.done) return alreadySavedPart(issued);
+  issued.done = true;
+  return null;
+}
 function roundWriterFallback(part, flags, gaps) {
   const partFlag = part ? ` --part-id ${part.id}` : '';
   const spendFlag = flags.spent === undefined ? '' : ` --spent ${flags.spent}`;
@@ -1509,9 +1520,11 @@ const commands = {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
         if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
         // The Opus answer could not be read: each job the part asked to write counts it, as one job's answer does (the part's own jobs
-        // when it has a record, else the round as it stands). No work is saved and the part stays open; leads and contacts stay pending.
+        // when it has a record, else the round as it stands). No work is saved and the part closes; leads and contacts stay pending.
         // A paid writer's settled spend that came with it (`--spent`) is kept, as one job's answer keeps it: the retry is a new round.
-        return out(updateState((s) => {
+        const failed = updateState((s) => {
+          const closed = closePart(s, rec);
+          if (closed) return closed;
           if (cents !== null) {
             recordWriting(s, { writer, cents, fallback: flags.fallback || null });
             recordSpend(s, 'writing', cents);
@@ -1527,7 +1540,8 @@ const commands = {
             next.push(`${s.jobs[x.key].company}: ${line}`);
           }
           return { ok: false, problem: 'the writer\'s answer could not be read', ...(again.length ? { again } : {}), ...(stopped.length ? { stopped } : {}), next: next.length ? next.join('. ') : 'no job changed; the next round\'s writer call (J write-prompt --round) carries any work still due' };
-        }), 4);
+        });
+        return out(failed, failed.error ? 2 : failed.alreadySaved ? 0 : 4);
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
@@ -1535,12 +1549,9 @@ const commands = {
         if (gaps.length) return out(roundWriterFallback(rec, flags, gaps), 4);
       }
       const saved = updateState((s) => {
-        // Resolve the stable id again with the cross-process state lock held. Another process may have saved it.
-        const issued = rec && issuedPart(s, { 'part-id': rec.id });
-        if (rec && !issued) return { error: 'unknown writer part id' };
-        if (issued?.done) return alreadySavedPart(issued);
+        const closed = closePart(s, rec);
+        if (closed) return closed;
         const sheets = applyRoundDrafts(s, r.answers, profile, r.map);
-        if (issued) issued.done = true;
         const leads = saveLeadIntros(s, r.leads, { strict: false });
         let refused = s.__refusedLeadIntros || 0;
         delete s.__refusedLeadIntros;

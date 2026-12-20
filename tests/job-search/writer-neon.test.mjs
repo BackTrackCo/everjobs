@@ -668,6 +668,30 @@ test('an incomplete or unreadable Neon part names the same part id in the Opus r
   assert.deepEqual(state.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
 });
 
+test('a replay of an unreadable Opus part changes nothing: the job is due once and the spend is recorded once; a new round\'s part is the second failure', async () => {
+  const job = await fresh('ready', ['writing']);
+  const bad = path.join(home, 'opus-unread.txt');
+  fs.writeFileSync(bad, 'I cannot answer this.');
+  const handIn = (id) => J('write-result', '--round', '--result', bad, '--part-id', id, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  const first = J('write-prompt', '--round').json.parts[0].id;
+  const once = handIn(first);
+  assert.deepEqual([once.code, once.json.again], [4, [job.key]], once.stdout);
+  const replay = handIn(first);
+  assert.equal(replay.json.alreadySaved, true, replay.stdout);
+  let st = store.loadState();
+  assert.deepEqual([st.jobs[job.key].status, st.jobs[job.key].needsWriting, st.held], ['shortlisted', true, []]);
+  assert.deepEqual(st.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
+  assert.equal(st.writing.rounds.length, 1);
+  // a real second try comes from the next round's prompt, under a new part id, and stops the job
+  const second = J('write-prompt', '--round').json.parts[0].id;
+  assert.notEqual(second, first);
+  const twice = handIn(second);
+  assert.deepEqual([twice.code, twice.json.stopped], [4, [job.key]], twice.stdout);
+  st = store.loadState();
+  assert.equal(st.jobs[job.key].status, 'stopped');
+  assert.deepEqual(st.held.map((h) => h.key), [job.key]);
+});
+
 test('an Opus round that leaves a lead out hands back what is missing, the lead stays pending, and the prompt asks for every lead', async () => {
   const j = await fresh('ready', ['writing']);
   store.updateState((s) => { s.leads = [{ url: 'hn:777', key: 'hn:777', source: 'hn', channel: 'email', author: 'poster', handle: null, email: 'jobs@acme.test', emailFromPost: true, employer: 'Acme', role: 'PM', place: '', excerpt: 'Acme hires.', postText: 'Acme hires.', status: 'new', intro: null, joinedJob: null }]; });
