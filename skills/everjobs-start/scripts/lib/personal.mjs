@@ -68,26 +68,15 @@ export function missingFromResume(profile) {
   return Object.fromEntries(Object.entries(found).filter(([k]) => saved[k] === undefined || String(saved[k]).trim() === ''));
 }
 
-// A new resume replaces the contact facts the old one gave. A saved fact that is what the old resume yields (the same email, phone number
-// or profile handle, in any spelling) came from it: it goes, and missingFromResume takes the new resume's own, or the person is asked. A
-// fact the person set to something else stays. When the new text comes in a second call (a PDF the model reads), the first call has
-// already dropped them. Returns the facts to save.
-// Two phone numbers are the same when all their digits are, or when only one has a country code ("+" or "00" first) and its digits end
-// with the other's ("(207) 555-0100" and "+1 207 555 0100"). Two country codes are two numbers: when unsure, the person's fact stays.
-const phoneOf = (v) => { const t = String(v ?? '').trim(); return { digits: t.replace(/\D/g, ''), intl: /^(?:\+|00)/.test(t) }; };
-const samePhone = (a, b) => {
-  const [x, y] = [phoneOf(a), phoneOf(b)];
-  if (x.digits === y.digits) return true;
-  if (x.intl === y.intl) return false;
-  const [full, local] = x.intl ? [x, y] : [y, x];
-  return local.digits.length >= 7 && full.digits.endsWith(local.digits);
-};
-const handleOf = (k, v) => { const t = String(v ?? '').trim().toLowerCase(); return k === 'email' ? t : t.replace(/^.*?(?:linkedin\.com\/in|github\.com)\//, '').replace(/[/?#].*$/, ''); };
-const sameFact = (k, a, b) => (k === 'phone' ? samePhone(a, b) : handleOf(k, a) === handleOf(k, b));
+// A new resume replaces the contact facts the old one gave. Code takes a contact fact from the resume as the resume writes it
+// (takeResumeFacts), so a saved fact that is exactly what the old resume yields came from it: it goes, and missingFromResume takes the new
+// resume's own, or the person is asked. A fact in another spelling or with another number was set by the person and stays ("+44 20 7555
+// 0100" set over a resume's "(207) 555-0100"). When the new text comes in a second call (a PDF the model reads), the first call has already
+// dropped them. Returns the facts to save.
 export function factsAfterResume(before, after) {
   const facts = before && before.facts;
   const gave = String((before && before.resumeText) || '') === String((after && after.resumeText) || '') ? {} : resumeFacts(before);
-  const from = Object.keys(gave).filter((k) => facts && facts[k] !== undefined && sameFact(k, facts[k], gave[k]));
+  const from = Object.keys(gave).filter((k) => facts && facts[k] !== undefined && String(facts[k]).trim() === gave[k]);
   return from.length ? Object.fromEntries(Object.entries(facts).filter(([k]) => !from.includes(k))) : facts;
 }
 

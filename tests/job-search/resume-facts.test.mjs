@@ -62,15 +62,13 @@ test('a new resume replaces the contact facts the old one gave; a fact the perso
   const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
   fs.rmSync(profileFile, { force: true });
   J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\nana@old.example\nlinkedin.com/in/anarivera\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana', phone: '+49 151 0000 1111' } }));
-  // setup saves what it reads from the resume in its own spelling
-  J('fact', 'set', 'email', 'Ana@Old.example');
   const job = mkJob({ status: 'prepared', title: 'PM', company: 'Acme' });
   store.updateState((s) => { s.jobs = { [job.key]: job }; });
   const qf = path.join(home, 'q-new-resume.json');
   fs.writeFileSync(qf, JSON.stringify([...FORM, { label: 'LinkedIn', required: true, type: 'input_text' }, { label: 'Phone', required: true, type: 'input_text' }]));
   const valueOf = (label) => (store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === label) || {}).value;
   assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
-  assert.equal(valueOf('LinkedIn'), 'https://www.linkedin.com/in/anarivera');
+  assert.deepEqual([valueOf('Email'), valueOf('LinkedIn')], ['ana@old.example', 'https://www.linkedin.com/in/anarivera'], 'code takes them from the resume');
   // a new resume as text
   assert.equal(J('resume', 'set', '--text', 'Ana Rivera\nana@new.example\n').code, 0);
   const facts = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).facts;
@@ -87,19 +85,29 @@ test('a new resume replaces the contact facts the old one gave; a fact the perso
   assert.equal(valueOf('Email'), 'ana@third.example');
 });
 
-test('a new resume never replaces a phone number the person chose in another country, and still replaces its own in another spelling', () => {
+test('a new resume never replaces a phone number the person set, and replaces the one code took from the old resume', () => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.upkeepStamp = paths.codeHash(); });
   const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
-  const phone = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).facts.phone;
-  fs.rmSync(profileFile, { force: true });
-  J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\n+1 207 555 0100\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana' } }));
+  const job = mkJob({ status: 'prepared', title: 'PM', company: 'Acme' });
+  store.updateState((s) => { s.jobs = { [job.key]: job }; });
+  const qf = path.join(home, 'q-phone.json');
+  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Phone', required: true, type: 'input_text' }]));
+  const filled = () => { assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0); return (store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === 'Phone') || {}).value; };
+  const start = (resume) => { fs.rmSync(profileFile, { force: true }); J('profile', 'set', JSON.stringify({ resumeText: `Ana Rivera\n${resume}\n`, search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana' } })); };
+  // the person's UK number, whose digits end with the old resume's US number
+  start('(207) 555-0100');
   assert.equal(J('fact', 'set', 'phone', '+44 20 7555 0100').code, 0);
   assert.equal(J('resume', 'set', '--text', 'Ana Rivera\n+1 207 555 0188\n').code, 0);
-  assert.equal(phone(), '+44 20 7555 0100', 'the UK number the person set stays');
-  // the resume's own number, saved with its country code added
-  fs.rmSync(profileFile, { force: true });
-  J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\n(207) 555-0100\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana' } }));
-  assert.equal(J('fact', 'set', 'phone', '+1 207 555 0100').code, 0);
+  assert.equal(filled(), '+44 20 7555 0100', 'the number the person set stays');
+  // and after code took the old resume's number first
+  start('(207) 555-0100');
+  assert.equal(filled().replace(/\D/g, ''), '2075550100', 'code took the old resume\'s number');
+  assert.equal(J('fact', 'set', 'phone', '+44 20 7555 0100').code, 0);
   assert.equal(J('resume', 'set', '--text', 'Ana Rivera\n+1 207 555 0188\n').code, 0);
-  assert.equal(phone(), undefined, 'the old resume\'s number goes, and the next form takes the new one');
+  assert.equal(filled(), '+44 20 7555 0100');
+  // the number code took from the old resume goes, and the next form takes the new one
+  start('(207) 555-0100');
+  assert.equal(filled().replace(/\D/g, ''), '2075550100', 'code took the old resume\'s number');
+  assert.equal(J('resume', 'set', '--text', 'Ana Rivera\n+1 207 555 0188\n').code, 0);
+  assert.equal(filled(), '+1 207 555 0188');
 });
