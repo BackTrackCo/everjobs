@@ -349,3 +349,21 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, true, false]], next.refused || JSON.stringify(next.queue));
   J('batch', 'close');
 });
+
+test('a fill-only test fill with no bot check is not the test form: it waits for the person in Chrome, and the next round fills another test form', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  assert.equal(J('fillonly', a.key, 'on').code, 0);
+  J('batch', 'open', '--unattended');
+  const h = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly], [a.key, true, true], JSON.stringify(h.queue));
+  assert.equal(J('fill', 'done', a.key).code, 0);
+  J('batch', 'close');
+  assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" card for a form the skill never sends');
+  J('batch', 'open', '--unattended');
+  const next = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[b.key, true, false]], next.refused || JSON.stringify(next.queue));
+  J('batch', 'close');
+});

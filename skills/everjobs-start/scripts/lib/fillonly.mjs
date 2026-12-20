@@ -23,10 +23,12 @@ export function isFillOnly(job, overlay, profile = {}) {
 
 // A bot check that stopped this fill (`captcha`, set by `J stop --kind captcha --filled`) stays: a late or repeated `J fill done` is the same
 // filled tab, and only the person submits it. The job is filled again only after its sheet changes, which clears `fillReady`.
-export function markFillReady(state, key, now = Date.now()) {
+// `testFill` (apply.mjs isTestFill, read before the handout is cleared) keeps that the fill came from a test fill, so a bot check stop
+// after it still makes this form the test form. Without a bot check, a filled fill-only form is not the test form: the person submits it.
+export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
   const j = state.jobs[key];
   if (!j) throw new Error(`unknown job: ${key}`);
-  j.fillReady = { at: new Date(now).toISOString(), ...(j.fillReady && j.fillReady.captcha ? { captcha: true } : {}) };
+  j.fillReady = { at: new Date(now).toISOString(), ...(j.fillReady && j.fillReady.captcha ? { captcha: true } : {}), ...(testFill ? { testFill: true } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

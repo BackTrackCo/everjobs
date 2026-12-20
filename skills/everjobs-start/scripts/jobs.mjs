@@ -24,7 +24,7 @@ import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.m
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -1970,7 +1970,7 @@ const commands = {
   },
   async fill([sub, key]) {
     if (sub !== 'done') return out({ error: 'fill done <key>' }, 2);
-    return out(updateState((s) => { keepTestFill(s, key); return markFillReady(s, key); }));
+    return out(updateState((s) => markFillReady(s, key, Date.now(), { testFill: isTestFill(s, s.jobs[key]) })));
   },
   // The person says they submitted it.
   async submitted([key], flags) {
