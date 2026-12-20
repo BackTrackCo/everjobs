@@ -346,6 +346,8 @@ test('a posted pay by another period, or two amounts that are not one range, is 
     gh('Pay range: $4,000 - $5,000 every two weeks.'),
     gh('Pay range: $4,000 - $5,000 every 2 weeks.'),
     gh('Pay range: $4,000 - $5,000 every other week.'),
+    gh('Pay range: $4,000 - $5,000 (paid every 2 weeks).'),
+    gh('Base Pay (Monthly) $8,500 \u2014 $16,000 USD'), // DoorDash's fellows (Greenhouse, 2026-12-19)
     lever({ min: 4000, max: 5000, currency: 'USD', interval: 'bi-week-salary' }),
     lever({ min: 5000, max: 9000, currency: 'USD', interval: 'per-month-salary' }),
     lever({ min: 10000, max: 20000, currency: 'USD', interval: 'one-time' }),
