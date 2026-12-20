@@ -319,6 +319,9 @@ function roundWriterFallback(part, flags, gaps) {
   };
 }
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
+// An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
+// open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
+const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
   recordWriting(s, { writer: wf.writer, answers, applications, intros, cents: wf.cents, fallback: wf.fallback });
@@ -1483,11 +1486,14 @@ const commands = {
       if (flags['part-id'] !== undefined && !rec) return out({ error: 'unknown writer part id' }, 2);
       if (rec?.done) return out(alreadySavedPart(rec));
       let r;
+      let text;
       try {
-        r = parseRoundResult(fs.readFileSync(flags.result, 'utf8'));
+        text = fs.readFileSync(flags.result, 'utf8');
+        r = parseRoundResult(text);
       } catch (e) {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
-        throw e;
+        if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
+        return out(refusedWriterResult, 2);
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
@@ -1537,21 +1543,15 @@ const commands = {
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. Only a result that is not JSON
-    // stops the job, and the stop names the fields it leaves without an answer.
-    const unread = Boolean(r.problems._);
+    if (r.problems._) return out(refusedWriterResult, 2);
+    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built.
     updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
-      if (unread) {
-        job.status === 'shortlisted' && (job.status = 'stopped');
-        const need = asked.filter((q) => q.required).map((q) => `"${q.label}"`);
-        s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed${need.length ? ` for ${need.join(', ')}` : ''}` });
-      }
     });
-    return out({ ...r, ok: !unread }, unread ? 4 : 0);
+    return out({ ...r, ok: true });
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
