@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
@@ -50,6 +50,11 @@ const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j) || OLD_STATUSES.includes(j.status));
+// The bot-check lessons are gone (a bot check now pauses its site for minutes, apply.mjs): their saved lessons and the holds they left go.
+const BOT_LESSONS = ['host_attended', 'host_last'];
+const BOT_HOLD = 'lesson_host_attended';
+const botLessons = (o) => ((o && o.lessons) || []).filter((l) => BOT_LESSONS.includes(l.effect));
+const botHeld = (j) => ((j.parked && j.parked.reasons) || []).includes(BOT_HOLD);
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -210,6 +215,20 @@ export const ITEMS = [
         }
       });
       return 'I moved saved job records from an older version to the current fields.';
+    },
+  },
+  {
+    id: 'bot_check_lessons', kind: 'code',
+    needed: ({ overlay, raw }) => botLessons(overlay).length > 0 || jobsOf(raw).some(botHeld),
+    run: () => {
+      for (const l of botLessons(loadOverlay())) removeRule(l.id);
+      updateState((s) => {
+        for (const j of jobsOf(s).filter(botHeld)) {
+          const rest = j.parked.reasons.filter((r) => r !== BOT_HOLD);
+          j.parked = rest.length ? { ...j.parked, reasons: rest } : null;
+        }
+      });
+      return null;
     },
   },
   {
