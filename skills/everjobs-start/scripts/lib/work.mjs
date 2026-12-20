@@ -7,7 +7,6 @@ import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
-import { appliedBefore } from './import.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
@@ -245,7 +244,8 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
   const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
-  const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !appliedBefore(state, j)).sort(byMarkThenScore);
+  const applied = importMatcher(state);
+  const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return all;
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);

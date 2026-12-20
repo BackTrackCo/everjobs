@@ -5,7 +5,7 @@ import { verdictStale } from './wants.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
-import { applySystemOf, hostOf, isNeverAutomated } from './platforms.mjs';
+import { applySystemOf, hostOf, isNeverAutomated, systemHostsOf } from './platforms.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
@@ -152,6 +152,9 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
 // no site sees many forms at once from one browser; each job keeps its own claim, its own `J may-submit` check and its own stops.
 export const IN_FLIGHT_MS = 20 * 60000;
 export const inFlight = (job, now = Date.now()) => Boolean(job.inFlight && now - Date.parse(job.inFlight.at) < IN_FLIGHT_MS);
+// What the browser needs from the handout: every host the form may redirect to, and the sheet as it is now (the approval card can be
+// older), each field's label and value and a date's parts. The browser fills exactly these, plus the `alsoFill` of `J sheet check --live`.
+const applyPage = (job) => ({ hosts: systemHostsOf(job.employerPosting.url), fields: (job.sheet.fields || []).map((f) => ({ label: f.label, value: f.value, ...(f.parts ? { parts: f.parts } : {}) })) });
 export function applyNext(ctx) {
   const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
   const queue = [];
@@ -200,7 +203,7 @@ export function applyNext(ctx) {
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
-    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}) });
+    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}), ...applyPage(job) });
     busy.add(host);
     if (!all || dry || handouts.length >= room) break;
   }

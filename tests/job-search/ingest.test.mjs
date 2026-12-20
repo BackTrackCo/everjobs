@@ -27,7 +27,7 @@ test('a valid file: the Greenhouse posting is verified on its board and queued; 
   const s = store.loadState();
   const jobs = Object.values(s.jobs);
   const job = jobs.find((j) => j.employerPosting);
-  assert.equal(job.url, `https://boards.greenhouse.io/figma/jobs/${liveId}`);
+  assert.equal(job.url, `https://job-boards.greenhouse.io/figma/jobs/${liveId}`);
   assert.equal(job.board, 'greenhouse:figma');
   assert.equal(job.employerPosting.source, 'apply_link');
   const open = jobs.find((j) => !j.employerPosting && j.company === 'Globex');

@@ -355,6 +355,28 @@ test('the rest of the sending guard is unchanged by the one judging pass: each o
   assert.equal(f({ kept: true, placeFit: 'no', mark: 'possible', fit: 10 }), null, 'a job the person kept is theirs');
 });
 
+test('a handout names every host of its hiring system and carries the current sheet: label, value and parts, no tags', () => {
+  const fields = [
+    { label: 'Email', value: 'pat@example.test', tag: 'fact', required: true },
+    { label: 'Start date', value: 'March 2027', tag: 'answer', required: false, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
+    { label: 'Resume', value: '<resume>', tag: 'upload', required: true },
+  ];
+  // A job stored before the links moved to job-boards.greenhouse.io keeps its old link: the redirect lands on a host in the list.
+  const old = ready({ key: 'https://boards.greenhouse.io/acme/jobs/5', sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields } });
+  const own = ready({ ats: null, key: 'https://careers.acme.test/jobs/6', employerPosting: { url: 'https://careers.acme.test/jobs/6', system: 'employer_site', token: null, jobId: null } });
+  const s = stateWith(old, own);
+  for (const j of [old, own]) s.approvals[j.key] = { sheetHash: 'sh1' };
+  const byKey = Object.fromEntries(run(s, { all: true }).handouts.map((h) => [h.key, h]));
+  assert.deepEqual(byKey[old.key].hosts, ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io']);
+  assert.deepEqual(byKey[own.key].hosts, ['careers.acme.test'], 'a page on no known hiring system keeps its own host');
+  assert.deepEqual(byKey[old.key].fields, [
+    { label: 'Email', value: 'pat@example.test' },
+    { label: 'Start date', value: 'March 2027', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
+    { label: 'Resume', value: '<resume>' },
+  ]);
+  assert.deepEqual(byKey[own.key].fields, []);
+});
+
 test('the consent is the one yes of the switch: no later change of the person turns it off', () => {
   const s = store.emptyState();
   ap.recordConsent(s, profile(), NOW);
