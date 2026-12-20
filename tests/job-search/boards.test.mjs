@@ -5,6 +5,7 @@ import path from 'node:path';
 import { ROOT, fakeFetch, fixture } from './helpers/env.mjs';
 import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
 import { normalizeUrl } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
+import { payShort } from '../../skills/everjobs-start/scripts/lib/joblines.mjs';
 import { ALLOWED_HOSTS, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 
 test('board URLs parse for each host, including gh_jid pages', () => {
@@ -166,6 +167,7 @@ test('Ashby is asked for the pay, and a posting gives it as salary', () => {
   assert.equal(mk({ scrapeableCompensationSalarySummary: '$200K - $280K', compensationTierSummary: '$200K to $280K plus equity' }).salary, '$200K - $280K');
   assert.equal(mk({ compensationTierSummary: '$150K to $190K plus equity' }).salary, '$150K to $190K plus equity');
   assert.equal(mk({ summaryComponents: [{ compensationType: 'Salary', minValue: 150000, maxValue: 190000, currencyCode: 'USD', interval: '1 YEAR' }] }).salary, '150000-190000 USD/1 year');
+  assert.equal(payShort('150000-190000 USD/1 year'), '$150K–$190K', 'Ashby\'s yearly pay reads as a yearly range');
   assert.equal(mk(undefined).salary, null, 'no compensation: no pay, never a guess');
 });
 

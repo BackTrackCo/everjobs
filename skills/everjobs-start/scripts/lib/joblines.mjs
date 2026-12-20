@@ -18,9 +18,10 @@ export function payAmounts(text) {
   const codes = t.match(/\b[A-Z]{3}\b|[A-Z]{1,3}\$|[$€£]/g) || [];
   const signs = [...new Set(codes.map((c) => SIGNS[c] || null))];
   if (signs.length !== 1 || !signs[0]) return null;
-  const nums = (t.match(/\d[\d,.]*\s?[kK]?/g) || []).map((n) => (/k$/i.test(n.trim()) ? parseFloat(n) * 1000 : Number(n.replace(/[,\s]/g, '').replace(/\.(?=\d{3}\b)/g, ''))));
+  const s = t.replace(PERIOD, ' '); // a year named after a slash (Ashby's "/1 year") is no amount
+  const nums = (s.match(/\d[\d,.]*\s?[kK]?/g) || []).map((n) => (/k$/i.test(n.trim()) ? parseFloat(n) * 1000 : Number(n.replace(/[,\s]/g, '').replace(/\.(?=\d{3}\b)/g, ''))));
   if (!nums.length || nums.length > 2 || !nums.every((n) => Number.isFinite(n) && n >= 1000)) return null;
-  if (nums.length === 2 && !RANGE.test(t)) return null;
+  if (nums.length === 2 && !RANGE.test(s)) return null;
   return { sign: signs[0], amounts: nums };
 }
 // A yearly pay range as "$200K–$320K", else null, and the line leaves pay out.
