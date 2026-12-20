@@ -871,6 +871,7 @@ const commands = {
       const live = flags.live ? readJsonArg(flags.live) : null;
       { const bad = partsProblems(live || []); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       const unattendedTurn = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
+      const NOBODY_ASKED = 'nobody is asked in this turn: the job holds with one notification';
       const res = updateState((s) => {
         const job = s.jobs[key];
         // The browser's first step: a job the person skipped after it was handed out ("Not for me") is not filled at all. Read under
@@ -887,8 +888,8 @@ const commands = {
         const open = new Set((job.sheet.unanswered || []).map((u) => normLabelFn(u.label)));
         const r = checkJobSheet(job, live ? live.filter((f) => !open.has(normLabelFn(f.label))) : live, profile);
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
-        // job holds as ai_use_never before anything else is asked.
-        if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('ai_use_never')) return { ...r, held: 'ai_use_never', next: parkNext(['ai_use_never'], key) };
+        // job holds as ai_use_never before anything else is asked. A woken turn only holds it: the choice and the skip are the person's.
+        if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('ai_use_never')) return { ...r, held: 'ai_use_never', next: unattendedTurn ? NOBODY_ASKED : parkNext(['ai_use_never'], key) };
         if (!r.ok && (job.sheet.unanswered || []).some((u) => u.live || u.ack)) {
           // needs_facts, never a fill; an unattended turn is never asked
           park(job, ['needs_facts']);
@@ -896,7 +897,7 @@ const commands = {
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
           const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check

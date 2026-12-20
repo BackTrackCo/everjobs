@@ -217,4 +217,8 @@ test('with "never", a required box with no decline holds the live check before a
   // the same form read again names the box once
   assert.equal(J('sheet', 'check', key, '--live', live).json.held, 'ai_use_never');
   assert.deepEqual(store.loadState().jobs[key].sheet.aiUseNever, [AIRBNB]);
+  // a turn the watcher woke holds it too, and is not told to skip the job or change the person's choice
+  const woken = J('sheet', 'check', key, '--live', live, '--unattended');
+  assert.deepEqual([woken.json.held, woken.json.ask], ['ai_use_never', undefined], woken.stdout);
+  assert.doesNotMatch(woken.json.next, /--skip|rules add/);
 });
