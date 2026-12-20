@@ -86,3 +86,20 @@ test('a new resume replaces the contact facts the old one gave; a fact the perso
   assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
   assert.equal(valueOf('Email'), 'ana@third.example');
 });
+
+test('a new resume never replaces a phone number the person chose in another country, and still replaces its own in another spelling', () => {
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.upkeepStamp = paths.codeHash(); });
+  const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
+  const phone = () => JSON.parse(fs.readFileSync(profileFile, 'utf8')).facts.phone;
+  fs.rmSync(profileFile, { force: true });
+  J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\n+1 207 555 0100\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana' } }));
+  assert.equal(J('fact', 'set', 'phone', '+44 20 7555 0100').code, 0);
+  assert.equal(J('resume', 'set', '--text', 'Ana Rivera\n+1 207 555 0188\n').code, 0);
+  assert.equal(phone(), '+44 20 7555 0100', 'the UK number the person set stays');
+  // the resume's own number, saved with its country code added
+  fs.rmSync(profileFile, { force: true });
+  J('profile', 'set', JSON.stringify({ resumeText: 'Ana Rivera\n(207) 555-0100\n', search: { role: 'pm', place: 'Berlin' }, facts: { first_name: 'Ana' } }));
+  assert.equal(J('fact', 'set', 'phone', '+1 207 555 0100').code, 0);
+  assert.equal(J('resume', 'set', '--text', 'Ana Rivera\n+1 207 555 0188\n').code, 0);
+  assert.equal(phone(), undefined, 'the old resume\'s number goes, and the next form takes the new one');
+});
