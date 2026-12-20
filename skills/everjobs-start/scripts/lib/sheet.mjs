@@ -400,9 +400,11 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     if (FORBIDDEN.test(f.label)) continue;
     // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
     // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
-    // reading is dropped, and the box is decided below as a new one.
+    // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule
+    // rebuilds each ready sheet) and a later read that names no kind follow it.
     const reading = String(f.kind || '').toLowerCase();
     if (reading === AI_USE) {
+      (job.fieldMap ||= {})[nl] = { source: AI_USE };
       const was = sheet.fields.find((x) => normLabel(x.label) === nl);
       if (was && was.src !== AI_USE) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
       if (sheet.unanswered.some((u) => normLabel(u.label) === nl && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => normLabel(u.label) !== nl); asked.delete(nl); }
