@@ -23,6 +23,9 @@ export function applySystemOf(url) {
   const host = hostOf(url);
   return Object.entries(graph().applyHostNames).find(([, names]) => names.includes(host))?.[0];
 }
+// Every host of the system hosting the form, so a redirect between them (boards.greenhouse.io to job-boards.greenhouse.io) stays on the
+// same site. A form on no known system has only its own host.
+export const systemHostsOf = (url) => graph().applyHostNames[applySystemOf(url)] || [hostOf(url)];
 export function questionsUrl(job) {
   const ep = job.employerPosting;
   return ep && ep.system === 'greenhouse' && ep.token && ep.jobId ? `https://boards-api.greenhouse.io/v1/boards/${ep.token}/jobs/${ep.jobId}?questions=true` : null;

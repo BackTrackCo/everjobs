@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, releaseLease } from './lease.mjs';
+import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, readLease, releaseLease } from './lease.mjs';
 import { SKILL_DIR, codeHash, readJson, stateDir } from './paths.mjs';
 import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
@@ -9,7 +9,10 @@ import { lastRoundAt } from './searchstate.mjs';
 import { claimActive, settleClaims, unclaimedDue, waitingSet, workList } from './work.mjs';
 import { prepareInCode } from './prepare.mjs';
 import { logWake } from './runlog.mjs';
-import { stampChanged, upkeep } from './upkeep.mjs';
+import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
+import { UPDATED_LINE, handover, orphaned } from './handover.mjs';
+import { checkDue, runUpdateCheck } from './updates.mjs';
+import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
 
 const DAY = 86400000;
 
@@ -18,10 +21,10 @@ export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'),
 // The hash of the code the watcher runs (lib/paths.mjs), one function for the watcher's restart and for upkeep's update stamp.
 export const watcherCodeHash = codeHash;
 
-// A plugin update or removal writes `.orphaned_at` into the old version folder and leaves the folder in place for 14 days, so the code hash never
-// changes in a session that loaded it. The plugin folder is two levels above the skill folder (`skills/everjobs-start`).
-export const ORPHANED_LINE = 'restart: the everjobs plugin was updated or removed; tell the person to start a new Claude Code session and run /everjobs-start, and do not start J watch again in this one';
-export const orphaned = (skillDir = SKILL_DIR) => fs.existsSync(path.join(path.resolve(skillDir, '..', '..'), '.orphaned_at'));
+// A plugin update or removal writes `.orphaned_at` into the old version folder and Claude Code keeps the folder while a session that loaded it runs, so the code hash never
+// changes in a session that loaded it (lib/handover.mjs decides what that means). A removed plugin stops the loop with this line.
+export const ORPHANED_LINE = 'restart: the everjobs plugin was removed; tell the person to start a new Claude Code session and run /everjobs-start, and do not start J watch again in this one';
+export { orphaned };
 // The code hash, or null when the code files are gone (a removed folder): then the hash differs from the start hash and the watcher stops.
 const safeHash = () => { try { return watcherCodeHash(); } catch { return null; } };
 
@@ -33,7 +36,11 @@ export async function tick(ctx) {
   const lines = [];
   if (!heartbeat(holder, now)) return { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true };
   if (startHash && startHash !== safeHash()) return { lines: [`restart: the watcher code changed, start J watch again`], stop: true };
-  if (orphaned(ctx.skillDir)) return { lines: [ORPHANED_LINE], stop: true };
+  // An updated plugin: the new version takes over, so the watcher exits and `J watch` starts again on it. While a batch of applications is open
+  // the old version finishes it first.
+  const h = handover({ skillDir: ctx.skillDir, configDir: ctx.configDir });
+  if (h.state === 'removed') return { lines: [ORPHANED_LINE], stop: true };
+  if (h.state === 'replaced' && !(batchOpen(now) && batchOwnedHere(undefined, ctx.skillDir))) return { lines: [UPDATED_LINE], stop: true };
   const profile = readProfile();
   const s2 = loadState();
   if (!s2.lastCompactAt || now - Date.parse(s2.lastCompactAt) >= DAY) {
@@ -60,7 +67,11 @@ export async function tick(ctx) {
   // is the notify line). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
   // and nothing repeats on a timer: it wakes when the due set gains an item or an item's version changes.
   const actionable = wl.items.filter((i) => !i.waitsForPerson && !claimActive(claimState, i, now));
-  const tokens = actionable.map((i) => `${i.key}:${i.reason}:${i.v}`).sort();
+  // An upkeep item for the agent is work of the same wake: it wakes the model once, with no question and no wait. It stays listed in the J
+  // output until it is done, so it is tried again at each later wake. During a batch, skip agent wakes for commands like fact set that the batch refuses.
+  let upkeepIds = [];
+  try { upkeepIds = batchOpen(now) ? [] : agentItems(); } catch {}
+  const tokens = [...actionable.map((i) => `${i.key}:${i.reason}:${i.v}`), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
   const st = loadState().watcher || { sent: [], fingerprint: null, notify: null };
   const fresh = tokens.filter((t) => !st.sent.includes(t));
   const newNotify = Boolean(wl.notify && wl.notify !== st.notify);
@@ -78,9 +89,18 @@ export async function tick(ctx) {
   const res = st.notifyResult || null;
   const blocking = Object.keys(wsNow).some((k) => wsPrev[k] !== wsNow[k] && /^(park|held|consent|facts|referral|pick):/.test(k));
   const notifyOnly = !fresh.length && newNotify && gained && res !== 'not_sent' && (res !== 'unknown' || blocking) && (st.notifyMark || null) !== mark;
+  // The loop checks for a new plugin version at a quiet moment (nothing new to wake for, no open batch; an item that waits for the person does not stop it), after the person's yes to updates. A new version
+  // marks this folder as replaced, and the next tick hands over.
+  if (!fresh.length && !batchOpen(now)) {
+    try {
+      const cd = checkDue({ now, configDir: ctx.configDir, scriptDir: path.join(ctx.skillDir || SKILL_DIR, 'scripts', 'lib') });
+      if (cd.due) await runUpdateCheck({ runner: ctx.updateRunner, now });
+    } catch {}
+  }
   if (fresh.length || notifyOnly) {
     const counts = {};
     for (const i of actionable.filter((x) => fresh.includes(`${x.key}:${x.reason}:${x.v}`))) counts[i.reason] = (counts[i.reason] || 0) + 1;
+    for (const id of upkeepIds) if (fresh.includes(`upkeep:${id}:1`)) counts.upkeep = (counts.upkeep || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
     lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.`);
@@ -100,19 +120,16 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
   // Code holds the restart rule: the watcher starts only as the last step of the turn. While any actionable due item is
   // unclaimed, it refuses with one line naming them, so a watcher started in the middle of a round cannot see the round's
   // own new items as new work.
-  { const cur = loadState().lease;
-    if (cur && leaseFresh(cur, clock()) && cur.holder !== holder) {
+  { const st = loadState(); const cur = readLease(st);
+    if (leaseFresh(cur, clock()) && cur.holder !== holder) {
       write('another session holds the lease; work attended');
       return { exit: 0, reason: 'lease_held' };
     }
-    const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
-    // After an update, the upkeep items that are still needed come first: they are work for the agent, so the watcher does not start.
+    const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
+    // After an update, upkeep runs here and never blocks the loop. The code items run now and what they did goes
+    // into the next report, once. Agent items wake the model once the batch closes. The update notes ride the next report too.
     if (stampChanged()) {
-      const u = upkeep();
-      if (u && u.todo) {
-        write(`not started: Job Search was updated and its setup needs ${u.todo.length} upkeep item${u.todo.length === 1 ? '' : 's'}. Run J start status, do the listed items, then start J watch again.`);
-        return { exit: 0, reason: 'upkeep', todo: u.todo.map((t) => t.id) };
-      }
+      upkeep();
     }
     if (open.length) {
       const names = {};
@@ -125,7 +142,8 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
     write('another session holds the lease; work attended');
     return { exit: 0, reason: 'lease_held' };
   }
-  updateState((s) => { s.watcherEver = true; });
+  // A lease that the version before kept in state.json is not fresh now (checked above): it goes.
+  updateState((s) => { s.watcherEver = true; delete s.lease; });
   write('watching; exits when work is due');
   // The liveness field is refreshed from a timer that keeps running through a long tick: the work is async, so the timer
   // fires while a tick waits on slow providers, and the watcher never looks stopped (and is never started twice).
