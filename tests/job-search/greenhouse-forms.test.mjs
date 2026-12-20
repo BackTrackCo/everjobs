@@ -200,9 +200,11 @@ test('a round writer result that is not JSON counts for each job the round write
   assert.equal(J('write-result', '--round', '--result', path.join(home, 'no-such-file.json')).code, 2);
   assert.equal(J('write-result', '--round', '--result', bad, '--writer', 'neon').code, 4);
   assert.equal(store.loadState().jobs[j.key].writingFailed, undefined);
-  const once = J('write-result', '--round', '--result', bad);
+  // the Opus call after a paid writer's answer that did not read: the paid writer's settled spend is kept
+  const once = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
   assert.deepEqual([once.code, once.json.again], [4, [j.key]]);
   let st = store.loadState();
+  assert.deepEqual(st.paidCalls.map(({ need, cents }) => [need, cents]), [['writing', 21.2]]);
   assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting, st.held], ['shortlisted', true, []]);
   assert.match(st.jobs[j.key].writingFailed, /could not be read, so .*"What is the zip code of your primary residence\?"/);
   assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'still due for the round\'s writer');

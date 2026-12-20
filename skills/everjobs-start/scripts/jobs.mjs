@@ -1509,8 +1509,13 @@ const commands = {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
         if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
         // The Opus answer could not be read: each job the part asked to write counts it, as one job's answer does (the part's own jobs
-        // when it has a record, else the round as it stands). Nothing is saved and the part stays open; leads and contacts stay pending.
+        // when it has a record, else the round as it stands). No work is saved and the part stays open; leads and contacts stay pending.
+        // A paid writer's settled spend that came with it (`--spent`) is kept, as one job's answer keeps it: the retry is a new round.
         return out(updateState((s) => {
+          if (cents !== null) {
+            recordWriting(s, { writer, cents, fallback: flags.fallback || null });
+            recordSpend(s, 'writing', cents);
+          }
           const work = rec ? rec.work : partRecord(roundWork(s, profile));
           const again = [];
           const stopped = [];
