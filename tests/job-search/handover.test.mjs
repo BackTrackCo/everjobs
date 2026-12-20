@@ -23,7 +23,7 @@ const plugin = (version) => {
 };
 const skillOf = (root) => path.join(root, 'skills', 'everjobs-start');
 const install = (...roots) => fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': roots.map((r) => ({ scope: 'user', installPath: r, version: path.basename(r) })) } }));
-const reset = () => { store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.release; }); };
+const reset = () => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.release; }); };
 const NOW = Date.parse('2026-12-11T10:00:00Z');
 const tickAt = async (skillDir, extra = {}) => {
   await lease.claimLease({ holder: 'w' });
