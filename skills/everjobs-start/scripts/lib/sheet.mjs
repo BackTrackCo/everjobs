@@ -58,9 +58,10 @@ export function ackOf(q) {
 // checks the answer's shape and fills the exact stored value: a profile fact by its key, the resume file, the referrer's name, where the
 // skill found the job. A key it does not know, or a value it does not have, goes to the person or to new writing, never a guess.
 // The right to work, a visa, sponsorship, citizenship, a clearance and relocation are no fact key: their answer depends on the job's
-// place, so the writer answers them for each job ("work").
+// place, so the writer answers them for each job ("work"). Pay the target does not answer ("other_pay": pay the person earns now or earned
+// before, or pay asked by another period or in another currency) is no fact key either: the person gives it for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'salary_expectation', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', ...ACK_KINDS, 'sensitive', 'none'];
+export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', 'other_pay', ...ACK_KINDS, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
 export const isFile = (q) => /file/i.test(String(q.type || ''));
@@ -95,7 +96,8 @@ export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ?
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 // A field whose answer depends on its job: the right to work there, its pay, who referred the person there, where the skill found it.
 // An answer given for it holds for its own job only, and an answer given on another job never fills it.
-const BOUND = ['work', 'salary_expectation', 'referral', 'heard_about'];
+export const PAY_KINDS = ['salary_expectation', 'other_pay'];
+const BOUND = ['work', ...PAY_KINDS, 'referral', 'heard_about'];
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
 // Pay: the person's target (the salary_expectation fact, set only on purpose), kept inside the job's posted pay. A range under the target
@@ -263,7 +265,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       const work = kind === 'work';
       const options = (q.options || []).filter(Boolean);
       // Where the value comes from, first to last: this company's referral on record; the answer given for this job; where the skill
-      // found the job; a saved fact (pay: the target inside the posted range); an answer given on another form, only for a field whose
+      // found the job; a saved fact (pay: the target inside the posted range; pay the target does not answer: only the person, for this
+      // job); an answer given on another form, only for a field whose
       // answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
       const { own, shared } = matchAnswer(q, answers, job.key, BOUND.includes(kind));
@@ -300,6 +303,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
           const hit = options.find((o) => same(o, pay.value));
           if (hit) { value = hit; tag = 'fact'; from = pay.from; } else open = ask('the pay is not one of the form\'s options');
         }
+      } else if (kind === 'other_pay') {
+        open = ask('pay the target does not answer is the person\'s to give for this job');
       } else if (fact !== undefined && fact !== '') {
         // The stored value, only when it is one of the form's own options; anything else is the person's choice for this form, never a guess.
         const hit = options.length ? options.find((o) => same(o, fact)) : String(fact);

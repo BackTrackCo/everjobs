@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -20,8 +20,8 @@ const reset = (profile = {}) => {
   J('profile', 'set', JSON.stringify({ eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test' }, ...profile }));
 };
 // A job prepared with this form: its sheet is built and checked, so the missing facts are on it.
-function prepared(n, company, questions) {
-  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString() });
+function prepared(n, company, questions, over = {}) {
+  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString(), ...over });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const file = path.join(home, `q${n}.json`);
   fs.writeFileSync(file, JSON.stringify([q('First Name'), q('Last Name'), q('Email'), ...questions]));
@@ -154,6 +154,30 @@ test('a pay typed for one form fills that job only, and never becomes the target
   assert.equal(J('fact', 'set', 'salary_expectation', '€80,000').code, 0);
   rebuild(b, 41);
   assert.equal(fieldOf(b, 'Expected salary in euros'), '€80,000');
+});
+
+test('pay the target does not answer (pay earned now, pay by the hour in another currency) is asked for each job and fills that job only', () => {
+  reset({ facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', salary_expectation: '$150,000' } });
+  const NOW = 'Current base salary';
+  const HOURLY = 'Expected hourly rate in EUR';
+  // the writer's map for these two questions
+  const fieldMap = fieldMapOf({ ...TEST_SOURCES, [NOW]: 'other_pay', [HOURLY]: 'other_pay' });
+  const a = prepared(48, 'Acme Placeholder', [q(NOW), q(HOURLY)], { fieldMap });
+  const b = prepared(49, 'Beta Placeholder', [q(NOW), q(HOURLY)], { fieldMap });
+  assert.deepEqual([fieldOf(a, NOW), fieldOf(a, HOURLY)], [undefined, undefined], 'the target never fills them');
+  const ids = J('ask', 'facts').json.cards.flatMap((c) => c.ids);
+  assert.equal(ids.length, 4, 'each job asks its own');
+  for (const [label, value] of [[NOW, '110000'], [HOURLY, '55']]) {
+    const id = ids.find((x) => x.endsWith(`@${a.key}`) && x.includes(label.toLowerCase()));
+    assert.ok(id, `${label}: a page for Acme alone`);
+    assert.equal(J('facts', 'answer', id, value).code, 0);
+  }
+  assert.deepEqual([fieldOf(a, NOW), fieldOf(a, HOURLY)], ['110000', '55']);
+  rebuild(b, 49);
+  assert.deepEqual([fieldOf(b, NOW), fieldOf(b, HOURLY)], [undefined, undefined], 'Beta never gets Acme\'s pay');
+  assert.deepEqual(askedOn(b), [NOW, HOURLY]);
+  assert.equal(store.loadState().jobs[b.key].sheet.passed, false, 'Beta waits for the person');
+  assert.equal(profileNow().facts.salary_expectation, '$150,000', 'the target stays as the person set it');
 });
 
 test('"Change something" on one job changes that job only', () => {
