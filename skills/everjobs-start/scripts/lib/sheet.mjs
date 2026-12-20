@@ -401,8 +401,8 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
     // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
     // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule
-    // rebuilds each ready sheet) and a later read that names no kind follow it.
-    const reading = String(f.kind || '').toLowerCase();
+    // rebuilds each ready sheet) and every later read follow it, also one that names no kind or calls the box legal (ai_use wins).
+    const reading = (sourceOf(job, f) || {}).source === AI_USE ? AI_USE : String(f.kind || '').toLowerCase();
     if (reading === AI_USE) {
       (job.fieldMap ||= {})[nl] = { source: AI_USE };
       const was = sheet.fields.find((x) => normLabel(x.label) === nl);

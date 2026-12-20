@@ -204,7 +204,7 @@ test('a box the live read calls ai_use follows the person\'s choice, also when t
   }
 });
 
-test('the live read\'s ai_use reading outlasts a rebuild: the pick, a later read that names no kind, and a rule for another company keep the form\'s own "No"', () => {
+test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for another company, and a later read that names no kind or calls the box legal keep the form\'s own "No"', () => {
   const key = 'https://boards.greenhouse.io/peloton/jobs/8399937';
   // a sheet prepared before ai_use, which read Peloton's box as a legal term: the terms setting ticked it "Yes"
   const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], fieldMap: { ...fieldMapOf(), [store.normLabel(PELOTON)]: { source: 'legal' } } });
@@ -227,8 +227,21 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a later read
   assert.equal(J('sheet', 'check', key, '--live', asAi).code, 0);
   assert.equal(J('rules', 'add', '--effect', 'fill_only', '--value', 'Globex', '--words', 'I submit Globex myself').code, 0);
   const otherRule = [box(), readBack('Yes')];
+  // a box the posting does not list: the first read calls it legal, the next ai_use; the Globex rule rebuilds the sheet, which drops the
+  // box, and the read after calls it legal again, or names no kind
+  const bare = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [] });
+  const laterRead = [{ ...peloton, kind: 'legal' }, peloton].map((again) => {
+    reset([{ ...bare, sheet: { ...s.buildSheet({ job: bare, questions: [], profile: terms, overlay: NONE }), passed: true } }], terms);
+    assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
+    assert.equal(J('sheet', 'check', key, '--live', file('live-peloton-legal.json', [{ ...peloton, kind: 'legal' }])).code, 0);
+    assert.equal(J('sheet', 'check', key, '--live', asAi).code, 0);
+    assert.equal(J('rules', 'add', '--effect', 'fill_only', '--value', 'Globex', '--words', 'I submit Globex myself').code, 0);
+    const r = J('sheet', 'check', key, '--live', file('live-peloton-again.json', [again]));
+    return [r.code, r.json.alsoFill, box(), readBack('Yes')];
+  });
   const no = [[PELOTON, 'No', 'ai_use']];
-  assert.deepEqual({ picked, nextRead, otherRule }, { picked: no, nextRead: [0, no, 4, 0], otherRule: [no, 4] });
+  const fillNo = [{ label: PELOTON, value: 'No' }];
+  assert.deepEqual({ picked, nextRead, otherRule, laterRead }, { picked: no, nextRead: [0, no, 4, 0], otherRule: [no, 4], laterRead: [[0, fillNo, no, 4], [0, fillNo, no, 4]] });
 });
 
 test('with "never", a required box with no decline holds the live check before any other question: it asks neither a missing answer nor the terms', () => {
