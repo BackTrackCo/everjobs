@@ -302,10 +302,10 @@ export function acknowledgeQuestion({ company, text, link = null, optional = fal
   ])] };
 }
 
-// A box that says the person did not use AI, or that the application is all their own work (sheet.mjs aiUseOf): asked the first time a
-// form requires one, with the form's own words and answers (`yes` and `no` from ackOf; a box to tick has no `no`). The answer is the
-// person's choice for every form (`J rules add --effect ai_use`: the first option is always, the second never), never a yes for this job
-// only, and nothing is recommended: it is theirs to make.
+// A box that says the person did not use AI (sheet.mjs aiUseOf): asked the first time a form requires one, with the form's own words
+// and answers (`yes` and `no` from ackOf; a box to tick has no `no`). The answer is the person's choice for every form (`J rules add
+// --effect ai_use`: the first option is always, the second never), never a yes for this job only, and nothing is recommended: it is
+// theirs to make.
 export function aiUseQuestion({ company, text, yes = null, no = null }) {
   const said = `"${String(text).trim()}" I'm an AI filling in your forms.`;
   const skip = { label: 'Skip this job', description: 'I ask again at the next form like this.' };

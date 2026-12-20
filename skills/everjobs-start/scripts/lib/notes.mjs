@@ -27,7 +27,7 @@ export const NOTES = [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
   ] },
   { id: 6, lines: [
-    'On forms I read from now on, I never confirm on my own that you did not use AI, or that the application is all your own work. The first time a form requires it, I ask you once how to answer, and I keep your answer for every form.',
+    'On forms I read from now on, I never confirm on my own that you did not use AI. The first time a form requires it, I ask you once how to answer, and I keep your answer for every form.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

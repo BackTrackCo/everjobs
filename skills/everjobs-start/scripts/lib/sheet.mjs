@@ -50,11 +50,11 @@ export function ackOf(q) {
   const yes = /select/i.test(q.type) && opts.length <= 2 ? (opts.length === 1 ? opts[0] : opts.find((o) => AGREE.test(o.trim()))) : null;
   return yes ? { value: yes, decline: opts.find((o) => o !== yes) || null } : null;
 }
-// A box that says the person did not use AI, or that the application is all their own work ("ai_use", the writer's reading, or the live
-// read's `kind`). Only the person's own choice decides it (`J rules add --effect ai_use --value always|never`): "always" takes the form's
-// own agreeing option. "never" takes the form's own decline ("No") on a required field that has one; a required box with no decline is
-// not sent (the person can apply there themselves). An optional one stays blank, with "never" or no choice yet. With no choice yet, a
-// required one asks the person once. A yes for one job (`J agree`), the approval and the terms setting never tick it.
+// A box that says the person did not use AI ("ai_use", the writer's reading, or the live read's `kind`). Only the person's own choice
+// decides it (`J rules add --effect ai_use --value always|never`): "always" takes the form's own agreeing option. "never" takes the
+// form's own decline ("No") on a required field that has one; a required box with no decline is not sent (the person can apply there
+// themselves). An optional one stays blank, with "never" or no choice yet. With no choice yet, a required one asks the person once. A
+// yes for one job (`J agree`), the approval and the terms setting never tick it.
 export const AI_USE = 'ai_use';
 const AI_USE_WHY = 'the person has not said whether to tick a box that says they did not use AI';
 function aiUseOf(q, overlay) {

@@ -1,8 +1,8 @@
-// A form box that says the person did not use AI, or that the application is all their own work. A Yes on a form an AI filled can be
-// false, and these forms say it can cost the job. Only the person's own "always" ticks it. "never" gives a required field the form's own
-// "No" where it has one; a required box with no such answer is not sent. An optional one stays blank. The live forms, read 2026-12-19:
-// Peloton 8399937 and Airbnb 8485054 (Greenhouse), Sierra (Ashby), Twilio 8258581. Sierra's never says "AI", so no word list finds it:
-// the writer's reading names the box.
+// A form box that says the person did not use AI. A Yes on a form an AI filled can be false, and these forms say it can cost the job.
+// Only the person's own "always" ticks it. "never" gives a required field the form's own "No" where it has one; a required box with no
+// such answer is not sent. An optional one stays blank. The live forms, read 2026-12-19: Peloton 8399937 and Airbnb 8485054
+// (Greenhouse), Sierra (Ashby), Twilio 8258581. Sierra's statement that the information "reflects my own experience and thinking" and
+// Twilio's acknowledgment of its AI use policy never say the person did not use AI: they are an attestation and a legal term.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,8 +27,9 @@ const airbnb = { label: AIRBNB, required: true, type: 'multi_value_single_select
 const sierra = { label: SIERRA, required: true, type: 'checkbox' };
 const twilio = { label: TWILIO, required: false, type: 'multi_value_multi_select', options: ['Acknowledge'] };
 const FORM = [peloton, airbnb, sierra, twilio];
-// The writer's reading of each box: ai_use.
-const aiMap = (qs = FORM) => ({ ...fieldMapOf(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { source: 'ai_use' }])) });
+// The writer's reading of each box: Peloton's and Airbnb's say the person did not use AI; Sierra's is an attestation, Twilio's a legal term.
+const READING = { [PELOTON]: 'ai_use', [AIRBNB]: 'ai_use', [SIERRA]: 'attest', [TWILIO]: 'legal' };
+const writerMap = (qs = FORM) => ({ ...fieldMapOf(), ...Object.fromEntries(qs.map((q) => [store.normLabel(q.label), { source: READING[q.label] }])) });
 const profile = { resumePath: '/r.pdf', places: ['Berlin'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com' } };
 const terms = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
 const attended = { ...profile, applyMode: 'attended' };
@@ -36,27 +37,33 @@ const said = (value) => ({ rules: [{ id: 'r1', effect: 'ai_use', value, words: `
 const NONE = { rules: [] };
 const rows = (fields) => fields.map((f) => [f.label, f.value, f.src]);
 
-test('with no answer yet the box is never ticked, by the terms setting, the approval or an earlier yes: a required one asks the person, an optional one stays blank', () => {
+test('with no answer yet the box is never ticked, by the terms setting, the approval or an earlier yes: it asks the person; a truth statement or a policy acknowledgment is not asked as AI use', () => {
   // an earlier per-job yes to the Peloton box (J agree) is not the person's "always"
-  const job = mkJob({ status: 'prepared', fieldMap: aiMap(), acks: { [store.normLabel(PELOTON)]: 'at' } });
-  for (const p of [terms, attended, { ...profile, applyMode: 'fill_only' }]) {
+  const job = mkJob({ status: 'prepared', fieldMap: writerMap(), acks: { [store.normLabel(PELOTON)]: 'at' } });
+  // Sierra's attestation is covered by the approval and asked in fill-only; Twilio's optional legal term is left blank by the terms
+  // setting and asked without it
+  const ai = [[PELOTON, 'ai_use'], [AIRBNB, 'ai_use']];
+  for (const [p, fields, asked] of [[terms, [[SIERRA, 'checked', 'attest']], ai], [attended, [[SIERRA, 'checked', 'attest']], [...ai, [TWILIO, 'legal']]], [{ ...profile, applyMode: 'fill_only' }, [], [...ai, [SIERRA, 'attest'], [TWILIO, 'legal']]]]) {
     const sheet = s.buildSheet({ job, questions: FORM, profile: p, overlay: NONE });
-    assert.deepEqual(sheet.fields, [], p.applyMode);
-    assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[PELOTON, 'ai_use'], [AIRBNB, 'ai_use'], [SIERRA, 'ai_use']], p.applyMode);
+    assert.deepEqual([rows(sheet.fields), sheet.unanswered.map((u) => [u.label, u.ack])], [fields, asked], p.applyMode);
     assert.equal(s.checkSheet(sheet).ok, false);
   }
 });
 
-test('"always" picks the form\'s own agreeing option; "never" picks its own decline, leaves an optional box blank, and stops a required box that has no decline', () => {
-  const job = mkJob({ status: 'prepared', fieldMap: aiMap() });
+test('"always" picks the form\'s own agreeing option; "never" picks its own decline and stops a required box that has no decline; a truth statement or a policy acknowledgment follows neither', () => {
+  const job = mkJob({ status: 'prepared', fieldMap: writerMap() });
+  // Sierra's attestation is ticked by the approval, as any attestation; Twilio's policy acknowledgment is asked as a legal term
   const yes = s.buildSheet({ job, questions: FORM, profile: attended, overlay: said('always') });
-  assert.deepEqual(rows(yes.fields), [[PELOTON, 'Yes', 'ai_use'], [AIRBNB, 'I agree', 'ai_use'], [SIERRA, 'checked', 'ai_use'], [TWILIO, 'Acknowledge', 'ai_use']]);
-  assert.equal(s.checkSheet(yes).ok, true);
-  // "never", also under the terms setting and with an earlier yes: Peloton's list gets its own "No"; nothing is ticked, and a required
-  // box with no such answer (Airbnb's one "I agree", Sierra's checkbox) stops the form
+  assert.deepEqual([rows(yes.fields), yes.unanswered.map((u) => [u.label, u.ack])], [[[PELOTON, 'Yes', 'ai_use'], [AIRBNB, 'I agree', 'ai_use'], [SIERRA, 'checked', 'attest']], [[TWILIO, 'legal']]]);
+  // "never", also under the terms setting and with an earlier yes: Peloton's list gets its own "No", and Airbnb's one "I agree", with
+  // no such answer, stops the form; Sierra's attestation is ticked as before, and Twilio's optional legal term stays blank
   const never = s.buildSheet({ job: { ...job, acks: { [store.normLabel(PELOTON)]: 'at' } }, questions: FORM, profile: terms, overlay: said('never') });
-  assert.deepEqual([rows(never.fields), never.unanswered, never.forbidden, never.aiUseNever], [[[PELOTON, 'No', 'ai_use']], [], [], [AIRBNB, SIERRA]]);
+  assert.deepEqual([rows(never.fields), never.unanswered, never.forbidden, never.aiUseNever], [[[PELOTON, 'No', 'ai_use'], [SIERRA, 'checked', 'attest']], [], [], [AIRBNB]]);
   assert.equal(s.checkSheet(never).ok, false);
+  // without Airbnb's box the job is not held: only Peloton's box follows "never"
+  const near = { ...job, sheet: s.buildSheet({ job, questions: [peloton, sierra, twilio], profile: terms, overlay: said('never') }) };
+  checkJobSheet(near, null, terms);
+  assert.deepEqual([rows(near.sheet.fields), near.sheet.aiUseNever, near.parked], [[[PELOTON, 'No', 'ai_use'], [SIERRA, 'checked', 'attest']], [], null]);
   // Peloton's form alone goes out with "No", and the approval page names that answer: it never says the box is ticked
   const alone = s.buildSheet({ job, questions: [peloton], profile: attended, overlay: said('never') });
   assert.equal(s.checkSheet(alone).ok, true);
@@ -70,25 +77,25 @@ test('"always" picks the form\'s own agreeing option; "never" picks its own decl
 
 test('a box only the live form shows, read as ai_use: asked with no answer, ticked with "always", declined or stopped with "never", never ticked by the terms setting', () => {
   const fresh = () => mkJob({ status: 'prepared', sheet: s.buildSheet({ job: mkJob(), questions: [], profile: terms, overlay: NONE }) });
-  const live = [{ ...peloton, kind: 'ai_use' }, { ...twilio, kind: 'ai_use' }];
+  const live = [{ ...peloton, kind: 'ai_use' }, { ...twilio, kind: 'legal' }];
   const asked = fresh();
   assert.deepEqual(s.completeFromLive(asked, live, terms, NONE), [PELOTON]);
   assert.deepEqual([asked.sheet.fields, asked.sheet.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use']]]);
   const always = fresh();
   assert.deepEqual(s.completeFromLive(always, live, terms, said('always')), []);
-  assert.deepEqual(rows(always.sheet.fields), [[PELOTON, 'Yes', 'ai_use']], 'the optional live box is not on the sheet: it stays blank');
+  assert.deepEqual(rows(always.sheet.fields), [[PELOTON, 'Yes', 'ai_use']], 'Twilio\'s optional live box is not on the sheet: it stays blank');
   const never = fresh();
   assert.deepEqual(s.completeFromLive(never, [...live, { ...airbnb, kind: 'ai_use' }], terms, said('never')), []);
   assert.deepEqual([rows(never.sheet.fields), never.sheet.forbidden, never.sheet.aiUseNever], [[[PELOTON, 'No', 'ai_use']], [], [AIRBNB]]);
-  // a sheet built again from the live file keeps the reading: still asked, never asked as a legal term
+  // a sheet built again from the live file keeps Peloton's reading: still asked, never asked as a legal term (Twilio's box is one)
   const rebuilt = s.buildSheet({ job: mkJob({ status: 'prepared' }), questions: live, profile: terms, overlay: NONE });
-  assert.deepEqual([rebuilt.fields, rebuilt.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use']]]);
+  assert.deepEqual([rebuilt.fields, rebuilt.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use'], [TWILIO, 'legal']]]);
 });
 
 test('the first form that requires it asks once, in the form\'s own answers; the answer is kept in the person\'s words for every form, takes effect on ready sheets and can change', () => {
   const questions = [{ label: 'Email', required: true, type: 'input_text' }, peloton];
-  const job = mkJob({ key: 'https://boards.greenhouse.io/peloton/jobs/8399937', company: 'Peloton', status: 'prepared', questions, fieldMap: aiMap([peloton]) });
-  const other = mkJob({ key: 'https://boards.greenhouse.io/airbnb/jobs/8485054', company: 'Airbnb', status: 'prepared', questions: [airbnb], fieldMap: aiMap([airbnb]) });
+  const job = mkJob({ key: 'https://boards.greenhouse.io/peloton/jobs/8399937', company: 'Peloton', status: 'prepared', questions, fieldMap: writerMap([peloton]) });
+  const other = mkJob({ key: 'https://boards.greenhouse.io/airbnb/jobs/8485054', company: 'Airbnb', status: 'prepared', questions: [airbnb], fieldMap: writerMap([airbnb]) });
   store.updateState((st) => { Object.assign(st, store.emptyState()); for (const j of [job, other]) st.jobs[j.key] = { ...j, sheet: { ...s.buildSheet({ job: j, questions: j.questions, profile: attended, overlay: NONE }), passed: false } }; });
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify(attended));
   const aiPage = (j) => {
@@ -128,12 +135,12 @@ test('the first form that requires it asks once, in the form\'s own answers; the
 });
 
 test('the live check asks the AI use question in the person\'s turn, and holds the job with no question in a turn the watcher woke', () => {
-  const job = mkJob({ key: 'https://jobs.ashbyhq.com/sierra/abc-1', ats: 'ashby', company: 'Sierra', status: 'prepared', questions: [], fieldMap: fieldMapOf() });
+  const job = mkJob({ key: 'https://boards.greenhouse.io/airbnb/jobs/8485054', company: 'Airbnb', status: 'prepared', questions: [], fieldMap: fieldMapOf() });
   const seed = () => store.updateState((st) => { Object.assign(st, store.emptyState()); st.jobs[job.key] = { ...job, sheet: { ...s.buildSheet({ job, questions: [], profile: attended, overlay: NONE }), passed: false } }; });
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify(attended));
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
-  const live = path.join(home, 'live-sierra.json');
-  fs.writeFileSync(live, JSON.stringify([{ ...sierra, kind: 'ai_use' }]));
+  const live = path.join(home, 'live-airbnb.json');
+  fs.writeFileSync(live, JSON.stringify([{ ...airbnb, kind: 'ai_use' }]));
   seed();
   const here = J('sheet', 'check', job.key, '--live', live);
   assert.equal(here.json.held, 'needs_facts', here.stdout);
@@ -160,7 +167,7 @@ const aiRules = () => J('rules').json.filter((r) => r.effect === 'ai_use').map((
 
 test('a pick from the AI use card saves the choice the person picked: a value that reverses it, "Skip this job", or a label no card offers saves nothing', () => {
   const jobs = [peloton, airbnb].map((q, i) => {
-    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 10}`, company: ['Peloton', 'Airbnb'][i], status: 'prepared', questions: [q], fieldMap: aiMap([q]) });
+    const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 10}`, company: ['Peloton', 'Airbnb'][i], status: 'prepared', questions: [q], fieldMap: writerMap([q]) });
     return { ...j, sheet: { ...s.buildSheet({ job: j, questions: [q], profile: attended, overlay: NONE }), passed: false } };
   });
   reset(jobs, attended);
