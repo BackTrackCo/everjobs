@@ -333,6 +333,32 @@ test('pay is the target kept inside the posted range, never a number saved from 
   assert.deepEqual(approvalLines(job).said, ['Pay: 160000 (the bottom of the posted range, $160K–$200K)']);
 });
 
+test('a posted pay by another period, or two amounts that are not one range, is never read as a yearly range', async () => {
+  const { greenhousePay, normalizeGreenhouse, normalizeLever, payOf } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const PAY = 'Expected annual salary (USD)';
+  const fieldMap = await kinds({ [PAY]: 'salary_expectation' });
+  const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
+  const pay = (salary) => { const sh = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary }), questions: [{ label: PAY, required: true, type: 'input_text' }], profile: target }); return sh.fields.length ? sh.fields[0].value : sh.unanswered.map((u) => u.factKey); };
+  // the pay as the board readers write it
+  const gh = (text) => normalizeGreenhouse({ jobs: [{ id: 7, title: 'Engineer', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
+  const lever = (salaryRange) => normalizeLever([{ id: 'x', text: 'T', categories: {}, descriptionPlain: 'x', salaryRange }], { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
+  const asked = [
+    gh('Pay range: $4,000 - $5,000 every two weeks.'),
+    lever({ min: 4000, max: 5000, currency: 'USD', interval: 'bi-week-salary' }),
+    lever({ min: 5000, max: 9000, currency: 'USD', interval: 'per-month-salary' }),
+    lever({ min: 10000, max: 20000, currency: 'USD', interval: 'one-time' }),
+    '10000-20000 USD/project', // a posting the model hands in with a period of its own
+    greenhousePay([{ title: 'Base Salary', min_cents: 15000000, max_cents: 15000000, currency_type: 'USD' }, { title: 'Signing Bonus', min_cents: 2000000, max_cents: 2000000, currency_type: 'USD' }]),
+    payOf('Base salary $150,000 and a $20,000 signing bonus.'),
+    '$150,000 base + $20,000 signing bonus',
+  ];
+  for (const posted of asked) assert.deepEqual(pay(posted), ['salary_expectation'], `${posted}: asked`);
+  // one range by the year still keeps the target inside it, with an equity note that has no amount of its own
+  assert.equal(pay('$150K to $190K plus equity'), '$150,000');
+  assert.equal(pay('347,000-385,000 USD per year plus equity'), '347000');
+  assert.equal(pay(lever({ min: 98000, max: 115000, interval: 'per-year-salary', currency: 'USD' })), '115000');
+});
+
 test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {
   const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const REF = 'Referred by';
