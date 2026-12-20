@@ -301,8 +301,8 @@ export const ITEMS = [
           j.submitNow = null;
         }
       });
-      return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want for every job, or each form asks.`,
-        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again under the new rules: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}, and pay comes only from your target kept inside the posted range, or from you.`].filter(Boolean).join(' ') || null;
+      return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the yearly pay to put on forms that require one, or I'll ask once when a form needs it.`,
+        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again under the new rules: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}, and pay comes only from your target, on forms that require one, or from you.`].filter(Boolean).join(' ') || null;
     },
   },
   {

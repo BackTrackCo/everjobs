@@ -68,18 +68,6 @@ export function missingFromResume(profile) {
   return Object.fromEntries(Object.entries(found).filter(([k]) => saved[k] === undefined || String(saved[k]).trim() === ''));
 }
 
-// A new resume replaces the contact facts the old one gave. Code takes a contact fact from the resume as the resume writes it
-// (takeResumeFacts), so a saved fact that is exactly what the old resume yields came from it: it goes, and missingFromResume takes the new
-// resume's own, or the person is asked. A fact in another spelling or with another number was set by the person and stays ("+44 20 7555
-// 0100" set over a resume's "(207) 555-0100"). When the new text comes in a second call (a PDF the model reads), the first call has already
-// dropped them. Returns the facts to save.
-export function factsAfterResume(before, after) {
-  const facts = before && before.facts;
-  const gave = String((before && before.resumeText) || '') === String((after && after.resumeText) || '') ? {} : resumeFacts(before);
-  const from = Object.keys(gave).filter((k) => facts && facts[k] !== undefined && String(facts[k]).trim() === gave[k]);
-  return from.length ? Object.fromEntries(Object.entries(facts).filter(([k]) => !from.includes(k))) : facts;
-}
-
 // Saves what missingFromResume finds as profile facts, as `J fact set` would, and returns the facts with the one line that says so (a statement
 // for the person). One function for the sheet commands and for upkeep. Null when there is nothing to take or the profile would not validate.
 const FACT_WORDS = { email: 'email', phone: 'phone number', linkedin: 'LinkedIn link', github: 'GitHub link' };

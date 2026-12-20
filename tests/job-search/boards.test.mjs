@@ -5,7 +5,6 @@ import path from 'node:path';
 import { ROOT, fakeFetch, fixture } from './helpers/env.mjs';
 import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
 import { normalizeUrl } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
-import { payShort } from '../../skills/everjobs-start/scripts/lib/joblines.mjs';
 import { ALLOWED_HOSTS, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 
 test('board URLs parse for each host, including gh_jid pages', () => {
@@ -167,7 +166,6 @@ test('Ashby is asked for the pay, and a posting gives it as salary', () => {
   assert.equal(mk({ scrapeableCompensationSalarySummary: '$200K - $280K', compensationTierSummary: '$200K to $280K plus equity' }).salary, '$200K - $280K');
   assert.equal(mk({ compensationTierSummary: '$150K to $190K plus equity' }).salary, '$150K to $190K plus equity');
   assert.equal(mk({ summaryComponents: [{ compensationType: 'Salary', minValue: 150000, maxValue: 190000, currencyCode: 'USD', interval: '1 YEAR' }] }).salary, '150000-190000 USD/1 year');
-  assert.equal(payShort('150000-190000 USD/1 year'), '$150K–$190K', 'Ashby\'s yearly pay reads as a yearly range');
   assert.equal(mk(undefined).salary, null, 'no compensation: no pay, never a guess');
 });
 
@@ -201,9 +199,7 @@ test('a pay by the hour, day, week, two weeks or month keeps its period, so the 
   assert.equal(gh(monthly), '$5,000 - $20,000 per month; $150,000 - $250,000', 'both ranges of the pay line');
   assert.equal(gh('Base pay: $5,000 monthly.'), '$5,000 per month', 'the m of monthly is not millions');
   assert.equal(gh('Monthly salary: \u20ac5,000 - \u20ac6,000.'), '\u20ac5,000 - \u20ac6,000 per month', 'a pay word right before names it');
-  assert.equal(gh('Base Pay (Weekly) $1,200 \u2014 $1,200 USD'), '$1,200 \u2014 $1,200 USD per week', 'and a period in brackets after the pay word (DoorDash)');
   assert.equal(gh('Pay range: $4,000 - $5,000 every two weeks.'), '$4,000 - $5,000 per two weeks');
-  assert.equal(gh('Pay range: $4,000 - $5,000 every 2 weeks.'), '$4,000 - $5,000 every 2 weeks', 'a period the reader does not name stays as written');
   assert.equal(gh('Salary: $150,000 - $180,000 USD per year.'), '$150,000 - $180,000 USD', 'a pay by the year, as before');
 });
 

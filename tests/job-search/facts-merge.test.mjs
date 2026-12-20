@@ -119,41 +119,70 @@ test('a typed question offers the likely answers first: working now puts two wee
   assert.equal(pagesOf(J('ask', 'facts'))[0].options[0].label, 'In 2 weeks', 'a role on the resume that runs to the present');
 });
 
-test('the pay page offers the job\'s own range, which fills that job and is not kept as a fact for other jobs', () => {
-  reset();
-  const j = prepared(23, 'Acme Placeholder', [q('Expected salary in euros')]);
-  store.updateState((s) => { s.jobs[j.key].salary = '€70,000 - €90,000 per year'; });
-  const r = J('ask', 'facts');
-  const pay = pagesOf(r).find((x) => x.header === 'Pay');
-  assert.equal(pay.options[0].label, 'The job\'s range, €70K–€90K');
-  const done = J('facts', 'answer', `fact:salary_expectation@${j.key}`, pay.options[0].label);
-  assert.deepEqual(done.json.jobs.map((x) => x.missing), [0]);
-  assert.equal(store.loadState().jobs[j.key].sheet.fields.find((f) => /salary/i.test(f.label)).value, '€70K–€90K');
-  assert.equal(profileNow().facts.salary_expectation, undefined, 'one job\'s range is not the person\'s pay for every job');
-});
-
 // ---- an answer given for one job never fills another job's form ---------------------------------------------------------------
 const fieldOf = (job, label) => (store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === label) || {}).value;
 const askedOn = (job) => store.loadState().jobs[job.key].sheet.unanswered.map((u) => u.label);
 const rebuild = (job, n) => assert.equal(J('sheet', 'build', job.key, '--questions', path.join(home, `q${n}.json`)).code, 0);
 
-test('a pay typed for one form fills that job only, and never becomes the target for other forms', () => {
+test('with no pay target, the person is asked once for every form: the answer is the target, and the next form does not ask', () => {
   reset();
-  const a = prepared(40, 'Acme Placeholder', [q('Expected salary in euros')]);
-  const b = prepared(41, 'Beta Placeholder', [q('Expected salary in euros')]);
+  const PAY = 'Expected salary in euros';
+  const a = prepared(23, 'Acme Placeholder', [q(PAY)], { salary: '€70,000 - €90,000 per year' });
+  const b = prepared(26, 'Beta Placeholder', [q(PAY)]);
+  const optional = prepared(28, 'Delta Placeholder', [q(PAY, { required: false })]);
   const r = J('ask', 'facts');
-  assert.deepEqual(r.json.cards.flatMap((c) => c.ids).sort(), [`fact:salary_expectation@${a.key}`, `fact:salary_expectation@${b.key}`].sort(), 'each job asks its own pay');
-  assert.match(pagesOf(r)[0].question, /^What pay should I give\? (Acme|Beta) Placeholder asks\.$/);
-  assert.equal(J('approve', b.key, '--facts', '{"salary_expectation":"95000"}').code, 2, 'a yes card answers pay for its own job, never the target');
-  assert.equal(J('facts', 'answer', `fact:salary_expectation@${a.key}`, '90000').code, 0);
+  assert.deepEqual(r.json.cards.flatMap((c) => c.ids), ['fact:salary_expectation'], 'one general question; the optional field asks nothing');
+  const page = pagesOf(r)[0];
+  assert.doesNotMatch(page.question, /Acme|Beta|Delta/, 'it names no job');
+  assert.ok(page.options.every((o) => !/70/.test(o.label)), 'no job\'s posted range is offered');
+  const done = J('facts', 'answer', 'fact:salary_expectation', '€85,000');
+  assert.deepEqual(done.json.jobs.map((x) => x.missing), [0, 0]);
+  assert.equal(profileNow().facts.salary_expectation, '€85,000', 'saved as the target');
+  assert.deepEqual([fieldOf(a, PAY), fieldOf(b, PAY), fieldOf(optional, PAY)], ['€85,000', '€85,000', undefined], 'the optional field stays blank');
+  // upkeep keeps the target, and the next form takes it without asking
+  J('start', 'status');
+  assert.equal(profileNow().facts.salary_expectation, '€85,000');
+  const c = prepared(27, 'Gamma Placeholder', [q(PAY)]);
+  assert.deepEqual([fieldOf(c, PAY), askedOn(c)], ['€85,000', []]);
+  assert.equal(J('ask', 'facts').json.cards.length, 0, 'nothing is asked again');
+});
+
+test('a form\'s pay options never become the target: the general question shows none of them, and that form asks on its own', () => {
+  reset();
+  const BUCKET = 'Desired salary range';
+  const options = ['€60K - €80K', '€80K - €100K'];
+  const a = prepared(29, 'Acme Placeholder', [sel(BUCKET, options)], { fieldMap: fieldMapOf({ ...TEST_SOURCES, [BUCKET]: 'salary_expectation' }) });
+  const r = J('ask', 'facts');
+  assert.deepEqual(r.json.cards.flatMap((c) => c.ids), ['fact:salary_expectation']);
+  assert.ok(pagesOf(r)[0].options.every((o) => !options.includes(o.label)), 'no option of the form');
+  assert.equal(J('facts', 'answer', 'fact:salary_expectation', '€85,000').code, 0);
+  assert.equal(profileNow().facts.salary_expectation, '€85,000');
+  assert.deepEqual([fieldOf(a, BUCKET), askedOn(a)], [undefined, [BUCKET]], 'the target is no option: the person picks for this form');
+  assert.deepEqual(J('ask', 'facts').json.cards.flatMap((c) => c.ids), [`q:${BUCKET.toLowerCase()}@${a.key}`]);
+});
+
+test('a pay given for one job fills that job only and never becomes the target; the yes card of another job asks the general question', async () => {
+  reset();
+  const PAY = 'Expected salary in euros';
+  const a = prepared(40, 'Acme Placeholder', [q(PAY)]);
+  const b = prepared(41, 'Beta Placeholder', [q(PAY)]);
+  assert.equal(J('answer', 'add', '--key', a.key, '--label', PAY, '--value', '90000').code, 0);
+  assert.equal(fieldOf(a, PAY), '90000');
+  J('start', 'status');
   assert.equal(profileNow().facts.salary_expectation, undefined, 'one form\'s pay is not the target');
-  assert.equal(fieldOf(a, 'Expected salary in euros'), '90000');
   rebuild(b, 41);
-  assert.deepEqual(askedOn(b), ['Expected salary in euros'], 'the next form still asks');
-  // the target the person sets on purpose fills every form
-  assert.equal(J('fact', 'set', 'salary_expectation', '€80,000').code, 0);
-  rebuild(b, 41);
-  assert.equal(fieldOf(b, 'Expected salary in euros'), '€80,000');
+  assert.equal(fieldOf(b, PAY), undefined, 'Beta never gets Acme\'s pay');
+  assert.deepEqual(J('ask', 'facts').json.cards.flatMap((c) => c.ids), ['fact:salary_expectation'], 'Beta waits for the target, Acme has its own answer');
+  const qs = await import(`${S}questions.mjs`);
+  const card = qs.approvalQuestions(store.loadState().jobs[b.key]);
+  assert.deepEqual(card.plain.map((x) => x.fact), ['salary_expectation'], 'the yes card saves the answer as the target');
+  assert.doesNotMatch(card.plain[0].plain, /Acme|Beta/);
+  // the answer on Beta's yes card is the target: it fills Beta, and Acme keeps its own answer
+  assert.equal(J('approve', b.key, '--facts', '{"salary_expectation":"€80,000"}').code, 0);
+  assert.equal(profileNow().facts.salary_expectation, '€80,000');
+  assert.equal(fieldOf(b, PAY), '€80,000');
+  rebuild(a, 40);
+  assert.equal(fieldOf(a, PAY), '90000');
 });
 
 test('pay the target does not answer (pay earned now, pay by the hour in another currency) is asked for each job and fills that job only', () => {

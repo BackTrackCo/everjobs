@@ -6,7 +6,6 @@ import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
 import { normLabel } from './store.mjs';
 import { matchAnswer } from './answers.mjs';
-import { payAmounts, payShort } from './joblines.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
@@ -100,22 +99,6 @@ export const PAY_KINDS = ['salary_expectation', 'other_pay'];
 const BOUND = ['work', ...PAY_KINDS, 'referral', 'heard_about'];
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
-// Pay: the person's target (the salary_expectation fact, set only on purpose), kept inside the job's posted pay. A range under the target
-// gives its top, a range over it gives its bottom, a range around it gives the target; no posted pay gives the target. Null when there is
-// no target, or when code cannot compare the two: a posted pay that is not one yearly range in dollars, euros or pounds, or a target that
-// is not one such amount in the same currency. Then the person says the pay for this job. A range end is written as digits only.
-function targetPay(target, posted) {
-  if (target === undefined || target === null || String(target).trim() === '') return null;
-  if (!String(posted || '').trim()) return { value: String(target), from: 'your target' };
-  const range = payAmounts(posted);
-  const mine = payAmounts(target);
-  if (!range || range.amounts.length !== 2 || !mine || mine.amounts.length !== 1 || mine.sign !== range.sign) return null;
-  const [lo, hi] = [...range.amounts].sort((a, b) => a - b);
-  const shown = payShort(posted);
-  if (mine.amounts[0] > hi) return { value: String(Math.round(hi)), from: `the top of the posted range, ${shown}` };
-  if (mine.amounts[0] < lo) return { value: String(Math.round(lo)), from: `the bottom of the posted range, ${shown}` };
-  return { value: String(target), from: `your target, inside the posted range ${shown}` };
-}
 // Pay the person earns now or earned before is theirs to give, never the target: a field mapped to the target that asks it is asked.
 // A label that also names what they want ("current salary expectations") asks for the target. It only ever asks.
 const PAST_PAY = /\b(current(ly)?|present|previous|prior|past|last|most recent)\b.{0,40}\b(salary|pay|compensation|earnings|income|wages?)\b|\b(did|do) you (earn|make)\b/i;
@@ -172,7 +155,7 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 
 // Every field carries one source tag:
 //   fact: a profile value by the writer's mapped key, or the referrer's name the person gave (a voluntary demographic answer matched
-//         from the person's own text included); pay is the target kept inside the posted range, with where the number came from
+//         from the person's own text included); pay is the target, on a required field only, marked as the target for the person
 //   upload: the resume file
 //   answer: an earlier answer the person gave to the same normalized question: one given for this job, else, only for a field whose
 //         answer does not depend on its job and that no saved fact fills, one given on another form
@@ -265,7 +248,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       const work = kind === 'work';
       const options = (q.options || []).filter(Boolean);
       // Where the value comes from, first to last: this company's referral on record; the answer given for this job; where the skill
-      // found the job; a saved fact (pay: the target inside the posted range; pay the target does not answer: only the person, for this
+      // found the job; a saved fact (pay: the target, on a required field only; pay the target does not answer: only the person, for this
       // job); an answer given on another form, only for a field whose
       // answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
@@ -294,14 +277,18 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         value = m.option;
         tag = 'record';
         src = 'heard_about';
+      } else if (kind === 'salary_expectation' && pastPay(q.label)) {
+        open = ask('pay the person earns or earned is theirs to give');
       } else if (kind === 'salary_expectation') {
-        const pay = targetPay(facts.salary_expectation, job.salary);
-        if (pastPay(q.label)) open = ask('pay the person earns or earned is theirs to give');
-        else if (!pay) open = { label: q.label, why: facts.salary_expectation ? 'the posted pay cannot be compared with the target' : 'no pay target is saved', factKey: kind };
-        else if (!options.length) { value = pay.value; tag = 'fact'; from = pay.from; }
+        // Pay the person wants: an optional field stays blank, a target saved or not. A required one gets the target as the person set it;
+        // with no target saved, the person is asked once, for every form (facts.mjs), and the answer is the target.
+        if (!q.required) continue;
+        const target = facts.salary_expectation;
+        if (target === undefined || target === null || String(target).trim() === '') open = { label: q.label, why: 'no pay target is saved', factKey: kind };
+        else if (!options.length) { value = String(target); tag = 'fact'; from = 'your target'; }
         else {
-          const hit = options.find((o) => same(o, pay.value));
-          if (hit) { value = hit; tag = 'fact'; from = pay.from; } else open = ask('the pay is not one of the form\'s options');
+          const hit = options.find((o) => same(o, String(target)));
+          if (hit) { value = hit; tag = 'fact'; from = 'your target'; } else open = ask('the pay is not one of the form\'s options');
         }
       } else if (kind === 'other_pay') {
         open = ask('pay the target does not answer is the person\'s to give for this job');

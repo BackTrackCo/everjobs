@@ -300,67 +300,50 @@ test('a saved fact beats an answer saved from an earlier form', async () => {
   assert.deepEqual(start('April 2027').fields, [], 'the fact changed: the old parts never fill it');
 });
 
-test('pay is the target kept inside the posted range, never a number saved from another form', async () => {
-  const PAY = 'Expected salary';
-  const PAST = 'What did you earn last year?';
-  const NOW_WANT = 'What are your current salary expectations?';
-  const NOW_EARN = 'Current base salary';
-  const fieldMap = await kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation', [NOW_WANT]: 'salary_expectation', [NOW_EARN]: 'salary_expectation' });
-  const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
-  const build = (salary, p = target, answers = [], label = PAY) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary }), questions: [{ label, required: true, type: 'input_text' }], profile: p, answers });
-  const pay = (...a) => { const sh = build(...a); return sh.fields.length ? [sh.fields[0].value, sh.fields[0].from] : sh.unanswered.map((u) => u.factKey || u.why); };
-  assert.deepEqual(pay(null), ['$150,000', 'your target'], 'no posted range: the target');
-  assert.deepEqual(pay('$160,000 - $200,000'), ['160000', 'the bottom of the posted range, $160K–$200K'], 'a range over the target: its bottom');
-  assert.deepEqual(pay('Annual Salary: 100000-140000 USD'), ['140000', 'the top of the posted range, $100K–$140K'], 'a range under the target: its top');
-  assert.deepEqual(pay('$140K – $170K'), ['$150,000', 'your target, inside the posted range $140K–$170K']);
-  for (const posted of ['CA$140,000 - CA$170,000', '€140,000 - €170,000', '$70 - $90 per hour', 'Base: $150,000', 'US: 140000-170000 USD; Canada: 150000-180000 CAD']) assert.deepEqual(pay(posted), ['salary_expectation'], `${posted}: asked, never guessed`);
-  assert.deepEqual(pay('$140K – $170K', { ...profile, facts: { ...profile.facts, salary_expectation: '150000' } }), ['salary_expectation'], 'a target in no currency code can read is not compared with a range');
-  assert.deepEqual(pay(null, profile), ['salary_expectation'], 'no target: asked');
-  // another form's pay never fills this one; the person's own answer for this job does
-  assert.deepEqual(pay(null, target, [typedFor(PAY, '999999', 'acme')]), ['$150,000', 'your target']);
-  assert.deepEqual(pay(null, profile, [typedFor(PAY, '999999', 'acme')]), ['salary_expectation']);
-  assert.deepEqual(pay('$160,000 - $200,000', target, [typedFor(PAY, '175000', 'beta', { perJob: true })]), ['175000', undefined]);
-  // pay the person earns now or earned before is never the target
-  const past = build(null, target, [], PAST);
-  assert.deepEqual([past.fields, past.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAST, true, undefined]]], 'asked as the form asks it');
-  assert.deepEqual(pay(null, target, [typedFor(PAST, '120000', 'beta', { perJob: true })], PAST), ['120000', undefined], 'the person\'s own answer for this job');
-  assert.deepEqual(pay(null, target, [], NOW_WANT), ['$150,000', 'your target'], 'pay they expect, asked with "current"');
-  assert.equal(build(null, target, [], NOW_EARN).fields.length, 0, 'pay they earn now');
-  // the yes card shows the number and where it came from
+// pay fields as the writer maps them, and the person's target
+const PAY = 'Expected salary';
+const PAST = 'What did you earn last year?';
+const NOW_WANT = 'What are your current salary expectations?';
+const NOW_EARN = 'Current base salary';
+const payMap = () => kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation', [NOW_WANT]: 'salary_expectation', [NOW_EARN]: 'salary_expectation' });
+const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
+const payBuild = async (salary, p = target, answers = [], label = PAY, required = true) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap(), salary }), questions: [{ label, required, type: 'input_text' }], profile: p, answers });
+const payOf = async (...a) => { const sh = await payBuild(...a); return sh.fields.length ? [sh.fields[0].value, sh.fields[0].from] : sh.unanswered.map((u) => u.factKey || u.why); };
+
+test('a required pay field gets the target as the person set it, whatever the posting pays', async () => {
+  for (const posted of [null, '$160,000 - $200,000', 'Annual Salary: 100000-140000 USD']) assert.deepEqual(await payOf(posted), ['$150,000', 'your target'], `posted ${posted}`);
+  assert.deepEqual(await payOf(null, target, [], NOW_WANT), ['$150,000', 'your target'], 'pay they expect, asked with "current"');
+  assert.deepEqual(await payOf(null, profile), ['salary_expectation'], 'no target: asked');
+  // the yes card marks the number as the target
   const { approvalLines } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-  const job = mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary: '$160,000 - $200,000' });
-  job.sheet = build('$160,000 - $200,000');
-  assert.deepEqual(approvalLines(job).said, ['Pay: 160000 (the bottom of the posted range, $160K–$200K)']);
+  const job = mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap(), salary: '$160,000 - $200,000' });
+  job.sheet = await payBuild('$160,000 - $200,000');
+  assert.deepEqual(approvalLines(job).said, ['Pay: $150,000 (your target)']);
 });
 
-test('a posted pay by another period, or two amounts that are not one range, is never read as a yearly range', async () => {
-  const { greenhousePay, normalizeGreenhouse, normalizeLever, payOf } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  const PAY = 'Expected annual salary (USD)';
-  const fieldMap = await kinds({ [PAY]: 'salary_expectation' });
-  const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
-  const pay = (salary) => { const sh = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap, salary }), questions: [{ label: PAY, required: true, type: 'input_text' }], profile: target }); return sh.fields.length ? sh.fields[0].value : sh.unanswered.map((u) => u.factKey); };
-  // the pay as the board readers write it
-  const gh = (text) => normalizeGreenhouse({ jobs: [{ id: 7, title: 'Engineer', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
-  const lever = (salaryRange) => normalizeLever([{ id: 'x', text: 'T', categories: {}, descriptionPlain: 'x', salaryRange }], { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
-  const asked = [
-    gh('Pay range: $4,000 - $5,000 every two weeks.'),
-    gh('Pay range: $4,000 - $5,000 every 2 weeks.'),
-    gh('Pay range: $4,000 - $5,000 every other week.'),
-    gh('Pay range: $4,000 - $5,000 (paid every 2 weeks).'),
-    gh('Base Pay (Monthly) $8,500 \u2014 $16,000 USD'), // DoorDash's fellows (Greenhouse, 2026-12-19)
-    lever({ min: 4000, max: 5000, currency: 'USD', interval: 'bi-week-salary' }),
-    lever({ min: 5000, max: 9000, currency: 'USD', interval: 'per-month-salary' }),
-    lever({ min: 10000, max: 20000, currency: 'USD', interval: 'one-time' }),
-    '10000-20000 USD/project', // a posting the model hands in with a period of its own
-    greenhousePay([{ title: 'Base Salary', min_cents: 15000000, max_cents: 15000000, currency_type: 'USD' }, { title: 'Signing Bonus', min_cents: 2000000, max_cents: 2000000, currency_type: 'USD' }]),
-    payOf('Base salary $150,000 and a $20,000 signing bonus.'),
-    '$150,000 base + $20,000 signing bonus',
-  ];
-  for (const posted of asked) assert.deepEqual(pay(posted), ['salary_expectation'], `${posted}: asked`);
-  // one range by the year still keeps the target inside it, with an equity note that has no amount of its own
-  assert.equal(pay('$150K to $190K plus equity'), '$150,000');
-  assert.equal(pay('347,000-385,000 USD per year plus equity'), '347000');
-  assert.equal(pay(lever({ min: 98000, max: 115000, interval: 'per-year-salary', currency: 'USD' })), '115000');
+test('an optional pay field stays blank, a target saved or not', async () => {
+  for (const p of [target, profile]) {
+    for (const label of [PAY, NOW_EARN]) {
+      const sh = await payBuild('$160,000 - $200,000', p, [], label, false);
+      assert.deepEqual([sh.fields, sh.unanswered], [[], []], label);
+    }
+  }
+});
+
+test('pay never comes from another form, a form\'s pay options are asked for its job, and pay earned now or before is never the target', async () => {
+  // another form's pay never fills this one; the person's own answer for this job does
+  assert.deepEqual(await payOf(null, target, [typedFor(PAY, '999999', 'acme')]), ['$150,000', 'your target']);
+  assert.deepEqual(await payOf(null, profile, [typedFor(PAY, '999999', 'acme')]), ['salary_expectation']);
+  assert.deepEqual(await payOf(null, profile, [typedFor(PAY, '175000', 'beta', { perJob: true })]), ['175000', undefined]);
+  // a form's pay options that do not hold the target are asked for this job, never guessed
+  const bucket = { label: PAY, required: true, type: 'multi_value_single_select', options: ['$100K - $140K', '$140K - $180K'] };
+  const buckets = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap() }), questions: [bucket], profile: target });
+  assert.deepEqual([buckets.fields, buckets.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAY, true, undefined]]]);
+  // pay the person earns now or earned before
+  const past = await payBuild(null, target, [], PAST);
+  assert.deepEqual([past.fields, past.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAST, true, undefined]]], 'asked as the form asks it');
+  assert.deepEqual(await payOf(null, target, [typedFor(PAST, '120000', 'beta', { perJob: true })], PAST), ['120000', undefined], 'the person\'s own answer for this job');
+  assert.equal((await payBuild(null, target, [], NOW_EARN)).fields.length, 0, 'pay they earn now');
 });
 
 test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {

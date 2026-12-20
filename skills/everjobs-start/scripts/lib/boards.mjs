@@ -1,6 +1,5 @@
 import { guardedFetch } from './net.mjs';
 import { normalizeUrl } from './dedupe.mjs';
-import { otherPeriod } from './joblines.mjs';
 
 // URL parsing -----------------------------------------------------------
 // A job id that is cut (a link that ends with an ellipsis, a Greenhouse id that is not a number, or the start of a UUID that is not whole) is not
@@ -125,26 +124,19 @@ function payLine(t, from, to) {
 // A period other than the year stays with the pay (" per hour", " per month"), so the review never reads it as yearly: named right
 // after the amount ("$85/hr", "$5,000\u2013$20,000/month", "an hour"), after a list of the same pay in other currencies ("4,615 USD /
 // 3,440 GBP per week"), or by a period word in the phrase right before it ("Hourly rate:", "monthly salary", "Weekly stipend of",
-// "Pay per week:", DoorDash's "Base Pay (Monthly)").
+// "Pay per week:").
 const PERIOD_AFTER = /^\s?(?:(?:\/\s*|(?:per|an?|each|every)\s+)(hr|hour|h|day|week|wk|two\s+weeks|month|mo|year|yr|annum)|(hourly|daily|weekly|bi-?weekly|monthly|yearly|annually))\b/i;
 const OTHER_CURRENCIES = new RegExp(`^(?:\\s*\\/\\s*(?:(?:${CODE}|${SIGN})\\s?${NUM}|${NUM}\\s?${CODE}\\b))*`);
 const PERIOD_WORD = '(hourly|daily|weekly|bi-?weekly|monthly|annual|yearly)';
-const PERIOD_BEFORE = new RegExp(`(?:\\b(?:${PERIOD_WORD}\\s+(?:base\\s+)?(?:pay|rate|wage|salary|compensation)\\b[^.\\d]{0,30}|${PERIOD_WORD}(?:\\s+[a-z]+){1,2}\\s*(?:of|is|:)?|per\\s+(hour|day|week|two\\s+weeks|month)\\s*:?)|\\(\\s*${PERIOD_WORD}\\s*\\)\\s*:?)\\s*$`, 'i');
+const PERIOD_BEFORE = new RegExp(`\\b(?:${PERIOD_WORD}\\s+(?:base\\s+)?(?:pay|rate|wage|salary|compensation)\\b[^.\\d]{0,30}|${PERIOD_WORD}(?:\\s+[a-z]+){1,2}\\s*(?:of|is|:)?|per\\s+(hour|day|week|two\\s+weeks|month)\\s*:?)\\s*$`, 'i');
 const PERIOD_OF = { hr: 'hour', hour: 'hour', h: 'hour', hourly: 'hour', day: 'day', daily: 'day', week: 'week', wk: 'week', weekly: 'week', 'two weeks': 'two weeks', biweekly: 'two weeks', 'bi-weekly': 'two weeks', month: 'month', mo: 'month', monthly: 'month' };
-// Any other period in the words right after the amount (up to four, before any other punctuation than a comma or a bracket) stays as the posting wrote it ("every 2
-// weeks", "paid every other week", "fortnightly"), so nothing reads that pay as yearly. The sheet's own check (joblines.mjs) decides what
-// names a period; words that name none, or the year, add nothing.
-const WORDS_AFTER = /^,?\s?\(?(\/?\s*(?:[a-z0-9-]+\s+){0,3}[a-z][a-z-]*)/i;
 function periodOf(t, from, end) {
   const rest = t.slice(end, end + 120);
-  const after = rest.slice(OTHER_CURRENCIES.exec(rest)[0].length);
-  const a = PERIOD_AFTER.exec(after);
+  const a = PERIOD_AFTER.exec(rest.slice(OTHER_CURRENCIES.exec(rest)[0].length));
   const b = a ? null : PERIOD_BEFORE.exec(t.slice(Math.max(0, from - 60), from));
-  const word = a ? a[1] || a[2] : b && (b[1] || b[2] || b[3] || b[4]);
+  const word = a ? a[1] || a[2] : b && (b[1] || b[2] || b[3]);
   const p = word && PERIOD_OF[word.toLowerCase().replace(/\s+/g, ' ')];
-  if (p) return ` per ${p}`;
-  const raw = !word && WORDS_AFTER.exec(after);
-  return raw && otherPeriod(raw[1]) ? ` ${raw[1].trim().replace(/\s+/g, ' ')}` : '';
+  return p ? ` per ${p}` : '';
 }
 const amountOf = (n) => (/k$/i.test(n) ? parseFloat(n) * 1000 : /^\d{1,3}(?:\.\d{3})+$/.test(n) ? Number(n.replace(/\./g, '')) : parseFloat(n.replace(/,/g, '')));
 function salaryText(t, m) {

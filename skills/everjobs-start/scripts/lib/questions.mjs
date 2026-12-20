@@ -10,6 +10,7 @@ import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { ackOf, isBound, sourceOf } from './sheet.mjs';
 import { givenResumeText } from './personal.mjs';
+import { PAY_QUESTION } from './facts.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
@@ -378,11 +379,12 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    const fq = u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value }) : factQuestion({ label: u.label, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, label: u.label }) });
-    // A pay asked for one form is that job's own answer, never the target every form uses: it has no fact name here.
-    const fact = u.factKey && u.factKey !== 'salary_expectation' ? u.factKey : null;
-    if (fq.questions) facts.push({ ...fq.questions[0], fact, ack: u.ack ? u.label : undefined });
-    else plainFacts.push({ label: u.label, fact, plain: fq.plain });
+    // With no pay target saved, the pay is the general question (facts.mjs), never one form's: its answer is the target for every form.
+    const fq = u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
+      : u.factKey === 'salary_expectation' ? plain(PAY_QUESTION)
+        : factQuestion({ label: u.label, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, label: u.label }) });
+    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ack: u.ack ? u.label : undefined });
+    else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
