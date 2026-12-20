@@ -83,8 +83,15 @@ export function confirmDryRun(state, now = Date.now()) {
   state.consent.dryRun.confirmedAt = new Date(now).toISOString();
 }
 export const dryRunDone = (state) => Boolean(state.consent.dryRun.confirmedAt);
+// A test fill (a dry run: handed out unattended before any test form was confirmed) that ends in a filled tab is the one form the person
+// sees first. It is recorded before its handout is cleared, by whichever comes first: `J fill done` or a bot check after the fill.
+export function keepTestFill(state, key) {
+  const j = state.jobs[key];
+  if (j && j.inFlight && j.inFlight.mode === 'unattended' && !dryRunDone(state) && !state.consent.dryRun.records.some((x) => x.key === key)) recordDryRun(state, { key });
+}
 // The test fill (dry run) is one form the person sees before anything goes out on its own: once one is filled, it waits for their yes
-// (`J ask dryrun`, then `J dryrun confirm`). A job they skipped, or one that ended, no longer waits: the next round fills another.
+// (`J ask dryrun`, then `J dryrun confirm`). A job they skipped, or one that ended, no longer waits: the next round fills another. So does
+// a test form whose tab is gone: the plain bot-check stop drops its record (J stop).
 export function testFormWaiting(state) {
   const r = [...(state.consent.dryRun.records || [])].reverse().find((x) => state.jobs[x.key] && ['prepared', 'apply_ready'].includes(state.jobs[x.key].status));
   return r ? state.jobs[r.key] : null;

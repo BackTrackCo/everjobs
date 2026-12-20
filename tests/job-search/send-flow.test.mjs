@@ -312,3 +312,40 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   assert.equal(J('submitted', tested).code, 0);
   assert.equal(store.loadState().jobs[tested].status, 'submitted');
 });
+
+test('a fill-only test fill whose fill completes before the bot check stays the one form that waits', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  assert.equal(J('fillonly', a.key, 'on').code, 0);
+  J('batch', 'open', '--unattended');
+  const h = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly, h.handout.submit], [a.key, true, true, false], JSON.stringify(h.queue));
+  assert.equal(J('fill', 'done', a.key).code, 0);
+  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
+  J('batch', 'close');
+  const card = J('ask', 'dryrun').json;
+  assert.equal(card.key, a.key);
+  assert.equal(card.record[qs.SEND_IT], undefined, 'the person submits it in Chrome');
+});
+
+test('a test form whose tab is gone no longer waits: no first look, nothing to confirm, and the next form is a test fill again', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  J('batch', 'open', '--unattended');
+  const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
+  const other = tested === a.key ? b.key : a.key;
+  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', tested, '--kind', 'captcha').code, 0); // the filled tab is gone
+  J('batch', 'close');
+  assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" for a form the person cannot see');
+  assert.notEqual(J('dryrun', 'confirm').code, 0, 'no test form to confirm');
+  J('batch', 'open', '--unattended');
+  const next = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, true, false]], next.refused || JSON.stringify(next.queue));
+  J('batch', 'close');
+});

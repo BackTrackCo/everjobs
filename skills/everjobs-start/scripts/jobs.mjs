@@ -24,7 +24,7 @@ import { claimLease, leaseFresh, touchLease, watcherStatus } from './lib/lease.m
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, installerHasNoRouter, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -1331,10 +1331,8 @@ const commands = {
       // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
       // else the job's own link (its form page, or the first-read link when no form page is stored yet).
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
-      // The test fill (a dry run: handed out unattended before any test form was confirmed) that a bot check stopped after the fill is
-      // the one filled form the person sees first: nothing else is filled while it waits (`testFormWaiting`).
-      const testFill = kind === 'captcha' && flags.filled === true && job.inFlight && job.inFlight.mode === 'unattended' && !dryRunDone(s);
-      if (testFill && !s.consent.dryRun.records.some((x) => x.key === key)) recordDryRun(s, { key });
+      // A test fill that a bot check stopped after the fill is the one filled form the person sees first: nothing else is filled while it waits.
+      if (kind === 'captcha' && flags.filled === true) keepTestFill(s, key);
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       job.mayAt = null;
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
@@ -1357,7 +1355,11 @@ const commands = {
         bump(job);
       } else {
         if (kind === 'injection_suspected') job.warnings = [...new Set([...(job.warnings || []), 'injection_suspected'])];
-        if (kind === 'captcha') job.fillReady = null; // a filled tab that is gone: its page opens for the person (`J open`)
+        if (kind === 'captcha') {
+          job.fillReady = null; // a filled tab that is gone: its page opens for the person (`J open`)
+          // A test form with no tab no longer waits: the person's first look is only at a form they can still see. The next round fills another.
+          if (!dryRunDone(s)) s.consent.dryRun.records = s.consent.dryRun.records.filter((x) => x.key !== key);
+        }
         park(job, [kind]);
       }
       // Chrome is gone: the stop ends the round in code, and every open check says no, in an attended batch too, until a new batch is opened.
@@ -1968,7 +1970,7 @@ const commands = {
   },
   async fill([sub, key]) {
     if (sub !== 'done') return out({ error: 'fill done <key>' }, 2);
-    return out(updateState((s) => markFillReady(s, key)));
+    return out(updateState((s) => { keepTestFill(s, key); return markFillReady(s, key); }));
   },
   // The person says they submitted it.
   async submitted([key], flags) {
