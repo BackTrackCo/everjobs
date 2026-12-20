@@ -284,9 +284,8 @@ function partRecord(w) {
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
 }
-// Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved or an Opus result
-// for it does not read: a refreshed prompt adds new parts and never rewrites the ones already issued. `--part-id <id>` names one; `--part <n>`
-// is the nth part of the latest issue.
+// Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved: a refreshed prompt adds
+// new parts and never rewrites the ones already issued. `--part-id <id>` names one; `--part <n>` is the nth part of the latest issue.
 function issueParts(split) {
   return updateState((s) => {
     const rp = s.roundParts && Array.isArray(s.roundParts.issued) ? s.roundParts : { seq: 0, issued: [] };
@@ -309,16 +308,6 @@ function issuedPart(st, flags) {
   return null;
 }
 const alreadySavedPart = (part) => ({ ok: true, alreadySaved: true, part: part.id, next: 'this part was already saved; nothing changed and no spend was added' });
-// Closes a part with the cross-process state lock held, for a result that reads and one that does not: another process may have handed in the
-// same part. Returns the reply for a part that is unknown or already closed, else null. A replay changes nothing; a new try is a new prompt's part.
-function closePart(s, rec) {
-  if (!rec) return null;
-  const issued = issuedPart(s, { 'part-id': rec.id });
-  if (!issued) return { error: 'unknown writer part id' };
-  if (issued.done) return alreadySavedPart(issued);
-  issued.done = true;
-  return null;
-}
 function roundWriterFallback(part, flags, gaps) {
   const partFlag = part ? ` --part-id ${part.id}` : '';
   const spendFlag = flags.spent === undefined ? '' : ` --spent ${flags.spent}`;
@@ -330,22 +319,9 @@ function roundWriterFallback(part, flags, gaps) {
   };
 }
 const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
-// A writer's answer that could not be read, for a job being prepared, from `J write-result <key>` or the round's: the first leaves the job
-// due for the next round's writer call, with the cause on the job (`writingFailed`); the second stops it, naming the cause and the
-// required fields it leaves without an answer. `J retry` writes a stopped job again. A job past prepare keeps its sheet. Returns the
-// `next` line, or null when nothing changed.
-function writingUnread(s, job, required) {
-  if (!job || job.status !== 'shortlisted') return null;
-  if (!job.writingFailed) {
-    const need = required.map((l) => `"${l}"`);
-    job.writingFailed = `the writer's answer could not be read${need.length ? `, so ${need.join(', ')} ${need.length > 1 ? 'have' : 'has'} no answer yet` : ''}`;
-    job.needsWriting = true;
-    return 'the next round\'s writer call (J write-prompt --round) writes this job again';
-  }
-  job.status = 'stopped';
-  s.held.push({ reason: 'stopped', key: job.key, detail: `${job.company}: writing failed twice: ${job.writingFailed}` });
-  return `the job stopped: tell the person why; J retry ${job.key} writes it again on their word`;
-}
+// An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
+// open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
+const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   if (flagsAbsent(wf)) return;
   recordWriting(s, { writer: wf.writer, answers, applications, intros, cents: wf.cents, fallback: wf.fallback });
@@ -1519,29 +1495,7 @@ const commands = {
       } catch (e) {
         if (writer === 'neon') return out(roundWriterFallback(rec, flags), 4);
         if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
-        // The Opus answer could not be read: each job the part asked to write counts it, as one job's answer does (the part's own jobs
-        // when it has a record, else the round as it stands). No work is saved and the part closes; leads and contacts stay pending.
-        // A paid writer's settled spend that came with it (`--spent`) is kept, as one job's answer keeps it: the retry is a new round.
-        const failed = updateState((s) => {
-          const closed = closePart(s, rec);
-          if (closed) return closed;
-          if (cents !== null) {
-            recordWriting(s, { writer, cents, fallback: flags.fallback || null });
-            recordSpend(s, 'writing', cents);
-          }
-          const work = rec ? rec.work : partRecord(roundWork(s, profile));
-          const again = [];
-          const stopped = [];
-          const next = [];
-          for (const x of work.sheets) {
-            const line = writingUnread(s, s.jobs[x.key], [...new Set([...x.fields, ...x.map].filter((q) => q.required).map((q) => q.label))]);
-            if (!line) continue;
-            (s.jobs[x.key].status === 'stopped' ? stopped : again).push(x.key);
-            next.push(`${s.jobs[x.key].company}: ${line}`);
-          }
-          return { ok: false, problem: 'the writer\'s answer could not be read', ...(again.length ? { again } : {}), ...(stopped.length ? { stopped } : {}), next: next.length ? next.join('. ') : 'no job changed; the next round\'s writer call (J write-prompt --round) carries any work still due' };
-        });
-        return out(failed, failed.error ? 2 : failed.alreadySaved ? 0 : 4);
+        return out(refusedWriterResult, 2);
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
@@ -1549,9 +1503,12 @@ const commands = {
         if (gaps.length) return out(roundWriterFallback(rec, flags, gaps), 4);
       }
       const saved = updateState((s) => {
-        const closed = closePart(s, rec);
-        if (closed) return closed;
+        // Resolve the stable id again with the cross-process state lock held. Another process may have saved it.
+        const issued = rec && issuedPart(s, { 'part-id': rec.id });
+        if (rec && !issued) return { error: 'unknown writer part id' };
+        if (issued?.done) return alreadySavedPart(issued);
         const sheets = applyRoundDrafts(s, r.answers, profile, r.map);
+        if (issued) issued.done = true;
         const leads = saveLeadIntros(s, r.leads, { strict: false });
         let refused = s.__refusedLeadIntros || 0;
         delete s.__refusedLeadIntros;
@@ -1588,18 +1545,15 @@ const commands = {
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
-    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built. A result that is not JSON counts
-    // against the job (`writingUnread`).
-    const unread = Boolean(r.problems._);
-    const next = updateState((s) => {
+    if (r.problems._) return out(refusedWriterResult, 2);
+    // A field the writer left null, or drafted and failed, is asked of the person when the sheet is built.
+    updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
-      if (!unread) { delete job.writingFailed; return null; }
-      return writingUnread(s, job, asked.filter((q) => q.required).map((q) => q.label));
     });
-    return out({ ...r, ok: !unread, ...(next ? { next } : {}) }, unread ? 4 : 0);
+    return out({ ...r, ok: true });
   },
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
@@ -2849,7 +2803,6 @@ const commands = {
         if (job && job.status === 'stopped') {
           applyOp(s, { op: 'transition', key: k, to: 'shortlisted' });
           job.needsWriting = true;
-          delete job.writingFailed;
           s.held = s.held.filter((h) => !(h.reason === 'stopped' && (h.key ? h.key === job.key : String(h.detail || '').startsWith(`${job.company}: writing failed`) && !Object.values(s.jobs).some((o) => o.key !== job.key && o.status === 'stopped' && o.company === job.company))));
           restarted.push(k);
         }

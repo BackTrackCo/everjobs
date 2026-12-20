@@ -135,9 +135,10 @@ test('a required field the writer cannot answer (a zip code) is asked of the per
   assert.equal(after.passed, true);
 });
 
-test('a single-job writer result that is not JSON: the printed retry (the next round) writes the job again, and a second one stops it with the cause', async () => {
-  const work = await import(`${S}work.mjs`);
-  const report = await import(`${S}report.mjs`);
+// What the writer step leaves: the job, the held list, the writing ledger and the spend. A refused hand-in changes none of it.
+const writerTrace = (key) => { const st = store.loadState(); return JSON.stringify([st.jobs[key], st.held, st.writing || null, st.paidCalls || []]); };
+
+test('a writer answer that is not JSON is refused at once on the single-job and the round path, and nothing is recorded', async () => {
   const j = zipJob();
   await prep.prepareInCode({ fetch: null, profile: readProfile() });
   assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'the sheet waits for the writer');
@@ -145,75 +146,43 @@ test('a single-job writer result that is not JSON: the printed retry (the next r
   const bad = path.join(home, 'zip-bad.txt');
   fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
-  const first = J('write-result', j.key, '--questions', qf, '--result', bad);
-  assert.equal(first.code, 4);
-  assert.match(first.json.next, /J write-prompt --round/, 'the retry it prints');
-  let st = store.loadState();
-  assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting], ['shortlisted', true], 'still due for the writer');
-  assert.deepEqual(st.held, [], 'nothing waits for the person');
-  const item = work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile()).items.find((i) => i.key === j.key);
-  assert.equal(item.reason, 'prepare_due');
-  assert.match(item.writingFailed, /could not be read/, 'the model sees why it is due again');
-  assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*written again: the writer's answer could not be read/);
-  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'the round\'s writer call takes it');
-  const round = J('write-result', '--round', '--result', bad);
-  assert.deepEqual([round.code, round.json.stopped], [4, [j.key]]);
-  st = store.loadState();
-  assert.equal(st.jobs[j.key].status, 'stopped');
-  assert.deepEqual(st.held.map((h) => h.key), [j.key]);
-  assert.match(st.held[0].detail, /^Samsara: writing failed twice: the writer's answer could not be read, so .*"What is the zip code of your primary residence\?"/);
-  assert.match(work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile()).inventory.find((i) => i.key === j.key).next, /failed twice: the writer's answer could not be read/);
-  // another bad round result, with no job due now, stops nothing more
-  assert.equal(J('write-result', '--round', '--result', bad).code, 4);
-  assert.deepEqual(store.loadState().held.map((h) => h.key), [j.key]);
-  // J retry gives it two tries again
-  J('retry', j.key);
-  assert.deepEqual([store.loadState().jobs[j.key].status, store.loadState().jobs[j.key].writingFailed], ['shortlisted', undefined]);
-  // a null for the field is a question for the person, not a failure; an answer that reads ends the count of failures
+  const before = writerTrace(j.key);
+  const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  assert.notEqual(one.code, 0, one.stdout);
+  assert.equal(writerTrace(j.key), before, 'the single-job hand-in records nothing');
+  const round = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  assert.notEqual(round.code, 0, round.stdout);
+  assert.equal(writerTrace(j.key), before, 'the round hand-in records nothing');
+  // a null for the field is a question for the person, not a failure
   const j2 = zipJob();
   const none = path.join(home, 'zip-null.json');
   fs.writeFileSync(none, JSON.stringify({ [ZIP]: null }));
-  J('write-result', j2.key, '--questions', qf, '--result', bad);
   const r = J('write-result', j2.key, '--questions', qf, '--result', none);
   assert.deepEqual([r.code, r.json.ok], [0, true]);
   assert.equal(store.loadState().jobs[j2.key].status, 'shortlisted');
   assert.equal(store.loadState().jobs[j2.key].drafts[ZIP], null);
-  assert.equal(store.loadState().jobs[j2.key].writingFailed, undefined);
-  // so does the round writer's answer for the job
-  const j3 = zipJob();
-  J('write-result', j3.key, '--questions', qf, '--result', bad);
-  store.updateState((s) => prep.applyRoundDrafts(s, { [j3.key]: { [ZIP]: null } }, readProfile(), { [j3.key]: { [ZIP]: 'none' } }));
-  assert.equal(store.loadState().jobs[j3.key].writingFailed, undefined);
-  // a job past prepare keeps its sheet and its status, and nothing is held
-  const was = store.loadState().jobs[j3.key].status;
-  assert.notEqual(was, 'shortlisted');
-  for (let n = 0; n < 2; n++) J('write-result', j3.key, '--questions', qf, '--result', bad);
-  assert.deepEqual([store.loadState().jobs[j3.key].status, store.loadState().held], [was, []]);
 });
 
-test('a round writer result that is not JSON counts for each job the round writes: the first leaves it due with the cause, the second stops it', async () => {
+test('a job whose writer answer never reads is never stopped: it stays due, the next round\'s writer call takes it, and the report says why', async () => {
+  const work = await import(`${S}work.mjs`);
+  const report = await import(`${S}report.mjs`);
   const j = zipJob();
   await prep.prepareInCode({ fetch: null, profile: readProfile() });
-  const bad = path.join(home, 'round-bad.txt');
+  const qf = path.join(home, 'zip-qs.json');
+  const bad = path.join(home, 'zip-bad.txt');
+  fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
-  // a wrong file path and a paid writer's unreadable answer count for nothing
-  assert.equal(J('write-result', '--round', '--result', path.join(home, 'no-such-file.json')).code, 2);
-  assert.equal(J('write-result', '--round', '--result', bad, '--writer', 'neon').code, 4);
-  assert.equal(store.loadState().jobs[j.key].writingFailed, undefined);
-  // the Opus call after a paid writer's answer that did not read: the paid writer's settled spend is kept
-  const once = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
-  assert.deepEqual([once.code, once.json.again], [4, [j.key]]);
-  let st = store.loadState();
-  assert.deepEqual(st.paidCalls.map(({ need, cents }) => [need, cents]), [['writing', 21.2]]);
-  assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting, st.held], ['shortlisted', true, []]);
-  assert.match(st.jobs[j.key].writingFailed, /could not be read, so .*"What is the zip code of your primary residence\?"/);
-  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'still due for the round\'s writer');
-  assert.equal(J('write-result', '--round', '--result', bad).code, 4);
-  st = store.loadState();
-  assert.equal(st.jobs[j.key].status, 'stopped');
-  assert.deepEqual(st.held.map((h) => h.key), [j.key]);
-  J('retry', j.key);
-  assert.deepEqual([store.loadState().jobs[j.key].status, store.loadState().jobs[j.key].writingFailed, store.loadState().held], ['shortlisted', undefined, []]);
+  for (let n = 0; n < 3; n++) {
+    assert.notEqual(J('write-result', j.key, '--questions', qf, '--result', bad).code, 0);
+    assert.notEqual(J('write-result', '--round', '--result', bad).code, 0);
+  }
+  const st = store.loadState();
+  assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting, st.held], ['shortlisted', true, []], 'still due, nothing held');
+  const list = work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile());
+  assert.equal(list.items.find((i) => i.key === j.key).reason, 'prepare_due');
+  assert.equal(list.inventory.some((i) => i.key === j.key && i.stopped), false);
+  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'the next round\'s writer call takes it');
+  assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*\| being prepared: its answers are not written yet/);
 });
 
 test('the writer\'s draft for an optional free-text field is kept and filled; one that fails its checks stays empty and asks nothing', () => {
