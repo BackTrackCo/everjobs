@@ -135,16 +135,24 @@ test('a required field the writer cannot answer (a zip code) is asked of the per
   assert.equal(after.passed, true);
 });
 
-test('a single-job writer result that is not JSON stops the job, and the stop names the fields left without an answer', () => {
+// What the writer step leaves: the job, the held list, the writing ledger and the spend. A refused hand-in changes none of it.
+const writerTrace = (key) => { const st = store.loadState(); return JSON.stringify([st.jobs[key], st.held, st.writing || null, st.paidCalls || []]); };
+
+test('a writer answer that is not JSON is refused at once on the single-job and the round path, and nothing is recorded', async () => {
   const j = zipJob();
+  await prep.prepareInCode({ fetch: null, profile: readProfile() });
+  assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'the sheet waits for the writer');
   const qf = path.join(home, 'zip-qs.json');
   const bad = path.join(home, 'zip-bad.txt');
   fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
-  assert.equal(J('write-result', j.key, '--questions', qf, '--result', bad).code, 4);
-  const st = store.loadState();
-  assert.equal(st.jobs[j.key].status, 'stopped');
-  assert.match(st.held[0].detail, /^Samsara: writing failed for .*"What is the zip code of your primary residence\?"/);
+  const before = writerTrace(j.key);
+  const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  assert.notEqual(one.code, 0, one.stdout);
+  assert.equal(writerTrace(j.key), before, 'the single-job hand-in records nothing');
+  const round = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  assert.notEqual(round.code, 0, round.stdout);
+  assert.equal(writerTrace(j.key), before, 'the round hand-in records nothing');
   // a null for the field is a question for the person, not a failure
   const j2 = zipJob();
   const none = path.join(home, 'zip-null.json');
@@ -153,6 +161,28 @@ test('a single-job writer result that is not JSON stops the job, and the stop na
   assert.deepEqual([r.code, r.json.ok], [0, true]);
   assert.equal(store.loadState().jobs[j2.key].status, 'shortlisted');
   assert.equal(store.loadState().jobs[j2.key].drafts[ZIP], null);
+});
+
+test('a job whose writer answer never reads is never stopped: it stays due, the next round\'s writer call takes it, and the report says why', async () => {
+  const work = await import(`${S}work.mjs`);
+  const report = await import(`${S}report.mjs`);
+  const j = zipJob();
+  await prep.prepareInCode({ fetch: null, profile: readProfile() });
+  const qf = path.join(home, 'zip-qs.json');
+  const bad = path.join(home, 'zip-bad.txt');
+  fs.writeFileSync(qf, JSON.stringify(j.questions));
+  fs.writeFileSync(bad, 'I cannot answer this.');
+  for (let n = 0; n < 3; n++) {
+    assert.notEqual(J('write-result', j.key, '--questions', qf, '--result', bad).code, 0);
+    assert.notEqual(J('write-result', '--round', '--result', bad).code, 0);
+  }
+  const st = store.loadState();
+  assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting, st.held], ['shortlisted', true, []], 'still due, nothing held');
+  const list = work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile());
+  assert.equal(list.items.find((i) => i.key === j.key).reason, 'prepare_due');
+  assert.equal(list.inventory.some((i) => i.key === j.key && i.stopped), false);
+  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'the next round\'s writer call takes it');
+  assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*\| being prepared: its answers are not written yet/);
 });
 
 test('the writer\'s draft for an optional free-text field is kept and filled; one that fails its checks stays empty and asks nothing', () => {

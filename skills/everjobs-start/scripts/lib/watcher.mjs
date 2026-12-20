@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, releaseLease } from './lease.mjs';
+import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, readLease, releaseLease } from './lease.mjs';
 import { SKILL_DIR, codeHash, readJson, stateDir } from './paths.mjs';
 import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
@@ -120,12 +120,12 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
   // Code holds the restart rule: the watcher starts only as the last step of the turn. While any actionable due item is
   // unclaimed, it refuses with one line naming them, so a watcher started in the middle of a round cannot see the round's
   // own new items as new work.
-  { const cur = loadState().lease;
-    if (cur && leaseFresh(cur, clock()) && cur.holder !== holder) {
+  { const st = loadState(); const cur = readLease(st);
+    if (leaseFresh(cur, clock()) && cur.holder !== holder) {
       write('another session holds the lease; work attended');
       return { exit: 0, reason: 'lease_held' };
     }
-    const st = loadState(); const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
+    const wl = workList({ now: clock(), commit: false }); const open = unclaimedDue(st, wl.items, clock());
     // After an update, upkeep runs here and never blocks the loop. The code items run now and what they did goes
     // into the next report, once. Agent items wake the model once the batch closes. The update notes ride the next report too.
     if (stampChanged()) {
@@ -142,7 +142,8 @@ export async function runWatcher({ holder = Math.random().toString(36).slice(2, 
     write('another session holds the lease; work attended');
     return { exit: 0, reason: 'lease_held' };
   }
-  updateState((s) => { s.watcherEver = true; });
+  // A lease that the version before kept in state.json is not fresh now (checked above): it goes.
+  updateState((s) => { s.watcherEver = true; delete s.lease; });
   write('watching; exits when work is due');
   // The liveness field is refreshed from a timer that keeps running through a long tick: the work is async, so the timer
   // fires while a tick waits on slow providers, and the watcher never looks stopped (and is never started twice).
