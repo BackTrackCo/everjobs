@@ -1322,9 +1322,10 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label L --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = ((job && job.questions) || []).find((x) => x.label === flags.label) || {};
-    // An answer to a work question holds for this job only, and goes into the person's note for the writer's next jobs.
+    // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
+    // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, { ...q, label: flags.label });
-    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: work });
+    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
     if (work) writeJsonAtomic(profileFile(), withWorkNote(readProfile(), job, flags.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.
@@ -2671,7 +2672,7 @@ const commands = {
       updateState((st) => { const m = ((st.factGroups || {}).merges || {})[String(id).split('#')[0]]; if (m) m.except = [...new Set([...(m.except || []), ...except])]; });
     }
     const profile = readProfile();
-    // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date), none for one job's own pay range.
+    // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
     if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };

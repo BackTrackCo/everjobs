@@ -201,6 +201,97 @@ test('saved work answers reused across jobs are removed by code', () => {
   assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
 });
 
+test('an install from before answers were kept per job: the pay one form saved for every form goes, and a ready form filled from another job is built again', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary in euros';
+  const WHY = 'Why us?';
+  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }] });
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/2', company: 'Beta', status: 'apply_ready', questions: [{ label: WHY, required: true, type: 'textarea' }],
+    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WHY, value: 'For Acme.', tag: 'answer', required: true }] } });
+  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
+    { q: 'expected salary in euros', answer: '90000', how: 'typed', type: 'input_text', source: acme.key },
+    { q: 'why us', answer: 'For Acme.', how: 'approved', type: 'textarea', source: acme.key },
+  ] }));
+  store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  const r = J('start', 'status');
+  assert.match(r.json.upkeep.notes, /90000/);
+  assert.equal(readProfile().facts.salary_expectation, undefined, 'a pay given on one form is not the target');
+  const st = store.loadState();
+  assert.equal(st.jobs[beta.key].sheet.fields.some((f) => f.value === 'For Acme.'), false, 'Acme\'s answer is gone from Beta\'s form');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  // the old evidence is used once: the person can set the same number back as their target, and it stays
+  J('notes', 'seen');
+  J('fact', 'set', 'salary_expectation', '90000');
+  J('start', 'status');
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, '90000');
+});
+
+test('an install from before: an old pay answer to a question marked "(required)" is found, so the target it saved goes and another job\'s form asks', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary (required)';
+  const WANT = 'Desired salary';
+  // the answer store keeps the question as "expected salary"; the writer's map keeps the form's label, "(required)" included
+  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [PAY]: 'salary_expectation' }) });
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/6', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '90000', tag: 'fact', required: true }] } });
+  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '90000', how: 'typed', type: 'input_text', source: acme.key }] }));
+  store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, undefined, 'Acme\'s pay is not the target');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label)], [[], [WANT]], 'Beta asks, never Acme\'s 90000');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+});
+
+test('a pay the person gives for one job never removes the target they set, even when it is the same number', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary in euros';
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/3', status: 'prepared', questions: [{ label: PAY, required: true, type: 'input_text' }] });
+  store.updateState((s) => { s.jobs = { [job.key]: job }; });
+  assert.equal(J('answer', 'add', '--key', job.key, '--label', PAY, '--value', '90000').code, 0);
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, '90000');
+});
+
+test('an install from before: a ready form that sent the target as the pay the person earns now is built again and asks', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
+  const NOW = 'Current base salary';
+  // the old code's map and sheet: the target filled the pay they earn now
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/4', company: 'Beta', status: 'apply_ready', questions: [{ label: NOW, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [NOW]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: NOW, value: '$150,000', tag: 'fact', required: true }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label), j.sheet.passed], [[], [NOW], false], 'asked, never the target');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
+  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
+});
+
+test('an install from before: a ready form that sent the target in an optional pay field is built again with the field blank', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
+  const WANT = 'Desired salary';
+  // the old code's sheet: the target filled an optional pay field
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/7', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: false, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '$150,000', tag: 'fact', required: false }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields, j.sheet.unanswered], [[], []], 'blank, and nothing asked');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
+  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
+});
+
 test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {
   reset();
   writeProfile({ resumeText: 'Ana Rivera', facts: {} });
