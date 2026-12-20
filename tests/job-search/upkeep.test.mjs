@@ -275,6 +275,23 @@ test('an install from before: a ready form that sent the target as the pay the p
   assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
 });
 
+test('an install from before: a ready form that sent the target in an optional pay field is built again with the field blank', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
+  const WANT = 'Desired salary';
+  // the old code's sheet: the target filled an optional pay field
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/7', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: false, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '$150,000', tag: 'fact', required: false }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields, j.sheet.unanswered], [[], []], 'blank, and nothing asked');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
+  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
+});
+
 test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {
   reset();
   writeProfile({ resumeText: 'Ana Rivera', facts: {} });
