@@ -13,7 +13,7 @@ import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers } from './answers.mjs';
+import { answersFile, loadAnswers, normalizeQuestion } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
@@ -103,7 +103,10 @@ const copyOffLine = (p, u = p.unattended) => {
 // for one. A ready form is built again when an answer on it changes, or a pay that the old code filled (a pay with no `from`: the target in
 // "Current base salary" too) or that came from the removed target.
 const isPay = (job, label) => PAY_KINDS.includes((sourceOf(job, { label }) || {}).source);
-const oldPay = (raw, answers) => { const jobs = (raw && raw.jobs) || {}; return answers.filter((e) => e && e.how === 'typed' && !e.perJob && jobs[e.source] && isPay(jobs[e.source], e.q)); };
+// The answer keeps its question normalized as the answer store does ("(required)" dropped), the map keys the form's own label: the job's
+// questions that normalize to it give the labels to look up.
+const payAnswer = (job, e) => [e.q, ...(job.questions || []).filter((q) => q && normalizeQuestion(q.label) === e.q).map((q) => q.label)].some((label) => isPay(job, label));
+const oldPay = (raw, answers) => { const jobs = (raw && raw.jobs) || {}; return answers.filter((e) => e && e.how === 'typed' && !e.perJob && jobs[e.source] && payAnswer(jobs[e.source], e)); };
 const formPay = (profile, old) => {
   const pay = String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
   return pay && old.some((e) => String(e.answer).trim() === pay) ? pay : null;

@@ -228,6 +228,25 @@ test('an install from before answers were kept per job: the pay one form saved f
   assert.equal(readProfile().facts.salary_expectation, '90000');
 });
 
+test('an install from before: an old pay answer to a question marked "(required)" is found, so the target it saved goes and another job\'s form asks', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
+  const PAY = 'Expected salary (required)';
+  const WANT = 'Desired salary';
+  // the answer store keeps the question as "expected salary"; the writer's map keeps the form's label, "(required)" included
+  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [PAY]: 'salary_expectation' }) });
+  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/6', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '90000', tag: 'fact', required: true }] } });
+  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '90000', how: 'typed', type: 'input_text', source: acme.key }] }));
+  store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  assert.equal(readProfile().facts.salary_expectation, undefined, 'Acme\'s pay is not the target');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label)], [[], [WANT]], 'Beta asks, never Acme\'s 90000');
+  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+});
+
 test('a pay the person gives for one job never removes the target they set, even when it is the same number', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
