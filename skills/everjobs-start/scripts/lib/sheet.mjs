@@ -404,7 +404,7 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     const reading = String(f.kind || '').toLowerCase();
     if (reading === AI_USE) {
       const was = sheet.fields.find((x) => normLabel(x.label) === nl);
-      if (was && (was.src !== AI_USE || was.value !== aiUseOf(f, overlay).value)) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
+      if (was && was.src !== AI_USE) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
       if (sheet.unanswered.some((u) => normLabel(u.label) === nl && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => normLabel(u.label) !== nl); asked.delete(nl); }
       sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => normLabel(l) !== nl);
     }
