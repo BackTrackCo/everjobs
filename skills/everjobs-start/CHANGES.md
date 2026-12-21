@@ -3,10 +3,10 @@
 ## Unreleased
 
 - Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
-- Letters focus on one task, emails open with a result and project stories give the reader context.
+- Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Remember project details you supply and use them in future drafts. A one-time detail stays with its question.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
-- Keep approved drafts with their original application. Check generated answers and messages for unsupported figures and copied passages.
+- Check generated answers and messages for unsupported figures and copied passages.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
 
 ## 0.1.0

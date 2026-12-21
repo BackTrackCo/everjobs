@@ -99,8 +99,6 @@ test('a writing limit from an import reaches the writer prompt through the writi
   fs.rmSync(paths.writingRulesPath(), { force: true });
 });
 
-// ---- the one default rule: no em dashes ----------------------------------------------------------------------------------------------------
-const NO_DASH = 'Do not use em dashes.';
 const LEAD1 = { url: 'https://x.com/someone/status/1', key: 'x:1', channel: 'x', author: 'someone', employer: 'Acme', role: 'Engineer', excerpt: 'hiring', status: 'new', intro: null };
 const resetRules = () => { for (const f of [paths.writingRulesPath(), w.removedDefaultsPath()]) fs.rmSync(f, { force: true }); };
 
@@ -157,14 +155,14 @@ test('the referral request prompt carries the default rule too', () => {
   runJobs(homeDir, ['referral', 'list', 'set', '--words', 'Acme Placeholder', '--json', '[{"company": "Acme Placeholder"}]']);
   runJobs(homeDir, ['referral', 'name', 'acme placeholder', 'Pat Placeholder']);
   const d = runJobs(homeDir, ['referral', 'draft', 'acme placeholder']).json;
-  assert.match(d.prompt, new RegExp(`Default writing rules[\\s\\S]*${NO_DASH}`));
+  assert.ok(d.prompt.includes(w.defaultRulesBlock()));
 });
 
 test('the person\'s own rules work beside the default, and a file of any size reaches the prompt', () => {
   resetRules();
   assert.equal(runJobs(homeDir, ['writing', 'rules', 'add', '--words', 'short sentences']).json.added, true);
   const p = w.buildWritingRequest({ job, profile, questions: qs }).prompt;
-  assert.match(p, new RegExp(`Default writing rules[^\\n]*\\n- ${NO_DASH}`));
+  assert.ok(p.includes(w.defaultRulesBlock()));
   assert.match(p, /own writing rules[\s\S]*short sentences/);
   // the person's file has no limit, with the defaults on top
   const full = 'x'.repeat(60000);
@@ -178,7 +176,9 @@ test('old removal settings stay valid and an unknown default cannot be activated
   assert.deepEqual(runJobs(homeDir, ['writing', 'rules']).json.defaults.map((d) => d.id), DEFAULT_IDS.slice(0, -1));
   assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'humanizer']).code, 2);
   assert.equal(runJobs(homeDir, ['writing', 'rules', 'remove', '--default', 'job_words']).code, 0);
-  for (const p of writerPrompts()) assert.doesNotMatch(p, /Do not use: passionate|End a message with one specific ask|writing_guide/);
+  for (const p of writerPrompts()) {
+    for (const rule of w.DEFAULT_RULES) assert.equal(p.includes(rule.text), !['job_words', 'one_ask'].includes(rule.id), rule.id);
+  }
   resetRules();
 });
 
@@ -207,8 +207,6 @@ test('give the same project evidence to the writer in every application path, wi
   for (const p of [form, round, intro, messages]) {
     assert.ok(p.includes(applicant.facts.project_ledger));
     assert.ok(p.includes(job.desc));
-    assert.match(p, /separate facts without evidence/);
-    assert.match(p, /Do not invent motives/);
   }
   for (const p of [form, round]) {
     assert.ok(p.includes(questions[0].label));

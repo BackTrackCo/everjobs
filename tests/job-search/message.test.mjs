@@ -15,13 +15,13 @@ const email = (body, name = 'Ada') => `${body}\n\nBest,\n${name}`;
 const check = (text, record, channel = 'email') => msg.checkMessage(text, { channel, profile, record: msg.recordOf(record) });
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 
-test('new metrics need the same quantity and unit in applicant evidence, never the example or posting', () => {
+test('a figure needs matching applicant evidence, including currency and percent signs', () => {
   const facts = { ...profile, resumeText: 'The tool now handles most support tickets. Reached 10,000 lifetime users. Cut processing time by 12.5%. Saved $1.5 million. Served 50 monthly active users.' };
   const check = (s) => msg.checkWriterDraft(s, { profile: facts, samples: { prose: 'I closed 83% of all issues.' } });
   assert.deepEqual(check('It handles most support tickets.'), []);
   assert.deepEqual(check('The tool reached 10k lifetime users. I cut processing time by 12.5 percent.'), []);
   assert.deepEqual(check('I saved $1,500,000. The service had 50 monthly active users.'), []);
-  for (const text of ['I saved $2M.', 'I saved €1.5 million.', 'It closes 83% of issues.', 'We reached 10K active users.', 'We improved by 10,000%.', 'We were 3x faster.', 'We helped 12.5 million customers.']) {
+  for (const text of ['I saved $2M.', 'I saved €1.5 million.', 'It closes 83% of issues.', 'We reached 11K users.', 'We improved by 10,000%.', 'We were 3x faster.', 'We helped 12.5 million customers.']) {
     assert.match(check(text).join(), /number or unit missing/, text);
   }
   assert.deepEqual(msg.checkDraft('It closes 83% of tickets.', { profile: facts }), [], 'personal edits are allowed to supply new information');
@@ -29,13 +29,12 @@ test('new metrics need the same quantity and unit in applicant evidence, never t
   assert.match(msg.checkMessage(email('Hi, I improved it by 83%.'), { profile: facts, channel: 'email', record: msg.recordOf({ text: 'Our goal is 83%.' }) }).join(), /number or unit missing/);
 });
 
-test('a count can omit a product name while keeping its original scope', () => {
-  const profile = { resumeText: 'Shipped to over 10 million Example Android users. Reached 1,200 lifetime Atlas Mobile users.' };
-  const check = (text) => msg.checkWriterDraft(text, { profile });
-  assert.deepEqual(check('Shipped to 10M+ users.'), []);
-  assert.deepEqual(check('Shipped to 10 million Android users.'), []);
-  assert.deepEqual(check('Reached 1,200 lifetime users.'), []);
-  for (const text of ['Shipped to 30M Example Android users.', 'Reached 1,200 users.', 'Reached 1200 monthly active users.', 'Reached 1,200 Atlas Mobile Active Users.']) {
+test('figures are checked regardless of the noun, while scale and ratio notation can vary', () => {
+  const profile = { resumeText: '10M MAU. Reduced latency 2×. Checked 1,408 rows against 660 players. Built a 3D app.' };
+  const check = (text) => msg.checkWriterDraft(text, { profile, samples: {} });
+  assert.deepEqual(check('Reached 10 million monthly active users. The 3D app ran 2x faster.'), []);
+  assert.deepEqual(check('The 1408 rows covered 660 players.'), []);
+  for (const text of ['Led 40 engineers across 3 teams.', 'Shipped to 12 countries.', 'Checked 1,409 rows.', 'Counted 660 players,659 on the card.', 'Served 10M, up 2%.']) {
     assert.match(check(text).join(), /number or unit missing/, text);
   }
 });
@@ -183,10 +182,11 @@ test('a two-word first name signs the email as it is, and a missing name is stil
 });
 
 test('greeting checks: Dear Hiring Manager passes, a year range is no phone number, and a team greeting checks the names before and', () => {
-  const profile = { facts: { first_name: 'Ada' } };
+  const profile = { facts: { first_name: 'Ada' }, resumeText: 'Acme (2018-2022)' };
   const check = (text, record) => msg.checkMessage(text, { channel: 'email', profile, record: record || msg.recordOf({ name: 'Theo Marsh' }) });
   assert.deepEqual(check('Dear Hiring Manager,\n\nI rebuilt the flow.\n\nAda'), []);
   assert.deepEqual(check('Hi Theo,\n\nAt Acme (2018-2022) I rebuilt the flow.\n\nAda'), []);
+  assert.match(check('Hi Theo,\n\nAt Acme (2018-2024) I rebuilt the flow.\n\nAda').join(), /number or unit missing/);
   assert.ok(check('Hi Theo,\n\nCall me on 415 555 0100.\n\nAda').some((p) => /phone/.test(p)), 'nine or more digits is a phone number');
   assert.deepEqual(check('Hi Maria and the Acme team,\n\nI rebuilt the flow.\n\nAda', msg.recordOf({ text: 'Maria runs product at Acme' })), []);
   assert.ok(check('Hi Maria and the Acme team,\n\nI rebuilt the flow.\n\nAda').some((p) => /"maria"/.test(p)), 'a name before and must be in the record');

@@ -17,40 +17,19 @@ export function checkDraft(text, { limit = null, profile = {} } = {}) {
   return problems;
 }
 
-// Only for generated drafts. The applicant may supply new evidence when writing or editing their own answer.
-// Match quantities with units, so a year, phone number or unrelated figure cannot license a percentage.
-// This catches new figures, not misattribution of an otherwise supported result to the wrong project.
+// Generated work may use only figures from the person's evidence. Check the
+// value and explicit notation. The writer judges what the figure measures.
 const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
-const QUANTITY = /(?<![\p{L}\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)? ?(?:(thousand|million|billion|[kmb])\b)?\+? ?/giu;
-const RATIO = /^(%|percent\b|[x×](?!\p{L}))/iu;
-const COUNT = /^(users?|customers?|clients?|downloads?|installs?|requests?|transactions?|tickets?|records?|accounts?)\b/iu;
-const SCOPE = /^(daily|monthly|weekly|annual|active|lifetime|current|paying|paid|registered|unique|concurrent|new)$/i;
-
-// "10 million Example Mobile users" can be shortened to "10M users". Preserve the measurement window
-// and audience qualifiers: lifetime users cannot support a claim about current or monthly active users.
-function unitAfter(text) {
-  const ratio = RATIO.exec(text);
-  if (ratio) return ratio[1];
-  const scope = [];
-  for (const word of text.split(' ', 6)) {
-    const noun = COUNT.exec(word);
-    if (noun) return [...scope, noun[1]].join(' ');
-    if (SCOPE.test(word)) scope.push(word);
-    else if (!/^\p{Lu}[\p{L}\p{N}_.'’-]*$/u.test(word)) break;
-  }
-  return null;
-}
+const QUANTITY = /(?<![\p{L}\d])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?: ?(thousand|million|billion|[kmb])\b)?\+?(?: ?(%|percent\b|[x×](?!\p{L})))?(?![\p{L}\d])/giu;
 function metrics(text) {
   const results = new Set();
   const normalized = text.replace(/\s+/g, ' ');
   for (const m of normalized.matchAll(QUANTITY)) {
-    const money = /([$€£]) ?$/.exec(normalized.slice(Math.max(0, m.index - 2), m.index))?.[1];
-    const suffix = money || unitAfter(normalized.slice(m.index + m[0].length));
-    if (!suffix) continue;
+    const money = /(\p{Sc}) ?$/u.exec(normalized.slice(Math.max(0, m.index - 3), m.index))?.[1] || '';
     const scale = SCALE[m[3]?.toLowerCase()] || 1;
-    const number = Number(m[1].replaceAll(',', '') + (m[2] || '')) * scale;
-    const unit = suffix.toLowerCase().replace(/^percent$/, '%').replace('×', 'x').replace(/s$/, '');
-    results.add(`${number} ${unit}`);
+    const value = Number(m[1].replaceAll(',', '') + (m[2] || '')) * scale;
+    const suffix = (m[4] || '').toLowerCase().replace('percent', '%').replace('×', 'x');
+    results.add(money + value + suffix);
   }
   return results;
 }
