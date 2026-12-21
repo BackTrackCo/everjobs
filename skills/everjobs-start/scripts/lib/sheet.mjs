@@ -37,9 +37,10 @@ const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.tes
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
-// false leaves an optional one (marketing emails, keeping their data) empty, null (off, or a fill-only job) leaves it to the person.
+// false leaves an optional one (marketing emails, keeping their data) empty, null (off, a fill-only job, or a mark nobody saw) leaves it to
+// the person.
 // A box the person declined (`J agree --decline`) is never ticked by the setting: their own answer comes first.
-const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) ? f.required === true : null);
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) && !f.requiredUnknown ? f.required === true : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
@@ -165,6 +166,10 @@ export function parseGreenhouseQuestions(json) {
   for (const q of (json.demographic_questions && json.demographic_questions.questions) || []) take({ ...q, label: q.label || q.question }, 'eeo');
   return out;
 }
+
+// The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
+// nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
+export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => (f && typeof f === 'object' && typeof f.required !== 'boolean' ? { ...f, required: true, requiredUnknown: true } : f)) : list);
 
 export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing'];
 
