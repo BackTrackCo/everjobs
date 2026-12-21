@@ -39,6 +39,15 @@ test('figures are checked regardless of the noun, while scale and ratio notation
   }
 });
 
+test('scaled amounts compare exactly and a leading decimal point cannot change a percentage', () => {
+  const profile = { resumeText: 'Processed 4.1 million rows. Error rate .5%. Saved $8,200,000.' };
+  const check = (text) => msg.checkWriterDraft(text, { profile, samples: {} });
+  assert.deepEqual(check('Processed 4,100,000 rows at a 0.50 percent error rate. Saved $8.2M.'), []);
+  for (const text of ['5% errors.', 'Processed 4,100,001 rows.', 'Saved $8.21 million.']) {
+    assert.match(check(text).join(), /number or unit missing/, text);
+  }
+});
+
 test('an email subject passes the same content checks as the intro', () => {
   const check = (subject) => msg.checkMessage(email('Hi, I built the import tool.'), { channel: 'email', subject, profile });
   assert.deepEqual(check('Import tools'), []);

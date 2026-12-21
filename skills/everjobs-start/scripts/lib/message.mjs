@@ -19,16 +19,23 @@ export function checkDraft(text, { limit = null, profile = {} } = {}) {
 
 // Generated work may use only figures from the person's evidence. Check the
 // value and explicit notation. The writer judges what the figure measures.
-const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
-const QUANTITY = /(?<![\p{L}\d])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?: ?(thousand|million|billion|[kmb])\b)?\+?(?: ?(%|percent\b|[x×](?!\p{L})))?(?![\p{L}\d])/giu;
+const PLACES = { k: 3, thousand: 3, m: 6, million: 6, b: 9, billion: 9 };
+const QUANTITY = /(?<![\p{L}\d])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?: ?(thousand|million|billion|[kmb])\b)?\+?(?: ?(%|percent\b|[x×](?!\p{L})))?(?![\p{L}\d])/giu;
+// Move the decimal point as text. Multiplying 4.1 by a million in floating point loses precision.
+function metricValue(amount, scale = '') {
+  const places = PLACES[scale.toLowerCase()] || 0;
+  const [whole, fraction = ''] = amount.replaceAll(',', '').split('.');
+  const integer = (whole || '0') + fraction.slice(0, places).padEnd(places, '0');
+  const rest = fraction.slice(places).replace(/0+$/, '');
+  return integer.replace(/^0+(?=\d)/, '') + (rest ? '.' + rest : '');
+}
 function metrics(text) {
   const results = new Set();
   const normalized = text.replace(/\s+/g, ' ');
   for (const m of normalized.matchAll(QUANTITY)) {
     const money = /(\p{Sc}) ?$/u.exec(normalized.slice(Math.max(0, m.index - 3), m.index))?.[1] || '';
-    const scale = SCALE[m[3]?.toLowerCase()] || 1;
-    const value = Number(m[1].replaceAll(',', '') + (m[2] || '')) * scale;
-    const suffix = (m[4] || '').toLowerCase().replace('percent', '%').replace('×', 'x');
+    const value = metricValue(m[1], m[2]);
+    const suffix = (m[3] || '').toLowerCase().replace('percent', '%').replace('×', 'x');
     results.add(money + value + suffix);
   }
   return results;
