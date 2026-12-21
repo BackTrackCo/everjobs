@@ -1,4 +1,4 @@
-import { canonical, loadOverlay } from './overlay.mjs';
+import { canonical, loadOverlay, ruleValue } from './overlay.mjs';
 import { missingFromResume } from './personal.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
@@ -21,7 +21,7 @@ const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
 export const NEEDS_HISTORY = /work history|employment history|job titles?|previous (employer|job|role)s?|most recent (role|employer)|current (title|role)/i;
 
 // A box that can bind the person: terms, a consent, an attestation. What kind it is, is the writer's call (its map says "attest",
-// "legal" or "work"); these words only keep such a box from being filled from storage before the writer has said. A legal
+// "legal", "ai_use" or "work"); these words only keep such a box from being filled from storage before the writer has said. A legal
 // acknowledgment needs the person's own yes, or termsTick's. An attestation (the application's own information is true, accurate or complete) is
 // covered by the approval in the submit modes; in fill-only (the mode, the job's switch or a fill_only rule), which has no per-job yes,
 // it is asked with the acknowledgments, because the person may submit later, or from the phone, without rereading. A box the writer has
@@ -51,6 +51,21 @@ export function ackOf(q) {
   const yes = /select/i.test(q.type) && opts.length <= 2 ? (opts.length === 1 ? opts[0] : opts.find((o) => AGREE.test(o.trim()))) : null;
   return yes ? { value: yes, decline: opts.find((o) => o !== yes) || null } : null;
 }
+// A box that says the person did not use AI ("ai_use", the writer's reading, or the live read's `kind`). Only the person's own choice
+// decides it (`J rules add --effect ai_use --value always|never`): "always" takes the form's own agreeing option. "never" takes the
+// form's own decline ("No") on a required field that has one; a required box with no decline is not sent (the person can apply there
+// themselves). An optional one stays blank, with "never" or no choice yet. With no choice yet, a required one asks the person once. A
+// yes for one job (`J agree`), the approval and the terms setting never tick it.
+export const AI_USE = 'ai_use';
+const AI_USE_WHY = 'the person has not said whether to tick a box that says they did not use AI';
+function aiUseOf(q, overlay) {
+  const said = ruleValue(overlay, AI_USE);
+  const ack = ackOf(q);
+  if (said === 'always' && ack) return { value: ack.value };
+  if (q.required !== true) return {};
+  if (said === 'never' && ack && ack.decline) return { value: ack.decline };
+  return said ? { hold: true } : { ask: true };
+}
 
 // ---- what fills a field: the writer's mapping, checked in code ----------------------------------------------------------
 // What a label means is the writer's judgment (the round's writer call maps every field once, `J write-prompt --round`). Code only
@@ -60,7 +75,7 @@ export function ackOf(q) {
 // place, so the writer answers them for each job ("work"). Pay the target does not answer ("other_pay": pay the person earns now or earned
 // before, or pay asked by another period or in another currency) is no fact key either: the person gives it for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'salary_expectation', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', 'other_pay', ...ACK_KINDS, 'sensitive', 'none'];
+export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', 'other_pay', ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
 export const isFile = (q) => /file/i.test(String(q.type || ''));
@@ -169,6 +184,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
   const fields = [];
   const unanswered = [];
   const forbidden = [];
+  const aiUseNever = [];
   const unmapped = [];
   let eeoMissing = false;
   const eeoFields = [];
@@ -191,6 +207,14 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     if (isFile(q) && m && m.source === 'resume') {
       value = '<resume>';
       tag = 'upload';
+    } else if ((m && m.source === AI_USE) || q.kind === AI_USE) {
+      const r = aiUseOf(q, overlay);
+      if (r.hold) aiUseNever.push(q.label);
+      else if (r.ask) unanswered.push({ label: q.label, why: AI_USE_WHY, ack: AI_USE });
+      if (!r.value) continue;
+      value = r.value;
+      tag = 'ack';
+      src = AI_USE;
     } else if (!m && preparing && AGREEMENT.test(q.label)) {
       unmapped.push(q.label); // the writer says what kind of box it is
       continue;
@@ -348,8 +372,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     }
     fields.push({ label: q.label, value, tag, required: q.required, ...(src ? { src } : {}), ...(from ? { from } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, unmapped, eeoMissing, eeoFields };
-  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...unmapped].sort() })).slice(0, 16);
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields };
+  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...aiUseNever, ...unmapped].sort() })).slice(0, 16);
   return sheet;
 }
 
@@ -361,6 +385,7 @@ export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep
 export function checkSheet(sheet, live = null) {
   const problems = [];
   if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');
@@ -417,7 +442,20 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   let changed = false;
   for (const f of live || []) {
     const nl = normLabel(f.label);
-    if (!f.required || known.has(nl) || asked.has(nl) || FORBIDDEN.test(f.label)) continue;
+    if (FORBIDDEN.test(f.label)) continue;
+    // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
+    // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
+    // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule
+    // rebuilds each ready sheet) and every later read follow it, also one that names no kind or calls the box legal (ai_use wins).
+    const reading = (sourceOf(job, f) || {}).source === AI_USE ? AI_USE : String(f.kind || '').toLowerCase();
+    if (reading === AI_USE) {
+      (job.fieldMap ||= {})[nl] = { source: AI_USE };
+      const was = sheet.fields.find((x) => normLabel(x.label) === nl);
+      if (was && was.src !== AI_USE) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
+      if (sheet.unanswered.some((u) => normLabel(u.label) === nl && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => normLabel(u.label) !== nl); asked.delete(nl); }
+      sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => normLabel(l) !== nl);
+    }
+    if (!f.required || known.has(nl) || asked.has(nl)) continue;
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
       const mine = (job.eeoAnswers || {})[nl];
@@ -430,10 +468,17 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       }
       continue;
     }
-    // A field found only on the live form: the model that read the form says what it is (`kind`: legal or attest for an agreement, anything else
-    // for a question). Only that word lets the terms setting tick a required box (an optional one stays blank). With no `kind`, the label words only
-    // make the field get asked, and only the person's own yes fills it. A question about a fact is never ticked.
-    const reading = String(f.kind || '').toLowerCase();
+    // A field found only on the live form: the model that read the form says what it is (`kind`: legal or attest for an agreement, ai_use for a
+    // box that says the person did not use AI, anything else for a question). Only that word lets the terms setting tick a required box (an
+    // optional one stays blank). With no `kind`, the label words only make the field get asked, and only the person's own yes fills it. A
+    // question about a fact is never ticked.
+    if (reading === AI_USE) {
+      const r = aiUseOf(f, overlay);
+      if (r.value) { sheet.fields.push({ label: f.label, value: r.value, tag: 'ack', required: true, src: AI_USE }); changed = true; }
+      else if (r.hold) (sheet.aiUseNever ||= []).push(f.label);
+      else { sheet.unanswered.push({ label: f.label, why: AI_USE_WHY, ack: AI_USE, live: true, type: f.type, options: f.options || [] }); added.push(f.label); }
+      continue;
+    }
     const said = ACK_KINDS.includes(reading);
     const ack = said || AGREEMENT.test(f.label) ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;

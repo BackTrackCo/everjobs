@@ -31,6 +31,9 @@ export const NOTES = [
     'When a bot check stops a form I filled, I leave the form open in Chrome for you: finish the check, press submit and tell me. I wait at least 30 minutes before I apply on that site again, and other sites go on.',
   ] },
   { id: 7, lines: [
+    'On forms I read from now on, I never confirm on my own that you did not use AI. The first time a form requires it, I ask you once how to answer, and I keep your answer for every form.',
+  ] },
+  { id: 8, lines: [
     'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
     'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',

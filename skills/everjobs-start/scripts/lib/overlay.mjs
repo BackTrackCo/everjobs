@@ -21,7 +21,7 @@ function mutate(fn) {
 }
 
 const normVal = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days']);
+const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days', 'ai_use']);
 const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
@@ -49,6 +49,8 @@ export function addRule({ effect, value = null, words, date }) {
   if (!words || !String(words).trim()) throw new Error('a rule keeps the words the person said');
   // A company guard names its company: a text, or {name, aliases, domains} (guards.mjs). The model resolves it once, here, and says it back.
   if (['exclude_company', 'fill_only'].includes(effect) && value !== true && value !== 'all' && !guardOf({ value })) throw new Error(`${effect} names a company: --value "<its exact name>" with --aliases "<other names>" and --domain <its site>${effect === 'fill_only' ? ', or true for every job' : ''}`);
+  // Whether to tick a box that says the person did not use AI (sheet.mjs aiUseOf): only these two answers.
+  if (effect === 'ai_use' && !['always', 'never'].includes(value)) throw new Error('ai_use is "always" or "never": whether to tick a box that says the person did not use AI');
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;

@@ -13,7 +13,7 @@ import { nextSet } from './sets.mjs';
 // failing one parks the job with the reason and the names of what is missing.
 // A LinkedIn profile is thin: employers with dates and no job titles. A form that needs a file, or work history with titles,
 // holds only that job and asks once for a resume file or the text.
-export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'form_changed', 'eeo_missing', 'needs_resume_file'];
+export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'ai_use_never', 'form_changed', 'eeo_missing', 'needs_resume_file'];
 // The holds the sheet did not cause (a login, an assessment or a bot check from `J stop`, a referral): a new sheet keeps them.
 const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
 // Lifts the holds the sheet caused; the others stay as they are.
@@ -47,12 +47,12 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
     // the job as needs_facts, as before.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
-    if (attended && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length) {
+    if (attended && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
       job.awaitingApproval = true;
       liftSheetHolds(job);
       return r;
     }
-    park(job, [...otherHolds(job), job.sheet.eeoMissing ? 'eeo_missing' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
+    park(job, [...otherHolds(job), (job.sheet.aiUseNever || []).length ? 'ai_use_never' : job.sheet.eeoMissing ? 'eeo_missing' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
   }
   return r;
 }

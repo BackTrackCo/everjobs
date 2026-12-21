@@ -338,10 +338,11 @@ export function askFirst(state, moment, { unattended = false } = {}) {
 // A held job always names its next step. A reason that has no line of its own gets the general one.
 const SKIP_STEP = 'or skip it: J approve <key> --withdraw --skip "<reason>"';
 const PARK_NEXT = {
-  needs_facts: 'ask its missing answers with J ask facts',
+  needs_facts: 'ask its missing answers with J ask facts, and a box to agree to (terms, or AI use) with J ask approval --key <key>',
   unknown_field: 'ask the form question with J ask facts',
   eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
   forbidden_field: 'the form asks for something that is never filled: the person applies on the page themselves, or skip it',
+  ai_use_never: 'the form requires a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
   form_changed: 'build its sheet again with J sheet build, then J sheet check',
   needs_resume_file: 'ask the person for a resume file or the text of their work history, then J resume',
   referral_pending: 'ask "Is your referral in?" with J ask referral',
@@ -583,7 +584,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;

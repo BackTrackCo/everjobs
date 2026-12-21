@@ -29,13 +29,13 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Workflow TaskCr
 - **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last (Bash tool, `run_in_background`; exits on due work, it refuses while due work is unclaimed; start it again after each round and on `watcher: stopped`). With a saved plan, say the `plan` lines as `next` says.
 - **First run (`references/setup.md` has the order):** say the `next` text of `J start status` as given, wait for the resume (`J resume set --file|--url|--text`), save the name and role (`J profile set`), make the bring-your-setup offer, then `J ask plan`: its two messages, one at a time, each answered in the person's words (the places, remote, `work_status` and the note after the first), then `J start record`, the money choice if unanswered, its `say` text, the first search and the report, which is the pick. Name any task list from `J start status` `steps`, word for word; never write steps as text. Never stop mid-setup; end round replies with one Loop status line, except the pick.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
-- **Long routed commands:** run `J events route`, `J contacts route`, `J contacts warm` and `J search paid` with Bash `run_in_background: true`. Start waves and independent work at once. Read output on notification. Foreground calls stall agents at "Initializing...".
+- **Bash** `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Launch waves and independent work now. Read results on notification.
 - **Tenjin & questions:** For `ask: money`, follow setup.md. Questions: references/questions.md has every rule (AskUserQuestion via `J ask <kind>`, never in an unattended turn: hold, notify). Missing form answers: `J ask facts` (after the pick, `J ask after-pick`).
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
 
 ## The round
 
-On wake or user request, run `J work --commit` (`--unattended` on wake). Follow each item's `gate` in `gates` and the file below. Start `J watch` last, once `J work --commit` has claimed all handouts. Rewrite refused ingest files, never `sed` them. Run each wave with Workflow, up to 8 agents per call, all calls in one message within the harness limit (references/search.md §2). Use Agent for writing, browsing or when Workflow is unavailable. Say `hint` in one line.
+On wake or request, run `J work --commit` (`--unattended` on wake). Follow each `gate` in `gates` and the file below. Run `J watch` last, once `J work --commit` claims all handouts. Rewrite refused ingest files, never `sed` them. Workflow waves: up to 8 agents per call, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
 
 | Reason | Beyond the gate's text | Read |
 | --- | --- | --- |
@@ -59,5 +59,5 @@ Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a
 ## Report, rules and data
 
 - `J report` gives the short report (`J report --all` for full); while the pick waits it gives only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
-- `J rules`, `J rules remove <id>`; writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample`); note in `J prefs` (`references/setup.md`).
+- `J rules`, `J rules remove <id>`; whether to tick a form box that says the person did not use AI is their own rule, `J rules add --effect ai_use --value always|never --words "<their words>"` (references/apply.md); writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample`); note in `J prefs` (`references/setup.md`).
 - Data stays local in `~/.tenjin-skills/`; router receives LinkedIn links, past employers and candidate profiles. Searches send terms, companies and location; writing sends resume, job text and answers to the writer model; applications go to employers; email sends from your Gmail; Remote Control syncs transcripts.
