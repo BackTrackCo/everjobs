@@ -501,6 +501,7 @@ function featureSwitch(feature, sub) {
 const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(job.status);
 const SKIPPED_NO_FILL = { error: 'This job was skipped or closed after it was handed out: do not fill it.', why: 'skipped', next: 'close its tab without filling anything and return status "skipped"; nothing is recorded' };
 
+const TENJIN_ASK_USAGE = 'tenjin ask-done yes|no --kind runway|limit';
 const commands = {
   // Reads the Tenjin state that the money code reads. It never stops the start, and asks nothing but the runway and limit asks of a person whose
   // features run on Tenjin.
@@ -508,7 +509,7 @@ const commands = {
     if (sub === 'ask-done') {
       // The answer to the runway or the limit ask goes in the ask ledger (lib/money.mjs). A limit "Not now" keeps what the limit was short of,
       // so the report can say the limit held the features back.
-      if (!['yes', 'no'].includes(answer) || !['runway', 'limit'].includes(flags.kind)) return out({ error: 'tenjin ask-done yes|no --kind runway|limit' }, 2);
+      if (!['yes', 'no'].includes(answer) || !['runway', 'limit'].includes(flags.kind)) return out({ error: TENJIN_ASK_USAGE }, 2);
       const kind = flags.kind;
       const heldBack = kind === 'limit' && answer === 'no' ? (limitAskNow() || {}).limited : null;
       const res = updateState((s) => {
@@ -783,7 +784,7 @@ const commands = {
   // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
   async help([name]) {
     const use = {
-      tenjin: 'tenjin: checks Tenjin and prints status and next; tenjin ask-done yes|no|never [--kind free_path|writing|runway|limit] [--feature sources|contacts|writing] records a later ask',
+      tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
       start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',

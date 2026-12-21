@@ -83,6 +83,11 @@ test('J help gives the usage of every command the Every start line names', () =>
   assert.equal(r.code, 0);
   for (const c of ['tenjin', 'start', 'chrome', 'rc', 'arm', 'work', 'watch']) assert.ok(r.json.usage[c], c);
   assert.match(r.json.usage.chrome, /set on\|off/);
+  const help = runJobs(home, ['help', 'tenjin']).json.tenjin;
+  assert.equal(help, r.json.usage.tenjin);
+  const rejected = runJobs(home, ['tenjin', 'ask-done', 'never', '--kind', 'free_path']);
+  assert.equal(rejected.code, 2);
+  assert.ok(help.includes(rejected.json.error), 'help gives the same usage as the handler');
 });
 
 const info = await import('../../skills/everjobs-start/scripts/lib/postinfo.mjs');
