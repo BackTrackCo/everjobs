@@ -53,6 +53,15 @@
   }
   const marked = (el) => MARK.test(parts(el).map(text).join('')) || [el, ...el.querySelectorAll('*')].filter((n) => !n.matches(CONTROL) && !n.querySelector(CONTROL))
     .some((n) => ['::before', '::after'].some((p) => MARK.test(getComputedStyle(n, p).content)));
+  // Where a mark for this field could stand: the largest box that holds no other field, and what stands beside it up to the next field.
+  const aroundField = (members) => {
+    const holds = (n) => controls.some((o) => !members.includes(o) && (n === o || n.contains(o)));
+    let n = members[0];
+    while (n.parentElement && n.parentElement !== document.body && !holds(n.parentElement)) n = n.parentElement;
+    const near = [n];
+    for (const side of ['previousElementSibling', 'nextElementSibling']) for (let s = n[side]; s && !holds(s); s = s[side]) near.push(s);
+    return near;
+  };
   // A long text or list is cut into pieces the browser tool passes on whole: it stops a string at 1,000 characters and a list at 100 items.
   const pieces = (s) => (s.length > 1000 ? s.match(/[\s\S]{1,1000}/g) : s);
   const hundreds = (a) => (a.length > 100 ? Array.from({ length: Math.ceil(a.length / 100) }, (_, i) => a.slice(i * 100, (i + 1) * 100)) : a);
@@ -87,14 +96,16 @@
     else if (c.matches('select')) type = c.multiple ? 'multi_value_multi_select' : 'multi_value_single_select';
     else if (c.matches('[role=combobox]') || c.matches('button, [role=radio], [type=radio]')) type = 'multi_value_single_select';
     else if (choice(c)) type = members.length > 1 ? 'multi_value_multi_select' : 'checkbox';
+    // Not required only when nothing near the field looks like a mark. A mark that is near but not the label's own is not stated.
+    const unsure = !required && aroundField(members).some(marked);
     const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];
     return {
-      label: pieces(bare(words)), required, type,
+      label: pieces(bare(words)), ...(unsure ? {} : { required }), type,
       ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
       ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
     };
   });
   // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.
   if (!fields.some((f) => f.required)) for (const f of fields) delete f.required;
-  return { fields };
+  return fields;
 })()

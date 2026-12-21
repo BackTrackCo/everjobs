@@ -36,11 +36,14 @@ const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.tes
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
+// The form showed that it requires this field. A field with no seen mark (unknownIsRequired) still needs an answer before the fill, but
+// nothing is ticked or put there on the ground that the form requires it.
+const seenRequired = (q) => q.required === true && !q.requiredUnknown;
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
 // false leaves an optional one (marketing emails, keeping their data) empty, null (off, a fill-only job, or a mark nobody saw) leaves it to
 // the person.
 // A box the person declined (`J agree --decline`) is never ticked by the setting: their own answer comes first.
-const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) && !f.requiredUnknown ? f.required === true : null);
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) && !f.requiredUnknown ? seenRequired(f) : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
@@ -170,6 +173,21 @@ export function parseGreenhouseQuestions(json) {
 // The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
 // nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
 export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => (f && typeof f === 'object' && typeof f.required !== 'boolean' ? { ...f, required: true, requiredUnknown: true } : f)) : list);
+
+// read_page cuts a label at 100 characters, and a job read that way holds the cut one. When the whole label comes in, the job keeps its
+// own, so its saved answers still match. Two incoming labels with that start are left as read, and asked.
+const flatLabel = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export function asSaved(job, list) {
+  if (!job || !Array.isArray(list)) return list;
+  const saved = [...(job.questions || []), ...(job.sheet?.fields || []), ...(job.sheet?.unanswered || [])].map((q) => q.label);
+  return list.map((f) => {
+    const whole = flatLabel(f?.label);
+    if (whole.length <= 100) return f;
+    const start = whole.slice(0, 100).trim();
+    const kept = saved.find((l) => flatLabel(l).replace(/\s*(\.{3}|…)$/, '') === start);
+    return kept && list.filter((o) => flatLabel(o?.label).startsWith(start)).length === 1 ? { ...f, label: kept } : f;
+  });
+}
 
 export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing'];
 
@@ -323,7 +341,8 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         // with no target saved, the person is asked once, for every form (facts.mjs), and the answer is the target.
         if (!q.required) continue;
         const target = facts.salary_expectation;
-        if (target === undefined || target === null || String(target).trim() === '') open = { label: q.label, why: 'no pay target is saved', factKey: kind };
+        if (!seenRequired(q)) open = ask('the form read did not show that pay is required, so your target is not put there unasked');
+        else if (target === undefined || target === null || String(target).trim() === '') open = { label: q.label, why: 'no pay target is saved', factKey: kind };
         else if (!options.length) { value = String(target); tag = 'fact'; from = 'your target'; }
         else {
           const hit = options.find((o) => same(o, String(target)));
@@ -400,7 +419,7 @@ export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep
 export function checkSheet(sheet, live = null) {
   const problems = [];
   if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
-  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');

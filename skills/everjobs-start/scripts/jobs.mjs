@@ -29,7 +29,7 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkReadBack, checkSheet, completeFromLive, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { buildSheet, checkReadBack, checkSheet, completeFromLive, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf, unknownIsRequired, asSaved } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
@@ -863,8 +863,9 @@ const commands = {
             else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
           }
         }
-        const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
-        job.questions = questions;
+        const read = asSaved(job, questions);
+        const sheet = buildSheet({ job, questions: read, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
+        job.questions = read;
         job.sheet = { ...sheet, passed: false };
         return sheet;
       });
@@ -874,7 +875,7 @@ const commands = {
       return out(res);
     }
     if (sub === 'check') {
-      const live = flags.live ? unknownIsRequired(readJsonArg(flags.live)) : null;
+      let live = flags.live ? unknownIsRequired(readJsonArg(flags.live)) : null;
       { const bad = partsProblems(live || []); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       const unattendedTurn = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
       const NOBODY_ASKED = 'nobody is asked in this turn: the job holds with one notification';
@@ -890,6 +891,7 @@ const commands = {
         // phone and cannot fill anything in Chrome.
         const before = job.sheet.hash;
         const had = new Map((job.sheet.fields || []).map((f) => [f.label, f.value]));
+        live = asSaved(job, live);
         const missing = completeFromLive(job, live, profile, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => normLabelFn(u.label)));
         const r = checkJobSheet(job, live ? live.filter((f) => !open.has(normLabelFn(f.label))) : live, profile);
@@ -1940,7 +1942,7 @@ const commands = {
       const nl = normLabelFn(label);
       const field = ((job.sheet && job.sheet.eeoFields) || []).find((f) => normLabelFn(f.label) === nl) || (job.questions || []).find((q) => normLabelFn(q.label) === nl);
       if (!field) return out({ error: `${label} is not a voluntary demographic field of this form` }, 2);
-      if (field.required) return out({ error: `${label} is required on this form: it cannot be skipped, answer it in your own words or say decline` }, 4);
+      if (field.required) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
       const next = { ...profile, eeoSkipped: [...new Set([...(profile.eeoSkipped || []), nl])] };
       const bad = validateProfile(next);
       if (bad.length) return out({ error: bad.join('; ') }, 2);
