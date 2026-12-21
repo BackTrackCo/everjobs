@@ -27,7 +27,7 @@ import { parseBoardUrl } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
-import { hintState, installerHasNoRouter, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
+import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
 import { buildSheet, checkReadBack, checkSheet, completeFromLive, isWork, mapContext, parseGreenhouseQuestions } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
@@ -481,13 +481,14 @@ function featureSwitch(feature, sub) {
   }
   if (sub === 'on') {
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no install or funding in an unattended turn: nobody can answer' }, 4);
+    // A feature request alone cannot authorize offers across chats. Use the same choice as setup before recording anything.
+    const status = (loadState().tenjin || {}).status;
+    if (status === 'missing') return out(moneyQuestion({ profile: readProfile(), overlay: loadOverlay(), status }));
     featureOn([feature]);
     const st = loadState();
-    const status = (st.tenjin || {}).status;
     if (NOT_READY.includes(status)) {
-      const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features: [feature], budgetFeatures: featuresOf(st), status, balanceCents: (st.tenjin || {}).balanceCents, now: Date.now(), searchNow: false });
+      const install = installInfo({ profile: readProfile(), overlay: loadOverlay(), features: [feature], status, balanceCents: (st.tenjin || {}).balanceCents, now: Date.now(), searchNow: false });
       updateState((s) => {
-        if (install.budget !== null) s.money = { ...moneyOf(s), budget: { usd: install.budget, setBy: 'job-search', at: new Date().toISOString() } };
         s.tenjinSetup = { at: new Date().toISOString() }; // a payment under way: J tenjin says once if it did not finish
       });
       return out({ feature, on: true, amount: install.amount, install, next: `follow install.steps: ${label} runs once J tenjin says ready, and nothing waits for it meanwhile` });
