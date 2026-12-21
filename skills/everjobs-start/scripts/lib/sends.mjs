@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
-import { labelKey, matchField } from './fields.mjs';
+import { cutOf, labelKey, matchField } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
-import { countryOfPhone, sameValue } from './values.mjs';
+import { countryOfPhone, sameValue, text } from './values.mjs';
 import { park, unpark } from './work.mjs';
 
 // One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
@@ -40,12 +40,17 @@ export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file
 const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
 const shown = (r) => (Array.isArray(r.parts) ? r.parts.map((p) => `${p.name}: ${p.value ?? ''}`).join('; ') : r.value === undefined || r.value === null ? null : String(r.value).trim());
 
+// The choice on the sheet, shown cut by the browser tool, when no other option of that question starts the same. Written text is never taken cut.
+function cutChoice(f, got, questions) {
+  const options = (questions.find((q) => q.id === f.id) || {}).options || [];
+  return options.includes(f.value) && cutOf(f.value, got, text) && options.filter((o) => text(o) === text(got) || cutOf(o, got, text)).length === 1;
+}
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
 // (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
 // live check listed it (`live`), must be there too, and empty; only the country picker of a phone may show a value, the number's own code
 // (`site`, kept for the record). A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
 // id, or another one than the board's list.
-export function readBack(sheet, read, { file = null, live = [] } = {}) {
+export function readBack(sheet, read, { file = null, live = [], questions = [] } = {}) {
   const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
   const rows = Array.isArray(read) ? read.filter((r) => r && typeof r === 'object') : [];
   const list = rows.map((r) => (known.some((k) => k.id === r.id) ? r : { ...r, id: (matchField(r, known, rows) || r).id }));
@@ -56,10 +61,10 @@ export function readBack(sheet, read, { file = null, live = [] } = {}) {
     const mine = list.filter((r) => r.id === f.id);
     if (mine.length !== 1) { bad(f, mine.length ? 'read more than once' : 'not read back', null); continue; }
     const [r] = mine;
-    if (labelKey(r.label) !== labelKey(f.label)) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
+    if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
     else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, 'the form shows another value', r); }
-    else if (!sameValue(f, r.value)) bad(f, 'the form shows another value', r);
+    else if (!sameValue(f, r.value) && !cutChoice(f, r.value, questions)) bad(f, 'the form shows another value', r);
   }
   for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, 'not read back', null);
   const ours = new Set(sheet.fields.map((f) => f.id));
@@ -87,7 +92,7 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const r = readBack(job.sheet, read, { file: h.file, live: h.live });
+  const r = readBack(job.sheet, read, { file: h.file, live: h.live, questions: job.questions || [] });
   if (r.ok) h.site = r.site;
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }

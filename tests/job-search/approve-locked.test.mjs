@@ -39,7 +39,7 @@ function setup(extra = [], { job: over = {}, profile = {}, questions = QUESTIONS
   const qf = path.join(home, 'q.json');
   fs.writeFileSync(qf, JSON.stringify(withFieldIds(questions)));
   assert.equal(J('sheet', 'build', job.key, '--questions', qf).code, 0);
-  assert.equal(J('sheet', 'check', job.key).code, 0);
+  { const c = J('sheet', 'check', job.key); assert.equal(c.code, 0, c.stdout); }
   return store.loadState().jobs[job.key];
 }
 
@@ -50,6 +50,17 @@ test('a yes for a sheet that changed since it was shown is refused, and nothing 
   const s = store.loadState();
   assert.equal(s.approvals[job.key], undefined);
   assert.equal(s.jobs[job.key].approvalShown, undefined);
+});
+
+test('a form with two questions of the same label takes the yes, and an edit goes to the one it names', () => {
+  const MORE = 'If yes, please explain';
+  const questions = [QUESTIONS[0], { id: 'visa_more', label: MORE, parent: 'Do you need a visa?', required: true, type: 'textarea' }, { id: 'worked_more', label: MORE, parent: 'Have you worked here before?', required: true, type: 'textarea' }];
+  const job = setup([], { questions, job: { fieldMap: { 'first name': { source: 'first_name' }, visa_more: { source: 'none' }, worked_more: { source: 'none' } } }, drafts: { visa_more: 'I have a work permit.', worked_more: 'I was an intern here in 2019.' } });
+  const r = J('approve', job.key, '--hash', job.sheet.hash, '--edits', edits({ worked_more: 'I was an intern on the tools team.' }));
+  assert.equal(r.code, 0, r.stdout);
+  const s = store.loadState();
+  assert.deepEqual(s.jobs[job.key].sheet.fields.map((f) => f.value), ['Ada', 'I have a work permit.', 'I was an intern on the tools team.']);
+  assert.equal(s.approvals[job.key].sheetHash, s.jobs[job.key].sheet.hash);
 });
 
 test('a yes with an edited new answer approves the edited text, and an edit to any other field is refused', () => {

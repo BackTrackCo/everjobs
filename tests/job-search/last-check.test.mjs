@@ -137,6 +137,48 @@ test('a box the page filled itself and the helper did not mention is a no', asyn
   J('batch', 'close');
 });
 
+// What Claude in Chrome's read_page gives: no id for any control, and a label or an option text cut at 100 characters with no sign of it.
+const LONG = 'This role works from our Lisbon office on Tuesdays, Wednesdays and Thursdays. Can you be there on all three days from your first week?';
+const YES = 'Yes, I can work from the Lisbon office on Tuesdays, Wednesdays and Thursdays, and I do not need help to move there';
+const cut = (s) => s.slice(0, 100);
+const shown = (f) => ({ ...f, id: undefined, label: cut(f.label), ...(f.options ? { options: f.options.map(cut) } : {}), ...(f.value === undefined ? {} : { value: cut(f.value) }) });
+const officeForm = (label = LONG) => [...FIELDS.slice(0, 2), { id: 'office', label, required: true, options: [YES, 'No'] }, { id: 'why', label: `${LONG.replace('This', 'If not: this')}` }];
+
+test('a form read with no ids, and with long questions and choices cut by the browser tool, goes out', async () => {
+  const { form, job } = await jobOn(26, officeForm(), { office: YES });
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h, { live: shown });
+  assert.equal(t.hash, h.sheetHash, 'nothing is asked again and the yes holds');
+  const other = t.read().map(shown).map((f) => (f.label === cut(LONG) ? { ...f, value: 'No' } : f));
+  assert.deepEqual(may(h, t, { read: other }).json.fields.map((f) => [f.id, f.shown]), [['office', 'No']]);
+  assert.equal(may(h, t, { read: t.read().map(shown) }).code, 0);
+  await t.submit();
+  assert.equal(form.received[0].office, YES);
+  J('batch', 'close');
+});
+
+test('a short or changed label, and a start that two fields or two choices share, are not taken for a cut one', async () => {
+  const { readBack } = await import(`${S}sends.mjs`);
+  const twin = `${cut(LONG)} the first week, or later?`;
+  const check = (label, value, { fields = [LONG], options = [YES, 'No'] } = {}) => {
+    const all = fields.map((l, n) => ({ id: `pos-${n + 1}`, label: l, value: YES, tag: 'answer' }));
+    return readBack({ fields: all }, [{ label, value }, ...all.slice(1).map((f) => ({ label: cut(f.label), value: f.value }))], { questions: all.map((f) => ({ id: f.id, options })) }).ok;
+  };
+  assert.equal(check(cut(LONG), cut(YES)), true);
+  assert.equal(check(`${LONG.slice(0, 97)}...`, YES), true);
+  assert.equal(check(LONG.slice(0, 77), YES), false, 'a shorter question is another one');
+  assert.equal(check(LONG.slice(0, 120), YES), false, 'the tool never cuts there');
+  assert.equal(check(cut(LONG.replace('Lisbon', 'London')), YES), false);
+  assert.equal(check(cut(LONG), YES, { fields: [LONG, twin] }), false, 'two questions start the same');
+  assert.equal(check(LONG, cut(YES), { options: [YES, `${cut(YES)} yet`] }), false, 'two choices start the same');
+  assert.equal(check(LONG, cut(YES), { options: [] }), false, 'an answer in the person\'s name is never taken cut');
+  // on the live form such a pair waits for the person before anything is filled
+  const { unclearLabels } = await import(`${S}fields.mjs`);
+  assert.equal(unclearLabels([{ label: cut(LONG) }, { label: cut(twin) }]).length, 1);
+});
+
 test('a control that the page gives no id, or another id than the board\'s list, is still the field it is', async () => {
   const fields = [...FIELDS.slice(0, 2), { id: 'location', label: 'Location (City)', required: true }];
   const { form, job } = await jobOn(22, fields, { location: 'Berlin' });

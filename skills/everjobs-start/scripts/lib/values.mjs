@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 
 // Is what the form shows the value the sheet has? A site may write a value its own way ("$150,000" for 150000, "(415) 555-0134" for
 // +14155550134, "Mar 3, 2027" for 2027-03-03). The field's kind says which difference is only a format. Anything this cannot tell is a no.
-const text = (v) => String(v ?? '').normalize('NFKC').replace(/\r\n?/g, '\n').trim();
+export const text = (v) => String(v ?? '').normalize('NFKC').replace(/\r\n?/g, '\n').trim();
 
 // ---- phone: libphonenumber, vendored (vendor/libphonenumber) ---------------------------------------------------------------------------
 let lib = null;
