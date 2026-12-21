@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { installerHasNoRouter, cliName, cliAfterInstall } from './tenjin.mjs';
+import { cliName, cliAfterInstall } from './tenjin.mjs';
 import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
@@ -104,6 +104,11 @@ export function topUp(target, balanceCents) {
   if (balanceCents >= target * 100) return { target, add: 0, known: true, covered: true };
   return { target, add: Math.max(MIN_FUND, Math.ceil(target - balanceCents / 100)), known: true, covered: false };
 }
+// The balance is shared across chats. Only Job Search's pace is known here.
+function balanceLine(balanceCents, month) {
+  const lasts = month > 0 ? ` For Job Search alone at about ${dollars(month)} a month, that lasts ${runwayWords((balanceCents / (month / 30)) / 30)}.` : '';
+  return `Your Tenjin balance is ${dollars(balanceCents)}.${lasts}`;
+}
 // The sentence of a fund ask: the balance and what it buys, then the amount to add. An unreadable balance says so and does not pretend.
 // `monthCents` is the picked features' month; with none the "lasts" part is left out.
 export function fundSentence({ top, balanceCents, monthCents: month, status }) {
@@ -111,8 +116,7 @@ export function fundSentence({ top, balanceCents, monthCents: month, status }) {
   if (status === 'missing' || status === 'outdated') return `You add $${top.add} once; nothing renews.`;
   if (!top.known) return `I could not read your Tenjin balance, so this amount does not count what is already in it. You add $${top.add} once; nothing renews.`;
   if (!(balanceCents > 0)) return `You add $${top.add} once; nothing renews.`; // nothing in it: no balance to count
-  const lasts = month > 0 ? ` At about ${dollars(month)} a month, that lasts ${runwayWords((balanceCents / (month / 30)) / 30)}.` : '';
-  return `Your Tenjin balance is ${dollars(balanceCents)}.${lasts} To make it last about ${AMOUNT_MONTHS} months, ${tail}`;
+  return `${balanceLine(balanceCents, month)} To make it last about ${AMOUNT_MONTHS} months, ${tail}`;
 }
 // The install Job Search runs sets two limits sized from the picked features: $1 a call, and a daily budget of about 2 times the busiest
 // day of those features (whole dollars, at least 1), shared by all Tenjin use on the machine. The person sees no limit; they see the month
@@ -130,9 +134,7 @@ export const INSTALLER = {
   win32: (args) => `& ([scriptblock]::Create((irm https://tenjin.sh/install.ps1))) ${args}`,
 };
 const installer = (args, platform = process.platform) => (platform === 'win32' ? INSTALLER.win32 : INSTALLER.sh)(args);
-// A fresh install by a CLI release that has it also carries `--no-router` (writes `router.enabled false`: the hooks' offers stop, the request tool
-// keeps working). A refresh takes no such flag and changes no setting.
-export const installCommand = (usd, budgetUsd, platform = process.platform, noRouter = installerHasNoRouter()) => installer(`--max-auto-spend ${MAX_AUTO_SPEND} --session-budget ${budgetUsd} --fund ${usd}${noRouter ? ' --no-router' : ''}`, platform);
+export const installCommand = (usd, budgetUsd, platform = process.platform) => installer(`--max-auto-spend ${MAX_AUTO_SPEND} --session-budget ${budgetUsd} --fund ${usd}`, platform);
 // --yes only answers the spend question: a refresh writes no limit
 export const refreshCommand = (platform = process.platform) => installer('--refresh --yes', platform);
 export const budgetCommand = (budgetUsd) => `${cliName()} config set sessionBudget ${budgetUsd}`;
@@ -258,7 +260,7 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
     say: covered ? 'Your Tenjin balance already covers this' : waits ? paymentSay(status, { features, searchNow }) : 'I will add funds to your Tenjin balance',
     amount: covered ? 0 : amount, // a covered balance adds nothing
     target,
-    amountLine: covered ? `Your Tenjin balance is ${dollars(known)}.${monthSum > 0 ? ` At about ${dollars(monthSum)} a month, that lasts ${runwayWords((known / (monthSum / 30)) / 30)}.` : ''}` : waits ? null : fundSentence({ top, balanceCents: known, monthCents: monthSum, status }),
+    amountLine: covered ? balanceLine(known, monthSum) : waits ? null : fundSentence({ top, balanceCents: known, monthCents: monthSum, status }),
     needsInstall,
     covered,
     command,
@@ -276,6 +278,7 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
 // (no amount, total or tier): the Pay page shows the amount after a pick.
 export const MONEY_QUESTION = 'The free search reads company job boards and web search. Want me to look in more places? You add money once, and nothing renews. Pick none to keep everything free.';
 export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
+export const OFFERS_NOTICE = ` Pick all extras to add or keep. To suggest paid tools, Tenjin receives your prompt and recent messages from Claude Code chats across this computer. Suggestions (even if skipped) and tool use can automatically draw from the same balance. Say "stop Tenjin's offers" to turn suggestions off.`;
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
   const month = (f) => `About ${dollars(months[f])} a month.`;
@@ -287,7 +290,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
   ];
   return {
-    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}`, multiSelect: true, options }],
+    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],
     record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); no option, or "none" or "free" typed in Other, is `J money pick none`',
   };
 }
@@ -312,7 +315,7 @@ export function runwayAsk(state, profile, overlay, now, { attended = true } = {}
   // The target is 3 months at the pace the runway measured, never below the minimum, so the amount asked lasts about that long at this pace.
   const target = Math.max(MIN_FUND, Math.ceil((AMOUNT_MONTHS * r.monthCents) / 100));
   const amount = topUp(target, r.balanceCents).add;
-  return { kind: 'runway', days: r.days, amount, question: { questions: [{ header: 'Tenjin', question: `Your Tenjin balance is ${dollars(r.balanceCents)} and lasts about ${r.days} more day${r.days === 1 ? '' : 's'} at this pace. Add $${amount} once so that it lasts about ${AMOUNT_MONTHS} months?`, multiSelect: false, options: [
+  return { kind: 'runway', days: r.days, amount, question: { questions: [{ header: 'Tenjin', question: `Your Tenjin balance is ${dollars(r.balanceCents)}. For Job Search alone, that's about ${r.days} more day${r.days === 1 ? '' : 's'}. Add $${amount} once so that it lasts about ${AMOUNT_MONTHS} months?`, multiSelect: false, options: [
     { label: `Add $${amount} once (Recommended)`, description: 'You add the money once; nothing renews.' },
     { label: 'Not now', description: 'I ask this once while your balance is low.' },
   ] }] } };
@@ -352,7 +355,7 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
   if (p.searches > 0 && p.fit > 0) lines.push(`${p.only} of your ${p.fit} fit jobs were found only by Tenjin's searches, for ${fmt(Math.round(p.cents * 10) / 10)}.`);
   const r = runwayOf(state, profile, overlay, now);
   const spent = spendCents(state, now, 30 * DAY).cents;
-  if (r) lines.push(`Tenjin: ${fmt(Math.round(spent * 10) / 10)} in the last 30 days, ${dollars(r.balanceCents)} left, ${runwayWords(r.months)} at this pace${r.measured ? '' : ' (an estimate until a week of use)'}.`);
+  if (r) lines.push(`Job Search used ${fmt(Math.round(spent * 10) / 10)} in the last 30 days. Your Tenjin balance is ${dollars(r.balanceCents)}, ${runwayWords(r.months)} for Job Search alone${r.measured ? '' : ' (an estimate until a week of use)'}.`);
   return { lines };
 }
 
