@@ -502,7 +502,6 @@ test('decide() answers as the commands do: the stops a round stores, and a yes o
   // the browser has none of these yet, and the period has room
   for (let i = 0; i < 400; i++) { const world = nearlySent(i); for (const j of Object.values(world.state.jobs)) j.inFlight = null; world.state.handouts = []; await round(world, `nearly sent ${i}`); }
   const refusals = new Set();
-  let prepared = 0;
   for (let i = 0; i < 60; i++) {
     const world = randomWorld(SEED + 5000 + i);
     await round(world, `seed ${SEED + 5000 + i}`);
@@ -527,26 +526,29 @@ test('decide() answers as the commands do: the stops a round stores, and a yes o
     await prepareInCode({ fetch: async (url) => ({ ok: true, status: 200, url, headers: new Map(), text: async () => '{"questions":[]}', json: async () => ({ questions: [] }) }), profile: world.profile });
     const after = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).jobs;
     for (const j of Object.values(world.state.jobs)) {
-      const { today: d, reason } = D.decide(j, c);
+      const { today: d } = D.decide(j, c);
       const reads = Boolean(j.questions) || ((j.employerPosting || {}).system === 'greenhouse' && !j.questionsTried);
       const want = d.prepares || (d.next && reads && !(j.needsWriting && !j.drafts)) ? 'written' : d.next ? 'shortlisted' : j.status;
       const got = after[j.key].status;
       assert.equal(['reviewed', 'shortlisted'].includes(j.status) && FORM.includes(got) ? 'written' : got, want, `seed ${SEED + 5000 + i}, prepares ${JSON.stringify(j)}`);
-      if (d.prepares) { prepared++; assert.notEqual(reason, 'left_alone'); }
     }
   }
-  assert.ok(prepared > 0);
-  // which forms the round's writer gets
+  // a shortlisted job is written up by code, or given to the round's writer, also after "leave it", a stop or a low score
   const open = { hash: HASH, passed: false, fields: [], unanswered: [{ label: 'Why us?', why: 'needs writing' }] };
-  for (const [i, more] of [{}, { left: { reason: 'nothing_new' } }, { parked: { key: 'k', reasons: ['login'] } }, { fit: 1, mark: undefined }, { status: 'reviewed' }, { status: 'prepared' }, { needsWriting: false }, { sheet: null }, { questions: null }].entries()) {
-    const job = jobOf({ n: 900 + i, title: `Writer job ${i}`, status: 'shortlisted', needsWriting: true, sheet: open, questions: [{ label: 'Why us?', type: 'textarea', required: true }], drafts: undefined, ...more });
+  const question = [{ label: 'Why us?', type: 'textarea', required: true }];
+  const held = [{}, { left: { reason: 'nothing_new' } }, { left: { reason: 'nothing_new', inputs: 'now' } }, { parked: { key: 'k', reasons: ['login'] } }, { fit: 1, mark: undefined }];
+  const code = [...held, { status: 'reviewed', left: { reason: 'nothing_new', inputs: 'now' } }, { needsWriting: true }].map((more) => ({ status: 'shortlisted', questions: question, sheet: null, ...more }));
+  const writer = [...held, { status: 'reviewed' }, { status: 'prepared' }, { needsWriting: false }, { sheet: null }, { questions: null }].map((more) => ({ status: 'shortlisted', questions: question, sheet: open, needsWriting: true, ...more }));
+  for (const [field, rows] of [['prepares', code], ['writes', writer]]) for (const [i, over] of rows.entries()) {
+    const job = jobOf({ title: `Held job ${i}.`, ...over });
     const world = worldOf([job], { profile: { applyMode: 'attended', ...ANSWERED } });
     put(world, null);
-    await J('write-prompt', [], { round: true });
+    if (field === 'writes') await J('write-prompt', [], { round: true });
+    else said = JSON.stringify(await prepareInCode({ profile: world.profile })).includes(job.key) ? job.title : '';
     const { today: d, reason } = D.decide(job, ctxOf(world, 'attended', HASH));
-    assert.equal(said.includes(job.title), d.writes, JSON.stringify(more));
-    assert.equal(d.writes, i < 4);
-    if (d.writes) assert.notEqual(reason, 'left_alone');
+    assert.equal(said.includes(job.title), d[field], `${field} ${JSON.stringify(over)}`);
+    assert.equal(d[field], i < held.length);
+    if (d[field]) assert.notEqual(reason, 'left_alone');
   }
   assert.deepEqual([...kept.waits].sort(), ['no_chrome_tools', 'no_fit_mark', 'no_recorded_yes', 'parked', 'possible_job', 'referral_list_unanswered', 'review_due', 'sheet_not_checked', 'warning_blocks_unattended']);
   for (const code of ['place_not_in_rules', 'level_excluded', 'score_below_rule', 'guard_near_match', 'host_not_in_rules', 'new_answer_needs_yes', 'company_excluded', 'already_applied', 'sheet_changed_needs_new_yes']) assert.ok(kept.stored.has(code), code);

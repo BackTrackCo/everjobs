@@ -379,9 +379,12 @@ function mainOf(job, c) {
   if (form && job.mayAt) return say('send', 'sent_unknown', null, 'already_checked');
   if (job.fillReady && !job.submitNow) return say('prepare', 'waits_person', 'person', job.fillReady.captcha ? 'captcha' : 'filled');
   // the person's own step: a page to open, on the job site or the employer's
-  if (steps.includes('site_ready') || steps.includes('open_ready')) return c.held.has(job.key) ? say('prepare', 'judged', 'time', 'period_max', c.nextPeriod) : say('prepare', 'waits_person', 'person', steps.includes('site_ready') ? 'site_path' : 'open_only_mode');
-  if ((job.openedAt || job.siteShownAt) && !goes) return say('prepare', 'waits_person', 'person', 'page_open');
-  if (!form) return beforeForm(job, c, say, steps);
+  const opens = steps.includes('site_ready') ? 'site_path' : steps.includes('open_ready') ? 'open_only_mode' : null;
+  const held = Boolean(opens) && c.held.has(job.key); // brought to the person in the next period
+  if (opens && !held) return say('prepare', 'waits_person', 'person', opens);
+  if ((job.openedAt || job.siteShownAt) && !goes && !held) return say('prepare', 'waits_person', 'person', 'page_open');
+  if (!form) return beforeForm(job, c, say, steps, held);
+  if (held) return steps.includes('review_due') ? say('prepare', 'judged', 'model', 'review_due', now) : say('prepare', 'judged', 'time', 'period_max', c.nextPeriod);
   // a form: what the handout says in this turn
   if (why === 'sheet_not_checked') return job.awaitingApproval ? say('prepare', 'waits_person', 'person', 'needs_facts') : say('prepare', 'needs_form', 'model', why, now);
   if (why === 'review_due') return say('send', 'judged', 'model', why, now);
@@ -395,12 +398,13 @@ function mainOf(job, c) {
   if (waits) return waits.reason === 'site_paused' ? ready('time', 'site_paused', c.pausedUntil.get(siteOf(job.employerPosting.url, c.limits))) : ready('room', 'host_busy');
   return given[0].dryRun ? ready('room', 'test_form_waits') : full(); // the round ends before this job
 }
-function beforeForm(job, c, say, steps) {
+function beforeForm(job, c, say, steps, held) {
   const { now } = c;
   const f = factsOf(job, c);
   if (steps.includes('employer_page')) return say('prepare', 'needs_form', 'model', 'page_lookup', now);
-  if (job.status === 'shortlisted') return prepares(job) ? say('prepare', 'needs_form', null, 'needs_form', now) : say('prepare', job.needsWriting ? 'needs_writing' : 'needs_form', 'model', job.needsWriting ? 'needs_writing' : 'needs_form', now);
+  if (job.status === 'shortlisted' && (!held || prepares(job) || writes(job))) return prepares(job) ? say('prepare', 'needs_form', null, 'needs_form', now) : say('prepare', job.needsWriting ? 'needs_writing' : 'needs_form', 'model', job.needsWriting ? 'needs_writing' : 'needs_form', now);
   if (steps.includes('review_due')) return say(c.planned.has(job.key) ? 'prepare' : 'show', 'judged', 'model', 'review_due', now); // its verdict is out of date
+  if (held && !c.next.has(job.key)) return say('prepare', 'judged', 'time', 'period_max', c.nextPeriod);
   if (f.unpicked) return say('show', 'shown', 'person', 'waits_for_pick');
   if (f.under) return say('show', 'shown', null, 'score_below_rule');
   if (job.left) return say('show', 'judged', null, 'left_alone', now); // news came: the next work call takes it up again
