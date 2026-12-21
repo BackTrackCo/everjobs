@@ -1,4 +1,4 @@
-// Runs references/read-form.js, the same text the browser helper is given, on made pages in a headless Chrome with an empty profile.
+// Runs references/read-form.js, the same text the browser helper reads and runs, on made pages in a headless Chrome with an empty profile.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
