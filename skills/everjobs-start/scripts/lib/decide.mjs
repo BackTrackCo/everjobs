@@ -24,11 +24,13 @@ import { wantsStale } from './wants.mjs';
 //   noFile     the keys of the jobs whose saved resume file is not on the disk
 //   factAsked  the keys of the jobs whose missing fact is in an open question (facts.mjs collectFacts)
 //   siteAsked  the keys asked "did you apply on the site?" since they last changed
-//   turn       { mode: 'attended' | 'unattended', filled }: who is there, and the hash of the sheet the browser filled (the last check)
+//   turn       { mode, open, filled }: 'attended' or 'unattended' (left out, it is who would send: nobody there in sending automatically), whether
+//              a batch of applications is open (left out, it is), and the hash of the sheet the browser filled (the last check)
+// The settings are the ones upkeep has brought up to date: it renames the old `auto_write` mode on the first command after an update.
 // The matching of names, links, imports and periods is imported. Every rule, hold, limit and order of checks is written here.
 export const ACTIONS = ['skip', 'show', 'prepare', 'send'];
 export const STAGES = ['found', 'judged', 'shown', 'left', 'needs_form', 'needs_writing', 'ready', 'waits_person', 'applying', 'sent', 'sent_unknown', 'stopped'];
-export const WAITS = ['person', 'model', 'time']; // model: a reader, writer or browser step can run now
+export const WAITS = ['person', 'model', 'time', 'room']; // model: a reader, writer or browser step can run now; room: another job has to move on first; none: code does it at `due`
 export const REASONS = [
   // not in play any more
   'skipped', 'closed', 'left_alone', 'already_applied', 'applied_to_company_title_within_90_days', 'company_excluded',
@@ -42,15 +44,17 @@ export const REASONS = [
   'no_recorded_yes', 'sheet_changed_needs_new_yes', 'referral_pending', 'referral_list_unanswered', 'host_not_in_rules', 'warning_blocks_unattended', 'lesson_company_attended', 'guard_near_match',
   'place_not_in_rules', 'level_excluded', 'possible_job', 'no_fit_mark', 'new_answer_needs_yes', 'not_auto_mode', 'no_consent', 'test_form_waits',
   // the send
-  'no_chrome_tools', 'site_paused', 'in_flight', 'already_checked', 'filled', 'page_open',
+  'no_chrome_tools', 'site_paused', 'host_busy', 'in_flight', 'already_checked', 'filled', 'page_open',
   // what stopped the browser (`J stop --kind`); any other kind is `stopped`
   'captcha', 'login', 'account', 'no_apply', 'email_code', 'assessment', 'upload_blocked', 'injection_suspected', 'stopped',
 ];
 
 const LIVE = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 const FORM = ['prepared', 'apply_ready'];
+const OUT = ['already_applied', 'applied_to_company_title_within_90_days', 'company_excluded']; // it goes nowhere
 const BROWSER_STOPS = ['captcha', 'login', 'account', 'no_apply', 'email_code', 'assessment', 'upload_blocked', 'injection_suspected', 'stopped'];
 const PERSON_OPENS = ['captcha', 'login', 'sign_in']; // after one of these the page is opened for the person
+const HOUR = 3600000;
 const RUNNING_MS = 20 * 60000; // a handed-out job counts as running this long
 // Why the handout refuses a job and leaves it in the queue. Any other refusal is stored on the job as a stop.
 const NOT_STORED = ['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'];
@@ -103,9 +107,11 @@ export function contextOf(ctx) {
   const start = state.start || {};
   const pick = start.pick || null;
   const none = new Set();
-  const c = { left: none, noFile: none, factAsked: none, siteAsked: none, turn: { mode: 'attended' }, ...ctx, profile, overlay, pick, jobs: Object.values(state.jobs), rules: rulesOf(profile, overlay), fillRules: fillRulesKey(overlay), imported: importMatcher(state), freq: frequencyOf(profile), facts: new Map() };
+  const c = { left: none, noFile: none, factAsked: none, siteAsked: none, ...ctx, profile, overlay, pick, jobs: Object.values(state.jobs), rules: rulesOf(profile, overlay), fillRules: fillRulesKey(overlay), imported: importMatcher(state), freq: frequencyOf(profile), facts: new Map() };
+  c.turn = { mode: c.rules.grant === 'send' ? 'unattended' : 'attended', open: true, ...ctx.turn };
   c.period = periodStart(now, c.freq);
-  { const len = intervalMsOf(c.freq); c.nextPeriod = periodStart(c.period + len + Math.min(len / 2, 2 * 3600000), c.freq); } // a little past the end, for a day of 23 or 25 hours
+  // The next period: the first time after now that starts another one. On a day of 23 or 25 hours a period can be an hour shorter or longer than its interval, and as short as 12 minutes.
+  { let t = Math.max(now, c.period + intervalMsOf(c.freq) - 2 * HOUR); do t += HOUR / 6; while (periodStart(t, c.freq) === c.period); c.nextPeriod = periodStart(t, c.freq); }
   c.startedAt = Date.parse(start.firstAt || start.positionsAt);
   const said = numberSaid(c);
   c.limit = said === undefined ? defaultNumber(c, c.startedAt) : said;
@@ -124,6 +130,8 @@ export function contextOf(ctx) {
   c.askedReferrals = c.rules.grant !== 'send' || (profile.referralList || {}).answeredAt ? [] : !(pick && pick.status === 'done') ? null
     : c.jobs.filter((j) => j.kept && [...LIVE, 'submitted', 'stopped'].includes(j.status) && ['fit', 'possible'].includes(j.mark)).map((j) => j.company);
   Object.assign(c, plansOf(c));
+  c.held = new Set(brought(c).held);
+  c.round = handouts({ ...c, turn: { ...c.turn, open: true } }); // what a round would hand out now
   return c;
 }
 
@@ -143,7 +151,8 @@ function factsOf(job, c) {
   const lifted = Boolean(job.submitNow && job.sheet && job.submitNow.sheetHash === job.sheet.hash && job.submitNow.fillRules === c.fillRules); // "Submit it now", for this sheet and these rules
   f.personSubmits = Boolean(job.fillOnly) || (!lifted && (rules.personSubmits || guardExact(job, overlay, 'fill_only')));
   f.opens = rules.grant === 'show' ? Boolean(ep && job.sheet) : Boolean(ep) && stops.some((r) => PERSON_OPENS.includes(r));
-  f.referral = (mayBeRecordOf(profile, job.company) || {}).status === 'pending' && rules.grant !== 'show' && f.path === 'employer' && (!job.fillReady || Boolean(job.submitNow)) && !f.personSubmits && !f.opens;
+  f.asksReferral = (mayBeRecordOf(profile, job.company) || {}).status === 'pending' && rules.grant !== 'show' && f.path === 'employer' && !f.opens; // the person asks there first
+  f.referral = f.asksReferral && (!job.fillReady || Boolean(job.submitNow)) && !f.personSubmits;
   f.stops = stops.filter((r) => r !== 'referral_pending' || f.referral);
   f.link = (ep && ep.url && !never(ep.url, limits) ? ep.url : null) || [job.url, ...(job.applyLinks || [])].find((u) => /^https:\/\//.test(String(u || '')) && !never(u, limits)) || null;
   f.lookup = !job.marketplace && (job.lookup ? !job.lookup.done : !f.link);
@@ -211,6 +220,7 @@ function lastCheck(job, c) {
   const { rules, turn } = c;
   const f = factsOf(job, c);
   const h = job.inFlight;
+  if (!turn.open) return 'batch_closed';
   if (!FORM.includes(job.status) || f.applied) return 'already_applied';
   if (rules.grant === 'show') return 'open_only_mode';
   if (f.path !== 'employer') return f.path === 'site' ? 'site_path' : 'where_needs_answer';
@@ -280,6 +290,9 @@ function workOf(job, c) {
   if (job.status === 'apply_ready') return f.referral ? end(null, 'referral') : end('apply_ready');
   return end(null);
 }
+// Whether code writes up this job's form in the next work call, and whether the round's writer gets it. Both look at no "leave it", no stop and no score.
+const prepares = (job) => job.status === 'shortlisted' && (Boolean(job.questions) || (formReadable(job) && !job.questionsTried)) && !(job.needsWriting && !Object.keys(job.drafts || {}).length);
+const writes = (job) => job.status === 'shortlisted' && Boolean(job.needsWriting && job.sheet && job.questions);
 const formReadable = (job) => { const ep = job.employerPosting; return Boolean(ep && ep.system === 'greenhouse' && ep.token && ep.jobId); }; // code reads this form; any other needs the browser
 
 // What each of today's callers answers about the job.
@@ -290,6 +303,7 @@ function todayOf(job, c) {
   const over = limits.terminal.includes(job.status);
   const listed = ((job.status === 'apply_ready' && Boolean(job.sheet)) || (job.status === 'prepared' && Boolean(job.awaitingApproval))) && Boolean(job.employerPosting) && !f.under && f.asks;
   const refused = handout(job, c);
+  const yours = !job.employerPosting && (Boolean(job.marketplace) || (job.lookup || {}).done === 'none') && !over;
   return {
     planned: c.planned.has(job.key), // the plan, and the report's count
     next: c.next.has(job.key), // goes into the set being prepared
@@ -298,7 +312,10 @@ function todayOf(job, c) {
     rests: work.rests,
     wakes: !job.noChromeTools && !(rules.grant === 'send' && !c.consent) && (f.near ? Boolean(f.yes) : (rules.grant === 'send' && !f.doubt) || rules.fillsAll || Boolean(job.fillOnly) || Boolean(f.yes)), // a ready form is work with nobody there
     asks: f.asks,
-    listed, // in the report's and the card's list of yeses
+    listed, // in the report's list of yeses
+    card: listed && Boolean(job.sheet), // on the card that asks for them
+    prepares: prepares(job),
+    writes: writes(job),
     // the push to the phone. A job stopped only for a fact is in the push of its question, and its yes is still asked for.
     push: over ? null : job.fillReady ? 'fill' : job.parked && !(job.parked.reasons.join() === 'needs_facts' && c.factAsked.has(job.key)) ? 'park' : job.status === 'apply_ready' && !f.yes && job.employerPosting && !job.fillOnly && rules.grant === 'prepare' && !rules.fillsAll && !f.referral ? 'yes' : null,
     // the report's words beside a planned job
@@ -306,8 +323,8 @@ function todayOf(job, c) {
       : job.status === 'prepared' ? (job.awaitingApproval ? 'prepared_asks' : 'prepared') : job.status === 'reviewed' ? 'waits_turn' : job.needsWriting ? 'being_written' : 'being_prepared',
     waitsOnYou: !over && f.stops.length > 0,
     held: f.referral, // a referral the person asked for keeps it back
-    yours: !job.employerPosting && (Boolean(job.marketplace) || (job.lookup || {}).done === 'none') && !over && job.status !== 'submitted' && !f.applied, // for the person to apply to
-    pickable: job.status === 'reviewed' && ['fit', 'possible'].includes(job.mark) && !job.left && !f.imported, // can be in the first list
+    yours: yours && job.status !== 'submitted' && !f.applied, // for the person to apply to, in the short report
+    yoursInFull: yours, // in the full one, also after they applied
     counted: f.live && job.mark === 'fit' && !f.under && !(c.pickOver && f.unpicked), // the search takes it from the number it looks for
     under: f.under,
     doubt: f.doubt,
@@ -316,9 +333,11 @@ function todayOf(job, c) {
     stored: refused !== null && !NOT_STORED.includes(refused), // the refusal becomes a stop on the job
     lastCheck: lastCheck(job, c),
     takesYes: takesYes(job, c), // on the board
-    takesChatYes: f.path === 'ask' ? 'where' : !job.sheet || !job.sheet.passed ? 'sheet' : f.referral ? 'referral_pending' : job.approvalShown && job.approvalShown.hash !== job.sheet.hash ? 'changed' : null, // in the chat: fewer checks
+    takesChatYes: takesChatYes(job, f, f.referral), // in the chat: fewer checks
+    takesSubmitNow: takesChatYes(job, f, f.asksReferral) || (!job.fillReady ? 'not_filled' : job.fillReady.captcha ? 'captcha' : null), // "Submit it now" on a filled form
   };
 }
+const takesChatYes = (job, f, waits) => (f.path === 'ask' ? 'where' : !job.sheet || !job.sheet.passed ? 'sheet' : waits ? 'referral_pending' : job.approvalShown && job.approvalShown.hash !== job.sheet.hash ? 'changed' : null);
 // Why the board's yes on this job is not taken (`J approve --hash`), or null.
 function takesYes(job, c) {
   const f = factsOf(job, c);
@@ -326,58 +345,69 @@ function takesYes(job, c) {
   if (job.sheet.passed !== true || job.parked) return 'changed';
   if (f.path !== 'employer') return f.path === 'ask' ? 'where' : 'site';
   if (f.referral) return 'referral_pending';
-  return !job.broughtAt && c.limit !== null && c.jobs.filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= c.period).length >= c.limit ? 'limit' : null;
+  if (!job.broughtAt && roomOf(c) === 0) return 'limit';
+  if (c.turn.open && job.sheet.fields.some((x) => x.tag === 'new_writing')) return 'batch';
+  return new Set(job.sheet.fields.map((x) => x.label)).size < job.sheet.fields.length ? 'changed' : null; // two questions with one label never match what the board showed
 }
+// How many jobs the work list may still bring to the person in this period, or null for no limit.
+const roomOf = (c) => (c.limit === null ? null : Math.max(0, c.limit - c.jobs.filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= c.period).length));
 
-// The five main fields.
+// The five main fields: the next thing that happens to the job.
 function mainOf(job, c) {
-  const { rules, turn, now } = c;
+  const { now } = c;
   const f = factsOf(job, c);
   const say = (action, stage, waitsFor = null, reason = null, due = null) => ({ action, stage, waitsFor, reason, due });
-  const stopReason = () => (f.stops.find((r) => REASONS.includes(r)) || 'stopped');
-  // done, out, or not judged
-  if (job.status === 'submitted') return say(f.personSubmits || job.openedAt || job.siteShownAt ? 'prepare' : 'send', 'sent');
+  const form = FORM.includes(job.status);
+  const { steps } = workOf(job, c);
+  // done, or out
+  if (job.status === 'submitted') return say(job.mayAt ? 'send' : 'prepare', 'sent'); // the skill's own submit passed the last check; the person's did not need it
   if (job.status === 'skipped' || job.status === 'closed') return say('skip', 'left', null, job.appliedImport ? 'already_applied' : job.status);
-  if (f.imported) return say('skip', 'left', null, 'already_applied');
-  // The handout does not look at a "leave it" or at a page already opened for the person: a job it still gives to the browser is not at rest.
-  const why = FORM.includes(job.status) ? handout(job, c) : null;
-  const sent = FORM.includes(job.status) && Boolean(job.mayAt);
-  const goes = FORM.includes(job.status) && (f.running || sent || (why === null && (!job.fillReady || Boolean(job.submitNow))));
+  if (f.imported) return say('skip', 'left', f.stops.length ? 'person' : null, 'already_applied');
+  // The handout and the preparing step look at no "leave it", and at no page opened for the person: a job they still take is not at rest.
+  const why = form ? handout(job, c) : null;
+  const goes = form ? f.running || Boolean(job.mayAt) || (why === null && (!job.fillReady || Boolean(job.submitNow))) : prepares(job) || writes(job) || steps.includes('prepare_due');
   if (c.left.has(job.key) && !goes) return say('skip', 'left', null, 'left_alone');
-  // the person's turn, whatever the rules say
-  if (f.stops.length) return say('prepare', BROWSER_STOPS.includes(stopReason()) ? 'stopped' : 'waits_person', 'person', stopReason());
-  if (job.status === 'new') return say('show', 'found', 'model', job.reviewedHash ? 'review_due' : 'not_reviewed', now);
+  // a stop is the person's, whatever the rules say
+  const stop = f.stops.length ? f.stops.find((x) => REASONS.includes(x)) || 'stopped' : null;
+  const out = stop || (form && f.applied ? 'already_applied' : why);
+  if (OUT.includes(out)) return say('skip', 'left', 'person', out);
+  if (stop) return say('prepare', BROWSER_STOPS.includes(stop) ? 'stopped' : 'waits_person', 'person', stop);
   if (job.status === 'stopped') return say('prepare', 'stopped', 'person', 'writing_failed');
-  // in the browser, or past its last check with no result: nothing brings the second kind back today
-  if (FORM.includes(job.status) && f.running) return say(job.inFlight.submit === false ? 'prepare' : 'send', 'applying', 'time', 'in_flight', Date.parse(job.inFlight.at) + RUNNING_MS);
-  if (sent) return say('send', 'sent_unknown', null, 'already_checked');
+  if (job.status === 'new') return steps.length ? say('show', 'found', 'model', steps[0] === 'employer_page' ? 'page_lookup' : job.reviewedHash ? 'review_due' : 'not_reviewed', now) : say('show', 'found', null, 'not_reviewed'); // read once and put back: nothing takes it up
+  // in the browser, or past its last check with no result: nothing brings the second kind back
+  if (form && f.running) return say(job.inFlight.submit === false ? 'prepare' : 'send', 'applying', 'time', 'in_flight', Date.parse(job.inFlight.at) + RUNNING_MS);
+  if (form && job.mayAt) return say('send', 'sent_unknown', null, 'already_checked');
   if (job.fillReady && !job.submitNow) return say('prepare', 'waits_person', 'person', job.fillReady.captcha ? 'captcha' : 'filled');
+  // the person's own step: a page to open, on the job site or the employer's
+  if (steps.includes('site_ready') || steps.includes('open_ready')) return c.held.has(job.key) ? say('prepare', 'judged', 'time', 'period_max', c.nextPeriod) : say('prepare', 'waits_person', 'person', steps.includes('site_ready') ? 'site_path' : 'open_only_mode');
   if ((job.openedAt || job.siteShownAt) && !goes) return say('prepare', 'waits_person', 'person', 'page_open');
-  // no form yet
-  if (!FORM.includes(job.status)) {
-    if (f.unpicked) return say('show', 'shown', 'person', 'waits_for_pick');
-    if (f.under) return say('show', 'shown', null, 'score_below_rule');
-    if (f.lookup && (job.lookup || c.lookups.has(job.key))) return say('prepare', 'needs_form', 'model', 'page_lookup', now);
-    if (job.status === 'shortlisted') return job.needsWriting ? say('prepare', 'needs_writing', 'model', 'needs_writing', now) : say('prepare', 'needs_form', 'model', 'needs_form', now);
-    if (c.next.has(job.key)) return say('prepare', 'needs_form', 'model', 'needs_form', now);
-    if (c.planned.has(job.key)) return say('prepare', 'needs_form', 'time', 'set_full');
-    if (f.plannable || f.lookup) return say('prepare', 'judged', 'time', 'period_max', c.nextPeriod);
-    return say('show', 'shown', 'person', 'no_apply_link');
-  }
+  if (!form) return beforeForm(job, c, say, steps);
   // a form: what the handout says in this turn
   if (why === 'sheet_not_checked') return job.awaitingApproval ? say('prepare', 'waits_person', 'person', 'needs_facts') : say('prepare', 'needs_form', 'model', why, now);
-  if (['already_applied', 'applied_to_company_title_within_90_days', 'company_excluded'].includes(why)) return say('skip', 'left', 'person', why);
   if (why === 'review_due') return say('send', 'judged', 'model', why, now);
   if (why) return say('prepare', 'waits_person', 'person', why);
-  const action = f.personSubmits ? 'prepare' : 'send';
-  if (turn.mode === 'unattended') {
-    if (rules.grant !== 'send') return say(action, 'ready', 'person', 'not_auto_mode');
-    if (!c.consent) return say(action, 'ready', 'person', 'no_consent');
-    if (c.previewWaits) return say(action, 'ready', 'person', 'test_form_waits');
-    if (c.limit !== null && c.handedOut >= c.limit) return say(action, 'ready', 'time', 'period_max', c.nextPeriod);
-  }
-  const until = c.pausedUntil.get(siteOf(job.employerPosting.url, c.limits));
-  return until ? say(action, 'ready', 'time', 'site_paused', until) : say(action, 'ready', null, null, now);
+  const ready = (...rest) => say(f.personSubmits ? 'prepare' : 'send', 'ready', ...rest);
+  const { refused, handouts: given, queue } = c.round;
+  const full = () => ready('time', 'period_max', c.nextPeriod);
+  if (refused) return refused === 'period_max' ? full() : ready('person', refused);
+  if (given.some((h) => h.key === job.key)) return ready(null, null, now);
+  const waits = queue.find((q) => q.key === job.key);
+  if (waits) return waits.reason === 'site_paused' ? ready('time', 'site_paused', c.pausedUntil.get(siteOf(job.employerPosting.url, c.limits))) : ready('room', 'host_busy');
+  return given[0].dryRun ? ready('room', 'test_form_waits') : full(); // the round ends before this job
+}
+function beforeForm(job, c, say, steps) {
+  const { now } = c;
+  const f = factsOf(job, c);
+  if (steps.includes('employer_page')) return say('prepare', 'needs_form', 'model', 'page_lookup', now);
+  if (job.status === 'shortlisted') return prepares(job) ? say('prepare', 'needs_form', null, 'needs_form', now) : say('prepare', job.needsWriting ? 'needs_writing' : 'needs_form', 'model', job.needsWriting ? 'needs_writing' : 'needs_form', now);
+  if (steps.includes('review_due')) return say(c.planned.has(job.key) ? 'prepare' : 'show', 'judged', 'model', 'review_due', now); // its verdict is out of date
+  if (f.unpicked) return say('show', 'shown', 'person', 'waits_for_pick');
+  if (f.under) return say('show', 'shown', null, 'score_below_rule');
+  if (job.left) return say('show', 'judged', null, 'left_alone', now); // news came: the next work call takes it up again
+  if (c.next.has(job.key)) return say('prepare', 'needs_form', formReadable(job) ? null : 'model', 'needs_form', now);
+  if (c.planned.has(job.key)) return say('prepare', 'needs_form', 'room', 'set_full');
+  if (f.plannable || f.lookup) return say('prepare', 'judged', 'room', 'period_max'); // the jobs already begun fill the number, in every period, until one ends
+  return say('show', 'shown', 'person', 'no_apply_link');
 }
 
 export function decide(job, ctx) {
@@ -388,12 +418,12 @@ export function decide(job, ctx) {
 // ---- the answers about all jobs together -------------------------------------------------------------------------------------------
 // The forms the browser gets now, in the order the jobs are stored (not best first), one for each company board when `all` is set, and why each other
 // ready form is not among them.
-export function handouts(ctx, { batchOpen = true, all = true } = {}) {
+export function handouts(ctx, { all = true } = {}) {
   const c = contextOf(ctx);
   const { limits, now } = c;
   const auto = c.turn.mode === 'unattended';
   const preview = auto && !c.previewDone;
-  const refused = !batchOpen ? 'no_batch' : !auto ? null : c.rules.grant !== 'send' ? 'not_auto_mode' : !c.consent ? 'no_consent' : c.previewWaits ? 'test_form_waits' : c.limit !== null && c.handedOut >= c.limit ? 'period_max' : null;
+  const refused = !c.turn.open ? 'no_batch' : !auto ? null : c.rules.grant !== 'send' ? 'not_auto_mode' : !c.consent ? 'no_consent' : c.previewWaits ? 'test_form_waits' : c.limit !== null && c.handedOut >= c.limit ? 'period_max' : null;
   const out = { refused, handouts: [], queue: [] };
   if (refused) return out;
   const room = auto && c.limit !== null ? c.limit - c.handedOut : Infinity;
@@ -415,9 +445,8 @@ export function brought(ctx) {
   const c = contextOf(ctx);
   const fresh = c.jobs.filter((j) => !j.broughtAt && workOf(j, c).steps.some((s) => ['apply_ready', 'site_ready', 'open_ready'].includes(s)));
   if (c.limit === null) return { bring: fresh.map((j) => j.key), held: [] };
-  const room = Math.max(0, c.limit - c.jobs.filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= c.period).length);
   const ranked = fresh.sort(byMarkThenScore).map((j) => j.key);
-  return { bring: ranked.slice(0, room), held: ranked.slice(room) };
+  return { bring: ranked.slice(0, roomOf(c)), held: ranked.slice(roomOf(c)) };
 }
 
 // How many fit jobs a search round still looks for: the person's number, else the default, less the ones that wait. Infinity is "as many as possible".
@@ -435,10 +464,12 @@ export function searchNeed(ctx) {
   return { number, sizeFrom: 'recommended', fitWaiting: waiting, need: Math.max(0, number - waiting) };
 }
 
-// The first list the person picks from, best first: one job for each company and title, the ones with a form first among equals.
+// The first list the person picks from: the one they saw, else best first, one job for each company and title, the ones with a form first among equals.
 export function pickable(ctx) {
   const c = contextOf(ctx);
+  if (c.pick && c.pick.shown) return c.pick.shown.filter((k) => c.state.jobs[k]);
   const seen = new Set();
-  return c.jobs.filter((j) => todayOf(j, c).pickable).sort((a, b) => byMarkThenScore(a, b) || Number(Boolean(b.employerPosting)) - Number(Boolean(a.employerPosting)))
+  return c.jobs.filter((j) => j.status === 'reviewed' && ['fit', 'possible'].includes(j.mark) && !j.left && !factsOf(j, c).imported)
+    .sort((a, b) => byMarkThenScore(a, b) || Number(Boolean(b.employerPosting)) - Number(Boolean(a.employerPosting)))
     .filter((j) => !seen.has(companyTitleKey(j)) && seen.add(companyTitleKey(j))).map((j) => j.key);
 }

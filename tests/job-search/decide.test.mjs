@@ -19,6 +19,8 @@ const { fitWaiting, needOf } = await import(`${S}lib/searchstate.mjs`);
 const { companyTitleKey, emptyState } = await import(`${S}lib/store.mjs`);
 const { fillRulesKey } = await import(`${S}lib/fillonly.mjs`);
 const { collectFacts } = await import(`${S}lib/facts.mjs`);
+const { prepareInCode } = await import(`${S}lib/prepare.mjs`);
+const { intervalMsOf, periodStart } = await import(`${S}lib/schedule.mjs`);
 const { graph } = await import(`${S}lib/graph.mjs`);
 const { wantsVersion } = await import(`${S}lib/wants.mjs`);
 
@@ -67,9 +69,9 @@ function todayShared({ state, profile, overlay }) {
   const push = work.waitingSetRaw(state);
   const shortText = report.renderReport(state, overlay, { now, profile, short: true });
   const short = readReport(shortText);
-  const full = readReport(report.renderReport(state, overlay, { now, profile }));
+  const fullText = report.renderReport(state, overlay, { now, profile });
+  const full = readReport(fullText);
   const card = new Set(readySheets(state, profile, overlay).map((r) => r.key));
-  const first = new Set(work.pickList(state, Infinity).map((j) => j.key));
   const jobs = {};
   for (const j of Object.values(state.jobs)) {
     const mine = steps[j.key] || [];
@@ -89,7 +91,6 @@ function todayShared({ state, profile, overlay }) {
       said: short.plan.has(j.n) && j.status !== 'submitted' ? short.plan.get(j.n).split(' | ').pop() : null,
       waitsOnYou: short.stopped.has(j.n),
       filledListed: short.filled.has(j.n),
-      pickable: first.has(j.key),
       under: apply.underFloor(j, profile),
       doubt: apply.unattendedNeedsYes(j, overlay, now),
       sendRule: apply.unattendedRuleFailure(j, profile, overlay, now),
@@ -98,8 +99,10 @@ function todayShared({ state, profile, overlay }) {
   }
   return {
     jobs,
-    slots: sets.slotsTaken(state, profile, overlay), bring: list.bring, held: list.heldForPeriod, room: work.periodRoom(state, profile, overlay, now),
+    slots: sets.slotsTaken(state, profile, overlay), bring: list.bring, held: list.heldForPeriod,
     fitWaiting: fitWaiting(state, profile, now), need: needOf(state, profile, overlay, now),
+    first: (((state.start || {}).pick || {}).shown ? work.pickShown(state) : work.pickList(state, Infinity)).map((j) => j.key),
+    yoursInFull: Number(/## Apply yourself \((\d+)\)/.exec(fullText)[1]),
     yours: Number(/; (\d+) for you to apply to yourself/.exec(shortText)[1]), hidden: Number((/\n(\d+) more jobs? might fit but/.exec(shortText) || [0, 0])[1]),
   };
 }
@@ -119,11 +122,11 @@ function todayAnswers({ state, profile, overlay }, shared, mode, filled) {
 // ---- decide()'s side, in the same fields -----------------------------------------------------------------------------------------------
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(freeze); } return o; };
 // What a caller of decide() reads from the disk first.
-function ctxOf({ state, profile, overlay }, mode, filled) {
+function ctxOf({ state, profile, overlay }, mode, filled, open = true) {
   const jobs = Object.values(state.jobs);
   const keys = (f) => new Set(jobs.filter(f).map((j) => j.key));
   return {
-    state, profile, overlay, now: NOW, limits: structuredClone(g), wants: wantsVersion(profile), turn: { mode, filled },
+    state, profile, overlay, now: NOW, limits: structuredClone(g), wants: wantsVersion(profile), turn: { mode, filled, open },
     left: keys((j) => work.stillLeft(state, j, overlay, profile)),
     noFile: keys((j) => { const f = j.resumeFile && fs.existsSync(j.resumeFile) ? j.resumeFile : profile.resumeUploadPath || profile.resumePath; return !(f && fs.existsSync(f)); }),
     factAsked: new Set(collectFacts(state).flatMap((q) => q.jobs.map((x) => x.key))),
@@ -145,39 +148,53 @@ function decideAnswers(world, mode, filled) {
     const steps = held.includes(j.key) ? t.steps.filter((s) => !BRINGS.includes(s)) : t.steps;
     jobs[j.key] = {
       planned: t.planned, next: t.next, slot: t.slot, steps, rests: t.rests, wakes: steps.includes('apply_ready') ? t.wakes : null,
-      asks: t.asks, listed: t.listed, card: t.listed, fullListed: t.listed && j.status === 'apply_ready',
+      asks: t.asks, listed: t.listed, card: t.card, fullListed: t.listed && j.status === 'apply_ready',
       push: t.push,
-      said: t.planned ? SAID[t.said] : null, waitsOnYou: t.waitsOnYou, filledListed: Boolean(j.fillReady) && live, pickable: t.pickable,
+      said: t.planned ? SAID[t.said] : null, waitsOnYou: t.waitsOnYou, filledListed: Boolean(j.fillReady) && live, 
       under: t.under, doubt: t.doubt, sendRule: t.sendRule, handout: t.handout, lastCheck: t.lastCheck, running: m.stage === 'applying' || Boolean(j.inFlight && NOW - Date.parse(j.inFlight.at) < 20 * MIN),
     };
   }
   const { need, number, sizeFrom, fitWaiting: waiting } = D.searchNeed(c);
   const vals = Object.values(world.state.jobs).map((j) => [j, D.decide(j, c).today]);
   return {
-    main, jobs, all: D.handouts(c, { all: true }), one: D.handouts(c, { all: false }), slots: c.slots, bring, held: held.length,
-    room: c.limit === null ? null : Math.max(0, c.limit - Object.values(world.state.jobs).filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= c.period).length),
-    fitWaiting: waiting, need: { number, sizeFrom, fitWaiting: waiting, need }, yours: vals.filter(([, t]) => t.yours).length,
+    main, heldKeys: new Set(held), jobs, all: D.handouts(c, { all: true }), one: D.handouts(c, { all: false }), slots: c.slots, bring, held: held.length,
+    fitWaiting: waiting, need: { number, sizeFrom, fitWaiting: waiting, need }, first: D.pickable(c), yours: vals.filter(([, t]) => t.yours).length, yoursInFull: vals.filter(([, t]) => t.yoursInFull).length,
     hidden: profile.applyMode === 'auto_no_new' && (profile.unattended || {}).minScore === undefined ? vals.filter(([j, t]) => LIVE.includes(j.status) && j.mark === 'possible' && t.under).length : 0,
   };
 }
 
-// The main fields say what the callers that can send do. `old` is today's side, never decide()'s own `today`.
-function mainProblem(world, j, old, m, mode) {
+// The main fields name the next thing that today's callers do with the job. `old` is today's side, never decide()'s own `today`.
+function mainProblem(world, j, old, m, mode, heldBack) {
   const o = old.jobs[j.key];
-  const at = (x) => old.all.queue.find((q) => q.key === j.key && q.reason === x);
+  const form = FORM.includes(j.status);
+  const at = (x) => old.all.queue.some((q) => q.key === j.key && q.reason === x);
   const out = old.all.handouts.find((h) => h.key === j.key);
+  const is = (stage, reason) => m.stage === stage && m.reason === reason;
   if (!D.ACTIONS.includes(m.action) || !D.STAGES.includes(m.stage) || (m.reason !== null && !D.REASONS.includes(m.reason)) || (m.waitsFor !== null && !D.WAITS.includes(m.waitsFor))) return 'a value off the closed lists';
-  if (out && !(m.stage === 'ready' && m.reason === null && m.due === NOW && m.action === (out.submit || (out.dryRun && !world.personSubmits(j)) ? 'send' : 'prepare'))) return 'the browser gets it now';
-  if (m.stage === 'ready' && m.reason === null && !out && !at('host_busy') && old.all.handouts.length < 1) return 'it says ready, and nothing is handed out';
-  if (m.reason === 'site_paused' && !at('site_paused') && !old.all.refused) return 'no pause';
-  if (at('site_paused') && m.reason !== 'site_paused') return 'its site is paused';
-  // In play with a form, not running and not the person's already: the reason is the handout's own.
-  const free = FORM.includes(j.status) && !['left', 'sent_unknown', 'applying'].includes(m.stage) && o.rests !== 'left' && !j.fillReady && !j.openedAt && !j.siteShownAt;
-  if (free && o.handout && !(o.waitsOnYou ? j.parked.reasons.includes(m.reason) || m.reason === 'stopped' : o.handout === 'sheet_not_checked' && j.awaitingApproval ? m.reason === 'needs_facts' : m.reason === o.handout)) return `the handout says ${o.handout}`;
-  if (free && !o.handout && mode === 'unattended' && old.all.refused && m.reason !== old.all.refused) return `the round is refused: ${old.all.refused}`;
-  if (m.stage === 'applying' && !(o.running && FORM.includes(j.status))) return 'it is not running';
-  if (o.waitsOnYou && !['left', 'sent'].includes(m.stage) && m.waitsFor !== 'person') return 'the report says it waits on the person';
-  if (o.filledListed && !j.submitNow && FORM.includes(j.status) && !['left', 'applying', 'sent_unknown'].includes(m.stage) && m.waitsFor !== 'person') return 'a filled form waits for the person';
+  // the browser
+  if (Boolean(out) !== is('ready', null)) return out ? 'the browser gets it now' : 'it says ready, and the round does not hand it out';
+  if (out && (m.due !== NOW || m.action !== (out.submit || (out.dryRun && !world.personSubmits(j)) ? 'send' : 'prepare'))) return 'what the browser does with it';
+  for (const x of ['site_paused', 'host_busy']) if (at(x) !== is('ready', x)) return `${x} in the queue, or not`;
+  if ((m.stage === 'applying') !== (form && o.running && !o.waitsOnYou && o.lastCheck !== 'already_applied' && !['applied_to_company_title_within_90_days', 'company_excluded'].includes(o.handout))) return 'it is with the browser, or not';
+  // a form that is free: not running, not sent, not at rest and not the person's already. Its reason is the handout's.
+  const free = form && !['left', 'sent_unknown', 'applying'].includes(m.stage) && !j.fillReady && !j.openedAt && !j.siteShownAt && !o.steps.some((x) => ['site_ready', 'open_ready'].includes(x));
+  if (free && o.handout && !heldBack && !(o.waitsOnYou ? j.parked.reasons.includes(m.reason) || m.reason === 'stopped' : o.handout === 'sheet_not_checked' && j.awaitingApproval ? m.reason === 'needs_facts' : m.reason === o.handout)) return `the handout says ${o.handout}`;
+  if (free && !o.handout && old.all.refused && m.reason !== old.all.refused) return `the round is refused: ${old.all.refused}`;
+  // the person
+  if (o.waitsOnYou && j.status !== 'submitted' && o.rests !== 'left' && m.waitsFor !== 'person') return 'the report says it waits on the person';
+  if (o.filledListed && !j.submitNow && form && !['left', 'applying', 'sent_unknown'].includes(m.stage) && m.waitsFor !== 'person') return 'a filled form waits for the person';
+  if (['left', 'applying', 'sent_unknown', 'sent', 'stopped'].includes(m.stage) || o.waitsOnYou || j.fillReady) return null;
+  // the work list: its steps before a form
+  const has = (x) => o.steps.includes(x);
+  if ((has('site_ready') || has('open_ready')) && m.waitsFor !== 'person') return 'its page is the person\'s to open';
+  if (form) return null;
+  if (has('employer_page') && m.reason !== 'page_lookup' && m.waitsFor !== 'person') return 'its page is looked up';
+  if (has('prepare_due') && !(m.due === NOW && ['needs_form', 'needs_writing'].includes(m.stage)) && !has('site_applied')) return 'its form is prepared now';
+  if (j.status === 'reviewed' && has('review_due') && m.waitsFor !== 'person' && !['review_due', 'page_lookup'].includes(m.reason)) return 'its verdict is out of date';
+  if (j.status === 'new' && (m.waitsFor === 'model') !== o.steps.length > 0) return 'it is read, or not';
+  if (o.next && !['needs_form', 'review_due', 'page_lookup'].includes(m.reason) && m.waitsFor !== 'person') return 'it goes into the next set';
+  if (m.reason === 'no_apply_link' && o.planned) return 'it has a way to apply';
+  if (m.reason === 'period_max' && m.due !== null && !heldBack) return 'no period frees it';
   return null;
 }
 
@@ -193,8 +210,8 @@ const CHANGES = [
   { section: '9.3', later: 'Find the jobs prepares nothing', today: 'its planned jobs are written up', is: ({ o, w }) => w.profile.applyMode === 'open_only' && o.next },
   { section: '9.3', later: 'with a yes for each job, a draft starts at a strong match', today: 'a possible job is drafted too', is: ({ j, o, w }) => (w.profile.applyMode || 'attended') === 'attended' && j.mark === 'possible' && !j.kept && o.next },
   { section: '9.2 step 4', later: 'the level is the reader\'s verdict', today: 'a level word inside another word counts ("intern" in "Internal")', is: ({ j, o }) => o.sendRule === 'level_excluded' && /Internal/.test(j.title) && !/Staff/.test(j.title) },
-  { section: '5.2, 5.5', later: 'the number for a period caps sends only', today: 'it also caps the plan and the lookups', is: ({ m }) => m.stage === 'judged' && m.reason === 'period_max' },
-  { section: '5.4', later: 'the person is asked whether it went out', today: 'it waits for ever and nobody is told', is: ({ m }) => m.stage === 'sent_unknown' && m.waitsFor === null },
+  { section: '5.2, 5.5', later: 'the number for a period caps sends only', today: 'it also caps the plan and the lookups', is: ({ j, m }) => j.status === 'reviewed' && m.stage === 'judged' && m.reason === 'period_max' },
+  { section: '5.4', later: 'the person is asked whether it went out', today: 'the report still says it is next, for ever', is: ({ m }) => m.stage === 'sent_unknown' && m.waitsFor === null },
   { section: '4.2', later: 'a company the person rules out is skipped at once', today: 'its form is prepared first', is: ({ o, sees }) => o.next && sees.excluded },
 ];
 const hits = new Map(CHANGES.map((c) => [c, 0]));
@@ -207,17 +224,17 @@ function compare(world, filled, label) {
   return TURNS.reduce((n, mode) => n + compareTurn(world, todayAnswers(copy, shared, mode, filled), mode, filled, label), 0);
 }
 function compareTurn(world, old, mode, filled, label) {
-  const { main, ...mine } = decideAnswers(world, mode, filled);
+  const { main, heldKeys, ...mine } = decideAnswers(world, mode, filled);
   const show = (k) => `${label}, ${mode}\nprofile ${JSON.stringify(world.profile)}\nrules ${JSON.stringify(world.overlay)}${k ? `\njob ${JSON.stringify(world.state.jobs[k])}\nyes ${JSON.stringify(world.state.approvals[k])}` : ''}`;
   for (const [k, o] of Object.entries(old.jobs)) {
     for (const f of Object.keys(o)) if (!same(o[f], mine.jobs[k][f])) assert.deepEqual({ [f]: mine.jobs[k][f] }, { [f]: o[f] }, `${f}\n${show(k)}`);
-    const bad = mainProblem(world, world.state.jobs[k], old, main[k], mode);
+    const bad = mainProblem(world, world.state.jobs[k], old, main[k], mode, heldKeys.has(k));
     if (bad) assert.fail(`${bad}: ${JSON.stringify(main[k])}\n${JSON.stringify(o)}\n${show(k)}`);
     const row = { j: world.state.jobs[k], o, m: main[k], w: world, mode, counted: old.fitWaiting > 0 && FIT_COUNTS(world, k), sees: { excluded: world.excluded(world.state.jobs[k]) } };
     for (const c of CHANGES) if (c.is(row)) hits.set(c, hits.get(c) + 1);
     seen.reasons.add(main[k].reason); seen.stages.add(main[k].stage); seen.actions.add(main[k].action); seen.handouts.add(o.handout); seen.lastChecks.add(o.lastCheck); seen.rules.add(o.sendRule);
   }
-  for (const f of ['all', 'one', 'slots', 'bring', 'held', 'room', 'fitWaiting', 'need', 'yours', 'hidden']) if (!same(old[f], mine[f])) assert.deepEqual({ [f]: mine[f] }, { [f]: old[f] }, `${f}\n${show()}`);
+  for (const f of ['all', 'one', 'slots', 'bring', 'held', 'first', 'fitWaiting', 'need', 'yours', 'yoursInFull', 'hidden']) if (!same(old[f], mine[f])) assert.deepEqual({ [f]: mine[f] }, { [f]: old[f] }, `${f}\n${show()}`);
   return Object.keys(old.jobs).length;
 }
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -309,7 +326,7 @@ function randomWorld(seed) {
     const form = FORM.includes(status) || status === 'submitted';
     const j = jobOf({ status, company: some(0.45, () => pick(...Object.values(COMPANIES)), 'Acme'), level: some(0.25, () => pick('Staff', 'Internal Tools'), 'Software'), placeFit: pick('yes', 'yes', 'yes', 'no', 'unsure', null) });
     if (status !== 'new') Object.assign(j, scored(some(0.08, [FIT, undefined], pick(...SCORES.slice(0, 5), SCORES[3], SCORES[4]))));
-    else j.reviewedHash = some(0.2, 'h0', undefined);
+    else j.reviewedHash = some(0.3, () => pick('h0', 'h1'), undefined); // the posting changed, or `J import undo` put it back
     if (status !== 'new' && r() < 0.6) j.checkedAt = ago(pick(1, 29.5, 40, 500) * HOUR);
     if (r() < 0.2 && status !== 'new') j.kept = true;
     if (r() < 0.1) Object.assign(j, pick({ warnings: ['stealth'], holdWarnings: ['stealth'] }, { warnings: ['injection_suspected'] }, { warnings: ['odd pay'] }));
@@ -317,10 +334,11 @@ function randomWorld(seed) {
     if (r() < 0.05) j.wantsFor = 'older';
     if (r() < 0.05) j.employerWebsite = 'https://www.meta.test';
     // where it is applied to
-    const page = some(0.35, () => pick('none', 'shared', 'lever', 'own', 'denied', 'http'), 'board');
+    const page = some(0.35, () => pick('none', 'shared', 'lever', 'ashby', 'own', 'denied', 'http'), 'board');
     if (page === 'none' && status !== 'submitted') { j.employerPosting = null; j.url = pick(j.url, `https://www.linkedin.com/jobs/view/${j.n}`); if (r() < 0.3) j.applyLinks = [`https://careers.own.test/${j.n}`]; }
     if (page === 'shared') j.employerPosting = board(j.n, 'shared');
     if (page === 'lever') j.employerPosting = { url: `https://jobs.lever.co/acme/${j.n}`, system: 'lever', token: null, jobId: null };
+    if (page === 'ashby') j.employerPosting = { url: `https://jobs.ashbyhq.com/acme/${j.n}`, system: 'ashby', token: 'acme', jobId: String(j.n) };
     if (page === 'own') j.employerPosting = { url: `https://careers.own.test/${j.n}`, system: 'employer_site', token: null, jobId: null };
     if (page === 'denied') { j.employerPosting = { url: `https://www.linkedin.com/jobs/view/${j.n}`, system: 'employer_site', token: null, jobId: null }; j.url = j.employerPosting.url; }
     if (page === 'http') j.employerPosting = { url: `http://careers.own.test/${j.n}`, system: 'employer_site', token: null, jobId: null };
@@ -329,11 +347,13 @@ function randomWorld(seed) {
     if (r() < 0.04) j.marketplace = true;
     if (r() < 0.08) j.lookup = pick({ kind: 'login' }, { kind: 'login', done: 'link' }, { kind: 'login', done: 'none' });
     // the form
-    if (!form) { j.sheet = some(status === 'shortlisted' ? 0.4 : 0.05, () => sheetOf({ passed: false }), null); j.questions = some(0.5, [], undefined); if (r() < 0.3) j.questionsTried = true; if (r() < 0.3) j.needsWriting = true; } else {
-      const kind = some(0.35, () => pick('open', 'asks', 'eeo', 'upload', 'writing', 'history', 'none'), 'ok');
+    if (!form) { j.sheet = some(status === 'shortlisted' ? 0.4 : 0.05, () => sheetOf({ passed: false }), null); j.questions = some(0.5, [], undefined); if (r() < 0.3) j.questionsTried = true; if (r() < 0.3) { j.needsWriting = true; if (r() < 0.4) j.drafts = { 'Why us?': 'Because.' }; } } else {
+      const kind = some(0.35, () => pick('open', 'asks', 'asks', 'eeo', 'upload', 'writing', 'history', 'twice', 'none'), 'ok');
       if (kind === 'none') j.sheet = null;
       if (kind === 'open') j.sheet = sheetOf({ passed: false });
       if (kind === 'asks') { j.sheet = sheetOf({ passed: false, unanswered: [{ label: 'Notice period', factKey: 'notice_period' }] }); if (status === 'prepared') { j.awaitingApproval = true; j.missingFacts = ['notice_period']; } }
+      if (kind === 'twice') j.sheet.fields.push({ label: 'LinkedIn', value: 'x', tag: 'fact' }, { label: 'LinkedIn', value: 'x', tag: 'fact' }); // the board's own question and the employer's
+      if (kind === 'asks' && status === 'prepared' && r() < 0.3) j.sheet = null; // a new page for the job clears its form
       if (kind === 'eeo') j.sheet = sheetOf({ eeoMissing: true });
       if (kind === 'upload') j.sheet.fields.push({ label: 'Resume', value: 'cv.pdf', tag: 'upload' });
       if (kind === 'writing') j.sheet.fields.push({ label: 'Why us?', value: 'Because.', tag: 'new_writing' });
@@ -360,6 +380,7 @@ function randomWorld(seed) {
     if (r() < 0.05) state.applications.push({ key: 'https://elsewhere.test/1', companyKey: companyTitleKey(j), at: ago(pick(g.unattendedWindow.duplicateDays - 1, g.unattendedWindow.duplicateDays, g.unattendedWindow.duplicateDays + 1) * 24 * HOUR), ...some(0.5, { source: 'import', importId: 'i1' }, {}) });
     return j;
   });
+  if (state.start.pick && state.start.pick.shownAt && r() < 0.5) state.start.pick.shown = jobs.slice(0, 3).map((j) => j.key).concat('gone');
   if (auto && r() < 0.6) state.consent.dryRun.records.push({ key: pick(...jobs).key });
   return worldOf(jobs, { profile, rules, lessons, state });
 }
@@ -401,6 +422,12 @@ function nearlySent(i) {
 test('decide() answers as today for a form that may be sent now, with up to three things wrong', (t) => {
   let rows = 0;
   for (let i = 0; i < 1500; i++) rows += compare(nearlySent(i), HASH, `nearly sent ${i}`);
+  // with no batch open, nothing is handed out and the last check passes nothing
+  const { state, profile, overlay } = nearlySent(0);
+  const [job] = Object.values(state.jobs);
+  const c = D.contextOf(ctxOf({ state, profile, overlay }, 'unattended', HASH, false));
+  assert.equal(D.decide(job, c).today.lastCheck, maySubmit(state, profile, overlay, job.key, HASH, false, { now: NOW, mode: 'unattended' }).why);
+  assert.equal(D.handouts(c).refused, apply.applyNext({ state, profile, overlay, mode: 'unattended', now: NOW, batchOpen: false, workingFolder: home }).refused);
   t.diagnostic(`${rows} rows`);
 });
 
@@ -413,6 +440,29 @@ test('decide() reads no file and no clock, and one job alone gets the same answe
   t.mock.reset();
   t.mock.timers.reset();
   assert.deepEqual(again, before);
+});
+
+test('the next period is the first time that starts one, also when the clocks change', (t) => {
+  const { TZ } = process.env;
+  t.after(() => { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; });
+  const world = worldOf([jobOf({})], {});
+  const often = ['daily', 'twice_daily', 'weekly', ...[60, 72, 90, 300, 720, 1380, 2880, 3360].map((m) => `every_${m}m`)];
+  let shorter = 0;
+  for (const zone of ['America/New_York', 'UTC']) {
+    process.env.TZ = zone;
+    for (const day of ['2027-03-13', '2027-03-14', '2026-10-31', '2026-11-01']) for (const frequency of often) {
+      const from = Date.parse(`${day}T05:00:00Z`);
+      const starts = new Set();
+      for (let x = from; x < from + 9 * 24 * HOUR; x += 6 * MIN) starts.add(periodStart(x, frequency));
+      for (let now = from; now < from + 24 * HOUR; now += HOUR / 2) {
+        const next = [...starts].find((x) => x > now);
+        const c = D.contextOf({ ...ctxOf({ ...world, profile: { ...world.profile, frequency } }, 'attended', HASH), now });
+        assert.equal(c.nextPeriod, next, `${zone} ${frequency} ${new Date(now).toISOString()}`);
+        if (next - periodStart(now, frequency) < intervalMsOf(frequency)) shorter++;
+      }
+    }
+  }
+  assert.ok(shorter > 0);
 });
 
 // Two answers live only inside the commands: which refusals `J apply next` stores as a stop, and when `J approve` takes no yes.
@@ -429,7 +479,7 @@ test('decide() answers as the commands do: the stops a round stores, and a yes o
   };
   const put = (world, batch) => { delete saved['state.json']; save('state.json', { ...world.state, batch }); save('profile.json', world.profile); save('rules.json', world.overlay); };
   const stops = (j) => (j.parked ? j.parked.reasons : null);
-  const CHAT = [[/is on a job site and on an employer site/, 'where'], [/has no complete sheet yet/, 'sheet'], [/the sheet changed after it was shown/, 'changed']];
+  const CHAT = [[/is on a job site and on an employer site/, 'where'], [/has no complete sheet yet/, 'sheet'], [/the sheet changed after it was shown/, 'changed'], [/is not filled and waiting/, 'not_filled']];
   const chatWhy = (a) => (a.error ? a.why || (CHAT.find(([re]) => re.test(a.error)) || [0, a.error])[1] : null);
   const at = ago(MIN);
   const kept = { stored: new Set(), waits: new Set() };
@@ -450,26 +500,57 @@ test('decide() answers as the commands do: the stops a round stores, and a yes o
     }
   };
   // the browser has none of these yet, and the period has room
-  for (let i = 0; i < 600; i++) { const world = nearlySent(i); for (const j of Object.values(world.state.jobs)) j.inFlight = null; world.state.handouts = []; await round(world, `nearly sent ${i}`); }
+  for (let i = 0; i < 400; i++) { const world = nearlySent(i); for (const j of Object.values(world.state.jobs)) j.inFlight = null; world.state.handouts = []; await round(world, `nearly sent ${i}`); }
   const refusals = new Set();
-  for (let i = 0; i < 150; i++) {
+  let prepared = 0;
+  for (let i = 0; i < 60; i++) {
     const world = randomWorld(SEED + 5000 + i);
     await round(world, `seed ${SEED + 5000 + i}`);
     const c = D.contextOf(freeze(ctxOf(world, 'attended', HASH)));
-    // an answer that is new writing goes through the board's edits first, which are not about the job's fate
-    for (const j of Object.values(world.state.jobs).filter((x) => FORM.includes(x.status) && !((x.sheet || {}).fields || []).some((y) => y.tag === 'new_writing'))) {
+    const closed = D.contextOf(freeze(ctxOf(world, 'attended', HASH, false)));
+    for (const j of Object.values(world.state.jobs).filter((x) => FORM.includes(x.status))) {
       const { today: d } = D.decide(j, c);
-      put(world, null);
+      put(world, { mode: 'attended', openedAt: at, touchedAt: at });
       const board = await J('approve', [j.key], { hash: HASH });
       put(world, null);
       const chat = await J('approve', [j.key], {});
-      assert.deepEqual({ board: board.why || null, chat: chatWhy(chat) }, { board: d.takesYes, chat: d.takesChatYes }, `seed ${SEED + 5000 + i}, ${JSON.stringify(j)}`);
-      refusals.add(d.takesYes).add(d.takesChatYes);
+      put(world, null);
+      const now = await J('approve', [j.key], { 'submit-now': true });
+      const label = `seed ${SEED + 5000 + i}, ${JSON.stringify(j)}`;
+      assert.deepEqual({ board: board.why || null, chat: chatWhy(chat), now: chatWhy(now) }, { board: d.takesYes, chat: d.takesChatYes, now: d.takesSubmitNow }, label);
+      // with no batch open, a new answer goes through the board's edits first, which are not about the job's fate
+      if (d.takesYes !== 'batch') { put(world, null); assert.equal((await J('approve', [j.key], { hash: HASH })).why || null, D.decide(j, closed).today.takesYes, label); }
+      refusals.add(d.takesYes).add(d.takesChatYes).add(d.takesSubmitNow);
     }
+    // which forms code writes up in the next work call: the shortlisted ones, and the set it takes from the plan
+    put(world, null);
+    await prepareInCode({ fetch: async (url) => ({ ok: true, status: 200, url, headers: new Map(), text: async () => '{"questions":[]}', json: async () => ({ questions: [] }) }), profile: world.profile });
+    const after = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).jobs;
+    for (const j of Object.values(world.state.jobs)) {
+      const { today: d, reason } = D.decide(j, c);
+      const reads = Boolean(j.questions) || ((j.employerPosting || {}).system === 'greenhouse' && !j.questionsTried);
+      const want = d.prepares || (d.next && reads && !(j.needsWriting && !j.drafts)) ? 'written' : d.next ? 'shortlisted' : j.status;
+      const got = after[j.key].status;
+      assert.equal(['reviewed', 'shortlisted'].includes(j.status) && FORM.includes(got) ? 'written' : got, want, `seed ${SEED + 5000 + i}, prepares ${JSON.stringify(j)}`);
+      if (d.prepares) { prepared++; assert.notEqual(reason, 'left_alone'); }
+    }
+  }
+  assert.ok(prepared > 0);
+  // which forms the round's writer gets
+  const open = { hash: HASH, passed: false, fields: [], unanswered: [{ label: 'Why us?', why: 'needs writing' }] };
+  for (const [i, more] of [{}, { left: { reason: 'nothing_new' } }, { parked: { key: 'k', reasons: ['login'] } }, { fit: 1, mark: undefined }, { status: 'reviewed' }, { status: 'prepared' }, { needsWriting: false }, { sheet: null }, { questions: null }].entries()) {
+    const job = jobOf({ n: 900 + i, title: `Writer job ${i}`, status: 'shortlisted', needsWriting: true, sheet: open, questions: [{ label: 'Why us?', type: 'textarea', required: true }], drafts: undefined, ...more });
+    const world = worldOf([job], { profile: { applyMode: 'attended', ...ANSWERED } });
+    put(world, null);
+    await J('write-prompt', [], { round: true });
+    const { today: d, reason } = D.decide(job, ctxOf(world, 'attended', HASH));
+    assert.equal(said.includes(job.title), d.writes, JSON.stringify(more));
+    assert.equal(d.writes, i < 4);
+    if (d.writes) assert.notEqual(reason, 'left_alone');
   }
   assert.deepEqual([...kept.waits].sort(), ['no_chrome_tools', 'no_fit_mark', 'no_recorded_yes', 'parked', 'possible_job', 'referral_list_unanswered', 'review_due', 'sheet_not_checked', 'warning_blocks_unattended']);
   for (const code of ['place_not_in_rules', 'level_excluded', 'score_below_rule', 'guard_near_match', 'host_not_in_rules', 'new_answer_needs_yes', 'company_excluded', 'already_applied', 'sheet_changed_needs_new_yes']) assert.ok(kept.stored.has(code), code);
-  assert.deepEqual([...refusals].map(String).sort(), ['changed', 'gone', 'limit', 'null', 'referral_pending', 'sheet', 'site', 'where']);
+  assert.deepEqual([...refusals].map(String).sort(), ['batch', 'captcha', 'changed', 'gone', 'limit', 'not_filled', 'null', 'referral_pending', 'sheet', 'site', 'where']);
 });
 
 test('the table reaches each answer the design changes, each stage, and each reason but the ones a stop names', (t) => {
