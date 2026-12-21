@@ -29,7 +29,7 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkReadBack, checkSheet, completeFromLive, isWork, mapContext, parseGreenhouseQuestions } from './lib/sheet.mjs';
+import { buildSheet, checkReadBack, checkSheet, completeFromLive, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
@@ -390,6 +390,8 @@ function releaseStage(key) {
     return Object.keys(s.staged || {}).length ? { unstaged: true, kept: 'another job is still uploading' } : { unstaged: true, ...removeStage() };
   });
 }
+
+const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
 // A fact the records already give (the profile, an earlier answer) is filled with no question: the sheets that still miss a fact are
 // rebuilt from them before any question is made (only the jobs in `keys`, when given). `always` rebuilds a complete sheet too.
@@ -2923,7 +2925,11 @@ const commands = {
       if (!loadState().jobs[jobKey]) return out({ error: `unknown job: ${jobKey}` }, 2);
       const r = copyJobResume(String(flags.file), jobKey);
       if (!r.ok) return out({ error: r.why }, 2);
-      return out(updateState((s) => { s.jobs[jobKey].resumeFile = r.path; return { job: jobKey, resumeFile: r.path }; }));
+      return out(updateState((s) => {
+        s.jobs[jobKey].resumeFile = r.path;
+        if (asksForResumeText(s.jobs[jobKey])) refreshSheets(s, readProfile(), [jobKey], { always: true });
+        return { job: jobKey, resumeFile: r.path };
+      }));
     }
     // The saved resume text, for the name and the facts the agent reads from it (the name is a semantic read, never done in code).
     if (sub === 'show') { const p = readProfile(); const t = String(p.resumeText || ''); return out({ resume: t.slice(0, 8000), chars: t.length, truncated: t.length > 8000, source: p.resumeSource || null, next: t ? 'read the first and last name from it and save them with J fact set first_name <name> and J fact set last_name <name>; email, phone and LinkedIn are taken from it by code' : 'no resume text is saved yet' }); }
@@ -2953,6 +2959,11 @@ const commands = {
     if (r.url) next.resumeUrl = r.url;
     else if (!r.keepFile) delete next.resumeUrl;
     writeJsonAtomic(profileFile(), next);
+    // A saved paste can change an already approved sheet. Refresh only forms that ask for resume text.
+    if (profile.resumeSource === 'text' || next.resumeSource === 'text') updateState((s) => {
+      const keys = Object.values(s.jobs).filter((j) => !j.resumeFile && asksForResumeText(j)).map((j) => j.key);
+      if (keys.length) refreshSheets(s, next, keys, { always: true });
+    });
     return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read the name, the role and the role words from the resume, then go on with references/setup.md step 3' });
   },
 

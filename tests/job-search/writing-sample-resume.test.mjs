@@ -71,28 +71,38 @@ const { buildSheet, normMap } = await import('../../skills/everjobs-start/script
 const { collectFacts, applyFactAnswer, factPages } = await import('../../skills/everjobs-start/scripts/lib/facts.mjs');
 const { needsWriter } = await import('../../skills/everjobs-start/scripts/lib/prepare.mjs');
 
-test('only the applicant fills resume text and uploads still use the selected file', () => {
+test('a required paste uses the saved text verbatim unless the applicant supplied an override', () => {
   const label = 'Paste here';
   const profile = { resumeText: RESUME, resumeSource: 'text' };
-  function build(extra = {}, answers = []) {
+  function build(extra = {}, answers = [], person = profile, overrides = {}) {
     const q = { label, type: 'textarea', required: true, ...extra };
-    const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }) };
-    return buildSheet({ job, questions: [q], profile, answers, drafts: { [label]: 'An invented resume' } });
+    const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }), ...overrides };
+    return buildSheet({ job, questions: [q], profile: person, answers, drafts: { [label]: 'An invented resume' } });
   }
   const old = { q: 'paste here', how: 'approved', source: 'one', type: 'textarea', answer: 'A previously generated resume' };
-  const sheet = build({}, [old]);
-  assert.deepEqual(sheet.fields, []);
-  assert.equal(sheet.unanswered[0].ask, true);
+  const sheet = build({ maxLength: RESUME.length }, [old]);
+  assert.deepEqual(sheet.fields, [{ label, value: RESUME, required: true, src: 'resume', tag: 'fact' }]);
+  assert.deepEqual(sheet.unanswered, []);
   assert.equal(needsWriter(sheet), false);
   assert.deepEqual(build({ type: 'input_file' }).fields, [{ label, required: true, tag: 'upload', value: '<resume>' }]);
   assert.deepEqual(build({ required: false }).unanswered, []);
   assert.deepEqual(build({ required: false }).fields, []);
   const typed = { ...old, how: 'typed', answer: 'Applicant supplied this.' };
   assert.equal(build({}, [typed]).fields[0].value, typed.answer);
-  assert.equal(build({}, [{ ...typed, source: 'two' }]).fields.length, 0);
+  assert.equal(build({}, [{ ...typed, source: 'two' }]).fields[0].value, RESUME);
+  const tooLong = build({ maxLength: RESUME.length }, [{ ...typed, answer: RESUME + 'Additional experience' }]);
+  assert.deepEqual(tooLong.fields, [], 'a rejected override must not fall back to the saved resume');
+  assert.equal(tooLong.unanswered[0].ask, true);
+  for (const missing of [build({}, [old], {}), build({ maxLength: RESUME.length - 1 }), build({}, [], profile, { resumeFile: 'other.pdf' }),
+    build({}, [], { resumeSource: 'link', resumeText: 'Extracted profile' }), build({}, [], { resumeSource: 'file', resumeText: 'Model transcription' }),
+    build({ options: ['Yes', 'No'] }), build({ type: 'date' })]) {
+    assert.deepEqual(missing.fields, []);
+    assert.equal(missing.unanswered[0].ask, true);
+    assert.equal(needsWriter(missing), false);
+  }
 });
 
-test('a resume text request stays with the application that asked for it', () => {
+test('two jobs reuse one paste without questions and a shorter answer stays with its job', () => {
   const q = { label: 'Résumé text', required: true, type: 'textarea' };
   const profile = { resumeText: RESUME, resumeSource: 'text' };
   const state = { jobs: {} };
@@ -100,6 +110,12 @@ test('a resume text request stays with the application that asked for it', () =>
     const job = { key, status: 'prepared', company: key, questions: [q], fieldMap: normMap([q], { [q.label]: 'resume' }) };
     job.sheet = buildSheet({ job, questions: [q], profile });
     state.jobs[key] = job;
+  }
+  assert.deepEqual(collectFacts(state), []);
+  for (const job of Object.values(state.jobs)) {
+    assert.equal(job.sheet.fields[0].value, RESUME);
+    job.questions = [{ ...q, maxLength: 50 }];
+    job.sheet = buildSheet({ job, questions: job.questions, profile });
   }
   const groups = collectFacts(state);
   assert.equal(groups.length, 2);
@@ -109,4 +125,33 @@ test('a resume text request stays with the application that asked for it', () =>
   assert.equal(saved.length, 1);
   assert.equal(saved[0].perJob, true);
   assert.equal(saved[0].source, 'one');
+});
+
+test('a new resume invalidates the old paste and a manual file changes only its own application', async () => {
+  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const profile = { resumeSource: 'text', resumeText: RESUME };
+  writeProfile(profile);
+  const q = { label: 'Paste here', required: true, type: 'textarea' };
+  store.updateState((s) => {
+    for (const key of ['one', 'two']) {
+      const job = { key, status: 'apply_ready', questions: [q], fieldMap: normMap([q], { [q.label]: 'resume' }) };
+      job.sheet = buildSheet({ job, questions: [q], profile });
+      s.jobs[key] = job;
+      s.approvals[key] = { sheetHash: job.sheet.hash };
+    }
+  });
+  const file = path.join(home, 'other.pdf');
+  fs.writeFileSync(file, '%PDF other');
+  assert.equal(J('resume', 'job', 'one', '--file', file).code, 0);
+  const after = store.loadState();
+  assert.equal(after.approvals.one, undefined);
+  assert.deepEqual(after.jobs.one.sheet.fields, []);
+  assert.equal(after.jobs.one.sheet.unanswered[0].ask, true);
+  assert.equal(after.jobs.two.sheet.fields[0].value, RESUME);
+  assert.equal(after.approvals.two.sheetHash, after.jobs.two.sheet.hash);
+  assert.equal(J('resume', 'set', '--text', 'Updated resume').code, 0);
+  const updated = store.loadState();
+  assert.equal(updated.approvals.two, undefined);
+  assert.equal(updated.jobs.two.sheet.fields[0].value, 'Updated resume');
+  assert.deepEqual(updated.jobs.one.sheet.fields, []);
 });

@@ -63,7 +63,8 @@ export function matchAnswer(field, entries, job = null, bound = false) {
   const same = entries.filter((x) => x.q === q && x.type === (field.type || 'input_text'));
   const own = same.findLast((x) => job !== null && x.source === job && (bound || forOneJob(x)));
   const shared = bound ? null : same.findLast((x) => !forOneJob(x));
-  return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null };
+  // A typed override can rule out a default even when it no longer fits the field.
+  return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null, typedHere: own?.how === 'typed' };
 }
 
 // The person approved the drafts, as they are or edited: each new-writing field becomes an earlier answer. Every draft is checked
