@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { graph } from './graph.mjs';
 import { isYc } from './platforms.mjs';
-import { ensureDir, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { ensureDir, readJson, stateDir, stateFile, writeJsonAtomic } from './paths.mjs';
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -177,9 +177,7 @@ export function withLock(fn, { timeoutMs = LOCK_WAIT_MS, lockFile = path.join(st
   }
 }
 
-export function stateFile() {
-  return path.join(stateDir(), 'state.json');
-}
+export { stateFile };
 
 export function loadState() {
   const s = readJson(stateFile(), null);

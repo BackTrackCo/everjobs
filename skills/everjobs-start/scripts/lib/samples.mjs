@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { readJson, writingSamplesPath, writingStylePath, writeJsonAtomic } from './paths.mjs';
+import { readJson, stateFile, writingSamplesPath } from './paths.mjs';
 
-// The original samples stay local. Old style.json files contain a summaryHash, never an approval to share words.
+// The original samples stay local. Only the current consent record can authorize sharing.
 export const FORMATS = ['prose', 'email', 'resume'];
 export function readSamples() {
   try { return fs.readFileSync(writingSamplesPath(), 'utf8'); }
@@ -19,14 +19,9 @@ function excerpt(text, limit = 200) {
   return end >= prefix.length / 2 ? prefix.slice(0, end + 1).trimEnd() : prefix;
 }
 
-function approvalHash() {
-  try { return readJson(writingStylePath(), null)?.approvedExcerptsHash || null; }
-  catch (e) { if (e instanceof SyntaxError) return null; throw e; }
-}
-
 // A dated heading without a format is a prose sample from an earlier version. Show the latest usable example
 // per format. Skip obvious contact lines before previewing. Only the person can decide what else is private.
-export function samplePreview() {
+export function samplePreview(state) {
   const text = readSamples();
   const excerpts = {};
   for (const entry of text.split(/^(?=## \d{4}-\d\d-\d\d\b)/m)) {
@@ -40,19 +35,15 @@ export function samplePreview() {
   if (!Object.keys(excerpts).length) return { excerpts, hash: null, approved: false };
   // Bind the approval to the file AND the exact preview, so an edit or a change of selection logic fails closed.
   const hash = crypto.createHash('sha256').update(text).update(JSON.stringify(excerpts)).digest('hex');
-  return { excerpts, hash, approved: approvalHash() === hash };
-}
-
-export function approveSamples(hash) {
-  if (!hash || hash !== samplePreview().hash) return false;
-  writeJsonAtomic(writingStylePath(), { approvedExcerptsHash: hash });
-  return true;
+  return { excerpts, hash, approved: state?.consent?.excerpts?.hash === hash };
 }
 
 export function approvedSamples() {
   // Pricing and draft checks run often. Leave inactive and legacy sample files alone.
-  if (!approvalHash()) return {};
-  const p = samplePreview();
+  if (!fs.existsSync(writingSamplesPath())) return {};
+  const state = readJson(stateFile(), null);
+  if (!state?.consent?.excerpts?.hash) return {};
+  const p = samplePreview(state);
   return p.approved ? p.excerpts : {};
 }
 
