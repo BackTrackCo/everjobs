@@ -13,7 +13,7 @@ import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -22,9 +22,9 @@ import { buildRoundRequest, mapNoneNeedsAnswer, parseRoundResult, roundLimitCent
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
-import { applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
+import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -87,6 +87,8 @@ export function readySheets(st, profile = readProfile(), overlay = loadOverlay()
   return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
+// A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
+const BOT_CHECK_FILLED = 'A bot check stopped this form after it was filled. It is open in Chrome: finish the check there and press submit, then tell me.';
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
 const REVIEW_MAX = 20;
 // The person's role as the job check file and the post review batch file state it: one helper, so both files say it alike.
@@ -694,12 +696,25 @@ const commands = {
         const list = (v) => (v === undefined || v === true ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean));
         value = { name: value, aliases: list(flags.aliases), domains: list(flags.domain) };
       }
+      // A pick on the AI use card saves what the person picked: a value that reverses it, "Skip this job" or a label no open card offers
+      // is refused. Their words in chat (--words) are the model's reading.
+      if (flags.effect === 'ai_use' && flags['from-choice'] !== undefined) {
+        const picked = qs.aiUseChoice(loadState(), words);
+        if (picked !== value) return out({ error: picked === 'skip' ? '"Skip this job" saves no choice: it skips only this job' : picked ? `"${words}" is --value ${picked}` : `no open AI use card offers "${words}": for the person's own words, use --words` }, 2);
+      }
       const added = addRule({ effect: flags.effect, value, words });
-      // A fill_only rule: the ready sheets are built again, so an attestation they ticked waits for the person.
-      if (flags.effect === 'fill_only') updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
+      // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
+      // it tick is ticked.
+      if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
       return out({ ...added, ...budgetNote() });
     }
-    if (sub === 'remove') return out({ removed: removeRule(rest[0]) });
+    if (sub === 'remove') {
+      // An ai_use choice taken back: a ready sheet that ticked the box by it is built again, and asks.
+      const aiUse = loadOverlay().rules.some((r) => r.id === rest[0] && r.effect === 'ai_use');
+      const removed = removeRule(rest[0]);
+      if (aiUse) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
+      return out({ removed });
+    }
     const o = loadOverlay();
     const notice = oldRulesNotice(o);
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
@@ -860,6 +875,7 @@ const commands = {
       const live = flags.live ? readJsonArg(flags.live) : null;
       { const bad = partsProblems(live || []); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       const unattendedTurn = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
+      const NOBODY_ASKED = 'nobody is asked in this turn: the job holds with one notification';
       const res = updateState((s) => {
         const job = s.jobs[key];
         // The browser's first step: a job the person skipped after it was handed out ("Not for me") is not filled at all. Read under
@@ -871,10 +887,13 @@ const commands = {
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
         // phone and cannot fill anything in Chrome.
         const before = job.sheet.hash;
-        const had = new Set((job.sheet.fields || []).map((f) => f.label));
+        const had = new Map((job.sheet.fields || []).map((f) => [f.label, f.value]));
         const missing = completeFromLive(job, live, profile, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => normLabelFn(u.label)));
         const r = checkJobSheet(job, live ? live.filter((f) => !open.has(normLabelFn(f.label))) : live, profile);
+        // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
+        // job holds as ai_use_never before anything else is asked. A woken turn only holds it: the choice and the skip are the person's.
+        if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('ai_use_never')) return { ...r, held: 'ai_use_never', next: unattendedTurn ? NOBODY_ASKED : parkNext(['ai_use_never'], key) };
         if (!r.ok && (job.sheet.unanswered || []).some((u) => u.live || u.ack)) {
           // needs_facts, never a fill; an unattended turn is never asked
           park(job, ['needs_facts']);
@@ -882,7 +901,7 @@ const commands = {
           const asks = unattendedTurn ? null : qs.approvalQuestions(job, 'employer', { chromeOff: s.chrome === 'off', near: nearHold(job, loadOverlay()) });
           const nameGap = (job.sheet.unanswered || []).some((u) => u.factKey === 'first_name' || u.factKey === 'last_name' || u.factKey === 'full_name');
           const NAME_FIRST = nameGap ? 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask for the name only when the resume has none. Then: ' : '';
-          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: 'nobody is asked in this turn: the job holds with one notification' }) };
+          return { ...r, held: 'needs_facts', ...(asks ? { ask: asks, next: NAME_FIRST + 'ask these first, save the answers (J answer add, J agree, and for the AI use page J rules add --effect ai_use: its first option --value always, its second --value never), rebuild the sheet from the live form (J sheet build <key> --questions <live file>) and check it again; nothing is filled before the sheet is complete' } : { next: NOBODY_ASKED }) };
         }
         // A live field the sheet answers itself (an agreement the person agreed to, a saved EEO answer) joins the
         // sheet and changes its hash. The handout moves to the checked sheet, so the browser fills those fields too and the last check
@@ -890,7 +909,7 @@ const commands = {
         if (r.ok && job.sheet.hash !== before) {
           if (job.inFlight) job.inFlight.sheetHash = job.sheet.hash;
           if (s.approvals[key] && s.approvals[key].sheetHash !== job.sheet.hash) delete s.approvals[key];
-          return { ...r, sheetHash: job.sheet.hash, alsoFill: job.sheet.fields.filter((f) => !had.has(f.label)).map((f) => ({ label: f.label, value: f.value })), next: 'fill alsoFill with the other fields, and give J may-submit this sheetHash' };
+          return { ...r, sheetHash: job.sheet.hash, alsoFill: job.sheet.fields.filter((f) => had.get(f.label) !== f.value).map((f) => ({ label: f.label, value: f.value })), next: 'fill alsoFill with the other fields, and give J may-submit this sheetHash' };
         }
         return r;
       });
@@ -943,7 +962,7 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         (s.handouts ||= []).push({ key: h.key, at: new Date().toISOString(), counted: Boolean(h.submit || h.fillOnly) });
@@ -1150,6 +1169,7 @@ const commands = {
     // The yes is for the sheet the person was shown: a sheet that changed since `ask approval` needs its question again.
     for (const k of list) { const shownHash = st.jobs[k].approvalShown && st.jobs[k].approvalShown.hash; if (shownHash && shownHash !== st.jobs[k].sheet.hash) return out({ error: `${k}: the sheet changed after it was shown; ask again with J ask approval --key ${k}` }, 4); }
     if (flags['submit-now'] === true) for (const k of list) if (!st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
+    if (flags['submit-now'] === true) for (const k of list) if (st.jobs[k].fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
     // `changed`: the person changed an answer after the page first showed it. The offer to send on their own counts only yeses with none.
     const res = applyOps(list.map((key) => ({ op: 'approve', key, sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
     // "Submit it now" on a filled form: the yes above, for the unchanged sheet hash, lifts fill-only for that job; `J may-submit` checks it and
@@ -1298,9 +1318,10 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label L --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = ((job && job.questions) || []).find((x) => x.label === flags.label) || {};
-    // An answer to a work question holds for this job only, and goes into the person's note for the writer's next jobs.
+    // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
+    // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, { ...q, label: flags.label });
-    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: work });
+    const entry = addAnswer({ question: flags.label, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
     if (work) writeJsonAtomic(profileFile(), withWorkNote(readProfile(), job, flags.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.
@@ -1327,7 +1348,11 @@ const commands = {
     const r = updateState((s) => {
       const job = s.jobs[key];
       if (!job) throw new Error(`unknown job: ${key}`);
-      s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company });
+      // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
+      // else the job's own link (its form page, or the first-read link when no form page is stored yet).
+      s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
+      // A test fill that a bot check stopped after the fill is the one filled form the person sees first: nothing else is filled while it waits.
+      if (kind === 'captcha' && flags.filled === true) keepTestFill(s, key);
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       job.mayAt = null;
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
@@ -1335,6 +1360,11 @@ const commands = {
         // The browser result reported no Chrome tools. One reason, one notification, nothing submitted, not applied.
         job.noChromeTools = true;
         if (!s.held.some((h) => h.reason === 'no_chrome_tools' && h.detail === job.company)) s.held.push({ reason: 'no_chrome_tools', detail: job.company });
+      } else if (kind === 'captcha' && flags.filled === true) {
+        // A bot check after the fill: the tab stays open, and the filled form waits for the person to finish the check and press submit,
+        // as a fill-only form waits (`J submitted <key>` records it). The skill never submits it. The stop still pauses its site.
+        job.fillReady = { at: new Date().toISOString(), captcha: true };
+        job.submitNow = null;
       } else if (['login', 'account', 'no_apply'].includes(kind) && !job.lookup) {
         // A first stop at the job's own link does not park it: it waits for the lookup of another page (`employer_page`), and the sheet goes.
         job.lookup = { kind, at: new Date().toISOString() };
@@ -1345,19 +1375,20 @@ const commands = {
         bump(job);
       } else {
         if (kind === 'injection_suspected') job.warnings = [...new Set([...(job.warnings || []), 'injection_suspected'])];
+        if (kind === 'captcha') {
+          job.fillReady = null; // a filled tab that is gone: its page opens for the person (`J open`)
+          // A test form with no tab no longer waits: the person's first look is only at a form they can still see. The next round fills another.
+          if (!dryRunDone(s)) s.consent.dryRun.records = s.consent.dryRun.records.filter((x) => x.key !== key);
+        }
         park(job, [kind]);
       }
-      // a stop that ends the round also closes an unattended batch, in code
+      // Chrome is gone: the stop ends the round in code, and every open check says no, in an attended batch too, until a new batch is opened.
       if (['chrome_disconnected', 'no_chrome_tools'].includes(kind) && s.batch) {
-        // Chrome is gone: every open check says no, in an attended batch too, until a new batch is opened.
-        s.batch = null;
-        closed = true;
-      } else if (kind === 'captcha' && s.batch && s.batch.mode === 'unattended') {
         s.batch = null;
         closed = true;
       }
       if (kind === 'upload_blocked') { const line = `${job.company}: the resume could not be attached; attach it in the form or try again later`; (s.uploadLines ||= []); if (!s.uploadLines.includes(line)) s.uploadLines.push(line); }
-      return { parked: kind };
+      return kind === 'captcha' && flags.filled === true ? { fillReady: kind } : { parked: kind };
     });
     return out({ ...r, batchClosed: closed });
   },
@@ -1956,7 +1987,7 @@ const commands = {
   },
   async fill([sub, key]) {
     if (sub !== 'done') return out({ error: 'fill done <key>' }, 2);
-    return out(updateState((s) => markFillReady(s, key)));
+    return out(updateState((s) => markFillReady(s, key, Date.now(), { testFill: isTestFill(s, s.jobs[key]) })));
   },
   // The person says they submitted it.
   async submitted([key], flags) {
@@ -2169,9 +2200,11 @@ const commands = {
   async ask([kind], flags) {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
+      if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
       const job = loadState().jobs[flags.key];
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);
       if (referralHeld(job, readProfile(), loadOverlay(), { submitNow: Boolean(job.fillReady) })) return out({ error: heldForReferral(job), why: 'referral_pending' }, 4); // a filled form offers "Submit it now"
+      if (job.fillReady && job.fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
       updateState((st) => { markShown(st, [`yes:${flags.key}`]); st.jobs[flags.key].approvalShown = shownNow(st.jobs[flags.key], new Date().toISOString()); }); // the application is shown with this call: no push repeats it
       {
         const prof = readProfile();
@@ -2637,7 +2670,7 @@ const commands = {
       updateState((st) => { const m = ((st.factGroups || {}).merges || {})[String(id).split('#')[0]]; if (m) m.except = [...new Set([...(m.except || []), ...except])]; });
     }
     const profile = readProfile();
-    // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date), none for one job's own pay range.
+    // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
     if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };

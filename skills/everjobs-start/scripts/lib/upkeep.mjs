@@ -8,16 +8,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers } from './answers.mjs';
+import { answersFile, loadAnswers, normalizeQuestion } from './answers.mjs';
 import { siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { buildSheet } from './sheet.mjs';
+import { PAY_KINDS, buildSheet, sourceOf } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -50,6 +50,11 @@ const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j) || OLD_STATUSES.includes(j.status));
+// The bot-check lessons are gone (a bot check now pauses its site for minutes, apply.mjs): their saved lessons and the holds they left go.
+const BOT_LESSONS = ['host_attended', 'host_last'];
+const BOT_HOLD = 'lesson_host_attended';
+const botLessons = (o) => ((o && o.lessons) || []).filter((l) => BOT_LESSONS.includes(l.effect));
+const botHeld = (j) => ((j.parked && j.parked.reasons) || []).includes(BOT_HOLD);
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -95,6 +100,28 @@ const copyOffLine = (p, u = p.unattended) => {
     roles && `it only sent ${listWords(u.roles, 'or')} jobs`].filter(Boolean))];
   if (!before.length) return null;
   return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
+};
+
+// Before answers were kept per job, a pay typed on one form was saved for every form: as the target, and as an answer. Such an old answer
+// (typed, with no per-job mark, on a pay question of a job still in the state) is marked for its own job, once; when it holds the target's
+// value, the target came from it and goes. A pay given for one job now is always marked, so a target the person sets later is never taken
+// for one. A ready form is built again when an answer on it changes, or a pay that the old code filled (a pay with no `from`: the target in
+// "Current base salary" too) or that came from the removed target.
+const isPay = (job, label) => PAY_KINDS.includes((sourceOf(job, { label }) || {}).source);
+// The answer keeps its question normalized as the answer store does ("(required)" dropped), the map keys the form's own label: the job's
+// questions that normalize to it give the labels to look up.
+const payAnswer = (job, e) => [e.q, ...(job.questions || []).filter((q) => q && normalizeQuestion(q.label) === e.q).map((q) => q.label)].some((label) => isPay(job, label));
+const oldPay = (raw, answers) => { const jobs = (raw && raw.jobs) || {}; return answers.filter((e) => e && e.how === 'typed' && !e.perJob && jobs[e.source] && payAnswer(jobs[e.source], e)); };
+const formPay = (profile, old) => {
+  const pay = String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
+  return pay && old.some((e) => String(e.answer).trim() === pay) ? pay : null;
+};
+const staleSheet = (j, profile, answers, payGone = false) => {
+  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.questions) return null;
+  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+  const now = new Map(sheet.fields.map((f) => [f.label, f.value]));
+  const built = new Set(j.questions.map((q) => q.label));
+  return (j.sheet.fields || []).some((f) => built.has(f.label) && (f.tag === 'answer' || (isPay(j, f.label) && (payGone || !f.from))) && now.get(f.label) !== f.value) ? sheet : null;
 };
 
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
@@ -213,6 +240,20 @@ export const ITEMS = [
     },
   },
   {
+    id: 'bot_check_lessons', kind: 'code',
+    needed: ({ overlay, raw }) => botLessons(overlay).length > 0 || jobsOf(raw).some(botHeld),
+    run: () => {
+      for (const l of botLessons(loadOverlay())) removeRule(l.id);
+      updateState((s) => {
+        for (const j of jobsOf(s).filter(botHeld)) {
+          const rest = j.parked.reasons.filter((r) => r !== BOT_HOLD);
+          j.parked = rest.length ? { ...j.parked, reasons: rest } : null;
+        }
+      });
+      return null;
+    },
+  },
+  {
     // The model fallback for a routed need that code could not run is gone, and so is the paid round that kept results with no search id: a stored need
     // waits for nothing, and a kept result of that kind is ingested by nothing.
     id: 'old_search_needs', kind: 'code',
@@ -244,6 +285,43 @@ export const ITEMS = [
         }
       });
       return null;
+    },
+  },
+  {
+    id: 'answers_per_job', kind: 'code',
+    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return oldPay(raw, answers).length > 0 || jobsOf(raw).some((j) => staleSheet(j, profile, answers)); },
+    run: () => {
+      const store = loadAnswers();
+      const answers = store.entries;
+      let profile = readProfile();
+      const old = oldPay(loadState(), answers);
+      const pay = formPay(profile, old);
+      if (pay) {
+        const { salary_expectation: _gone, ...facts } = profile.facts;
+        profile = { ...profile, facts };
+        writeJsonAtomic(profileFile(), profile);
+      }
+      // the old answers are for their own job from now on, so this runs once
+      if (old.length) {
+        for (const e of old) e.perJob = true;
+        writeJsonAtomic(answersFile(), store);
+      }
+      let n = 0;
+      updateState((s) => {
+        for (const j of jobsOf(s)) {
+          const sheet = staleSheet(j, profile, answers, Boolean(pay));
+          if (!sheet) continue;
+          n += 1;
+          j.sheet = { ...sheet, passed: false };
+          checkJobSheet(j, null, profile);
+          // A yes covers the sheet the person saw: a changed sheet asks again, and a tab filled from the old one is filled again.
+          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
+          j.fillReady = null;
+          j.submitNow = null;
+        }
+      });
+      return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the yearly pay to put on forms that require one, or I'll ask once when a form needs it.`,
+        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again under the new rules: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}, and pay comes only from your target, on forms that require one, or from you.`].filter(Boolean).join(' ') || null;
     },
   },
   {

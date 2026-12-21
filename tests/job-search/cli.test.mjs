@@ -61,7 +61,7 @@ test('consent is refused until the search has a place, and needs no EEO text', (
   assert.ok(r.json.at);
 });
 
-test('stop parks the job, records the stop, two captcha stops on a host make a lesson; one notification', () => {
+test('stop parks the job and records the stop; two captcha stops on a host make no lesson; one notification', () => {
   const a = mkJob({ company: 'Initech', ats: 'lever' });
   const b = mkJob({ company: 'Hooli', ats: 'lever' });
   store.updateState((s) => { s.jobs = { [a.key]: a, [b.key]: b }; s.notified = {}; s.held = []; });
@@ -69,7 +69,7 @@ test('stop parks the job, records the stop, two captcha stops on a host make a l
   runJobs(home, ['stop', b.key, '--kind', 'captcha']);
   assert.equal(store.loadState().jobs[a.key].parked.reasons[0], 'captcha');
   const les = runJobs(home, ['lessons', 'derive']);
-  assert.deepEqual(les.json.map((l) => l.effect).sort(), ['host_attended', 'host_last']);
+  assert.deepEqual(les.json, [], 'a bot check pauses its site for minutes, never for days');
   const w1 = runJobs(home, ['work', '--commit']);
   assert.match(w1.json.notify, /2 stops need you/);
   assert.equal(w1.code, 0);

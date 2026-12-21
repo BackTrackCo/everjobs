@@ -21,7 +21,7 @@ function mutate(fn) {
 }
 
 const normVal = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days']);
+const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days', 'ai_use']);
 const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
@@ -49,6 +49,8 @@ export function addRule({ effect, value = null, words, date }) {
   if (!words || !String(words).trim()) throw new Error('a rule keeps the words the person said');
   // A company guard names its company: a text, or {name, aliases, domains} (guards.mjs). The model resolves it once, here, and says it back.
   if (['exclude_company', 'fill_only'].includes(effect) && value !== true && value !== 'all' && !guardOf({ value })) throw new Error(`${effect} names a company: --value "<its exact name>" with --aliases "<other names>" and --domain <its site>${effect === 'fill_only' ? ', or true for every job' : ''}`);
+  // Whether to tick a box that says the person did not use AI (sheet.mjs aiUseOf): only these two answers.
+  if (effect === 'ai_use' && !['always', 'never'].includes(value)) throw new Error('ai_use is "always" or "never": whether to tick a box that says the person did not use AI');
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;
@@ -97,8 +99,6 @@ export function removeRule(id) {
 }
 
 const TEMPLATES = {
-  host_attended: (l) => `Two bot checks stopped applications on ${l.subject} within 7 days, so jobs there wait for the person. Evidence: ${l.evidence.join(', ')}.`,
-  host_last: (l) => `Jobs on ${l.subject} go last. Evidence: ${l.evidence.join(', ')}.`,
   company_attended: (l) => `A form at ${l.subject} broke the fill, so its jobs wait for the person. Evidence: ${l.evidence.join(', ')}.`,
   fewer_queries: (l) => `A step ran over its time, so the next run uses fewer queries. Evidence: ${l.evidence.join(', ')}.`,
 };
@@ -122,22 +122,13 @@ export function activeLessons(o, now = Date.now()) {
   return o.lessons.filter((l) => Date.parse(l.expires) > now);
 }
 
-// Lessons from the graph's triggers, evidence ids only.
+// Lessons from the graph's triggers, evidence ids only. A bot check makes none: it pauses its site for minutes (apply.mjs `pausedSites`).
 export function deriveLessons(state, now = Date.now()) {
   const t = graph().lessonTriggers;
   const made = [];
-  const win = t.captcha_stops_on_host.windowDays * DAY;
-  const byHost = {};
   for (const s of state.stops || []) {
-    if (s.kind === 'captcha' && now - Date.parse(s.at) <= win) (byHost[s.host] ||= []).push(s.key);
     if (s.kind === 'form_broke') made.push(addLesson({ effect: t.form_broke_fill.effect, subject: s.company || s.host, evidence: [s.key], now }));
     if (s.kind === 'timeout') made.push(addLesson({ effect: t.step_over_time.effect, subject: 'sweep', evidence: [s.key], now }));
-  }
-  for (const [host, keys] of Object.entries(byHost)) {
-    if (keys.length >= t.captcha_stops_on_host.count) {
-      made.push(addLesson({ effect: 'host_attended', subject: host, evidence: keys, now }));
-      made.push(addLesson({ effect: 'host_last', subject: host, evidence: keys, now }));
-    }
   }
   // Query yield is shown in J report --all so the person decides whether to drop a query; code does not auto-pause queries.
   return made;
