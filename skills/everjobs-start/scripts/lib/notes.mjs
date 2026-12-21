@@ -35,6 +35,9 @@ export const NOTES = [
     'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
     'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Sonnet or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
+  { id: 9, lines: [
+    'I now run on Claude Sonnet, which uses less of your Claude plan. To switch this session too, type /model sonnet.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

@@ -318,7 +318,7 @@ test('one hash: the watcher and upkeep share it', () => {
 
 test('note 4 says what #28 changed in plain statements, and note 1 no longer asks the person to start a repair', async () => {
   const { NOTES, LATEST_NOTE } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
-  assert.equal(LATEST_NOTE, 8);
+  assert.equal(LATEST_NOTE, 9);
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });
