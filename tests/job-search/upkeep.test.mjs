@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet, oldJob } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -155,7 +155,7 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   assert.deepEqual(p.unattended, unattended, 'the rules stay');
   assert.deepEqual(store.loadState().consent.unattended, consentBefore, 'the consent stays');
   // as fully auto did: it agrees to a legal term on the form, and a new answer goes with no yes
-  const { buildSheet } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+  const { buildSheet } = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
   const { writingHold } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const TERMS = 'I have read and agree to the Privacy Notice';
   const job = mkJob({ status: 'prepared', fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
@@ -206,8 +206,8 @@ test('an install from before answers were kept per job: the pay one form saved f
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
   const PAY = 'Expected salary in euros';
   const WHY = 'Why us?';
-  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }] });
-  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/2', company: 'Beta', status: 'apply_ready', questions: [{ label: WHY, required: true, type: 'textarea' }],
+  const acme = oldJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }] });
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/2', company: 'Beta', status: 'apply_ready', questions: [{ label: WHY, required: true, type: 'textarea' }],
     sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WHY, value: 'For Acme.', tag: 'answer', required: true }] } });
   fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
     { q: 'expected salary in euros', answer: '90000', how: 'typed', type: 'input_text', source: acme.key },
@@ -234,8 +234,8 @@ test('an install from before: an old pay answer to a question marked "(required)
   const PAY = 'Expected salary (required)';
   const WANT = 'Desired salary';
   // the answer store keeps the question as "expected salary"; the writer's map keeps the form's label, "(required)" included
-  const acme = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [PAY]: 'salary_expectation' }) });
-  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/6', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+  const acme = oldJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [PAY]: 'salary_expectation' }) });
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/6', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
     fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '90000', tag: 'fact', required: true }] } });
   fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '90000', how: 'typed', type: 'input_text', source: acme.key }] }));
   store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
@@ -263,7 +263,7 @@ test('an install from before: a ready form that sent the target as the pay the p
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
   const NOW = 'Current base salary';
   // the old code's map and sheet: the target filled the pay they earn now
-  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/4', company: 'Beta', status: 'apply_ready', questions: [{ label: NOW, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [NOW]: 'salary_expectation' }),
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/4', company: 'Beta', status: 'apply_ready', questions: [{ label: NOW, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [NOW]: 'salary_expectation' }),
     fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: NOW, value: '$150,000', tag: 'fact', required: true }] } });
   store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
   J('start', 'status');
@@ -280,7 +280,7 @@ test('an install from before: a ready form that sent the target in an optional p
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
   const WANT = 'Desired salary';
   // the old code's sheet: the target filled an optional pay field
-  const beta = mkJob({ key: 'https://boards.greenhouse.io/beta/jobs/7', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: false, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/7', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: false, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
     fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '$150,000', tag: 'fact', required: false }] } });
   store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
   J('start', 'status');
@@ -290,6 +290,57 @@ test('an install from before: a ready form that sent the target in an optional p
   assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
   assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
   assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
+});
+
+test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {
+  reset();
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, eeoText: 'Decline.' });
+  const WHY = 'Why us?';
+  const at = new Date().toISOString();
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/8', company: 'Beta', status: 'apply_ready', fit: 90, questions: [{ label: 'Email', required: true, type: 'input_text' }, { label: WHY, required: true, type: 'textarea' }], drafts: { [WHY]: 'Small teams.' }, mappedAt: at, fieldMap: fieldMapOf({ Email: 'email', [WHY]: 'none' }),
+    inFlight: { at, host: 'boards.greenhouse.io', mode: 'attended', submit: true, sheetHash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'ana@example.test', tag: 'fact', required: true }, { label: WHY, value: 'Small teams.', tag: 'new_writing', required: true }] } });
+  const gone = oldJob({ key: 'https://boards.greenhouse.io/gone/jobs/9', company: 'Gone', status: 'submitted', sheet: { ...beta.sheet } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta, [gone.key]: gone }; s.approvals = { [beta.key]: { sheetHash: 'old' }, [gone.key]: { sheetHash: 'old' } }; s.applications = [{ key: gone.key, at }]; s.batch = { mode: 'attended', openedAt: at, touchedAt: at, denied: [] }; });
+  // the browser that filled it under the old version reports back
+  assert.equal(J('may-submit', beta.key, 'old').code, 4, 'nothing goes out');
+  const st = store.loadState();
+  const j = st.jobs[beta.key];
+  assert.deepEqual([j.status, j.inFlight, st.approvals[beta.key]], ['apply_ready', null, undefined]);
+  assert.deepEqual(j.sheet.fields.map((f) => [Boolean(f.id), f.label, f.value]), [[true, 'Email', 'ana@example.test'], [true, WHY, 'Small teams.']], 'the answers moved with their fields');
+  assert.deepEqual([st.jobs[gone.key].status, st.applications.length, st.approvals[gone.key].sheetHash], ['submitted', 1, 'old'], 'what went out is untouched');
+  assert.equal(readProfile().facts.email, 'ana@example.test');
+  assert.match(J('start', 'status').json.upkeep.notes, /yes/, 'the person hears that it waits for a new yes');
+  assert.equal(J('apply', 'next').json.handout, null);
+  assert.equal(J('approve', beta.key).code, 0);
+  const h = J('apply', 'next').json.handout;
+  assert.ok(h.step && h.fields.every((f) => f.id));
+});
+
+test('an install from before: a form past its last check with no result is told as unknown and never handed out again', () => {
+  reset();
+  writeProfile({ facts: { email: 'ana@example.test' }, eeoText: 'Decline.' });
+  const at = new Date(Date.now() - 3600000).toISOString();
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/10', company: 'Beta', status: 'apply_ready', fit: 90, mayAt: at, inFlight: { at, host: 'boards.greenhouse.io', mode: 'attended', submit: true, sheetHash: 'old' }, questions: [{ label: 'Email', required: true, type: 'input_text' }],
+    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'ana@example.test', tag: 'fact', required: true }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
+  J('start', 'status');
+  assert.deepEqual(store.loadState().jobs[beta.key].parked.reasons, ['sent_unknown']);
+  J('batch', 'open');
+  assert.equal(J('apply', 'next', '--all').json.handout, null);
+  assert.match(J('report').stdout, /Beta, Software Engineer: I can't tell if this application went out/);
+  J('batch', 'close');
+});
+
+test('an install from before: a form whose two fields shared one answer is read again from its board', () => {
+  reset();
+  writeProfile({ facts: { email: 'ana@example.test' } });
+  const SAME = 'If yes, please explain';
+  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/11', company: 'Beta', status: 'apply_ready', fit: 90, questions: [{ label: SAME, required: true, type: 'textarea' }, { label: SAME, required: true, type: 'textarea' }], drafts: { [SAME]: 'One answer.' },
+    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: SAME, value: 'One answer.', tag: 'new_writing', required: true }] } });
+  store.updateState((s) => { s.jobs = { [beta.key]: beta }; });
+  J('start', 'status');
+  const j = store.loadState().jobs[beta.key];
+  assert.deepEqual([j.status, j.questions, j.sheet, j.drafts], ['shortlisted', null, null, {}]);
 });
 
 test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {
@@ -387,7 +438,7 @@ test('a state saved by the released code with a job in each status after submitt
 test('a job that was in one of the five statuses still counts as applied after upkeep, on each path that checks it', async () => {
   const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
-  const fo = await import('../../skills/everjobs-start/scripts/lib/fillonly.mjs');
+  const fo = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
   const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   const jobs = seedReleased();
   assert.equal(J('start', 'status').code, 0);

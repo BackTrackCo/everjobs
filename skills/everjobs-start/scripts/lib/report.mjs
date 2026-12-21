@@ -9,7 +9,7 @@ import { nearHold } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { applyLinkOf } from './platforms.mjs';
-import { alreadyApplied } from './fillonly.mjs';
+import { UNKNOWN_WORDS, alreadyApplied, pauseLine, sentWords } from './sends.mjs';
 import { jobLine } from './joblines.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
@@ -125,6 +125,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
+const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 
 // The short report (the default): one count line, the jobs the skill plans to apply to, and only the questions and approvals
@@ -159,6 +160,7 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
+  if (state.sendPause) L.push(pauseLine(state), '');
   if (profile.search && profile.search.role) {
     const sr = profile.search;
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
@@ -185,7 +187,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
     for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(j)}`);
-    for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${j.status}`);
+    for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`);
   }
   const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   // Possible jobs wait out of sight in sending automatically: one line says how many, and the person can ask for them.
@@ -207,7 +209,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     L.push('', '## Waiting on you');
     for (const j of stuck) {
       const why = parkReasons(j, profile, overlay);
-      L.push(`- ${j.company}, ${j.title}: ${why.join(', ')}`);
+      L.push(`- ${j.company}, ${j.title}: ${holdWords(why)}`);
       if (why.includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
       }
@@ -261,6 +263,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const L = [];
   L.push(`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`);
   L.push('');
+  if (state.sendPause) L.push(pauseLine(state), '');
   // What was searched, and where it came from, so a wrong reading of the resume is seen at once.
   if (profile && profile.search && profile.search.role) {
     const sr = profile.search;
@@ -349,7 +352,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   if (stuck.length) {
     L.push('', '## Waiting on you');
     for (const j of stuck) {
-      L.push(`- ${j.company}, ${j.title}: ${why(j).length ? why(j).join(', ') : 'needs your yes'}`);
+      L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(why(j)) : 'needs your yes'}`);
       // a draft held for the person's yes is shown in full: only the submit waits, the answer is already written
       if (why(j).includes(NEW_ANSWER_HOLD)) {
         for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);

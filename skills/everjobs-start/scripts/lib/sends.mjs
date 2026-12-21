@@ -1,0 +1,226 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
+import { labelKey } from './fields.mjs';
+import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { hostOf, systemHostsOf } from './platforms.mjs';
+import { frequencyOf, periodStart } from './schedule.mjs';
+import { companyTitleKey } from './store.mjs';
+import { resumeSourceFor } from './uploads.mjs';
+import { sameValue } from './values.mjs';
+import { park, unpark } from './work.mjs';
+
+// One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
+// one pass of the last check and its place in the period's number all hang on that id, so nothing of an earlier step counts for a later one.
+export const newStep = () => crypto.randomBytes(4).toString('hex');
+export const jobOfStep = (state, step) => Object.values(state.jobs).find((j) => j.inFlight && j.inFlight.step && j.inFlight.step === step) || null;
+const placeOf = (state, step) => (state.handouts || []).findLast((h) => step && h.step === step) || null;
+
+// ---- the number for each round ----------------------------------------------------------------------------------------------------------
+// A handout holds one place while its step runs. The place stays taken when the step passed its last check (it went out, or nobody can say)
+// or left a filled form for the person (`kept`). A step that ended before that sent nothing, so its place is free again.
+const spent = (h) => !h.step || Boolean(h.may || h.kept);
+const running = (state, h, now) => { const j = state.jobs[h.key]; return Boolean(j) && inFlight(j, now) && j.inFlight.step === h.step; };
+const counted = (state, profile, now) => (state.handouts || []).filter((h) => h.counted && Date.parse(h.may || h.at) >= periodStart(now, frequencyOf(profile)));
+// For a new handout: every place taken. For a step's last check: the places spent already, so of two forms that run for the last place the
+// first to finish goes out and the other does not.
+export const placesUsed = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(h) || running(state, h, now)).length;
+export const placesSpent = (state, profile, now = Date.now()) => counted(state, profile, now).filter(spent).length;
+// The filled form stays open for the person to submit: it is one of the period's applications.
+export function keepPlace(state, job, now = Date.now()) {
+  const h = placeOf(state, (job.inFlight || {}).step);
+  if (h) h.kept = new Date(now).toISOString();
+}
+
+// ---- the read-back ----------------------------------------------------------------------------------------------------------------------
+export const RESUME_VALUE = '<resume>';
+const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
+export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
+const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
+const shown = (r) => (Array.isArray(r.parts) ? r.parts.map((p) => `${p.name}: ${p.value ?? ''}`).join('; ') : r.value === undefined || r.value === null ? null : String(r.value).trim());
+
+// The filled form against the sheet, field by field, by id. Every field of the sheet must be there once, under the question the sheet holds
+// (a question that changed on the page is no longer the one that was answered), with its value. Any other field must be empty.
+export function readBack(sheet, read, { file = null } = {}) {
+  const list = Array.isArray(read) ? read.filter((r) => r && typeof r === 'object') : [];
+  const fields = [];
+  const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
+  for (const f of sheet.fields) {
+    const mine = list.filter((r) => r.id === f.id);
+    if (mine.length !== 1) { bad(f, mine.length ? 'read more than once' : 'not read back', null); continue; }
+    const [r] = mine;
+    if (labelKey(r.label) !== labelKey(f.label)) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
+    else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
+    else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, 'the form shows another value', r); }
+    else if (!sameValue(f, r.value)) bad(f, 'the form shows another value', r);
+  }
+  const known = new Set(sheet.fields.map((f) => f.id));
+  for (const r of list) if (!known.has(r.id) && (shown(r) || '') !== '' && r.value !== false) fields.push({ id: r.id || null, label: String(r.label ?? ''), why: 'the sheet has no value for it', want: '', shown: shown(r) });
+  return { ok: fields.length === 0, fields };
+}
+
+// The filled form of one step, read back whole from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in
+// and the file it staged. Anything missing or from elsewhere is a no.
+export function checkFilled(job, { tab, url, read }, profile = {}) {
+  const h = job.inFlight || {};
+  const no = (why, next) => ({ ok: false, why, next });
+  if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
+  if (!h.tab) return no('live_form_not_checked', `check the live form first: J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>`);
+  if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: read that tab back. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
+  if (!url || !systemHostsOf(job.employerPosting.url).includes(hostOf(url))) return no('other_page', 'the read-back must come from the handed-out form\'s own page');
+  if (job.sheet.fields.some((f) => f.value === RESUME_VALUE)) {
+    if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
+    if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
+  }
+  const r = readBack(job.sheet, read, { file: h.file });
+  return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
+}
+// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent.
+export function formDiffers(job, filled) {
+  const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
+  job.fillTries = { hash: job.sheet.hash, n: tries };
+  if (tries < 2) return { ...filled, next: 'fill those fields again once, then read the whole form back and run this again' };
+  job.fillTries = null;
+  job.inFlight = null;
+  park(job, ['fill_problem']);
+  return { ...filled, held: 'fill_problem', next: `nothing is sent: show the person each field, what it should have (want) and what the form shows (shown).${filled.fields.some((f) => (job.sheet.fields.find((x) => x.id === f.id) || {}).kind === 'phone') ? ' If their phone number has no country code, save it with one (J fact set phone "+<code> <number>").' : ''}` };
+}
+
+// ---- the send record --------------------------------------------------------------------------------------------------------------------
+// What went to the employer, kept for each send in a file of its own: every field with its value and where it came from, the file, who said
+// yes, and the outcome. `mine` marks a value the skill chose or wrote.
+export const sentDir = () => path.join(stateDir(), 'sent');
+const recordFile = (step) => path.join(sentDir(), `${step}.json`);
+export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
+const ACK_FROM = { legal: 'your yes to this', attest: 'your yes to the application', ai_use: 'your choice on AI boxes' };
+export function sourceWords(f) {
+  if (f.from) return f.from;
+  if (f.tag === 'upload') return 'your resume file';
+  if (f.tag === 'new_writing') return 'written for this job';
+  if (f.tag === 'answer') return f.how === 'approved' ? 'written for this job, with your yes' : 'your answer';
+  if (f.tag === 'record') return f.src === 'referral' ? 'your referral' : 'where I found the job';
+  if (f.tag === 'ack') return ACK_FROM[f.src] || 'your yes';
+  return f.src === 'referral' ? 'your referral' : f.src === 'resume' ? 'your resume' : 'your profile';
+}
+const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || Boolean(f.pay && f.pay.reckoned);
+
+// The one pass: the step's own place becomes its one attempt, and the record is written before the click.
+export function authorize(state, job, { by, now = Date.now() }) {
+  const at = new Date(now).toISOString();
+  const { step, file = null } = job.inFlight;
+  const h = placeOf(state, step);
+  if (h) h.may = at;
+  job.mayAt = at;
+  job.send = { step, at };
+  job.fillTries = null;
+  const parent = new Map((job.questions || []).map((q) => [q.id, q.parent]));
+  writeJsonAtomic(recordFile(step), {
+    step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
+    fields: job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })),
+    outcome: 'not_known_yet', confirmation: null,
+  });
+}
+// The outcome of a send, on the job and in its record: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`.
+export function setOutcome(job, outcome, { confirmation = null, now = Date.now() } = {}) {
+  if (!job.send) return;
+  Object.assign(job.send, { outcome, ...(confirmation ? { confirmed: true } : {}) });
+  const rec = readRecord(job.send.step);
+  if (rec) writeJsonAtomic(recordFile(job.send.step), { ...rec, outcome, outcomeAt: new Date(now).toISOString(), confirmation: confirmation || rec.confirmation });
+}
+
+// Every send, newest first, or everything one sent form held.
+export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send).sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome || 'not_known_yet' }));
+// What the report says of a job that went out, and of one that nobody can tell about.
+export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' ? 'submitted' : j.send.confirmed ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
+export const UNKNOWN_WORDS = 'I can\'t tell if this application went out. Look for the employer\'s confirmation email or the tab in Chrome, then tell me. I won\'t send it again on my own';
+
+// ---- an outcome nobody saw --------------------------------------------------------------------------------------------------------------
+const LIVE = ['prepared', 'apply_ready'];
+// The step passed its last check and no result came: it may have gone out. It keeps its pass (`mayAt`), so no later round sends it again,
+// and waits for the person's word: `J submitted` (it went out) or `J unpark` (it did not).
+export function markUnknown(job, now = Date.now()) {
+  job.unknownSend = new Date(now).toISOString();
+  job.inFlight = null;
+  job.fillReady = null;
+  job.submitNow = null;
+  park(job, [...new Set([...((job.parked && job.parked.reasons) || []), 'sent_unknown'])]);
+  setOutcome(job, 'unknown', { now });
+}
+const overdue = (state, now) => Object.values(state.jobs).filter((j) => j.mayAt && !j.unknownSend && LIVE.includes(j.status) && now - Date.parse(j.mayAt) >= IN_FLIGHT_MS);
+export const sendsToSettle = (state, now = Date.now()) => overdue(state, now).length > 0;
+export const settleSends = (state, now = Date.now()) => overdue(state, now).forEach((j) => markUnknown(j, now));
+// Past its last check with no result yet: it may be going out now, so nothing takes the job back.
+export const sendingNow = (job) => Boolean(job.mayAt) && !job.unknownSend && LIVE.includes(job.status);
+const liftUnknown = (job) => {
+  if (!job.unknownSend) return;
+  delete job.unknownSend;
+  const rest = ((job.parked && job.parked.reasons) || []).filter((r) => r !== 'sent_unknown');
+  if (rest.length) park(job, rest);
+  else unpark(job);
+};
+// It surely did not go out (the page showed why, or the person says so): the pass and the place are given back.
+export function markNotSent(state, job, now = Date.now()) {
+  if (!job.mayAt) return;
+  const h = placeOf(state, (job.send || {}).step);
+  if (h) delete h.may;
+  setOutcome(job, 'not_sent', { now });
+  job.mayAt = null;
+  liftUnknown(job);
+}
+// It went out. With no passed check on file, something sent a form that code never saw: all sending stops until the person looks.
+export function markSent(state, job, { confirmation = null, by = 'skill', now = Date.now() } = {}) {
+  if (job.mayAt) setOutcome(job, 'sent', { confirmation, now });
+  else if (by === 'skill') pauseSends(state, { why: 'unchecked_send', key: job.key, company: job.company }, now);
+  liftUnknown(job);
+}
+
+// ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
+// The step's form is filled and checked, and only the person submits it. The tab and the file it got stay known, so "Submit it now" can use
+// the same tab. `testFill` (apply.mjs isTestFill, read before the handout is cleared) keeps that the fill came from a test fill, so a bot
+// check stop after it still makes this form the test form. Without a bot check, a filled fill-only form is not the test form.
+export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
+  const j = state.jobs[key];
+  const { tab, file } = j.inFlight;
+  keepPlace(state, j, now);
+  j.fillReady = { at: new Date(now).toISOString(), tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
+  j.inFlight = null;
+  return j.fillReady;
+}
+
+// Applied already: submitted, or the skill's own entry in the ledger.
+export const alreadyApplied = (state, j) => j.status === 'submitted' || (state.applications || []).some((a) => a.source !== 'import' && a.key === j.key);
+
+// "I submitted it": the job becomes applied. Said again for a job already applied, it changes nothing and returns 'already'. A job past
+// its last submit check may be going out in Chrome now: nothing is recorded ('sending'), so Chrome's result can still be. When no result
+// ever came (`unknownSend`), the person's word is the result.
+export function markSubmitted(state, key, applyOp, now = Date.now()) {
+  const j = state.jobs[key];
+  if (j && alreadyApplied(state, j)) return 'already';
+  if (j && sendingNow(j)) return 'sending';
+  if (!j || !(j.fillReady || j.openedAt || j.unknownSend)) throw new Error('the job is not filled and waiting, and its page was not opened for you');
+  const at = new Date(now).toISOString();
+  j.inFlight = null;
+  if (j.fillReady || j.unknownSend) {
+    applyOp(state, { op: 'transition', key, to: 'submitted', at });
+    j.fillReady = null;
+    markSent(state, j, { by: 'person', now });
+    return;
+  }
+  // A page the skill opened for the person: applied is recorded on their word, whatever the job's status was.
+  j.status = 'submitted';
+  j.statusAt = at;
+  j.applied = { source: 'person', via: 'open', at };
+  state.applications.push({ key: j.key, companyKey: companyTitleKey(j), at, source: 'person' });
+}
+
+// ---- the pause --------------------------------------------------------------------------------------------------------------------------
+// While it is set, no form is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
+// went out with no passed check. Only the person ends it.
+export const pauseSends = (state, p, now = Date.now()) => { state.sendPause = { at: new Date(now).toISOString(), ...p }; return state.sendPause; };
+export function pauseLine(state) {
+  const p = state.sendPause;
+  if (!p) return null;
+  if (p.why === 'unchecked_send') return `Sending is paused. The application to ${p.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome), then tell me to go on.`;
+  return 'Sending is paused, as you asked. Nothing goes out until you tell me to go on.';
+}

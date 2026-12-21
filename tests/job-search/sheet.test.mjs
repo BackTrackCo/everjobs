@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldMapOf, fixture, mkJob, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, fixture, mkJob, tmpHome, byLabelSheet } from './helpers/env.mjs';
 
 tmpHome();
-const s = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
+const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
+const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const { answersWith, writingAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
 // the skill's per-job match of the person's own text to this form's own options (judgment in the skill, recorded by J eeo answer)
@@ -20,7 +23,7 @@ test('a sheet comes from a Greenhouse questions=true response', () => {
   assert.equal(qs.find((q) => q.label.startsWith('Why')).maxLength, 400);
   const sheet = s.buildSheet({ job: mkJobM(), questions: qs, profile, drafts: d('I like building tools that people use every day.') });
   assert.deepEqual(sheet.unanswered, []);
-  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { label: WORK, value: 'Yes', tag: 'new_writing', required: true }, 'the writer\'s answer for this job is a new answer the person sees');
+  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { id: normLabel(WORK), label: WORK, value: 'Yes', tag: 'new_writing', required: true }, 'the writer\'s answer for this job is a new answer the person sees');
   assert.equal(sheet.fields.find((f) => f.label === 'Email').value, 'ada@example.com');
   assert.equal(sheet.fields.find((f) => f.label === 'Gender').value, 'Female');
   assert.equal(sheet.fields.find((f) => f.label === 'Why do you want to work here?').tag, 'new_writing');
@@ -95,11 +98,14 @@ test('a changed live form stops on a new required field or a required forbidden 
 
 test('a read-back that does not match the sheet stops before submit', () => {
   const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: d('Fine.') });
-  const read = sheet.fields.map((f) => ({ label: f.label, value: f.value }));
-  assert.equal(s.checkReadBack(sheet, read).ok, true);
+  const file = { name: 'r.pdf' };
+  const read = sheet.fields.map((f) => ({ id: f.id, label: f.label, value: f.tag === 'upload' ? 'r.pdf' : f.value }));
+  assert.equal(readBack(sheet, read, { file }).ok, true);
   const changed = read.map((r) => (r.label === 'Email' ? { ...r, value: 'other@example.com' } : r));
-  assert.deepEqual(s.checkReadBack(sheet, changed).problems, ['read-back differs: Email']);
-  assert.equal(s.checkReadBack(sheet, read.filter((r) => r.label !== 'Last Name')).ok, false);
+  assert.deepEqual(readBack(sheet, changed, { file }).fields.map((f) => [f.label, f.want, f.shown]), [['Email', 'ada@example.com', 'other@example.com']]);
+  assert.deepEqual(readBack(sheet, read.filter((r) => r.label !== 'Last Name'), { file }).fields.map((f) => [f.label, f.why]), [['Last Name', 'not read back']]);
+  assert.deepEqual(readBack(sheet, [...read, { id: 'q9', label: 'Salary', value: '90000' }], { file }).fields.map((f) => f.label), ['Salary'], 'a value the sheet does not hold');
+  assert.equal(readBack(sheet, [...read, { id: 'q9', label: 'Salary', value: '' }], { file }).ok, true, 'a field left empty');
 });
 
 test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {
@@ -122,11 +128,11 @@ test('a saved answer is reused for the same question; an answer to a work questi
   const kept = answersWith(writingAnswers(approved, profile)).entries;
   assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: kept }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
   const fresh = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: kept });
-  assert.deepEqual([fresh.fields, fresh.unmapped], [[], [SPONSOR]]);
+  assert.deepEqual([fresh.fields, fresh.unmapped.map((u) => u.label)], [[], [SPONSOR]]);
   // an answer saved for every job (an import, or `J answer add` with no job) waits for the writer's map too: it never fills a work field
   const imported = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: null }];
   const unmappedJob = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: imported });
-  assert.deepEqual([unmappedJob.fields, unmappedJob.unmapped], [[], [SPONSOR]]);
+  assert.deepEqual([unmappedJob.fields, unmappedJob.unmapped.map((u) => u.label)], [[], [SPONSOR]]);
   assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: imported }).fields, [], 'mapped as work: not from storage');
   // a choice takes only one of the form's own options
   const pick = [{ label: SPONSOR, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }];
@@ -158,7 +164,7 @@ test('the writer says what kind each box is: an attestation is covered by the ap
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value, f.src]), [[NEXTDOOR, 'Yes', 'attest']], 'the accuracy statement is covered by the approval');
   // while the job is prepared, a box that reads as an agreement waits for the writer's word, never filled from storage before it
   const fresh = s.buildSheet({ job: mkJobM({ fieldMap: fieldMapOf() }), questions: [yesNo(DATADOG)], profile: auto });
-  assert.deepEqual([fresh.unmapped, fresh.fields], [[DATADOG], []]);
+  assert.deepEqual([fresh.unmapped.map((u) => u.label), fresh.fields], [[DATADOG], []]);
   // the live form adds the same field: it is asked, never ticked
   const live = mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: auto }) });
   assert.deepEqual(s.completeFromLive(live, [privacy], auto), [PRIVACY]);
@@ -188,7 +194,7 @@ test('a one-option agreement list is asked as a legal term and takes its option 
   const before = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap }), questions: [q], profile });
   assert.deepEqual(before.unanswered.map((u) => [u.label, u.ack]), [[ARBITRATION, 'legal']]);
   const { approvalQuestions } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-  const asked = approvalQuestions(mkJobM({ status: 'prepared', fieldMap, questions: [q], sheet: before }), 'employer').questions.find((x) => x.ack === ARBITRATION);
+  const asked = approvalQuestions(mkJobM({ status: 'prepared', fieldMap, questions: [q], sheet: before }), 'employer').questions.find((x) => x.ack === normLabel(ARBITRATION));
   assert.match(asked.question, /Your yes picks the form's answer "I will read the arbitration agreement below\."/, 'the person sees the answer the yes ticks');
   const after = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap, acks: { [normLabel(ARBITRATION)]: true } }), questions: [q], profile });
   assert.deepEqual(after.fields.map((f) => [f.label, f.value, f.tag]), [[ARBITRATION, 'I will read the arbitration agreement below.', 'ack']]);
@@ -271,13 +277,12 @@ test('a legal box the person declined is never ticked by the terms setting, on a
   const ticked = s.buildSheet({ job: mkJobM({ fieldMap: map }), questions: [q], profile: on });
   assert.deepEqual(ticked.fields.map((f) => f.value), ['I agree'], 'with no decline the setting ticks it');
   const j = mkJobM({ status: 'prepared', declined: { [norm(LABEL)]: 'at' }, sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: on }) });
-  assert.deepEqual(s.completeFromLive(j, [{ label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
+  assert.deepEqual(s.completeFromLive(j, [{ id: norm(LABEL), label: LABEL, required: true, type: 'checkbox', kind: 'legal' }], on), [LABEL], 'found only live: asked, not ticked');
   assert.equal(j.sheet.fields.length, 0);
 });
 
 // ---- an answer given for one job never fills another job's form with wrong data ----------------------------------------------
-const { normalizeQuestion } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
-const typedFor = (label, answer, source, extra = {}) => ({ q: normalizeQuestion(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
+const typedFor = (label, answer, source, extra = {}) => ({ q: labelKey(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
 
 test('a saved fact beats an answer saved from an earlier form', async () => {
   // the person answered Toronto and 150000 CAD on Acme's form; then they moved and raised their target

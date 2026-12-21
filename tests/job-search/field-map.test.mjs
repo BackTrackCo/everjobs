@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, fixture, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, noReferrals, runJobs, tmpHome, byLabelSheet, withFieldIds } from './helpers/env.mjs';
 
 // What a form field means is the writer's call; code fills only the exact stored value for the key the writer named.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
-const sheet = await import(`${S}sheet.mjs`);
+const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const writing = await import(`${S}writing.mjs`);
@@ -23,7 +23,7 @@ const values = (sh) => sh.fields.map((f) => f.value);
 test('no label is filled by its words: an unmapped field waits for the writer, then is asked, never filled with the person\'s facts', () => {
   const preparing = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: {} }), questions: TRAPS, profile });
   assert.deepEqual(preparing.fields, []);
-  assert.deepEqual(preparing.unmapped, TRAPS.map((q) => q.label));
+  assert.deepEqual(preparing.unmapped.map((u) => u.label), TRAPS.map((q) => q.label));
   assert.match(sheet.checkSheet(preparing).problems.join(' '), /wait for the writer/);
   // the writer mapped them as questions about someone else, or not about a stored fact
   const none = Object.fromEntries(TRAPS.map((q) => [store.normLabel(q.label), { source: 'none' }]));
@@ -49,7 +49,7 @@ test('a mapped fact key fills the exact stored value; a key the profile lacks, o
 test('the writer\'s map is checked in code: an unknown key, or an option the form does not offer, is no mapping; sensitive stops the job', () => {
   const qs = [text('Hometown'), { label: 'Source', required: true, type: 'multi_value_single_select', options: ['Web', 'Friend'] }, text('Mother\'s maiden name')];
   const ctx = sheet.mapContext(mkJob(), profile);
-  const m = sheet.normMap(qs, { Hometown: 'home_town', Source: { source: 'heard_about', option: 'Newspaper' }, 'Mother\'s maiden name': 'sensitive', Extra: 'email' }, ctx);
+  const m = sheet.normMap(withFieldIds(qs), { Hometown: 'home_town', Source: { source: 'heard_about', option: 'Newspaper' }, 'Mother\'s maiden name': 'sensitive', Extra: 'email' }, ctx);
   assert.deepEqual(m, { 'mother s maiden name': { source: 'sensitive' } });
   const sh = sheet.buildSheet({ job: mkJob({ status: 'prepared', fieldMap: m }), questions: qs, profile });
   assert.deepEqual(sh.forbidden, ['Mother\'s maiden name']);
@@ -62,7 +62,7 @@ test('the writer\'s map is checked in code: an unknown key, or an option the for
 test('a file field on a form read in the browser waits for the writer too; only a field mapped to the resume takes the file', () => {
   const live = [{ label: 'Resume', required: true, type: 'file' }, { label: 'Cover letter', required: false, type: 'file' }];
   const preparing = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: {} }), questions: live, profile });
-  assert.deepEqual(preparing.unmapped, ['Resume', 'Cover letter']);
+  assert.deepEqual(preparing.unmapped.map((u) => u.label), ['Resume', 'Cover letter']);
   const mapped = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', mappedAt: '2026-11-30T00:00:00Z', fieldMap: { resume: { source: 'resume' }, 'cover letter': { source: 'none' } } }), questions: live, profile });
   assert.deepEqual(mapped.fields.map((f) => [f.label, f.tag]), [['Resume', 'upload']]);
   assert.deepEqual(mapped.unanswered, [], 'an optional file field with no file stays empty');
@@ -76,7 +76,7 @@ test('Greenhouse\'s own standard field names fill the fact exactly; its custom q
   assert.deepEqual(qs.filter((q) => q.ghField).map((q) => [q.label, q.ghField]), [['First Name', 'first_name'], ['Last Name', 'last_name'], ['Email', 'email'], ['Resume/CV', 'resume']]);
   const sh = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: {}, eeoAnswers: { gender: 'Female', 'veteran status': 'I am not a protected veteran' } }), questions: qs, profile: { ...profile, facts: { ...profile.facts, last_name: 'Lovelace' }, resumePath: '/r.pdf' } });
   assert.deepEqual(sh.fields.filter((f) => ['fact', 'upload'].includes(f.tag)).map((f) => f.label), ['First Name', 'Last Name', 'Email', 'Resume/CV', 'Gender', 'Veteran Status']);
-  assert.deepEqual(sh.unmapped, ['Why do you want to work here?', 'Are you legally authorized to work in the US?', 'Location (City)']);
+  assert.deepEqual(sh.unmapped.map((u) => u.label), ['Why do you want to work here?', 'Are you legally authorized to work in the US?', 'Location (City)']);
 });
 
 test('prepare: a sheet with unmapped fields waits for the round\'s writer, which maps and writes in one call; code keeps the checked map', async () => {
@@ -120,7 +120,7 @@ test('round: the writer answers a work question for the job\'s place from the pe
   noReferrals();
   J('profile', 'set', JSON.stringify({ ...profile, applyMode: 'auto_no_new', facts: { ...profile.facts, work_status: 'Canadian citizen. Fine in Canada; needs sponsorship for the US.' } }));
   await prep.prepareInCode({ fetch: null, profile });
-  assert.deepEqual(store.loadState().jobs[j.key].sheet.unmapped.sort(), [SPONSOR, TERMS, TRUE].sort(), 'the boxes wait for the writer\'s word too');
+  assert.deepEqual(store.loadState().jobs[j.key].sheet.unmapped.map((u) => u.label).sort(), [SPONSOR, TERMS, TRUE].sort(), 'the boxes wait for the writer\'s word too');
   const req = J('write-prompt', '--round').json;
   assert.match(req.prompt, /"place":"Toronto, ON, CA"/, 'the writer sees the job\'s place');
   assert.match(req.prompt, /Canadian citizen\. Fine in Canada/, 'and the person\'s own note');

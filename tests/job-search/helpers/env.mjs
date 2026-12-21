@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { fieldsOf } from '../../../skills/everjobs-start/scripts/lib/fields.mjs';
 import { wantsVersion } from '../../../skills/everjobs-start/scripts/lib/wants.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -22,6 +23,13 @@ export function tmpHome() {
 
 export const OFFLINE = `--import=${new URL('./offline.mjs', import.meta.url).href}`;
 export function runJobs(home, args, { input, cwd, offline = false } = {}) {
+  // A form a test writes by label reads as a page that gives each control an id, so its field map and drafts can name the fields.
+  const at = args.indexOf('--questions') + 1;
+  if (at && fs.existsSync(args[at])) {
+    let q = null;
+    try { q = JSON.parse(fs.readFileSync(args[at], 'utf8')); } catch {}
+    if (Array.isArray(q) && q.every((f) => f && f.label)) fs.writeFileSync(args[at], JSON.stringify(withFieldIds(q)));
+  }
   const r = spawnSync(process.execPath, [JOBS, ...args], { encoding: 'utf8', input, cwd, env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: path.join(home, '.tenjin-skills'), PATH: '/usr/bin:/bin', ...(offline ? { NODE_OPTIONS: OFFLINE } : {}) } });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch {}
@@ -62,6 +70,16 @@ export const TEST_SOURCES = {
 const normLabel = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const fieldMapOf = (sources = TEST_SOURCES) => Object.fromEntries(Object.entries(sources).map(([k, v]) => [normLabel(k), typeof v === 'string' ? { source: v } : v]));
 
+// The fields of a test form with an id on each, as a page gives them: here the normalized label, which is what `fieldMapOf` is keyed by.
+export const withFieldIds = (list) => (list || []).map((f) => (f.id ? f : { id: normLabel(f.label), ...f }));
+
+// What `buildSheet` takes, for a form a test writes by label: each field's id is its normalized label, so the test's drafts, its field map
+// and its yeses can name a field by its label.
+const byLabel = (map) => Object.fromEntries(Object.entries(map || {}).map(([l, v]) => [/^[\w-]+$/.test(l) ? l : normLabel(l), v]));
+export const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
+
+export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf(o)) });
+
 // The profile saved in this test's state folder: a job the test ranks carries the wants version a review of it would name.
 function savedProfile() {
   try { return JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8')); } catch { return {}; }
@@ -75,8 +93,58 @@ export function mkJob(over = {}) {
   const key = over.key || `https://boards.greenhouse.io/acme/jobs/${Math.floor(Math.random() * 1e9)}`;
   const epUrl = { greenhouse: /^https:/.test(key) ? key : 'https://boards.greenhouse.io/acme/jobs/1', lever: 'https://jobs.lever.co/acme/abc-1', ashby: 'https://jobs.ashbyhq.com/acme/abc-1' }[ats] || key;
   const employerPosting = ats ? { url: epUrl, system: ats, token: 'acme', jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() } : null;
-  return { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...over };
+  const { questions, sheet, drafts, ...rest } = over;
+  const form = { ...(drafts ? { drafts: byLabel(drafts) } : {}), ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped', 'eeoFields'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
+  return { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
 }
+
+// The id of the field of a job that has this label.
+export const idOf = (job, label) => { const f = fieldsOf(job).find((x) => normLabel(x.label) === normLabel(label)); return f && f.id; };
+
+// A job as an install from before fields had ids stored it: every field, answer and map entry named by the form's label only.
+export function oldJob(over = {}) {
+  const j = mkJob(over);
+  const bare = (list) => (list || []).map(({ id, ...f }) => f);
+  if (j.questions) j.questions = bare(j.questions);
+  if (j.sheet) for (const k of ['fields', 'unanswered', 'eeoFields']) if (j.sheet[k]) j.sheet[k] = bare(j.sheet[k]);
+  if (over.drafts) j.drafts = over.drafts;
+  return j;
+}
+
+// ---- one browser helper's turn on a handed-out form -----------------------------------------------------------------------------------
+const stateNow = () => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'state.json'), 'utf8'));
+// A job handed out to a helper, as `J apply next` leaves it in the state.
+export function handOut(state, key, over = {}) {
+  const at = new Date().toISOString();
+  const step = `step${(state.handouts ||= []).length + 1}`;
+  state.handouts.push({ key, step, at, counted: true });
+  state.jobs[key].inFlight = { step, at, host: 'h', mode: 'attended', submit: true, sheetHash: state.jobs[key].sheet.hash, ...over };
+}
+// The step of the job's handout, the last one also after it ended.
+export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {}).inFlight || {}).step || ((s.handouts || []).findLast((h) => h.key === key) || {}).step || 'no-step'; };
+// The turn up to the end of the fill, as references/apply.md has it: the live form is checked in the step's own tab, the file is staged,
+// and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
+export function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
+  const step = stepOf(key);
+  const job = () => stateNow().jobs[key];
+  const live = job().sheet.fields.map((f) => ({ id: f.id, label: f.label, required: Boolean(f.required), type: 'input_text' }));
+  const checked = runJobs(home, ['sheet', 'check', key, '--live', '-', '--step', step, '--tab', tab], { input: JSON.stringify(live) });
+  const { fields } = job().sheet;
+  const staged = fields.some((f) => f.value === '<resume>') ? runJobs(home, ['uploads', 'stage', key]).json : null;
+  const read = change([...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', value: '' }]);
+  return { step, checked, args: ['--tab', tab, '--url', job().employerPosting.url, '--read', '-'], input: JSON.stringify(read) };
+}
+// The turn's end: the last check before a submit, or the end of a fill that is not submitted (`['fill', 'done']`, `['dryrun', 'record']`).
+export function lastCheck(home, key, hash, opts) {
+  const f = filledForm(home, key, opts);
+  return runJobs(home, ['may-submit', f.step, hash, ...f.args], { input: f.input });
+}
+export function endFill(home, cmd, key, opts) {
+  const f = filledForm(home, key, opts);
+  return runJobs(home, [...cmd, f.step, ...f.args], { input: f.input });
+}
+// The person saw one test form and said yes to it, for a test about what comes after.
+export const testFormSeen = (store) => store.updateState((s) => { s.consent.dryRun = { records: [{ key: 'seen', submitted: false }], confirmedAt: new Date().toISOString() }; });
 
 // A person who answered the referral question with "none": an answered, empty list, so no company waits for a referral.
 export function noReferrals() {

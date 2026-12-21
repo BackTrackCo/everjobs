@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -69,7 +69,7 @@ test('a yes stored before the page was in the hash no longer matches: a plain re
   store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'oldformhash0000', at: new Date().toISOString() }; s.jobs[a.key].status = 'apply_ready'; });
   assert.equal(J('sheet', 'build', a.key, '--questions', f, '--url', 'https://a.acme.test/apply').code, 0);
   assert.equal(yes(a.key), false);
-  const r = J('may-submit', a.key, sheetOf(a.key).hash);
+  const r = lastCheck(home, a.key, sheetOf(a.key).hash);
   assert.notEqual(r.code, 0, 'no submit without a yes for this hash');
 });
 

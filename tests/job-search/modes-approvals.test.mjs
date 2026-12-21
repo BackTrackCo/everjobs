@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, handOut, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const modes = await import(`${S}modes.mjs`);
-const sheet = await import(`${S}sheet.mjs`);
+const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const ap = await import(`${S}apply.mjs`);
 const work = await import(`${S}work.mjs`);
 const approval = await import(`${S}approval.mjs`);
@@ -61,7 +61,7 @@ test('record: where you heard is the writer\'s pick of the form\'s own option fo
   assert.equal(sheet.mapContext({ ...board, via: 'routed', sourceUrl: 'https://www.linkedin.com/jobs/view/1' }, PROF).heard, 'LinkedIn');
   assert.equal(sheet.mapContext({ ...board, fromPost: 'https://x.com/someone/status/1' }, PROF).heard, 'X');
   assert.equal(sheet.mapContext({ ...board, via: 'hn' }, PROF).heard, 'Hacker News');
-  assert.deepEqual(build(heard(board, 'Other job boards'), HEAR(['LinkedIn', 'Other job boards', 'Referral', 'LLMs'])).fields[0], { label: 'How did you hear about this role?', value: 'Other job boards', tag: 'record', required: true, src: 'heard_about' });
+  assert.deepEqual(build(heard(board, 'Other job boards'), HEAR(['LinkedIn', 'Other job boards', 'Referral', 'LLMs'])).fields[0], { id: 'how did you hear about this role', label: 'How did you hear about this role?', value: 'Other job boards', tag: 'record', required: true, src: 'heard_about' });
   // an option the form does not offer is no mapping; a pick made where the skill found the job differently is asked again
   assert.equal(build(heard(board, 'Company website'), HEAR(['LinkedIn', 'Other job boards'])).fields.length, 0);
   const moved = build(heard(board, 'Other job boards', { heard: 'LinkedIn', referrer: null }), HEAR(['LinkedIn', 'Other job boards']));
@@ -80,7 +80,7 @@ test('record: the answer given for this job wins, one given on another form is a
   assert.equal(build(board, HEAR(null, 'input_text')).fields[0].value, 'Greenhouse job board');
   assert.equal(build({ ...board, via: 'hn' }, HEAR(null, 'input_text')).fields[0].value, 'Hacker News');
   assert.ok(sheet.TAGS.includes('record'));
-  assert.deepEqual(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))), { ok: true, problems: [] }, 'a record field is not new writing');
+  assert.equal(sheet.checkSheet(build(heard(board, 'Other job boards'), HEAR(['Other job boards']))).ok, true, 'a record field is not new writing');
 });
 
 // ---- fill it, I submit; the mode; may-submit; withdraw; the state line ---------------------------------
@@ -139,22 +139,23 @@ test('may-submit answers no after fill-only, a withdraw, a changed sheet, a clos
   reset([j]);
   J('approve', j.key);
   // the job was handed out (apply next), which may-submit now requires
-  const st = () => { const s = store.loadState(); s.jobs[j.key].inFlight = { at: new Date().toISOString(), host: 'h', mode: 'attended', submit: true, sheetHash: 'h6' }; return s; };
-  const may = (over = {}, open = true) => approval.maySubmit({ ...st(), ...over }, {}, empty, j.key, 'h6', open);
-  assert.equal(may().ok, true);
-  assert.equal(may({}, false).why, 'batch_closed');
-  assert.equal(approval.maySubmit(st(), { applyMode: 'fill_only' }, empty, j.key, 'h6', true).why, 'fill_only');
-  assert.equal(approval.maySubmit(st(), {}, empty, j.key, 'other', true).why, 'sheet_changed');
+  const st = () => { const s = store.loadState(); handOut(s, j.key); return s; };
+  const may = (s, profile = {}, hash = 'h6', open = true) => approval.maySubmit(s, profile, empty, j.key, hash, open, { filled: { step: s.jobs[j.key].inFlight.step } }).why;
+  assert.equal(may(st()), 'no_read_back', 'only the filled form is still to check');
+  assert.equal(may(st(), {}, 'h6', false), 'batch_closed');
+  assert.equal(may({ ...st(), sendPause: { at: 'x', why: 'person' } }), 'sending_paused');
+  assert.equal(may(st(), { applyMode: 'fill_only' }), 'fill_only');
+  assert.equal(may(st(), {}, 'other'), 'sheet_changed');
   const stopped = st(); stopped.jobs[j.key].parked = { key: 'k', reasons: ['captcha'] };
-  assert.equal(approval.maySubmit(stopped, {}, empty, j.key, 'h6', true).why, 'stopped');
+  assert.equal(may(stopped), 'stopped');
   const r = J('approve', j.key, '--withdraw');
   assert.equal(r.code, 0);
   assert.equal(store.loadState().approvals[j.key], undefined);
-  assert.equal(approval.maySubmit(st(), {}, empty, j.key, 'h6', true).why, 'no_yes');
+  assert.equal(may(st()), 'no_yes');
   assert.equal(J('may-submit', j.key).code, 2);
   J('approve', j.key);
   J('fillonly', j.key, 'on');
-  assert.equal(approval.maySubmit(st(), {}, empty, j.key, 'h6', true).why, 'fill_only');
+  assert.equal(may(st()), 'fill_only');
   const a = ready(7); const b = ready(8);
   store.updateState((s) => { s.jobs[a.key] = a; s.jobs[b.key] = b; });
   J('approve', a.key); J('approve', b.key);

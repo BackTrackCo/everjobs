@@ -103,7 +103,7 @@ test('the staged copy keeps the original name, sits in a hidden folder of the wo
   } finally { delete process.env.CLAUDE_PROJECT_DIR; }
 });
 
-test('the handout names the staged path and the steps; a stop, the read-back, may-submit and the outcome all remove the copy', () => {
+test('the handout names the staged path and the steps; a stop, the last check and the outcome all remove the copy', () => {
   const dir = proj();
   const job = setup(dir);
   store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; });
@@ -115,7 +115,7 @@ test('the handout names the staged path and the steps; a stop, the read-back, ma
     J('uploads', 'unstage', job.key);
     assert.equal(h.stage, `J uploads stage ${job.key}`);
     assert.equal(h.unstage, `J uploads unstage ${job.key}`);
-    for (const later of [['may-submit', job.key, 'h'], ['stop', job.key, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])], ['sheet', 'readback', job.key, '--read', '[]']]) {
+    for (const later of [['may-submit', h.step, 'h'], ['stop', job.key, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])]]) {
       J('uploads', 'stage', job.key);
       assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')));
       J(...later);

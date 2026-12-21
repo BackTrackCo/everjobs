@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -19,7 +19,7 @@ const prep = await import(`${S}prepare.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const web = await import(`${S}websearch.mjs`);
 const post = await import(`${S}postinfo.mjs`);
-const { buildSheet } = await import(`${S}sheet.mjs`);
+const { buildSheet } = byLabelSheet(await import(`${S}sheet.mjs`));
 
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };

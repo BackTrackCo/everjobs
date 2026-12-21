@@ -8,6 +8,7 @@ import { FIX, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
+const sends = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const facts = await import(`${S}facts.mjs`);
 const sheet = await import(`${S}sheet.mjs`);
 const parts = await import(`${S}parts.mjs`);
@@ -112,17 +113,16 @@ function loadAnswers() {
   try { return JSON.parse(fs.readFileSync(f, 'utf8')).entries; } catch { return []; }
 }
 
-test('the read-back compares each part: a part that differs names the control, and a whole-field read still compares', () => {
-  const pv = [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }];
-  const sh = { fields: [{ label: 'When can you start a new role?', value: 'March 2027', tag: 'fact', parts: pv }], unanswered: [] };
-  const label = 'When can you start a new role?';
-  assert.equal(sheet.checkReadBack(sh, [{ label, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] }]).ok, true);
-  const wrong = sheet.checkReadBack(sh, [{ label, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2026' }] }]);
+test('the read-back compares each part: a part that differs or is missing is a no, and a whole-field read still compares', () => {
+  const f = { id: 'start', label: 'When can you start a new role?', value: 'March 2027', tag: 'fact', kind: 'date', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] };
+  const reads = (r) => sends.readBack({ fields: [f] }, [{ id: f.id, label: f.label, ...r }]);
+  assert.equal(reads({ parts: [{ name: 'Year', value: '2027' }, { name: 'Month', value: 'March' }] }).ok, true);
+  const wrong = reads({ parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2026' }] });
   assert.equal(wrong.ok, false);
-  assert.deepEqual(wrong.problems, [`read-back differs: ${label} (Year)`]);
-  assert.equal(sheet.checkReadBack(sh, [{ label, parts: [{ name: 'Month', value: 'March' }] }]).ok, false, 'a missing part');
-  assert.equal(sheet.checkReadBack(sh, [{ label, value: 'March 2027' }]).ok, true);
-  assert.equal(sheet.checkReadBack(sh, [{ label, value: 'March 2026' }]).ok, false);
+  assert.equal(wrong.fields[0].shown, 'Month: March; Year: 2026', 'the person sees what the form shows');
+  assert.equal(reads({ parts: [{ name: 'Month', value: 'March' }] }).ok, false, 'a missing part');
+  assert.equal(reads({ value: 'March 2027' }).ok, true);
+  assert.equal(reads({ value: 'March 2026' }).ok, false);
 });
 
 test('a required date field read live with parts is asked as a date, carrying its parts to the question', () => {

@@ -1,9 +1,10 @@
-import { normalizeQuestion } from './answers.mjs';
+import { questionKey } from './answers.mjs';
+import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
 import { isBound, isWork } from './sheet.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
-// normalized label, is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
+// question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
 // a referral, where the job was found) is never merged: each job asks its own, and the answer holds for that job only. So does a form's
 // option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay target when none is saved: one general
 // question, asked once, whose answer is the target for every form that requires a pay (`PAY_QUESTION`). The model never writes a fact
@@ -24,19 +25,20 @@ export function collectFacts(state, { raw = false } = {}) {
     if (!LIVE.includes(job.status) || !job.sheet) continue;
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
-      const form = (job.questions || []).find((x) => x.label === u.label) || {};
+      const form = (job.questions || []).find((x) => x.id === u.id) || {};
       // the pay target: one question for every form, so no job of its own and no form's options (a form's pay bucket is never the target)
       const target = u.factKey === 'salary_expectation';
       const options = target ? [] : (form.options || u.options || []).filter(Boolean);
       // A question with the form's own fixed options is a fact to ask, known or not; free writing is the writer's job.
       if (!u.factKey && !u.live && !u.ask && !options.length) continue;
-      const work = isWork(job, { ...form, label: u.label });
-      const bound = !target && isBound(job, { ...form, label: u.label });
-      const id = `${u.factKey ? `fact:${u.factKey}` : `q:${normalizeQuestion(u.label)}`}${bound ? `@${job.key}` : ''}`;
-      const g = groups.get(id) || { id, label: u.label, factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), jobs: [] };
+      const field = { ...form, id: u.id, label: u.label };
+      const work = isWork(job, field);
+      const bound = !target && isBound(job, field);
+      const id = `${u.factKey ? `fact:${u.factKey}` : `q:${questionKey(field)}`}${bound ? `@${job.key}` : ''}`;
+      const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, label: u.label, type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
+      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
       groups.set(id, g);
     }
   }
@@ -94,7 +96,7 @@ export function mergeFacts(state, list) {
       if (taken.has(id)) throw new Error(`in two groups: ${id}`);
       taken.add(id);
     }
-    const id = `m:${normalizeQuestion(label)}`;
+    const id = `m:${questionKey({ label })}`;
     if (fg.merges[id] || made.includes(id)) throw new Error(`a group has this label already: ${label}`);
     made.push(id);
     fg.merges[id] = { label, ids, except: [] };
@@ -129,7 +131,7 @@ export function splitByOptions(group) {
 // The options the question tool shows (at most 4 and its own free-text field, which a typed answer uses): 2 or 3 as they are, 4 as they
 // are, 5 or more the first 3 in the form's order plus the form's decline option when it has one, else the 4th. A form option named
 // "Other" is never one of them.
-const norm = (o) => normalizeQuestion(o);
+const norm = (o) => String(o).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s?!.:;,]+$/, '').trim();
 const DECLINE = /^(prefer not to (say|answer|disclose|state)|decline( to (answer|state|say|self.?identify|disclose))?|i (do not|don'?t) wish to (answer|disclose|state|say)|i choose not to .*)$/;
 export const isDecline = (o) => DECLINE.test(norm(o));
 export function toolOptions(opts) {
@@ -277,12 +279,12 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
       const pv = checkParts(j.parts, givenParts);
       if (!pv) { needsMapping.push(j.key); continue; }
       // the parts are this form's own spelling of the answer: they fill this form only
-      addAnswer({ question: j.label, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: true });
+      addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: true });
       continue;
     }
     const mine = j.options.length ? j.options.find((o) => o === value) || j.options.find((o) => norm(o) === norm(value)) : value;
     if (!mine) { needsMapping.push(j.key); continue; }
-    addAnswer({ question: j.label, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
+    addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
 }

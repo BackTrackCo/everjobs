@@ -343,10 +343,12 @@ const PARK_NEXT = {
   eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
   forbidden_field: 'the form asks for something that is never filled: the person applies on the page themselves, or skip it',
   ai_use_never: 'the form requires a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
+  same_label: 'the form has two fields with one name and the page does not say which is which, so an answer could go in the wrong one: the person applies on the page themselves, or skip it',
   form_changed: 'build its sheet again with J sheet build, then J sheet check',
   needs_resume_file: 'ask the person for a resume file or the text of their work history, then J resume',
   referral_pending: 'ask "Is your referral in?" with J ask referral',
   fill_problem: 'look at the filled form with the person, then J unpark <key> or skip it',
+  sent_unknown: 'it passed its last check and no result came back, so nobody knows if it went out. Ask the person to look for the employer\'s confirmation email or the tab in Chrome. It went out: J submitted <key>. It did not: J unpark <key>, and it can be sent again',
 };
 export const parkNext = (reasons, key) => {
   const steps = [...new Set(reasons.map((r) => PARK_NEXT[r] || `tell the person what stopped it (${plainReason(r)}), then J unpark <key> once it is resolved`))];
@@ -575,6 +577,7 @@ export function waitingSetRaw(state) {
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
   const mail = pendingEmails(state);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
+  if (state.sendPause && state.sendPause.why === 'unchecked_send') w['sending'] = state.sendPause.at;
   for (const h of state.held) if (PERSON_HELD.includes(h.reason)) w[`held:${h.reason}:${h.detail || ''}`] = h.reason;
   // An update line goes to the report and the notify set, never a wake of its own.
   for (const l of state.updateLines || []) w[`update:${sha(l).slice(0, 8)}`] = l;
@@ -584,7 +587,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
@@ -616,6 +619,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const consents = fresh.filter((k) => k.startsWith('consent:'));
   const updates = fresh.filter((k) => k.startsWith('update:'));
   const parts = [];
+  if (fresh.includes('sending')) parts.push(`sending is paused: the application to ${state.sendPause.company} went out and I can't tell what was in it`);
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
   if (checks) parts.push(`${checks} filled, then stopped by a bot check: finish it in Chrome and press submit`);
   if (yes) parts.push(`${yes} application${yes > 1 ? 's wait' : ' waits'} for your yes`);

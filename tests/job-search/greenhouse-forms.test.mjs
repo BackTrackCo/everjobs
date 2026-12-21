@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { FIX, fixture, mkJob, runJobs, tmpHome, byLabelSheet, idOf } from './helpers/env.mjs';
 
 // Real Greenhouse forms (questions=true, trimmed) through the sheet: what a live form needs the person for, and what it does not.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const sheet = await import(`${S}sheet.mjs`);
+const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const prep = await import(`${S}prepare.mjs`);
 const J = (...a) => runJobs(home, a);
 const FORM = path.join(FIX, 'greenhouse-real-forms.json');
@@ -28,7 +28,7 @@ test('a demographic question keeps its own options, so an answer that is not one
   assert.equal(J('sheet', 'build', j.key, '--questions', FORM).code, 0);
   assert.equal(J('eeo', 'answer', j.key, 'Please identify your sex.', 'Woman').code, 2, 'not one of the form\'s options');
   assert.equal(J('eeo', 'answer', j.key, 'Please identify your sex.', 'Female').code, 0);
-  assert.equal(store.loadState().jobs[j.key].eeoAnswers['please identify your sex'], 'Female');
+  { const g = store.loadState().jobs[j.key]; assert.equal(g.eeoAnswers[idOf(g, 'Please identify your sex.')], 'Female'); }
 });
 
 test('a hidden field (a place\'s longitude and latitude) is not a question, so a writer that leaves it empty does not stop the job', () => {
@@ -99,7 +99,7 @@ test('at the live check an optional field the sheet leaves empty, or an optional
   const s = built(qs);
   assert.equal(s.fields.some((f) => /reasonable accommodation/.test(f.label)), false, 'left empty');
   const live = [...qs, { label: 'Additional Information', required: false }, { label: 'Passport number', required: false }].map((q) => ({ label: q.label, required: q.required }));
-  assert.deepEqual(sheet.checkSheet(s, live), { ok: true, problems: [] });
+  assert.equal(sheet.checkSheet(s, live).ok, true, sheet.checkSheet(s, live).problems.join());
   const base = live.filter((f) => f.required);
   assert.match(sheet.checkSheet(s, [...base, { label: 'Additional Information', required: true }]).problems.join(), /required field the sheet lacks: Additional Information/);
   assert.match(sheet.checkSheet(s, [...base, { label: 'Passport number', required: true }]).problems.join(), /asks for Passport number/);
@@ -160,7 +160,7 @@ test('a writer answer that is not JSON is refused at once on the single-job and 
   const r = J('write-result', j2.key, '--questions', qf, '--result', none);
   assert.deepEqual([r.code, r.json.ok], [0, true]);
   assert.equal(store.loadState().jobs[j2.key].status, 'shortlisted');
-  assert.equal(store.loadState().jobs[j2.key].drafts[ZIP], null);
+  { const g = store.loadState().jobs[j2.key]; assert.equal(g.drafts[idOf(g, ZIP)], null); }
 });
 
 test('a job whose writer answer never reads is never stopped: it stays due, the next round\'s writer call takes it, and the report says why', async () => {

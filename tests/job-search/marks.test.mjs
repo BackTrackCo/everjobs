@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -257,12 +257,12 @@ test('an automatic round never hands out or holds a job whose posting changed af
   assert.equal(after.json.handout && after.json.handout.key, j.key, JSON.stringify(after.json));
   // the posting changes while the form is filled: the last check before the automatic submit refuses the job
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[j.key], url: j.key, desc: 'Build the editor. Pay: $120,000 - $140,000.' }], new Date().toISOString()); });
-  const may = runJobs(home, ['may-submit', j.key, 'sh96']);
+  const may = lastCheck(home, j.key, 'sh96');
   assert.deepEqual([may.code, may.json.why], [4, 'review_due']);
   // the new review finds a doubt before the submit: the last check reads the new mark, as the handout would
   const rev = runJobs(home, ['review', 'show', j.key]).json.jobs[0].rev;
   assert.equal(ops([{ op: 'rank', key: j.key, rev, fit: FIT - 1, line: 'pay now under the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
-  assert.deepEqual(runJobs(home, ['may-submit', j.key, 'sh96']).json.why, 'possible_job');
+  assert.deepEqual(lastCheck(home, j.key, 'sh96').json.why, 'possible_job');
   batch.closeBatch();
 });
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { JOBS, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
+import { JOBS, mkJob, noReferrals, runJobs, tmpHome, idOf } from './helpers/env.mjs';
 
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
 // otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
@@ -139,9 +139,9 @@ test('a fabricated metric goes back to the person on both routes without losing 
     assert.equal(result.json.rejectedDrafts[0].job, first.key);
     assert.match(result.json.rejectedDrafts[0].problems[0], /number or unit/);
     const state = store.loadState();
-    assert.equal(state.jobs[first.key].drafts[field], null);
+    assert.equal(state.jobs[first.key].drafts[idOf(state.jobs[first.key], field)], null);
     assert.equal(state.jobs[first.key].sheet.passed, false);
-    assert.equal(state.jobs[second.key].drafts[field], answers[second.key][field]);
+    assert.equal(state.jobs[second.key].drafts[idOf(state.jobs[second.key], field)], answers[second.key][field]);
     assert.equal(state.writing.rounds[0].answers, 1);
     if (writer === 'neon') assert.equal(state.writing.rounds[0].cents, 18);
   }
@@ -516,7 +516,7 @@ test('a paid single-job result with an explicit null keeps the job: the field is
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.fallback, undefined, 'no Opus retry');
   const s = store.loadState();
-  assert.deepEqual(s.jobs[j.key].drafts, { 'Why this team?': 'I like compilers.', 'Your zip code?': null }, 'the null field waits for the person');
+  assert.deepEqual(s.jobs[j.key].drafts, { 'why this team': 'I like compilers.', 'your zip code': null }, 'the null field waits for the person');
   assert.equal(s.jobs[j.key].status, 'shortlisted', 'the job is not stopped');
   assert.deepEqual(s.writing.rounds.map((x) => [x.writer, x.cents]), [['neon', 24.4059]], 'the paid call is counted once');
 });
