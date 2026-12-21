@@ -356,10 +356,10 @@ test('the writing month counts the hiring-manager intros that ride in the round 
 });
 
 // ---- review findings: a failed paid result, the live per-call limit, and no top-up with no paid feature on ---------------------------------
-const limitStubCall = (call) => {
+const limitStubCall = (call, balanceCents = 50000) => {
   const dir = path.join(home, '.local', 'bin');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'tenjin'), `#!/bin/sh\ncase "$1" in --version) echo "9.9.9";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"500000000","usd":"500"}}}';; config) echo '{"ok":true,"data":{"value":{"atomic":"0","usd":"${call}"},"source":"file"}}';; install) echo '--fund <usd>';; *) exit 1;; esac\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'tenjin'), `#!/bin/sh\ncase "$1" in --version) echo "9.9.9";; balance) echo '{"ok":true,"data":{"balance":{"atomic":"${balanceCents * 10000}","usd":"${balanceCents / 100}"}}}';; config) echo '{"ok":true,"data":{"value":{"atomic":"0","usd":"${call}"},"source":"file"}}';; install) echo '--fund <usd>';; *) exit 1;; esac\n`, { mode: 0o755 });
 };
 const dropLimitStub = () => fs.rmSync(path.join(home, '.local', 'bin', 'tenjin'), { force: true });
 
@@ -499,7 +499,9 @@ test('a paid single-job result with an explicit null keeps the job: the field is
   assert.deepEqual(s.writing.rounds.map((x) => [x.writer, x.cents]), [['neon', 24.4059]], 'the paid call is counted once');
 });
 
-test('J sources off for a person who already had funded Tenjin leaves no paid feature on: no runway ask and no top-up with $0.30 left', () => {
+test('J sources off for a person who already had funded Tenjin leaves no paid feature on: no runway ask and no top-up with $0.30 left', (t) => {
+  limitStubCall(1, 30);
+  t.after(dropLimitStub);
   store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status: 'ready', balanceCents: 30 }, money: { answer: 'pick', features: ['sources'] } }); });
   assert.deepEqual(money.runningFeatures(store.loadState()), ['sources'], 'the pick runs the sources');
   assert.equal(money.runwayAsk(store.loadState(), { frequency: 'daily' }, { rules: [], lessons: [] }, Date.now(), { attended: true }).kind, 'runway');
@@ -508,9 +510,11 @@ test('J sources off for a person who already had funded Tenjin leaves no paid fe
   assert.deepEqual(money.runningFeatures(s), [], 'the saved choice wins over the default');
   assert.equal(money.sourcesOff(s), true);
   assert.equal(money.runwayAsk(s, { frequency: 'daily' }, { rules: [], lessons: [] }, Date.now(), { attended: true }), null);
-  assert.equal(J('tenjin').json.kind, undefined, 'no top-up ask');
+  const live = J('tenjin').json;
+  assert.deepEqual([live.status, live.balanceCents], ['ready', 30]);
+  assert.equal(live.kind, undefined, 'no top-up ask');
   assert.equal(money.monthCents(s, { frequency: 'daily' }, { rules: [], lessons: [] }, Date.now()).cents, 0);
-  J('sources', 'on');
+  assert.equal(J('sources', 'on').json.install, undefined, 'already installed');
   assert.deepEqual(money.runningFeatures(store.loadState()), ['sources'], 'back on');
 });
 

@@ -48,14 +48,14 @@ test('J ask money: the paid extras card, an option for each feature with its own
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
-  assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE, 'a missing Tenjin: the card says a pick installs it');
+  assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
   assert.doesNotMatch(JSON.stringify(r.json), /neon/i, 'nothing the person sees names Neon');
   assert.equal(r.json.install, undefined, 'no amount before the pick');
   assert.equal(r.json.budgets, undefined);
   assert.doesNotMatch(JSON.stringify(r.json.questions), /limit|\$1 a call|\$5 a day/i, 'a skill install shows no limits');
 });
 
-test('J ask money: "As many as possible" raises the months; unfunded names no installer; outdated names the update and the installer', () => {
+test('J ask money: "As many as possible" raises the months, and only a fresh install presents the offer choice', () => {
   reset({ ...eligible, tenjin: { status: 'unfunded' } });
   plain();
   const monthOf = (q, i) => Number(q.options[i].description.match(/About \$(\d+\.\d\d) a month/)[1]);
@@ -69,7 +69,8 @@ test('J ask money: "As many as possible" raises the months; unfunded names no in
   store.updateState((s) => { s.tenjin = { status: 'outdated', version: '0.1.0-alpha.20' }; });
   const o = J('ask', 'money').json.questions[0];
   assert.match(o.question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
-  assert.ok(o.question.endsWith(money.INSTALLER_SENTENCE), 'an outdated Tenjin: the installer sentence too');
+  assert.ok(o.question.endsWith(money.INSTALLER_SENTENCE), 'refresh leaves offers as they are');
+  assert.ok(!o.question.includes(money.OFFERS_NOTICE));
 });
 
 test('J ask money asks a ready Tenjin and an older state too, asks nothing once the choice was made, and never in an unattended turn', () => {
@@ -147,10 +148,10 @@ test('the install command that the pick prints runs with the computed amount and
     const r = spawnSync('/bin/sh', ['-c', install.command], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   }
-  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), picks.map((p) => `install --max-auto-spend 1 --session-budget ${p.install.budget} --fund ${p.amount} --no-router`), 'the installer got the flags once');
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), picks.map((p) => `install --max-auto-spend 1 --session-budget ${p.install.budget} --fund ${p.amount}`), 'the installer got the flags once');
   assert.ok(picks[1].install.budget > picks[0].install.budget, 'a pick with writing is sized larger');
-  assert.equal(money.installCommand(5, 3, 'darwin'), 'curl -fsSL https://tenjin.sh/install.sh | sh -s -- --max-auto-spend 1 --session-budget 3 --fund 5 --no-router');
-  assert.equal(money.installCommand(5, 3, 'win32'), '& ([scriptblock]::Create((irm https://tenjin.sh/install.ps1))) --max-auto-spend 1 --session-budget 3 --fund 5 --no-router');
+  assert.equal(money.installCommand(5, 3, 'darwin'), 'curl -fsSL https://tenjin.sh/install.sh | sh -s -- --max-auto-spend 1 --session-budget 3 --fund 5');
+  assert.equal(money.installCommand(5, 3, 'win32'), '& ([scriptblock]::Create((irm https://tenjin.sh/install.ps1))) --max-auto-spend 1 --session-budget 3 --fund 5');
   assert.equal(money.budgetCommand(4), 'tenjin config set sessionBudget 4');
 });
 
@@ -208,7 +209,7 @@ test('the report with Tenjin ready: the proof counts fit jobs found only by paid
   assert.deepEqual([p.only, p.fit], [2, 5], 'a possible job is not counted, and a job a free source also found is not "only"');
   const { lines } = money.moneyLines(s, profile, empty, NOW);
   assert.match(lines[0], /^2 of your 5 fit jobs were found only by Tenjin's searches, for 0\.8¢\.$/);
-  assert.match(lines[1], /^Tenjin: 0\.8¢ in the last 30 days, \$4\.00 left, about \d+ months at this pace \(an estimate until a week of use\)\.$/);
+  assert.match(lines[1], /Job Search used 0\.8¢ .*30 days.*Tenjin balance is \$4\.00, about \d+ months for Job Search alone/);
   s.tenjin.balanceCents = null;
   assert.equal(money.moneyLines(s, profile, empty, NOW).lines.length, 1, 'no runway line when the balance cannot be read');
   assert.equal(money.runwayOf(s, profile, empty, NOW), null);
@@ -230,7 +231,7 @@ test('the runway ask: under 14 days, once while low, in an attended turn only, a
   const ask = (state, attended = true) => money.runwayAsk(state, profile, empty, NOW, { attended });
   const a = ask(s);
   assert.equal(a.kind, 'runway');
-  assert.match(a.question.questions[0].question, /^Your Tenjin balance is \$0\.05 and lasts about \d+ more days? at this pace\. Add \$5 once so that it lasts about 3 months\?$/);
+  assert.match(a.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
   assert.equal(ask(s, false), null, 'never in a woken turn');
   s.money = money.recordAnswer(s, 'no', NOW, 'runway');
   assert.equal(ask(s), null, 'once');
@@ -423,7 +424,7 @@ test('a person without Tenjin gets no money line and no Tenjin line in any repor
   store.updateState((s) => { s.search.history = [{ id: 's1', paid: true, tool: 'exa-search', at: new Date().toISOString() }]; const j = fit(1, { foundBy: 's1' }); s.jobs[j.key] = j; });
   const ready = J('report').stdout;
   assert.match(ready, /found only by Tenjin's searches/);
-  assert.match(ready, /Tenjin: .* left, /);
+  assert.match(ready, /Tenjin balance is \$4\.00, .* for Job Search alone/);
 });
 
 test('no text served at a start points to the removed ask command or says to ask outside the ledger', () => {
@@ -504,7 +505,7 @@ test('the runway ask rides on J tenjin when Tenjin is ready and the balance runs
   const r = J('tenjin');
   assert.equal(r.json.status, 'ready');
   assert.equal(r.json.kind, 'runway');
-  assert.match(r.json.question.questions[0].question, /^Your Tenjin balance is \$0\.05 and lasts about \d+ more days? at this pace\. Add \$5 once so that it lasts about 3 months\?$/);
+  assert.match(r.json.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
   assert.equal(r.json.install.command, 'tenjin fund 5');
   stubTenjin(50);
   assert.equal(J('tenjin').json.kind, undefined, 'a long runway asks nothing');
@@ -537,7 +538,7 @@ test('one install, one command: no command runs a bare installer or a bare tenji
       const outdated = info('outdated', platform);
       const usd = missing.amount;
       const runner = platform === 'win32' ? '& ([scriptblock]::Create((irm https://tenjin.sh/install.ps1)))' : 'curl -fsSL https://tenjin.sh/install.sh | sh -s --';
-      assert.match(missing.command, new RegExp(`^${runner.replace(/[$()|&[\]\\.]/g, '\\$&')} --max-auto-spend 1 --session-budget [1-9]\\d* --fund ${usd} --no-router$`), `${platform} missing`);
+      assert.match(missing.command, new RegExp(`^${runner.replace(/[$()|&[\]\\.]/g, '\\$&')} --max-auto-spend 1 --session-budget [1-9]\\d* --fund ${usd}$`), `${platform} missing`);
       const fund = platform === 'win32' ? `& $(if (Get-Command eververb -ErrorAction SilentlyContinue) { 'eververb' } else { 'tenjin' }) fund ${usd}` : `"$(command -v eververb || echo tenjin)" fund ${usd}`;
       assert.equal(outdated.command, `${runner} --refresh --yes && ${fund}`, `${platform} outdated`);
       assert.doesNotMatch(outdated.command, /--max-auto-spend|--session-budget|--fund/);
@@ -594,7 +595,7 @@ test('an explicit "add paid extras" returns the paid extras card at once, after 
   assert.equal(r.questions[0].header, 'Paid extras');
   assert.equal(r.install, undefined, 'the amount comes with the pick');
   const pick = J('money', 'pick', 'sources').json;
-  assert.match(pick.install.command, /--session-budget [1-9]\d* --fund \d+ --no-router$/);
+  assert.match(pick.install.command, /--session-budget [1-9]\d* --fund \d+$/);
   assert.match(pick.install.steps, /Run no separate installer/);
   assert.equal(pick.install.say, money.paymentSay('missing', { features: ['sources'], searchNow: false }), 'a later pick: the search already runs');
   // a ready Tenjin is not a paid extra: with none running the card comes back; only paid extras that run leave nothing to add
@@ -796,18 +797,36 @@ test('an old test state with add5, add10 or free reads as sources, sources and h
 });
 
 // ---- each feature's own switches -----------------------------------------------------------------------------------------------------
+test('a feature switch with no Tenjin asks before changing the choice or printing an installer', () => {
+  for (const feature of FEATURE_LIST) {
+    reset({ tenjin: { status: 'missing' }, money: { answer: 'free', features: [] } });
+    plain();
+    const before = store.loadState();
+    const card = J(feature, 'on').json;
+    assert.deepEqual(qs.validateAsk(card), []);
+    assert.ok(card.questions[0].question.includes(money.OFFERS_NOTICE));
+    assert.equal(card.install, undefined);
+    const after = store.loadState();
+    for (const k of ['money', 'contactsPlan', 'tenjinSetup']) assert.deepEqual(after[k], before[k]);
+    assert.equal(J('money', 'pick', 'none').json.install, undefined);
+    assert.deepEqual(J(feature, 'on').json.questions, card.questions);
+    const pick = J('money', 'pick', feature).json;
+    assert.deepEqual(pick.features, [feature]);
+    assert.match(pick.install.command, /--session-budget [1-9]\d* --fund \d+$/);
+  }
+});
+
 test('each feature has an on command with its own amount and an off command that does not lower the budget', () => {
   for (const [feature, cmd] of [['sources', ['sources']], ['writing', ['writing']], ['contacts', ['contacts', 'on']]]) {
-    // not ready: the on command starts the install or the funding with that feature's amount
-    for (const status of ['missing', 'outdated', 'unfunded']) {
+    // Already installed: update or fund with that feature's amount.
+    for (const status of ['outdated', 'unfunded']) {
       reset({ ...eligible, tenjin: { status }, money: { answer: 'free', noDay: '2026-01-01', features: [] } });
       plain();
       const r = J(...cmd.length === 1 ? [cmd[0], 'on'] : cmd).json;
       const amount = money.fundAmount({ frequency: 'daily' }, ovl.loadOverlay(), [feature], Date.now());
       assert.equal(r.amount, amount, `${feature} ${status}`);
-      if (status === 'missing') assert.match(r.install.command, new RegExp(`--session-budget [1-9]\\d* --fund ${amount} --no-router$`));
       // after a refresh the shell picks the name when the fund step runs; an installed CLI is named outright
-      else assert.equal(r.install.command, status === 'outdated' ? `${money.refreshCommand()} && "$(command -v eververb || echo tenjin)" fund ${amount}` : `tenjin fund ${amount}`, `${feature} ${status}`);
+      assert.equal(r.install.command, status === 'outdated' ? `${money.refreshCommand()} && "$(command -v eververb || echo tenjin)" fund ${amount}` : `tenjin fund ${amount}`, `${feature} ${status}`);
       assert.deepEqual(store.loadState().money.features, [feature]);
       assert.ok(!store.loadState().held.some((h) => h.reason === 'tenjin_setup'), 'nothing waits for the payment');
       assert.match(store.loadState().tenjinSetup.at, /^\d{4}-/);
@@ -1313,7 +1332,7 @@ test('the fund sentence names the balance and what it buys, then the amount; an 
   const low = info('ready', 100);
   assert.equal(low.amount, money.topUp(target, 100).add);
   assert.equal(low.target, target);
-  assert.match(low.amountLine, /^Your Tenjin balance is \$1\.00\. At about \$\d+\.\d\d a month, that lasts about \d+ days?\. To make it last about 3 months, add \$\d+ once; nothing renews\.$/);
+  assert.match(low.amountLine, /\$1\.00\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about \d+ days?\. To make it last about 3 months, add \$\d+ once/);
   assert.equal(low.command, `tenjin fund ${low.amount}`);
   assert.equal(low.covered, false);
   const covered = info('ready', target * 100);
@@ -1341,7 +1360,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   const a = info('ready', lasts);
   assert.equal(a.covered, true);
   assert.equal(a.command, null);
-  assert.match(a.amountLine, /^Your Tenjin balance is \$\d+\.\d\d\. At about \$\d+\.\d\d a month, that lasts about /);
+  assert.match(a.amountLine, /^Your Tenjin balance is \$\d+\.\d\d\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about /);
   assert.doesNotMatch(a.amountLine, /add|renews/);
   const under = info('ready', Math.floor(month) - 1);
   assert.equal(under.covered, false);
@@ -1354,7 +1373,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   assert.equal(full.covered, true);
   assert.equal(full.amount, 0);
   assert.equal(full.command, null);
-  assert.match(full.amountLine, /^Your Tenjin balance is \$9\.00\. At about \$\d+\.\d\d a month, that lasts about /);
+  assert.match(full.amountLine, /^Your Tenjin balance is \$9\.00\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about /);
   assert.equal(a.amount, 0, 'a covered balance adds nothing');
   assert.equal(info('ready', 900, []).amountLine, 'Your Tenjin balance is $9.00.', 'with no picked feature there is no month to say');
   for (const cents of [0, 100]) { const r = info('ready', cents); assert.equal(r.amount, 5); assert.equal(r.command, 'tenjin fund 5'); }
@@ -1367,7 +1386,7 @@ test('the runway ask names the balance and asks for the difference', () => {
   const a = money.runwayAsk(s, profile, empty, NOW, { attended: true });
   const target = money.fundAmount(profile, empty, ['sources'], NOW);
   assert.equal(a.amount, money.topUp(target, 40).add);
-  assert.match(a.question.questions[0].question, /^Your Tenjin balance is \$0\.40 and lasts about \d+ more days? at this pace\. Add \$\d+ once so that it lasts about 3 months\?$/);
+  assert.match(a.question.questions[0].question, /\$0\.40.*Job Search alone.*\d+ more days?\. Add \$\d+ once/);
 });
 
 test('a pick with Tenjin ready and a low balance reads the balance now and runs the picked features now', () => {
