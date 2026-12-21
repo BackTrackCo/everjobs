@@ -375,7 +375,7 @@ export function recordPaidCall(state, need, now = Date.now()) {
 }
 
 // ---- the writer's fallback line ------------------------------------------------------------------------------------------------
-// When the paid writer was meant to write a round and Opus wrote it, the report says so with the cause. A limit is named only when a limit stopped the call.
+// When the paid writer was meant to write a round and Sonnet wrote it, the report says so with the cause. A limit is named only when a limit stopped the call.
 export const FALLBACK_REASONS = {
   not_ready: 'Tenjin is not set up and funded yet',
   refused: 'Tenjin could not start the writer',
@@ -385,8 +385,8 @@ export const FALLBACK_REASONS = {
   parse: 'the writer\'s answer could not be read',
   other: 'the writer did not finish',
 };
-export const fallbackLine = (cause) => `Opus wrote this round's answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
-// The lines of the rounds that Opus wrote as a fallback and no report showed yet.
+export const fallbackLine = (cause) => `Sonnet wrote this round's answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
+// The lines of the rounds that Sonnet wrote as a fallback and no report showed yet.
 export const writingLines = (state) => [...new Set(((state.writing || {}).rounds || []).filter((r) => r.fallback && !r.reported).map((r) => fallbackLine(r.fallback)))];
 export function markWritingLines(state, text) {
   for (const r of ((state.writing || {}).rounds || [])) if (r.fallback && !r.reported && text.includes(fallbackLine(r.fallback))) r.reported = true;

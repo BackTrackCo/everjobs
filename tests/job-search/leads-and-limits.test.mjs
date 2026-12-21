@@ -127,7 +127,7 @@ test('the intros for a round\'s new leads come from one writer call, fit their c
   await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
   runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' }, resumeText: 'Ada builds compilers.' })]);
   const req = runJobs(home, ['write-prompt', '--leads', 'x']).json;
-  assert.equal(req.model, 'opus');
+  assert.equal(req.model, 'sonnet');
   assert.match(req.prompt, /under 300 characters/);
   assert.match(req.prompt, /"channel":"x"/);
   assert.match(req.prompt, /"channel":"email"/);

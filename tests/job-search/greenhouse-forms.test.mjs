@@ -147,10 +147,10 @@ test('a writer answer that is not JSON is refused at once on the single-job and 
   fs.writeFileSync(qf, JSON.stringify(j.questions));
   fs.writeFileSync(bad, 'I cannot answer this.');
   const before = writerTrace(j.key);
-  const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'sonnet', '--fallback', 'parse', '--spent', '212000');
   assert.notEqual(one.code, 0, one.stdout);
   assert.equal(writerTrace(j.key), before, 'the single-job hand-in records nothing');
-  const round = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  const round = J('write-result', '--round', '--result', bad, '--writer', 'sonnet', '--fallback', 'parse', '--spent', '212000');
   assert.notEqual(round.code, 0, round.stdout);
   assert.equal(writerTrace(j.key), before, 'the round hand-in records nothing');
   // a null for the field is a question for the person, not a failure

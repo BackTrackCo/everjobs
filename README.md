@@ -31,7 +31,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 | Jobs | Public company boards (Greenhouse, Lever, Ashby), Hacker News "Who is hiring?", Y Combinator jobs, freelance boards when you ask for freelance work, web search | Also LinkedIn, Indeed and other job boards, hiring posts on X, and Upwork projects |
 | People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
 | Events | Public event pages | Also the web, and posts on X and LinkedIn |
-| Writing | Claude Opus drafts answers, cover letters in text fields and outreach | Tenjin’s writer does the same work, leaving more of your Claude plan available |
+| Writing | Claude Sonnet drafts answers, cover letters in text fields and outreach | Tenjin’s writer does the same work, leaving more of your Claude plan available |
 
 To search one company's board, name it. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
 
@@ -64,7 +64,7 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 - Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer. Plugin updates leave them as they are.
 - Searches send search terms, companies and location. Tenjin, if you use it, also receives LinkedIn links, past employers and candidate profiles. If Tenjin is ready and your resume is a LinkedIn link, Tenjin reads it without asking first.
-- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
+- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules to Claude Sonnet or, with paid writing enabled, Tenjin’s writer. Claude Sonnet can also take over if the paid call fails.
 - Samples saved under the old summary system stay private until you approve excerpts. Each writing request can include up to 200 actual words from the examples you review, including in unattended runs. Editing a sample requires a new review. Ask to stop sharing or remove your samples at any time.
 - Each application sends what the form asks for to that employer.
 - Intro emails go from your Gmail, and only to an address published in the hiring post. By default, you see each batch and tick the ones to send. You can let it send them without asking, within your rules.

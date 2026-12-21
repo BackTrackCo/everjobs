@@ -128,7 +128,7 @@ test('format-matched passages stay quoted, bounded across the round and separate
   assert.ok(Object.values(both).join(' ').split(/\s+/).length <= 200);
   const q = J('ask', 'writing-excerpts').json;
   assert.deepEqual(qs.validateAsk(q), []);
-  assert.match(q.questions[0].question, /Claude Opus.*paid writing.*Tenjin/);
+  assert.match(q.questions[0].question, /Claude Sonnet.*paid writing.*Tenjin/);
   assert.equal(q.questions[0].options[0].label, 'Keep private');
   reset();
 });

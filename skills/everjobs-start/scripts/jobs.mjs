@@ -198,23 +198,25 @@ function budgetNote() {
 }
 // ---- one writer chooser for every prompt a writer or the parent writes ---------------------------------------------------------------------
 // With writing off the request is printed as it was. With writing on and Tenjin ready it is one part for the Tenjin subagent tool's paid-writer
-// door (the same prompt and the same result); anything else is the Opus call, with the cause for the report line.
+// door (the same prompt and the same result); anything else is the Sonnet call, with the cause for the report line.
 // 80% of the person's live per-call limit, read each time; never changed here.
 const liveRoundLimit = () => roundLimitCents(readPerCallUsd());
 function chooseWriter(req, counts = {}, partial = false) {
   const st = loadState();
   if (!featuresOf(st).includes('writing')) return partial ? {} : req;
   const body = partial ? {} : req;
-  if ((st.tenjin || {}).status !== 'ready') return { writer: 'opus', fallback: 'not_ready', ...body, next: 'make the Opus call as printed, then record it with --writer opus --fallback not_ready on the result command' };
+  if ((st.tenjin || {}).status !== 'ready') return { writer: 'sonnet', fallback: 'not_ready', ...body, next: 'make the Sonnet call as printed, then record it with --writer sonnet --fallback not_ready on the result command' };
   const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens(undefined, counts) + Math.ceil((counts.postingChars || 0) / 4) });
-  if (estimateCents > liveRoundLimit()) return { writer: 'opus', fallback: 'needs_approval', ...body, next: 'this one call is over the paid writer\'s per-call share: make the Opus call as printed, then record it with --writer opus --fallback needs_approval' };
-  return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
+  if (estimateCents > liveRoundLimit()) return { writer: 'sonnet', fallback: 'needs_approval', ...body, next: 'this one call is over the paid writer\'s per-call share: make the Sonnet call as printed, then record it with --writer sonnet --fallback needs_approval' };
+  return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], sonnet: { model: 'sonnet', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Sonnet call and record it with --writer sonnet --fallback <cause> (--spent for money that was spent)' };
 }
+// `opus` is the old name of the Sonnet call: a session that started before the update still sends it.
+const writerName = (v) => (v === undefined || v === 'opus' ? 'sonnet' : String(v));
 // The result commands take the writer, the spend and the fallback cause the way `J write-result --round` does.
 function writerFlags(flags) {
-  const writer = flags.writer === undefined ? 'opus' : String(flags.writer);
-  if (!['opus', 'neon'].includes(writer)) return { error: '--writer neon|opus' };
-  if (flags.fallback !== undefined && (writer !== 'opus' || !FALLBACK_REASONS[flags.fallback])) return { error: `--fallback goes with --writer opus and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` };
+  const writer = writerName(flags.writer);
+  if (!['sonnet', 'neon'].includes(writer)) return { error: '--writer neon|sonnet' };
+  if (flags.fallback !== undefined && (writer !== 'sonnet' || !FALLBACK_REASONS[flags.fallback])) return { error: `--fallback goes with --writer sonnet and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` };
   if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return { error: '--spent is the settled amount in atomic USDC units (6 decimals)' };
   return { writer, fallback: flags.fallback || null, spent: flags.spent, cents: flags.spent === undefined ? null : Number(flags.spent) / 10000 };
 }
@@ -316,12 +318,12 @@ function roundWriterFallback(part, flags, gaps) {
   return {
     ok: false,
     fallback: 'parse',
-    next: `send this part to the Opus call, then J write-result --round --result <file>${partFlag} --writer opus --fallback parse${spendFlag}`,
+    next: `send this part to the Sonnet call, then J write-result --round --result <file>${partFlag} --writer sonnet --fallback parse${spendFlag}`,
     ...(gaps ? { incomplete: gaps.slice(0, 10) } : {}),
   };
 }
-const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Opus call, then record it with --writer opus --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
-// An Opus answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
+const unreadWriterResult = (wf) => ({ ok: false, fallback: 'parse', next: `send this to the Sonnet call, then record it with --writer sonnet --fallback parse${wf.cents ? ` --spent ${wf.spent}` : ''}` });
+// A Sonnet answer to `J write-result` that is not JSON is refused and nothing is recorded: no job changes, no spend is added and a round part stays
 // open, so the same command with a new answer saves it once. A job whose writing never comes in stays due for the next round.
 const refusedWriterResult = { error: 'the writer\'s answer is not JSON, so nothing was saved', next: 'make the same writer call again in this turn, then run this same command with the new result' };
 function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
@@ -330,7 +332,7 @@ function noteWriter(s, wf, { answers = 0, applications = 0, intros = 0 } = {}) {
   recordSpend(s, 'writing', wf.cents);
 }
 // A result recorded with no writer flag at all, with writing off, is not in the writing ledger (nothing changes for a person who never turned it on).
-const flagsAbsent = (wf) => wf.writer === 'opus' && !wf.fallback && wf.cents === null && !featuresOf(loadState()).includes('writing');
+const flagsAbsent = (wf) => wf.writer === 'sonnet' && !wf.fallback && wf.cents === null && !featuresOf(loadState()).includes('writing');
 // The limit ask for a person whose limits are their own: read-only, from Tenjin's live values, attended turns only.
 function limitAskNow(attendedFlag = true) {
   if (!attendedFlag || (batch.isActive() && batch.batchMode() === 'unattended')) return null;
@@ -479,7 +481,7 @@ function featureSwitch(feature, sub) {
       dropFeature(s, feature);
       return feature === 'contacts' ? stopWeeklyContacts(s) : {};
     });
-    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay', writing: 'Opus writes from the next round; the budget stays as it is' }[feature];
+    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay', writing: 'Sonnet writes from the next round; the budget stays as it is' }[feature];
     return out({ ...res, feature, on: false, next });
   }
   if (sub === 'on') {
@@ -1462,7 +1464,7 @@ const commands = {
       : 'In an attended turn ask once with J ask writing-sample. Run J writing sample add --text|--file <file>|--from-resume (use --format email for outreach) and follow its next, or J writing sample skip. Run this command again. A woken turn asks nothing.';
     const emit = (o, code) => out({ ...o, ...(askWritingSample ? { askWritingSample } : {}) }, code);
     // Every writer prompt but the round's goes through the one chooser: writing off prints it as it was; with writing on, a ready Tenjin gets the
-    // paid writer's call in one part, and anything else the Opus call with its fallback cause. `counts` sizes the estimate.
+    // paid writer's call in one part, and anything else the Sonnet call with its fallback cause. `counts` sizes the estimate.
     const chosen = (req, counts) => emit(chooseWriter(req, counts));
     if (flags.round) {
       // One writer call per round: the sheets that need writing, the new leads and the contacts that can be messaged.
@@ -1476,16 +1478,16 @@ const commands = {
       try {
         if (waits && !sheets.length) return emit({ nothing: true, note: 'the messages wait for the first name of the person', next: NAME_NEXT });
         const req = buildRoundRequest({ sheets, leads, intros, profile });
-        // Writing off: today's Opus call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
-        // limit, with the same prompt and the same JSON result; Opus is the fallback for any part that does not come back written.
-        if (!featuresOf(st).includes('writing')) return outN({ writer: 'opus', ...req });
-        if ((st.tenjin || {}).status !== 'ready') return outN({ writer: 'opus', fallback: 'not_ready', ...req, next: 'make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback not_ready' });
+        // Writing off: today's Sonnet call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
+        // limit, with the same prompt and the same JSON result; Sonnet is the fallback for any part that does not come back written.
+        if (!featuresOf(st).includes('writing')) return outN({ writer: 'sonnet', ...req });
+        if ((st.tenjin || {}).status !== 'ready') return outN({ writer: 'sonnet', fallback: 'not_ready', ...req, next: 'make the Sonnet call as printed, then J write-result --round --result <file> --writer sonnet --fallback not_ready' });
         const limit = liveRoundLimit();
         const split = splitRound({ sheets, leads, intros }, limit);
-        if (split.some((w) => w.estimateCents > limit)) return outN({ writer: 'opus', fallback: 'needs_approval', ...req, next: 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback needs_approval' });
+        if (split.some((w) => w.estimateCents > limit)) return outN({ writer: 'sonnet', fallback: 'needs_approval', ...req, next: 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: make the Sonnet call as printed, then J write-result --round --result <file> --writer sonnet --fallback needs_approval' });
         const ids = issueParts(split);
         const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
-        return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
+        return outN({ writer: 'neon', parts, sonnet: { model: 'sonnet', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model sonnet call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer sonnet --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
       } catch (e) {
         return outN({ nothing: true, note: e.message });
       }
@@ -1517,11 +1519,11 @@ const commands = {
   async 'write-result'([key], flags) {
     if (flags.round) {
       const profile = readProfile();
-      // Who wrote the part (`neon` or the Opus call, the default), what a paid writer job settled at (`--spent`, in atomic USDC units, even on a job that
-      // stopped), and why Opus wrote a part that the paid writer was meant to (`--fallback`).
-      const writer = flags.writer === undefined ? 'opus' : String(flags.writer);
-      if (!['opus', 'neon'].includes(writer)) return out({ error: 'write-result --round --result <file> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>]' }, 2);
-      if (flags.fallback !== undefined && (writer !== 'opus' || !FALLBACK_REASONS[flags.fallback])) return out({ error: `--fallback goes with --writer opus and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` }, 2);
+      // Who wrote the part (`neon` or the Sonnet call, the default), what a paid writer job settled at (`--spent`, in atomic USDC units, even on a job that
+      // stopped), and why Sonnet wrote a part that the paid writer was meant to (`--fallback`).
+      const writer = writerName(flags.writer);
+      if (!['sonnet', 'neon'].includes(writer)) return out({ error: 'write-result --round --result <file> [--writer neon|sonnet] [--spent <atomic>] [--fallback <cause>]' }, 2);
+      if (flags.fallback !== undefined && (writer !== 'sonnet' || !FALLBACK_REASONS[flags.fallback])) return out({ error: `--fallback goes with --writer sonnet and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` }, 2);
       if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return out({ error: '--spent is the settled amount in atomic USDC units (6 decimals)' }, 2);
       const cents = flags.spent === undefined ? null : Number(flags.spent) / 10000;
       const state = loadState();
@@ -1538,7 +1540,7 @@ const commands = {
         if (text === undefined) throw e; // a result file that is not there is a wrong command, not the writer's answer
         return out(refusedWriterResult, 2);
       }
-      // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
+      // The whole Neon part goes to Sonnet if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
         const gaps = roundGaps(state, r, flags.part === undefined ? undefined : Number(flags.part), rec);
         if (gaps.length) return out(roundWriterFallback(rec, flags, gaps), 4);
@@ -1583,7 +1585,7 @@ const commands = {
     let r;
     const asked = loadQuestions(flags.questions);
     try { r = parseWritingResult(fs.readFileSync(flags.result, 'utf8'), asked, profile); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
-    // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
+    // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Sonnet before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
     if (r.problems._) return out(refusedWriterResult, 2);

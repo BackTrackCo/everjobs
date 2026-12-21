@@ -21,7 +21,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate Task
 7. **Rules & consent:** Rules come only from the person's words (`J rules add --effect <e> --value <v> --words "<their words>"`); sending automatically reads the search as they set it. Record consents or approve writing only attended.
 8. **Browser subagent contract:** In every browser subagent's task (code sees no clicks): stay on the sheet URL and the handout's `hosts` (the first read may follow one link, apply.md step 2) and off the gate 4 hosts (copy that list into the task); submit only in an open batch after `J may-submit <key> <sheet hash>` says yes right before clicking; no `javascript_tool`; a complete sheet before any fill (`J sheet check <key> --live`), read back form values; no other tools unattended; never edit state/rules/answers/writing files. No Chrome tools: `J stop <key> --kind no_chrome_tools`.
 9. **Router boundary:** A refresh or an update changes no Tenjin setting. Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings or decline offers (a finder takes no offer: its paid searches go only through `J search paid`).
-10. **Model pins & caps:** Pin every subagent via Agent `model`: browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. No default cap: user rules set limits, and sets of 10 pace prepare and apply without lowering the total.
+10. **Model pins & caps:** Pin every subagent via Agent `model`: browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `sonnet`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. No default cap: user rules set limits, and sets of 10 pace prepare and apply without lowering the total.
 <!-- gates:end -->
 
 ## Start and recover
@@ -31,7 +31,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) TaskCreate Task
 - **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **Long routed commands:** run `J events route`, `J contacts route`, `J contacts warm` and `J search paid` with the Bash tool's `run_in_background: true`, start the Agent calls (each with its pinned Agent `model`) and other independent steps of the turn at once, and read the output after the background notification. A foreground routed round makes the turn's agents wait ("Initializing...").
 - **Tenjin & questions:** For `ask: money`, follow setup.md. Questions: references/questions.md has every rule (AskUserQuestion via `J ask <kind>`, never in an unattended turn: hold, notify). Missing form answers: `J ask facts` (after the pick, `J ask after-pick`).
-- **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
+- **Model:** run on Sonnet at medium effort or more. On another model, Opus included, or at less effort, say so once (`/model sonnet`).
 
 ## The round
 
@@ -41,7 +41,7 @@ On wake or user request, run `J work --commit` (`--unattended` on wake), handle 
 | --- | --- | --- |
 | `search_due`, `post_review`, `employer_page` | Subagents. Each uses only `J` commands to change state; a web finder also searches the web. | `references/search.md` |
 | `review_due`, `judgeWaits` | Slices: `J work --commit --groups`. | `references/search.md` (Slices) |
-| `prepare_due` | `J write-prompt --round` prints `writer`: `neon|opus`, for the current set of at most 10 jobs. | `references/prepare.md` |
+| `prepare_due` | `J write-prompt --round` prints `writer`: `neon|sonnet`, for the current set of at most 10 jobs. | `references/prepare.md` |
 | `apply_ready`, `fill_ready` | Browser subagents, one job per company board at a time (`J apply next --all`). | `references/apply.md` |
 | `open_ready`, `site_ready`, `site_applied` | The person applies: no browser subagent. `site_ready`: `J site show <key>`; `site_applied`: `J ask applied --key <key>`. | `references/apply.md` |
 | `referral_pending`, `referral_list` | `J ask referral` serves `referral_pending` only; the list is a page of `J ask after-pick`. | `references/questions.md` |

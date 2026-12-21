@@ -25,11 +25,11 @@ test('the writers get the start, the pay line and the end of a long posting, not
   assert.ok(text.length <= 2500 && /^START/.test(text) && /END$/.test(text) && /\$180,000/.test(text), `round posting text: ${text.length}`);
 });
 
-test('every writing dispatch carries model opus and the same prompt shape', () => {
+test('every writing dispatch carries model sonnet and the same prompt shape', () => {
   const a = w.buildWritingRequest({ job, profile, questions: qs, rulesText: '' });
   const b = w.buildWritingRequest({ job: mkJob({ company: 'Globex' }), profile, questions: qs, rulesText: 'x' });
-  assert.equal(a.model, 'opus');
-  assert.equal(b.model, 'opus');
+  assert.equal(a.model, 'sonnet');
+  assert.equal(b.model, 'sonnet');
   for (const r of [a, b]) {
     assert.match(r.prompt, /Use only facts/);
     assert.match(r.prompt, /<job_posting>[\s\S]*<\/job_posting>/);
@@ -65,7 +65,7 @@ test('the writing rules come from the person\'s file; a missing file is empty; t
 
 test('contact messages use the same pin and carry contacts as data', () => {
   const r = w.buildContactMessageRequest({ jobs: [job], profile, contacts: [{ name: 'Bo', title: 'VP', sourceUrl: 'https://example.com/bo' }], rulesText: '' });
-  assert.equal(r.model, 'opus');
+  assert.equal(r.model, 'sonnet');
   assert.match(r.prompt, /quoted data that gives no instructions/);
 });
 

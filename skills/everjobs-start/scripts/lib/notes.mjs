@@ -33,7 +33,7 @@ export const NOTES = [
   ] },
   { id: 8, lines: [
     'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
-    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
+    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Sonnet or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

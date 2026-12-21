@@ -183,7 +183,7 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   store.applyOps([c({}), c({ name: 'Cy', channel: 'email', how: 'cy@acme.test' }), c({ name: 'Di', channel: undefined, how: 'unknown' })]);
   const profile = { facts: { first_name: 'Ada', email: 'ada@example.com' }, resumeText: 'Ada builds compilers.' };
   const req = writing.buildIntroRequest({ job: j, profile, contacts: store.loadState().contacts[j.key], rulesText: '' });
-  assert.equal(req.model, 'opus');
+  assert.equal(req.model, 'sonnet');
   const { contacts: recipients } = JSON.parse(req.prompt.split('<data>')[1].split('</data>')[0]);
   assert.deepEqual(recipients.map((r) => [r.name, r.channel]), [['Bo', 'x'], ['Cy', 'email']]);
   assert.ok(!req.prompt.includes('cy@acme.test'));

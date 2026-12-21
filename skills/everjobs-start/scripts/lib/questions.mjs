@@ -263,7 +263,7 @@ export function eeoPlainQuestion({ fields = [], company = '' } = {}) {
 // Once, before the first writer call: the person's own writing, so the writer can match its style. Optional.
 export function writingSampleQuestion(profile = null) {
   const resume = profile ? givenResumeText(profile) : '';
-  return { questions: [q('Writing', 'Would you like the writer to match your voice? You can review short excerpts before sharing them with Claude Opus or, if paid writing is on, Tenjin’s writer.', [
+  return { questions: [q('Writing', 'Would you like the writer to match your voice? You can review short excerpts before sharing them with Claude Sonnet or, if paid writing is on, Tenjin’s writer.', [
     { label: 'Paste some of my writing (Recommended)', description: 'Paste an email, cover letter or post you wrote. Leave out private details.' },
     ...(resume ? [{ label: 'Use my resume', description: 'Preview an excerpt from your resume for vocabulary and tone.' }] : []),
     { label: 'Give a file', description: 'Drag in a file, or name a path.' },
@@ -273,7 +273,7 @@ export function writingSampleQuestion(profile = null) {
 
 // A separate choice because users of older versions agreed only to a summary.
 export function writingExcerptsQuestion() {
-  return { questions: [q('Excerpts', 'May I include the excerpts you just reviewed in future writing requests? Up to 200 of your actual words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can stop sharing at any time.', [
+  return { questions: [q('Excerpts', 'May I include the excerpts you just reviewed in future writing requests? Up to 200 of your actual words can go to Claude Sonnet or, with paid writing, to Tenjin’s writer. You can stop sharing at any time.', [
     { label: 'Keep private', description: 'Write without these excerpts. Keep the samples on this computer.' },
     { label: 'Share these excerpts', description: 'Use the matching examples for voice only. Changes will need a new review.' },
   ])] };

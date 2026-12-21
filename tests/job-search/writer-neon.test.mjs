@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { JOBS, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
 
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
-// otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
+// otherwise, and on any failure, Sonnet writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -39,39 +39,39 @@ const result = (j, name = 'round.json') => {
   return file;
 };
 
-test('writing off, or Tenjin not ready: J write-prompt --round prints today\'s Opus call, and an unready paid writer says why', async () => {
+test('writing off, or Tenjin not ready: J write-prompt --round prints today\'s Sonnet call, and an unready paid writer says why', async () => {
   const j = await fresh('ready', []);
   const off = J('write-prompt', '--round').json;
-  assert.deepEqual([off.writer, off.model, off.description], ['opus', 'opus', 'One writer call for the round']);
+  assert.deepEqual([off.writer, off.model, off.description], ['sonnet', 'sonnet', 'One writer call for the round']);
   assert.match(off.prompt, /"map":\[/);
   assert.equal(off.parts, undefined);
   assert.equal(off.fallback, undefined);
-  assert.equal(writing.WRITER_MODEL, 'opus');
-  // better writing on, but Tenjin is not ready: Opus writes, with its cause named for J write-result
+  assert.equal(writing.WRITER_MODEL, 'sonnet');
+  // better writing on, but Tenjin is not ready: Sonnet writes, with its cause named for J write-result
   await fresh('unfunded', ['writing']);
   const unready = J('write-prompt', '--round').json;
-  assert.deepEqual([unready.writer, unready.model, unready.fallback], ['opus', 'opus', 'not_ready']);
-  assert.match(unready.next, /--writer opus --fallback not_ready/);
+  assert.deepEqual([unready.writer, unready.model, unready.fallback], ['sonnet', 'sonnet', 'not_ready']);
+  assert.match(unready.next, /--writer sonnet --fallback not_ready/);
   assert.ok(j);
 });
 
-test('writing on and Tenjin ready: writer neon, the same prompt as the Opus call, one part that fits 80% of the per-call limit, Opus as the fallback', async () => {
+test('writing on and Tenjin ready: writer neon, the same prompt as the Sonnet call, one part that fits 80% of the per-call limit, Sonnet as the fallback', async () => {
   await fresh('ready', []);
-  const opus = J('write-prompt', '--round').json;
+  const sonnet = J('write-prompt', '--round').json;
   await fresh('ready', ['writing']);
   const r = J('write-prompt', '--round').json;
   assert.equal(r.writer, 'neon');
   assert.equal(r.parts.length, 1);
-  assert.equal(r.parts[0].prompt, opus.prompt, 'the prompt is the Opus call\'s, so only the writer changes');
+  assert.equal(r.parts[0].prompt, sonnet.prompt, 'the prompt is the Sonnet call\'s, so only the writer changes');
   assert.equal(r.parts[0].model, undefined, 'a paid-writer call carries no model field');
-  assert.deepEqual(r.parts[0].counts, opus.counts);
+  assert.deepEqual(r.parts[0].counts, sonnet.counts);
   assert.ok(r.parts[0].estimateCents > 0 && r.parts[0].estimateCents <= writing.roundLimitCents());
   assert.equal(writing.roundLimitCents(), 80, '80% of the $1 per-call limit');
-  assert.equal(r.opus.model, 'opus');
+  assert.equal(r.sonnet.model, 'sonnet');
   assert.match(r.next, /Tenjin `?subagent`? tool|Tenjin subagent tool|subagent tool/);
   assert.match(r.next, /\{neon: \{prompt, description\}\} and no other field/);
   assert.match(r.next, /no follow-up message to a worker/);
-  assert.equal(JSON.stringify(r).includes('subagent_type'), false, 'the worker type is left out, as the Opus call leaves it');
+  assert.equal(JSON.stringify(r).includes('subagent_type'), false, 'the worker type is left out, as the Sonnet call leaves it');
 });
 
 test('approved examples and profile facts reach both routes unchanged, and neither receives unapproved examples', async () => {
@@ -91,11 +91,11 @@ test('approved examples and profile facts reach both routes unchanged, and neith
     assert.ok(neon.parts[0].prompt.includes(fact));
     assert.ok(neon.parts[0].prompt.includes(j.key));
     store.updateState((s) => { s.money.features = []; });
-    const opus = J('write-prompt', '--round').json;
-    assert.equal(opus.writer, 'opus');
-    assert.equal(opus.prompt, neon.parts[0].prompt);
-    assert.equal(opus.askWritingSample, undefined);
-    assert.equal(opus.styleSummaryDue, undefined);
+    const sonnet = J('write-prompt', '--round').json;
+    assert.equal(sonnet.writer, 'sonnet');
+    assert.equal(sonnet.prompt, neon.parts[0].prompt);
+    assert.equal(sonnet.askWritingSample, undefined);
+    assert.equal(sonnet.styleSummaryDue, undefined);
     assert.equal(J('writing', 'sample', 'skip').code, 0);
     assert.ok(!J('write-prompt', '--round').json.prompt.includes(sample));
   } finally { J('writing', 'sample', 'remove'); }
@@ -103,7 +103,7 @@ test('approved examples and profile facts reach both routes unchanged, and neith
 
 test('unanswered questions about the applicant’s work hold an automatic application on either writer route', async () => {
   const fields = ['What did you own?', 'Which tools did you use?', 'How did you verify the work?', 'What changed?'];
-  for (const writer of ['opus', 'neon']) {
+  for (const writer of ['sonnet', 'neon']) {
     const j = await fresh('ready', writer === 'neon' ? ['writing'] : [], {
       questions: fields.map((label) => text(label, { type: 'textarea' })),
     });
@@ -124,7 +124,7 @@ test('unanswered questions about the applicant’s work hold an automatic applic
 });
 
 test('a fabricated metric goes back to the person on both routes without losing a valid answer or hiding paid spend', async () => {
-  for (const writer of ['opus', 'neon']) {
+  for (const writer of ['sonnet', 'neon']) {
     const first = await fresh('ready', writer === 'neon' ? ['writing'] : []);
     const second = await round(2);
     const prompt = J('write-prompt', '--round').json;
@@ -187,45 +187,45 @@ test('graph.json carries the paid writer\'s price rule, its tokens and what is a
   assert.equal(Math.round((prices.writerJobCents({ applications: 1 }) - 17.1) * 10) / 10, 2.8, 'about 2.8 cents for each application, its reasoning included');
 });
 
-test('a paid writer result goes through J write-result as the Opus result does, and its spend is recorded', async () => {
+test('a paid writer result goes through J write-result as the Sonnet result does, and its spend is recorded', async () => {
   const j = await fresh('ready', ['writing']);
   J('write-prompt', '--round');
   const r = J('write-result', '--round', '--result', result(j), '--writer', 'neon', '--spent', '240000');
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.writer, 'neon');
   const s = store.loadState();
-  assert.ok(s.jobs[j.key].drafts && s.jobs[j.key].drafts['Why this team?'] === 'I like compilers.' || s.jobs[j.key].sheet, 'the answer enters the sheet as an Opus answer does');
+  assert.ok(s.jobs[j.key].drafts && s.jobs[j.key].drafts['Why this team?'] === 'I like compilers.' || s.jobs[j.key].sheet, 'the answer enters the sheet as a Sonnet answer does');
   assert.equal(s.jobs[j.key].needsWriting, false);
   const [entry] = s.writing.rounds;
   assert.deepEqual([entry.writer, entry.answers, entry.applications, entry.cents, entry.fallback], ['neon', 1, 1, 24, null]);
   assert.deepEqual(s.paidCalls.map((c) => [c.need, c.cents]), [['writing', 24]], 'the measured month reads it');
   assert.equal(store.writingWeek(s, Date.now()).neon.cents, 24);
-  // the same result as an Opus call goes through the same path
+  // the same result as a Sonnet call goes through the same path
   const j2 = await round(2);
   const o = J('write-result', '--round', '--result', result(j2, 'o.json'));
-  assert.equal(o.json.writer, 'opus');
-  assert.equal(store.loadState().writing.rounds[1].writer, 'opus');
+  assert.equal(o.json.writer, 'sonnet');
+  assert.equal(store.loadState().writing.rounds[1].writer, 'sonnet');
 });
 
-test('a paid writer result that does not parse is not recorded: the part goes to Opus', async () => {
+test('a paid writer result that does not parse is not recorded: the part goes to Sonnet', async () => {
   const j = await fresh('ready', ['writing']);
   const bad = path.join(home, 'bad.json');
   fs.writeFileSync(bad, 'this is not json');
   const r = J('write-result', '--round', '--result', bad, '--writer', 'neon', '--spent', '10000');
   assert.equal(r.code, 4);
   assert.deepEqual([r.json.ok, r.json.fallback], [false, 'parse']);
-  assert.match(r.json.next, /--writer opus --fallback parse --spent 10000/);
+  assert.match(r.json.next, /--writer sonnet --fallback parse --spent 10000/);
   assert.equal((store.loadState().writing || { rounds: [] }).rounds.length, 0, 'nothing recorded');
   assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'the job still waits for its writer');
 });
 
-test('each fallback cause gives the Opus round, one report line with its cause, no waiting job, and the spend of a stopped job', async () => {
+test('each fallback cause gives the Sonnet round, one report line with its cause, no waiting job, and the spend of a stopped job', async () => {
   const causes = { not_ready: /Tenjin is not set up and funded yet/, refused: /Tenjin could not start the writer/, needs_approval: /a limit stopped the writer call/, stopped: /the writer stopped before it finished/, payment: /the Tenjin balance ran out/, parse: /the writer's answer could not be read/ };
   for (const [cause, re] of Object.entries(causes)) {
     const j = await fresh('ready', ['writing']);
-    const r = J('write-result', '--round', '--result', result(j), '--writer', 'opus', '--fallback', cause, ...(cause === 'stopped' ? ['--spent', '50000'] : []));
+    const r = J('write-result', '--round', '--result', result(j), '--writer', 'sonnet', '--fallback', cause, ...(cause === 'stopped' ? ['--spent', '50000'] : []));
     assert.equal(r.code, 0, r.stdout);
-    assert.deepEqual([r.json.writer, r.json.fallback], ['opus', cause]);
+    assert.deepEqual([r.json.writer, r.json.fallback], ['sonnet', cause]);
     const s = store.loadState();
     assert.equal(s.jobs[j.key].needsWriting, false, `${cause}: no job waits`);
     assert.equal(s.writing.rounds[0].fallback, cause);
@@ -249,7 +249,7 @@ test('J write-result rejects what it cannot place: an unknown writer or cause, a
   const j = await fresh('ready', ['writing']);
   const f = result(j);
   assert.equal(J('write-result', '--round', '--result', f, '--writer', 'gpt').code, 2);
-  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'opus', '--fallback', 'because').code, 2);
+  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'sonnet', '--fallback', 'because').code, 2);
   assert.equal(J('write-result', '--round', '--result', f, '--writer', 'neon', '--fallback', 'parse').code, 2);
   assert.equal(J('write-result', '--round', '--result', f, '--writer', 'neon', '--spent', 'lots').code, 2);
   assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'nothing was applied');
@@ -261,16 +261,24 @@ test('the scripts only print the paid writer\'s call: nothing under scripts/ mak
   assert.doesNotMatch(jobs, /\bsubagent\(|tools\/call/);
 });
 
-test('the writing ledger keeps the week: who wrote it, what it cost, and Opus rounds that a paid writer would have written', () => {
+test('a session from before the update still sends --writer opus: the round is saved as the Sonnet call', async () => {
+  const j = await fresh('ready', ['writing']);
+  const r = J('write-result', '--round', '--result', result(j), '--writer', 'opus', '--fallback', 'stopped');
+  assert.equal(r.code, 0, r.stdout);
+  assert.deepEqual([r.json.writer, r.json.fallback], ['sonnet', 'stopped']);
+  assert.equal(store.loadState().writing.rounds[0].writer, 'sonnet');
+});
+
+test('the writing ledger keeps the week: who wrote it, what it cost, and Sonnet rounds that a paid writer would have written', () => {
   const s = store.emptyState();
   const NOW = Date.now();
-  store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, NOW - 8 * 86400000);
-  store.recordWriting(s, { writer: 'opus', answers: 4, applications: 2, intros: 2 }, NOW - 2 * 86400000);
+  store.recordWriting(s, { writer: 'sonnet', answers: 6, applications: 3, intros: 1 }, NOW - 8 * 86400000);
+  store.recordWriting(s, { writer: 'sonnet', answers: 4, applications: 2, intros: 2 }, NOW - 2 * 86400000);
   store.recordWriting(s, { writer: 'neon', answers: 3, applications: 1, intros: 0, cents: 24 }, NOW - 86400000);
   const w = store.writingWeek(s, NOW);
-  assert.deepEqual(w.opus, { rounds: 1, answers: 4, applications: 2, intros: 2 }, 'a round older than a week is not this week\'s');
+  assert.deepEqual(w.sonnet, { rounds: 1, answers: 4, applications: 2, intros: 2 }, 'a round older than a week is not this week\'s');
   assert.deepEqual([w.neon.rounds, w.neon.cents], [1, 24]);
-  for (let i = 0; i < 400; i++) store.recordWriting(s, { writer: 'opus', answers: 1, applications: 1 }, NOW);
+  for (let i = 0; i < 400; i++) store.recordWriting(s, { writer: 'sonnet', answers: 1, applications: 1 }, NOW);
   assert.ok(s.writing.rounds.length <= 300, 'the ledger stays small');
 });
 
@@ -313,19 +321,19 @@ test('writing on and Tenjin ready: every writer path prints the paid writer\'s c
     const extraInTokens = writing.promptExtraTokens('', { ...counts, referral: name === 'referral' }) + context;
     assert.equal(r.parts[0].estimateCents, prices.writerJobCents({ ...counts, extraInTokens }), name);
     assert.ok(r.parts[0].estimateCents <= writing.roundLimitCents(), name);
-    assert.equal(r.opus.model, 'opus', name);
+    assert.equal(r.sonnet.model, 'sonnet', name);
     assert.match(r.next, /\{neon: \{prompt, description\}\} and no other field/, name);
     if (name === 'referral') assert.match(r.prompt, /at most 300 characters/, 'the referral prompt stays in the output');
     else assert.ok(r.parts[0].prompt, name);
   }
 });
 
-test('writing on, Tenjin not ready: every writer path prints the Opus call with the not_ready cause', async () => {
+test('writing on, Tenjin not ready: every writer path prints the Sonnet call with the not_ready cause', async () => {
   const j = await pathsSetup('unfunded', ['writing']);
   for (const [name, args] of promptPaths(j)) {
     const r = J(...args).json;
-    assert.deepEqual([r.writer, r.fallback], ['opus', 'not_ready'], name);
-    assert.match(r.next, /--writer opus --fallback not_ready/, name);
+    assert.deepEqual([r.writer, r.fallback], ['sonnet', 'not_ready'], name);
+    assert.match(r.next, /--writer sonnet --fallback not_ready/, name);
     assert.ok(r.prompt, name);
   }
 });
@@ -340,18 +348,18 @@ test('each result command records the writer, the spend and the fallback like th
   let s = store.loadState();
   assert.deepEqual([s.writing.rounds.at(-1).writer, s.writing.rounds.at(-1).intros, s.writing.rounds.at(-1).cents], ['neon', 1, 20]);
   assert.deepEqual(s.paidCalls.map((c) => [c.need, c.cents]), [['writing', 20]]);
-  // a paid result that does not read is not recorded and goes to Opus
+  // a paid result that does not read is not recorded and goes to Sonnet
   fs.writeFileSync(file, 'not json');
   const bad = J('intros', 'save', j.key, '--result', file, '--writer', 'neon', '--spent', '10000');
   assert.equal(bad.code, 4);
   assert.deepEqual([bad.json.ok, bad.json.fallback], [false, 'parse']);
   assert.equal(store.loadState().writing.rounds.length, 1, 'nothing recorded for the unread result');
-  // the Opus fallback on the leads path, and on the referral draft
+  // the Sonnet fallback on the leads path, and on the referral draft
   fs.writeFileSync(file, JSON.stringify({ 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }));
-  assert.equal(J('leads', 'save', '--result', file, '--writer', 'opus', '--fallback', 'payment').code, 0);
+  assert.equal(J('leads', 'save', '--result', file, '--writer', 'sonnet', '--fallback', 'payment').code, 0);
   s = store.loadState();
-  assert.deepEqual([s.writing.rounds.at(-1).writer, s.writing.rounds.at(-1).fallback], ['opus', 'payment']);
-  assert.match(money.writingLines(s).join(' '), /Opus wrote this round's answers, because the Tenjin balance ran out\./);
+  assert.deepEqual([s.writing.rounds.at(-1).writer, s.writing.rounds.at(-1).fallback], ['sonnet', 'payment']);
+  assert.match(money.writingLines(s).join(' '), /Sonnet wrote this round's answers, because the Tenjin balance ran out\./);
   const text = path.join(home, 'ref.txt');
   fs.writeFileSync(text, 'Hi Pat Placeholder, would you be willing to refer me for the engineering role at Acme Placeholder? Thank you.');
   assert.equal(J('referral', 'draft-save', 'acme placeholder', '--text', text, '--writer', 'neon', '--spent', '190000').code, 0);
@@ -385,7 +393,7 @@ const limitStubCall = (call, balanceCents = 50000) => {
 };
 const dropLimitStub = () => fs.rmSync(path.join(home, '.local', 'bin', 'tenjin'), { force: true });
 
-test('a paid result that is not JSON, or has no usable work, goes to Opus before any job changes state, on every path', async () => {
+test('a paid result that is not JSON, or has no usable work, goes to Sonnet before any job changes state, on every path', async () => {
   const j = await fresh('ready', ['writing']);
   const qf = path.join(home, 'qs.json');
   fs.writeFileSync(qf, JSON.stringify(QS));
@@ -396,7 +404,7 @@ test('a paid result that is not JSON, or has no usable work, goes to Opus before
     const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'neon', '--spent', '244059');
     assert.equal(one.code, 4, body);
     assert.equal(one.json.fallback, 'parse');
-    assert.match(one.json.next, /--writer opus --fallback parse --spent 244059/, 'the settled spend is carried into the Opus retry');
+    assert.match(one.json.next, /--writer sonnet --fallback parse --spent 244059/, 'the settled spend is carried into the Sonnet retry');
     const st = store.loadState();
     assert.equal(st.jobs[j.key].status, 'shortlisted', `${body}: the job is not stopped`);
     assert.equal(st.jobs[j.key].needsWriting, true);
@@ -410,29 +418,29 @@ test('a paid result that is not JSON, or has no usable work, goes to Opus before
     assert.equal(J('intros', 'save', j.key, '--result', bad, '--writer', 'neon', '--spent', '244059').code, 4);
     assert.equal(J('leads', 'save', '--result', bad, '--writer', 'neon', '--spent', '244059').code, 4);
   }
-  // the Opus retry records the carried spend once, and the job then moves on
+  // the Sonnet retry records the carried spend once, and the job then moves on
   const good = result(j, 'good2.json');
-  const retry = J('write-result', '--round', '--result', good, '--writer', 'opus', '--fallback', 'parse', '--spent', '244059');
+  const retry = J('write-result', '--round', '--result', good, '--writer', 'sonnet', '--fallback', 'parse', '--spent', '244059');
   assert.equal(retry.code, 0, retry.stdout);
   const s = store.loadState();
-  assert.deepEqual([s.writing.rounds[0].writer, s.writing.rounds[0].fallback, s.writing.rounds[0].cents], ['opus', 'parse', 24.4059]);
+  assert.deepEqual([s.writing.rounds[0].writer, s.writing.rounds[0].fallback, s.writing.rounds[0].cents], ['sonnet', 'parse', 24.4059]);
   assert.deepEqual(s.paidCalls.map((c) => c.cents), [24.4059], 'the spend is in the record exactly once');
 });
 
-test('parts are sized from the live per-call limit: work that cannot fit one part goes straight to Opus, and a limit the person kept is never changed', async () => {
+test('parts are sized from the live per-call limit: work that cannot fit one part goes straight to Sonnet, and a limit the person kept is never changed', async () => {
   await fresh('ready', ['writing']);
   limitStubCall(1);
   assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $1 limit takes the part');
   limitStubCall(0.2);
   const r = J('write-prompt', '--round').json;
-  assert.deepEqual([r.writer, r.fallback], ['opus', 'needs_approval'], 'the smallest part is over 80% of $0.20');
-  assert.match(r.next, /--writer opus --fallback needs_approval/);
-  assert.ok(r.prompt, 'the Opus call is printed');
+  assert.deepEqual([r.writer, r.fallback], ['sonnet', 'needs_approval'], 'the smallest part is over 80% of $0.20');
+  assert.match(r.next, /--writer sonnet --fallback needs_approval/);
+  assert.ok(r.prompt, 'the Sonnet call is printed');
   // the single-prompt paths use the same live limit
   const j = Object.values(store.loadState().jobs)[0];
   store.updateState((s) => { s.contacts[j.key] = [{ name: 'Person A', title: 'CTO', sourceUrl: 'https://example.test/a', how: 'DM', cares: 'speed', channel: 'x' }]; });
   const intros = J('write-prompt', '--intros', j.key).json;
-  assert.deepEqual([intros.writer, intros.fallback], ['opus', 'needs_approval']);
+  assert.deepEqual([intros.writer, intros.fallback], ['sonnet', 'needs_approval']);
   // a larger limit is read live too
   limitStubCall(0.3);
   assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $0.30 limit holds a single sheet');
@@ -461,7 +469,7 @@ test('with no paid feature on there is no runway, no top-up ask and no runway li
 });
 
 // ---- review round 2: results checked against the requested work, and one source of truth for the features ---------------------------------
-test('a paid round result is checked against the work asked: an empty answer object or a missing required field goes to Opus whole, an optional field may be empty', async () => {
+test('a paid round result is checked against the work asked: an empty answer object or a missing required field goes to Sonnet whole, an optional field may be empty', async () => {
   const j = await fresh('ready', ['writing']);
   const bad = path.join(home, 'gap.json');
   // an empty answer object for a requested job: not a success, the job is not stopped, nothing is recorded
@@ -470,7 +478,7 @@ test('a paid round result is checked against the work asked: an empty answer obj
   assert.equal(r.code, 4, r.stdout);
   assert.equal(r.json.fallback, 'parse');
   assert.ok(r.json.incomplete.length > 0, 'the gaps are named');
-  assert.match(r.json.next, /--writer opus --fallback parse --spent 244059/, 'the settled spend is carried into the retry');
+  assert.match(r.json.next, /--writer sonnet --fallback parse --spent 244059/, 'the settled spend is carried into the retry');
   let s = store.loadState();
   assert.equal(s.jobs[j.key].status, 'shortlisted', 'the job is not stopped');
   assert.equal((s.writing || { rounds: [] }).rounds.length, 0);
@@ -489,7 +497,7 @@ test('a paid round result is checked against the work asked: an empty answer obj
   assert.equal(o.code, 0, o.stdout);
 });
 
-test('a paid single-job result with one answer and a required one missing goes to Opus, and the job is not stopped', async () => {
+test('a paid single-job result with one answer and a required one missing goes to Sonnet, and the job is not stopped', async () => {
   const j = await fresh('ready', ['writing']);
   const qf = path.join(home, 'qs2.json');
   const two = [text('Why this team?', { type: 'textarea', maxLength: 300 }), text('What excites you?', { type: 'textarea', maxLength: 300 })];
@@ -499,14 +507,14 @@ test('a paid single-job result with one answer and a required one missing goes t
   const r = J('write-result', j.key, '--questions', qf, '--result', part, '--writer', 'neon', '--spent', '244059');
   assert.equal(r.code, 4, r.stdout);
   assert.equal(r.json.fallback, 'parse');
-  assert.match(r.json.next, /--writer opus --fallback parse --spent 244059/);
+  assert.match(r.json.next, /--writer sonnet --fallback parse --spent 244059/);
   const s = store.loadState();
   assert.equal(s.jobs[j.key].status, 'shortlisted');
   assert.deepEqual(s.held.filter((h) => h.reason === 'stopped'), []);
   assert.equal((s.writing || { rounds: [] }).rounds.length, 0);
 });
 
-test('a paid single-job result with an explicit null keeps the job: the field is asked of the person, as in a round, and no Opus retry runs', async () => {
+test('a paid single-job result with an explicit null keeps the job: the field is asked of the person, as in a round, and no Sonnet retry runs', async () => {
   const j = await fresh('ready', ['writing']);
   const qf = path.join(home, 'qs3.json');
   fs.writeFileSync(qf, JSON.stringify([text('Why this team?', { type: 'textarea', maxLength: 300 }), text('Your zip code?', { type: 'textarea', maxLength: 300 })]));
@@ -514,7 +522,7 @@ test('a paid single-job result with an explicit null keeps the job: the field is
   fs.writeFileSync(part, JSON.stringify({ 'Why this team?': 'I like compilers.', 'Your zip code?': null }));
   const r = J('write-result', j.key, '--questions', qf, '--result', part, '--writer', 'neon', '--spent', '244059');
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.fallback, undefined, 'no Opus retry');
+  assert.equal(r.json.fallback, undefined, 'no Sonnet retry');
   const s = store.loadState();
   assert.deepEqual(s.jobs[j.key].drafts, { 'Why this team?': 'I like compilers.', 'Your zip code?': null }, 'the null field waits for the person');
   assert.equal(s.jobs[j.key].status, 'shortlisted', 'the job is not stopped');
@@ -568,7 +576,7 @@ test('with no choice at all a ready Tenjin runs nothing paid, whatever the weekl
 });
 
 // ---- review round 3: a part is checked against its own saved work; a dropdown left for the person needs no answer ----------------------------
-test('three one-job parts: three complete results saved in order are all accepted, and a part that misses its own work still goes to Opus', async () => {
+test('three one-job parts: three complete results saved in order are all accepted, and a part that misses its own work still goes to Sonnet', async () => {
   const j1 = await fresh('ready', ['writing']);
   const j2 = await round(2);
   const j3 = await round(3);
@@ -583,10 +591,10 @@ test('three one-job parts: three complete results saved in order are all accepte
   const p = J('write-prompt', '--round').json;
   assert.equal(p.writer, 'neon');
   assert.equal(p.parts.length, 3);
-  // part 2 and part 3 each miss their own work first: Opus gets the whole part and nothing is recorded
+  // part 2 and part 3 each miss their own work first: Sonnet gets the whole part and nothing is recorded
   const empty = path.join(home, 'p-empty.json');
   fs.writeFileSync(empty, JSON.stringify({ map: {}, answers: {} }));
-  assert.equal(J('write-result', '--round', '--result', empty, '--writer', 'neon', '--part-id', p.parts[1].id).code, 4, 'a part that misses its own work goes to Opus');
+  assert.equal(J('write-result', '--round', '--result', empty, '--writer', 'neon', '--part-id', p.parts[1].id).code, 4, 'a part that misses its own work goes to Sonnet');
   // the complete results go through in order: saving part 1 does not change what part 2 and part 3 are checked against
   const order = [j1, j2, j3];
   const jobsOfPart = p.parts.map((x) => x.part);
@@ -724,7 +732,7 @@ test('simultaneous hand-ins of the same part record the result and settled spend
   assert.deepEqual(state.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
 });
 
-test('an incomplete or unreadable Neon part names the same part id in the Opus retry', async () => {
+test('an incomplete or unreadable Neon part names the same part id in the Sonnet retry', async () => {
   const job = await fresh('ready', ['writing']);
   const { id } = J('write-prompt', '--round').json.parts[0];
   const badFile = path.join(home, 'fallback-part.json');
@@ -733,39 +741,39 @@ test('an incomplete or unreadable Neon part names the same part id in the Opus r
     const retry = J('write-result', '--round', '--result', badFile, '--part-id', id, '--writer', 'neon', '--spent', '212000');
     assert.equal(retry.code, 4, retry.stdout);
     assert.equal(retry.json.fallback, 'parse');
-    assert.match(retry.json.next, /--part-id (r\d+p\d+) --writer opus --fallback parse --spent 212000/);
+    assert.match(retry.json.next, /--part-id (r\d+p\d+) --writer sonnet --fallback parse --spent 212000/);
     assert.equal(retry.json.next.match(/--part-id (\S+)/)[1], id);
     assert.deepEqual(store.loadState().paidCalls, []);
   }
 
   const retry = J('write-result', '--round', '--result', badFile, '--part-id', id, '--writer', 'neon', '--spent', '212000');
-  const opusFlags = retry.json.next.split(' --result <file> ')[1].split(' ');
-  const file = result(job, 'opus-retry.json');
-  const saveOpus = () => J('write-result', '--round', '--result', file, ...opusFlags);
-  assert.equal(saveOpus().code, 0);
-  assert.equal(saveOpus().json.alreadySaved, true);
+  const sonnetFlags = retry.json.next.split(' --result <file> ')[1].split(' ');
+  const file = result(job, 'sonnet-retry.json');
+  const saveSonnet = () => J('write-result', '--round', '--result', file, ...sonnetFlags);
+  assert.equal(saveSonnet().code, 0);
+  assert.equal(saveSonnet().json.alreadySaved, true);
   const state = store.loadState();
   assert.equal(state.roundParts.issued.find((part) => part.id === id).done, true);
-  assert.deepEqual(state.writing.rounds.map(({ writer, fallback, cents }) => [writer, fallback, cents]), [['opus', 'parse', 21.2]]);
+  assert.deepEqual(state.writing.rounds.map(({ writer, fallback, cents }) => [writer, fallback, cents]), [['sonnet', 'parse', 21.2]]);
   assert.deepEqual(state.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
 });
 
-test('a paid writer\'s settled spend is recorded once: refused Opus answers record nothing, the same command with an answer that reads saves the part and its spend, and a replay adds nothing', async () => {
+test('a paid writer\'s settled spend is recorded once: refused Sonnet answers record nothing, the same command with an answer that reads saves the part and its spend, and a replay adds nothing', async () => {
   const job = await fresh('ready', ['writing']);
   const { id } = J('write-prompt', '--round').json.parts[0];
-  const bad = path.join(home, 'opus-unread.txt');
+  const bad = path.join(home, 'sonnet-unread.txt');
   fs.writeFileSync(bad, 'I cannot answer this.');
-  // the paid writer's answer does not read: the Opus call it prints carries the part id and the settled spend
+  // the paid writer's answer does not read: the Sonnet call it prints carries the part id and the settled spend
   const neon = J('write-result', '--round', '--result', bad, '--part-id', id, '--writer', 'neon', '--spent', '212000');
   assert.equal(neon.code, 4, neon.stdout);
-  const opusFlags = neon.json.next.split(' --result <file> ')[1].split(' ');
-  const handIn = (file) => J('write-result', '--round', '--result', file, ...opusFlags);
-  for (let n = 0; n < 2; n++) assert.notEqual(handIn(bad).code, 0, 'an Opus answer that is not JSON is refused');
+  const sonnetFlags = neon.json.next.split(' --result <file> ')[1].split(' ');
+  const handIn = (file) => J('write-result', '--round', '--result', file, ...sonnetFlags);
+  for (let n = 0; n < 2; n++) assert.notEqual(handIn(bad).code, 0, 'a Sonnet answer that is not JSON is refused');
   let st = store.loadState();
   assert.deepEqual([st.paidCalls, st.writing, st.held], [[], undefined, []], 'nothing recorded');
   assert.deepEqual([st.jobs[job.key].status, st.jobs[job.key].needsWriting], ['shortlisted', true]);
   // the same command with an answer that reads saves the part and its spend once
-  const good = result(job, 'opus-after-refusal.json');
+  const good = result(job, 'sonnet-after-refusal.json');
   const saved = handIn(good);
   assert.equal(saved.code, 0, saved.stdout);
   assert.equal(saved.json.alreadySaved, undefined);
@@ -773,13 +781,13 @@ test('a paid writer\'s settled spend is recorded once: refused Opus answers reco
   assert.equal(handIn(good).json.alreadySaved, true);
   assert.equal(handIn(bad).json.alreadySaved, true, 'a late unreadable copy changes nothing either');
   st = store.loadState();
-  assert.deepEqual(st.writing.rounds.map(({ writer, fallback, cents }) => [writer, fallback, cents]), [['opus', 'parse', 21.2]]);
+  assert.deepEqual(st.writing.rounds.map(({ writer, fallback, cents }) => [writer, fallback, cents]), [['sonnet', 'parse', 21.2]]);
   assert.deepEqual(st.paidCalls.map(({ cents, n }) => [cents, n]), [[21.2, 1]]);
-  // one job's answers: a refused Opus answer records nothing, so the spend comes in once with the answer that reads
+  // one job's answers: a refused Sonnet answer records nothing, so the spend comes in once with the answer that reads
   const two = await round(2);
   const qf = path.join(home, 'one-qs.json');
   fs.writeFileSync(qf, JSON.stringify(QS));
-  const one = (file) => J('write-result', two.key, '--questions', qf, '--result', file, '--writer', 'opus', '--fallback', 'parse', '--spent', '100000');
+  const one = (file) => J('write-result', two.key, '--questions', qf, '--result', file, '--writer', 'sonnet', '--fallback', 'parse', '--spent', '100000');
   assert.notEqual(one(bad).code, 0);
   const answer = path.join(home, 'one-good.json');
   fs.writeFileSync(answer, JSON.stringify({ 'First name': 'Ada', 'Why this team?': 'I like compilers.' }));
@@ -788,11 +796,11 @@ test('a paid writer\'s settled spend is recorded once: refused Opus answers reco
   assert.deepEqual([st.writing.rounds.length, st.paidCalls.map(({ n }) => n)], [2, [2]]);
 });
 
-test('an Opus round that leaves a lead out hands back what is missing, the lead stays pending, and the prompt asks for every lead', async () => {
+test('a Sonnet round that leaves a lead out hands back what is missing, the lead stays pending, and the prompt asks for every lead', async () => {
   const j = await fresh('ready', ['writing']);
   store.updateState((s) => { s.leads = [{ url: 'hn:777', key: 'hn:777', source: 'hn', channel: 'email', author: 'poster', handle: null, email: 'jobs@acme.test', emailFromPost: true, employer: 'Acme', role: 'PM', place: '', excerpt: 'Acme hires.', postText: 'Acme hires.', status: 'new', intro: null, joinedJob: null }]; });
   const p = J('write-prompt', '--round').json;
-  const saved = J('write-result', '--round', '--result', result(j, 'noleads.json'), '--part-id', p.parts[0].id, '--writer', 'opus');
+  const saved = J('write-result', '--round', '--result', result(j, 'noleads.json'), '--part-id', p.parts[0].id, '--writer', 'sonnet');
   assert.equal(saved.code, 0, saved.stdout);
   assert.ok(saved.json.missing.some((m) => /hn:777/.test(m)), JSON.stringify(saved.json));
   assert.equal(store.loadState().leads.find((l) => l.url === 'hn:777').intro ?? null, null);

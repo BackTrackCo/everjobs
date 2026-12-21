@@ -194,7 +194,7 @@ test('one writer call per round covers the sheets, the new leads and the contact
   });
   const st = store.loadState();
   const req = writing.buildRoundRequest({ sheets: [{ job: st.jobs[b.key], fields: prep.writableFields(sheet).map((u) => writes.find((q) => q.label === u.label)) }], leads: st.leads, intros: [{ job: st.jobs[b.key], contacts: st.contacts[b.key] }], profile, rulesText: '' });
-  assert.equal(req.model, 'opus');
+  assert.equal(req.model, 'sonnet');
   assert.deepEqual(req.counts, { sheets: 1, leads: 1, intros: 1 });
   assert.equal((req.prompt.match(/<data>/g) || []).length, 1, 'one call');
   const result = writing.parseRoundResult(JSON.stringify({ answers: { [b.key]: { 'Why do you want to work here?': 'I like building careful systems.' } }, leads: { 'https://x.com/someone/status/1': { text: 'Hi, I saw your post.' } }, intros: { [b.key]: { 'Person A': { text: 'Hello Person A.' } } } }));

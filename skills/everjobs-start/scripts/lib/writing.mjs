@@ -12,7 +12,7 @@ import { cutEnds } from './boards.mjs';
 // The writers read a short cut of the posting (the start, a pay line and the end): the review reads it whole, the writer needs less.
 export const WRITER_TEXT_KEEP = 2500;
 
-export const WRITER_MODEL = 'opus';
+export const WRITER_MODEL = 'sonnet';
 
 // Removals stay in defaults-removed.json across upgrades, separate from the person's own rules and writing consent.
 // The last four defaults draw on career-ops (MIT). See NOTICE.md for sources and licence.
@@ -253,7 +253,7 @@ export function parseRoundResult(text) {
 
 // ---- the paid writer's calls ---------------------------------------------------------------------------------------------------
 // With the writing feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's `neon` door: the same prompt and
-// the same JSON result as the Opus call, so only the model changes. One call carries the work whose estimate fits 80% of the per-call limit; a
+// the same JSON result as the Sonnet call, so only the model changes. One call carries the work whose estimate fits 80% of the per-call limit; a
 // larger round splits by job into parts, one call each. The estimate is the price rule in graph.json.
 // 80% of the per-call limit: the person's live limit when it is known (`liveUsd`, a number), else the default the installer sets.
 // Count the shared brief, including the person's full rules and just the examples for this call.

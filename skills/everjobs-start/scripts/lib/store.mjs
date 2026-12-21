@@ -424,8 +424,8 @@ export function compactState(state, now = Date.now()) {
 
 
 // ---- the writing ledger -------------------------------------------------------------------------------------------------------------
-// One entry for each writer round: who wrote it (`neon` or `opus`), the counts of answers and intros, the settled cost of a Neon round in cents
-// (null when it was not read), and the cause when Opus wrote a round that the paid writer was meant to. The money asks and the report read it.
+// One entry for each writer round: who wrote it (`neon` or `sonnet`), the counts of answers and intros, the settled cost of a Neon round in cents
+// (null when it was not read), and the cause when Sonnet wrote a round that the paid writer was meant to. The money asks and the report read it.
 const WRITING_KEEP_MS = 60 * 86400000;
 const WRITING_MAX = 300;
 export function recordWriting(state, { writer, answers = 0, applications = 0, intros = 0, cents = null, fallback = null }, now = Date.now()) {
@@ -435,7 +435,7 @@ export function recordWriting(state, { writer, answers = 0, applications = 0, in
   return w.rounds[w.rounds.length - 1];
 }
 export function writingWeek(state, now = Date.now()) {
-  const sum = { opus: { rounds: 0, answers: 0, applications: 0, intros: 0 }, neon: { rounds: 0, answers: 0, applications: 0, intros: 0, cents: 0 } };
+  const sum = { sonnet: { rounds: 0, answers: 0, applications: 0, intros: 0 }, neon: { rounds: 0, answers: 0, applications: 0, intros: 0, cents: 0 } };
   for (const r of ((state.writing || {}).rounds || [])) {
     if (now - Date.parse(r.at) > 7 * 86400000 || !sum[r.writer]) continue;
     sum[r.writer].rounds += 1;

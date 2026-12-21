@@ -38,7 +38,7 @@ test('over 30 days after Stay free with a short first search, nothing at any mom
   for (let d = 0; d <= 30; d++) {
     const now = START + d * DAY;
     s.writing = { rounds: [] };
-    store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, now - DAY);
+    store.recordWriting(s, { writer: 'sonnet', answers: 6, applications: 3, intros: 1 }, now - DAY);
     assert.deepEqual(asksOn(s, now, false), [], `day ${d}: none in a woken turn`);
     for (const kind of asksOn(s, now, true)) { asked.push([d, kind]); s.money = money.recordAnswer(s, 'no', now, kind); }
   }
