@@ -6,4 +6,4 @@
 - Copied on: 2026-12-21.
 - Kept: one file, `bundle/libphonenumber-min.js`, as `libphonenumber-min.cjs`. The new ending makes Node read it as CommonJS inside this ES module package.
 - Changed: no code. The last line, which names a source map that is not shipped, stays as upstream has it.
-- Used only by `../../values.mjs`, to tell if two written forms are the same phone number.
+- Used only by `../../values.mjs`, to tell if two written forms are the same phone number, and which country a number is from.
