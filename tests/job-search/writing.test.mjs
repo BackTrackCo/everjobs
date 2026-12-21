@@ -196,7 +196,7 @@ test('the estimate counts the current brief, the remaining defaults and every ch
 });
 
 test('give the same project evidence to the writer in every application path, with distinct instructions for each format', () => {
-  const applicant = { ...profile, facts: { ...profile.facts, project_ledger: 'I built the import preview. Accounting checked the first file.' } };
+  const applicant = { ...profile, facts: { ...profile.facts, ledger: 'I built the import preview. Accounting checked the first file.' } };
   const job = mkJob({ desc: 'Help store staff recover from interrupted imports.' });
   const questions = [{ label: 'Cover letter' }, { label: 'What did you build?', maxLength: 200 }];
   const contacts = [{ name: 'Bo', channel: 'email', cares: 'reliable imports' }];
@@ -205,7 +205,7 @@ test('give the same project evidence to the writer in every application path, wi
   const round = w.buildRoundRequest({ sheets: [{ job, fields: questions }], intros: [{ job, contacts }], profile: applicant }).prompt;
   const messages = w.buildContactMessageRequest({ jobs: [job], profile: applicant, contacts }).prompt;
   for (const p of [form, round, intro, messages]) {
-    assert.ok(p.includes(applicant.facts.project_ledger));
+    assert.ok(p.includes(applicant.facts.ledger));
     assert.ok(p.includes(job.desc));
   }
   for (const p of [form, round]) {

@@ -720,26 +720,6 @@ test('J contacts count 0 stops the weekly picks: before the next batch, and with
   assert.equal(J('rules').json.find((r) => r.effect === 'contact_count').value, 5, 'the count rule is kept');
 });
 
-test('writing quotes include saved project facts once per round, also in budget estimates', async () => {
-  const writing = await import(`${S}writing.mjs`);
-  const detail = 'I compared the source and report. '.repeat(400);
-  const base = { frequency: 'daily', facts: { first_name: 'Pat' } };
-  const notes = { ...base, facts: { ...base.facts, project_analysis: detail } };
-  const tokens = Math.ceil(JSON.stringify({ project_analysis: detail }).length / 4);
-  assert.equal(writing.projectTokens(base), 0);
-  assert.equal(writing.projectTokens(notes), tokens);
-  const sheets = ['one', 'two'].map((key) => ({ job: { key }, fields: [{ label: 'Your example' }] }));
-  const [round] = writing.splitRound({ sheets, profile: notes });
-  const expected = prices.writerJobCents({ applications: 2, extraInTokens: writing.promptExtraTokens(undefined, { applications: 2 }) + tokens });
-  assert.equal(round.estimateCents, expected);
-  const month = prices.featureMonths(base, empty, NOW);
-  const next = prices.featureMonths(notes, empty, NOW);
-  assert.ok(next.writing > month.writing);
-  assert.equal(next.contacts, month.contacts);
-  assert.equal(next.sources, month.sources);
-  assert.ok(prices.featureDays(notes, empty, NOW).writing > prices.featureDays(base, empty, NOW).writing);
-});
-
 // ---- the amount: about 3 months of the picked features, in whole dollars, at least $5 ---------------------------------------------------
 test('fundAmount: 3 months of the picked features rounded up to a whole dollar, never below $5, for each pick', () => {
   const p = { frequency: 'daily' };

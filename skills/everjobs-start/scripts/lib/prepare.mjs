@@ -8,7 +8,6 @@ import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
 import { nextSet } from './sets.mjs';
-import { pendingProject, projectProfile } from './projects.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.
@@ -37,10 +36,6 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // read-back that failed) stays until the person or `J unpark` lifts it.
     liftSheetHolds(job);
     if (job.status === 'prepared') job.status = 'apply_ready';
-  } else if (pendingProject(job)) {
-    // A clarification is evidence. The unanswered field still prevents a fill or approval.
-    job.awaitingApproval = false;
-    liftSheetHolds(job);
   } else if ((job.sheet.unmapped || []).length && job.status === 'shortlisted') {
     // Fields nobody has mapped yet: the job waits for the round's writer call, never a hold that would keep that call away.
     job.needsWriting = true;
@@ -52,7 +47,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
     // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
     // the job as needs_facts, as before.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
-    if (attended && !job.sheet.unanswered.some((u) => u.project) && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
+    if (attended && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
       job.awaitingApproval = true;
       liftSheetHolds(job);
       return r;
@@ -121,31 +116,7 @@ export async function prepareInCode({ fetch, profile }) {
 
 // The writer's checked drafts, and null for each field it left null or wrote a draft for that failed its checks: the sheet asks the person
 // for a null one (a zip code, where they will work, pay in another currency), so one such field never stops the job.
-export function keepDrafts(job, r) {
-  const unanswered = Object.keys(r.problems).filter((l) => l !== '_');
-  job.drafts = { ...job.drafts, ...Object.fromEntries(unanswered.map((l) => [l, null])), ...r.drafts };
-  for (const label of [...unanswered, ...Object.keys(r.drafts)]) {
-    delete job.projectGaps?.[label];
-    if (Object.hasOwn(r.gaps || {}, label)) job.projectGaps = { ...job.projectGaps, [label]: r.gaps[label] };
-  }
-}
-
-// A single-field retry uses the same checks and accounting as the original round.
-// Its request id can be consumed only once, including after a restart.
-export function applyProjectDraft(job, reply, answers, profile) {
-  const q = reply.question;
-  // Even for an optional field the person actively asked to revise, require a result for this call.
-  const r = parseWritingResult(JSON.stringify(answers), [{ ...q, required: true }], projectProfile(profile, reply));
-  delete job.projectReplies[q.label];
-  // A second failure asks the person for the answer. Do not ask the same follow-up in a loop.
-  keepDrafts(job, { ...r, gaps: {} });
-  job.sheet = buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts });
-  checkJobSheet(job, null, profile);
-  bump(job);
-  const accepted = Object.keys(r.drafts).length;
-  return { written: 1, mapped: 0, acceptedAnswers: accepted, applications: accepted,
-    ...(accepted ? {} : { rejectedDrafts: [{ job: job.key, field: q.label, problems: r.problems[q.label] }] }) };
-}
+export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEntries(Object.keys(r.problems).filter((l) => l !== '_').map((l) => [l, null])), ...r.drafts });
 
 // The round's writer result for the sheets: each job's field mapping is checked and kept (with the context its choices rest on), its
 // drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
@@ -176,9 +147,9 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     res.acceptedAnswers += accepted;
     if (accepted) res.applications++;
     for (const [field, problems] of Object.entries(r.problems)) {
-      if (!r.gaps?.[field] && answers?.[key]?.[field] != null) (res.rejectedDrafts ||= []).push({ job: key, field, problems });
+      if (answers?.[key]?.[field] != null) (res.rejectedDrafts ||= []).push({ job: key, field, problems });
     }
-    keepDrafts(j, r);
+    j.drafts = keptDrafts(j.drafts, r);
     j.needsWriting = false;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };

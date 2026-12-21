@@ -257,8 +257,6 @@ export function applyOp(state, op) {
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (give it a score under ${g.judge.fit} and name the reason in line)'}`);
       if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
-      // A one-time clarification is useful only while its draft is pending.
-      if (g.terminal.includes(op.to) || op.to === 'submitted') delete job.projectReplies;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
       if (op.to === 'submitted') { job.fillReady = null; job.submitNow = null; job.inFlight = null; }

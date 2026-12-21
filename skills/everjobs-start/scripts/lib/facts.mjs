@@ -1,8 +1,6 @@
 import { normalizeQuestion } from './answers.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
-import { isBound, isWork, sourceOf } from './sheet.mjs';
-import { isProject, projectField, projectQuestion, projectReference, queueProject, withProject } from './projects.mjs';
-import { applyOp, bump } from './store.mjs';
+import { isBound, isWork } from './sheet.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
 // normalized label, is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
@@ -34,14 +32,12 @@ export function collectFacts(state, { raw = false } = {}) {
       if (!u.factKey && !u.live && !u.ask && !options.length) continue;
       const work = isWork(job, { ...form, label: u.label });
       const bound = !target && isBound(job, { ...form, label: u.label });
-      const id = u.project?.id || `${u.factKey ? `fact:${u.factKey}` : `q:${normalizeQuestion(u.label)}`}${bound ? `@${job.key}` : ''}`;
-      // Group by the missing detail, keeping each field's own id for stale replies.
-      const group = u.project ? u.project.key + ':' + u.project.missing : id;
-      const g = groups.get(group) || { id, label: u.label, factKey: u.factKey || null, ...(u.project ? { project: u.project } : {}), ...(work ? { work } : {}), ...(bound ? { bound } : {}), jobs: [] };
+      const id = `${u.factKey ? `fact:${u.factKey}` : `q:${normalizeQuestion(u.label)}`}${bound ? `@${job.key}` : ''}`;
+      const g = groups.get(id) || { id, label: u.label, factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, ...(u.project ? { projectId: u.project.id } : {}), company: job.company, title: job.title, at, label: u.label, type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
-      groups.set(group, g);
+      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, label: u.label, type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
+      groups.set(id, g);
     }
   }
   const list = [...groups.values()];
@@ -199,7 +195,7 @@ export function factPages(groups, opts = {}) {
     const dated = g.jobs.find((j) => j.parts) || g.jobs.find((j) => hasParts(j));
     const typeHint = dated && !likelyAnswers(g, opts).length ? ` Give ${dated.parts ? partsPhrase(dated.parts) : 'a date'}.` : '';
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
-    const lead = g.project ? projectQuestion(g.project) : (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
+    const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
     const who = g.factKey === 'salary_expectation' ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
     const question = clip(`${lead}${who}${typeHint}`, 280);
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));
@@ -208,7 +204,7 @@ export function factPages(groups, opts = {}) {
       id: g.id,
       ...(g.merged ? { covers: companiesOf(g.jobs) } : {}),
       question: { header, question, multiSelect: false, options: answers.map((a) => ({ label: a.label, description: a.description })) },
-      plan: { label: g.label, factKey: g.factKey, ...(g.project ? { project: g.project } : {}), ...(g.work ? { work: true } : {}), ...(g.merged ? { merged: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
+      plan: { label: g.label, factKey: g.factKey, ...(g.work ? { work: true } : {}), ...(g.merged ? { merged: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
     });
   }
   return pages;
@@ -260,46 +256,6 @@ export function splitShowable(pages, validate) {
 
 // How many questions wait, for the push: no mutation, the sheets as they are.
 export const waitingFactCount = (state) => collectFacts(state).flatMap(splitByOptions).length;
-
-// A reply to a project question and a correction to a visible draft use the same
-// rewrite. A correction identifies the exact job and field. A fact reply uses
-// the still-open question, including the id of the project the person saw.
-export function recordProjectReply(state, profile, id, value, flags, reviewing = false) {
-  const plan = !reviewing && state.factPlan?.[id];
-  const targets = reviewing ? [{ key: id, label: flags.label }] : (plan?.jobs || []).filter((t) =>
-    (flags.job === undefined || t.key === flags.job) && (flags.label === undefined || t.label === flags.label));
-  if (!targets.length || (targets.length > 1 && (flags.once || !plan.project))) {
-    throw new Error('Select the exact field with --job <job> and --label <field>. Run J ask facts for the current questions.');
-  }
-  const ref = flags.project ?? plan?.project?.key;
-  const existing = projectReference(ref, profile) ||
-    (ref === plan?.project?.key && projectReference(plan?.project?.name, profile));
-  const key = existing?.key ?? ref;
-  if (!isProject(key)) throw new Error('Use --project with a project_<short_name> key or an exact resume title.');
-  if (flags.once && flags.replace) throw new Error('A one-time detail cannot replace a saved fact.');
-  if (flags.reuse && (value || flags.once || flags.replace || !existing)) throw new Error('Use --reuse alone with an existing project.');
-  const next = flags.once || flags.reuse ? profile : withProject(profile, key, value, { replace: flags.replace });
-  for (const target of targets) {
-    const job = state.jobs[target.key];
-    const q = job?.questions?.find((x) => x.label === target.label);
-    const open = job?.sheet?.unanswered?.find((u) => u.label === target.label);
-    const isDraft = job?.sheet?.fields?.some((f) => f.label === target.label && f.tag === 'new_writing');
-    const waiting = open?.ask && !open.live && job.drafts?.[target.label] === null && open.project?.id === target.projectId;
-    if (!job || !['prepared', 'apply_ready'].includes(job.status) || job.inFlight || job.mayAt || job.fillReady ||
-        !projectField(q) || sourceOf(job, q)?.source !== 'none' || !(reviewing ? isDraft : waiting)) {
-      throw new Error('Expected a pending free-text question or a current draft. Check the sheet again.');
-    }
-    if (job.status === 'apply_ready') applyOp(state, { op: 'transition', key: job.key, to: 'prepared' });
-    job.drafts[q.label] = null;
-    queueProject(job, q.label, key, flags.once ? value : null);
-    delete state.approvals[job.key];
-    job.approvalShown = job.submitNow = null;
-    bump(job);
-  }
-  if (!reviewing) delete state.factPlan[id];
-  state.answerV = (state.answerV || 0) + 1;
-  return { profile: next, key, targets };
-}
 
 // Records one answer for the merged question: the profile fact (when it is one) and each job's own question as an earlier answer (for
 // that job only, when its answer depends on the job), then the sheets are rebuilt. A form whose own options do not hold the answer is named: its

@@ -419,12 +419,6 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   // A fact question never shares a call with the approval that follows it: the sheet the approval shows must be complete.
   const facts = [];
   const plainFacts = [];
-  if (sheet.unanswered?.some((u) => u.rewrite || u.project)) {
-    const pending = sheet.unanswered.some((u) => u.rewrite);
-    return { application, step: 'facts first', questions: [], plain: [],
-      next: pending ? 'J write-prompt --round has a project answer to rewrite. Follow prepare.md.' : 'Run J ask facts for the project question and record the reply with J facts answer.',
-      then: 'Run J ask approval --key <job> again with the completed sheet.' };
-  }
   for (const u of (sheet.unanswered || []).filter((x) => x.factKey || x.ack || x.live || x.ask)) {
     const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);

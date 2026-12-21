@@ -345,10 +345,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       } else if (options.length) {
         open = ask('a choice the profile does not answer');
       } else if (drafts[q.label] === null) {
-        const project = m.source === 'none' && !hasParts(q) && job.projectGaps?.[q.label];
-        if (m.source === 'none' && !hasParts(q) && job.projectReplies?.[q.label]) {
-          open = { label: q.label, why: 'waiting for the writer to use the project detail', rewrite: true };
-        } else open = ask('the writer could not answer it from the facts', project ? { project } : {});
+        open = ask('the writer could not answer it from the facts');
       } else if (drafts[q.label] !== undefined) {
         const problems = checkDraft(drafts[q.label], { limit: q.maxLength, profile });
         if (!problems.length) {
@@ -361,7 +358,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       }
     }
     if (value === undefined) {
-      if (open?.rewrite || (q.required && !(isEeo(q) && eeoMissing))) unanswered.push(open || { label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
+      if (q.required && !(isEeo(q) && eeoMissing)) unanswered.push(open || { label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
       continue;
     }
     // A field made of several controls carries each part's value, as the form spells it; an answer that does not match every part's own

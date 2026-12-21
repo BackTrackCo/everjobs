@@ -27,11 +27,11 @@ async function round(i = 1, over = {}) {
   await prep.prepareInCode({ fetch: null, profile });
   return j;
 }
-const fresh = async (status, features) => {
+const fresh = async (status, features, overrides = {}) => {
   store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing', 'roundParts']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status, balanceCents: 500 }, ...(features ? { money: { answer: 'pick', features } } : {}) }); });
   noReferrals();
   J('profile', 'set', JSON.stringify(profile));
-  return round();
+  return round(1, overrides);
 };
 const result = (j, name = 'round.json') => {
   const file = path.join(home, name);
@@ -74,11 +74,11 @@ test('writing on and Tenjin ready: writer neon, the same prompt as the Opus call
   assert.equal(JSON.stringify(r).includes('subagent_type'), false, 'the worker type is left out, as the Opus call leaves it');
 });
 
-test('approved examples and project facts reach both routes unchanged, and neither receives unapproved examples', async () => {
+test('approved examples and profile facts reach both routes unchanged, and neither receives unapproved examples', async () => {
   const j = await fresh('ready', ['writing']);
   const fact = 'I owned the importer and added a preview before the final write.';
   const sample = 'Why spend a morning untangling something that could take five minutes?';
-  J('fact', 'set', 'project_importer', fact);
+  J('fact', 'set', 'importer', fact);
   const review = J('writing', 'sample', 'add', '--text', sample).json;
   try {
     const before = J('write-prompt', '--round').json;
@@ -99,6 +99,28 @@ test('approved examples and project facts reach both routes unchanged, and neith
     assert.equal(J('writing', 'sample', 'skip').code, 0);
     assert.ok(!J('write-prompt', '--round').json.prompt.includes(sample));
   } finally { J('writing', 'sample', 'remove'); }
+});
+
+test('unanswered questions about the applicant’s work hold an automatic application on either writer route', async () => {
+  const fields = ['What did you own?', 'Which tools did you use?', 'How did you verify the work?', 'What changed?'];
+  for (const writer of ['opus', 'neon']) {
+    const j = await fresh('ready', writer === 'neon' ? ['writing'] : [], {
+      questions: fields.map((label) => text(label, { type: 'textarea' })),
+    });
+    assert.equal(J('profile', 'set', JSON.stringify({ ...profile, applyMode: 'auto_no_new' })).code, 0);
+    const prompt = J('write-prompt', '--round').json;
+    const file = path.join(home, 'missing-facts.json');
+    const values = (value) => ({ [j.key]: Object.fromEntries(fields.map((field) => [field, value])) });
+    fs.writeFileSync(file, JSON.stringify({ map: values('none'), answers: values(null) }));
+    const flags = writer === 'neon' ? ['--part-id', prompt.parts[0].id, '--spent', '180000'] : [];
+    const r = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
+    assert.equal(r.code, 0, r.stdout);
+    const job = store.loadState().jobs[j.key];
+    assert.deepEqual(job.missingFacts, fields);
+    assert.deepEqual(job.parked.reasons, ['needs_facts']);
+    assert.equal(job.sheet.passed, false);
+    assert.equal(prep.needsWriter(job.sheet), false);
+  }
 });
 
 test('a fabricated metric goes back to the person on both routes without losing a valid answer or hiding paid spend', async () => {
