@@ -184,10 +184,9 @@ test('intros: one writer call per job for the contacts with a channel, checked p
   const profile = { facts: { first_name: 'Ada', email: 'ada@example.com' }, resumeText: 'Ada builds compilers.' };
   const req = writing.buildIntroRequest({ job: j, profile, contacts: store.loadState().contacts[j.key], rulesText: '' });
   assert.equal(req.model, 'opus');
-  assert.match(req.prompt, /"name":"Bo"/);
-  assert.match(req.prompt, /"name":"Cy"/);
-  assert.doesNotMatch(req.prompt, /"name":"Di"/, 'a contact with no channel gets no intro');
-  assert.match(req.prompt, /under 300 characters/);
+  const { contacts: recipients } = JSON.parse(req.prompt.split('<data>')[1].split('</data>')[0]);
+  assert.deepEqual(recipients.map((r) => [r.name, r.channel]), [['Bo', 'x'], ['Cy', 'email']]);
+  assert.ok(!req.prompt.includes('cy@acme.test'));
   assert.throws(() => writing.buildIntroRequest({ job: j, profile, contacts: [{ name: 'Di' }], rulesText: '' }), /no contact with a channel/);
   const r = writing.parseIntroResult('```json\n{"Bo": {"text": "Hi Bo, I like your dev tools work."}, "Cy": {"subject": "Dev tools", "text": "Hello Cy, a short note."}}\n```');
   const ops = Object.entries(r).map(([name, v]) => ({ op: 'intro', key: j.key, name, subject: v.subject, text: v.text }));

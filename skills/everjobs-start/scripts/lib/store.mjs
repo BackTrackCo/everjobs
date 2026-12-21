@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { graph } from './graph.mjs';
 import { isYc } from './platforms.mjs';
-import { ensureDir, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { ensureDir, readJson, stateDir, stateFile, writeJsonAtomic } from './paths.mjs';
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -177,9 +177,7 @@ export function withLock(fn, { timeoutMs = LOCK_WAIT_MS, lockFile = path.join(st
   }
 }
 
-export function stateFile() {
-  return path.join(stateDir(), 'state.json');
-}
+export { stateFile };
 
 export function loadState() {
   const s = readJson(stateFile(), null);
@@ -288,11 +286,11 @@ export function applyOp(state, op) {
       if (!text) throw new Error('an intro needs text');
       if (c.channel === 'email') {
         if (!String(op.subject || '').trim()) throw new Error('an email intro needs a subject line');
-        if (text.split(/\s+/).length > 120) throw new Error('an email intro is about 120 words at most');
+        if (text.split(/\s+/).length > 120) throw new Error('an email intro must be at most 120 words');
       } else if (text.length > 300) throw new Error('an X or LinkedIn intro is under 300 characters');
       // The draft check: `op.facts` is the profile's facts, set by the callers that have the profile. A contact made from a post has only a
       // username, so its greeting names no one.
-      const bad = checkMessage(text, { channel: c.channel, profile: { facts: op.facts || {} }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
+      const bad = checkMessage(text, { channel: c.channel, subject: op.subject, profile: { facts: op.facts || {}, resumeText: op.resumeText }, record: recordOf({ name: c.fromPost ? '' : c.name, handles: c.fromPost ? [c.name] : [] }) });
       if (bad.length) throw new Error(`the intro is refused: ${bad.join('; ')}`);
       c.intro = { channel: c.channel, subject: c.channel === 'email' ? String(op.subject) : null, text, writtenAt: op.at || new Date().toISOString(), sources: [c.sourceUrl] };
       break;

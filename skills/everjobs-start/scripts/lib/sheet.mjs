@@ -108,10 +108,10 @@ export function normMap(questions, given, ctx) {
 export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ? { source: GREENHOUSE_FIELDS[q.ghField] } : validSource(((job && job.fieldMap) || {})[normLabel(q.label)], q));
 // A question about the right to work or a place ("work"): the writer answers it for the job's place.
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
-// A field whose answer depends on its job: the right to work there, its pay, who referred the person there, where the skill found it.
+// A resume override, work status, pay, referral and discovery source stay with the job that asked.
 // An answer given for it holds for its own job only, and an answer given on another job never fills it.
 export const PAY_KINDS = ['salary_expectation', 'other_pay'];
-const BOUND = ['work', ...PAY_KINDS, 'referral', 'heard_about'];
+const BOUND = ['resume', 'work', ...PAY_KINDS, 'referral', 'heard_about'];
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
 // Pay the person earns now or earned before is theirs to give, never the target: a field mapped to the target that asks it is asked.
@@ -276,7 +276,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       // job); an answer given on another form, only for a field whose
       // answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared } = matchAnswer(q, answers, job.key, BOUND.includes(kind));
+      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, BOUND.includes(kind));
       const fact = FACT_KEYS.includes(kind) && kind !== 'salary_expectation' ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push(q.label);
@@ -289,6 +289,16 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         value = m.option;
         tag = 'record';
         src = 'referral';
+      } else if (kind === 'resume' && own?.how !== 'typed') {
+        if (!q.required) continue;
+        // Only a direct paste is the applicant's exact text. File transcriptions and profile reads can differ.
+        const text = !typedHere && !job.resumeFile && profile.resumeSource === 'text' && profile.resumeText;
+        const plain = ['textarea', 'input_text', 'text'].includes(q.type || 'input_text') && !options.length && !hasParts(q);
+        if (plain && text && text.trim() && (!q.maxLength || text.length <= q.maxLength)) {
+          value = text;
+          tag = 'fact';
+          src = 'resume';
+        } else open = ask('the applicant supplies resume text that fits this field');
       } else if (own) {
         value = own.answer;
         tag = 'answer';

@@ -27,11 +27,11 @@ async function round(i = 1, over = {}) {
   await prep.prepareInCode({ fetch: null, profile });
   return j;
 }
-const fresh = async (status, features) => {
+const fresh = async (status, features, overrides = {}) => {
   store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing', 'roundParts']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status, balanceCents: 500 }, ...(features ? { money: { answer: 'pick', features } } : {}) }); });
   noReferrals();
   J('profile', 'set', JSON.stringify(profile));
-  return round();
+  return round(1, overrides);
 };
 const result = (j, name = 'round.json') => {
   const file = path.join(home, name);
@@ -74,6 +74,79 @@ test('writing on and Tenjin ready: writer neon, the same prompt as the Opus call
   assert.equal(JSON.stringify(r).includes('subagent_type'), false, 'the worker type is left out, as the Opus call leaves it');
 });
 
+test('approved examples and profile facts reach both routes unchanged, and neither receives unapproved examples', async () => {
+  const j = await fresh('ready', ['writing']);
+  const fact = 'I owned the importer and added a preview before the final write.';
+  const sample = 'Why spend a morning untangling something that could take five minutes?';
+  J('fact', 'set', 'importer', fact);
+  const review = J('writing', 'sample', 'add', '--text', sample).json;
+  try {
+    const before = J('write-prompt', '--round').json;
+    assert.ok(!before.parts[0].prompt.includes(sample));
+    assert.match(before.askWritingSample, /sample preview/);
+    assert.equal(J('writing', 'sample', 'approve', '--hash', review.hash).code, 0);
+    const neon = J('write-prompt', '--round').json;
+    assert.equal(neon.writer, 'neon');
+    assert.ok(neon.parts[0].prompt.includes(sample));
+    assert.ok(neon.parts[0].prompt.includes(fact));
+    assert.ok(neon.parts[0].prompt.includes(j.key));
+    store.updateState((s) => { s.money.features = []; });
+    const opus = J('write-prompt', '--round').json;
+    assert.equal(opus.writer, 'opus');
+    assert.equal(opus.prompt, neon.parts[0].prompt);
+    assert.equal(opus.askWritingSample, undefined);
+    assert.equal(opus.styleSummaryDue, undefined);
+    assert.equal(J('writing', 'sample', 'skip').code, 0);
+    assert.ok(!J('write-prompt', '--round').json.prompt.includes(sample));
+  } finally { J('writing', 'sample', 'remove'); }
+});
+
+test('unanswered questions about the applicant’s work hold an automatic application on either writer route', async () => {
+  const fields = ['What did you own?', 'Which tools did you use?', 'How did you verify the work?', 'What changed?'];
+  for (const writer of ['opus', 'neon']) {
+    const j = await fresh('ready', writer === 'neon' ? ['writing'] : [], {
+      questions: fields.map((label) => text(label, { type: 'textarea' })),
+    });
+    assert.equal(J('profile', 'set', JSON.stringify({ ...profile, applyMode: 'auto_no_new' })).code, 0);
+    const prompt = J('write-prompt', '--round').json;
+    const file = path.join(home, 'missing-facts.json');
+    const values = (value) => ({ [j.key]: Object.fromEntries(fields.map((field) => [field, value])) });
+    fs.writeFileSync(file, JSON.stringify({ map: values('none'), answers: values(null) }));
+    const flags = writer === 'neon' ? ['--part-id', prompt.parts[0].id, '--spent', '180000'] : [];
+    const r = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
+    assert.equal(r.code, 0, r.stdout);
+    const job = store.loadState().jobs[j.key];
+    assert.deepEqual(job.missingFacts, fields);
+    assert.deepEqual(job.parked.reasons, ['needs_facts']);
+    assert.equal(job.sheet.passed, false);
+    assert.equal(prep.needsWriter(job.sheet), false);
+  }
+});
+
+test('a fabricated metric goes back to the person on both routes without losing a valid answer or hiding paid spend', async () => {
+  for (const writer of ['opus', 'neon']) {
+    const first = await fresh('ready', writer === 'neon' ? ['writing'] : []);
+    const second = await round(2);
+    const prompt = J('write-prompt', '--round').json;
+    const field = 'Why this team?';
+    const file = path.join(home, 'two-results.json');
+    const map = { [first.key]: { [field]: 'none' }, [second.key]: { [field]: 'none' } };
+    const answers = { [first.key]: { [field]: 'I cut processing costs by 83%.' }, [second.key]: { [field]: 'I built an import preview.' } };
+    fs.writeFileSync(file, JSON.stringify({ map, answers }));
+    const flags = writer === 'neon' ? ['--part-id', prompt.parts[0].id, '--spent', '180000'] : [];
+    const result = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
+    assert.equal(result.code, 0, result.stdout);
+    assert.equal(result.json.rejectedDrafts[0].job, first.key);
+    assert.match(result.json.rejectedDrafts[0].problems[0], /number or unit/);
+    const state = store.loadState();
+    assert.equal(state.jobs[first.key].drafts[field], null);
+    assert.equal(state.jobs[first.key].sheet.passed, false);
+    assert.equal(state.jobs[second.key].drafts[field], answers[second.key][field]);
+    assert.equal(state.writing.rounds[0].answers, 1);
+    if (writer === 'neon') assert.equal(state.writing.rounds[0].cents, 18);
+  }
+});
+
 test('a round that is too large splits by job into parts that each fit the limit, with no work lost or doubled', () => {
   const sheets = Array.from({ length: 130 }, (_, i) => ({ job: mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}` }), fields: [], map: [] }));
   const leads = Array.from({ length: 9 }, (_, i) => ({ url: `https://x.test/${i}` }));
@@ -85,17 +158,20 @@ test('a round that is too large splits by job into parts that each fit the limit
   assert.equal(parts.flatMap((p) => p.leads).length, 9);
   assert.equal(parts.flatMap((p) => p.intros).length, 4);
   assert.equal(new Set(parts.flatMap((p) => p.sheets.map((s) => s.job.key))).size, 130);
-  // a normal round at the default plan is one part of about 30 cents
-  const one = writing.splitRound({ sheets: sheets.slice(0, 3), leads: [], intros: [{ job: mkJob(), contacts: [{ name: 'A' }] }] });
+  // Three applications and an intro. Count the extra posting once per contact job.
+  const job = mkJob({ desc: 'Ship the import tool. '.repeat(300) });
+  const one = writing.splitRound({ sheets: sheets.slice(0, 3), intros: [{ job, contacts: [{ name: 'A' }] }] });
   assert.equal(one.length, 1);
-  assert.equal(one[0].estimateCents, prices.writerJobCents({ applications: 3, intros: 1, extraInTokens: writing.promptExtraTokens() }));
-  assert.ok(one[0].estimateCents > 29 && one[0].estimateCents < 30.5, `with the humanizer guide in the prompt: ${one[0].estimateCents}`);
-  // the shipped prompt at the two measured shapes: 5 sheets, 10 leads and 3 contacts cost $0.467 to $0.537 (mean $0.506) in three live rounds; 2 sheets and 1 contact cost $0.264737
   const extra = writing.promptExtraTokens();
-  const large = prices.writerJobCents({ applications: 5, intros: 13, extraInTokens: extra });
-  const small = prices.writerJobCents({ applications: 2, intros: 1, extraInTokens: extra });
-  assert.ok(Math.abs(large - 50.6) < 2, `the three-run mean: 50.6 cents, estimated ${large}`);
-  assert.ok(Math.abs(small - 26.5) < 1, `the small round: 26.5 cents, estimated ${small}`);
+  const context = Math.ceil(writing.posting(job).length / 4);
+  assert.equal(one[0].estimateCents, prices.writerJobCents({ applications: 3, intros: 1, extraInTokens: extra + context }));
+  assert.ok(one[0].estimateCents < 28 && one[0].estimateCents > 27);
+  // Keep the old live measurements as a check on the historical fit, separately from the new prompt estimate.
+  for (const [applications, intros, measured, spread] of [[5, 13, 50.6, 2], [2, 1, 26.5, 1]]) {
+    const previous = prices.writerJobCents({ applications, intros, extraInTokens: 8400 });
+    assert.ok(Math.abs(previous - measured) < spread);
+    assert.ok(prices.writerJobCents({ applications, intros, extraInTokens: extra }) < previous);
+  }
 });
 
 test('graph.json carries the paid writer\'s price rule, its tokens and what is assumed', () => {
@@ -233,7 +309,9 @@ test('writing on and Tenjin ready: every writer path prints the paid writer\'s c
     const r = J(...args).json;
     assert.equal(r.writer, 'neon', name);
     assert.equal(r.parts.length, 1, name);
-    assert.equal(r.parts[0].estimateCents, prices.writerJobCents({ ...counts, extraInTokens: writing.promptExtraTokens() }), name);
+    const context = ['intros', 'contacts'].includes(name) ? Math.ceil(writing.posting(j).length / 4) : 0;
+    const extraInTokens = writing.promptExtraTokens('', { ...counts, referral: name === 'referral' }) + context;
+    assert.equal(r.parts[0].estimateCents, prices.writerJobCents({ ...counts, extraInTokens }), name);
     assert.ok(r.parts[0].estimateCents <= writing.roundLimitCents(), name);
     assert.equal(r.opus.model, 'opus', name);
     assert.match(r.next, /\{neon: \{prompt, description\}\} and no other field/, name);
@@ -347,7 +425,7 @@ test('parts are sized from the live per-call limit: work that cannot fit one par
   assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $1 limit takes the part');
   limitStubCall(0.2);
   const r = J('write-prompt', '--round').json;
-  assert.deepEqual([r.writer, r.fallback], ['opus', 'needs_approval'], 'the smallest part is 22.6 cents, over 80% of $0.20');
+  assert.deepEqual([r.writer, r.fallback], ['opus', 'needs_approval'], 'the smallest part is over 80% of $0.20');
   assert.match(r.next, /--writer opus --fallback needs_approval/);
   assert.ok(r.prompt, 'the Opus call is printed');
   // the single-prompt paths use the same live limit
@@ -357,7 +435,7 @@ test('parts are sized from the live per-call limit: work that cannot fit one par
   assert.deepEqual([intros.writer, intros.fallback], ['opus', 'needs_approval']);
   // a larger limit is read live too
   limitStubCall(0.3);
-  assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $0.30 limit holds a 22.6 cent part');
+  assert.equal(J('write-prompt', '--round').json.writer, 'neon', 'a $0.30 limit holds a single sheet');
   // splitRound takes the limit it is given
   const sheets = Array.from({ length: 30 }, (_, i) => ({ job: mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}` }), fields: [], map: [] }));
   assert.ok(writing.splitRound({ sheets }, writing.roundLimitCents(0.3)).length > writing.splitRound({ sheets }, writing.roundLimitCents(1)).length);
