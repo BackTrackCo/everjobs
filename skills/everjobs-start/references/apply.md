@@ -31,7 +31,7 @@ Apply only on the page that `J apply next` hands out, off the deny list of gate 
 
 The person may answer from their phone and cannot touch Chrome, so every required field has an answer before any fill.
 - **Unknown required field:** a required live field that the sheet lacks is added by `J sheet check --live`, which holds the job as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2. Two fields with one name and no id on the page hold as `same_label`: nobody can tell which answer goes where, so the person applies there themselves.
-- **Optional fields:** the sheet already holds each optional field it can fill. Leave every other field empty: a value the sheet does not hold fails the last check, also one the site filled in, so clear it. Only the country picker of a phone stays: the site sets it from the number, and code checks it against the number (when it stays empty, pick the number's country).
+- **Optional fields:** the sheet already holds each optional field it can fill. Leave every other field empty: a value the sheet does not hold fails the last check, also one the site filled in, so clear it. Only the country picker of a phone stays: the site sets it from the number, and code checks it against the number. When it stays empty, pick the number's country. Read it back as it shows, with its code ("+1").
 
 ## The browser subagent (Agent `model: "haiku"`, one per application)
 
@@ -52,7 +52,7 @@ On the first read and in Pass 1, inspect the application's live controls, includ
 
 ## What went out, and when nobody knows
 
-- **The record:** each form that passes the last check leaves a record with every field, its value and where it came from, the file and the employer's confirmation. `J sent` lists them with their outcome and `J sent <key>` prints one whole (`mine`: you chose or wrote it). Use it when the person asks what an employer got.
+- **The record:** each form that passes the last check, and each one filled for the person to submit, leaves a record with every field, its value and where it came from, the file and the employer's confirmation. `J sent` lists them with their outcome and `J sent <key>` prints one whole (`mine`: you chose or wrote it). Use it when the person asks what an employer got.
 - **An unknown outcome:** a submit with no result (the helper died, the tab closed, a stop after the check) is recorded as `sent_unknown`. Say you can't tell. Never send it again and never say it went out: ask the person to look for the employer's email or at the tab. `J submitted <key>` when it went out, `J unpark <key>` when it did not.
 - **Pause:** when the person says to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill: each stops at its last check. Only the person's own word ends it: `J sending resume`, then go on.
 

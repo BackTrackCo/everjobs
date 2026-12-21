@@ -217,6 +217,20 @@ test('a note that changes while a filled form waits in its tab: the person hears
   assert.deepEqual([paid(b), jobNow(b).fillReady, store.loadState().approvals[b.key]], ['170000 CAD', null, undefined]);
 });
 
+test('a form the person finishes after a bot check stays theirs when the note and then a rule change: it is never handed out again', () => {
+  const a = jobAt(1, [cad(140000, 180000)]);
+  put(a);
+  round(usual);
+  J('ask', 'approval', '--key', a.key);
+  assert.equal(J('approve', a.key).code, 0);
+  store.updateState((s) => { s.jobs[a.key].fillReady = { at: new Date().toISOString(), tab: 't1', captcha: true }; });
+  J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'Remote is fine too. I want 150k CAD base.'));
+  assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never tick those boxes').code, 0);
+  assert.deepEqual([jobNow(a).status, Boolean(jobNow(a).fillReady), Boolean(jobNow(a).needsWriting)], ['apply_ready', true, false]);
+  assert.equal(J('submitted', a.key).code, 0);
+  assert.equal(jobNow(a).status, 'submitted');
+});
+
 test('a pay never given is asked once for every form, and the answer goes into the note', () => {
   prefs.setNote('Backend roles in Toronto.');
   const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];

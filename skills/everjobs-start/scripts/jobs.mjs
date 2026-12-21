@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mj
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -421,6 +421,7 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
     const sheet = buildSheet({ job, questions: job.questions, profile, answers, drafts: job.drafts || {} });
+    if (tabStays(job, sheet)) continue;
     job.sheet = { ...sheet, passed: false };
     checkJobSheet(job, null, profile);
     // A yes covers the sheet the person saw: a changed sheet asks again, never parks with an old yes. A tab filled from the old sheet

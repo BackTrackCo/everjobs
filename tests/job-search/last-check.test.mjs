@@ -152,7 +152,7 @@ test('a control that the page gives no id, or another id than the board\'s list,
   J('batch', 'close');
 });
 
-test('the country picker of a phone, which the site sets from the number: the number\'s own country goes out with the yes on file, another one never', async () => {
+test('the country picker of a phone, which the site sets from the number: the number\'s own code goes out with the yes on file and into the record, anything else never', async () => {
   const { form, job } = await jobOn(25);
   form.fields = [FIELDS[0], { id: 'country', label: 'Country', parent: 'Phone', required: true }, ...FIELDS.slice(1)];
   load([job]);
@@ -162,12 +162,16 @@ test('the country picker of a phone, which the site sets from the number: the nu
   assert.equal(t.hash, h.sheetHash, 'the sheet is the one the person said yes to');
   const read = (country) => t.read().map((f) => (f.id === 'country' ? { ...f, value: country } : f));
   const { readBack } = await import(`${S}sends.mjs`);
+  const { buildSheet } = await import(`${S}sheet.mjs`);
+  assert.deepEqual(buildSheet({ job: { key: 'k' }, questions: [{ id: 'country', label: 'Country', required: true, kind: 'phone_country' }], profile: {}, answers: [] }).unanswered, [], 'a first read that names it asks nothing');
   const { live } = jobNow(job).inFlight;
   const ok = (country) => readBack(job.sheet, read(country), { live }).ok;
-  assert.deepEqual(['Canada', 'Canada (+1)', '+1'].map(ok), [true, true, true]);
-  assert.deepEqual(['United States', 'United States +1', 'Canada +44', ''].map(ok), [false, false, false, false]);
-  assert.deepEqual(may(h, t, { read: read('United States') }).json.fields.map((f) => [f.id, f.want]), [['country', 'the country of +1 416 555 0123']]);
-  assert.equal(may(h, t, { read: read('Canada') }).code, 0);
+  assert.deepEqual(['+1', 'Canada +1', 'Canada (+1)'].map(ok), [true, true, true]);
+  // "Canada" with no code is what a question about where they live shows, so a wrong reading of one never passes
+  assert.deepEqual(['Canada', '+44', 'United States +1', 'Canada +44', ''].map(ok), [false, false, false, false, false]);
+  assert.deepEqual(may(h, t, { read: read('+44') }).json.fields.map((f) => [f.id, f.want]), [['country', 'the country code of +1 416 555 0123']]);
+  assert.equal(may(h, t, { read: read('+1') }).code, 0);
+  assert.deepEqual(J('sent', job.key).json.fields.filter((f) => f.id === 'country'), [{ id: 'country', label: 'Country', value: '+1', from: 'the country code of your phone number' }]);
   J('batch', 'close');
 });
 

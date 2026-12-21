@@ -211,6 +211,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       if (q.required) forbidden.push(q.label);
       continue;
     }
+    if (q.kind === 'phone_country') continue; // part of the phone number (isPhoneCountry): the live check asks for it when the sheet has no phone
     let earlier = null;
     let value;
     let tag;

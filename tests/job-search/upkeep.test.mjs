@@ -231,22 +231,31 @@ test('an install from before: the pay for forms moves into the note, and each fo
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test', salary_expectation: '180000 USD' } });
   setNote('Backend roles.');
   const form = (n, label, required) => oldJob({ key: `https://boards.greenhouse.io/beta/jobs/${n}`, company: `Beta ${n}`, status: 'apply_ready', questions: [{ label, required, type: 'input_text' }], fieldMap: fieldMapOf({ [label]: 'salary_expectation' }), mappedAt: 'x',
-    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label, value: '180000 USD', tag: 'fact', required }] } });
+    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label, value: '180000 USD', tag: 'fact', required }] } });
   // the old code put the target on pay they want, on pay they earn now and in optional fields
-  const [want, now, optional] = [form(4, 'Desired salary', true), form(5, 'Current base salary', true), form(6, 'Desired salary', false)];
+  const [want, now, optional, tab] = [form(4, 'Desired salary', true), form(5, 'Current base salary', true), form(6, 'Desired salary', false), form(7, 'Desired salary', true)];
+  // filled in an open tab that a bot check stopped: the person may have finished it
+  tab.fillReady = { at: new Date().toISOString(), hash: 'old', captcha: true };
   // a pay typed for one job, with the same number, is that job's own
   fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '180000 USD', how: 'typed', type: 'input_text', source: 'k1', perJob: true }] }));
-  store.updateState((s) => { s.jobs = Object.fromEntries([want, now, optional].map((j) => [j.key, j])); s.approvals = { [want.key]: { sheetHash: 'old' } }; });
+  store.updateState((s) => { s.jobs = Object.fromEntries([want, now, optional, tab].map((j) => [j.key, j])); s.approvals = { [want.key]: { sheetHash: 'old' } }; });
   const r = J('start', 'status');
   assert.match(r.json.upkeep.notes, /180000 USD, is a line in your note now.*middle of its range/);
   assert.match(noteOf(), /^Backend roles\.\n.*180000 USD, by the year/);
   assert.deepEqual(readProfile().facts, { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, 'the other facts stay');
   const st = store.loadState();
-  for (const k of [want.key, now.key]) assert.deepEqual([st.jobs[k].status, st.jobs[k].needsWriting, st.jobs[k].sheet.fields, st.jobs[k].fillReady], ['shortlisted', true, [], null]);
+  for (const k of [want.key, now.key]) assert.deepEqual([st.jobs[k].status, st.jobs[k].needsWriting, st.jobs[k].sheet.fields], ['shortlisted', true, []]);
   assert.deepEqual([st.jobs[optional.key].status, st.jobs[optional.key].sheet.fields, st.jobs[optional.key].sheet.unanswered], ['apply_ready', [], []]);
   assert.equal(st.approvals[want.key], undefined, 'the yes was for the old form');
   J('start', 'status');
   assert.equal(noteOf().match(/180000/g).length, 1, 'once');
+  // the filled one is not filled and sent a second time: the person says what became of it
+  const waits = store.loadState().jobs[tab.key];
+  assert.deepEqual([Boolean(waits.unknownSend), waits.parked.reasons, Boolean(waits.needsWriting)], [true, ['sent_unknown'], false]);
+  assert.equal(J('unpark', tab.key).code, 0);
+  J('start', 'status');
+  const again = store.loadState().jobs[tab.key];
+  assert.deepEqual([again.unknownSend, again.fillReady, again.status, again.needsWriting], [undefined, null, 'shortlisted', true]);
 });
 
 test('an install from before: a posted pay kept as text reads the same, and a board that gives it as data makes no job look changed', () => {

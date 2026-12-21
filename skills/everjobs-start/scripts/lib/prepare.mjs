@@ -69,6 +69,9 @@ export function checkJobSheet(job, live = null, profile = {}) {
   return r;
 }
 
+// A form filled in an open tab may be out already, by the person's own click. Pay that would send it back to the writer leaves it as it is.
+export const tabStays = (job, sheet) => Boolean(job.fillReady && sheet.payAgain);
+
 // The person changed their note, or a posting its pay: each form whose pay rests on it goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
 // open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
@@ -220,7 +223,7 @@ export function syncReferralState(state, profile) {
     if (j.sheet && j.questions && (onField || onForm)) {
       const prevHash = j.sheet.hash;
       const nextSheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
-      if (nextSheet.hash !== prevHash) {
+      if (nextSheet.hash !== prevHash && !tabStays(j, nextSheet)) {
         delete (state.approvals || {})[j.key];
         j.submitNow = null;
         j.approvalShown = null;

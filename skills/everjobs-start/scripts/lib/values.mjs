@@ -18,14 +18,15 @@ function samePhone(want, got) {
   return Boolean(digits(want)) && digits(want) === digits(got);
 }
 
-// The country picker that belongs to a phone field ("Canada", "+1", "Canada (+1)"): it shows the country of the person's own number.
+// The country picker that belongs to a phone field: it shows the dial code of the person's own number ("+1", "Canada +1"), and no other
+// country's name. With no dial code it is a no: a question about where the person lives shows none.
 const COUNTRY_NAME = new Intl.DisplayNames(['en'], { type: 'region' });
 export function countryOfPhone(number, got) {
   const mine = phoneOf(text(number));
   const code = /\+\s?(\d{1,3})\b/.exec(text(got));
-  if (!mine || (code && code[1] !== mine.countryCallingCode)) return false;
+  if (!mine || !code || code[1] !== mine.countryCallingCode) return false;
   const name = text(got).replace(/\(?\+\s?\d{1,3}\)?/, '').trim().toLowerCase();
-  return name ? Boolean(mine.country) && [mine.country, COUNTRY_NAME.of(mine.country)].some((x) => x.toLowerCase() === name) : Boolean(code);
+  return !name || (Boolean(mine.country) && [mine.country, COUNTRY_NAME.of(mine.country)].some((x) => x.toLowerCase() === name));
 }
 
 // ---- date -------------------------------------------------------------------------------------------------------------------------------

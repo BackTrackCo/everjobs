@@ -116,10 +116,16 @@ const noIds = (list) => (list || []).some((f) => f && !f.id);
 const oldForm = (j) => LIVE.includes(j.status) && !j.unknownSend && (noIds(j.questions) || (Boolean(j.sheet) && noIds(j.sheet.fields)));
 export const formsFromBefore = (raw) => jobsOf(raw).some(oldForm);
 const said = (sheet) => JSON.stringify((sheet.fields || []).map((f) => [f.label, f.value]));
+// Past its last check with no result, on a form that nobody read back, or filled with other answers in an open tab, which the person may have
+// submitted: it stays as it was and is never sent again on its own. It is upgraded as the others once the person says that it did not go out.
 function upgradeForm(s, j, profile, answers) {
-  // Past its last check with no result, on a form that nobody read back: never sent again on its own. It is upgraded as the others once the
-  // person says that it did not go out.
-  if (j.mayAt) return markUnknown(j);
+  const was = structuredClone(j);
+  if (!j.mayAt) rebuildForm(s, j, profile, answers);
+  if (!was.mayAt && (!was.fillReady || j.fillReady)) return;
+  for (const k of Object.keys(j)) delete j[k];
+  markUnknown(Object.assign(j, was, { mayAt: was.mayAt || was.fillReady.at }));
+}
+function rebuildForm(s, j, profile, answers) {
   delete s.approvals[j.key];
   Object.assign(j, { inFlight: null, submitNow: null, approvalShown: null });
   delete j.readbackBad;
@@ -139,7 +145,7 @@ function upgradeForm(s, j, profile, answers) {
   const filled = said(j.sheet);
   j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
   if (j.status !== 'shortlisted' || j.sheet.payAgain) checkJobSheet(j, null, profile);
-  if (said(j.sheet) !== filled) j.fillReady = null; // a tab filled with the old answers is filled again
+  if (said(j.sheet) !== filled) j.fillReady = null;
 }
 
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
@@ -286,7 +292,7 @@ export const ITEMS = [
   },
   {
     // Forms from before each field had its own id, the pay for forms as a fact, and the posted pay as a text. Every live form is built again, so
-    // an old yes covers nothing and a half-filled tab is filled again.
+    // an old yes covers nothing and a half-filled tab is filled again; a form filled and left in its tab waits for the person's word.
     id: 'forms', kind: 'code',
     needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)) || jobsOf(raw).some(oldPay),
     run: () => {
