@@ -730,8 +730,8 @@ test('fundAmount: 3 months of the picked features rounded up to a whole dollar, 
   const want = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + months(list)[f], 0) * 3 * 10) / 10 / 100));
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
-  // the default plan, from this code's own months (writing counts the humanizer guide and the other defaults in each call): sources and hiring managers are under $5 alone, writing is the large part
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 26, 6, 29, 29, 32]);
+  // Sources and hiring managers each fit under the floor. Writing includes the current brief.
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 23, 6, 27, 27, 30]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
@@ -864,8 +864,9 @@ test('the runway ask takes its amount from the features that run', () => {
   assert.equal(amount(state(FEATURE_LIST)), money.fundAmount(p, empty, FEATURE_LIST, NOW));
   assert.ok(amount(state(FEATURE_LIST)) > amount(state(['sources'])));
   const q = money.runwayAsk(state(['writing']), p, empty, NOW, { attended: true }).question.questions[0];
-  assert.match(q.question, /Add \$26 once so that it lasts about 3 months\?$/);
-  assert.equal(q.options[0].label, 'Add $26 once (Recommended)');
+  const dollars = amount(state(['writing']));
+  assert.ok(q.question.endsWith(`Add $${dollars} once so that it lasts about 3 months?`));
+  assert.equal(q.options[0].label, `Add $${dollars} once (Recommended)`);
   // a person who had Tenjin ready before any pick runs nothing paid, so there is nothing to top up
   assert.equal(money.runwayAsk({ ...store.emptyState(), tenjin: { status: 'ready', balanceCents: 5 } }, p, empty, NOW, { attended: true }), null);
 });

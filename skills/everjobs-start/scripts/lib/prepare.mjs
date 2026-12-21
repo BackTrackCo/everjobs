@@ -52,6 +52,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
       liftSheetHolds(job);
       return r;
     }
+    job.awaitingApproval = false;
     park(job, [...otherHolds(job), (job.sheet.aiUseNever || []).length ? 'ai_use_never' : job.sheet.eeoMissing ? 'eeo_missing' : facts.length && facts.length === job.sheet.unanswered.length ? 'needs_facts' : job.sheet.unanswered.length || (job.sheet.unmapped || []).length ? 'unknown_field' : job.sheet.forbidden.length ? 'forbidden_field' : 'form_changed']);
   }
   return r;
@@ -121,7 +122,7 @@ export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEnt
 // drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
 // map, is asked of the person.
 export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.now()) {
-  const res = { written: 0, mapped: 0 };
+  const res = { written: 0, mapped: 0, acceptedAnswers: 0, applications: 0 };
   const known = loadAnswers().entries;
   for (const key of new Set([...Object.keys(answers || {}), ...Object.keys(maps || {})])) {
     const j = state.jobs[key];
@@ -142,6 +143,12 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     const work = j.questions.filter((q) => isWork(j, q));
     const want = new Set([...writableFields(mapped), ...optional, ...work].map((u) => u.label));
     const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), j.questions.filter((q) => want.has(q.label)), profile);
+    const accepted = Object.keys(r.drafts).length;
+    res.acceptedAnswers += accepted;
+    if (accepted) res.applications++;
+    for (const [field, problems] of Object.entries(r.problems)) {
+      if (answers?.[key]?.[field] != null) (res.rejectedDrafts ||= []).push({ job: key, field, problems });
+    }
     j.drafts = keptDrafts(j.drafts, r);
     j.needsWriting = false;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });

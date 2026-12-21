@@ -13,14 +13,12 @@ export const NOTES = [
   ] },
   { id: 3, lines: [
     'I now greet a person by name only when their post or record gives it, and I sign every email with your first name.',
-    'My writing now follows six default rules, one of them a guide to sounding less like AI. You can ask me to turn off any of them, and your own rules have no size limit.',
-    'Give me a sample of your own writing and I’ll match its style. I use only how it sounds, never its facts.',
+    'You can remove individual writing rules. Your own rules have no size limit.',
   ] },
   { id: 4, lines: [
     'When I ask you to add money, I now show your balance and ask only for what you need on top of it.',
     'I now show your saved search plan at the start. It is information, so there is nothing to answer.',
     'I now take your name, email, phone number, LinkedIn and GitHub from your saved resume before I ask.',
-    'You can now use your resume as a writing sample, so the writer matches its words and tone.',
     'Long searches and lookups now run in the background while we talk.',
   ] },
   { id: 5, lines: [
@@ -34,6 +32,10 @@ export const NOTES = [
     'On forms I read from now on, I never confirm on my own that you did not use AI. The first time a form requires it, I ask you once how to answer, and I keep your answer for every form.',
   ] },
   { id: 8, lines: [
+    'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
+    'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
+  ] },
+  { id: 9, lines: [
     'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
     'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',

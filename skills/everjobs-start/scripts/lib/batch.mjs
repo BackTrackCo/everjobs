@@ -25,7 +25,7 @@ export const BATCH_DENIED = [
 ];
 // Also refused while an unattended batch is open: nobody is there to say yes, so nothing may record one or loosen a stop.
 export const UNATTENDED_DENIED = [
-  ['approve', null], ['ask', 'approval'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
+  ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
   ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['eeo', 'skip'], ['eeo', 'answer'], ['agree', null], ['resume', 'set'],
 ];
 // "Not for me" (`approve <key> --withdraw --skip`) only takes a job out: it records no yes, and its own state lock refuses a job past its

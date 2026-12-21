@@ -12,6 +12,9 @@ export function rootDir() {
 export function stateDir() {
   return path.join(rootDir(), 'job-search');
 }
+export function stateFile() {
+  return path.join(stateDir(), 'state.json');
+}
 export function writingRulesPath() {
   return path.join(rootDir(), 'writing', 'rules.md');
 }
