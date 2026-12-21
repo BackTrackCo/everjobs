@@ -6,6 +6,9 @@ import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet, oldJob } from './hel
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
+const { noteOf, setNote } = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
+const { payText } = await import('../../skills/everjobs-start/scripts/lib/pay.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
@@ -220,76 +223,49 @@ test('an install from before answers were kept per job: the pay one form saved f
   const st = store.loadState();
   assert.equal(st.jobs[beta.key].sheet.fields.some((f) => f.value === 'For Acme.'), false, 'Acme\'s answer is gone from Beta\'s form');
   assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
-  // the old evidence is used once: the person can set the same number back as their target, and it stays
-  J('notes', 'seen');
-  J('fact', 'set', 'salary_expectation', '90000');
-  J('start', 'status');
-  J('start', 'status');
-  assert.equal(readProfile().facts.salary_expectation, '90000');
+  assert.doesNotMatch(noteOf(), /90000/, 'and it is no line of the note');
 });
 
-test('an install from before: an old pay answer to a question marked "(required)" is found, so the target it saved goes and another job\'s form asks', () => {
+test('an install from before: the pay for forms moves into the note, and each form that sent it goes back to the writer; what a form did not need stays blank', () => {
   reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
-  const PAY = 'Expected salary (required)';
-  const WANT = 'Desired salary';
-  // the answer store keeps the question as "expected salary"; the writer's map keeps the form's label, "(required)" included
-  const acme = oldJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'applied', questions: [{ label: PAY, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [PAY]: 'salary_expectation' }) });
-  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/6', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
-    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '90000', tag: 'fact', required: true }] } });
-  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '90000', how: 'typed', type: 'input_text', source: acme.key }] }));
-  store.updateState((s) => { s.jobs = { [acme.key]: acme, [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
-  J('start', 'status');
-  assert.equal(readProfile().facts.salary_expectation, undefined, 'Acme\'s pay is not the target');
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test', salary_expectation: '180000 USD' } });
+  setNote('Backend roles.');
+  const form = (n, label, required) => oldJob({ key: `https://boards.greenhouse.io/beta/jobs/${n}`, company: `Beta ${n}`, status: 'apply_ready', questions: [{ label, required, type: 'input_text' }], fieldMap: fieldMapOf({ [label]: 'salary_expectation' }), mappedAt: 'x',
+    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label, value: '180000 USD', tag: 'fact', required }] } });
+  // the old code put the target on pay they want, on pay they earn now and in optional fields
+  const [want, now, optional] = [form(4, 'Desired salary', true), form(5, 'Current base salary', true), form(6, 'Desired salary', false)];
+  // a pay typed for one job, with the same number, is that job's own
+  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '180000 USD', how: 'typed', type: 'input_text', source: 'k1', perJob: true }] }));
+  store.updateState((s) => { s.jobs = Object.fromEntries([want, now, optional].map((j) => [j.key, j])); s.approvals = { [want.key]: { sheetHash: 'old' } }; });
+  const r = J('start', 'status');
+  assert.match(r.json.upkeep.notes, /180000 USD, is a line in your note now.*middle of its range/);
+  assert.match(noteOf(), /^Backend roles\.\n.*180000 USD, by the year/);
+  assert.deepEqual(readProfile().facts, { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, 'the other facts stay');
   const st = store.loadState();
-  const j = st.jobs[beta.key];
-  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label)], [[], [WANT]], 'Beta asks, never Acme\'s 90000');
-  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
+  for (const k of [want.key, now.key]) assert.deepEqual([st.jobs[k].status, st.jobs[k].needsWriting, st.jobs[k].sheet.fields, st.jobs[k].fillReady], ['shortlisted', true, [], null]);
+  assert.deepEqual([st.jobs[optional.key].status, st.jobs[optional.key].sheet.fields, st.jobs[optional.key].sheet.unanswered], ['apply_ready', [], []]);
+  assert.equal(st.approvals[want.key], undefined, 'the yes was for the old form');
+  J('start', 'status');
+  assert.equal(noteOf().match(/180000/g).length, 1, 'once');
 });
 
-test('a pay the person gives for one job never removes the target they set, even when it is the same number', () => {
+test('an install from before: a posted pay kept as text reads the same, and a board that gives it as data makes no job look changed', () => {
   reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
-  const PAY = 'Expected salary in euros';
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/3', status: 'prepared', questions: [{ label: PAY, required: true, type: 'input_text' }] });
-  store.updateState((s) => { s.jobs = { [job.key]: job }; });
-  assert.equal(J('answer', 'add', '--key', job.key, '--label', PAY, '--value', '90000').code, 0);
+  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
+  const read = { url: 'https://jobs.lever.co/acme/1', ats: 'lever', board: 'lever:acme', sourceId: '1', title: 'Engineer', company: 'Acme', city: 'Toronto', region: '', country: '', remote: false, type: '', applyLinks: [], desc: 'Build.', place: 'toronto' };
+  const old = (over) => ({ ...read, key: read.url, status: 'reviewed', mark: 'fit', fit: 90, salary: '98000-115000 CAD', warnings: [], parked: null, firstSeen: new Date().toISOString(), ...over });
+  // the hash as the old version made it, over the pay text
+  const hash = dedupe.contentHash({ ...old(), payWas: '98000-115000 CAD' });
+  const key = dedupe.normalizeUrl(read.url);
+  store.updateState((s) => { s.jobs = { [key]: old({ key, hash, reviewedHash: hash }) }; });
   J('start', 'status');
-  assert.equal(readProfile().facts.salary_expectation, '90000');
-});
-
-test('an install from before: a ready form that sent the target as the pay the person earns now is built again and asks', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
-  const NOW = 'Current base salary';
-  // the old code's map and sheet: the target filled the pay they earn now
-  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/4', company: 'Beta', status: 'apply_ready', questions: [{ label: NOW, required: true, type: 'input_text' }], fieldMap: fieldMapOf({ [NOW]: 'salary_expectation' }),
-    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: NOW, value: '$150,000', tag: 'fact', required: true }] } });
-  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
-  J('start', 'status');
-  const st = store.loadState();
-  const j = st.jobs[beta.key];
-  assert.deepEqual([j.sheet.fields.map((f) => f.value), j.sheet.unanswered.map((u) => u.label), j.sheet.passed], [[], [NOW], false], 'asked, never the target');
-  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
-  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
-  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
-});
-
-test('an install from before: a ready form that sent the target in an optional pay field is built again with the field blank', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '$150,000' } });
-  const WANT = 'Desired salary';
-  // the old code's sheet: the target filled an optional pay field
-  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/7', company: 'Beta', status: 'apply_ready', questions: [{ label: WANT, required: false, type: 'input_text' }], fieldMap: fieldMapOf({ [WANT]: 'salary_expectation' }),
-    fillReady: { hash: 'old' }, sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: WANT, value: '$150,000', tag: 'fact', required: false }] } });
-  store.updateState((s) => { s.jobs = { [beta.key]: beta }; s.approvals = { [beta.key]: { sheetHash: 'old' } }; });
-  J('start', 'status');
-  const st = store.loadState();
-  const j = st.jobs[beta.key];
-  assert.deepEqual([j.sheet.fields, j.sheet.unanswered], [[], []], 'blank, and nothing asked');
-  assert.equal(st.approvals[beta.key], undefined, 'the yes was for the old form');
-  assert.equal(j.fillReady, null, 'a tab filled from the old form is filled again');
-  assert.equal(readProfile().facts.salary_expectation, '$150,000', 'the target the person set stays');
+  const now = () => store.loadState().jobs[key];
+  assert.deepEqual([now().salary, payText(now().pay), now().hash], [undefined, '98000-115000 CAD', hash]);
+  const sweep = (min, max) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...read, pay: [{ min, max, currency: 'CAD', period: 'year', basis: null, where: null }] }], new Date().toISOString()); });
+  sweep(98000, 115000);
+  assert.deepEqual([now().pay[0].min, now().hash, store.reviewStale(now())], [98000, hash, false], 'the same pay: no new review');
+  sweep(98000, 125000);
+  assert.equal(store.reviewStale(now()), true, 'another pay: reviewed again');
 });
 
 test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {
@@ -369,7 +345,7 @@ test('one hash: the watcher and upkeep share it', () => {
 
 test('note 4 says what #28 changed in plain statements, and note 1 no longer asks the person to start a repair', async () => {
   const { NOTES, LATEST_NOTE } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
-  assert.equal(LATEST_NOTE, 8);
+  assert.equal(LATEST_NOTE, 9);
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
   for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
 });

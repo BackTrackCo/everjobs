@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkJob, runJobs, tmpHome, lastCheck } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck, payTier } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -120,8 +120,8 @@ test('a repeat of a job keeps its mark and its contact titles', () => {
 
 // ---- J review show ---------------------------------------------------------------------------------------------
 test('review show prints each job\'s text, place, pay, open state and warnings, with the person\'s facts and the note', () => {
-  const a = job(40, { title: 'Backend Engineer', company: 'Acme', city: 'Toronto', region: 'ON', country: 'CA', remote: false, salary: '$190K - $240K', posted: '2026-11-28T00:00:00Z', desc: 'START ... END of the stored text', warnings: ['layoffs in october'], openConfirmed: true });
-  const b = job(41, { city: '', region: '', country: '', remote: true, salary: null, openConfirmed: false, desc: '' });
+  const a = job(40, { title: 'Backend Engineer', company: 'Acme', city: 'Toronto', region: 'ON', country: 'CA', remote: false, pay: [payTier(190000, 240000)], posted: '2026-11-28T00:00:00Z', desc: 'START ... END of the stored text', warnings: ['layoffs in october'], openConfirmed: true });
+  const b = job(41, { city: '', region: '', country: '', remote: true, pay: [], openConfirmed: false, desc: '' });
   const c = job(42, { status: 'closed', openConfirmed: true });
   reset(a, b, c);
   runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Toronto'], search: { role: 'backend engineer', place: 'Toronto', remote: true, variants: ['platform engineer'] }, resumeText: 'Ten years of Go and Kubernetes. '.repeat(100) })]);
@@ -135,7 +135,7 @@ test('review show prints each job\'s text, place, pay, open state and warnings, 
   assert.deepEqual([f.person.role, f.person.places, f.person.remote, f.person.roleWords], ['backend engineer', ['Toronto'], true, ['platform engineer']]);
   assert.ok(f.person.resumeStart.length <= 1500 && f.person.resumeStart.startsWith('Ten years of Go'));
   const [x, y, z] = f.jobs;
-  assert.deepEqual([x.title, x.company, x.place, x.remote, x.pay, x.posted, x.open, x.warnings, x.text.join(' ')], ['Backend Engineer', 'Acme', 'Toronto, ON, CA', false, '$190K - $240K', '2026-11-28T00:00:00Z', 'yes', ['layoffs in october'], 'START ... END of the stored text']);
+  assert.deepEqual([x.title, x.company, x.place, x.remote, x.pay, x.posted, x.open, x.warnings, x.text.join(' ')], ['Backend Engineer', 'Acme', 'Toronto, ON, CA', false, '190000-240000 USD', '2026-11-28T00:00:00Z', 'yes', ['layoffs in october'], 'START ... END of the stored text']);
   assert.deepEqual([y.place, y.remote, y.pay, y.open, y.text], [null, true, null, 'unknown', []]);
   assert.equal(z.open, 'no', 'a closed job says it is closed');
   assert.deepEqual(Object.keys(x).sort(), ['company', 'key', 'open', 'pay', 'place', 'posted', 'remote', 'rev', 'status', 'text', 'title', 'url', 'warnings']);
@@ -217,9 +217,9 @@ test('a job past review whose posting text changed is reviewed again, and an unc
   refresh(base.desc);
   assert.deepEqual(due(), [], 'the same text keeps the review and its place verdict');
   // a hiring post's pay range on the record, then a board sweep that reads no pay: the same posting, no new review
-  store.updateState((s) => { s.jobs[base.key].salary = '$180,000 - $210,000'; s.jobs[base.key].hash = s.jobs[base.key].reviewedHash = dedupe.contentHash(s.jobs[base.key]); });
-  store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, salary: null }], new Date(NOW).toISOString()); });
-  assert.deepEqual([due(), store.loadState().jobs[base.key].salary], [[], '$180,000 - $210,000']);
+  store.updateState((s) => { s.jobs[base.key].pay = [payTier(180000, 210000)]; s.jobs[base.key].hash = s.jobs[base.key].reviewedHash = dedupe.contentHash(s.jobs[base.key]); });
+  store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, pay: [] }], new Date(NOW).toISOString()); });
+  assert.deepEqual([due(), store.loadState().jobs[base.key].pay], [[], [payTier(180000, 210000)]]);
   assert.equal(store.loadState().jobs[base.key].placeFit, 'yes');
   // a longer cut now keeps the pay line from the middle of the posting: the text the review read changed
   refresh('Build the editor. Pay: $180,000 - $210,000. Long legal text.');

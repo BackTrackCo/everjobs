@@ -100,7 +100,7 @@ const TICKED = /^(true|checked|yes|on)$/i;
 export function sameValue(field, got) {
   if (got === undefined || got === null) return false;
   if (field.tag === 'ack' && field.value === 'checked') return got === true || TICKED.test(text(got));
-  if (field.pay) return sameMoney(field.pay, got);
+  if (field.pay && !field.pay.choice) return sameMoney(field.pay, got);
   if (text(got) === text(field.value)) return true;
   if (field.kind === 'money') return sameTypedMoney(field.value, got);
   if (field.kind === 'phone') return samePhone(text(field.value), text(got));

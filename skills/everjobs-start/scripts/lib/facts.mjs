@@ -2,12 +2,13 @@ import { questionKey } from './answers.mjs';
 import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
 import { isBound, isWork } from './sheet.mjs';
+import { WANTED_PAY } from './pay.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
 // question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
 // a referral, where the job was found) is never merged: each job asks its own, and the answer holds for that job only. So does a form's
-// option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay target when none is saved: one general
-// question, asked once, whose answer is the target for every form that requires a pay (`PAY_QUESTION`). The model never writes a fact
+// option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay the person wants when their note gives
+// none: one general question, asked once, whose answer goes into the note (`PAY_QUESTION`). The model never writes a fact
 // question list by hand.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 // A card (one question-tool call) holds 4 pages; the rest come in the next card, right after.
@@ -26,8 +27,8 @@ export function collectFacts(state, { raw = false } = {}) {
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
       const form = (job.questions || []).find((x) => x.id === u.id) || {};
-      // the pay target: one question for every form, so no job of its own and no form's options (a form's pay bucket is never the target)
-      const target = u.factKey === 'salary_expectation';
+      // the pay they want: one question for every form, so no job of its own and no form's options
+      const target = u.factKey === WANTED_PAY;
       const options = target ? [] : (form.options || u.options || []).filter(Boolean);
       // A question with the form's own fixed options is a fact to ask, known or not; free writing is the writer's job.
       if (!u.factKey && !u.live && !u.ask && !options.length) continue;
@@ -35,7 +36,7 @@ export function collectFacts(state, { raw = false } = {}) {
       const work = isWork(job, field);
       const bound = !target && isBound(job, field);
       const id = `${u.factKey ? `fact:${u.factKey}` : `q:${questionKey(field)}`}${bound ? `@${job.key}` : ''}`;
-      const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), jobs: [] };
+      const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), ...(bound && u.about ? { about: u.about } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
       g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
@@ -143,6 +144,8 @@ export function toolOptions(opts) {
 }
 
 const clip = (s, n) => (String(s).length > n ? `${String(s).slice(0, n - 3)}...` : String(s));
+// What the person must settle about a pay (sheet.mjs `about`), as a sentence.
+export const aboutLine = (s) => `${s[0].toUpperCase()}${s.slice(1).replace(/[.\s]+$/, '')}.`;
 const listWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 // Who asks, by company: "OpenAI asks.", "Jane Street and OpenAI ask.", "A, B, C and 2 more ask.".
 const companiesOf = (jobs) => [...new Set(jobs.map((j) => j.company).filter(Boolean))];
@@ -152,10 +155,11 @@ const asks = (jobs, shown) => `${namesOf(jobs, shown)} ask${companiesOf(jobs).le
 const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.key, f(j)])); const all = [...new Set(Object.values(v))]; return all.length === 1 ? all[0] : v; };
 
 // Each page's short name (the tab) and, for the facts every form asks the same way, the question in plain words.
-const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', salary_expectation: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
-// The pay target, asked once when none is saved: it names no job, and the answer is saved as the target (`salary_expectation`).
-export const PAY_QUESTION = 'What yearly pay should I put on forms that require one? Give one amount with its currency. I\'ll use it on every form, and leave the pay blank where it\'s optional.';
-const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', salary_expectation: PAY_QUESTION };
+const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
+// The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
+// note as they say it.
+export const PAY_QUESTION = 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.';
+const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: PAY_QUESTION };
 // Working now, from the resume: a role that runs to the present ("2022 - Present").
 export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
 
@@ -198,8 +202,8 @@ export function factPages(groups, opts = {}) {
     const typeHint = dated && !likelyAnswers(g, opts).length ? ` Give ${dated.parts ? partsPhrase(dated.parts) : 'a date'}.` : '';
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
     const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
-    const who = g.factKey === 'salary_expectation' ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
-    const question = clip(`${lead}${who}${typeHint}`, 280);
+    const who = g.factKey === WANTED_PAY ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
+    const question = clip(`${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${typeHint}`, 280);
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));
     const facts = Object.fromEntries(answers.filter((a) => a.fact !== undefined && a.fact !== a.value).map((a) => [a.label, a.fact]));
     pages.push({
@@ -266,8 +270,8 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
   const g = plan[id];
   if (!g) throw new Error(`no such question: ${id}; run J ask facts again`);
   const needsMapping = [];
-  // The pay target is saved as the fact only (factValueOf): each form takes it from there, and no form keeps a copy as its own answer.
-  if (g.factKey === 'salary_expectation') return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
+  // The pay they want is in the note only: each form takes it from there, and no form keeps a copy as its own answer.
+  if (g.factKey === WANTED_PAY) return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
   // A likely answer the page showed is saved as its value (one per job when the jobs differ); anything else as the person said it.
   const mapped = (g.values || {})[given];
   for (const j of g.jobs) {

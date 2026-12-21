@@ -10,6 +10,8 @@ import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
 import { dateIn } from './values.mjs';
+import { OTHER_PAY, WANTED_PAY, payFor } from './pay.mjs';
+import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
 // it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value. Brazil's CPF and RG count only as
@@ -73,10 +75,11 @@ function aiUseOf(q, overlay) {
 // checks the answer's shape and fills the exact stored value: a profile fact by its key, the resume file, the referrer's name, where the
 // skill found the job. A key it does not know, or a value it does not have, goes to the person or to new writing, never a guess.
 // The right to work, a visa, sponsorship, citizenship, a clearance and relocation are no fact key: their answer depends on the job's
-// place, so the writer answers them for each job ("work"). Pay the target does not answer ("other_pay": pay the person earns now or earned
-// before, or pay asked by another period or in another currency) is no fact key either: the person gives it for each job.
-export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'salary_expectation', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', 'other_pay', ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
+// place, so the writer answers them for each job ("work"). Pay is no fact key either. For the pay the person wants ("wanted_pay") the writer
+// reads the field, the person's note and the posted pay, and code works out the number (pay.mjs). Any other question about pay ("other_pay":
+// what they earn or earned, whether a range suits them) is the person's own to answer, for each job.
+export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
+export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', WANTED_PAY, OTHER_PAY, ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
 export const isFile = (q) => /file/i.test(String(q.type || ''));
@@ -92,16 +95,18 @@ export function validSource(entry, q) {
     out.option = e.option;
     if (e.by) out.by = e.by;
   }
+  if (e.source === WANTED_PAY) Object.assign(out, e.pay ? { pay: e.pay } : {}, e.by ? { by: e.by } : {});
   return out;
 }
-// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice keeps the
-// context it rests on. An entry that does not check out is left out, so its field stays unmapped.
+// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice and a pay
+// reading keep the context they rest on. An entry that does not check out is left out, so its field stays unmapped.
 export function normMap(questions, given, ctx) {
   const out = {};
   const mine = byId(given, questions);
+  const { pay, ...found } = ctx || {};
   for (const q of questions || []) {
     const e = validSource(mine[q.id], q);
-    if (e) out[q.id] = e.option !== undefined ? { ...e, by: ctx } : e;
+    if (e) out[q.id] = e.option !== undefined ? { ...e, by: found } : e.source === WANTED_PAY ? { ...e, by: pay } : e;
   }
   return out;
 }
@@ -110,15 +115,11 @@ export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ?
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 // A resume override, work status, pay, referral and discovery source stay with the job that asked.
 // An answer given for it holds for its own job only, and an answer given on another job never fills it.
-export const PAY_KINDS = ['salary_expectation', 'other_pay'];
-const BOUND = ['resume', 'work', ...PAY_KINDS, 'referral', 'heard_about'];
-export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
+// A question whose words name pay is one of them whatever it is mapped to: at worst it is asked again.
+const BOUND = ['resume', 'work', WANTED_PAY, OTHER_PAY, 'referral', 'heard_about'];
+const PAY_WORDS = /\b(salary|salaries|pay|compensation|remuneration|wages?|CTC)\b/i;
+export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source) || PAY_WORDS.test(q.label);
 
-// Pay the person earns now or earned before is theirs to give, never the target: a field mapped to the target that asks it is asked.
-// A label that also names what they want ("current salary expectations") asks for the target. It only ever asks.
-const PAST_PAY = /\b(current(ly)?|present|previous|prior|past|last|most recent)\b.{0,40}\b(salary|pay|compensation|earnings|income|wages?)\b|\b(did|do) you (earn|make)\b/i;
-const WANT_PAY = /\b(expect\w*|desired?|target|requirements?|looking for|asking)\b/i;
-const pastPay = (label) => PAST_PAY.test(label) && !WANT_PAY.test(label);
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 
@@ -138,10 +139,16 @@ export function heardPhrase(job) {
   const sys = job.employerPosting && job.employerPosting.system;
   return sys && sys !== 'employer_site' ? `${sys[0].toUpperCase()}${sys.slice(1).replace(/_/g, ' ')} job board` : 'Company careers page';
 }
-// What the writer's choice for a "heard about" or referral field rests on: a choice made under another context is no choice.
-export function mapContext(job, profile = {}) {
+// What the writer's reading of a form rests on. A choice for a "heard about" or referral field: where the job was found and the referrer. A
+// pay field (`pay`): the person's note, the posted pay and the job's place. A reading made from other ones is no reading.
+export function mapContext(job, profile = {}, note = noteOf()) {
   const rec = recordOf(profile, job.company) || {};
-  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null };
+  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note, pay: job.pay || [], place: placeText(job) })).slice(0, 12) };
+}
+// A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent.
+export function payStale(job, profile, note = noteOf()) {
+  const reads = (job.questions || []).filter((q) => q.required).map((q) => sourceOf(job, q)).filter((m) => m && m.source === WANTED_PAY);
+  return reads.length > 0 && reads.some((m) => m.by !== mapContext(job, profile, note).pay);
 }
 // A pick rests on where the job was found and on whether a referrer is on file (not on the referrer's name).
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
@@ -173,7 +180,7 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 
 // Every field carries one source tag:
 //   fact: a profile value by the writer's mapped key, or the referrer's name the person gave (a voluntary demographic answer matched
-//         from the person's own text included); pay is the target, on a required field only, marked as the target for the person
+//         from the person's own text included); the pay for this job from the person's note, on a required field only, with where it came from
 //   upload: the resume file
 //   answer: an earlier answer the person gave to the same normalized question: one given for this job, else, only for a field whose
 //         answer does not depend on its job and that no saved fact fills, one given on another form
@@ -193,7 +200,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   let eeoMissing = false;
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
-  const ctx = mapContext(job, profile);
+  const note = noteOf();
+  const ctx = mapContext(job, profile, note);
+  let payAgain = false;
   for (const q of questions) {
     const m = sourceOf(job, q);
     if (FORBIDDEN.test(q.label)) {
@@ -205,6 +214,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     let tag;
     let src = null;
     let from = null; // where a pay number came from, for the person
+    let pay = null; // a pay number as an amount with its currency, period and base or total
     const ask = (why, extra = {}) => ({ id: q.id, label: q.label, why, ask: true, ...(q.options && q.options.length ? { options: q.options } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}), ...extra });
     let open = null; // why a required field has no value, for the person
     if (isFile(q) && m && m.source === 'resume') {
@@ -275,12 +285,11 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       const work = kind === 'work';
       const options = (q.options || []).filter(Boolean);
       // Where the value comes from, first to last: this company's referral on record; the answer given for this job; where the skill
-      // found the job; a saved fact (pay: the target, on a required field only; pay the target does not answer: only the person, for this
-      // job); an answer given on another form, only for a field whose
-      // answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
+      // found the job; the pay from the person's note, on a required field only (any other pay: only the person, for this job); a saved fact;
+      // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, BOUND.includes(kind));
-      const fact = FACT_KEYS.includes(kind) && kind !== 'salary_expectation' ? facts[kind] : undefined;
+      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
+      const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
         continue;
@@ -314,21 +323,16 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'heard_about';
-      } else if (kind === 'salary_expectation' && pastPay(q.label)) {
-        open = ask('pay the person earns or earned is theirs to give');
-      } else if (kind === 'salary_expectation') {
-        // Pay the person wants: an optional field stays blank, a target saved or not. A required one gets the target as the person set it;
-        // with no target saved, the person is asked once, for every form (facts.mjs), and the answer is the target.
+      } else if (kind === WANTED_PAY) {
+        // Optional pay stays blank. A reading made before the note or the posting changed goes back to the writer.
         if (!q.required) continue;
-        const target = facts.salary_expectation;
-        if (target === undefined || target === null || String(target).trim() === '') open = { id: q.id, label: q.label, why: 'no pay target is saved', factKey: kind };
-        else if (!options.length) { value = String(target); tag = 'fact'; from = 'your target'; }
-        else {
-          const hit = options.find((o) => same(o, String(target)));
-          if (hit) { value = hit; tag = 'fact'; from = 'your target'; } else open = ask('the pay is not one of the form\'s options');
-        }
-      } else if (kind === 'other_pay') {
-        open = ask('pay the target does not answer is the person\'s to give for this job');
+        if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
+        const r = payFor(q, m.pay, job, note);
+        if (r.never) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
+        else if (r.ask) open = ask('the note does not settle the pay for this form', { about: r.ask });
+        else { value = r.value; tag = 'fact'; from = r.from; pay = r.pay; }
+      } else if (kind === OTHER_PAY) {
+        open = ask('any other question about pay is the person\'s to answer for this job');
       } else if (fact !== undefined && fact !== '') {
         // The stored value, only when it is one of the form's own options; anything else is the person's choice for this form, never a guess.
         const hit = options.length ? options.find((o) => same(o, fact)) : String(fact);
@@ -385,16 +389,16 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       continue;
     }
     // A phone, an amount and a date are compared by value when the form is read back (values.mjs). A clear date is typed in the format the form shows.
-    const kind = m && m.source === 'phone' ? 'phone' : m && ['salary_expectation', 'other_pay'].includes(m.source) ? 'money' : q.type === 'date' ? 'date' : null;
+    const kind = m && m.source === 'phone' ? 'phone' : m && [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : q.type === 'date' ? 'date' : null;
     if (kind === 'date' && q.format) value = dateIn(value, q.format) || value;
-    fields.push({ ...field, value, ...(kind ? { kind } : {}), ...(kind === 'date' && q.format ? { format: q.format } : {}), ...(from ? { from } : {}) });
+    fields.push({ ...field, value, ...(kind ? { kind } : {}), ...(kind === 'date' && q.format ? { format: q.format } : {}), ...(from ? { from } : {}), ...(pay ? { pay } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions) };
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }
 // What a yes covers: the job, its page, each field with its question and value, and what is still open.
-const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
+const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value, ...(f.pay ? [f.pay] : [])]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
 
 // The page the form is on, in the sheet hash, so a yes, a shown record and an approve --hash are bound to the page they were made for.
 // A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
@@ -449,6 +453,8 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => labelKey(l) !== labelKey(f.label));
     }
     if (!f.required || known.has(id) || asked.has(id)) continue;
+    // A pay question the live read found: nobody read it with the note, so the person answers it, for this job only.
+    if (reading === 'pay' && !sourceOf(job, f)) { keepField(job, f); (job.fieldMap ||= {})[id] = { source: OTHER_PAY }; }
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
       const mine = (job.eeoAnswers || {})[id];

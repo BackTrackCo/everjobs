@@ -57,7 +57,8 @@ const PROF = { facts: {}, eeoText: 'Decline every voluntary demographic question
 const heard = (job, option, by = sheet.mapContext(job, PROF)) => ({ ...job, fieldMap: { 'how did you hear about this role': { source: 'heard_about', option, by } } });
 test('record: where you heard is the writer\'s pick of the form\'s own option for where the skill found the job, kept only while that holds', () => {
   const board = mkJob({});
-  assert.deepEqual(sheet.mapContext(board, PROF), { heard: 'Greenhouse job board', referrer: null });
+  assert.equal(sheet.mapContext(board, PROF).heard, 'Greenhouse job board');
+  assert.equal(sheet.mapContext(board, PROF).referrer, null);
   assert.equal(sheet.mapContext({ ...board, via: 'routed', sourceUrl: 'https://www.linkedin.com/jobs/view/1' }, PROF).heard, 'LinkedIn');
   assert.equal(sheet.mapContext({ ...board, fromPost: 'https://x.com/someone/status/1' }, PROF).heard, 'X');
   assert.equal(sheet.mapContext({ ...board, via: 'hn' }, PROF).heard, 'Hacker News');

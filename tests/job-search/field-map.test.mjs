@@ -96,7 +96,8 @@ test('prepare: a sheet with unmapped fields waits for the round\'s writer, which
   assert.match(req.prompt, /"map":\[/);
   assert.match(req.prompt, /"heardFrom":"Greenhouse job board"/);
   assert.match(req.prompt, /about the person themselves/);
-  assert.deepEqual(store.loadState().jobs[j.key].mapContext, { heard: 'Greenhouse job board', referrer: null }, 'what the writer saw is kept');
+  const { pay, ...saw } = store.loadState().jobs[j.key].mapContext;
+  assert.deepEqual([saw, typeof pay], [{ heard: 'Greenhouse job board', referrer: null }, 'string'], 'what the writer saw is kept');
   const result = path.join(home, 'round.json');
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { 'Referrer\'s email': 'none', 'Why this team?': 'none', 'How did you find us?': { source: 'heard_about', option: 'Job board' } } }, answers: { [j.key]: { 'Referrer\'s email': null, 'Why this team?': 'I like compilers.' } } }));
   const out = J('write-result', '--round', '--result', result);

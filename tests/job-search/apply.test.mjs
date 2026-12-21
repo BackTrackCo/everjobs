@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, handOut } from './helpers/env.mjs';
+import { mkJob, payTier, runJobs, tmpHome, handOut } from './helpers/env.mjs';
 
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+const { payText } = await import('../../skills/everjobs-start/scripts/lib/pay.mjs');
 const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
 const wants = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
@@ -18,7 +19,7 @@ const U = { excludeLevels: ['intern', 'junior'], minScore: 70, hosts: ['greenhou
 const guarded = () => ({ rules: [{ id: 'g', effect: 'exclude_company', value: 'Evilcorp' }], lessons: [] });
 // Sending automatically is the only mode with unattended submits; the attended checks never read it.
 const profile = () => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 92, mark: 'fit', pay: [payTier(110000, 130000, 'EUR')], placeFit: 'yes', wantsFor: wants.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const stateWith = (...jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 const run = (state, o = {}) => ap.applyNext({ state, profile: profile(), overlay: empty(), mode: 'attended', now: NOW, batchOpen: true, ...o });
 
@@ -112,7 +113,7 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
     ['remote job, remote not said', { city: '', remote: true, placeFit: undefined }, 'place_not_in_rules'],
     ['remote job with a no, remote allowed', { city: '', remote: true, placeFit: 'no' }, 'place_not_in_rules'],
     ['level', { title: 'Junior Engineer' }, 'level_excluded'],
-    ['pay is the review\'s call: code never compares it', { salary: '60000-80000 EUR' }, null],
+    ['pay is the review\'s call: code never compares it', { pay: [payTier(60000, 80000, 'EUR')] }, null],
     ['a company that only resembles an excluded one waits for the person', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['score below the person\'s own floor', { fit: 69 }, 'score_below_rule'],
     ['no score', { fit: undefined }, 'score_below_rule'],
@@ -134,23 +135,25 @@ test('unattended: a table of rule cases, each to apply or to the attended queue'
 });
 
 test('a pay line keeps its currency code next to the amount, so the review reads it', async () => {
-  const { payOf } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const { payOf: tiers } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const payOf = (text) => payText(tiers(text));
   // Affirm's Canadian posting (audited 2026-12-05): the code comes before the sign
   assert.equal(payOf('In addition, the employees may be eligible for equity rewards. CAN base pay range per year: CAD $181,000 - $241,000 Location - Remote Canada'), 'CAD $181,000 - $241,000');
   assert.deepEqual(['The base salary range is MXN $500,000 - $600,000.', 'The base salary range is HK$500,000 - HK$600,000.'].map(payOf), ['MXN $500,000 - $600,000', 'HK$500,000 - HK$600,000']);
   // Greenhouse takes any ISO code in its pay box, and the stored pay keeps it
   const { normalizeGreenhouse } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  const box = normalizeGreenhouse({ jobs: [{ id: 1, title: 'Engineer', content: '<p>Build things.</p>', location: { name: 'Berlin' }, pay_input_ranges: [{ title: 'Annual Salary:', min_cents: 30000000, max_cents: 40000000, currency_type: 'AED' }] }] }, { token: 'acme', name: 'Acme' })[0].salary;
-  assert.match(box, /AED/);
+  const box = normalizeGreenhouse({ jobs: [{ id: 1, title: 'Engineer', content: '<p>Build things.</p>', location: { name: 'Berlin' }, pay_input_ranges: [{ title: 'Annual Salary:', min_cents: 30000000, max_cents: 40000000, currency_type: 'AED' }] }] }, { token: 'acme', name: 'Acme' })[0].pay;
+  assert.equal(box[0].currency, 'AED');
 });
 
 test('a posting keeps all of its pay ranges, each with its own currency, for the review', async () => {
-  const { payOf, normalizeAshby } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const { payOf: tiers, normalizeAshby } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const payOf = (text) => payText(tiers(text));
   // Ashby's Senior Product Manager (saved 2026-12-05): the US tier's bare "$" is not Canadian because the other tier says "CA$"
-  const tier = (title, tierSummary) => ({ title, tierSummary });
-  const compensation = { scrapeableCompensationSalarySummary: '$190K - $230K', compensationTierSummary: '$190K – $230K • Offers Equity • Multiple Ranges', compensationTiers: [tier('US Remote', '$190K – $230K • Offers Equity'), tier('Canada Remote', 'CA$160K – CA$200K • Offers Equity')] };
+  const tier = (title, tierSummary, currencyCode, minValue, maxValue) => ({ title, tierSummary, components: [{ compensationType: 'Salary', interval: '1 YEAR', currencyCode, minValue, maxValue }] });
+  const compensation = { scrapeableCompensationSalarySummary: '$190K - $230K', compensationTierSummary: '$190K – $230K • Offers Equity • Multiple Ranges', compensationTiers: [tier('US Remote', '$190K – $230K • Offers Equity', 'USD', 190000, 230000), tier('Canada Remote', 'CA$160K – CA$200K • Offers Equity', 'CAD', 160000, 200000)] };
   const [ashby] = normalizeAshby({ jobs: [{ id: '9599c771-a837-462f-8e03-39d18be54a51', title: 'Senior Product Manager', location: 'Remote - US', isListed: true, descriptionPlain: 'x', compensation }] }, { token: 'Ashby', name: 'Ashby' });
-  assert.match(ashby.salary, /US Remote: \$190K.*Canada Remote: CA\$160K/);
+  assert.equal(payText(ashby.pay), 'US Remote: 190000-230000 USD; Canada Remote: 160000-200000 CAD');
   // Granum's Sales Development Representative (Greenhouse, saved 2026-12-05): a pay for Canada, then one for the US
   const granum = payOf('Compensation: Canada-based candidates: Base $55,000 CAD + $20,000 CAD on target commission (commissions are uncapped) US-based candidates: Base $50,000 USD + $30,000 USD on target commission (commissions are uncapped) #LI-Remote');
   assert.match(granum, /\$55,000 CAD.*\$50,000 USD/);

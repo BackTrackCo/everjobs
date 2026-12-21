@@ -12,9 +12,9 @@ import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNoti
 import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
-import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
+import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -29,13 +29,14 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkSheet, completeFromLive, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf } from './lib/sheet.mjs';
+import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, labelKey, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
+import { WANTED_PAY, payText } from './lib/pay.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -118,7 +119,7 @@ export function reviewView(j) {
     // the whole place text of the board when the job has it (every place it lists), else the city and region
     place: [j.rawLocation || [j.city, j.region].filter(Boolean).join(', '), j.country].filter(Boolean).join(', ') || null,
     remote: j.remote === true,
-    pay: j.salary || null,
+    pay: payText(j.pay) || null,
     posted: j.posted || null,
     open: j.status === 'closed' ? 'no' : j.openConfirmed === true ? 'yes' : 'unknown',
     warnings: j.warnings || [],
@@ -271,6 +272,7 @@ function roundGaps(st, r, part, rec = null) {
     for (const q of x.fields) if (q.required && empty(ans[q.id])) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
     const mp = byId(r.map[x.key], asked);
     for (const q of x.map) if (!Object.hasOwn(mp, q.id)) gaps.push(`${name(x.key)}: "${q.label}" is not mapped`);
+    for (const q of x.map) if (q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && !mp[q.id].pay))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
     // a field mapped to `none` that the prompt asked to write as free text, or to `work`, needs its answer (null says it cannot answer); a
     // dropdown left for the person needs none
     for (const q of x.map) if (((mp[q.id] === 'none' && q.needsAnswer) || mp[q.id] === 'work') && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
@@ -392,6 +394,13 @@ function releaseStage(key) {
     return Object.keys(s.staged || {}).length ? { unstaged: true, kept: 'another job is still uploading' } : { unstaged: true, ...removeStage() };
   });
 }
+
+// Pay has one place, the note. Its line says what they answered, in their words.
+const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
+const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
+const PAY_NEXT = 'the writer reads the pay for each form from the note: J write-prompt --round, then J write-result --round --result <file>';
+// The note changed: the forms whose pay rests on it go back to the writer.
+const payAgain = () => { const keys = updateState((s) => repickPay(s, readProfile())); return keys.length ? { payAgain: keys, next: PAY_NEXT } : {}; };
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
@@ -795,7 +804,8 @@ const commands = {
     if (sub === 'set') {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
       if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
-      return out(setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants));
+      const saved = setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants);
+      return out({ ...saved, ...payAgain() });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
@@ -1160,19 +1170,23 @@ const commands = {
     // completes the sheet, and the yes covers the completed sheet.
     if (flags.facts !== undefined) {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
-      const given = readJsonArg(String(flags.facts));
+      const all = readJsonArg(String(flags.facts));
+      const { [WANTED_PAY]: wanted, ...given } = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
       const profile = readProfile();
-      const next = { ...profile, facts: { ...(profile.facts || {}), ...(given && typeof given === 'object' && !Array.isArray(given) ? given : {}) } };
+      const next = { ...profile, facts: { ...(profile.facts || {}), ...given } };
       const bad = validateProfile(next);
       if (bad.length) return out({ error: bad.join('; ') }, 2);
       writeJsonAtomic(profileFile(), next);
+      if (wanted) addToNote(payLine(wanted));
       const r = updateState((s) => {
+        repickPay(s, next);
         const job = s.jobs[keys[0]];
         if (!job || !job.questions) throw new Error('no prepared sheet for that job');
         const sheet = buildSheet({ job, questions: job.questions, profile: next, answers: loadAnswers().entries, drafts: job.drafts || {} });
         job.sheet = { ...sheet, passed: false };
         return checkJobSheet(job, null, next);
       });
+      if (wanted) return out({ saved: Object.keys(all), next: PAY_NEXT });
       if (!r.ok) return out({ error: `the sheet is still not complete: ${r.problems.join('; ')}` }, 4);
       // The facts are saved and the sheet is complete. The approval comes in its own call after them, with the completed sheet:
       // one click never both answers a fact and approves.
@@ -1353,6 +1367,7 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label <the question, or its field id> --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
+    if (!job && isBound(null, q)) return out({ error: PAY_IN_NOTE }, 2);
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
     // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
@@ -2741,7 +2756,8 @@ const commands = {
     const profile = readProfile();
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
-    if (plan[id].factKey && keep) {
+    if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
+    else if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };
       const bad = validateProfile(next);
       if (bad.length) return out({ error: bad.join('; ') }, 2);
@@ -2757,6 +2773,7 @@ const commands = {
     // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
     if (plan[id].work) { const jb = plan[id].jobs[0]; writeJsonAtomic(profileFile(), withWorkNote(readProfile(), loadState().jobs[jb.key] || { company: jb.company }, jb.label, value)); }
     const left = updateState((s) => {
+      repickPay(s, readProfile());
       refreshSheets(s, readProfile());
       delete s.factPlan[id];
       return r.jobs.map((k) => ({ key: k, missing: ((s.jobs[k] && s.jobs[k].sheet && s.jobs[k].sheet.unanswered) || []).length }));
@@ -2765,6 +2782,7 @@ const commands = {
   },
   async fact([sub, name, ...rest]) {
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
+    if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
     const profile = readProfile();
     // `account` is a list of hosts where the person has an account: each call adds one.
     const value = name === 'account' ? [...new Set([...String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean), ...rest.join(' ').split(/[\s,]+/).filter(Boolean)])].join(' ') : rest.join(' ');

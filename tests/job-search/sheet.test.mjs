@@ -285,17 +285,16 @@ test('a legal box the person declined is never ticked by the terms setting, on a
 const typedFor = (label, answer, source, extra = {}) => ({ q: labelKey(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
 
 test('a saved fact beats an answer saved from an earlier form', async () => {
-  // the person answered Toronto and 150000 CAD on Acme's form; then they moved and raised their target
-  const PAY = 'What are your salary expectations?';
-  const fieldMap = await kinds({ Location: 'location', [PAY]: 'salary_expectation' });
-  const qs = [{ label: 'Location', required: true, type: 'input_text' }, { label: PAY, required: true, type: 'input_text' }];
-  const acme = [typedFor('Location', 'Toronto, ON', 'acme'), typedFor(PAY, '150000 CAD', 'acme')];
-  const moved = { ...profile, facts: { ...profile.facts, location: 'New York, NY', salary_expectation: '180000 USD' } };
+  // the person answered Toronto on Acme's form; then they moved
+  const fieldMap = await kinds({ Location: 'location' });
+  const qs = [{ label: 'Location', required: true, type: 'input_text' }];
+  const acme = [typedFor('Location', 'Toronto, ON', 'acme')];
+  const moved = { ...profile, facts: { ...profile.facts, location: 'New York, NY' } };
   const beta = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: acme });
-  assert.deepEqual(beta.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'New York, NY', 'fact'], [PAY, '180000 USD', 'fact']]);
+  assert.deepEqual(beta.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'New York, NY', 'fact']]);
   // the person's own change for this one job still wins over the fact on that job
   const own = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: [typedFor('Location', 'Remote', 'beta', { perJob: true })] });
-  assert.deepEqual(own.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'Remote', 'answer'], [PAY, '180000 USD', 'fact']]);
+  assert.deepEqual(own.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'Remote', 'answer']]);
   // a date the form splits into parts: the saved answer gives the parts only while it says what the fact says
   const START = 'When can you start?';
   const date = { label: START, required: true, type: 'date', parts: [{ name: 'Month', options: ['March', 'April'] }, { name: 'Year', options: ['2027'] }] };
@@ -304,52 +303,6 @@ test('a saved fact beats an answer saved from an earlier form', async () => {
   const start = (when) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: startMap }), questions: [date], profile: { ...profile, facts: { ...profile.facts, start_date: when } }, answers: march });
   assert.deepEqual(start('March 2027').fields.map((f) => f.value), ['March 2027']);
   assert.deepEqual(start('April 2027').fields, [], 'the fact changed: the old parts never fill it');
-});
-
-// pay fields as the writer maps them, and the person's target
-const PAY = 'Expected salary';
-const PAST = 'What did you earn last year?';
-const NOW_WANT = 'What are your current salary expectations?';
-const NOW_EARN = 'Current base salary';
-const payMap = () => kinds({ [PAY]: 'salary_expectation', [PAST]: 'salary_expectation', [NOW_WANT]: 'salary_expectation', [NOW_EARN]: 'salary_expectation' });
-const target = { ...profile, facts: { ...profile.facts, salary_expectation: '$150,000' } };
-const payBuild = async (salary, p = target, answers = [], label = PAY, required = true) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap(), salary }), questions: [{ label, required, type: 'input_text' }], profile: p, answers });
-const payOf = async (...a) => { const sh = await payBuild(...a); return sh.fields.length ? [sh.fields[0].value, sh.fields[0].from] : sh.unanswered.map((u) => u.factKey || u.why); };
-
-test('a required pay field gets the target as the person set it, whatever the posting pays', async () => {
-  for (const posted of [null, '$160,000 - $200,000', 'Annual Salary: 100000-140000 USD']) assert.deepEqual(await payOf(posted), ['$150,000', 'your target'], `posted ${posted}`);
-  assert.deepEqual(await payOf(null, target, [], NOW_WANT), ['$150,000', 'your target'], 'pay they expect, asked with "current"');
-  assert.deepEqual(await payOf(null, profile), ['salary_expectation'], 'no target: asked');
-  // the yes card marks the number as the target
-  const { approvalLines } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-  const job = mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap(), salary: '$160,000 - $200,000' });
-  job.sheet = await payBuild('$160,000 - $200,000');
-  assert.deepEqual(approvalLines(job).said, ['Pay: $150,000 (your target)']);
-});
-
-test('an optional pay field stays blank, a target saved or not', async () => {
-  for (const p of [target, profile]) {
-    for (const label of [PAY, NOW_EARN]) {
-      const sh = await payBuild('$160,000 - $200,000', p, [], label, false);
-      assert.deepEqual([sh.fields, sh.unanswered], [[], []], label);
-    }
-  }
-});
-
-test('pay never comes from another form, a form\'s pay options are asked for its job, and pay earned now or before is never the target', async () => {
-  // another form's pay never fills this one; the person's own answer for this job does
-  assert.deepEqual(await payOf(null, target, [typedFor(PAY, '999999', 'acme')]), ['$150,000', 'your target']);
-  assert.deepEqual(await payOf(null, profile, [typedFor(PAY, '999999', 'acme')]), ['salary_expectation']);
-  assert.deepEqual(await payOf(null, profile, [typedFor(PAY, '175000', 'beta', { perJob: true })]), ['175000', undefined]);
-  // a form's pay options that do not hold the target are asked for this job, never guessed
-  const bucket = { label: PAY, required: true, type: 'multi_value_single_select', options: ['$100K - $140K', '$140K - $180K'] };
-  const buckets = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: await payMap() }), questions: [bucket], profile: target });
-  assert.deepEqual([buckets.fields, buckets.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAY, true, undefined]]]);
-  // pay the person earns now or earned before
-  const past = await payBuild(null, target, [], PAST);
-  assert.deepEqual([past.fields, past.unanswered.map((u) => [u.label, u.ask, u.factKey])], [[], [[PAST, true, undefined]]], 'asked as the form asks it');
-  assert.deepEqual(await payOf(null, target, [typedFor(PAST, '120000', 'beta', { perJob: true })], PAST), ['120000', undefined], 'the person\'s own answer for this job');
-  assert.equal((await payBuild(null, target, [], NOW_EARN)).fields.length, 0, 'pay they earn now');
 });
 
 test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {

@@ -4,6 +4,7 @@ import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
 import { verdictStale } from './wants.mjs';
 import { checkFilled, placesSpent } from './sends.mjs';
+import { payStale } from './sheet.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
 // only, never personal details. The model never says it is "recording your yes" without this line.
@@ -33,6 +34,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!job) return { ok: false, why: 'unknown_job' };
   if (!batchActive) return { ok: false, why: 'batch_closed' };
   if (state.sendPause) return { ok: false, why: 'sending_paused' };
+  if (job.status === 'shortlisted') return { ok: false, why: 'sheet_changed' }; // back with the writer: the note or the posting changed the pay
   if (!['prepared', 'apply_ready'].includes(job.status) || inLedger(state, job)) return { ok: false, why: 'already_applied' };
   if (profile.applyMode === 'open_only') return { ok: false, why: 'open_only_mode' };
   // Only the employer's own form is submitted: not a job the person chose to apply to on a job site, nor one waiting for that choice.
@@ -42,6 +44,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!job.sheet || job.sheet.hash !== sheetHash) return { ok: false, why: 'sheet_changed' };
   if (job.sheet.passed !== true) return { ok: false, why: 'sheet_not_passed' };
   if (job.mayAt) return { ok: false, why: 'already_checked' };
+  if (payStale(job, profile)) return { ok: false, why: 'sheet_changed' };
   if (companyExcluded(job, profile, overlay)) return { ok: false, why: 'company_excluded' };
   if (referralHeld(job, profile, overlay)) return { ok: false, why: 'referral_pending' };
   const h = job.inFlight;

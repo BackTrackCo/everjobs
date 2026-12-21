@@ -199,7 +199,7 @@ test('a YC job keeps the pay, the whole place, the experience and the work type 
   await yc.runYc({ fetch: ycFetch(), profile, sleep: paced(), now: NOW });
   // the recorded listing: Karat Financial, "Los Angeles, CA, US / Remote (US)", "$120K - $170K", "6+ years", "Full-time"
   const kar = Object.values(store.loadState().jobs).find((j) => j.company === 'Karat Financial');
-  assert.equal(kar.salary, '120000-170000 USD/year');
+  assert.deepEqual(kar.pay, [{ min: 120000, max: 170000, currency: 'USD', period: 'year', basis: null, where: null }]);
   assert.equal(kar.rawLocation, 'Los Angeles, CA, US / Remote (US)');
   assert.equal(kar.city, 'Los Angeles');
   assert.match(kar.desc, /Full-time/);

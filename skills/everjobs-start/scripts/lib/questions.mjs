@@ -11,7 +11,8 @@ import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { AI_USE, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
-import { PAY_QUESTION } from './facts.mjs';
+import { PAY_QUESTION, aboutLine } from './facts.mjs';
+import { OTHER_PAY, WANTED_PAY } from './pay.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
@@ -284,11 +285,12 @@ export function writingExcerptsQuestion() {
 // (a phone number, pay) is always a plain question.
 // A question whose answer depends on its job (`perJob`: the right to work, pay, a referral, where the job was found) is answered for this
 // job only, never reused.
-export function factQuestion({ label, options = [], perJob = false }) {
+export function factQuestion({ label, about = '', options = [], perJob = false }) {
   const opts = options.filter(Boolean);
+  const why = about ? ` ${aboutLine(about)}` : '';
   const reuse = perJob ? '' : ', and reuse it for the same question';
-  if (opts.length >= 2 && opts.length <= 3) return { questions: [q('Missing fact', `A form asks: ${label}`, [...opts.map((o) => ({ label: o, description: `Answer "${o}" for "${label}"${reuse}.` })), { label: 'Skip this job', description: 'Do not apply to this job.' }])] };
-  return plain(`A form asks: ${label}${opts.length ? ` Its options are: ${opts.join('; ')}.` : ''} What should I answer? Or say skip to leave the job.`);
+  if (opts.length >= 2 && opts.length <= 3) return { questions: [q('Missing fact', `A form asks: ${label}${why}`, [...opts.map((o) => ({ label: o, description: `Answer "${o}" for "${label}"${reuse}.` })), { label: 'Skip this job', description: 'Do not apply to this job.' }])] };
+  return plain(`A form asks: ${label}${why}${opts.length ? ` Its options are: ${opts.join('; ')}.` : ''} What should I answer? Or say skip to leave the job.`);
 }
 
 // A place the resume does not give, or a role with no clear guess: a plain question with the guess in its text.
@@ -424,11 +426,11 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    // With no pay target saved, the pay is the general question (facts.mjs), never one form's: its answer is the target for every form.
+    // With no pay in the note, the pay is the general question (facts.mjs), never one form's.
     const fq = u.ack === AI_USE ? aiUseCard(job, u, form)
       : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
-        : u.factKey === 'salary_expectation' ? plain(PAY_QUESTION)
-          : factQuestion({ label: askedAs({ ...form, label: u.label }), options, perJob: Boolean(u.perJob) || isBound(job, { ...form, id: u.id, label: u.label }) });
+        : u.factKey === WANTED_PAY ? plain(PAY_QUESTION)
+          : factQuestion({ label: askedAs({ ...form, label: u.label }), about: u.about, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, id: u.id, label: u.label }) });
     if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.id : undefined }) });
     else plainFacts.push({ field: u.id, label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
@@ -460,7 +462,7 @@ export function appliedQuestion(job) {
 // same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
 // get an application turned down. A work answer is the writer's too, but it shows as the work status. The yes counts only for the sheet
 // shown (its hash, as `J approve` checks).
-const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', salary_expectation: 'Pay' };
+const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
 export const SEND_IT = 'Send it';
 const PAGE_OPTIONS = [
   { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
@@ -471,13 +473,14 @@ const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
 // `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
-  const kindOf = (f) => KINDS[(sourceOf(job, { id: f.id, label: f.label }) || {}).source] || null;
+  const sourceIs = (f) => (sourceOf(job, { id: f.id, label: f.label }) || {}).source;
+  const kindOf = (f) => KINDS[sourceIs(f)] || null;
   const said = [];
   const drafted = [];
   for (const kind of ['Work status', 'Start date', 'Pay']) {
-    // a form can ask more than one work question, so each work answer names its question
+    // a form can ask more than one question about work or about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      const line = kind === 'Work status' ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
+      const line = kind === 'Work status' || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
       said.push(line);
       if (f.tag === 'new_writing') drafted.push(line);
     }

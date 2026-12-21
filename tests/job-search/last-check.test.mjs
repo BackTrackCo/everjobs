@@ -48,8 +48,8 @@ async function jobOn(n, fields = FIELDS, answers = ANSWERS) {
 const load = (jobs, { profile = {}, auto = false } = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) { s.jobs[j.key] = j; if (!auto) s.approvals[j.key] = { sheetHash: j.sheet.hash }; } });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
-  assert.equal(J('profile', 'set', JSON.stringify({ facts: FACTS, places: ['Berlin'], eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile })).code, 0);
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), JSON.stringify({ entries: saved }));
+  assert.equal(J('profile', 'set', JSON.stringify({ facts: FACTS, places: ['Berlin'], eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile })).code, 0);
   noReferrals();
   store.updateState((s) => { for (const j of Object.values(s.jobs)) j.wantsFor = wantsNow(); });
 };
@@ -189,6 +189,38 @@ test('one place, and two helpers at their last check together (a slow one, and t
   assert.deepEqual(rs.map((r) => r.json.why || 'ok').sort(), ['ok', 'period_max']);
   assert.equal(slow.form.received.length + better.form.received.length, 1);
   J('batch', 'close');
+});
+
+test('after a round that sent three forms on its own, the next report shows the values the skill chose or wrote, once, and one command shows every field', async () => {
+  const WHY = { id: 'why', label: 'Why us?', required: true };
+  const three = [];
+  for (const n of [31, 32, 33]) three.push(await jobOn(n, [...FIELDS, WHY], { ...ANSWERS, why: 'x' }));
+  for (const { job } of three) { // the writer wrote this answer
+    job.fieldMap = { ...job.fieldMap, why: { source: 'none' } };
+    job.drafts = { why: `I built a queue like the one ${job.company} runs.` };
+    job.sheet = { ...sheets.buildSheet({ job, questions: job.questions, profile: { facts: FACTS }, answers: saved.filter((a) => a.field !== 'why'), drafts: job.drafts }), passed: true };
+  }
+  for (let i = saved.length - 1; i >= 0; i--) if (saved[i].field === 'why') saved.splice(i, 1);
+  load(three.map((x) => x.job), { auto: true, profile: { ...AUTO, autoAllow: ['terms', 'answers'] } });
+  assert.equal(J('consent', 'record', 'unattended').code, 0);
+  testFormSeen(store);
+  J('batch', 'open', '--unattended');
+  for (let i = 0; i < 3; i++) {
+    const h = nextHandout('--unattended');
+    const t = await fillIn(h);
+    const r = may(h, t);
+    assert.equal(r.code, 0, r.stdout);
+    await t.submit();
+    assert.equal(sentOps({ key: h.key }, CONFIRMATION).code, 0);
+  }
+  J('batch', 'close');
+  const report = J('report').stdout;
+  for (const { job } of three) {
+    assert.match(report, new RegExp(`${job.company} \\| submitted, and the employer's page confirmed it\\n  - "Why us\\?": I built a queue like the one ${job.company} runs\\. \\(written for this job\\)`));
+    const { fields } = J('sent', job.key).json;
+    assert.deepEqual(fields.map((f) => [f.label, Boolean(f.mine)]), [['Email', false], ['Phone', false], ['Expected signing bonus', false], ['Why us?', true]]);
+  }
+  assert.doesNotMatch(J('report').stdout, /I built a queue/, 'once');
 });
 
 test('a job handed out again: the read-back of the helper that was too slow counts for nothing', async () => {

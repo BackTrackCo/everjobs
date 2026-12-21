@@ -1,5 +1,6 @@
 import { guardedFetch } from './net.mjs';
 import { normalizeUrl } from './dedupe.mjs';
+import { payText, typedTier } from './pay.mjs';
 
 // URL parsing -----------------------------------------------------------
 // A job id that is cut (a link that ends with an ellipsis, a Greenhouse id that is not a number, or the start of a UUID that is not whole) is not
@@ -115,13 +116,13 @@ function payLine(t, from, to) {
   const s = Math.max(t.lastIndexOf('. ', p.at) + 2, p.at - 120, from);
   return { from: s, to: Math.min(s + PAY_KEEP, t.length) };
 }
-// The pay of a whole posting text by the same rule, as a short text ("$149,500 \u2014 $187,000 CAD"), or null. A Greenhouse job with no
+// The pay of a whole posting text by the same rule, as tiers (pay.mjs) that each keep the posting's words ("$149,500 \u2014 $187,000 CAD"), or []. A Greenhouse job with no
 // pay box (or a placeholder in it) has its pay only in the text. The board and the review read it, so only a salary counts: amounts
 // of 1,000 or more, or an hourly amount that the text names as hourly. A sum in millions ("$40B raised", "$500 M"), a "$40" stipend
-// or a "$0" fee is not one (on 23,370 saved Greenhouse jobs, half of the amounts the finder took were such). Null beats a wrong pay.
+// or a "$0" fee is not one (on 23,370 saved Greenhouse jobs, half of the amounts the finder took were such). No pay beats a wrong pay.
 // A posting can give a pay for each country or level ("Canada: Base $55,000 CAD ... US: Base $50,000 USD"), and the review must see
-// each currency. So the pay is every such amount of the pay line (300 characters from the first), joined by "; ", up to 120 characters.
-// A period other than the year stays with the pay (" per hour", " per month"), so the review never reads it as yearly: named right
+// each currency. So the pay is every such amount of the pay line (300 characters from the first), up to 120 characters in all.
+// A period other than the year stays in the words (" per hour", " per month"), so nobody reads the pay as yearly: named right
 // after the amount ("$85/hr", "$5,000\u2013$20,000/month", "an hour"), after a list of the same pay in other currencies ("4,615 USD /
 // 3,440 GBP per week"), or by a period word in the phrase right before it ("Hourly rate:", "monthly salary", "Weekly stipend of",
 // "Pay per week:").
@@ -138,16 +139,16 @@ function periodOf(t, from, end) {
   const p = word && PERIOD_OF[word.toLowerCase().replace(/\s+/g, ' ')];
   return p ? ` per ${p}` : '';
 }
-const amountOf = (n) => (/k$/i.test(n) ? parseFloat(n) * 1000 : /^\d{1,3}(?:\.\d{3})+$/.test(n) ? Number(n.replace(/\./g, '')) : parseFloat(n.replace(/,/g, '')));
-function salaryText(t, m) {
+const amountOf = (n) => (/k$/i.test(n) ? Math.round(parseFloat(n) * 1000) : /^\d{1,3}(?:\.\d{3})+$/.test(n) ? Number(n.replace(/\./g, '')) : parseFloat(n.replace(/,/g, '')));
+function proseTier(t, m) {
   const end = m.index + m[0].length;
   if (/\d\s?[mM]\b/.test(m[0]) || /^\s?(?:bn?|million|billion|mm?)\b/i.test(t.slice(end, end + 12))) return null;
   const vals = (m[0].match(/\d[\d,.]*(?:\s?[kK])?/g) || []).map((n) => amountOf(n.replace(/\s/g, '').replace(/[.,]$/, '')));
   const text = m[0].trim().replace(/[.,;:]+$/, '').slice(0, 60);
   const per = periodOf(t, m.index, end);
-  if (vals.length && vals.every((v) => v >= 1000)) return `${text}${per}`;
-  if (vals.length && vals.every((v) => v > 0) && per === ' per hour') return `${text}${per}`;
-  return null;
+  if (!vals.length || !(vals.every((v) => v >= 1000) || (vals.every((v) => v > 0) && per === ' per hour'))) return null;
+  const sign = new RegExp(SIGN).exec(m[0]);
+  return { min: vals[0], max: vals[vals.length - 1], currency: (new RegExp(`\\b${ANY_CODE}\\b`).exec(m[0]) || [null])[0], ...(sign ? { sign: sign[0] } : {}), period: null, basis: null, where: null, text: `${text}${per}` };
 }
 export const payOf = (raw) => {
   const t = String(raw || '');
@@ -155,12 +156,12 @@ export const payOf = (raw) => {
   const ranges = [];
   for (const m of t.matchAll(MONEY)) {
     if (!CURRENCY.test(m[0])) continue;
-    const s = salaryText(t, m);
-    if (s) (PAY_WORD.test(t.slice(Math.max(0, m.index - 80), m.index)) ? named : RANGE.test(m[0]) ? ranges : []).push({ at: m.index, s });
+    const tier = proseTier(t, m);
+    if (tier) (PAY_WORD.test(t.slice(Math.max(0, m.index - 80), m.index)) ? named : RANGE.test(m[0]) ? ranges : []).push({ at: m.index, tier });
   }
   const hits = named.length ? named : ranges;
-  const all = [...new Set(hits.filter((h) => h.at - hits[0].at <= PAY_KEEP).map((h) => h.s))];
-  return all.length ? all.reduce((a, s) => (a.length + s.length + 2 <= PAY_TEXT_KEEP ? `${a}; ${s}` : a)) : null;
+  const all = [...new Map(hits.filter((h) => h.at - hits[0].at <= PAY_KEEP).map((h) => [h.tier.text, h.tier])).values()];
+  return all.slice(1).reduce((a, tier) => (payText([...a, tier]).length <= PAY_TEXT_KEEP ? [...a, tier] : a), all.slice(0, 1));
 };
 // A short cut of a posting, for the writers (writing.mjs): the start and the end, with a gap between them, and the pay line when the gap
 // holds it. The start and the end are short enough that the pay line and the gaps fit in `keep` too.
@@ -206,11 +207,12 @@ export function greenhousePay(ranges) {
     const max = r.max_cents / 100;
     const hourly = GH_HOUR.test(label) || (!GH_YEAR.test(label) && max < 1000);
     if (!hourly && max < 1000) continue;
-    out.push(`${label ? `${label}: ` : ''}${min === max ? min : `${min}-${max}`} ${r.currency_type}${hourly ? ' per hour' : ''}`);
+    out.push({ min, max, currency: r.currency_type, period: null, basis: null, where: null, text: `${label ? `${label}: ` : ''}${min === max ? min : `${min}-${max}`} ${r.currency_type}${hourly ? ' per hour' : ''}` });
   }
-  return out.length ? out.join('; ') : null;
+  return out;
 }
 
+const postedPay = (ranges, text) => { const box = greenhousePay(ranges); return box.length ? box : payOf(text); };
 export function normalizeGreenhouse(json, entry) {
   return (json.jobs || []).map((j) => {
     const place = splitPlace(j.location && j.location.name);
@@ -219,7 +221,7 @@ export function normalizeGreenhouse(json, entry) {
     return {
       url, ats: 'greenhouse', board: `greenhouse:${entry.token}`, title: j.title, company: j.company_name || entry.name,
       city: place.city, region: place.region, country: '', remote: isRemote(j.location && j.location.name, j.title),
-      posted: j.first_published || j.updated_at || null, type: '', salary: greenhousePay(j.pay_input_ranges) || payOf(text), applyLinks: [url], desc: text, ...withLoc(j.location && j.location.name, names(j.offices, (o) => o && o.name)),
+      posted: j.first_published || j.updated_at || null, type: '', pay: postedPay(j.pay_input_ranges, text), applyLinks: [url], desc: text, ...withLoc(j.location && j.location.name, names(j.offices, (o) => o && o.name)),
       place: `${place.city}|${place.region}`, sourceId: String(j.id),
     };
   });
@@ -228,8 +230,6 @@ export function normalizeGreenhouse(json, entry) {
 // A Lever posting is in parts: the intro, then lists (each with a heading `text` and an HTML `content`: the requirements), then the
 // closing text (pay, place and work terms). Joined in that order, so the kept start and end are the real start and end.
 const leverText = (j) => [j.descriptionPlain || j.openingPlain || j.description, ...(Array.isArray(j.lists) ? j.lists.flatMap((l) => [l && l.text, l && l.content]) : []), j.additionalPlain || j.additional].filter(Boolean).join(' ');
-// The pay period of a Lever range ("per-hour-wage" is " per hour"); a pay by the year has none, as before.
-const leverPeriod = (i) => { const p = String(i || '').replace(/-(?:salary|wage)$/, ''); return !p || p === 'per-year' ? '' : ` ${p === 'bi-week' ? 'per two weeks' : p.replace(/-/g, ' ')}`; };
 
 export function normalizeLever(json, entry) {
   return (Array.isArray(json) ? json : []).map((j) => {
@@ -241,23 +241,23 @@ export function normalizeLever(json, entry) {
       url, ats: 'lever', board: `lever:${entry.token}`, title: j.text, company: entry.name || entry.token,
       city: place.city, region: place.region, country: j.country || '', remote: j.workplaceType === 'remote' || isRemote(c.location),
       posted: j.createdAt ? new Date(j.createdAt).toISOString() : null, type: c.commitment || '',
-      salary: sr ? `${sr.min}-${sr.max} ${sr.currency}${leverPeriod(sr.interval)}` : null, applyLinks: [url], desc: strip(leverText(j)), ...withLoc(c.location, names(c.allLocations)),
+      pay: [sr && typedTier({ min: sr.min, max: sr.max, currency: sr.currency, period: sr.interval })].filter(Boolean), applyLinks: [url], desc: strip(leverText(j)), ...withLoc(c.location, names(c.allLocations)),
       place: `${place.city}|${place.region}`, sourceId: String(j.id),
     };
   });
 }
 
-// Ashby gives the pay only when asked (`includeCompensation=true`): its own summary text, else the salary component. A job with a pay
-// range for each area has several tiers, and the summary names only one (often in another currency than the job's place): then every
-// tier is kept, with its name ("Europe: \u20ac90,000 \u2013 \u20ac160,000"), so the review sees the range of the person's area.
+// Ashby gives the pay only when asked (`includeCompensation=true`), as data: a tier for each area or level, each with its salary range. The
+// other parts of a tier (equity, a bonus, a commission) are no salary. A job with no tiers can still have the range in its summary, or only
+// a summary text.
 function ashbyPay(c) {
-  if (!c || typeof c !== 'object') return null;
-  const tiers = (Array.isArray(c.compensationTiers) ? c.compensationTiers : []).filter((t) => t && typeof t.tierSummary === 'string' && /\d/.test(t.tierSummary)).map((t) => `${t.title ? `${String(t.title).trim()}: ` : ''}${t.tierSummary.split(' \u2022 ')[0].trim()}`);
-  if (tiers.length > 1) return tiers.join('; ').slice(0, 300);
-  const text = c.scrapeableCompensationSalarySummary || c.compensationTierSummary;
-  if (typeof text === 'string' && text.trim()) return text.trim().slice(0, 120);
-  const s = (Array.isArray(c.summaryComponents) ? c.summaryComponents : []).find((x) => x && x.compensationType === 'Salary' && (x.minValue || x.maxValue));
-  return s ? `${s.minValue ?? ''}-${s.maxValue ?? ''} ${s.currencyCode || ''}${s.interval ? `/${String(s.interval).toLowerCase()}` : ''}`.trim() : null;
+  if (!c || typeof c !== 'object') return [];
+  const list = (xs) => (Array.isArray(xs) ? xs : []).filter(Boolean);
+  const salary = (parts, where) => list(parts).filter((x) => x.compensationType === 'Salary').map((x) => typedTier({ min: x.minValue, max: x.maxValue, currency: x.currencyCode, period: x.interval, basis: 'base', where })).filter(Boolean);
+  const tiers = list(c.compensationTiers).flatMap((t) => salary(t.components, t.title));
+  if (tiers.length) return tiers;
+  const summary = salary(c.summaryComponents, null);
+  return summary.length ? summary : payOf(`Pay: ${c.scrapeableCompensationSalarySummary || c.compensationTierSummary || ''}`);
 }
 
 export function normalizeAshby(json, entry) {
@@ -269,7 +269,7 @@ export function normalizeAshby(json, entry) {
       city: place.city, region: place.region, country: (j.address && j.address.postalAddress && j.address.postalAddress.addressCountry) || '',
       // a hybrid or on-site job is not remote, whatever isRemote says; with no workplaceType and no isRemote, the place text decides
       remote: j.workplaceType === 'Remote' || (j.isRemote === true && !['Hybrid', 'OnSite'].includes(j.workplaceType)) || (!j.workplaceType && isRemote(j.location)), posted: j.publishedAt || null, type: j.employmentType || '',
-      salary: ashbyPay(j.compensation), applyLinks: [j.applyUrl || url], desc: strip(j.descriptionPlain || j.descriptionHtml), ...withLoc(j.location, names(j.secondaryLocations, (x) => (typeof x === 'string' ? x : x && x.location))),
+      pay: ashbyPay(j.compensation), applyLinks: [j.applyUrl || url], desc: strip(j.descriptionPlain || j.descriptionHtml), ...withLoc(j.location, names(j.secondaryLocations, (x) => (typeof x === 'string' ? x : x && x.location))),
       place: `${place.city}|${place.region}`, sourceId: String(j.id),
     };
   });

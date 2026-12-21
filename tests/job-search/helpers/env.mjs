@@ -61,7 +61,7 @@ export const TEST_SOURCES = {
   'Visa?': 'work', 'Will you now or in the future require sponsorship?': 'work', 'Are you currently a student?': 'student_status',
   'I agree to the arbitration agreement': 'legal', 'I confirm the information is accurate and complete': 'attest', 'I certify the information in this application is true and complete': 'attest',
   'When can you start?': 'start_date', 'When can you start a new role?': 'start_date', 'Preferred start date': 'start_date', 'Available from': 'start_date',
-  'Do you hold a security clearance?': 'work', 'Are you a US citizen?': 'work', 'Expected salary in euros': 'salary_expectation',
+  'Do you hold a security clearance?': 'work', 'Are you a US citizen?': 'work', 'Expected salary in euros': 'wanted_pay',
   'Referred by': 'referral', 'How did you hear about this role?': 'heard_about', 'How did you hear about this job?': 'heard_about',
   'Why us?': 'none', 'Why do you want to work here?': 'none', 'Tell us': 'none', 'Anything else?': 'none', 'Pick one': 'none', 'Status?': 'none',
   'Current company': 'current_company', 'Current employer': 'current_company', School: 'school', 'Earliest start date': 'start_date', 'Notice period': 'notice_period',
@@ -97,6 +97,9 @@ export function mkJob(over = {}) {
   const form = { ...(drafts ? { drafts: byLabel(drafts) } : {}), ...(questions === undefined ? {} : { questions: questions && withFieldIds(questions) }), ...(sheet === undefined ? {} : { sheet: sheet && { unanswered: [], forbidden: [], aiUseNever: [], unmapped: [], ...sheet, ...Object.fromEntries(['fields', 'unanswered', 'unmapped', 'eeoFields'].filter((k) => sheet[k]).map((k) => [k, withFieldIds(sheet[k])])) } }) };
   return { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
 }
+
+// A yearly pay range as a board gives it (job.pay).
+export const payTier = (min, max, currency = 'USD') => ({ min, max, currency, period: 'year', basis: null, where: null });
 
 // The id of the field of a job that has this label.
 export const idOf = (job, label) => { const f = fieldsOf(job).find((x) => normLabel(x.label) === normLabel(label)); return f && f.id; };

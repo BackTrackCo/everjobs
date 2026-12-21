@@ -3,7 +3,7 @@ import { wantsVersion } from '../../skills/everjobs-start/scripts/lib/wants.mjs'
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, payTier } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -125,7 +125,7 @@ test('the whole path: the gate refuses it with no person, the report waits for a
   const NOW2 = Date.parse('2026-11-23T12:00:00Z');
   const U = { minScore: 70 };
   const prof = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/12', title: 'Engineer', status: 'apply_ready', fit: 95, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW2 - 3600000).toISOString(), warnings: ['layoff announced'], holdWarnings: ['layoff announced'] });
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/12', title: 'Engineer', status: 'apply_ready', fit: 95, mark: 'fit', pay: [payTier(110000, 130000, 'EUR')], placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW2 - 3600000).toISOString(), warnings: ['layoff announced'], holdWarnings: ['layoff announced'] });
   job.wantsFor = wantsVersion(prof); // the verdict judged this person
   const state = store.emptyState();
   state.jobs[job.key] = job;
