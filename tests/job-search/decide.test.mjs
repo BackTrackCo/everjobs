@@ -27,7 +27,7 @@ const { wantsVersion } = await import(`${S}lib/wants.mjs`);
 const g = graph();
 const { fit: FIT, possible: POSSIBLE } = g.judge;
 const HOUR = 3600000;
-const NOW = Date.parse('2026-12-16T15:00:00Z');
+const NOW = new Date(2026, 11, 16, 10).getTime(); // ten in the morning on every machine: periods are cut in local time
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const MIN = 60000;
 const FORM = ['prepared', 'apply_ready'];
@@ -428,6 +428,23 @@ test('decide() answers as today for a form that may be sent now, with up to thre
   const c = D.contextOf(ctxOf({ state, profile, overlay }, 'unattended', HASH, false));
   assert.equal(D.decide(job, c).today.lastCheck, maySubmit(state, profile, overlay, job.key, HASH, false, { now: NOW, mode: 'unattended' }).why);
   assert.equal(D.handouts(c).refused, apply.applyNext({ state, profile, overlay, mode: 'unattended', now: NOW, batchOpen: false, workingFolder: home }).refused);
+  t.diagnostic(`${rows} rows`);
+});
+
+test('decide() answers as today for several ready forms at once: the room, the preview, one board at a time and a paused site', (t) => {
+  let rows = 0;
+  const reasons = new Set();
+  for (const [mode, number, counted, previewDone, paused] of product([['auto_no_new', 'attended', 'fill_only'], [1, 2, 3, 6, 'none'], [0, 1, 2], [true, false], [false, true]])) {
+    // the first two share a company board, and one is on another site
+    const jobs = [70, 90, 80, 85, 75].map((fit, i) => { const j = jobOf({ fit: Math.max(fit, FIT), mark: 'fit', company: `Co ${i}` }); j.employerPosting = i === 4 ? { url: `https://jobs.lever.co/co/${j.n}`, system: 'lever', token: 'co', jobId: String(j.n) } : board(j.n, i < 2 ? 'same' : undefined); return j; });
+    const world = worldOf(jobs, { profile: { applyMode: mode, ...ANSWERED }, rules: [{ id: 'p', effect: 'period_max', value: number, words: 'n' }], state: {
+      consent: { ...SEND_ON.consent, dryRun: { records: [], confirmedAt: previewDone ? ago(80 * HOUR) : null } }, approvals: Object.fromEntries(jobs.map((j) => [j.key, { sheetHash: HASH }])),
+      handouts: Array.from({ length: counted }, () => ({ key: 'k', counted: true, at: ago(MIN) })), stops: paused ? [{ kind: 'captcha', at: ago(MIN), url: 'https://jobs.lever.co/x/1' }] : [] } });
+    rows += compare(world, HASH, `several ready: ${[mode, number, counted, previewDone, paused]}`);
+    const c = D.contextOf(ctxOf(world, 'unattended', HASH));
+    if (mode === 'auto_no_new') for (const j of jobs) reasons.add(D.decide(j, c).reason);
+  }
+  assert.deepEqual([...reasons].map(String).sort(), ['host_busy', 'null', 'period_max', 'site_paused', 'test_form_waits']);
   t.diagnostic(`${rows} rows`);
 });
 
