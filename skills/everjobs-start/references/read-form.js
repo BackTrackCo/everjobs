@@ -1,0 +1,100 @@
+// The one script a browser helper may run (SKILL.md gate 8). It only reads the form: no click, fill, request, storage or cookie.
+(() => {
+  const CONTROL = 'input:not([type=hidden], [type=submit], [type=button], [type=reset], [type=image]), textarea, select, [role=textbox][contenteditable=true], [role=radio], [role=checkbox], button[aria-pressed]';
+  const MARK = /[*✱∗＊]|\(required\)/i;
+  const clean = (s) => String(s).replace(/\s+/g, ' ').trim();
+  const bare = (s) => clean(s).replace(/^[*✱∗＊]+|[*✱∗＊]+$/g, '').trim();
+  const shown = (e) => getComputedStyle(e).display === 'contents' || e.checkVisibility();
+  const text = (node) => {
+    if (node.nodeType === 3) return node.nodeValue;
+    if (node.nodeType !== 1 || node.matches('input, textarea, select, option, button, script, style, svg, [role=listbox]') || !shown(node)) return '';
+    const t = [...node.childNodes].map(text).join('');
+    return getComputedStyle(node).display.startsWith('inline') ? t : ` ${t} `;
+  };
+  // An element's own words: the parts that hold no control, so a label around its field gives only the label.
+  const parts = (el) => [...el.childNodes].filter((n) => !(n.nodeType === 1 && (n.matches(CONTROL) || n.querySelector(CONTROL))));
+  const own = (el) => clean(parts(el).map(text).join('')) || clean(text(el));
+  const byIds = (ids) => (ids || '').split(/\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
+  const labelled = (c) => (byIds(c.getAttribute('aria-labelledby')).length ? byIds(c.getAttribute('aria-labelledby')) : [...(c.labels || [])]);
+  const choice = (c) => c.matches('[type=radio], [type=checkbox], [role=radio], [role=checkbox], button');
+  const all = [...document.querySelectorAll(CONTROL)];
+  const controls = all.filter((c) => {
+    if (c.getAttribute('aria-hidden') === 'true') return false;
+    // The hidden box a Yes/No button pair writes to is not a second question.
+    if (c.tabIndex === -1 && choice(c) && c.parentElement.querySelector('button[aria-pressed]') && !c.matches('button')) return false;
+    if (c.type === 'file') return (c.id || c.name || labelled(c).length) && shown(c.parentElement);
+    return shown(c) || labelled(c).some(shown);
+  });
+  // The text before a field or a group of choices, for a form with no label element. It never reaches past another field.
+  const before = (start, members) => {
+    for (let n = start; n && n !== document.body; n = n.parentElement) {
+      const found = [];
+      for (let s = n.previousElementSibling; s; s = s.previousElementSibling) {
+        const inside = controls.filter((c) => s === c || s.contains(c));
+        if (inside.some((c) => !members.includes(c))) return found.find((e) => e.matches('label, legend')) || found[0] || null;
+        if (!inside.length && clean(text(s))) found.push(s);
+      }
+      if (found.length) return found.find((e) => e.matches('label, legend')) || found[0];
+      if (controls.some((c) => !members.includes(c) && n.parentElement && n.parentElement.contains(c))) return null;
+    }
+    return null;
+  };
+  const groups = new Map();
+  for (const c of controls) {
+    let key = c;
+    if (choice(c)) {
+      const box = c.closest('fieldset, [role=group], [role=radiogroup]');
+      const sameKind = box && controls.filter((o) => box.contains(o)).every(choice);
+      if (c.matches('button, [role=radio]')) key = box || c.parentElement;
+      else if (sameKind && controls.filter((o) => box.contains(o)).length > 1) key = box;
+      else if (c.name && controls.filter((o) => o.type === c.type && o.name === c.name && o.form === c.form).length > 1) key = `${c.type}:${c.name}`;
+    }
+    groups.set(key, [...(groups.get(key) || []), c]);
+  }
+  const marked = (el) => MARK.test(parts(el).map(text).join('')) || [el, ...el.querySelectorAll('*')].filter((n) => !n.matches(CONTROL) && !n.querySelector(CONTROL))
+    .some((n) => ['::before', '::after'].some((p) => MARK.test(getComputedStyle(n, p).content)));
+  // A long text or list is cut into pieces the browser tool passes on whole: it stops a string at 1,000 characters and a list at 100 items.
+  const pieces = (s) => (s.length > 1000 ? s.match(/[\s\S]{1,1000}/g) : s);
+  const hundreds = (a) => (a.length > 100 ? Array.from({ length: Math.ceil(a.length / 100) }, (_, i) => a.slice(i * 100, (i + 1) * 100)) : a);
+  // A label around a whole group is the group's question; an option's own label holds no other control.
+  const around = (els, members) => els.find((el) => members.length > 1 && members.every((m) => el.contains(m)));
+  const optionText = (c) => {
+    const els = labelled(c).filter((el) => !controls.some((o) => o !== c && el.contains(o)));
+    if (!els.length) return clean(c.textContent || c.getAttribute('aria-label') || c.value);
+    const inline = els.map((el) => clean(parts(el).filter((n) => n.nodeType === 3 || getComputedStyle(n).display.startsWith('inline')).map(text).join(''))).join(' ');
+    return clean(inline) || els.map(own).join(' ');
+  };
+  const fields = [...groups.values()].map((members) => {
+    const c = members[0];
+    const box = c.closest('fieldset, [role=group], [role=radiogroup]');
+    const group = members.length > 1 || c.matches('button, [role=radio]');
+    let asks = [];
+    if (group || (c.type === 'file' && box && controls.filter((o) => box.contains(o)).length === 1)) {
+      const head = box && (byIds(box.getAttribute('aria-labelledby'))[0] || box.querySelector(':scope > legend, :scope > label'));
+      const wrap = around(labelled(c), members);
+      asks = wrap ? [wrap] : head && !members.some((m) => labelled(m).includes(head)) ? [head] : [];
+      if (!asks.length && !box?.getAttribute('aria-label')) asks = [before(c, members)].filter(Boolean);
+    } else {
+      asks = labelled(c);
+      if (!asks.length && !c.getAttribute('aria-label')) asks = [before(c, members)].filter(Boolean);
+    }
+    const words = asks.map(own).join(' ') || (group && box?.getAttribute('aria-label')) || c.getAttribute('aria-label') || c.placeholder || c.name || '';
+    const required = members.some((m) => m.required || m.getAttribute('aria-required') === 'true') || box?.getAttribute('aria-required') === 'true'
+      || MARK.test(words) || asks.some(marked);
+    let type = 'input_text';
+    if (c.type === 'file') type = 'input_file';
+    else if (c.matches('textarea, [role=textbox]')) type = 'textarea';
+    else if (c.matches('select')) type = c.multiple ? 'multi_value_multi_select' : 'multi_value_single_select';
+    else if (c.matches('[role=combobox]') || c.matches('button, [role=radio], [type=radio]')) type = 'multi_value_single_select';
+    else if (choice(c)) type = members.length > 1 ? 'multi_value_multi_select' : 'checkbox';
+    const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];
+    return {
+      label: pieces(bare(words)), required, type,
+      ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
+      ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
+    };
+  });
+  // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.
+  if (!fields.some((f) => f.required)) for (const f of fields) delete f.required;
+  return { fields };
+})()
