@@ -24,8 +24,8 @@ const liftSheetHolds = (job) => {
   else if (kept.length < job.parked.reasons.length) park(job, kept);
 };
 export function checkJobSheet(job, live = null, profile = {}) {
-  // A pay worked out from a note or a posting that changed since: the form goes back to the writer, who reads that field again. A tab filled
-  // with the old number is filled again, and a helper that is filling one is refused at its last check.
+  // A pay worked out from a note or a posting that changed since: the form goes back to the writer, who reads that field again. A helper that is
+  // filling one is refused at its last check.
   if (job.sheet.payAgain) {
     job.sheet.passed = false;
     Object.assign(job, { needsWriting: true, awaitingApproval: false, inFlight: null, fillReady: null, submitNow: null, approvalShown: null });
@@ -69,18 +69,18 @@ export function checkJobSheet(job, live = null, profile = {}) {
   return r;
 }
 
-// The person changed their note, or a posting its pay: each form whose pay rests on it goes back to the writer. One past its last check may be
-// out already, so it stays as it is. The yes stays too, and counts only if the form comes back the same (dropOldYes).
-export function repickPay(state, profile) {
+// The person changed their note, or a posting its pay: each form whose pay rests on it goes back to the writer. The yes stays, and counts only if
+// the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
+// open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
+export function repickPay(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];
   for (const j of Object.values(state.jobs)) {
-    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || !j.sheet || !payStale(j, profile)) continue;
+    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !payStale(j, profile)) continue;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
-    if (!sheet.payAgain) continue; // the person gave the pay for this job
     j.sheet = { ...sheet, passed: false };
     checkJobSheet(j, null, profile);
-    again.push(j.key);
+    if (sheet.payAgain) again.push(j.key);
   }
   return again;
 }

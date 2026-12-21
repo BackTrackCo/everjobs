@@ -124,7 +124,7 @@ test('an update note shows after the report to a state from before it until J no
   fs.writeFileSync(path.join(dir1, 'state.json'), JSON.stringify({ ...store.emptyState(), notesSeen: 2 }), { mode: 0o600 });
   const second = runJobs(seen1, ['report']);
   const { NOTES } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
-  assert.equal(NOTES.at(-1).id, 8);
+  assert.equal(NOTES.at(-1).id, 9);
   assert.match(second.stdout, /What changed in this update:/, second.stderr);
   for (const line of [...NOTES[0].lines, ...NOTES[1].lines]) assert.equal(second.stdout.includes(line), false, 'a note the person has seen is not shown again');
   for (const line of NOTES.slice(2).flatMap((n) => n.lines)) assert.ok(second.stdout.includes(line), 'the note shows its lines');

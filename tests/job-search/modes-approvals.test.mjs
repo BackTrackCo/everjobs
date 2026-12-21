@@ -99,6 +99,7 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   const s = store.loadState();
   assert.equal(s.jobs[a.key].fillOnly, true);
   assert.equal(s.jobs[b.key].fillOnly, undefined, 'other jobs are unchanged');
+  J('ask', 'approval', '--key', b.key);
   assert.match(J('approve', b.key).json.state, /^Submitted: none\. Applying next: Co2\.$/);
   const c = ready(3); const d = ready(4);
   store.updateState((st) => { st.jobs[c.key] = c; st.jobs[d.key] = d; });
@@ -138,6 +139,7 @@ test('the fill-only mode: every job is handed out as fill-only with no per-job y
 test('may-submit answers no after fill-only, a withdraw, a changed sheet, a closed batch or a stop', () => {
   const j = ready(6);
   reset([j]);
+  J('ask', 'approval', '--key', j.key);
   J('approve', j.key);
   // the job was handed out (apply next), which may-submit now requires
   const st = () => { const s = store.loadState(); handOut(s, j.key); return s; };
@@ -154,12 +156,13 @@ test('may-submit answers no after fill-only, a withdraw, a changed sheet, a clos
   assert.equal(store.loadState().approvals[j.key], undefined);
   assert.equal(may(st()), 'no_yes');
   assert.equal(J('may-submit', j.key).code, 2);
-  J('approve', j.key);
+  assert.equal(J('approve', j.key).code, 0);
   J('fillonly', j.key, 'on');
   assert.equal(may(st()), 'fill_only');
   const a = ready(7); const b = ready(8);
   store.updateState((s) => { s.jobs[a.key] = a; s.jobs[b.key] = b; });
-  J('approve', a.key); J('approve', b.key);
+  J('ask', 'approve');
+  assert.equal(J('approve', a.key, b.key).code, 0);
   assert.equal(J('approve', '--withdraw', '--all').json.withdrawn >= 2, true);
   assert.deepEqual(Object.keys(store.loadState().approvals), []);
 });
@@ -240,10 +243,12 @@ test('with Chrome off every option that needs it carries the note, once in the q
   reset([ready(32)]);
   J('chrome', 'set', 'off');
   assert.match(J('ask', 'start').json.questions[0].options[0].description, /Needs Claude in Chrome/);
+  J('ask', 'approval', '--key', ready(32).key);
   const r = J('approve', ready(32).key);
   assert.equal(r.code, 0, 'the pick is still recorded');
   const j = ready(33);
   store.updateState((s) => { s.jobs[j.key] = j; });
+  J('ask', 'approval', '--key', j.key);
   assert.match(J('approve', j.key).json.state, /Waiting: Claude in Chrome is off in this session.*claude --chrome --resume/);
 });
 

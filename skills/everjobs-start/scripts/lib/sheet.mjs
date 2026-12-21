@@ -145,9 +145,11 @@ export function mapContext(job, profile = {}, note = noteOf()) {
   const rec = recordOf(profile, job.company) || {};
   return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note, pay: job.pay || [], place: placeText(job) })).slice(0, 12) };
 }
-// A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent.
+// A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent. A pay the person
+// gave for this job rests on neither.
 export function payStale(job, profile, note = noteOf()) {
-  const reads = (job.questions || []).filter((q) => q.required).map((q) => sourceOf(job, q)).filter((m) => m && m.source === WANTED_PAY);
+  const theirs = new Set(((job.sheet || {}).fields || []).filter((f) => !f.pay).map((f) => f.id));
+  const reads = (job.questions || []).filter((q) => q.required && !theirs.has(q.id)).map((q) => sourceOf(job, q)).filter((m) => m && m.source === WANTED_PAY);
   return reads.length > 0 && reads.some((m) => m.by !== mapContext(job, profile, note).pay);
 }
 // A pick rests on where the job was found and on whether a referrer is on file (not on the referrer's name).
@@ -404,6 +406,10 @@ const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), f
 // A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
 export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep.token ? `${ep.system}:${ep.token}:${ep.jobId}` : ep.url || '') : ''; };
 
+// The country picker of a phone field is part of the number, not a question of its own: a site sets it from the number that is typed. The last
+// check reads it against the number (sends.mjs readBack).
+export const isPhoneCountry = (f, sheet) => f.kind === 'phone_country' && sheet.fields.some((x) => x.kind === 'phone' && x.id !== f.id);
+
 // sheet check: the sheet itself, then the live form against the sheet.
 export function checkSheet(sheet, live = null) {
   const problems = [];
@@ -419,7 +425,7 @@ export function checkSheet(sheet, live = null) {
     // An optional live field the sheet does not hold (one the skill leaves empty, a bank detail, one added since) stays empty: only a
     // required one stops.
     for (const f of live) {
-      if (!f.required) continue;
+      if (!f.required || isPhoneCountry(f, sheet)) continue;
       if (FORBIDDEN.test(f.label)) problems.push(`live form asks for ${f.label}`);
       else if (!matchField(f, sheet.fields, live)) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
     }
@@ -438,7 +444,7 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   let changed = false;
   for (const f of withIds(live, fieldsOf(job))) {
     const { id } = f;
-    if (FORBIDDEN.test(f.label)) continue;
+    if (FORBIDDEN.test(f.label) || isPhoneCountry(f, sheet)) continue;
     // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
     // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
     // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule

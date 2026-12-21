@@ -287,12 +287,13 @@ test('an install from before: a form that was half filled or had a yes is filled
   assert.equal(readProfile().facts.email, 'ana@example.test');
   assert.match(J('start', 'status').json.upkeep.notes, /yes/, 'the person hears that it waits for a new yes');
   assert.equal(J('apply', 'next').json.handout, null);
+  J('ask', 'approval', '--key', beta.key);
   assert.equal(J('approve', beta.key).code, 0);
   const h = J('apply', 'next').json.handout;
   assert.ok(h.step && h.fields.every((f) => f.id));
 });
 
-test('an install from before: a form past its last check with no result is told as unknown and never handed out again', () => {
+test('an install from before: a form past its last check with no result is told as unknown; when the person says it did not go out, it needs a new yes', () => {
   reset();
   writeProfile({ facts: { email: 'ana@example.test' }, eeoText: 'Decline.' });
   const at = new Date(Date.now() - 3600000).toISOString();
@@ -304,6 +305,12 @@ test('an install from before: a form past its last check with no result is told 
   J('batch', 'open');
   assert.equal(J('apply', 'next', '--all').json.handout, null);
   assert.match(J('report').stdout, /Beta, Software Engineer: I can't tell if this application went out/);
+  J('batch', 'close');
+  assert.equal(J('unpark', beta.key).code, 0);
+  J('batch', 'open');
+  assert.equal(J('apply', 'next', '--all').json.handout, null, 'the old yes covers nothing');
+  const { approvals, jobs } = store.loadState();
+  assert.deepEqual([approvals, jobs[beta.key].sheet.fields.map((f) => [Boolean(f.id), f.value])], [{}, [[true, 'ana@example.test']]]);
   J('batch', 'close');
 });
 

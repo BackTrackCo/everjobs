@@ -12,6 +12,7 @@ import { applyLinkOf } from './platforms.mjs';
 import { UNKNOWN_WORDS, alreadyApplied, pauseLine, readRecord, sentWords } from './sends.mjs';
 import { jobLine } from './joblines.mjs';
 import { payText } from './pay.mjs';
+import { payStale } from './sheet.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
@@ -140,7 +141,8 @@ const live = (j) => !graph().terminal.includes(j.status);
 // A job that waits for the person's referral needs no yes yet (referralHeld): it is listed as waiting for the referral.
 export const yesNeeded = (state, profile, j, overlay) => !state.approvals[j.key] && (guardNearMatch(j, overlay || { rules: [] }) ? (profile || {}).applyMode !== 'open_only' : !j.fillOnly && !['fill_only', 'open_only'].includes((profile || {}).applyMode)) && (!String((profile || {}).applyMode || '').startsWith('auto') || unattendedNeedsYes(j, overlay)) && !referralHeld(j, profile || {}, overlay);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
-const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+export const OLD_PAY = 'Its pay is from before your note or the posting changed: change it in the tab before you submit.';
+const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${payStale(j, profile) ? ` ${OLD_PAY}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);

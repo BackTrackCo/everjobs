@@ -113,17 +113,13 @@ const typePay = (j) => { if (j.salary) Object.assign(j, { pay: [{ min: null, max
 // is built again.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 const noIds = (list) => (list || []).some((f) => f && !f.id);
-const oldForm = (j) => LIVE.includes(j.status) && (noIds(j.questions) || (Boolean(j.sheet) && noIds(j.sheet.fields)));
+const oldForm = (j) => LIVE.includes(j.status) && !j.unknownSend && (noIds(j.questions) || (Boolean(j.sheet) && noIds(j.sheet.fields)));
 export const formsFromBefore = (raw) => jobsOf(raw).some(oldForm);
 const said = (sheet) => JSON.stringify((sheet.fields || []).map((f) => [f.label, f.value]));
 function upgradeForm(s, j, profile, answers) {
-  // Past its last check with no result, on a form that nobody read back: never sent again on its own.
-  if (j.mayAt) {
-    j.questions = withIds(j.questions);
-    if (j.sheet) j.sheet.fields = withIds(j.sheet.fields, j.questions);
-    markUnknown(j);
-    return;
-  }
+  // Past its last check with no result, on a form that nobody read back: never sent again on its own. It is upgraded as the others once the
+  // person says that it did not go out.
+  if (j.mayAt) return markUnknown(j);
   delete s.approvals[j.key];
   Object.assign(j, { inFlight: null, submitNow: null, approvalShown: null });
   delete j.readbackBad;

@@ -29,13 +29,13 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf } from './lib/sheet.mjs';
+import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, labelKey, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
+import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
 import { WANTED_PAY, payText } from './lib/pay.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
@@ -79,6 +79,10 @@ const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jo
 const HELLO = "Hi! I find jobs that fit you, and I can fill out or send the applications too. Drop your resume here as a file, or paste the text, and I'll set up your search.";
 // A sheet as a page showed it. `first` keeps the first sheet shown, so a yes to a sheet the person changed since is recorded as changed.
 const shownNow = (job, at) => ({ hash: job.sheet.hash, at, first: (job.approvalShown && job.approvalShown.first) || job.sheet.hash });
+// What a refused yes says. Code sees that a card was printed, not that the person saw it, so the words say whose answer counts.
+const SHOW_FIRST = 'What they said before does not count. Show them the card, wait, and record only what they answer to it:';
+// The form as it is now was on a card that this session printed: a page of its own, or the list page.
+const cardShown = (st, key) => { const hash = st.jobs[key].sheet.hash; return Boolean(st.jobs[key].approvalShown && st.jobs[key].approvalShown.hash === hash) || ((st.shownApprove || {}).sheets || {})[key] === hash; };
 const changedSinceShown = (job) => Boolean(job.approvalShown && job.approvalShown.first && job.approvalShown.first !== job.sheet.hash);
 // The contacts offer comes once, right after the first send, and only when finding people each week asks for no new payment: paid extras
 // on, Tenjin ready, and hiring managers not on yet. Otherwise it never comes: paid extras are asked once, at setup.
@@ -400,16 +404,21 @@ const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const PAY_NEXT = 'the writer reads the pay for each form from the note: J write-prompt --round, then J write-result --round --result <file>';
 // The note changed: the forms whose pay rests on it go back to the writer.
-const payAgain = () => { const keys = updateState((s) => repickPay(s, readProfile())); return keys.length ? { payAgain: keys, next: PAY_NEXT } : {}; };
+const payAgain = () => {
+  const keys = updateState((s) => repickPay(s, readProfile()));
+  const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && payStale(j, readProfile())).map((j) => j.company);
+  return { ...(keys.length ? { payAgain: keys, next: PAY_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_PAY}` } : {}) };
+};
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
 // A fact the records already give (the profile, an earlier answer) is filled with no question: the sheets that still miss a fact are
-// rebuilt from them before any question is made (only the jobs in `keys`, when given). `always` rebuilds a complete sheet too.
+// rebuilt from them before any question is made (only the jobs in `keys`, when given). `always` rebuilds a complete sheet too. A form past its
+// last check keeps the sheet it went out with.
 function refreshSheets(state, profile, keys = null, { always = false } = {}) {
   const answers = loadAnswers().entries;
   for (const job of Object.values(state.jobs)) {
-    if ((keys && !keys.includes(job.key)) || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
+    if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
     const sheet = buildSheet({ job, questions: job.questions, profile, answers, drafts: job.drafts || {} });
     job.sheet = { ...sheet, passed: false };
@@ -929,7 +938,7 @@ const commands = {
         const step = flags.step === undefined ? null : String(flags.step);
         if (step && !(job.inFlight && job.inFlight.step === step)) return { ok: false, why: 'step_over', next: STEP_OVER };
         if (step && (!live || !flags.tab || flags.tab === true)) throw new Error('sheet check --step needs --live <file> and --tab <the tab you fill>');
-        if (step) delete job.inFlight.tab;
+        if (step) Object.assign(job.inFlight, { tab: null, live: null });
         // A complete sheet before any fill: every required field on the live form has an answer on the sheet (facts, profile, records,
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
@@ -938,8 +947,9 @@ const commands = {
         const had = new Map((job.sheet.fields || []).map((f) => [f.id, f.value]));
         const missing = completeFromLive(job, live, profile, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
-        const r = checkJobSheet(job, live ? withIds(live, fieldsOf(job)).filter((f) => !open.has(f.id)) : live, profile);
-        if (r.ok && step) job.inFlight.tab = String(flags.tab);
+        const onPage = live && withIds(live, fieldsOf(job));
+        const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
+        if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(isPhoneCountry(f, job.sheet) ? { phoneCountry: f.required ? 'required' : 'optional' } : {}) })) });
         // Two fields nobody can tell apart: no answer settles that, so nothing is asked and the form waits for the person.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('same_label')) return { ...r, held: 'same_label', next: unattendedTurn ? NOBODY_ASKED : parkNext(['same_label'], key) };
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
@@ -1196,7 +1206,7 @@ const commands = {
       // Bound to what was shown: only the sheets the last `ask approve` listed, and only while each still has the shown hash.
       // "All" means the forms that were just shown. With none shown, nothing is approved: the person sees the forms first.
       const shown = st.shownApprove ? st.shownApprove.sheets : null;
-      if (!shown) return out({ error: 'no forms were shown for a yes: run J ask approve first, then approve what it showed', why: 'nothing_shown' }, 4);
+      if (!shown) return out({ error: `the person has not seen what these forms would send. ${SHOW_FIRST} J ask approve`, why: 'nothing_shown' }, 4);
       list = readySheets(st).filter((r) => !r.missingFacts.length && (flags.all === true || !r.newAnswers.length) && r.key in shown && st.jobs[r.key].sheet.hash === shown[r.key]).map((r) => r.key);
     }
     if (!list.length) return out({ error: 'approve <key...> | --all | --no-new (nothing to approve)' }, 2);
@@ -1208,10 +1218,15 @@ const commands = {
     for (const k of list) if (!st.jobs[k] || !st.jobs[k].sheet || !st.jobs[k].sheet.passed) return out({ error: `${k} has no complete sheet yet: answer its missing facts (J ask approval <key>)` }, 4);
     // "Fill it, I submit" is the person's own submit, which a pending referral never holds.
     if (flags['fill-only'] !== true) for (const k of list) if (referralHeld(st.jobs[k], readProfile(), loadOverlay(), { submitNow: flags['submit-now'] === true })) return out({ error: heldForReferral(st.jobs[k]), why: 'referral_pending' }, 4);
-    // The yes is for the sheet the person was shown: a sheet that changed since `ask approval` needs its question again.
-    for (const k of list) { const shownHash = st.jobs[k].approvalShown && st.jobs[k].approvalShown.hash; if (shownHash && shownHash !== st.jobs[k].sheet.hash) return out({ error: `${k}: the sheet changed after it was shown; ask again with J ask approval --key ${k}` }, 4); }
     if (flags['submit-now'] === true) for (const k of list) if (!st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
     if (flags['submit-now'] === true) for (const k of list) if (st.jobs[k].fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
+    const oldPay = flags['submit-now'] === true ? list.filter((k) => payStale(st.jobs[k], readProfile())) : [];
+    if (oldPay.length) {
+      updateState((s) => repickPay(s, readProfile(), { notSent: oldPay }));
+      return out({ error: `nothing is sent: the note or the posting changed the pay after ${oldPay.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the pay as it is now, and then waits for the person again`, why: 'sheet_changed', next: PAY_NEXT }, 4);
+    }
+    // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
+    if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
     // `changed`: the person changed an answer after the page first showed it. The offer to send on their own counts only yeses with none.
     const res = applyOps(list.map((key) => ({ op: 'approve', key, sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
     // "Submit it now" on a filled form: the yes above, for the unchanged sheet hash, lifts fill-only for that job; `J may-submit` checks it and
@@ -2377,8 +2392,10 @@ const commands = {
       const card = qs.approveCard(own.map((r) => st.jobs[r.key]), { chromeOff: st.chrome === 'off', group });
       const at = new Date().toISOString();
       updateState((s) => {
-        // the list page: "Send all N" covers these sheets as they are now, and only them
-        s.shownApprove = { at, sheets: Object.fromEntries(own.map((r) => [r.key, s.jobs[r.key].sheet.hash])) };
+        // "Send all N" covers the sheets this card shows as they are now, and those an earlier card showed that still wait
+        const before = (s.shownApprove || {}).sheets || {};
+        const on = new Set(card.keys || card.pages.map((p) => p.key));
+        s.shownApprove = { at, sheets: Object.fromEntries(own.filter((r) => on.has(r.key) || r.key in before).map((r) => [r.key, on.has(r.key) ? s.jobs[r.key].sheet.hash : before[r.key]])) };
         // each page shows its application: the yes counts for that sheet only, and no push repeats it
         for (const p of card.pages || []) s.jobs[p.key].approvalShown = shownNow(s.jobs[p.key], at);
         if (card.pages) markShown(s, card.pages.map((p) => `yes:${p.key}`));

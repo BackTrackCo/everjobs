@@ -1,4 +1,4 @@
-import { BASES, PERIODS, amountsIn, isCurrency, signFits } from './values.mjs';
+import { BASES, PERIODS, amountsIn, fitsWords, isCurrency, signFits } from './values.mjs';
 
 // Pay, typed. A posting's pay is read once, when the posting comes in, into `job.pay`: a list of tiers {min, max, currency, period, basis,
 // where}, each part as the source gives it in a field of its own and null when it does not. A tier that a posting names in prose (a pay line, the
@@ -47,7 +47,7 @@ function tierPicked(p, job) {
   if (!words || (!t && !clean(job.desc).includes(words))) return null;
   const its = amountsNamed(words);
   const [min, max] = [amount(p.min), amount(p.max)];
-  return [min, max].every((v) => v === null || its.has(v)) ? { min, max } : null;
+  return [min, max].every((v) => v === null || its.has(v)) ? { min, max, words } : null;
 }
 // The number for one required field that asks what pay the person wants. `pick` is the writer's reading (writing.mjs PAY_RULE): what the field
 // asks, the person's own words and the numbers in them, and the posted tier for this job's place. Code checks each part against the note and
@@ -70,6 +70,7 @@ export function payFor(q, pick, job, note = '') {
   const given = mine.length ? unitOf(want) : asks; // a rule with no number of their own ("the middle of the range") is in the unit of the range
   if (!asks) return { ask: 'I could not tell which currency or period this field wants' };
   if (!given) return { ask: `your note does not say ${!isCurrency(want.currency) ? 'the currency of your pay' : !PERIODS.includes(want.period) ? 'if your pay is by the year or by the hour' : 'if your pay is base or total pay'}` };
+  if (mine.length && !fitsWords(words.join(' ; '), given)) return { ask: UNREAD };
   const apart = unlike(asks, given);
   if (apart) return { ask: `this form asks for pay ${apart[0]} and you gave yours ${apart[1]}` };
   let tier = null;
@@ -79,7 +80,7 @@ export function payFor(q, pick, job, note = '') {
     // what the source gave in a field of its own wins; the writer reads the rest from the posting's words
     if (['currency', 'period', 'basis'].some((k) => t[k] && pick.tier[k] && t[k] !== pick.tier[k])) return { ask: UNREAD };
     const unit = unitOf({ currency: t.currency || pick.tier.currency, period: t.period || pick.tier.period, basis: t.basis || pick.tier.basis });
-    if (!unit || (t.sign && !signFits(t.sign, unit.currency))) return { ask: 'I could not tell the currency or the period of the posted pay' };
+    if (!unit || (t.sign && !signFits(t.sign, unit.currency)) || !fitsWords(t.text || t.words, unit)) return { ask: 'I could not tell the currency or the period of the posted pay' };
     const far = unlike(asks, unit);
     if (far) return { ask: `this form asks for pay ${far[0]} and the posted pay is ${far[1].replace(/^as /, '')}` };
     tier = t;

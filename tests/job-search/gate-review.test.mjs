@@ -177,6 +177,7 @@ test('1: turning off the terms permission builds each ready sheet again: a legal
 test('2: "Submit it now" does not outlive a later fill-only switch or a later fill_only rule', () => {
   const a = job(4, { fillReady: { at: new Date().toISOString() } });
   reset([a], profileOf({ applyMode: 'fill_only' }));
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key, '--submit-now').code, 0);
   store.updateState((s) => { handOut(s, a.key); });
   J('batch', 'open');
@@ -314,6 +315,22 @@ test('14b: approve --all with no list shown records no yes for any form', () => 
   assert.equal(r.json.why, 'nothing_shown');
   assert.deepEqual(Object.keys(store.loadState().approvals), []);
   assert.equal(J('approve', '--no-new').code, 4);
+  assert.equal(J('approve', a.key, b.key).json.why, 'not_shown', 'nor by name');
+  assert.equal(J('approve', a.key, '--fill-only').code, 0, 'a form the person submits needs no card: nothing is sent');
+});
+
+test('14c: with more than one card, a yes to all covers the forms on the cards shown so far, not the rest', () => {
+  const six = [50, 51, 52, 53, 54, 55].map((n) => job(n, { status: 'apply_ready' }));
+  reset(six, { eeoText: EEO });
+  store.updateState((s) => { delete s.shownApprove; });
+  const first = J('ask', 'approve', '--group', '0').json.pages.map((p) => p.key);
+  assert.equal(first.length, 4);
+  assert.equal(J('approve', '--all').json.approved, 4);
+  assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [...first].sort());
+  // the list page shows every form that is left
+  store.updateState((s) => { s.approvals = {}; });
+  assert.equal(J('ask', 'approve').json.keys.length, 6);
+  assert.equal(J('approve', '--all').json.approved, 6);
 });
 
 // ---- 15 -----------------------------------------------------------------------------------------------------------

@@ -504,7 +504,8 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
 }
 // What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
 const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
-const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
+const AFTER_CARD = 'Only their answer to this card counts: a yes from before it ("send them all") covers no form they had not seen.';
+const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. ' + AFTER_CARD + ' Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
 // More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
 // one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
 // drafted come first, marked, and the rest are counted as using only answers the person okayed.
@@ -541,7 +542,7 @@ export function approveCard(jobs, { chromeOff = false, group = null } = {}) {
       questions: [listPage(jobs, chromeOff)],
       keys: jobs.map((j) => j.key),
       record: { [`Send all ${n}`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
-      next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+      next: `ask this card with the question tool as printed, then run the \`record\` of the answer. ${AFTER_CARD} Say the state line J approve prints as given.`,
     };
   }
   const page = jobs.slice((group || 0) * 4, (group || 0) * 4 + 4);

@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
-import { labelKey } from './fields.mjs';
+import { labelKey, matchField } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
-import { sameValue } from './values.mjs';
+import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
 
 // One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
@@ -40,10 +40,14 @@ export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file
 const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
 const shown = (r) => (Array.isArray(r.parts) ? r.parts.map((p) => `${p.name}: ${p.value ?? ''}`).join('; ') : r.value === undefined || r.value === null ? null : String(r.value).trim());
 
-// The filled form against the sheet, field by field, by id. Every field of the sheet must be there once, under the question the sheet holds
-// (a question that changed on the page is no longer the one that was answered), with its value. Any other field must be empty.
-export function readBack(sheet, read, { file = null } = {}) {
-  const list = Array.isArray(read) ? read.filter((r) => r && typeof r === 'object') : [];
+// The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
+// (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
+// live check listed it (`live`), must be there too, and empty; the country picker of a phone shows the number's own country. A field is found by its id, or the way the live check found it (fields.mjs
+// matchField): a page can give no id, or another one than the board's list.
+export function readBack(sheet, read, { file = null, live = [] } = {}) {
+  const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
+  const rows = Array.isArray(read) ? read.filter((r) => r && typeof r === 'object') : [];
+  const list = rows.map((r) => (known.some((k) => k.id === r.id) ? r : { ...r, id: (matchField(r, known, rows) || r).id }));
   const fields = [];
   const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
   for (const f of sheet.fields) {
@@ -55,8 +59,15 @@ export function readBack(sheet, read, { file = null } = {}) {
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, 'the form shows another value', r); }
     else if (!sameValue(f, r.value)) bad(f, 'the form shows another value', r);
   }
-  const known = new Set(sheet.fields.map((f) => f.id));
-  for (const r of list) if (!known.has(r.id) && (shown(r) || '') !== '' && r.value !== false) fields.push({ id: r.id || null, label: String(r.label ?? ''), why: 'the sheet has no value for it', want: '', shown: shown(r) });
+  for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, 'not read back', null);
+  const ours = new Set(sheet.fields.map((f) => f.id));
+  const phone = (sheet.fields.find((f) => f.kind === 'phone') || {}).value;
+  for (const r of list.filter((x) => !ours.has(x.id))) {
+    const got = r.value === false ? '' : shown(r) || '';
+    const { phoneCountry } = known.find((k) => k.id === r.id) || {};
+    if (phoneCountry ? (got ? countryOfPhone(phone, got) : phoneCountry === 'optional') : !got) continue;
+    fields.push({ id: r.id || null, label: String(r.label ?? ''), why: phoneCountry ? 'it does not show the country of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country of ${phone}` : '', shown: got || null });
+  }
   return { ok: fields.length === 0, fields };
 }
 
@@ -73,18 +84,18 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const r = readBack(job.sheet, read, { file: h.file });
+  const r = readBack(job.sheet, read, { file: h.file, live: h.live });
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }
 // A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent.
 export function formDiffers(job, filled) {
   const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
   job.fillTries = { hash: job.sheet.hash, n: tries };
-  if (tries < 2) return { ...filled, next: 'fill those fields again once, then read the whole form back and run this again' };
+  if (tries < 2) return { ...filled, next: 'fill those fields again once (an empty `want`: clear it), then read the whole form back and run this again. When one of them is no longer on the page, check the live form again first' };
   job.fillTries = null;
   job.inFlight = null;
   park(job, ['fill_problem']);
-  return { ...filled, held: 'fill_problem', next: `nothing is sent: show the person each field, what it should have (want) and what the form shows (shown).${filled.fields.some((f) => (job.sheet.fields.find((x) => x.id === f.id) || {}).kind === 'phone') ? ' If their phone number has no country code, save it with one (J fact set phone "+<code> <number>").' : ''}` };
+  return { ...filled, held: 'fill_problem', next: `nothing is sent: show the person each field, what it should have (want) and what the form shows (shown).${filled.fields.some((f) => (job.sheet.fields.find((x) => x.id === f.id) || {}).kind === 'phone' || /phone number/.test(f.why)) ? ' If their phone number has no country code, save it with one (J fact set phone "+<code> <number>").' : ''}` };
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
@@ -105,34 +116,38 @@ export function sourceWords(f) {
 }
 const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || Boolean(f.pay && f.pay.reckoned);
 
-// The one pass: the step's own place becomes its one attempt, and the record is written before the click.
-export function authorize(state, job, { by, now = Date.now() }) {
-  const at = new Date(now).toISOString();
+function record(job, { by, at, outcome }) {
   const { step, file = null } = job.inFlight;
-  const h = placeOf(state, step);
-  if (h) h.may = at;
-  job.mayAt = at;
-  job.send = { step, at };
-  job.fillTries = null;
+  job.send = { step, at, outcome };
   const parent = new Map((job.questions || []).map((q) => [q.id, q.parent]));
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
     fields: job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })),
-    outcome: 'not_known_yet', confirmation: null,
+    outcome, confirmation: null,
   });
 }
-// The outcome of a send, on the job and in its record: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`.
-export function setOutcome(job, outcome, { confirmation = null, now = Date.now() } = {}) {
+// The one pass: the step's own place becomes its one attempt, and the record is written before the click.
+export function authorize(state, job, { by, now = Date.now() }) {
+  const at = new Date(now).toISOString();
+  const h = placeOf(state, job.inFlight.step);
+  if (h) h.may = at;
+  job.mayAt = at;
+  job.fillTries = null;
+  record(job, { by, at, outcome: 'not_known_yet' });
+}
+// The outcome of a send, on the job and in its record: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`. A
+// form that is filled for the person to submit is `filled` until they say it went out.
+export function setOutcome(job, outcome, { confirmation = null, told = false, now = Date.now() } = {}) {
   if (!job.send) return;
-  Object.assign(job.send, { outcome, ...(confirmation ? { confirmed: true } : {}) });
+  Object.assign(job.send, { outcome, ...(confirmation ? { confirmed: true } : {}), ...(told ? { told: true } : {}) });
   const rec = readRecord(job.send.step);
   if (rec) writeJsonAtomic(recordFile(job.send.step), { ...rec, outcome, outcomeAt: new Date(now).toISOString(), confirmation: confirmation || rec.confirmation });
 }
 
 // Every send, newest first, or everything one sent form held.
-export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send).sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome || 'not_known_yet' }));
+export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send && j.send.outcome !== 'filled').sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome }));
 // What the report says of a job that went out, and of one that nobody can tell about.
-export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' ? 'submitted' : j.send.confirmed ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
+export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' || j.send.told ? 'submitted' : j.send.confirmed ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
 export const UNKNOWN_WORDS = 'I can\'t tell if this application went out. Look for the employer\'s confirmation email or the tab in Chrome, then tell me. I won\'t send it again on my own';
 
 // ---- an outcome nobody saw --------------------------------------------------------------------------------------------------------------
@@ -168,10 +183,11 @@ export function markNotSent(state, job, now = Date.now()) {
   job.mayAt = null;
   liftUnknown(job);
 }
-// It went out. With no passed check on file, something sent a form that code never saw: all sending stops until the person looks.
+// It went out. The person's word settles the form they had last, also when its last check was given back (a bot check they finished). When the
+// skill sent it with no passed check on file, code never saw that form: all sending stops until the person looks.
 export function markSent(state, job, { confirmation = null, by = 'skill', now = Date.now() } = {}) {
-  if (job.mayAt) setOutcome(job, 'sent', { confirmation, now });
-  else if (by === 'skill') pauseSends(state, { why: 'unchecked_send', key: job.key, company: job.company }, now);
+  if (job.mayAt || by === 'person') setOutcome(job, 'sent', { confirmation, told: by === 'person', now });
+  else pauseSends(state, { why: 'unchecked_send', key: job.key, company: job.company }, now);
   liftUnknown(job);
 }
 
@@ -182,8 +198,10 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
   const j = state.jobs[key];
   const { tab, file } = j.inFlight;
+  const at = new Date(now).toISOString();
   keepPlace(state, j, now);
-  j.fillReady = { at: new Date(now).toISOString(), tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
+  record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
+  j.fillReady = { at, tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

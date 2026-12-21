@@ -51,15 +51,15 @@ export async function openTab(url) {
     id: (/ id="([^"]*)"/.exec(attrs) || [])[1], label: plain(label), ...(parent ? { parent: plain(parent) } : {}), required: / required/.test(attrs),
     type: tag === 'select' ? 'select' : (/type="(\w+)"/.exec(attrs) || [])[1], options: [...rest.matchAll(/<option>([^<]*)/g)].map((m) => plain(m[1])), shows: (/data-shows="(\w+)"/.exec(attrs) || [])[1], value: '',
   }));
-  // what a helper reads of a control: the page's own id when it has one, else its place on the page
-  const read = (c, n) => ({ id: c.id || `pos-${n + 1}`, label: c.label, ...(c.parent ? { parent: c.parent } : {}) });
+  // what a helper reads of a control: the page's own id, when it has one
+  const read = (c) => ({ ...(c.id ? { id: c.id } : {}), label: c.label, ...(c.parent ? { parent: c.parent } : {}) });
   return {
     id: `tab-${(tabs += 1)}`, url,
-    live: () => controls.map((c, n) => ({ ...read(c, n), ...(c.id ? {} : { id: undefined }), required: c.required, type: c.type, options: c.options })),
+    live: () => controls.map((c) => ({ ...read(c), required: c.required, type: c.type, options: c.options })),
     // types each value in the control with that id; a control the page gives no id is found by its label, the last one with it
     fill: (fields, file) => { for (const f of fields) { const c = controls.find((x) => x.id === f.id) || controls.findLast((x) => x.label === f.label); const v = f.value === '<resume>' ? file : f.value; c.value = (SHOWS[c.shows] || String)(String(v)); } },
     set: (id, value) => { controls.find((c) => c.id === id).value = value; },
-    read: () => controls.map((c, n) => ({ ...read(c, n), value: c.value })),
+    read: () => controls.map((c) => ({ ...read(c), value: c.value })),
     submit: async () => (await (await fetch(new URL('/submit', served.get(url)), { method: 'POST', body: JSON.stringify(Object.fromEntries(controls.map((c, n) => [c.id || `pos-${n + 1}`, c.value]))) })).text()).replace(/<[^>]*>/g, ''),
   };
 }

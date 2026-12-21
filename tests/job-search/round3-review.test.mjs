@@ -162,6 +162,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   const hAlice = st.jobs[a.key].sheet.hash;
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => f.label === 'Referred by').value, 'Alice');
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => /hear/i.test(f.label)).value, 'Employee referral');
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   store.updateState((s) => { s.jobs[a.key].submitNow = { sheetHash: hAlice, at: new Date().toISOString() }; handOut(s, a.key); });
 
@@ -178,6 +179,8 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => /hear/i.test(f.label)).value, 'Employee referral', 'a referrer is still on file');
 
   // Approve Bob's sheet, then switch to referral without: Bob disappears, the pick made with a referrer is asked again, approval cleared.
+  assert.equal(J('approve', a.key).json.why, 'not_shown', 'the card showed the sheet with Alice');
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.equal(J('referral', 'without', 'Acme Placeholder').code, 0);
   st = store.loadState();

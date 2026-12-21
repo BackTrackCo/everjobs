@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { handOut, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
+import { handOut, lastCheck, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
 
 // The pay on a form: the writer reads the field, the person's words and the posted pay; code checks each part and works out the number.
 const home = tmpHome();
@@ -74,6 +74,19 @@ test('a reading that the note or the posting does not hold is no reading', () =>
   assert.ok(ask({ tier: { words: 'from 200,000 CAD', min: 200000, max: null, ...CAD } }, { desc: 'We pay well.' }), 'a pay the text does not have');
   assert.equal(on([], { tier: { words: 'between 140,000 and 180,000 CAD', min: 140000, max: 180000, ...CAD } }, { desc: 'You earn between 140,000 and 180,000 CAD a year.' }).value, '160000 CAD', 'a pay that only the text gives');
   assert.equal(on([cad(140000, 180000)], { words: null }).never, true, 'the note gives no pay');
+});
+
+test('a reading against what the words themselves say is asked', () => {
+  const said = (words, want = CAD, amounts = [150000]) => on([], { words: [words], want: { amounts, ...want }, asks: want, tier: 'none' }, { note: words });
+  assert.ok(said('I want 150k USD').ask, 'USD read as CAD');
+  assert.ok(said('$85 an hour', CAD, [85]).ask, 'an hourly rate read as a yearly one');
+  assert.ok(said('150k TC').ask, 'total pay read as base');
+  const posted = payOf('The pay range is $45 - $60 per hour.');
+  assert.ok(on(posted, { asks: CAD, words: ['I want 150k CAD base'] }).ask, 'a posted hourly rate read as a yearly one');
+  // words that name none of them, or several, leave it to the reading
+  assert.equal(said('about $150k').value, '150000 CAD');
+  assert.equal(said('150k CAD in Canada, 180k USD in the US').value, '150000 CAD');
+  assert.equal(said('$85 an hour, or 150k a year', { ...CAD, period: 'hour' }, [85]).value, '85 CAD per hour');
 });
 
 test('a dropdown gets the choice that holds the number, a number field gets digits, and no clear choice is asked', () => {
@@ -178,6 +191,30 @@ test('a note that changes while a helper fills the form stops the send; a form p
   assert.deepEqual([no.code, no.json.why], [4, 'sheet_changed']);
   assert.equal(jobNow(b).sheet.hash, hash);
   J('batch', 'close');
+  // a new rule builds every sheet again, but not one that is going out: its result can still be recorded
+  assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I used no AI').code, 0);
+  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: b.key, to: 'submitted' }])).code, 0);
+  assert.equal(jobNow(b).status, 'submitted');
+});
+
+test('a note that changes while a filled form waits in its tab: the person hears that the tab has the old pay, and it never goes out twice', () => {
+  const [a, b] = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [cad(140000, 180000)])];
+  put(a, b);
+  round(usual);
+  for (const j of [a, b]) { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); }
+  store.updateState((s) => { for (const j of [a, b]) s.jobs[j.key].fillReady = { at: new Date().toISOString(), tab: 't1' }; });
+  const set = J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'I want 170k CAD base.')).json;
+  assert.equal(set.payAgain, undefined);
+  assert.match(set.say, /Acme 1, Acme 2 is already filled in an open tab/);
+  // they had submitted one of them
+  assert.equal(J('submitted', a.key).code, 0);
+  assert.equal(jobNow(a).status, 'submitted');
+  // "Submit it now" for the other: not with the old pay
+  J('ask', 'approval', '--key', b.key);
+  const now = J('approve', b.key, '--submit-now');
+  assert.deepEqual([now.code, now.json.why], [4, 'sheet_changed']);
+  round((j) => pick({ words: ['I want 170k CAD base'], want: { amounts: [170000], ...CAD }, tier: { n: 0, ...CAD } }));
+  assert.deepEqual([paid(b), jobNow(b).fillReady, store.loadState().approvals[b.key]], ['170000 CAD', null, undefined]);
 });
 
 test('a pay never given is asked once for every form, and the answer goes into the note', () => {
@@ -217,6 +254,15 @@ test('what the note does not settle is asked for that job, and the answer stays 
   J('answer', 'add', '--key', a.key, '--label', 'pay', '--value', '120000 USD');
   assert.equal(paid(a), '120000 USD');
   assert.equal(paid(b), undefined, 'the other form still waits');
+  // an edit of the note does not touch it, and it can go out
+  J('prefs', 'set', '--wants', 'same', '--file', save('note.txt', `${NOTE} No crypto companies.`));
+  J('ask', 'approval', '--key', a.key);
+  assert.equal(J('approve', a.key).code, 0);
+  store.updateState((s) => { handOut(s, a.key); });
+  J('batch', 'open');
+  const sent = lastCheck(home, a.key, jobNow(a).sheet.hash);
+  assert.equal(sent.code, 0, sent.stdout);
+  J('batch', 'close');
   assert.equal(J('answer', 'add', '--label', FIELD.label, '--value', '120000 USD').code, 2, 'no pay is saved for every form');
   assert.equal(J('fact', 'set', 'salary_expectation', '120000 USD').code, 2);
   // current or past pay is the person's to say, for one job

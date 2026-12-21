@@ -249,6 +249,7 @@ test('a referral hold a round stored ends when the person switches to fill-only:
 test('a referral hold a round stored, which the job\'s route now lets go, shows nowhere: not in the report', () => {
   const a = job(15, 'Acme Placeholder');
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
   J('profile', 'set', JSON.stringify({ applyMode: 'fill_only' }));
@@ -263,6 +264,7 @@ test('a referral hold a round stored, which the job\'s route now lets go, shows 
 test('a job approved before its company was listed shows "Waiting for your referral" in the report', () => {
   const a = job(14, 'Acme Placeholder');
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.match(J('report').stdout, /Acme Placeholder, Berlin \| approved, applying next/);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');

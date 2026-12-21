@@ -18,6 +18,16 @@ function samePhone(want, got) {
   return Boolean(digits(want)) && digits(want) === digits(got);
 }
 
+// The country picker that belongs to a phone field ("Canada", "+1", "Canada (+1)"): it shows the country of the person's own number.
+const COUNTRY_NAME = new Intl.DisplayNames(['en'], { type: 'region' });
+export function countryOfPhone(number, got) {
+  const mine = phoneOf(text(number));
+  const code = /\+\s?(\d{1,3})\b/.exec(text(got));
+  if (!mine || (code && code[1] !== mine.countryCallingCode)) return false;
+  const name = text(got).replace(/\(?\+\s?\d{1,3}\)?/, '').trim().toLowerCase();
+  return name ? Boolean(mine.country) && [mine.country, COUNTRY_NAME.of(mine.country)].some((x) => x.toLowerCase() === name) : Boolean(code);
+}
+
 // ---- date -------------------------------------------------------------------------------------------------------------------------------
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const monthOf = (w) => { const i = MONTHS.findIndex((m) => m === w || m.slice(0, 3) === w || (w === 'sept' && m === 'september')); return i < 0 ? null : i + 1; };
@@ -74,6 +84,16 @@ export function amountsIn(v) {
 const beside = (v) => text(v).replace(AMOUNT, ' ').replace(/(^|\s)k\b/gi, ' ').replace(/[(),]/g, ' ').match(/(?:[A-Z]{0,2}[$])|[€£¥₹]|\/\s*[a-z]+|(?:per|a|an|each|every)\s+(?:two\s+)?[a-z]+|[^\s$€£¥₹/]+/gi) || [];
 const markOf = (w) => { const u = w.toUpperCase(); return SIGNS[u] || isCurrency(u) ? u : null; };
 const sameMark = (a, b) => a === b || signFits(a, b) || signFits(b, a);
+// The currency, the period and base or total pay that a text itself names ("$85 an hour", "250k TC"), against how somebody read it. A text
+// that names none of them, or more than one, leaves the reading open.
+export function fitsWords(words, u) {
+  const t = text(words);
+  const marks = (t.match(/(?:\b[A-Z]{1,2})?\$|[€£¥₹]|\b[A-Z]{3}\b/g) || []).filter((m) => SIGNS[m] || isCurrency(m));
+  const after = [...t.matchAll(AMOUNT)].map((m) => /^\s?(?:k\b)?\s*(?:[A-Z]{3}\b)?\s*(\/\s*[a-z]+|(?:per|an?|each|every)\s+(?:two\s+)?[a-z]+|[a-z-]+ly\b)/i.exec(t.slice(m.index + m[0].length))).filter(Boolean).map((m) => m[1].toLowerCase().replace(/\s+/g, ' '));
+  const periods = PERIODS.filter((p) => after.some((w) => PERIOD_WORDS[p].test(w)));
+  const bases = [/\bbase\b/i.test(t) && 'base', /\b(?:total|tc|ote)\b/i.test(t) && 'total'].filter(Boolean);
+  return (!marks.length || marks.some((m) => sameMark(m, u.currency))) && (!periods.length || periods.includes(u.period)) && (!bases.length || bases.includes(u.basis));
+}
 // The pay of the sheet against what the field shows: one amount, the same number, and each currency, period or base/total word next to
 // it must be the sheet's. Any other word is a no.
 function sameMoney(want, got) {
