@@ -17,11 +17,11 @@ test('wave.js is a workflow: a pure literal meta with name and description, no c
 });
 
 const SD = '/real/skill';
-const run = async (agents, impl = async (p) => `done ${p}`) => {
+const run = async (agents, impl = async (p) => `done ${p}`, rules) => {
   const body = src.replace(/^export const meta = .*$/m, '');
   const calls = [];
   const fn = new (Object.getPrototypeOf(async () => {}).constructor)('args', 'agent', 'parallel', 'phase', body);
-  const res = await fn({ skillDir: SD, agents }, async (prompt, o) => { calls.push({ prompt, o }); return impl(prompt, o); }, (ts) => Promise.all(ts.map((t) => t().catch(() => null))), () => {});
+  const res = await fn({ skillDir: SD, agents, ...(rules === undefined ? {} : { rules }) }, async (prompt, o) => { calls.push({ prompt, o }); return impl(prompt, o); }, (ts) => Promise.all(ts.map((t) => t().catch(() => null))), () => {});
   return { res, calls };
 };
 
@@ -49,6 +49,15 @@ test('each workflow agent receives its own input, the skill path, model and effo
   assert.ok(calls.every((c) => c.prompt.includes(`${SD}/scripts/jobs.mjs`)));
   assert.deepEqual(calls.map((c) => [c.o.model, c.o.effort]), [['haiku', undefined], ['haiku', 'medium'], ['haiku', undefined]]);
   for (const c of calls) { assert.doesNotMatch(c.prompt, /\$\{CLAUDE_SKILL_DIR\}/); assert.equal(c.o.agentType, 'general-purpose'); }
+});
+
+test('args.rules is added after the template of every kind, and nothing changes without it', async () => {
+  const agents = [{ kind: 'finder', spec: 'x' }, { kind: 'slice', file: '/tmp/slice-1.json' }, { kind: 'post', file: '/tmp/post-review-1.json' }, { kind: 'employer', jobs: [{ key: 'k' }] }, { kind: 'raw', prompt: 'pa' }];
+  const plain = await run(agents);
+  const ruled = await run(agents, undefined, 'Use no browser tool.');
+  assert.deepEqual(ruled.calls.map((c) => c.prompt), plain.calls.map((c) => `${c.prompt}\nUse no browser tool.`));
+  assert.deepEqual(ruled.calls.map((c) => c.o), plain.calls.map((c) => c.o));
+  assert.equal(plain.calls.at(-1).prompt, 'pa');
 });
 
 test('labels come from the kind and the file or index', async () => {
@@ -157,7 +166,9 @@ test('J work --commit batches up to five gated employer items per agent, with th
   calls.forEach(({ prompt, o }, i) => {
     assert.ok(prompt.startsWith(`J is node ${SD}/scripts/jobs.mjs.`));
     assert.ok(prompt.includes(JSON.stringify(flat[i].jobs)));
-    assert.ok(prompt.endsWith(wk.GATES.employer_page));
+    // a Workflow helper has no Agent tool: the split into fives is made by `calls`, so the prompt asks for no subagent
+    assert.ok(prompt.endsWith(wk.GATES.employer_page.replace('One Haiku subagent for each 5 of these items: find', 'For each item, find')));
+    assert.doesNotMatch(prompt, /subagent for|(start|spawn|launch)[^.]*subagent|Agent tool/i);
     assert.equal(o.model, 'haiku');
   });
 });
