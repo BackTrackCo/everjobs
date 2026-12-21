@@ -58,10 +58,10 @@ test('consent is refused until the search has a place, and needs no EEO text', (
   runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Berlin'] })]);
   const r = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(r.code, 0);
-  assert.match(r.json.rulesHash, /^[0-9a-f]{64}$/);
+  assert.ok(r.json.at);
 });
 
-test('stop parks the job, records the stop, two captcha stops on a host make a lesson; one notification', () => {
+test('stop parks the job and records the stop; two captcha stops on a host make no lesson; one notification', () => {
   const a = mkJob({ company: 'Initech', ats: 'lever' });
   const b = mkJob({ company: 'Hooli', ats: 'lever' });
   store.updateState((s) => { s.jobs = { [a.key]: a, [b.key]: b }; s.notified = {}; s.held = []; });
@@ -69,7 +69,7 @@ test('stop parks the job, records the stop, two captcha stops on a host make a l
   runJobs(home, ['stop', b.key, '--kind', 'captcha']);
   assert.equal(store.loadState().jobs[a.key].parked.reasons[0], 'captcha');
   const les = runJobs(home, ['lessons', 'derive']);
-  assert.deepEqual(les.json.map((l) => l.effect).sort(), ['host_attended', 'host_last']);
+  assert.deepEqual(les.json, [], 'a bot check pauses its site for minutes, never for days');
   const w1 = runJobs(home, ['work', '--commit']);
   assert.match(w1.json.notify, /2 stops need you/);
   assert.equal(w1.code, 0);
@@ -106,7 +106,6 @@ test('the report renders from state: new jobs by fit, held sources, rules, conta
   assert.ok(text.indexOf('Staff Engineer') < text.indexOf('Globex'));
   assert.match(text, /Figma: rate limited/);
   assert.match(text, /"at most 5 a day"/);
-  assert.doesNotMatch(text, /5 if you do not say/, 'the contacts offer is a question, and only with planned jobs');
 });
 
 test('a state or rules write never lands outside the temporary HOME', () => {

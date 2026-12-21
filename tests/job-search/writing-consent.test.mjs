@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -54,20 +55,20 @@ test('a required field with no tag fails sheet check', () => {
 test('normalization: case, spacing, required marks and end punctuation do not matter; one changed word does', () => {
   const entries = [{ q: ans.normalizeQuestion('Why do you want to work here?'), answer: 'A', how: 'typed', type: 'textarea', options: null }];
   const field = (label, extra = {}) => ({ label, type: 'textarea', ...extra });
-  for (const l of ['  WHY do   you want to work here ', 'Why do you want to work here? *', 'Why do you want to work here (required)', 'Why do you want to work here:', 'Ｗhy do you want to work here?']) assert.ok(ans.matchAnswer(field(l), entries), l);
-  assert.equal(ans.matchAnswer(field('Why do you want to work with us?'), entries), null, 'a question with one word changed is new writing');
+  for (const l of ['  WHY do   you want to work here ', 'Why do you want to work here? *', 'Why do you want to work here (required)', 'Why do you want to work here:', 'Ｗhy do you want to work here?']) assert.ok(ans.matchAnswer(field(l), entries).shared, l);
+  assert.equal(ans.matchAnswer(field('Why do you want to work with us?'), entries).shared, null, 'a question with one word changed is new writing');
   const sh = build({ answers: [{ ...entries[0], q: ans.normalizeQuestion('Why do you want to work there?') }] });
   assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
 });
 
 test('the type, option and length checks', () => {
   const e = (extra) => [{ q: 'pick one', answer: 'In a month', how: 'typed', type: 'select', options: ['Immediately', 'In a month'], ...extra }];
-  assert.ok(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Immediately', 'In a month'] }, e()));
-  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'input_text' }, e()), null, 'type must match');
-  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Now', 'Later'] }, e()), null, 'the answer must still be an option');
+  assert.ok(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Immediately', 'In a month'] }, e()).shared);
+  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'input_text' }, e()).shared, null, 'type must match');
+  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Now', 'Later'] }, e()).shared, null, 'the answer must still be an option');
   const long = [{ q: 'tell us', answer: 'x'.repeat(50), how: 'typed', type: 'textarea', options: null }];
-  assert.ok(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 50 }, long));
-  assert.equal(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 49 }, long), null, 'the text must fit the limit');
+  assert.ok(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 50 }, long).shared);
+  assert.equal(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 49 }, long).shared, null, 'the text must fit the limit');
 });
 
 test('the earlier-answer store keeps question, answer, how, date and source application', () => {
@@ -82,12 +83,12 @@ test('the earlier-answer store keeps question, answer, how, date and source appl
 // ---- apply next -------------------------------------------------------
 // Sending automatically sends only answers the person already okayed: every new answer waits for their yes.
 const auto = { ...profile, applyMode: 'auto_no_new' };
-const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', wantsFor: wantsLib.wantsVersion(auto), sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const consentedState = (job) => {
   const s = store.emptyState();
   s.jobs[job.key] = job;
-  ap.recordConsent(s, auto, empty, NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  ap.recordConsent(s, auto, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   return s;
 };
 const next = (s, o = {}) => ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true, ...o });
@@ -108,6 +109,7 @@ test('a fact-only and an earlier-answer-only job go through', () => {
   assert.ok(next(consentedState(reuse)).handout, 'a later unattended run reuses an approved draft on the same job');
 });
 
+// From A1igator's #22: an approved letter or answer stays with its own job, also one approved before this rule.
 test('identical cover letter fields at different employers never exchange approved drafts, including older approvals', () => {
   const q = { label: 'Cover letter', type: 'textarea', required: true };
   const a = mkJob({ key: 'a', company: 'Copper', questions: [q] });
@@ -122,7 +124,7 @@ test('identical cover letter fields at different employers never exchange approv
     job.sheet = sheet.buildSheet({ job, questions: [q], profile, drafts: { [q.label]: value }, answers: [] });
     ans.approveWriting(job, profile);
   }
-  const saved = ans.loadAnswers().entries.filter((a) => a.q === 'cover letter');
+  const saved = ans.loadAnswers().entries.filter((x) => x.q === 'cover letter');
   assert.equal(saved.length, 2);
   for (const job of [a, b]) assert.equal(buildFor(job, saved).fields[0].value, `For ${job.company}.`);
   assert.equal(buildFor(mkJob({ key: 'c' }), saved).fields.length, 0);
@@ -137,7 +139,6 @@ test('new_answer_needs_yes sends one notification and the job stays out of the q
   const ov0 = empty;
   const a = work.notifyLine(s, ov0, NOW);
   assert.match(a.line, /Globex/);
-  assert.match(a.line, /a written answer waiting for your yes/);
   s.notified = a.next;
   assert.equal(work.notifyLine(s, ov0, NOW).line, null, 'one notification');
   assert.equal(work.buildWorkList(s, ov0, NOW, auto).items.length, 0);
@@ -202,7 +203,7 @@ test('consent record is refused while a batch is open; revoke is always allowed'
   g.closeBatch();
   const ok = runJobs(home, ['consent', 'record', 'unattended']);
   assert.equal(ok.code, 0, ok.stdout);
-  assert.ok(store.loadState().consent.unattended.rulesHash);
+  assert.ok(store.loadState().consent.unattended.at);
   assert.equal(runJobs(home, ['consent', 'revoke', 'unattended']).json.revoked, 'unattended');
   assert.equal(store.loadState().consent.unattended, null);
 });

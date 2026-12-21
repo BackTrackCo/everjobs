@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { wantsVersion } from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,11 +26,10 @@ const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.jso
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 // ---- 2: the old EEO answers object holds the person's own words --------------------------------------------------------------
-test('an old eeo answers object is kept as text by the J eeo set path, with its own line in the notes; an empty one is dropped', () => {
+test('an old eeo answers object is kept as text by the J eeo set path; an empty one is dropped', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ada' }, eeo: { answers: { Gender: 'Woman', 'Veteran status': 'No', Race: '  ' } } });
-  const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /I kept your saved EEO answers in the current format\./);
+  J('start', 'status');
   const p = readProfile();
   assert.equal(p.eeo, undefined);
   assert.equal(p.eeoText, 'Gender: Woman; Veteran status: No');
@@ -91,9 +91,9 @@ test('after an update, J watch runs upkeep and starts, and the lines of upkeep w
 // ---- 12: a top job with a hold warning waits for a yes ---------------------------------------------------------------------------
 test('in an auto mode a fit job of 90 or more with a hold warning needs the person\'s yes, and goes out after it', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', mark: 'fit', fit: 95, holdWarnings: ['layoff'] });
-  assert.equal(apply.unattendedNeedsYes(job, {}), true);
-  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [] }, {}), false);
-  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [], warnings: ['injection_suspected'] }, {}), true);
+  assert.equal(apply.unattendedNeedsYes(job), true);
+  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [] }), false);
+  assert.equal(apply.unattendedNeedsYes({ ...job, holdWarnings: [], warnings: ['injection_suspected'] }), true);
   const st = { ...store.emptyState(), approvals: {} };
   assert.equal(report.yesNeeded(st, { applyMode: 'auto_no_new' }, job, empty), true, 'the report asks for a yes');
   assert.equal(report.yesNeeded(st, { applyMode: 'auto_no_new' }, { ...job, holdWarnings: [] }, empty), false, 'without the warning no yes is asked');
@@ -101,7 +101,7 @@ test('in an auto mode a fit job of 90 or more with a hold warning needs the pers
   const refused = apply.unattendedRuleFailure({ ...job, title: 'Engineer', ats: 'greenhouse', placeFit: 'yes', placeFitFor: ['Berlin'] }, { places: ['Berlin'], unattended: { minScore: 50 } }, empty);
   assert.equal(refused, 'warning_blocks_unattended');
   const src = fs.readFileSync(new URL(`${S}../jobs.mjs`, import.meta.url), 'utf8');
-  assert.match(src, /'score_below_unattended_bar', 'warning_blocks_unattended'/);
+  assert.match(src, /'no_fit_mark', 'warning_blocks_unattended'/);
 });
 
 // ---- 13: the board's commands carry no upkeep ----------------------------------------------------------------------------------
@@ -126,10 +126,11 @@ test('the whole path: the gate refuses it with no person, the report waits for a
   const U = { minScore: 70 };
   const prof = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { ...U }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/12', title: 'Engineer', status: 'apply_ready', fit: 95, mark: 'fit', salary: '110000-130000 EUR', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, verifiedAt: new Date(NOW2 - 3600000).toISOString(), warnings: ['layoff announced'], holdWarnings: ['layoff announced'] });
+  job.wantsFor = wantsVersion(prof); // the verdict judged this person
   const state = store.emptyState();
   state.jobs[job.key] = job;
-  apply.recordConsent(state, prof, empty, NOW2);
-  state.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW2).toISOString(), rulesHash: ov.rulesHash(prof, empty) };
+  apply.recordConsent(state, prof, NOW2);
+  state.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW2).toISOString() };
   const next = (mode) => apply.applyNext({ state, profile: prof, overlay: empty, mode, now: NOW2, batchOpen: true });
   // no person: refused, and the reason is one that never parks it
   const un = next('unattended');

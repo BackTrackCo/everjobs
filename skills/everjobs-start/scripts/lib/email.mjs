@@ -1,6 +1,7 @@
 import { sha } from './dedupe.mjs';
-import { canonical, rulesHash, ruleValue } from './overlay.mjs';
-import { companyExcludedBy } from './employer.mjs';
+import { canonical, ruleValue } from './overlay.mjs';
+import { guardExact, guardNear } from './guards.mjs';
+import { verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
@@ -53,9 +54,9 @@ export function addBatch(state, now = Date.now()) {
   return list;
 }
 
-export const emailConsentCurrent = (state, profile, overlay) => Boolean(state.consent.email && state.consent.email.rulesHash === rulesHash(profile, overlay));
-export function recordEmailConsent(state, profile, overlay, now = Date.now()) {
-  state.consent.email = { rulesHash: rulesHash(profile, overlay), at: new Date(now).toISOString() };
+export const emailConsentCurrent = (state) => Boolean(state.consent.email);
+export function recordEmailConsent(state, now = Date.now()) {
+  state.consent.email = { at: new Date(now).toISOString() };
   return state.consent.email;
 }
 
@@ -64,11 +65,15 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
   const e = emailState(state);
   const last = e.sent[lower(c.to)];
   if (last && now - Date.parse(last) < REPEAT_DAYS * DAY) return 'repeat_within_90_days';
-  if (c.employer && (overlay.rules || []).some((r) => r.effect === 'exclude_company' && companyExcludedBy(c.employer, r.value))) return 'excluded_company';
+  if (c.employer && guardExact({ company: c.employer }, overlay, 'exclude_company')) return 'excluded_company';
+  // A company that only resembles an excluded one waits for the person: an address under the email consent alone is not sent to it.
+  if (unattended && c.employer && guardNear({ company: c.employer }, overlay, 'exclude_company')) return 'near_excluded_company';
   if (unattended && c.job) {
     const floor = (profile.unattended || {}).minScore;
     const job = state.jobs[c.job];
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
+    // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.
+    if (job && verdictStale(job, profile)) return 'review_due';
   }
   return null;
 }
@@ -77,7 +82,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
 // matches its recorded hash and passes the recipient checks. The model sends exactly what is handed out.
 export function nextEmail(state, { profile, overlay, unattended = false, now = Date.now() }) {
   const e = emailState(state);
-  const consent = emailConsentCurrent(state, profile, overlay);
+  const consent = emailConsentCurrent(state);
   const queue = [];
   const via = e.connector === 'send' || e.connector === 'drafts' ? e.connector : 'none';
   for (const c of candidates(state)) {

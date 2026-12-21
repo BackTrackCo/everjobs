@@ -1,0 +1,208 @@
+{
+  "about": "The key: for each person in people/ and each posting in jobs.json, the pile the review should put it in: strong (saved as fit), maybe (saved as possible) or no (skipped). by: person (a person decided) or models (Opus and Sonnet marked it separately and agreed). also: the neighbour pile that a marker named on a close call; the grader accepts it too.",
+  "erin": {
+    "adyen-java-amsterdam": {
+      "pile": "no",
+      "by": "models"
+    },
+    "cohere-mots-training-infra": {
+      "pile": "no",
+      "by": "models"
+    },
+    "coinbase-berlin": {
+      "pile": "no",
+      "by": "models"
+    },
+    "contentful-personalization": {
+      "pile": "no",
+      "by": "models"
+    },
+    "gitlab-sre-canada": {
+      "pile": "maybe",
+      "by": "person"
+    },
+    "helius-platform": {
+      "pile": "no",
+      "by": "models"
+    },
+    "hellofresh-principal": {
+      "pile": "no",
+      "by": "models"
+    },
+    "knock-infra": {
+      "pile": "maybe",
+      "by": "person"
+    },
+    "langdock-product": {
+      "pile": "no",
+      "by": "models"
+    },
+    "magic-infra-nyc": {
+      "pile": "no",
+      "by": "models"
+    },
+    "palantir-fdse-munich": {
+      "pile": "no",
+      "by": "models"
+    },
+    "palantir-fullstack-london": {
+      "pile": "no",
+      "by": "models"
+    },
+    "poolside-infra": {
+      "pile": "no",
+      "by": "models",
+      "also": "maybe"
+    },
+    "posthog-sre": {
+      "pile": "no",
+      "by": "person"
+    },
+    "railway-infra": {
+      "pile": "strong",
+      "by": "person"
+    },
+    "resend-platform": {
+      "pile": "strong",
+      "by": "models",
+      "also": "maybe"
+    },
+    "sentry-storage-toronto": {
+      "pile": "no",
+      "by": "person"
+    },
+    "sumup-cards-berlin": {
+      "pile": "no",
+      "by": "models"
+    },
+    "upvest-fullstack": {
+      "pile": "no",
+      "by": "models"
+    },
+    "veeva-sre-berlin": {
+      "pile": "no",
+      "by": "models"
+    },
+    "staffbase-fullstack-actions": {
+      "pile": "no",
+      "by": "models"
+    },
+    "jameda-fullstack-berlin": {
+      "pile": "no",
+      "by": "models"
+    },
+    "parloa-senior-swe": {
+      "pile": "no",
+      "by": "models"
+    },
+    "wolt-ops-foundations-berlin": {
+      "pile": "no",
+      "by": "models"
+    }
+  },
+  "lucas": {
+    "adyen-java-amsterdam": {
+      "pile": "no",
+      "by": "models"
+    },
+    "cohere-mots-training-infra": {
+      "pile": "no",
+      "by": "models"
+    },
+    "coinbase-berlin": {
+      "pile": "maybe",
+      "by": "models",
+      "also": "no"
+    },
+    "contentful-personalization": {
+      "pile": "maybe",
+      "by": "person"
+    },
+    "gitlab-sre-canada": {
+      "pile": "no",
+      "by": "models"
+    },
+    "helius-platform": {
+      "pile": "no",
+      "by": "models"
+    },
+    "hellofresh-principal": {
+      "pile": "no",
+      "by": "models"
+    },
+    "knock-infra": {
+      "pile": "no",
+      "by": "models"
+    },
+    "langdock-product": {
+      "pile": "maybe",
+      "by": "models"
+    },
+    "magic-infra-nyc": {
+      "pile": "no",
+      "by": "models"
+    },
+    "palantir-fdse-munich": {
+      "pile": "no",
+      "by": "models"
+    },
+    "palantir-fullstack-london": {
+      "pile": "no",
+      "by": "models",
+      "also": "maybe"
+    },
+    "poolside-infra": {
+      "pile": "no",
+      "by": "models"
+    },
+    "posthog-sre": {
+      "pile": "no",
+      "by": "models"
+    },
+    "railway-infra": {
+      "pile": "no",
+      "by": "models"
+    },
+    "resend-platform": {
+      "pile": "no",
+      "by": "models"
+    },
+    "sentry-storage-toronto": {
+      "pile": "no",
+      "by": "models"
+    },
+    "sumup-cards-berlin": {
+      "pile": "maybe",
+      "by": "models",
+      "also": "no"
+    },
+    "upvest-fullstack": {
+      "pile": "maybe",
+      "by": "models"
+    },
+    "veeva-sre-berlin": {
+      "pile": "no",
+      "by": "models"
+    },
+    "staffbase-fullstack-actions": {
+      "pile": "strong",
+      "by": "models",
+      "also": "maybe"
+    },
+    "jameda-fullstack-berlin": {
+      "pile": "maybe",
+      "by": "models",
+      "also": "no"
+    },
+    "parloa-senior-swe": {
+      "pile": "no",
+      "by": "models",
+      "also": "maybe"
+    },
+    "wolt-ops-foundations-berlin": {
+      "pile": "no",
+      "by": "models",
+      "also": "maybe"
+    }
+  }
+}

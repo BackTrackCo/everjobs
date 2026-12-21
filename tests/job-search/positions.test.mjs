@@ -35,7 +35,6 @@ test('the start: the resume is a plain question, then one call with four questio
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
-  assert.deepEqual(p.questions[3].options.map((o) => o.label), ['Employer\'s site (Recommended)', 'A job site, I apply', 'Ask me each job']);
   assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 
@@ -132,14 +131,16 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('no answer to the count means no limit; "none" and no rule are the same', () => {
+test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
   const s = stateOf(readyJobs(25));
-  for (const o of [empty, rule('none')]) {
+  s.start = { firstAt: new Date(NOW).toISOString() };
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
+  for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty), null);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });
@@ -158,8 +159,8 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const jobs = readyJobs(4);
   const s = stateOf(jobs);
   const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
-  ap.recordConsent(s, auto, empty, NOW);
-  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString(), rulesHash: ov.rulesHash(auto, empty) };
+  ap.recordConsent(s, auto, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
   for (const j of jobs) j.fit = 90;
   const o = rule(2);

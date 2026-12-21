@@ -1,5 +1,5 @@
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
-// the agent has said them and run `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
+// the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
 // check, or what the skill does for them, add a note with the next id.
 export const NOTES = [
   { id: 1, lines: [
@@ -25,6 +25,13 @@ export const NOTES = [
     'Job Search now lives in its own repository, BackTrackCo/everjobs, as a Claude Code plugin, and new versions come from there. To get a new version, ask me to update the everjobs plugin.',
   ] },
   { id: 6, lines: [
+    'I now fill more applications at once: one at a time for each company, not one at a time for each hiring site.',
+    'When a bot check stops a form I filled, I leave the form open in Chrome for you: finish the check, press submit and tell me. I wait at least 30 minutes before I apply on that site again, and other sites go on.',
+  ] },
+  { id: 7, lines: [
+    'On forms I read from now on, I never confirm on my own that you did not use AI. The first time a form requires it, I ask you once how to answer, and I keep your answer for every form.',
+  ] },
+  { id: 8, lines: [
     'I now use five short writing defaults and tailor each draft to the job. A draft you approve stays with that application.',
     'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },

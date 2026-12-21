@@ -117,7 +117,7 @@ test('check groups close at 20 jobs or at READ_BATCH_CHARS, and the small last g
   const mkj = (i, chars) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'new', desc: filler(chars), title: `Role ${i}`, company: `Co ${i}` });
   const put = (jobs) => store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
   const groupsOf = () => {
-    const wl = runJobs(home, ['work', '--check', '200', '--groups']).json;
+    const wl = runJobs(home, ['work', '--groups']).json;
     return wl.groups.map((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')).length);
   };
   // short jobs: 43 make 20, 20 and 3, and the last is shared with the one before it

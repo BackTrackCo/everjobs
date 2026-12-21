@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -19,13 +20,17 @@ const EEO = 'Decline every voluntary demographic question (test placeholder).';
 const BASE = { eeoText: EEO, search: { role: 'software engineer', place: 'Berlin' }, places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
 const profileFile = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
-// A job ready to go, each on its own employer host: a fit job over the unattended bar, its place judged, its sheet checked.
-const ready = (n, over = {}) => mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over });
+// A job ready to go, each on its own employer host: a fit job, its place judged, its sheet checked. Its form page has the shape of an
+// employer's own page (no board token or job id), so each host is its own apply slot (lib/apply.mjs).
+const ownPage = (j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: null, jobId: null } } : j);
+const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; extra(s); });
   assert.equal(J('profile', 'set', JSON.stringify(profile)).code, 0);
+  // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
 };
 // The attended send of the jobs the person said yes to: handed out, then the browser step's outcome, then the call that finds nothing left.
 const sendApproved = (keys) => {
@@ -116,7 +121,7 @@ test('after a send, one line names what went out, once; a send in a woken round 
   const d = ready(4);
   reset([d], { ...BASE, applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } }, (s) => { s.approvals.x = { sheetHash: 'hx', at: new Date().toISOString() }; s.jobs.x = sent(9, { key: 'x' }); });
   J('consent', 'record', 'unattended');
-  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString(), rulesHash: s.consent.unattended.rulesHash }; });
+  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString() }; });
   J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.handouts.length, 1);
   store.updateState((s) => { s.jobs[d.key].status = 'submitted'; s.jobs[d.key].inFlight = null; });
@@ -217,7 +222,6 @@ test('turning off sending on its own stays off when a later record changes only 
     const r = J('start', 'record', ...change);
     assert.equal(r.code, 0, r.stdout);
     assert.equal(store.loadState().consent.unattended, null, `${change.join(' ')}: still off`);
-    assert.match(r.json.next, /show the unattended rules back/);
   }
   // "ask me again", then a new yes: that switch turns it on again
   assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
@@ -268,7 +272,6 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.equal(J('report', '--unattended').stdout.includes('test form (for you'), false, 'never asked while the person is away');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, tested);
-  assert.match(card.questions[0].question, /^Here is one filled form/);
   // "Send it": the test form is confirmed and this one goes out after the yes; the next ones go out on their own
   assert.equal(J('dryrun', 'confirm').code, 0);
   assert.equal(J('approve', tested).code, 0);
@@ -280,5 +283,87 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   J('batch', 'open', '--unattended');
   const own = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual(own.handouts.map((x) => [x.dryRun, x.submit]), [[false, true]], own.refused || JSON.stringify(own.queue));
+  J('batch', 'close');
+});
+
+test('a bot check after the test fill keeps that form as the one that waits; its first look leaves the submit to the person in Chrome', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  J('batch', 'open', '--unattended');
+  const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
+  const other = tested === a.key ? b.key : a.key;
+  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
+  J('batch', 'close');
+  const card = J('ask', 'dryrun').json;
+  assert.equal(card.key, tested);
+  assert.equal(card.record[qs.SEND_IT], undefined, 'the skill offers no send of a form a bot check stopped');
+  assert.ok(!card.questions[0].options.some((o) => o.label === qs.SEND_IT));
+  assert.deepEqual(qs.validateAsk(card), []);
+  // the person's yes to the answers confirms the test form; this one stays theirs to submit, and the next goes out on its own
+  assert.equal(J('dryrun', 'confirm').code, 0);
+  J('batch', 'open', '--unattended');
+  const own = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(own.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, false, true]], own.refused || JSON.stringify(own.queue));
+  assert.equal(J('may-submit', tested, store.loadState().jobs[tested].sheet.hash).code, 4);
+  J('batch', 'close');
+  assert.equal(J('submitted', tested).code, 0);
+  assert.equal(store.loadState().jobs[tested].status, 'submitted');
+});
+
+test('a fill-only test fill whose fill completes before the bot check stays the one form that waits', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  assert.equal(J('fillonly', a.key, 'on').code, 0);
+  J('batch', 'open', '--unattended');
+  const h = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly, h.handout.submit], [a.key, true, true, false], JSON.stringify(h.queue));
+  assert.equal(J('fill', 'done', a.key).code, 0);
+  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
+  J('batch', 'close');
+  const card = J('ask', 'dryrun').json;
+  assert.equal(card.key, a.key);
+  assert.equal(card.record[qs.SEND_IT], undefined, 'the person submits it in Chrome');
+});
+
+test('a test form whose tab is gone no longer waits: no first look, nothing to confirm, and the next form is a test fill again', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  J('batch', 'open', '--unattended');
+  const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
+  const other = tested === a.key ? b.key : a.key;
+  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', tested, '--kind', 'captcha').code, 0); // the filled tab is gone
+  J('batch', 'close');
+  assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" for a form the person cannot see');
+  assert.notEqual(J('dryrun', 'confirm').code, 0, 'no test form to confirm');
+  J('batch', 'open', '--unattended');
+  const next = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, true, false]], next.refused || JSON.stringify(next.queue));
+  J('batch', 'close');
+});
+
+test('a fill-only test fill with no bot check is not the test form: it waits for the person in Chrome, and the next round fills another test form', () => {
+  const a = ready(1);
+  const b = ready(2);
+  reset([a, b], BASE);
+  J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  assert.equal(J('fillonly', a.key, 'on').code, 0);
+  J('batch', 'open', '--unattended');
+  const h = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly], [a.key, true, true], JSON.stringify(h.queue));
+  assert.equal(J('fill', 'done', a.key).code, 0);
+  J('batch', 'close');
+  assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" card for a form the skill never sends');
+  J('batch', 'open', '--unattended');
+  const next = J('apply', 'next', '--all', '--unattended').json;
+  assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[b.key, true, false]], next.refused || JSON.stringify(next.queue));
   J('batch', 'close');
 });

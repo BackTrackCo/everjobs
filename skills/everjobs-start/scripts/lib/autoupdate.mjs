@@ -26,13 +26,15 @@ function readJson(file) {
   try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? null : undefined; }
   try { const v = JSON.parse(text); return v && typeof v === 'object' && !Array.isArray(v) ? v : undefined; } catch { return undefined; }
 }
+// The parsed installed_plugins.json, null when missing and undefined when it does not parse.
+export const readInstalled = (configDir) => readJson(installedPath(configDir));
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 const sameSource = (s) => Boolean(s) && typeof s === 'object' && s.source === SOURCE.source && String(s.repo || '').toLowerCase() === SOURCE.repo.toLowerCase();
 
 // True when the code at `scriptDir` is the plugin everjobs@eververb: its folder is inside that id's install path in installed_plugins.json.
 // A dev install (everjobs@everjobs-dev) or a --plugin-dir run is not.
 export function isEververbInstall(configDir, scriptDir) {
-  const installed = readJson(installedPath(configDir));
+  const installed = readInstalled(configDir);
   const entries = installed && installed.plugins && installed.plugins[PLUGIN_ID];
   if (!Array.isArray(entries)) return false;
   const here = real(scriptDir);

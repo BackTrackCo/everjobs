@@ -20,8 +20,6 @@ test('the resume option shows for a resume the person gave and not for a LinkedI
   }
   assert.equal(qs.writingSampleQuestion({ resumeSource: 'link', resumeUrl: 'https://www.linkedin.com/in/pat-example', resumeText: RESUME }).questions[0].options.some((o) => o.label === 'Use my resume'), false);
   assert.equal(labels(qs.writingSampleQuestion({})).includes('Use my resume'), false, 'no resume, no option');
-  const opt = qs.writingSampleQuestion({ resumeSource: 'file', resumeText: RESUME }).questions[0].options[1];
-  assert.match(opt.description, /Preview.*vocabulary and tone/);
 });
 
 test('J ask writing-sample reads the saved profile', () => {

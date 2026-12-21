@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -9,7 +11,7 @@ const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 const overlay = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const NOW = Date.parse('2026-11-23T12:00:00Z');
-const reset = (jobs = []) => { store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
+const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
 test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
   reset();
@@ -20,7 +22,8 @@ test('the work-list has items, held, inventory, rules, lessons; an empty one say
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
   assert.equal(r.json.empty, true);
   reset([mkJob()]);
-  assert.equal(work.workList({ now: NOW }).empty, false);
+  assert.equal(work.workList({ now: NOW }).empty, false, 'a job that waits for a judgment is counted: the list is not empty');
+  assert.equal(work.workList({ now: NOW }).items.length, 0);
   assert.equal(runJobs(home, ['work']).code, 0);
 });
 
@@ -35,10 +38,10 @@ test('J work --commit says to start the watcher last; J work without --commit do
 });
 
 test('every item carries its closed reason and gate text', () => {
-  reset([mkJob(), mkJob({ status: 'shortlisted', needsWriting: true }), mkJob({ status: 'apply_ready' })]);
+  reset([mkJob({ status: 'shortlisted', needsWriting: true }), mkJob({ status: 'apply_ready' })]);
   const wl = work.workList({ now: NOW });
   const reasons = wl.items.map((i) => i.reason).sort();
-  assert.deepEqual(reasons, ['apply_ready', 'new_job', 'prepare_due']);
+  assert.deepEqual(reasons, ['apply_ready', 'prepare_due']);
   for (const i of wl.items) assert.ok(i.gate);
 });
 
@@ -46,8 +49,9 @@ test('J work prints each gate text once: items name their gate, and the text of 
   reset([mkJob(), mkJob(), mkJob(), mkJob({ status: 'apply_ready' })]);
   const lib = work.workList({ now: NOW });
   const printed = runJobs(home, ['work']).json;
-  assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 3);
-  assert.deepEqual(Object.keys(printed.gates).sort(), ['apply_ready', 'new_job']);
+  assert.equal(printed.items.filter((i) => i.reason === 'new_job').length, 0);
+  assert.equal(printed.judgeWaits, 3);
+  assert.deepEqual(Object.keys(printed.gates).sort(), ['apply_ready']);
   const raw = runJobs(home, ['work']).stdout;
   assert.ok(raw.indexOf('"gates"') < raw.indexOf('"items"'), 'the gate texts come before the items, so a cut output still has them');
   for (const i of printed.items) {
@@ -117,9 +121,11 @@ test('a quiet watcher tick prints nothing; news prints once', async () => {
   const seen = { sig: null };
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1000, seen })).lines, []);
   store.updateState((s) => { const j = mkJob(); s.jobs[j.key] = j; });
+  assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1500, seen })).lines, [], 'a job that waits for a judgment wakes nobody: the round judges it');
+  store.updateState((s) => { const j = mkJob({ status: 'shortlisted', needsWriting: true }); s.jobs[j.key] = j; });
   const t1 = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
   assert.equal(t1.lines.length, 1);
-  assert.match(t1.lines[0], /1 new_job/);
+  assert.match(t1.lines[0], /1 prepare_due/);
   assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 3000, seen })).lines, []);
 });
 
@@ -136,11 +142,39 @@ test('arm arms once: a live watcher of another session holds the lease, and a st
   assert.equal(a.json.armed, true);
   assert.match(a.json.watch, /J watch/);
   assert.equal(a.json.monitor, undefined, 'no Monitor command');
-  const live = () => store.updateState((s) => { s.lease = { holder: 'w1', heartbeat: new Date().toISOString(), lastTick: new Date().toISOString(), pid: process.pid }; });
-  live();
+  lease.claimLease({ holder: 'w1', pid: process.pid });
   assert.equal(runJobs(home, ['arm']).json.armed, false, 'a live watcher holds it');
-  store.updateState((s) => { s.lease.lastTick = new Date(Date.now() - 3 * 60000).toISOString(); s.lease.heartbeat = s.lease.lastTick; });
+  lease.claimLease({ holder: 'w1', pid: process.pid, now: Date.now() - 3 * 60000 });
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a lease older than twice the tick interval is reclaimed');
-  store.updateState((s) => { s.lease = { holder: 'w2', heartbeat: new Date().toISOString(), lastTick: new Date().toISOString(), pid: 2147483000 }; });
+  lease.claimLease({ holder: 'w2', pid: 2147483000 });
   assert.equal(runJobs(home, ['arm']).json.armed, true, 'a dead process is reclaimed');
+});
+
+test('a job past new whose verdict went stale stays in the plain list and wakes the watcher, and --groups hands it to a slice', async () => {
+  reset();
+  await lease.claimLease({ holder: 'w', now: NOW });
+  const seen = { sig: null };
+  const j = mkJob({ status: 'apply_ready', fit: 88, mark: 'fit', reviewedHash: 'old', hash: 'new' });
+  store.updateState((s) => { s.jobs[j.key] = j; });
+  const plain = work.workList({ now: NOW });
+  assert.ok(plain.items.some((i) => i.key === j.key && i.reason === 'review_due'));
+  assert.match(plain.items.find((i) => i.reason === 'review_due').gate, /J work --commit --groups/);
+  assert.equal(plain.judgeWaits, undefined, 'only what the round judges first is counted');
+  const t = await watcher.tick({ holder: 'w', now: NOW + 2000, seen });
+  assert.match(t.lines.join(' '), /1 review_due/);
+  const grouped = work.workList({ now: NOW, groups: true });
+  assert.ok(grouped.items.some((i) => i.key === j.key && i.reason === 'review_due'), 'the same item is in the list of --groups, where jobs.mjs moves it into a slice file');
+});
+
+test('J work --groups, the round\'s own step, prints no update notes and no attended ask, as an unattended call does', () => {
+  reset([mkJob()]);
+  store.updateState((s) => { s.notesSeen = 0; });
+  assert.ok(work.workList({ now: NOW }).notes, 'the plain attended list carries the notes');
+  for (const opts of [{ groups: true }, { unattended: true }]) {
+    const wl = work.workList({ now: NOW, ...opts });
+    assert.equal(wl.notes, undefined, JSON.stringify(opts));
+    assert.equal(JSON.stringify(wl.items).includes('"ask"'), false, JSON.stringify(opts));
+  }
+  const cli = runJobs(home, ['work', '--groups']).json;
+  assert.equal(cli.notes, undefined);
 });

@@ -90,16 +90,16 @@ test('a browser stop stays when an answer builds the sheet again', () => {
   for (const [n, applyMode] of [[70, 'attended'], [71, 'auto_no_new']]) {
     reset({ places: ['Toronto', 'New York'], applyMode });
     const a = prepared(n, 'Stopgap Placeholder', NEW_YORK);
-    assert.equal(J('stop', a.key, '--kind', 'login').code, 0);
+    assert.equal(J('stop', a.key, '--kind', 'captcha').code, 0);
     // an answer to another question builds the sheet again, still open: the stop stays next to the sheet's own hold
     assert.equal(J('answer', 'add', '--label', 'Anything else?', '--value', 'No', '--key', a.key).code, 0);
     assert.equal(field(a), undefined, `${applyMode}: the sheet was built again, still open`);
     const parked = store.loadState().jobs[a.key].parked;
-    assert.ok(parked && parked.reasons.includes('login'), `${applyMode}: the sign-in stop stays until the person lifts it`);
+    assert.ok(parked && parked.reasons.includes('captcha'), `${applyMode}: the captcha stop stays until the person lifts it`);
     // the person answers again: the sheet passes, the hold for the answer goes and the stop stays
     assert.equal(J('answer', 'add', '--label', SPONSOR, '--value', 'No', '--key', a.key).code, 0);
     assert.equal(field(a).value, 'No');
-    assert.deepEqual(store.loadState().jobs[a.key].parked.reasons, ['login'], `${applyMode}: only the stop is left`);
+    assert.deepEqual(store.loadState().jobs[a.key].parked.reasons, ['captcha'], `${applyMode}: only the stop is left`);
   }
 });
 

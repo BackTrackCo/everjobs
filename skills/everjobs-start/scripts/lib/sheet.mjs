@@ -1,4 +1,4 @@
-import { canonical, loadOverlay } from './overlay.mjs';
+import { canonical, loadOverlay, ruleValue } from './overlay.mjs';
 import { missingFromResume } from './personal.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
@@ -6,13 +6,14 @@ import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
 import { normLabel } from './store.mjs';
 import { matchAnswer } from './answers.mjs';
-import { hasParts, matchParts } from './parts.mjs';
+import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
-// it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value.
-const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b/i;
+// it sensitive; an optional one is left empty. They only ever stop or ask; they never fill a value. Brazil's CPF and RG count only as
+// words of their own: a letter next to them, accented too ("Órgão", "Cargo"), makes them part of another word.
+const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 // A voluntary demographic field: Greenhouse's compliance and demographic questions (group 'eeo') whatever their label, or a label here.
 const EEO = /\b(gender|race|ethnic\w*|hispanic|latino|veteran\w*|disability|sexual orientation|pronouns?|transgender|sex|person of colou?r|military status|first[- ]generation)\b|lgbt/i;
 const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
@@ -20,20 +21,25 @@ const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
 export const NEEDS_HISTORY = /work history|employment history|job titles?|previous (employer|job|role)s?|most recent (role|employer)|current (title|role)/i;
 
 // A box that can bind the person: terms, a consent, an attestation. What kind it is, is the writer's call (its map says "attest",
-// "legal" or "work"); these words only keep such a box from being filled from storage before the writer has said. A legal
+// "legal", "ai_use" or "work"); these words only keep such a box from being filled from storage before the writer has said. A legal
 // acknowledgment needs the person's own yes, or termsTick's. An attestation (the application's own information is true, accurate or complete) is
 // covered by the approval in the submit modes; in fill-only (the mode, the job's switch or a fill_only rule), which has no per-job yes,
 // it is asked with the acknowledgments, because the person may submit later, or from the phone, without rereading. A box the writer has
 // not called attest or work is legal.
 const AGREEMENT = /\b(arbitration|privacy (notice|policy|statement)|terms (of (use|service)|and conditions)|data (processing|protection)|i (agree|accept|consent|acknowledge)|consent to|acknowledg|i (confirm|certify|attest|declare|affirm)|accurate and complete|true and (correct|complete)|information (provided |given )?is (true|accurate))/i;
 export const ACK_KINDS = ['attest', 'legal'];
-const ackKindOf = (m, q) => (m && ACK_KINDS.includes(m.source) ? m.source : m && m.source === 'work' ? null : AGREEMENT.test(q.label) ? 'legal' : null);
+// The writer's reading of a field decides what it is: only a box the writer called attest or legal fills with the agreement's yes. The label
+// words (AGREEMENT) are a loose check for a field the writer has not read: they may only make that field get asked, never fill it, and a field
+// the writer read as an ordinary question ("Do you consent to a background check?") is never a legal box because of its words.
+const ackKindOf = (m) => (m && ACK_KINDS.includes(m.source) ? m.source : null);
+const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.test(q.label);
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
 // false leaves an optional one (marketing emails, keeping their data) empty, null (off, or a fill-only job) leaves it to the person.
-const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) ? f.required === true : null);
+// A box the person declined (`J agree --decline`) is never ticked by the setting: their own answer comes first.
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[normLabel(f.label)]) ? f.required === true : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
@@ -45,15 +51,31 @@ export function ackOf(q) {
   const yes = /select/i.test(q.type) && opts.length <= 2 ? (opts.length === 1 ? opts[0] : opts.find((o) => AGREE.test(o.trim()))) : null;
   return yes ? { value: yes, decline: opts.find((o) => o !== yes) || null } : null;
 }
+// A box that says the person did not use AI ("ai_use", the writer's reading, or the live read's `kind`). Only the person's own choice
+// decides it (`J rules add --effect ai_use --value always|never`): "always" takes the form's own agreeing option. "never" takes the
+// form's own decline ("No") on a required field that has one; a required box with no decline is not sent (the person can apply there
+// themselves). An optional one stays blank, with "never" or no choice yet. With no choice yet, a required one asks the person once. A
+// yes for one job (`J agree`), the approval and the terms setting never tick it.
+export const AI_USE = 'ai_use';
+const AI_USE_WHY = 'the person has not said whether to tick a box that says they did not use AI';
+function aiUseOf(q, overlay) {
+  const said = ruleValue(overlay, AI_USE);
+  const ack = ackOf(q);
+  if (said === 'always' && ack) return { value: ack.value };
+  if (q.required !== true) return {};
+  if (said === 'never' && ack && ack.decline) return { value: ack.decline };
+  return said ? { hold: true } : { ask: true };
+}
 
 // ---- what fills a field: the writer's mapping, checked in code ----------------------------------------------------------
 // What a label means is the writer's judgment (the round's writer call maps every field once, `J write-prompt --round`). Code only
 // checks the answer's shape and fills the exact stored value: a profile fact by its key, the resume file, the referrer's name, where the
 // skill found the job. A key it does not know, or a value it does not have, goes to the person or to new writing, never a guess.
 // The right to work, a visa, sponsorship, citizenship, a clearance and relocation are no fact key: their answer depends on the job's
-// place, so the writer answers them for each job ("work").
+// place, so the writer answers them for each job ("work"). Pay the target does not answer ("other_pay": pay the person earns now or earned
+// before, or pay asked by another period or in another currency) is no fact key either: the person gives it for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'salary_expectation', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', ...ACK_KINDS, 'sensitive', 'none'];
+export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', 'other_pay', ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
 export const isFile = (q) => /file/i.test(String(q.type || ''));
@@ -84,8 +106,19 @@ export function normMap(questions, given, ctx) {
   return out;
 }
 export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ? { source: GREENHOUSE_FIELDS[q.ghField] } : validSource(((job && job.fieldMap) || {})[normLabel(q.label)], q));
-// A question about the right to work or a place ("work"): its answer holds for its own job only.
+// A question about the right to work or a place ("work"): the writer answers it for the job's place.
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
+// The applicant's pasted resume, work status, pay, referral and discovery source stay with the job that asked.
+// An answer given for it holds for its own job only, and an answer given on another job never fills it.
+export const PAY_KINDS = ['salary_expectation', 'other_pay'];
+const BOUND = ['resume', 'work', ...PAY_KINDS, 'referral', 'heard_about'];
+export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
+
+// Pay the person earns now or earned before is theirs to give, never the target: a field mapped to the target that asks it is asked.
+// A label that also names what they want ("current salary expectations") asks for the target. It only ever asks.
+const PAST_PAY = /\b(current(ly)?|present|previous|prior|past|last|most recent)\b.{0,40}\b(salary|pay|compensation|earnings|income|wages?)\b|\b(did|do) you (earn|make)\b/i;
+const WANT_PAY = /\b(expect\w*|desired?|target|requirements?|looking for|asking)\b/i;
+const pastPay = (label) => PAST_PAY.test(label) && !WANT_PAY.test(label);
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 
@@ -137,9 +170,10 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 
 // Every field carries one source tag:
 //   fact: a profile value by the writer's mapped key, or the referrer's name the person gave (a voluntary demographic answer matched
-//         from the person's own text included)
+//         from the person's own text included); pay is the target, on a required field only, marked as the target for the person
 //   upload: the resume file
-//   answer: an earlier answer the person gave to the same normalized question (work answers and approved drafts stay with their job)
+//   answer: an earlier answer the person gave to the same normalized question: one given for this job, else, only for a field whose
+//         answer does not depend on its job and that no saved fact fills, one given on another form
 //   record: where the skill found the job, as a phrase, or the form's own option the writer picked for it
 //   new_writing: drafted text the person has not approved for this exact question
 // A field nobody has mapped yet waits for the round's writer call while the job is being prepared (`unmapped`); after that, a required
@@ -150,6 +184,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
   const fields = [];
   const unanswered = [];
   const forbidden = [];
+  const aiUseNever = [];
   const unmapped = [];
   let eeoMissing = false;
   const eeoFields = [];
@@ -162,23 +197,34 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       continue;
     }
     const nl = normLabel(q.label);
+    let earlier = null;
     let value;
     let tag;
     let src = null;
+    let from = null; // where a pay number came from, for the person
     const ask = (why, extra = {}) => ({ label: q.label, why, ask: true, ...(q.options && q.options.length ? { options: q.options } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}), ...extra });
     let open = null; // why a required field has no value, for the person
     if (isFile(q) && m && m.source === 'resume') {
       value = '<resume>';
       tag = 'upload';
+    } else if ((m && m.source === AI_USE) || q.kind === AI_USE) {
+      const r = aiUseOf(q, overlay);
+      if (r.hold) aiUseNever.push(q.label);
+      else if (r.ask) unanswered.push({ label: q.label, why: AI_USE_WHY, ack: AI_USE });
+      if (!r.value) continue;
+      value = r.value;
+      tag = 'ack';
+      src = AI_USE;
     } else if (!m && preparing && AGREEMENT.test(q.label)) {
       unmapped.push(q.label); // the writer says what kind of box it is
       continue;
-    } else if (ackKindOf(m, q) && ackOf(q)) {
-      const kind = ackKindOf(m, q);
+    } else if ((ackKindOf(m) || askedByWords(m, q)) && ackOf(q)) {
+      const kind = ackKindOf(m) || 'legal';
       const { value: yes, decline } = ackOf(q);
       src = kind;
       // A legal term is the person's own yes or termsTick's; an attestation is asked when attestAsked says so.
-      const terms = kind === 'legal' ? termsTick(job, profile, overlay, q) : null;
+      // A box only its words call legal (the writer has not read it) is never ticked by the terms setting: only the person's own yes fills it.
+      const terms = kind === 'legal' && ackKindOf(m) ? termsTick(job, profile, overlay, q) : null;
       const needsAsk = kind === 'legal' ? !terms : attestAsked(job, profile, overlay);
       if (!needsAsk || (job.acks || {})[nl]) {
         value = yes;
@@ -194,7 +240,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         unanswered.push({ label: q.label, why: kind === 'legal' ? 'a legal acknowledgment needs the person\'s own yes' : 'the attestation is asked in fill-only', ack: kind });
         continue;
       }
-    } else if (ackKindOf(m, q)) {
+    } else if (ackKindOf(m) || askedByWords(m, q)) {
       open = ask('an agreement in a field the person fills themselves');
     } else if (isEeo(q)) {
       // The person's own text (profile.eeoText) is kept in code; matching it to this form's own options is judgment in the skill,
@@ -222,28 +268,66 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       if (!m && preparing) { unmapped.push(q.label); continue; } // the writer says whether it takes the resume
       open = { label: q.label, why: 'a file field the skill has no file for', file: true };
     } else {
-      const work = m && m.source === 'work';
-      const resume = m?.source === 'resume';
-      const earlier = matchAnswer(q, answers, job.key, work || resume);
+      const kind = m ? m.source : null;
+      const work = kind === 'work';
       const options = (q.options || []).filter(Boolean);
-      // The referrer's name the person gave wins over an earlier answer, never a guess. A field nobody has mapped waits for the writer
-      // before any earlier answer fills it: the writer says whether it is a work question, whose answer holds for its own job only.
+      // Where the value comes from, first to last: this company's referral on record; the answer given for this job; where the skill
+      // found the job; a saved fact (pay: the target, on a required field only; pay the target does not answer: only the person, for this
+      // job); an answer given on another form, only for a field whose
+      // answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
+      // writer before any of these: the writer says what it asks.
+      const { own, shared } = matchAnswer(q, answers, job.key, BOUND.includes(kind));
+      const fact = FACT_KEYS.includes(kind) && kind !== 'salary_expectation' ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push(q.label);
         continue;
-      } else if (m && m.source === 'referral' && ctx.referrer && !options.length) {
+      } else if (kind === 'referral' && ctx.referrer && !options.length) {
         value = ctx.referrer;
         tag = 'fact';
         src = 'referral';
-      } else if (m && m.source === 'referral' && ctx.referrer && m.option && sameContext(m.by, ctx)) {
+      } else if (kind === 'referral' && ctx.referrer && m.option && sameContext(m.by, ctx)) {
         value = m.option;
         tag = 'record';
         src = 'referral';
-      } else if (earlier && (!resume || earlier.how === 'typed')) {
-        value = earlier.answer;
+      } else if (kind === 'resume' && own?.how !== 'typed') {
+        open = ask('the applicant supplies resume text');
+      } else if (own) {
+        value = own.answer;
         tag = 'answer';
-      } else if (resume) {
-        open = ask('the applicant supplies resume text', { resume: true });
+        earlier = own;
+      } else if (kind === 'heard_about' && !options.length) {
+        value = ctx.heard;
+        tag = 'record';
+        src = 'heard_about';
+      } else if (kind === 'heard_about' && m.option && sameContext(m.by, ctx)) {
+        value = m.option;
+        tag = 'record';
+        src = 'heard_about';
+      } else if (kind === 'salary_expectation' && pastPay(q.label)) {
+        open = ask('pay the person earns or earned is theirs to give');
+      } else if (kind === 'salary_expectation') {
+        // Pay the person wants: an optional field stays blank, a target saved or not. A required one gets the target as the person set it;
+        // with no target saved, the person is asked once, for every form (facts.mjs), and the answer is the target.
+        if (!q.required) continue;
+        const target = facts.salary_expectation;
+        if (target === undefined || target === null || String(target).trim() === '') open = { label: q.label, why: 'no pay target is saved', factKey: kind };
+        else if (!options.length) { value = String(target); tag = 'fact'; from = 'your target'; }
+        else {
+          const hit = options.find((o) => same(o, String(target)));
+          if (hit) { value = hit; tag = 'fact'; from = 'your target'; } else open = ask('the pay is not one of the form\'s options');
+        }
+      } else if (kind === 'other_pay') {
+        open = ask('pay the target does not answer is the person\'s to give for this job');
+      } else if (fact !== undefined && fact !== '') {
+        // The stored value, only when it is one of the form's own options; anything else is the person's choice for this form, never a guess.
+        const hit = options.length ? options.find((o) => same(o, fact)) : String(fact);
+        if (hit) { value = hit; tag = 'fact'; } else open = ask('the profile value is not one of the form\'s options', { perJob: true });
+        // a form that splits the field into parts takes them from a saved answer that says the same as the fact
+        if (hit && shared && same(shared.answer, hit)) earlier = shared;
+      } else if (shared) {
+        value = shared.answer;
+        tag = 'answer';
+        earlier = shared;
       } else if (!m) {
         open = ask('no one said what fills this field');
       } else if (work) {
@@ -252,20 +336,11 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
         const d = typeof drafts[q.label] === 'string' ? drafts[q.label] : null;
         const pick = d && (options.length ? options.find((o) => same(o, d)) : d);
         if (pick) { value = pick; tag = 'new_writing'; } else open = ask('the person\'s note does not settle it for this job\'s place');
-      } else if (FACT_KEYS.includes(m.source)) {
-        const v = facts[m.source];
-        if (v === undefined || v === '') open = { label: q.label, why: 'no fact, earlier answer or checked draft', factKey: m.source, ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) };
-        else if (!options.length) { value = String(v); tag = 'fact'; }
-        else {
-          // The stored value, only when it is one of the form's own options; anything else is the person's choice, never a guess.
-          const hit = options.find((o) => same(o, v));
-          if (hit) { value = hit; tag = 'fact'; } else open = ask('the profile value is not one of the form\'s options');
-        }
-      } else if (m.source === 'heard_about') {
-        if (!options.length) { value = ctx.heard; tag = 'record'; src = 'heard_about'; }
-        else if (m.option && sameContext(m.by, ctx)) { value = m.option; tag = 'record'; src = 'heard_about'; }
-        else open = ask('which option fits is the person\'s choice');
-      } else if (m.source === 'referral') {
+      } else if (FACT_KEYS.includes(kind)) {
+        open = { label: q.label, why: 'no fact, earlier answer or checked draft', factKey: kind, ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) };
+      } else if (kind === 'heard_about') {
+        open = ask('which option fits is the person\'s choice');
+      } else if (kind === 'referral') {
         open = ask('no referrer is recorded for this company');
       } else if (options.length) {
         open = ask('a choice the profile does not answer');
@@ -292,7 +367,7 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
     // A field made of several controls carries each part's value, as the form spells it; an answer that does not match every part's own
     // options is asked again, never guessed.
     if (Array.isArray(q.parts) && q.parts.length && tag !== 'upload' && tag !== 'ack') {
-      const pv = matchParts(q.parts, value);
+      const pv = checkParts(q.parts, earlier && earlier.parts);
       if (!pv) {
         if (q.required) unanswered.push({ label: q.label, why: 'the answer does not match the form\'s own parts', ...(m && FACT_KEYS.includes(m.source) ? { factKey: m.source } : { ask: true }), type: q.type, parts: q.parts });
         continue;
@@ -300,17 +375,22 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       fields.push({ label: q.label, value: pv.map((p) => p.value).join(' '), tag, required: q.required, parts: pv, ...(src ? { src } : {}) });
       continue;
     }
-    fields.push({ label: q.label, value, tag, required: q.required, ...(src ? { src } : {}) });
+    fields.push({ label: q.label, value, tag, required: q.required, ...(src ? { src } : {}), ...(from ? { from } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, unmapped, eeoMissing, eeoFields };
-  sheet.hash = sha(canonical({ job: job.key, fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...unmapped].sort() })).slice(0, 16);
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields };
+  sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: fields.map((f) => [f.label, f.value]), open: [...unanswered.map((u) => u.label), ...forbidden, ...aiUseNever, ...unmapped].sort() })).slice(0, 16);
   return sheet;
 }
+
+// The page the form is on, in the sheet hash, so a yes, a shown record and an approve --hash are bound to the page they were made for.
+// A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
+export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep.token ? `${ep.system}:${ep.token}:${ep.jobId}` : ep.url || '') : ''; };
 
 // sheet check: the sheet itself, then the live form against the sheet.
 export function checkSheet(sheet, live = null) {
   const problems = [];
   if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');
@@ -367,7 +447,20 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   let changed = false;
   for (const f of live || []) {
     const nl = normLabel(f.label);
-    if (!f.required || known.has(nl) || asked.has(nl) || FORBIDDEN.test(f.label)) continue;
+    if (FORBIDDEN.test(f.label)) continue;
+    // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
+    // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
+    // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule
+    // rebuilds each ready sheet) and every later read follow it, also one that names no kind or calls the box legal (ai_use wins).
+    const reading = (sourceOf(job, f) || {}).source === AI_USE ? AI_USE : String(f.kind || '').toLowerCase();
+    if (reading === AI_USE) {
+      (job.fieldMap ||= {})[nl] = { source: AI_USE };
+      const was = sheet.fields.find((x) => normLabel(x.label) === nl);
+      if (was && was.src !== AI_USE) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(nl); changed = true; }
+      if (sheet.unanswered.some((u) => normLabel(u.label) === nl && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => normLabel(u.label) !== nl); asked.delete(nl); }
+      sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => normLabel(l) !== nl);
+    }
+    if (!f.required || known.has(nl) || asked.has(nl)) continue;
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
       const mine = (job.eeoAnswers || {})[nl];
@@ -380,9 +473,21 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       }
       continue;
     }
-    const ack = AGREEMENT.test(f.label) ? ackOf(f) : null;
+    // A field found only on the live form: the model that read the form says what it is (`kind`: legal or attest for an agreement, ai_use for a
+    // box that says the person did not use AI, anything else for a question). Only that word lets the terms setting tick a required box (an
+    // optional one stays blank). With no `kind`, the label words only make the field get asked, and only the person's own yes fills it. A
+    // question about a fact is never ticked.
+    if (reading === AI_USE) {
+      const r = aiUseOf(f, overlay);
+      if (r.value) { sheet.fields.push({ label: f.label, value: r.value, tag: 'ack', required: true, src: AI_USE }); changed = true; }
+      else if (r.hold) (sheet.aiUseNever ||= []).push(f.label);
+      else { sheet.unanswered.push({ label: f.label, why: AI_USE_WHY, ack: AI_USE, live: true, type: f.type, options: f.options || [] }); added.push(f.label); }
+      continue;
+    }
+    const said = ACK_KINDS.includes(reading);
+    const ack = said || AGREEMENT.test(f.label) ? ackOf(f) : null;
     const kind = ack ? 'legal' : null;
-    if (kind && ((job.acks || {})[nl] || termsTick(job, profile, overlay, f))) {
+    if (kind && ((job.acks || {})[nl] || (said && termsTick(job, profile, overlay, f)))) {
       sheet.fields.push({ label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
       changed = true;
     } else {
@@ -391,6 +496,6 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
       added.push(f.label);
     }
   }
-  if (changed) sheet.hash = sha(canonical({ job: job.key, fields: sheet.fields.map((f) => [f.label, f.value]) })).slice(0, 16);
+  if (changed) sheet.hash = sha(canonical({ job: job.key, page: pageOf(job), fields: sheet.fields.map((f) => [f.label, f.value]) })).slice(0, 16);
   return added;
 }

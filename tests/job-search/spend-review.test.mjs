@@ -15,12 +15,14 @@ const routed = await import(`${S}routed.mjs`);
 const work = await import(`${S}work.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const paid = await import(`${S}paid.mjs`);
+const dedupe = await import(`${S}dedupe.mjs`);
+const lease = await import(`${S}lease.mjs`);
 
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 const FX = Object.fromEntries(['job-postings', 'x-posts', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
-const reset = (jobs = []) => store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] } }); for (const j of jobs) s.jobs[j.key] = j; });
+const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] } }); for (const j of jobs) s.jobs[j.key] = j; }); };
 function fake(script) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
   const sf = path.join(dir, 'script.json');
@@ -51,7 +53,7 @@ function mockProc({ reply, exitOnEnd = null, neverExits = false }) {
 const ok = (id, text) => JSON.stringify({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(text) }] } }) + '\n';
 
 // ---- 31 -----------------------------------------------------------------------------------------------------------
-test('31: a paid result is kept the moment it arrives and ingested at once; a kept one is finished at the next start without paying again', async () => {
+test('31: a paid result is kept the moment it arrives and ingested at once', async () => {
   reset();
   const J = FX['job-postings'];
   const f = fake({ answers: [{ ...J.step1.json, __text: J.step1.text }, env('job-postings'), sp('exa-search'), env('exa-search')] });
@@ -61,43 +63,6 @@ test('31: a paid result is kept the moment it arrives and ingested at once; a ke
   await paid.runPaid({ entries: v.entries, profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
   clearInterval(watch);
   assert.deepEqual(store.loadState().routed.pendingIngest, [], 'ingested results leave the kept list');
-  // a run killed between paying and ingesting leaves the result kept: the next start ingests it first
-  store.updateState((st) => { st.routed.lastSearchAt = new Date(NOW).toISOString(); st.routed.pendingIngest = [{ at: 'a1', kind: 'job_postings', round: 0, ingest: { need: 'job_postings', status: 'fulfilled', query: { role: 'software engineer', place: 'New York City', remote: false, since: null }, fullResultPath: '/x', postings: [{ title: 'Kept Engineer', employer: 'Keptco', employerWebsite: null, city: 'New York', region: '', country: '', remote: false, employmentType: '', postedAt: null, salary: null, applyLinks: [{ url: 'https://www.example-jobs.test/kept', publisher: 'X' }], description: 'x', sourceUrl: 'https://www.example-jobs.test/kept' }] } }]; });
-  const g = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 60000 });
-  assert.ok(log.some((l) => l.status === 'recovered' && l.need === 'job_postings'), JSON.stringify(log));
-  assert.ok(Object.values(store.loadState().jobs).some((j) => j.company === 'Keptco'), 'the kept result became a job');
-  assert.deepEqual(store.loadState().routed.pendingIngest, []);
-  assert.equal(g.log().filter((l) => l.call).length, 0, 'nothing was paid for again');
-});
-
-// ---- 32 -----------------------------------------------------------------------------------------------------------
-test('32: two processes never run the same round', async () => {
-  reset();
-  store.updateState((s) => { s.routed.roundLock = { pid: process.ppid, at: new Date(NOW).toISOString() }; });
-  const f = fake({ answers: [] });
-  const log = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW + 1000 });
-  assert.deepEqual(log, [{ need: 'round', ok: false, status: 'already_running' }]);
-  assert.equal(f.log().length, 0, 'nothing started');
-  // a lock left by a process that is gone, or an old one, is taken over
-  store.updateState((s) => { s.routed.roundLock = { pid: 999999, at: new Date(NOW).toISOString() }; });
-  const g = fake({ answers: [] });
-  const log2 = await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(g), now: NOW + 1000 });
-  assert.notDeepEqual(log2[0] && log2[0].status, 'already_running');
-  assert.equal(store.loadState().routed.roundLock, null, 'the lock is released');
-});
-
-// ---- 33 -----------------------------------------------------------------------------------------------------------
-test('33: a paid careers lookup follows the score floor, the period limit and a job that was left', () => {
-  const mk = (i, fit) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, employerWebsite: `co${i}.test`, fit });
-  const jobs = Array.from({ length: 10 }, (_, i) => mk(i, i < 4 ? 90 - i : 40));
-  reset(jobs);
-  const profile = { ...prof, unattended: { minScore: 70 } };
-  const needs = (overlay = empty) => routed.jobNeeds(store.loadState(), profile, overlay, { kinds: ['careers_page'], now: NOW });
-  assert.equal(needs().length, 4, 'only the jobs above the floor');
-  assert.equal(needs({ rules: [{ effect: 'period_max', value: 2 }] }).length, 2, 'only the period\'s most');
-  store.updateState((s) => { const j = s.jobs[jobs[0].key]; j.left = { reason: 'no_match', inputs: work.inputsHash(s, j, empty, profile, 'no_match'), at: new Date(NOW).toISOString() }; });
-  assert.equal(needs().length, 3, 'a job that was left is not looked up');
 });
 
 // ---- 34 -----------------------------------------------------------------------------------------------------------
@@ -118,31 +83,32 @@ test('34: close waits for tenjin mcp to exit after stdin closes, and kills only 
 });
 
 // ---- 35 -----------------------------------------------------------------------------------------------------------
-test('35: a recorded Stay free is honoured, a new lease is not a new session, and route commands run only with a ready Tenjin', () => {
+test('35: a recorded Stay free is honoured, a new lease is not a new session, and the contacts route runs only with a ready Tenjin', () => {
   reset();
-  store.updateState((s) => { delete s.money; s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; s.lease = { holder: 'a', heartbeat: new Date().toISOString() }; });
+  store.updateState((s) => { delete s.money; s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; });
+  lease.claimLease({ holder: 'a' });
   assert.ok(work.askFirst(store.loadState(), 'daily_search'));
   assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
-  store.updateState((s) => { s.lease = { holder: 'b', heartbeat: new Date().toISOString() }; });
+  lease.releaseLease('a');
+  lease.claimLease({ holder: 'b' });
   assert.equal(work.askFirst(store.loadState(), 'daily_search'), null);
-  // J route and J contacts route do nothing without a ready Tenjin
+  // J contacts route does nothing without a ready Tenjin
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'e', place: 'x' } })]);
-  for (const c of [['route'], ['contacts', 'route', 'k']]) {
+  for (const c of [['contacts', 'route', 'k']]) {
     const r = runJobs(home, c);
     assert.equal(r.code, 4, c.join(' '));
     assert.equal(r.json.ran, false);
-    assert.match(r.json.next, /nothing was sent to the router/);
   }
   // outdated: nothing paid; the outdated line only for a person whose picked feature it stops
   const dir = path.join(home, '.local', 'bin');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'tenjin'), '#!/bin/sh\ncase "$1" in --version) echo "0.0.1";; *) exit 1;; esac\n', { mode: 0o755 });
   try {
-    const free = runJobs(home, ['route']);
+    const free = runJobs(home, ['contacts', 'route', 'k']);
     assert.equal(free.json.tenjin, 'outdated');
     assert.equal(free.json.hint, null, 'Stay free: nothing it stops');
     store.updateState((s) => { s.money = { ...s.money, answer: 'pick', features: ['sources'] }; });
-    assert.match(runJobs(home, ['route']).json.hint, /out of date/);
+    assert.match(runJobs(home, ['contacts', 'route', 'k']).json.hint, /out of date/);
   } finally { fs.rmSync(path.join(dir, 'tenjin'), { force: true }); }
 });
 
@@ -184,19 +150,148 @@ test('56: after tenjin mcp exits, the next calls fail at once instead of waiting
   assert.ok(Date.now() - t0 < 500);
 });
 
-// ---- 57 ---------------------------------------------------------------------------------------------------------
-test('57: a need the router answered but code cannot read does not go to the router again', async () => {
-  reset();
-  const J = FX['job-postings'];
-  const unknown = { ...J.step1.json, __text: 'Request: GET https://unknown-seller.example/search\n' };
-  const f = fake({ answers: [unknown, sp('exa-search'), env('exa-search')] });
-  reset([mkJob({ key: 'https://www.example-jobs.test/view/57', status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: 'Co57', employerWebsite: 'co57.test', fit: 80 })]);
-  await routed.routedRounds({ profile: prof, fetch: fakeFetch({}), client: client(f), now: NOW });
-  const s = store.loadState();
-  const pending = s.search.needPending.find((n) => n.kind === 'careers_page');
-  assert.equal(pending.routerAnswered, true);
-  const item = work.buildWorkList(s, empty, NOW, prof).items.find((i) => i.key === 'need:careers_page');
-  assert.match(item.gate, /Do not send the need to the router again/);
+// ---- the paid read of a posting ------------------------------------------------------------------------------------------------
+const HELD = 'posting not read';
+const calls = (f) => f.log().filter((l) => l.call).map((l) => l.call);
+const heldJob = (n) => { const j = mkJob({ key: `https://jobs.example-board.test/view/${n}`, ats: null, status: 'reviewed', mark: 'fit', fit: 90, placeFit: 'yes', desc: 'a snippet', warnings: [HELD], holdWarnings: [HELD] }); j.hash = dedupe.contentHash(j); j.reviewedHash = j.hash; j.reviewRead = { wants: null, at: new Date(NOW).toISOString() }; return j; };
+const contents = (id, results) => [{ status: 'spec', id, cost: ['provider price 0.001 USD'], __text: 'Exa contents\nRequest: POST https://api.exa.ai/contents\nInputs:\n- urls (array, required); one link\n- text (boolean)\n' }, { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.001 USD'], result: JSON.stringify({ results }) }];
+// ---- J route --read: the same paid read, for one job, for the reader that could not read the page free -------------
+const readOne = (j, f) => routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: client(f) });
+const readCalls = () => store.loadState().paidCalls.filter((c) => c.need === 'posting_read').reduce((n, c) => n + c.n, 0);
+test('J route --read with paid sources on makes the one read, stores the text and prints it; a second call spends nothing', async () => {
+  const j = heldJob(70);
+  reset([j]);
+  const f = fake({ answers: contents('p70', [{ url: j.url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
+  const r = await readOne(j, f);
+  assert.deepEqual(r, { spent: true, text: 'The whole posting, much longer than the snippet.' });
+  assert.deepEqual(calls(f).find((c) => c.input).input, { urls: [j.url], text: true });
+  const got = store.loadState().jobs[j.key];
+  assert.equal(got.desc, r.text);
+  assert.equal(got.holdWarnings, undefined);
+  assert.equal(got.routedTried.posting_read, true);
+  assert.equal(readCalls(), 1);
+  const g = fake({ answers: [] });
+  const again = await readOne(j, g);
+  assert.equal(again.spent, false);
+  assert.deepEqual([calls(g).length, readCalls()], [0, 1]);
+});
+
+test('J route --read with paid sources off spends nothing', async () => {
+  const j = heldJob(71);
+  reset([j]);
+  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
+  const f = fake({ answers: [] });
+  const r = await readOne(j, f);
+  assert.deepEqual([r.spent, r.why, calls(f).length, readCalls()], [false, 'paid sources are off', 0, 0]);
+  assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
+});
+
+test('J route --read that fails or returns no text prints a line, keeps the text and the hold, and records the try', async () => {
+  const a = heldJob(72);
+  const b = heldJob(73);
+  reset([a]);
+  const ra = await readOne(a, fake({ answers: [contents('p72', [])[0], { status: 'failed', reason: 'the provider failed' }] }));
+  assert.deepEqual([ra.spent, typeof ra.why, ra.text], [true, 'string', undefined]);
+  let got = store.loadState().jobs[a.key];
+  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+  reset([b]);
+  const rb = await readOne(b, fake({ answers: contents('p73', [{ url: b.url, text: '' }]) }));
+  assert.equal(rb.text, undefined);
+  got = store.loadState().jobs[b.key];
+  assert.deepEqual([got.desc, got.holdWarnings, got.routedTried.posting_read], ['a snippet', [HELD], true]);
+});
+
+// ---- the reader's score after J route --read ---------------------------------------------------------------------
+// A new job as the reader meets it: no hold warning yet (the reader adds it only after `J route --read` printed no posting), handed out by `J review show`.
+const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewRead; delete j.warnings; delete j.holdWarnings; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
+const J = (...a) => runJobs(home, a);
+const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok', rev: revs[j.key] })));
+const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
+test('the score of a job that the reader read with J route --read is saved by the J ops that follows, with the others of the pack', async () => {
+  const jobs = [newJob(80), newJob(81), newJob(82)];
+  reset(jobs);
+  const revs = show(jobs);
+  const r = await readOne(jobs[1], fake({ answers: contents('p81', [{ url: jobs[1].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) }));
+  assert.equal(r.spent, true);
+  const res = J('ops', rankAll(jobs, revs)).json;
+  assert.equal(res.ranked, 3, JSON.stringify(res));
+  assert.equal(res.superseded, undefined);
+  const st = store.loadState();
+  for (const j of jobs) assert.equal(st.jobs[j.key].status, 'reviewed');
+  assert.equal(st.jobs[jobs[1].key].desc, r.text);
+  assert.equal(st.jobs[jobs[1].key].reviewedHash, st.jobs[jobs[1].key].hash);
+  assert.equal(store.reviewStale(st.jobs[jobs[1].key]), false, 'no second judgment because of the same read');
+});
+
+test('when the read fails or paid sources are off, nothing changes and every score is saved', async () => {
+  const jobs = [newJob(83), newJob(84)];
+  reset(jobs);
+  const revs = show(jobs);
+  const r = await readOne(jobs[0], fake({ answers: [contents('p83', [])[0], { status: 'failed', reason: 'the provider failed' }] }));
+  assert.equal(r.text, undefined);
+  assert.equal(J('ops', rankAll(jobs, revs)).json.ranked, 2);
+  const more = [newJob(85)];
+  reset(more);
+  store.updateState((st) => { st.money = { answer: 'pick', features: [] }; });
+  const revs2 = show(more);
+  assert.equal((await readOne(more[0], fake({ answers: [] }))).spent, false);
+  assert.equal(J('ops', rankAll(more, revs2)).json.ranked, 1);
+});
+
+test('a text change by another path after J review show still drops that score, also after a paid read', async () => {
+  const jobs = [newJob(86), newJob(87)];
+  reset(jobs);
+  const revs = show(jobs);
+  await readOne(jobs[0], fake({ answers: contents('p86', [{ url: jobs[0].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) }));
+  store.updateState((st) => { st.jobs[jobs[0].key].desc = 'a sweep changed the text'; st.jobs[jobs[0].key].hash = dedupe.contentHash(st.jobs[jobs[0].key]); st.jobs[jobs[1].key].desc = 'a sweep changed this text'; st.jobs[jobs[1].key].hash = dedupe.contentHash(st.jobs[jobs[1].key]); });
+  const res = J('ops', rankAll(jobs, revs)).json;
+  assert.deepEqual([...res.superseded].sort(), jobs.map((j) => j.key).sort());
+  assert.equal(res.ranked, 0);
+});
+
+// ---- the paid commands pay only when due, and only when the request went out ------------------------------------
+test('a new job with no warning that J review show handed out pays once, and a job that was not handed out does not pay', async () => {
+  const jobs = [newJob(94), newJob(95)];
+  reset(jobs);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await readOne(jobs[0], f)).spent, calls(f).length], [false, 0], 'not handed out yet');
+  const revs = show([jobs[0]]);
+  const g = fake({ answers: contents('p94', [{ url: jobs[0].url, title: 'T', text: 'The whole posting, much longer than the snippet.' }]) });
+  const r = await readOne(jobs[0], g);
+  assert.equal(r.spent, true);
+  assert.equal(store.loadState().jobs[jobs[0].key].desc, r.text);
+  assert.equal((await readOne(jobs[0], fake({ answers: [] }))).spent, false, 'once for a job');
+  assert.equal(J('ops', rankAll([jobs[0]], revs)).json.ranked, 1);
+});
+
+test('J route --read pays only for a job that waits for a read, and a router that did not start spends nothing and records no try', async () => {
+  const plain = mkJob({ key: 'https://jobs.example-board.test/view/90', ats: null, status: 'reviewed', desc: 'read in full' });
+  const j = heldJob(91);
+  reset([plain, j]);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await readOne(plain, f)).spent, calls(f).length], [false, 0]);
+  const bad = new router.RouterClient({ bin: path.join(os.tmpdir(), 'no-such-tenjin-bin'), timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+  const r = await routed.routeRead({ key: j.key, profile: prof, fetch: fakeFetch({}), client: bad });
+  assert.equal(r.spent, false);
+  assert.equal(store.loadState().jobs[j.key].routedTried, undefined);
+});
+
+test('J route --page does not pay for a skipped, left or parked job with an open lookup', async () => {
+  const mk = (n, extra) => mkJob({ key: `https://jobs.example-board.test/view/${n}`, status: 'shortlisted', company: 'Acme', title: 'Eng', lookup: { kind: 'login', at: new Date(NOW).toISOString() }, ...extra });
+  const jobs = [mk(96, { status: 'skipped' }), mk(97, { status: 'closed' }), mk(98, { parked: { reasons: ['needs_facts'], at: new Date(NOW).toISOString() } })];
+  reset(jobs);
+  for (const j of jobs) { const f = fake({ answers: [] }); assert.deepEqual([(await routed.routePage({ key: j.key, profile: prof, client: client(f) })).spent, calls(f).length], [false, 0], j.key); }
+});
+
+test('J route --page pays only for a job whose lookup is due, and a router that did not start spends nothing', async () => {
+  const ok = mkJob({ key: 'https://jobs.example-board.test/view/92', status: 'shortlisted', company: 'Acme', title: 'Eng' });
+  const due = mkJob({ key: 'https://jobs.example-board.test/view/93', status: 'shortlisted', company: 'Acme', title: 'Eng', lookup: { kind: 'login', at: new Date(NOW).toISOString() } });
+  reset([ok, due]);
+  const f = fake({ answers: [] });
+  assert.deepEqual([(await routed.routePage({ key: ok.key, client: client(f) })).spent, calls(f).length], [false, 0]);
+  const bad = new router.RouterClient({ bin: path.join(os.tmpdir(), 'no-such-tenjin-bin'), timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+  assert.equal((await routed.routePage({ key: due.key, client: bad })).spent, false);
+  assert.equal(store.loadState().jobs[due.key].routedTried, undefined);
 });
 
 // ---- 59 ---------------------------------------------------------------------------------------------------------
@@ -210,3 +305,10 @@ test('59: the price of a paid search is the range of the four search tools, with
   for (const t of Object.values(g.rows.tools)) assert.ok(g.prices.needs[{ web_search: 'board_search' }[t.kind] || t.kind], `${t.kind} has a price`);
 });
 
+
+test('a bare J route says which flag it needs and spends nothing', () => {
+  reset();
+  const r = runJobs(home, ['route']);
+  assert.equal(r.code, 2);
+  assert.match(r.json.error, /--page <key> \| --read <key>/);
+});

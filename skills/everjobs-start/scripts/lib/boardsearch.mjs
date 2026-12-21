@@ -44,7 +44,7 @@ const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.fai
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
 // {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
-// place rule. No country is judged here: the review gives the place verdict, and the finder's number orders the jobs for it.
+// place rule. No country is judged here: the review gives the place verdict.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -88,9 +88,8 @@ export function rowMatches(row, w) {
   return w.remote && isRemote;
 }
 
-// ---- recruiter boards ----------------------------------------------------------------------------------------------------------
-export const isRecruiter = (token, company) => graph().recruiterBoards.some((r) => String(token || '').toLowerCase().includes(r) || String(company || '').toLowerCase().includes(r));
-const RECRUITER_WARNING = 'recruiter board: the company shown may not be the employer, and its remote mark may be wrong';
+// A recruiter post is the review's call from the posting (references/slice.md): no list of names in code, so no company is flagged by a
+// word inside its name.
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };
 
@@ -251,8 +250,6 @@ export async function pool(items, size, fn) {
   }));
   return out;
 }
-const placeOf = (j) => [j.city, j.region, j.country].filter(Boolean).join(', ');
-export const showLine = (j) => [j.title, j.company, placeOf(j) || 'no place named', j.remote ? 'remote' : 'not remote', j.salary || 'no pay shown', j.key || j.url].join(' | ');
 export const DROPPED_KEEP = 50;
 
 // Reads one board and filters it at once, so memory holds only the matching jobs and never the whole list of the board.
@@ -260,16 +257,15 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
   const res = await fetchBoard(b, fetch);
   if (!res.ok) return { b, ok: false, reason: res.reason, take: [], dropped: [] };
   const hits = res.jobs.filter((j) => !isFakeJob(j) && jobMatches(j, w));
-  const recruiter = isRecruiter(b.token, b.name);
   const mine = [];
   const dropped = [];
   for (const j of hits) {
     const screen = screenJob(j, eff, overlay, now, { source: 'watched' });
     if (screen.drop.length) { dropped.push({ title: j.title, company: j.company, url: j.url, reasons: screen.drop }); continue; }
-    mine.push({ ...j, warnings: [...screen.warnings, ...(recruiter ? [RECRUITER_WARNING] : [])] });
+    mine.push({ ...j, warnings: screen.warnings });
   }
   const take = mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0));
-  return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped, recruiter };
+  return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped };
 }
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
@@ -314,7 +310,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
       droppedTotal += r.dropped.length;
       for (const d of r.dropped) if (dropped.length < DROPPED_KEEP) dropped.push(d);
       part.jobs.push(...r.take);
-      if (r.matched) counts.push({ board: `${r.b.ats}:${r.b.token}`, name: r.b.name, from: r.b.from, open: r.open, matched: r.matched, kept: r.take.length, ...(r.recruiter ? { recruiter: true } : {}) });
+      if (r.matched) counts.push({ board: `${r.b.ats}:${r.b.token}`, name: r.b.name, from: r.b.from, open: r.open, matched: r.matched, kept: r.take.length });
       else noMatch++;
     }
     kept.push(...part.jobs);
@@ -328,7 +324,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 
 // Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
-  const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep', ...(part.foundBy ? { slice: true } : {}) })), part.at);
+  const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep' })), part.at);
   const list = boardsOf(state);
   for (const { b, ok } of part.entries) {
     const have = list.find((x) => boardId(x) === boardId(b));
@@ -407,27 +403,4 @@ export async function addAndStore(entries, { fetch, load, update }) {
   const r = await addBoards(entries, load(), { fetch });
   const boards = update((st) => { const keep = boardsOf(st); for (const b of r.added) if (!keep.some((x) => x.ats === b.ats && x.token === b.token && x.region === b.region)) keep.push({ name: b.name, ats: b.ats, token: b.token, region: b.region, from: 'model', lastRead: null }); return keep.length; });
   return { ...r, boards };
-}
-
-// One job by its link, live from its board. Returns {job} or {line}. `boards` is the board list: a board that is known there gives its name.
-export async function readOne(link, { fetch, boards = [] }) {
-  const p = parseBoardUrl(link);
-  if (!p || !graph().hosts.includes(p.ats) || !p.token || !SLUG.test(p.token)) return { line: 'That link is not a Greenhouse, Lever or Ashby job link, so there is no board to read it from.' };
-  if (!p.jobId) return { line: 'That link names a board but no job. Paste the link of one job.' };
-  const region = apiRegion(p.ats, p.region);
-  const known = boards.find((b) => b.ats === p.ats && b.token === p.token);
-  const res = await fetchBoard({ ats: p.ats, token: p.token, region, name: (known && known.name) || '' }, fetch);
-  if (!res.ok) return { line: `The board did not answer (${res.reason}), so the job is not confirmed open.` };
-  const job = res.jobs.find((j) => String(j.sourceId) === String(p.jobId));
-  return job ? { job } : { line: 'The job is not on its board any more, so it is closed.', closed: true };
-}
-export function storeOne(state, job, { profile, overlay, now = Date.now() }) {
-  const eff = effectiveProfile(profile, overlay);
-  const screen = screenJob(job, eff, overlay, now, { source: 'watched' });
-  const at = new Date(now).toISOString();
-  const recruiter = isRecruiter(job.board.split(':')[1], job.company);
-  if (isFakeJob(job)) return { added: 0, dropped: ['demo_board'] };
-  if (screen.drop.length) return { added: 0, dropped: screen.drop };
-  const added = mergeJobs(state, [{ ...job, slice: false, warnings: [...screen.warnings, ...(recruiter ? [RECRUITER_WARNING] : [])] }], at);
-  return { added: added.length, dropped: [] };
 }

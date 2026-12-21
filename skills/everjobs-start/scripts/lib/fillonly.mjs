@@ -1,4 +1,5 @@
 import { companyTitleKey } from './store.mjs';
+import { guardExact } from './guards.mjs';
 // Fill-only mode: fill the form, read it back, never submit, leave the tab open for the person.
 // Kept as a small separate path, so it is easy to remove. The person chooses it per job (`fillonly <key> on`)
 // or with a `fill_only` rule: value true for every job, or a company name.
@@ -14,15 +15,20 @@ export function isFillOnly(job, overlay, profile = {}) {
   for (const r of (overlay && overlay.rules) || []) {
     if (r.effect !== 'fill_only') continue;
     if (r.value === true || r.value === 'all') return true;
-    if (typeof r.value === 'string' && job.company && String(job.company).toLowerCase().includes(r.value.toLowerCase())) return true;
   }
-  return false;
+  // A company the person named: its exact name, an alias or its domain (guards.mjs). A near match ("Meta" at "Meta Platforms") is not fill-only
+  // for sure, so the job waits for the person's yes (apply.mjs) and a name inside a longer one ("Metabase") never matches.
+  return guardExact(job, overlay, 'fill_only');
 }
 
-export function markFillReady(state, key, now = Date.now()) {
+// A bot check that stopped this fill (`captcha`, set by `J stop --kind captcha --filled`) stays: a late or repeated `J fill done` is the same
+// filled tab, and only the person submits it. The job is filled again only after its sheet changes, which clears `fillReady`.
+// `testFill` (apply.mjs isTestFill, read before the handout is cleared) keeps that the fill came from a test fill, so a bot check stop
+// after it still makes this form the test form. Without a bot check, a filled fill-only form is not the test form: the person submits it.
+export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
   const j = state.jobs[key];
   if (!j) throw new Error(`unknown job: ${key}`);
-  j.fillReady = { at: new Date(now).toISOString() };
+  j.fillReady = { at: new Date(now).toISOString(), ...(j.fillReady && j.fillReady.captcha ? { captcha: true } : {}), ...(testFill ? { testFill: true } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

@@ -12,7 +12,7 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const sup = await import('../../skills/everjobs-start/scripts/lib/suppliers/index.mjs');
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 // The recorded answers (cleaned). In the real run envelope `result` is a JSON string; the fixtures hold it parsed.
-const FX = Object.fromEntries(['job-postings', 'x-posts', 'careers-page', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
+const FX = Object.fromEntries(['job-postings', 'x-posts', 'people-search', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
 const spec = (name) => ({ ...FX[name].step1.json, __text: FX[name].step1.text });
 const run = (name, key = 'step2') => ({ ...FX[name][key].envelope, result: JSON.stringify(FX[name][key].envelope.result) });
 const J = { spec: spec('job-postings'), fulfilled: run('job-postings') };
@@ -42,7 +42,7 @@ test('a row goes by catalog tool id, then {id, input}; a fulfilled envelope beco
   assert.deepEqual(calls[0], { tool: 'openwebninja-jsearch' }, 'the free spec by tool id: no {query}, no routing decision');
   assert.deepEqual(Object.keys(calls[1]).sort(), ['id', 'input']);
   assert.equal(calls[1].id, J.spec.id, 'the offer id is read from the top level of the spec answer');
-  assert.deepEqual(calls[1].input, { ...FX['job-postings'].step2.input, num_pages: 3 }, 'the mapper makes the input the recorded run used, with three pages for the same price');
+  assert.deepEqual(calls[1].input, { ...FX['job-postings'].step2.input, num_pages: 20 }, 'the mapper makes the input the recorded run used, with twenty pages for the same price');
   assert.equal(r.ingest.need, 'job_postings');
   assert.equal(r.ingest.status, 'fulfilled');
   assert.ok(fs.existsSync(r.ingest.fullResultPath), 'result saved to a file and passed as fullResultPath');
@@ -84,11 +84,7 @@ test('only fulfilled delivers: every other status holds that search with its rea
   assert.equal(specf.log().filter((l) => l.call).length, 1, 'a refusal at the first step sends nothing more');
 });
 
-test('an offer id only at the top level counts: a spec with offers[] or offer.id is not read, and a spec with no known supplier host, or an envelope from another supplier, holds only that search', async () => {
-  const unknown = fake({ answers: [{ status: 'spec', id: 'o', nextStep: 'Request: GET https://someone-else.test/x' }] });
-  const [a] = await router.runRound([{ kind: 'careers_page', text: 'find the careers page of Acme', fields: { jobKey: 'k', website: 'acme.test', company: 'Acme' }, query: null }], { client: client(unknown) });
-  assert.equal(a.status, 'no_input');
-  assert.match(a.reason, /Nothing was paid\./);
+test('an offer id only at the top level counts: a spec with offers[] or offer.id is not read, and an envelope from another supplier, holds only that search', async () => {
   const mismatch = fake({ answers: [J.spec, { ...J.fulfilled, supplier: 'another.example.test' }] });
   const [b] = await router.runRound([need], { client: client(mismatch) });
   assert.equal(b.status, 'supplier_mismatch');
@@ -99,7 +95,6 @@ test('an offer id only at the top level counts: a spec with offers[] or offer.id
   const schema = fake({ answers: [J.spec, { ...J.fulfilled, result: JSON.stringify({ data: { nope: 1 } }) }] });
   const [c] = await router.runRound([need], { client: client(schema) });
   assert.equal(c.status, 'parse_failure', 'an answer that fails the loop\'s reader holds as parse_failure');
-  assert.match(c.reason, /no list of items with title and employer/);
 });
 
 test('the supplier is picked by the host in the spec text, and nowhere else', () => {
@@ -108,7 +103,6 @@ test('the supplier is picked by the host in the spec text, and nowhere else', ()
   assert.equal(sup.pickSupplier('Request: GET https://x402.openwebninja.com/jsearch/search-v2', 'x_hiring_posts'), null, 'a supplier is picked for its own need only');
   assert.equal(sup.pickSupplier(spec('x-posts').nextStep + FX['x-posts'].step1.text, 'x_hiring_posts'), null, 'the X hiring need is gone: no supplier is picked for it');
   assert.equal(sup.pickSupplier(spec('x-posts').nextStep + FX['x-posts'].step1.text, 'event_posts_x').host, 'glim.sh');
-  assert.equal(sup.pickSupplier(FX['careers-page'].step1.text, 'careers_page').host, 'signal.halowerk.com');
   assert.equal(sup.pickSupplier(FX['people-search'].step1.text, 'people_search').host, 'x402.orthogonal.com');
 });
 

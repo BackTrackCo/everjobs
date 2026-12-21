@@ -1,6 +1,6 @@
 # everjobs
 
-everjobs runs your job search inside Claude Code. Give it your resume once. On a schedule you choose, every day by default, it finds jobs and the people hiring for them, tells you which jobs fit and why, prepares your answers, and applies on the employer's own site through Claude in Chrome.
+everjobs runs your job search inside Claude Code. Give it your resume once. On a schedule you choose, every day by default, it finds jobs and the people hiring for them, tells you which jobs fit and why, prepares your answers, and applies through Claude in Chrome on the page of the job itself, or on a page of the same job that it finds.
 
 **By default, it submits nothing without your yes for that job.** Sending on its own is opt-in.
 
@@ -20,7 +20,7 @@ Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if 
 
 - **Finds jobs** on your schedule, from the sources below.
 - **Checks fit:** it marks each job fit, possible or no based on your resume and note, and says why.
-- **Applies** on the employer's own site, in the mode you pick.
+- **Applies** on the page of the job itself or a page of the same job that it finds, in the mode you pick.
 - **Finds people to contact:** hiring managers or team leads for jobs that fit, and authors of hiring posts. It drafts short X DMs and LinkedIn notes for you to send, and intro emails.
 - **Helps with referrals:** it asks which companies you can get a referral at and drafts the request for you to send.
 - **Finds events** (if you turn it on): meetups, talks, hackathons and recruiting events your target companies host, sponsor or speak at in the next 60 days, near you or online. It never registers for you.
@@ -52,11 +52,11 @@ Check claims such as why you made a decision or how much a project helped. The c
 Say how at setup, in your own words, or ask to change it later.
 
 - **Fill and send after your yes (default):** you see what goes out in your name, with each answer it wrote marked for you to check, then it fills and submits after your yes.
-- **Send automatically:** after your yes, and after you see one filled form, it submits on its own the jobs you pick, and jobs marked fit that score 90 or more in the places you search, as your search stands when it runs. By default it ticks the legal checkboxes on forms, and new answers wait for your yes. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
+- **Send automatically:** after your yes, and after you see one filled form, it submits on its own the jobs you pick, and jobs marked fit in the places you search, as your search stands when it runs. By default it ticks the legal checkboxes on forms, and new answers wait for your yes. It never ticks a box that says you did not use AI unless you tell it to: it asks you once. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
 - **Fill them, you press submit:** it fills the form.
 - **Find the jobs:** it prepares the answers and opens the page, and you apply.
 
-It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the employer's own site, or lists the job for you when it cannot find the employer's posting. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
+It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the page of the job itself or on a page of the same job that it finds, never on a site on its deny list, and it stops at a sign-in or an account. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
 
 Changes to your consents or writing approvals show up in your next report and as a notification (unless you turned notifications off), so you can spot one you did not make.
 
@@ -74,7 +74,11 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 ## Update and uninstall
 
-After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb` and start a new session.
+After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb`.
+
+With catalog updates on, everjobs checks for a new version when the search is quiet, at most once every six hours. Setting `DISABLE_AUTOUPDATER=1` turns off both this check and Claude Code’s own automatic updates. The Claude desktop app can set it automatically.
+
+Once a new version is installed, a running search switches to it on the next call after any open batch of applications finishes. The new version's setup work runs by itself, and what it did is in your next report in your own turn.
 
 To uninstall, run `claude plugin uninstall everjobs@eververb`. To remove the catalog too, run `claude plugin marketplace remove eververb`, which also uninstalls every plugin from it. If the catalog comes back at the next start, remove its `extraKnownMarketplaces` entry for eververb from your settings file.
 

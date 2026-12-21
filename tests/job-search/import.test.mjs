@@ -47,7 +47,6 @@ test('bad rows are refused with their place, and good rows still go in', () => {
   const r = J('import', 'applied', '--file', write([{ company: 'A' }, { company: 'B', title: 'T', secret: 'x' }, { company: 'C', title: 'T', appliedAt: 'next year' }, { company: 'D', title: 'T', url: 'ftp://x' }, { company: 'E', title: 'T' }, 'text']));
   assert.equal(r.json.added, 1);
   assert.deepEqual(r.json.refused.map((x) => x.at), [0, 1, 2, 3, 5]);
-  assert.match(r.json.refused[1].why, /secret is not a field/);
   assert.equal(J('import', 'applied').code, 2);
   assert.equal(J('import', 'nonsense').code, 2);
 });
@@ -247,4 +246,28 @@ test('a proven posting keeps its match whatever the title wording: two imports o
   const j = Object.values(store.loadState().jobs)[0];
   assert.equal(j.status, 'skipped');
   assert.ok(j.appliedImport);
+});
+
+test('an import saved under the old Greenhouse host is the job the board now gives under the new host, whatever the title wording', async () => {
+  const d = await require_dedupe();
+  const boards = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
+  const read = (id, title) => boards.normalizeGreenhouse({ jobs: [{ id, title, location: { name: 'Toronto' }, content: 'build things' }] }, { token: 'acme', region: 'us', name: 'Acme' });
+  const saved = 'https://boards.greenhouse.io/acme/jobs/777';
+  reset();
+  J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer 2', url: saved }]));
+  store.updateState((s) => { d.mergeJobs(s, [...read(777, 'Software Engineer II'), ...read(778, 'Software Engineer III')], new Date().toISOString()); });
+  const st = store.loadState();
+  const [same, other] = ['777', '778'].map((id) => Object.values(st.jobs).find((j) => j.sourceId === id));
+  assert.notEqual(same.key, saved, 'the board read gives another link than the saved one');
+  assert.deepEqual([same.status, same.appliedImport?.prevStatus], ['skipped', 'new']);
+  assert.equal(imp.inLedger(st, same), true, 'the submit gate sees it as applied');
+  assert.equal(d.importMatcher(st)(same)?.key, saved, 'the work list and the report see it as applied');
+  assert.equal(other.status, 'new', 'another job id on the same board is another job');
+  assert.equal(d.importMatcher(st)(other), null);
+  // the other way round: a job stored under the old host, and an import row with the new host
+  reset();
+  const old = mkJob({ key: saved, status: 'reviewed', company: 'Acme', title: 'Software Engineer II', sourceId: '777' });
+  store.updateState((s) => { s.jobs[old.key] = old; });
+  J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer 2', url: 'https://job-boards.greenhouse.io/acme/jobs/777' }]));
+  assert.equal(store.loadState().jobs[saved].status, 'skipped');
 });

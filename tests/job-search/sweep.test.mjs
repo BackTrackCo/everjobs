@@ -66,9 +66,9 @@ function require_merge(s, jobs) { return mergeJobs(s, jobs, new Date().toISOStri
 test('an unchanged content hash skips review; a changed one asks again', () => {
   const j = mkJob({ status: 'new', reviewedHash: 'h1', hash: 'h1' });
   store.updateState((s) => { s.jobs = { [j.key]: j }; });
-  assert.deepEqual(work.workList({ now: NOW }).items.filter((i) => i.key === j.key), []);
+  assert.deepEqual(work.workList({ now: NOW, groups: true }).items.filter((i) => i.key === j.key), []);
   store.updateState((s) => { s.jobs[j.key].hash = 'h2'; });
-  assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).reason, 'review_due');
+  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === j.key).reason, 'review_due');
 });
 
 test('a board that drops a second place changes the job: the old place verdict goes, while an unchanged job keeps its hash and verdict', async () => {
@@ -88,11 +88,22 @@ test('a board that drops a second place changes the job: the old place verdict g
   assert.notEqual(j.hash, legacy);
   assert.equal(j.placeFit, undefined, 'the old verdict goes');
   assert.equal(ap.unattendedRuleFailure({ ...j, fit: 95, mark: 'fit' }, { places: ['Berlin'], unattended: { minScore: 50 } }, { rules: [], lessons: [] }), 'place_not_in_rules', 'auto apply cannot use it');
-  assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
+  assert.equal(work.workList({ now: NOW, groups: true }).items.find((i) => i.key === key).reason, 'review_due', 'the job goes back to review');
   // a read from a source with no place text keeps the stored one and changes nothing
   const h = j.hash;
   store.updateState((s) => require_merge(s, [{ ...read(undefined), rawLocation: undefined }]));
   assert.equal(store.loadState().jobs[key].hash, h);
+});
+
+test('a job stored under the old Greenhouse host stays one job when its board is read under the new host, and a changed place still sends it back to review', () => {
+  const old = 'https://boards.greenhouse.io/acme/jobs/78';
+  const read = (rawLocation, place) => ({ url: 'https://job-boards.greenhouse.io/acme/jobs/78', ats: 'greenhouse', board: 'greenhouse:acme', sourceId: '78', title: 'Backend Engineer', company: 'Acme', city: place, region: '', country: '', remote: false, type: '', salary: null, desc: 'build things', rawLocation, place: `${place}|` });
+  const stored = { ...read('Berlin', 'Berlin'), url: old, key: old, hash: 'h-old', reviewedHash: 'h-old', status: 'reviewed', placeFit: 'yes', placeFitFor: ['Berlin'], firstSeen: new Date().toISOString(), warnings: [], parked: null };
+  store.updateState((s) => { s.jobs = { [old]: stored }; require_merge(s, [read('Toronto', 'Toronto')]); });
+  const jobs = Object.values(store.loadState().jobs);
+  assert.deepEqual(jobs.map((j) => j.key), [old], 'one job, under the key it was stored with');
+  assert.equal(jobs[0].placeFit, undefined, 'the place verdict goes, so sending automatically cannot use it');
+  assert.equal(jobs[0].reviewAgain, true);
 });
 
 test('the window runs from the last routed search, at most 14 days, and 14 days when there was none', () => {

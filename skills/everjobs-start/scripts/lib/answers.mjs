@@ -23,15 +23,16 @@ export function loadAnswers() {
   return readJson(answersFile(), { entries: [] });
 }
 
-// Approval covers writing for one job. Older approvals have a source but no perJob flag. Apply the same
-// scope on read and replacement, without rewriting the stored answers or changing reusable typed facts.
-const jobSpecific = (entry) => entry.how === 'approved' || Boolean(entry.perJob);
+// An entry: the normalized question, the answer, how it was given, the date and the source application. An entry for one job holds for
+// its source job only: it replaces only that job's answer, and no other job reuses it. That is every approved draft (an approval covers
+// writing for one job, older approvals with no `perJob` mark too) and every answer saved with `perJob`.
+const forOneJob = (e) => e.how === 'approved' || Boolean(e.perJob);
 function putAnswer(store, { question, answer, how, source = null, type = 'input_text', options = null, parts = null, perJob = false, now = Date.now() }) {
   if (!HOW.includes(how)) throw new Error('an answer is typed or approved');
   if (!String(answer).trim()) throw new Error('an empty answer is not saved');
-  perJob = jobSpecific({ how, perJob });
+  perJob = forOneJob({ how, perJob });
   const q = normalizeQuestion(question);
-  store.entries = store.entries.filter((e) => !(e.q === q && e.type === type && jobSpecific(e) === perJob && (!perJob || e.source === source)));
+  store.entries = store.entries.filter((e) => !(e.q === q && e.type === type && forOneJob(e) === perJob && (!perJob || e.source === source)));
   const entry = { q, answer: String(answer), how, date: new Date(now).toISOString().slice(0, 10), source, type, options, ...(parts ? { parts } : {}), ...(perJob ? { perJob } : {}) };
   store.entries.push(entry);
   return entry;
@@ -53,15 +54,16 @@ export function answersWith(list) {
 export const saveAnswersHeld = (store) => writeJsonAtomic(answersFile(), store);
 
 // The match rule: equal normalized text, the same field type, a select answer still among the form's options,
-// and text that fits the length limit. Work questions also require the source job for typed answers.
-export function matchAnswer(field, entries, job = null, work = false) {
+// and text that fits the length limit. Anything else is new writing. `own` is this job's own answer (`job`: its key): one given for it
+// alone, or, for a field whose answer depends on its job (`bound`), any answer given on it. `shared` is an answer that holds for every
+// form, never for a bound field.
+export function matchAnswer(field, entries, job = null, bound = false) {
   const q = normalizeQuestion(field.label);
-  const holds = (x) => !(work || jobSpecific(x)) || Boolean(job && x.source === job);
-  const e = entries.findLast((x) => x.q === q && x.type === (field.type || 'input_text') && holds(x));
-  if (!e) return null;
-  if (Array.isArray(field.options) && field.options.length && !field.options.includes(e.answer)) return null;
-  if (field.maxLength && e.answer.length > field.maxLength) return null;
-  return e;
+  const fits = (e) => Boolean(e) && !(Array.isArray(field.options) && field.options.length && !field.options.includes(e.answer)) && !(field.maxLength && e.answer.length > field.maxLength);
+  const same = entries.filter((x) => x.q === q && x.type === (field.type || 'input_text'));
+  const own = same.findLast((x) => job !== null && x.source === job && (bound || forOneJob(x)));
+  const shared = bound ? null : same.findLast((x) => !forOneJob(x));
+  return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null };
 }
 
 // The person approved the drafts, as they are or edited: each new-writing field becomes an earlier answer. Every draft is checked

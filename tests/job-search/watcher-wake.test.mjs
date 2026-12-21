@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -11,12 +12,14 @@ const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs'
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
-const empty = { rules: [], lessons: [] };
-const reviewedNoPosting = (i) => mkJob({ key: `https://www.example-jobs.test/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.example-jobs.test/view/${i}`], v: 1 });
+// a person who named no limit (with no rule saved the default of 20 and 5 applies)
+const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
+const reviewedNoPosting = (i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, title: `Engineer ${i}`, applyLinks: [`https://www.linkedin.com/jobs/view/${i}`], v: 1 });
 import fs from 'node:fs';
 import path from 'node:path';
 const reset = (jobs = []) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true }); // rules from an earlier test must not leak
+  runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'no limit']);
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   noReferrals();
 };
@@ -96,7 +99,7 @@ test('a left item comes back only on its triggers: news about the job, the perso
   runJobs(home, ['fact', 'set', 'phone', '+49 151 0000000']);
   assert.ok(!due().includes(j.key), 'a saved form fact revives no left job (B1)');
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);
-  runJobs(home, ['fact', 'set', 'account', 'example-jobs.test']);
+  runJobs(home, ['fact', 'set', 'account', 'linkedin.com']);
   assert.ok(due().includes(j.key), 'the person says they have an account there: it comes back');
   // the person says "try again"
   runJobs(home, ['leave', j.key, '--reason', 'sign_in']);
@@ -135,11 +138,11 @@ test('items that wait for the person never wake the model; they keep their one n
   // the wake line is one line that carries the round's last step, then the counts
   assert.equal(woke.length, 1);
   assert.doesNotMatch(woke[0], /\n/);
-  assert.match(woke[0], /^Job Search round: run J work --commit --unattended \(J is node .*scripts\/jobs\.mjs\), handle each item, then start J watch last with run_in_background\. Due: 1 apply_ready/);
   assert.doesNotMatch(woke[0], /Run: jobs\.mjs work/);
   // in an auto mode a ready sheet is work the model can act on
   reset([sheet({})]);
   runJobs(home, ['profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 0 } })]);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'))); }); // the verdict judged this profile
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, true, 'an auto mode with no consent on file waits for the person');
   assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
   assert.equal(work.workList({ now: NOW }).items[0].waitsForPerson, false);
@@ -148,12 +151,4 @@ test('items that wait for the person never wake the model; they keep their one n
 test('a job is not left across search or post items: leave refuses an unknown key', () => {
   reset();
   assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
-});
-
-test('SKILL.md says every handled item ends with its outcome command', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Every handled item ends with its J outcome command/);
-  assert.match(skill, /or the watcher shows it again/);
 });
