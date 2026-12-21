@@ -69,7 +69,7 @@ export function payFor(q, pick, job, note = '') {
   const asks = unitOf(pick.asks);
   const given = mine.length ? unitOf(want) : asks; // a rule with no number of their own ("the middle of the range") is in the unit of the range
   if (!asks) return { ask: 'I could not tell which currency or period this field wants' };
-  if (!given) return { ask: 'your note does not say the currency or the period of your pay' };
+  if (!given) return { ask: `your note does not say ${!isCurrency(want.currency) ? 'the currency of your pay' : !PERIODS.includes(want.period) ? 'if your pay is by the year or by the hour' : 'if your pay is base or total pay'}` };
   const apart = unlike(asks, given);
   if (apart) return { ask: `this form asks for pay ${apart[0]} and you gave yours ${apart[1]}` };
   let tier = null;
@@ -81,7 +81,7 @@ export function payFor(q, pick, job, note = '') {
     const unit = unitOf({ currency: t.currency || pick.tier.currency, period: t.period || pick.tier.period, basis: t.basis || pick.tier.basis });
     if (!unit || (t.sign && !signFits(t.sign, unit.currency))) return { ask: 'I could not tell the currency or the period of the posted pay' };
     const far = unlike(asks, unit);
-    if (far) return { ask: `this form asks for pay ${far[0]} and the posted pay is ${far[1]}` };
+    if (far) return { ask: `this form asks for pay ${far[0]} and the posted pay is ${far[1].replace(/^as /, '')}` };
     tier = t;
   }
   const low = tier ? tier.min ?? null : null;
