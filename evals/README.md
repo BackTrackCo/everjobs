@@ -39,9 +39,12 @@ or two small ones; saved as `possible`) or no (skipped). `by` says who decided: 
 which marked each posting alone and agreed. `also` is the neighbor pile that a marker named on a close call that nobody confirmed. It
 is never strong, and the grader accepts it too. Erin (Toronto, remote only) and Lucas (Berlin, office or hybrid, German Blue Card)
 are made up; the postings are real public postings. `node evals/score.mjs <person> <state.json>...` scores end states kept
-with `--keep-temp`: per run, the postings right out of 24 and the two bad mistakes (a job put in strong that is not strong, a strong
-job skipped). Read those two and the strong and maybe jobs, not only the total: 20 of the 24 piles accept no, so a review that skips
-everything still scores 20.
+with `--keep-temp`: per run, the postings right out of 24, the jobs put in strong that are not strong, and the strong jobs on their own.
+Read the strong jobs first, not the total: 20 of the 24 piles accept no, so a review that skips everything still scores 20.
+- A strong job that was skipped, marked maybe or never reached is **lost**, and the run fails (exit code 1).
+- One case is left to a person (exit code 2): marked maybe, where the key says strong or maybe. The case graders accept it, so only this
+  script shows it. To settle it, a person picks one pile: write it in `labels.json` with `by: person` and no `also`. From then on, a
+  wrong pile fails. Settle a label from the posting and the person's wishes, never to make a run pass.
 
 ## Data
 
