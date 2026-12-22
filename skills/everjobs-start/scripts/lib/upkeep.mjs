@@ -308,7 +308,7 @@ export const ITEMS = [
         return yeses;
       });
       return [gone && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want and its currency, or I'll ask once when a form needs it.`,
-        pay && !gone && `Your pay for forms, ${pay}, is a line in your note now. Where a posting names its pay, I now ask for the middle of its range when that is higher than yours, and never above its top. Say so if you want it another way.`,
+        pay && !gone && `Your pay for forms, ${pay}, is a line in your note now, as your target. When the midpoint of a posted range is higher, I ask for that. Tell me if you want it another way.`,
         n && `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.`].filter(Boolean).join(' ') || null;
     },
   },

@@ -220,8 +220,36 @@ test('a pay in the note with no currency goes to the main session first, also wh
   assert.equal(J('prefs', 'set', '--wants', 'same', '--file', save('note.txt', 'Backend roles in Toronto. I want 150k (CAD).')).code, 0);
   const settled = round(usual);
   assert.deepEqual([settled.waiting.length, settled.next, jobs.map(paid)], [2, undefined, ['160000 CAD', '160000 CAD']]);
-  assert.deepEqual(jobs.map((j) => writingHold(jobNow(j), { applyMode: 'auto_no_new' })), [null, null], 'a clear pay goes out with no yes');
+  assert.deepEqual(jobs.map((j) => writingHold(store.loadState(), jobNow(j), { applyMode: 'auto_no_new' })), [null, null], 'a clear pay goes out with no yes');
   assert.deepEqual(jobs.map((j) => jobNow(j).parked), [null, null]);
+});
+
+test('after the update, sending automatically holds a pay the skill picked until the person was told; other jobs go on, and so does the pay of someone who lets new answers go out', () => {
+  const plain = jobAt(2, null, { questions: [{ id: 'email', label: 'Email', required: true, type: 'input_text' }], fieldMap: { email: { source: 'email' } }, mappedAt: 'x' });
+  const next = () => {
+    J('batch', 'open', '--unattended');
+    const keys = (J('apply', 'next', '--all', '--unattended').json.handouts || []).map((h) => h.key).sort();
+    store.updateState((s) => { for (const j of Object.values(s.jobs)) delete j.inFlight; });
+    J('batch', 'close');
+    return keys;
+  };
+  const start = (autoAllow) => {
+    store.updateState((s) => { s.jobs = {}; });
+    J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', autoAllow, places: ['Toronto'], facts: { email: 'pat@example.test' } }));
+    J('consent', 'record', 'unattended');
+    testFormSeen(store);
+    const j = jobAt(1, '140000-180000 CAD');
+    put(j, { ...plain });
+    round(usual);
+    store.updateState((s) => { s.notesSeen = 9; for (const x of Object.values(s.jobs)) x.wantsFor = wantsNow(); });
+    return j;
+  };
+  const j = start(['terms']);
+  assert.deepEqual(next(), [plain.key]);
+  assert.match(J('report', '--unattended').stdout, /pay answer wait/);
+  J('notes', 'seen');
+  assert.ok(next().includes(j.key), 'told: it goes out with no other step');
+  assert.ok((start(['terms', 'answers']), next()).includes(j.key));
 });
 
 test('a pay whose currency is unclear is asked once for every form, and the answer goes into the note', () => {

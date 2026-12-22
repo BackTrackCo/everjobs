@@ -227,7 +227,7 @@ const PAY_RULE = `Pay under map: an optional wanted_pay field stays blank, so it
 - Their own words come first. When they say nothing else, give the higher of their number (the top one, when they give a range) and the middle of the range posted for this office, never above its top or below its low end, also when the posting gives only one of the two ("starting at", "up to"). With no posted pay, give their number.
 - Never tell an employer their minimum, unless they say to. A number that says which jobs to show, or when to send, is not the pay to ask for.
 - Do not convert anything: a currency, a period, or base pay to total pay.
-- When the person must settle this one form, give "pay": {"ask": "<why, in a few plain words: this job lists pay for two places>"}. That is when the number, the currency or the office is really unclear, when the field wants another currency, period or kind of pay than theirs, or when the posted pay stops under their firm minimum.
+- When the person must settle this one form, give "pay": {"ask": "<why, in a few plain words: this job lists pay for two places>"}. That is when they said to ask them first (for this job, or for any), when the number, the currency or the office is really unclear, when the field wants another currency, period or kind of pay than theirs, or when the posted pay stops under their firm minimum.
 - When the note gives no pay to ask for, or only a minimum, or nobody can tell its currency, give "pay": null. The person is then asked once, for every form.
 Use the note for the pay fields only. Never repeat it in an answer or a message.`;
 

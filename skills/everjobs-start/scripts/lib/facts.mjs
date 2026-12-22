@@ -157,7 +157,7 @@ const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.k
 const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
 // The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
 // note as they say it.
-export const ASKS = { phone: 'What is your phone number, with its country code (like +1 or +44)?', start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.' };
+export const ASKS = { phone: 'What is your phone number, with its country code (like +1 or +44)?', start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, and in which currency? If a form requires pay, I\'ll follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I\'ll keep a private minimum private unless you ask me to share it.' };
 // Working now, from the resume: a role that runs to the present ("2022 - Present").
 export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
 
@@ -201,7 +201,8 @@ export function factPages(groups, opts = {}) {
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
     const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
     const who = g.factKey === WANTED_PAY ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
-    const question = clip(`${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${typeHint}`, 280);
+    const whole = `${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${typeHint}`;
+    const question = g.factKey === WANTED_PAY ? whole : clip(whole, 280); // ours, never a form's long text
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));
     const facts = Object.fromEntries(answers.filter((a) => a.fact !== undefined && a.fact !== a.value).map((a) => [a.label, a.fact]));
     pages.push({

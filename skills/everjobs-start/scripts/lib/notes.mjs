@@ -1,3 +1,6 @@
+import { PAY_SENDS, allows } from './modes.mjs';
+import { WANTED_PAY } from './sheet.mjs';
+
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
 // the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
 // check, or what the skill does for them, add a note with the next id.
@@ -42,12 +45,19 @@ export const NOTES = [
   ] },
   { id: 10, lines: [
     'Before I send a form, I now read it back and compare every field with what you approved. A site may write your city its own way, such as with its country: I send it only when both name the same place. If anything else differs, or I could not read all of it, I do not send it.',
-    'The pay you want now lives in your note. When a form requires a number, I give yours, or the middle of the posted range when that is higher, and never more than its top. I read its currency from your words and tell you which one I took. When it is unclear, or a form wants another one, I ask you. To find your pay, the writer (Claude Opus or, with paid writing, Tenjin’s writer) now reads your note.',
+    'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. To find your pay, the writer (Claude Opus or, with paid writing, Tenjin’s writer) now reads your note.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
-    'If I send automatically for you, the pay I pick from your note goes out without your yes when it is clear. When it is not, that form waits and I ask you.',
+    `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
+// Before note 10 every new answer waited for a yes, so a pay the skill picked waits, in sending automatically, until the person was told. Someone
+// who lets new answers go out was never promised that wait.
+const PAY_NOTE = 10;
+export const PAY_UNTOLD = 'pay_change_unseen';
+export const PAY_UNTOLD_LINE = 'Applications with a pay answer wait until you see what changed about pay: open a chat with me and I show you.';
+export const payUntold = (state, profile, job) => (state.notesSeen || 0) < PAY_NOTE && profile.applyMode === 'auto_no_new' && !allows(profile, 'answers') && ((job.sheet || {}).fields || []).some((f) => f.src === WANTED_PAY);
+export const payNewsWaits = (state, profile) => Object.values(state.jobs || {}).some((j) => j.status === 'apply_ready' && payUntold(state, profile || {}, j));
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
 // The lines an upkeep step said (state.upkeepSaid) join the same list, under the release notes, and `J notes seen` clears them too.
 export const notesUnseen = (state) => NOTES.some((n) => n.id > (state.notesSeen || 0)) || (state.upkeepSaid || []).length > 0;

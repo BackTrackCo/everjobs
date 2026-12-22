@@ -164,7 +164,7 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   const sheet = buildSheet({ job, questions: [{ label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }], profile: p });
   assert.deepEqual([sheet.unanswered, sheet.fields.map((f) => [f.label, f.tag])], [[], [[TERMS, 'ack']]]);
   const answer = { sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } };
-  assert.equal(writingHold(answer, p), null);
+  assert.equal(writingHold(store.loadState(), answer, p), null);
   for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
 });
 
@@ -239,7 +239,7 @@ test('an install from before: the pay for forms moves into the note, and each fo
   fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [{ q: 'expected salary', answer: '180000 USD', how: 'typed', type: 'input_text', source: 'k1', perJob: true }] }));
   store.updateState((s) => { s.jobs = Object.fromEntries([want, now, optional, tab].map((j) => [j.key, j])); s.approvals = { [want.key]: { sheetHash: 'old' } }; });
   const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /180000 USD, is a line in your note now.*middle of its range/);
+  assert.match(r.json.upkeep.notes, /180000 USD, is a line in your note now/);
   assert.match(noteOf(), /^Backend roles\.\n.*180000 USD, by the year/);
   assert.deepEqual(readProfile().facts, { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, 'the other facts stay');
   const st = store.loadState();

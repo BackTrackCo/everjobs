@@ -12,7 +12,7 @@ import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
 import { ASKS, aboutLine } from './facts.mjs';
-import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf, permits } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
@@ -188,10 +188,10 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
-    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you and fill in the pay from your note. Other new answers wait for your yes. Want to change that?', [
-      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
+    questions: [q('On my own', `By default, I tick the legal checkboxes on forms for you. ${permits(AUTO_DEFAULT).rest} Want to change that?`, [
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes. Other new answers wait.' },
       { label: 'Also send my answers', description: 'No yes for new answers.' },
-      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
+      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your approval.' },
     ], true)],
     also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
     next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
@@ -587,8 +587,8 @@ export function contactsOfferQuestion() {
 export const LATER_YES = 'Yes, send them';
 export function laterQuestion({ unchanged = 0 } = {}) {
   return {
-    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
-      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
+    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? Each one shows up in your morning message.`, [
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}` },
       { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
       { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
     ])],

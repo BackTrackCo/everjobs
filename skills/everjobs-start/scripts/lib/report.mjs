@@ -2,6 +2,7 @@ import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
+import { PAY_UNTOLD_LINE, payNewsWaits } from './notes.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore, companyTitleKey, passedCheck } from './store.mjs';
@@ -223,6 +224,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     }
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
+  if (payNewsWaits(state, profile)) L.push('', PAY_UNTOLD_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
@@ -367,6 +369,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     }
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
+  if (payNewsWaits(state, profile)) L.push('', PAY_UNTOLD_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob);
   if (leads.length) {

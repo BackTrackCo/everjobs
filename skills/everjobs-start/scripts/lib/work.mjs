@@ -19,7 +19,7 @@ import { emailConsentCurrent, due as pendingEmails } from './email.mjs';
 import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
-import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
+import { NOTES_NEXT, payNewsWaits, notesText, notesUnseen } from './notes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import path from 'node:path';
 
@@ -575,6 +575,7 @@ export function waitingSetRaw(state) {
   { const pick = (state.start || {}).pick; if (pickPending(state) && pick.shown && pick.shown.length) w[`pick:${pick.shown.length}`] = pick.shownAt; }
   // A post review found a freelance or contract offer and the person has not said yet: in an unattended round nobody can answer `J work`.
   if (state.freelanceOfferAt && profile.freelance === undefined && !pickPending(state)) w['ask:freelance'] = state.freelanceOfferAt;
+  if (payNewsWaits(state, profile)) w['ask:pay'] = 'pay';
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
   const mail = pendingEmails(state);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
@@ -632,6 +633,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   if (questions.length) { const n = Number(questions[0].slice(6)); parts.push(`${n} question${n > 1 ? 's wait' : ' waits'} for your answers`); }
   if (referrals.includes('referral:list')) parts.push('one question waits for your answer: which companies you can get a referral at, or none');
   if (fresh.includes('ask:freelance')) parts.push('one question waits for your answer: whether to look for freelance and contract work too');
+  if (fresh.includes('ask:pay')) parts.push('applications with a pay answer wait until you see what changed about pay');
   { const due = referrals.find((k) => k.startsWith('referral:due:')); if (due) { const d = Number(due.slice(13)); parts.push(`${d} referral follow-up${d > 1 ? 's are' : ' is'} due`); } }
   if (newEvents.length) { const n = Number(newEvents[0].slice(7)); parts.push(`${n} new event${n > 1 ? 's' : ''} by your target companies`); }
   if (updates.length) parts.push(`${updates.length} update${updates.length > 1 ? 's' : ''} for the report`);
