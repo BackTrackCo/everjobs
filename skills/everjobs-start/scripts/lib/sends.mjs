@@ -69,6 +69,9 @@ export function readBack(sheet, read, { file = null, live = [], settled = () => 
   const fields = [];
   const site = [];
   const as = {};
+  const phone = (sheet.fields.find((f) => f.kind === 'phone') || {}).value;
+  const pickerOf = (r) => (known.find((k) => k.id === r.id) || {}).phoneCountry;
+  const code = list.filter(pickerOf).map((r) => countryOfPhone(phone, shown(r))).find(Boolean);
   const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
   for (const f of sheet.fields) {
     const mine = list.filter((r) => r.id === f.id);
@@ -78,14 +81,13 @@ export function readBack(sheet, read, { file = null, live = [], settled = () => 
     else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
     else if (settled(f, shown(r))) as[f.id] = shown(r);
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
-    else if (!sameValue(f, r.value)) bad(f, OTHER_VALUE, r);
+    else if (!sameValue(f, r.value, code)) bad(f, OTHER_VALUE, r);
   }
   for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, 'not read back', null);
   const ours = new Set(sheet.fields.map((f) => f.id));
-  const phone = (sheet.fields.find((f) => f.kind === 'phone') || {}).value;
   for (const r of list.filter((x) => !ours.has(x.id))) {
     const got = shown(r);
-    const { phoneCountry } = known.find((k) => k.id === r.id) || {};
+    const phoneCountry = pickerOf(r);
     if (phoneCountry && countryOfPhone(phone, got)) { site.push({ id: r.id, label: String(r.label ?? ''), value: got, from: 'the country code of your phone number' }); continue; }
     if (got === '' && phoneCountry !== 'required') continue;
     fields.push({ id: r.id || null, label: String(r.label ?? ''), why: got === null ? 'not read back' : phoneCountry ? 'it does not show the country code of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country code of ${phone}` : '', shown: got || null });

@@ -6,15 +6,17 @@ const text = (v) => String(v ?? '').normalize('NFKC').replace(/\r\n?/g, '\n').tr
 // The person's number has its country code. With none it is no phone yet: nobody said which country it is in, so the person is asked.
 const digits = (v) => text(v).replace(/\D/g, '');
 export const isPhone = (v) => text(v).startsWith('+') && digits(v).length >= 8 && digits(v).length <= 15;
-// The same digits, or the same with no country code (one digit when it starts with 1 or 7, else two or three) and maybe a 0 in front.
-function samePhone(want, got) {
+// The same digits, or the same with no country code and maybe a 0 in front. Only a code that is known is left out: 1 or 7, or the one that the
+// form's own country picker shows (`code`).
+function samePhone(want, got, code) {
   const [mine, its] = [digits(want), digits(got)];
   if (its === mine || text(got).startsWith('+')) return its === mine;
-  return ('17'.includes(mine[0]) ? [1] : [2, 3]).some((n) => [mine.slice(n), `0${mine.slice(n)}`].includes(its));
+  const known = '17'.includes(mine[0]) ? mine[0] : code;
+  return Boolean(known) && [mine.slice(known.length), `0${mine.slice(known.length)}`].includes(its);
 }
-// The country picker that belongs to a phone field shows the dial code of the person's own number ("+1", "Canada +1"). With no dial code it is a
-// no: a question about where the person lives shows none.
-export const countryOfPhone = (number, got) => { const code = /\+\s?(\d{1,3})\b/.exec(text(got)); return Boolean(code) && digits(number).startsWith(code[1]); };
+// The country picker that belongs to a phone field shows the dial code of the person's own number ("+1", "Canada +1"): that code. With no dial
+// code it is null: a question about where the person lives shows none.
+export const countryOfPhone = (number, got) => { const [, code] = /\+\s?(\d{1,3})\b/.exec(text(got)) || []; return code && digits(number).startsWith(code) ? code : null; };
 // A date is kept as YYYY-MM-DD and typed the way the form's box shows it ("MM/DD/YYYY"). Any other date or format is typed as it is.
 export function dateIn(v, format) {
   const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text(v)) || [];
@@ -59,18 +61,18 @@ export function fits(v, unit, how = 'some') {
 // The pay of the sheet, or an amount the person typed for this form, against what the field shows: the same amounts, and no currency, period
 // or base/total that is not the sheet's. A field may put its own currency beside an amount typed with none.
 function sameMoney({ value, pay }, got) {
-  const [mine, its] = [pay && !pay.choice ? { currency: [[pay.currency]], period: [[pay.period]], basis: [[pay.basis]] } : named(value), named(got)];
-  const amounts = pay && !pay.choice ? [pay.amount] : amountsIn(value);
+  const [mine, its] = [pay ? { currency: [[pay.currency]], period: [[pay.period]], basis: [[pay.basis]] } : named(value), named(got)];
+  const amounts = pay ? [pay.amount] : amountsIn(value);
   return amounts.length > 0 && amounts.join() === amountsIn(got).join()
     && Object.keys(its).every((k) => (k === 'currency' && !mine[k].length) || its[k].every((x) => mine[k].some((m) => m.some((c) => x.includes(c)))));
 }
 
-// One field of the sheet against what the form shows for it.
+// One field of the sheet against what the form shows for it. `code`: the dial code that the form's country picker shows.
 const TICKED = /^(true|checked|yes|on)$/i;
-export function sameValue(field, got) {
+export function sameValue(field, got, code = null) {
   if (got === undefined || got === null) return false;
   if (field.tag === 'ack' && field.value === 'checked') return got === true || TICKED.test(text(got));
   if (text(got) === text(field.value)) return true;
   if (field.kind === 'money') return sameMoney(field, got);
-  return field.kind === 'phone' && samePhone(field.value, got);
+  return field.kind === 'phone' && samePhone(field.value, got, code);
 }

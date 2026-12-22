@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dateIn, isPhone, sameValue } from '../../skills/everjobs-start/scripts/lib/values.mjs';
 
-const check = (field, rows) => { for (const [got, ok] of rows) assert.equal(sameValue(field, got), ok, `${JSON.stringify(field.value ?? field.pay)} against ${JSON.stringify(got)}`); };
+const check = (field, rows, code) => { for (const [got, ok] of rows) assert.equal(sameValue(field, got, code), ok, `${JSON.stringify(field.value ?? field.pay)} against ${JSON.stringify(got)}`); };
 
 test('pay the skill worked out: the same amount in any format passes; another amount, currency, period or kind of pay does not', () => {
   const base = { value: '150000', kind: 'money', pay: { amount: 150000, currency: 'CAD', period: 'year', basis: 'base' } };
@@ -18,11 +18,13 @@ test('an amount the person typed for one form passes in the form\'s format, and 
   check({ value: 'negotiable', kind: 'money' }, [['negotiable', true], ['', false], ['0', false]]);
 });
 
-test('a phone is the same digits, with or without its country code; another number, another country or a missing digit is not', () => {
+test('a phone is the same digits, or the same without a country code that is known: 1, 7, or the one the form\'s picker shows', () => {
   check({ value: '+1 416 555 0123', kind: 'phone' }, [['(416) 555-0123', true], ['+14165550123', true], ['1-416-555-0123', true], ['(416) 555-0124', false], ['+44 416 555 0123', false], ['416 555 012', false], ['16 555 0123', false], ['+4165550123', false]]);
-  check({ value: '+44 20 7946 0958', kind: 'phone' }, [['020 7946 0958', true], ['20 7946 0958', true], ['+442079460958', true], ['+1 207 946 0958', false], ['7946 0958', false]]);
-  check({ value: '+39 06 1234 5678', kind: 'phone' }, [['06 1234 5678', true]]);
-  check({ value: '+353 1 234 5678', kind: 'phone' }, [['01 234 5678', true]]);
+  const uk = { value: '+44 20 7946 0958', kind: 'phone' };
+  check(uk, [['020 7946 0958', true], ['20 7946 0958', true], ['+442079460958', true], ['+1 207 946 0958', false], ['7946 0958', false], ['07946 0958', false]], '44');
+  check(uk, [['+442079460958', true], ['442079460958', true], ['020 7946 0958', false], ['07946 0958', false]]);
+  check({ value: '+39 06 1234 5678', kind: 'phone' }, [['06 1234 5678', true]], '39');
+  check({ value: '+353 1 234 5678', kind: 'phone' }, [['01 234 5678', true]], '353');
   assert.deepEqual(['+1 416 555 0123', '416 555 0123', '+49 1', ''].map(isPhone), [true, false, false, false], 'a number with no country code is asked for');
 });
 

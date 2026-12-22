@@ -109,7 +109,7 @@ export function payFor(q, pick, job, note = '') {
     });
     const hit = holds.length > 1 ? holds.filter((b) => b.max !== n) : holds;
     if (hit.length !== 1) return { ask: `none of its choices clearly holds ${say(n)} ${unit}` };
-    return { value: hit[0].option, pay: { ...pay, choice: true }, from: `it holds ${say(n)} ${unit}, ${from}` };
+    return { value: hit[0].option, pay, from: `it holds ${say(n)} ${unit}, ${from}` };
   }
   const full = `${n} ${unit}`;
   return { value: /number/i.test(String(q.type || '')) || (q.maxLength && full.length > q.maxLength) ? String(n) : full, pay, from };

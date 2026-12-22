@@ -314,6 +314,9 @@ test('the country picker of a phone, which the site sets from the number: the nu
   // "Canada" with no code is what a question about where they live shows, so a wrong reading of one never passes
   assert.deepEqual(['Canada', '+44', 'Canada +44', ''].map(ok), [false, false, false, false]);
   assert.deepEqual(may(h, t, { read: read('+44') }).json.fields.map((f) => [f.id, f.want]), [['country', 'the country code of +1 416 555 0123']]);
+  // a number shown without its code: only the code that the picker shows may be missing
+  const uk = (country, number) => readBack({ fields: [{ id: 'phone', label: 'Phone', value: '+44 20 7946 0958', kind: 'phone' }] }, [{ id: 'phone', label: 'Phone', value: number }, { id: 'country', label: 'Country', value: country }], { live: live.filter((f) => f.id === 'country') }).ok;
+  assert.deepEqual([uk('United Kingdom +44', '020 7946 0958'), uk('United Kingdom +44', '07946 0958'), uk('+1', '020 7946 0958')], [true, false, false]);
   assert.equal(may(h, t, { read: read('+1') }).code, 0);
   assert.deepEqual(J('sent', job.key).json.fields.filter((f) => f.id === 'country'), [{ id: 'country', label: 'Country', value: '+1', from: 'the country code of your phone number' }]);
   J('batch', 'close');

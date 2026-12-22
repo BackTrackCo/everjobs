@@ -394,9 +394,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       fields.push({ ...field, value: pv.map((p) => p.value).join(' '), parts: pv });
       continue;
     }
-    // A phone and an amount are compared by value when the form is read back (values.mjs). A site may spell the saved city its own way (sends.mjs): a yes
-    // to anything else, such as a typed answer or a draft, covers that exact text.
-    const kind = m && m.source === 'phone' ? 'phone' : m && [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : m && m.source === 'location' && tag === 'fact' && !(q.options || []).length ? 'city' : null;
+    // A phone and an amount typed in a box are compared by value when the form is read back (values.mjs). A site may spell the saved city its own way
+    // (sends.mjs). A yes to anything else, such as a picked choice, a typed answer or a draft, covers that exact text.
+    const kind = !m || (q.options || []).length ? null : m.source === 'phone' ? 'phone' : [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : m.source === 'location' && tag === 'fact' ? 'city' : null;
     fields.push({ ...field, value: q.type === 'date' ? dateIn(value, q.format) : value, ...(kind ? { kind } : {}), ...(from ? { from } : {}), ...(pay ? { pay } : {}) });
   }
   const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
