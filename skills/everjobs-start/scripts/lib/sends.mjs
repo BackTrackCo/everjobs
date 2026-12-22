@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
 import { samePosting } from './boards.mjs';
-import { labelKey, matchField } from './fields.mjs';
+import { labelKey, matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -39,28 +39,32 @@ const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
 const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
-// What a row shows as text: '' for an empty box, null when nobody read it.
+// What a row shows as text: '' for an empty box, null when nobody read it. The picks of a group are a list.
 const shown = (r) => {
   if (Array.isArray(r.parts)) return r.parts.some((p) => (p.value ?? null) === null) ? null : r.parts.filter((p) => p.value !== '').map((p) => `${p.name}: ${p.value}`).join('; ');
-  return (r.value ?? null) === null ? null : r.value === false ? '' : String(r.value).trim();
+  return (r.value ?? null) === null ? null : r.value === false ? '' : [].concat(r.value).join(', ').trim();
 };
 
-// The form as the page script gives it (BackTrackCo/everjobs#53, read-form.js): a text over 1,000 characters in pieces, the picks of a group as
-// a list, and each part of a date as a row of its own, which goes to the one date that has a part of that name.
-const whole = (v, between = '') => (Array.isArray(v) ? v.map((x) => whole(x)).join(between) : v);
+// The form as the page script gives it (references/read-form.js). Each part of a date is a row of its own there, which goes to the one date that has
+// a part of that name.
 function rowsOf(read, known) {
-  let rows = (Array.isArray(read) ? read : []).filter((r) => r && typeof r === 'object').map((r) => ({ ...r, label: whole(r.label), value: whole(r.value, Array.isArray(r.value) && r.value.slice(0, -1).every((p) => String(p).length === 1000) ? '' : ', ') }));
+  let rows = wholeFields(read);
   for (const f of known.filter((k) => (k.parts || []).length)) {
     const mine = f.parts.map((p) => rows.filter((r) => labelKey(r.label) === labelKey(p.name)));
     if (mine.every((m) => m.length === 1)) rows = [...rows.filter((r) => !mine.flat().includes(r)), { id: f.id, label: f.label, parts: f.parts.map((p, i) => ({ name: p.name, value: mine[i][0].value })) }];
   }
   return rows;
 }
+// A file box holds the staged file and nothing else: the page's list of names is that one name.
+const holdsOnly = (r, file) => { const names = [].concat(r.value).map((n) => String(n).normalize('NFC').trim()); return Boolean(file) && names.length === 1 && names[0] === file.name.normalize('NFC'); };
 const OTHER_VALUE = 'the form shows another value';
+const NOT_READ = 'not read back';
+const LATE = 'a question that the form requires, or may require, with no answer on the sheet';
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
 // (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
 // live check listed it (`live`), must be there too, and empty (a field with no `value` is one nobody read); only the country picker of a phone may show a value, the number's own code
-// (`site`, kept for the record). `settled` says that the main session took a text for the value (formDiffers); `as` holds those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
+// (`site`, kept for the record). An empty one that the form requires now, or that came up after the live check with no mark that says it is optional, is
+// a question nobody was asked (LATE). `settled` says that the main session took a text for the value (formDiffers); `as` holds those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
 // id, or another one than the board's list.
 export function readBack(sheet, read, { file = null, live = [], settled = () => false } = {}) {
   const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
@@ -75,22 +79,23 @@ export function readBack(sheet, read, { file = null, live = [], settled = () => 
   const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
   for (const f of sheet.fields) {
     const mine = list.filter((r) => r.id === f.id);
-    if (mine.length !== 1 || shown(mine[0]) === null) { bad(f, mine.length > 1 ? 'read more than once' : 'not read back', null); continue; }
+    if (mine.length !== 1 || shown(mine[0]) === null) { bad(f, mine.length > 1 ? 'read more than once' : NOT_READ, null); continue; }
     const [r] = mine;
     if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
-    else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
+    else if (f.value === RESUME_VALUE) { if (!holdsOnly(r, file)) bad(f, 'the form does not show this file, and only this one', r); }
     else if (settled(f, shown(r))) as[f.id] = shown(r);
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
-    else if (!sameValue(f, r.value, code)) bad(f, OTHER_VALUE, r);
+    else if (!sameValue(f, Array.isArray(r.value) ? shown(r) : r.value, code)) bad(f, OTHER_VALUE, r);
   }
-  for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, 'not read back', null);
+  for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, NOT_READ, null);
   const ours = new Set(sheet.fields.map((f) => f.id));
   for (const r of list.filter((x) => !ours.has(x.id))) {
     const got = shown(r);
     const phoneCountry = pickerOf(r);
     if (phoneCountry && countryOfPhone(phone, got)) { site.push({ id: r.id, label: String(r.label ?? ''), value: got, from: 'the country code of your phone number' }); continue; }
-    if (got === '' && phoneCountry !== 'required') continue;
-    fields.push({ id: r.id || null, label: String(r.label ?? ''), why: got === null ? 'not read back' : phoneCountry ? 'it does not show the country code of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country code of ${phone}` : '', shown: got || null });
+    const late = got === '' && !phoneCountry && (r.required === true || (r.required !== false && !known.some((k) => k.id === r.id)));
+    if (got === '' && phoneCountry !== 'required' && !late) continue;
+    fields.push({ id: r.id || null, label: String(r.label ?? ''), why: got === null ? NOT_READ : late ? LATE : phoneCountry ? 'it does not show the country code of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country code of ${phone}` : '', shown: got || null });
   }
   return { ok: fields.length === 0, fields, site, as };
 }
@@ -126,7 +131,12 @@ export function formDiffers(job, filled) {
   }
   const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
   job.fillTries = { hash: job.sheet.hash, n: tries };
-  if (tries < 2) return { ...filled, next: 'fill those fields again once (an empty `want`: clear it), then read the whole form back and run this again. When one of them is no longer on the page, check the live form again first' };
+  const has = (why) => filled.fields.some((f) => f.why === why);
+  if (tries < 2) return { ...filled, next: [
+    has(LATE) ? `a question came up late: check the live form again in this tab (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says before anything else` : null,
+    has(NOT_READ) ? 'a field was not read back: look at it on the page (read_page) and give what it shows as its `value`, "" when it shows nothing' : null,
+    'fill the other fields listed here again once (an empty `want`: clear it), then read the whole form back and run this again. When one of them is no longer on the page, check the live form again first',
+  ].filter(Boolean).join('. ') };
   job.fillTries = null;
   job.inFlight = null;
   park(job, ['fill_problem']);

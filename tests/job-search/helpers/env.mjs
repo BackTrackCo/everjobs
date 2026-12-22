@@ -134,7 +134,7 @@ export function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {})
   const checked = runJobs(home, ['sheet', 'check', key, '--live', '-', '--step', step, '--tab', tab], { input: JSON.stringify(live) });
   const { fields } = job().sheet;
   const staged = fields.some((f) => f.value === '<resume>') ? runJobs(home, ['uploads', 'stage', key]).json : null;
-  const read = change([...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', value: '' }]);
+  const read = change([...fields.map((f) => ({ id: f.id, label: f.label, value: f.value === '<resume>' ? (staged || {}).name || '' : f.value, ...(f.parts ? { parts: f.parts } : {}) })), { id: 'comments', label: 'Comments', required: false, value: '' }]);
   return { step, checked, args: ['--tab', tab, '--url', job().employerPosting.url, '--read', '-'], input: JSON.stringify(read) };
 }
 // The turn's end: the last check before a submit, or the end of a fill that is not submitted (`['fill', 'done']`, `['dryrun', 'record']`).

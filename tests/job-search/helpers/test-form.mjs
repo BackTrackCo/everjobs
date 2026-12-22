@@ -59,7 +59,9 @@ export async function openTab(url) {
     // types each value in the control with that id; a control the page gives no id is found by its label, the last one with it
     fill: (fields, file) => { for (const f of fields) { const c = controls.find((x) => x.id === f.id) || controls.findLast((x) => x.label === f.label); const v = f.value === '<resume>' ? file : f.value; c.value = (SHOWS[c.shows] || String)(String(v)); } },
     set: (id, value) => { controls.find((c) => c.id === id).value = value; },
-    read: () => controls.map((c) => ({ ...read(c), value: c.value })),
+    // a question that the page shows only after the fill
+    add: (f) => { controls.push({ type: 'text', options: [], value: '', ...f }); },
+    read: () => controls.map((c) => ({ ...read(c), required: c.required, value: c.value })),
     submit: async () => (await (await fetch(new URL('/submit', served.get(url)), { method: 'POST', body: JSON.stringify(Object.fromEntries(controls.map((c, n) => [c.id || `pos-${n + 1}`, c.value]))) })).text()).replace(/<[^>]*>/g, ''),
   };
 }

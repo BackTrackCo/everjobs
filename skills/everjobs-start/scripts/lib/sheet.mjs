@@ -4,7 +4,7 @@ import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
 import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
-import { byId, fieldsOf, keepField, labelKey, matchField, unclearLabels, withIds } from './fields.mjs';
+import { byId, fieldsOf, keepField, labelKey, matchField, unclearLabels, wholeFields, withIds } from './fields.mjs';
 import { matchAnswer } from './answers.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
@@ -200,16 +200,15 @@ export function parseGreenhouseQuestions(json) {
 
 // The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
 // nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
-export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => {
-  if (!f || typeof f !== 'object') return f;
+export const unknownIsRequired = (list) => wholeFields(list).map((f) => {
   const { value, ...field } = f; // what the page held at the read is never taken in: it is not the person's answer
   return typeof field.required === 'boolean' ? field : { ...field, required: true, requiredUnknown: true };
-}) : list);
+});
 
 // A field whose question came out with no word in it: nobody can be asked about it, so nothing is filled or ticked there, and a required
 // one holds the form.
 const UNREAD = 'a question that could not be read';
-const unread = (q) => !/[\p{L}\p{N}]/u.test([].concat(q.label ?? '').join(''));
+const unread = (q) => !/[\p{L}\p{N}]/u.test(String(q.label ?? ''));
 
 export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing'];
 

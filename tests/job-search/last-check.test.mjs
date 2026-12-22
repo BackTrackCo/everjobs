@@ -270,8 +270,47 @@ test('the form as the page script gives it: long texts, picks, ticks, a file and
   assert.deepEqual(wrong(), [['letter', 'not read back'], ['source', 'not read back']]);
   const looked = { letter: '', source: '' };
   assert.deepEqual(wrong(looked), []);
-  for (const [id, v] of Object.entries({ visa: ['Yes'], lang: ['German', 'French'], why: [row('why').value[0]], truth: false, news: true, notes: 'typed by the site', resume: ['Other.pdf'], email: null })) assert.deepEqual(wrong({ ...looked, [id]: v }).map((f) => f[0]), [id]);
+  for (const [id, v] of Object.entries({ visa: ['Yes'], lang: ['German', 'French'], why: [row('why').value[0]], truth: false, news: true, notes: 'typed by the site', email: null })) assert.deepEqual(wrong({ ...looked, [id]: v }).map((f) => f[0]), [id]);
   assert.deepEqual(wrong({ ...looked, start_y: '2026' }), [['start', 'the form shows another value']]);
+  // a file box holds the staged file and no other, also when the helper read its name from the page
+  for (const files of [['Other.pdf'], ['old-Pat-Resume.pdf'], ['Pat-Resume.pdf', 'Pat-Cover.pdf'], [], '']) assert.deepEqual(wrong({ ...looked, resume: files }).map((f) => f[0]), ['resume'], JSON.stringify(files));
+  assert.deepEqual(wrong({ ...looked, resume: 'Pat-Resume.pdf' }), []);
+  assert.deepEqual(wrong({ ...looked, letter: ['Pat-Resume.pdf'] }).map((f) => f[0]), ['letter'], 'nothing goes into a second file box');
+});
+
+test('a question that comes up after the live check: a blank one that the form requires is not sent, and the next live check asks for it; an optional one stays blank', async () => {
+  const { form, job } = await jobOn(40);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  t.add({ id: 'month', label: 'Which month can you start?', required: true });
+  const no = may(h, t);
+  assert.deepEqual([no.code, no.json.fields.map((f) => f.id)], [4, ['month']]);
+  assert.match(no.json.next, /check the live form again/);
+  // the same with no mark that anyone saw
+  assert.deepEqual(may(h, t, { read: t.read().map(({ required, ...f }) => (f.id === 'month' ? f : { ...f, required })) }).json.fields.map((f) => f.id), ['month']);
+  assert.equal(form.received.length, 0);
+  J('batch', 'close');
+  const { form: form2, job: job2 } = await jobOn(41);
+  load([job2]);
+  J('batch', 'open');
+  const h2 = nextHandout();
+  const t2 = await fillIn(h2);
+  t2.add({ id: 'month', label: 'Which month can you start?', required: true });
+  const again = runJobs(home, ['sheet', 'check', h2.key, '--live', '-', '--step', h2.step, '--tab', t2.id], { input: JSON.stringify(t2.live()) });
+  assert.equal(again.json.held, 'needs_facts', again.stdout);
+  assert.deepEqual(jobNow(job2).sheet.unanswered.map((u) => u.label), ['Which month can you start?']);
+  assert.equal(form2.received.length, 0);
+  J('batch', 'close');
+  const { job: job3 } = await jobOn(42);
+  load([job3]);
+  J('batch', 'open');
+  const h3 = nextHandout();
+  const t3 = await fillIn(h3);
+  t3.add({ id: 'extra', label: 'Anything to add?', required: false });
+  assert.equal(may(h3, t3).code, 0);
+  J('batch', 'close');
 });
 
 test('a control that the page gives no id, or another id than the board\'s list, is still the field it is', async () => {

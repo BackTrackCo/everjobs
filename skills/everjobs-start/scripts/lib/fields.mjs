@@ -6,6 +6,13 @@
 // punctuation dropped. Every other sign stays: "C++" and "C#" are two questions.
 export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)|\*/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s?!.:;,]+$/g, '');
 
+// The page script (references/read-form.js) gives a text over 1,000 characters in pieces and more than 100 options in groups of 100, because the
+// browser tool cuts anything longer. This is the one place that puts them together, for every read of a form: the first, the live check and the last.
+const joined = (v) => (Array.isArray(v) && v.length > 1 && v.slice(0, -1).every((p) => String(p).length === 1000) ? v.join('') : v);
+const ungrouped = (o) => (o.length > 1 && o.every(Array.isArray) && o[0].length === 100 ? o.flat() : o).map(joined);
+export const wholeFields = (list) => (Array.isArray(list) ? list : []).filter((f) => f && typeof f === 'object')
+  .map((f) => ({ ...f, label: joined(f.label), ...(Array.isArray(f.options) ? { options: ungrouped(f.options) } : {}), ...('value' in f ? { value: joined(f.value) } : {}) }));
+
 const POSITION = /^pos-(\d+)$/;
 const siteId = (f) => { const id = String((f && f.id) ?? '').trim(); return id && !POSITION.test(id) ? id : null; };
 const sameLabel = (list, label) => { const k = labelKey(label); return (list || []).filter((x) => labelKey(x.label) === k); };
