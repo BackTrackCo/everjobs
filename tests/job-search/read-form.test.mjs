@@ -63,7 +63,7 @@ test('a group of choices is one field with its own mark, and no option becomes a
   assert.deepEqual(result.map((f) => [f.label, f.type, f.required, f.options]), [
     ['Level?', 'multi_value_single_select', true, ['Junior', 'Senior']],
     ['Languages', 'multi_value_multi_select', true, ['German', 'French']],
-    ['Which teams?', 'multi_value_multi_select', undefined, ['Web', 'Data']],
+    ['Which teams?', 'multi_value_multi_select', false, ['Web', 'Data']],
     ['Need a visa?', 'multi_value_single_select', true, ['Yes', 'No']],
     ['I agree to the terms', 'checkbox', false, undefined],
   ]);
@@ -264,4 +264,44 @@ test('a group of choices with no mark of its own is not read as optional', { ski
     <fieldset><legend>Days</legend><label><input type="checkbox" name="d">Monday</label><label><input type="checkbox" name="d">Tuesday</label></fieldset></form>`).result;
   assert.equal(name.required, true);
   assert.ok(!('required' in group));
+});
+
+test('once a choice question shows its mark, one with no mark is optional and may stay blank', { skip }, async () => {
+  const result = fixture('made-choices-some-marked');
+  assert.deepEqual(marks(result), [['Name', true], ['May you work here?', true], ['What is your current age?', false], ['Text messages (Optional)', false]]);
+  const home = tmpHome();
+  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared' });
+  store.updateState((s) => { s.jobs[job.key] = job; });
+  const file = path.join(home, 'form.json');
+  fs.writeFileSync(file, JSON.stringify(result.slice(2)));
+  const built = runJobs(home, ['sheet', 'build', job.key, '--questions', file]);
+  assert.equal(built.code, 0, built.stdout);
+  const check = runJobs(home, ['sheet', 'check', job.key, '--live', file]);
+  assert.equal(check.json.ok, true, check.stdout);
+});
+
+test('with no mark on any choice question, a choice question states no mark', { skip }, () => {
+  const [name, ...groups] = read(fs.readFileSync(new URL('./fixtures/forms/made-choices-some-marked.html', import.meta.url), 'utf8').replace(' class="req"', '')).result;
+  assert.equal(name.required, true);
+  assert.deepEqual(groups.map((f) => 'required' in f), [false, false, false]);
+});
+
+test('a mark in a choice question\'s legend, label or the text before its list makes it required, and a mark near it is never read as optional', { skip }, () => {
+  const marked = '<fieldset><legend>Level? *</legend><label><input type="radio" name="l">Junior</label><label><input type="radio" name="l">Senior</label></fieldset>';
+  const { result } = read(`<form>${marked}
+    <label><div>Which teams? *</div><label><input type="checkbox" name="t">Web</label><label><input type="checkbox" name="t">Data</label></label>
+    <div><div class="text">Stay connected ✱</div><ul><li><label><input type="checkbox" name="c">I have read this</label></li></ul></div>
+    <div><fieldset><legend>Which days?</legend><label><input type="checkbox" name="d">Monday</label><label><input type="checkbox" name="d">Friday</label></fieldset><span>*</span></div></form>`);
+  assert.deepEqual(marks(result), [['Level?', true], ['Which teams?', true], ['Stay connected', true], ['Which days?', undefined]]);
+});
+
+test('no starred question in any fixture comes out as optional', { skip }, () => {
+  // The questions each fixture draws with no star. A new fixture names its own.
+  const unstarred = { 'made-choices-some-marked': ['What is your current age?', 'Text messages (Optional)'] };
+  const dir = new URL('./fixtures/forms/', import.meta.url);
+  for (const file of fs.readdirSync(dir)) {
+    const name = file.replace(/\.html$/, '');
+    for (const f of fixture(name)) if (!(unstarred[name] || []).includes(f.label)) assert.notEqual(f.required, false, `${name}: ${f.label}`);
+  }
 });

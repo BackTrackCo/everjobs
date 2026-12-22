@@ -103,7 +103,7 @@
     if (c.matches('[role=combobox]') && !c.value) return undefined;
     return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
   };
-  const fields = [...groups.values()].map((members) => {
+  const read = [...groups.values()].map((members) => {
     const c = members[0];
     const box = c.closest('fieldset, [role=group], [role=radiogroup]');
     const only = members.length === 1 ? questionOf(c) : null;
@@ -129,19 +129,26 @@
     else if (c.matches('select')) type = c.multiple ? 'multi_value_multi_select' : 'multi_value_single_select';
     else if (c.matches('[role=combobox]') || c.matches('button, [role=radio], [type=radio]')) type = 'multi_value_single_select';
     else if (choice(c)) type = group ? 'multi_value_multi_select' : 'checkbox';
-    // Not required is stated only for a single box with nothing near it that looks like a mark. A group of choices with no mark of its
-    // own, or a mark that is near but not the label's own, is not stated.
-    const unsure = !required && (group || aroundField(members).some(marked));
     const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];
     const id = group && choice(c) ? (members.every((m) => m.name === c.name) && c.name) || c.id : c.id || c.name;
     const value = held(members, group);
-    return {
+    const field = {
       ...(id ? { id } : {}),
-      label: pieces(bare(words)), ...(unsure ? {} : { required }), type,
+      label: pieces(bare(words)), required, type,
       ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
       ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
       ...(value === undefined ? {} : { value }),
     };
+    return { field, members, group };
+  });
+  // A choice question (radios, a button pair, several boxes, or one box under a question of its own) has a seen mark when it came out
+  // required: the control's or its fieldset's required or aria-required, or a mark in the words or styling of its question. One such mark
+  // shows this script can read the form's marks on choices, so a choice question with none is optional. A mark near a field (inside the
+  // largest box that holds no other field, or beside it up to the next field) that is not its own leaves it not stated.
+  const choicesMarked = read.some((r) => r.group && r.field.required);
+  const fields = read.map(({ field, members, group }) => {
+    if (!field.required && ((group && !choicesMarked) || aroundField(members).some(marked))) delete field.required;
+    return field;
   });
   // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.
   if (!fields.some((f) => f.required)) for (const f of fields) delete f.required;
