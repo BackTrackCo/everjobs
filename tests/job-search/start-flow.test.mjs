@@ -109,12 +109,17 @@ test('a missing form fact, or a phone number with no country code, holds only it
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
   assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '416-555-0123']).json.resumed, 0, 'still no country code');
+  // every way to give a number refuses one with no country code, and says so
+  runJobs(home, ['ask', 'facts']);
+  const field = store.loadState().jobs[j.key].questions.find((x) => x.label === 'Phone').id;
+  for (const door of [['fact', 'set', 'phone', '1 416 555 0123'], ['facts', 'answer', 'fact:phone', '0014165550123'], ['approve', j.key, '--facts', '{"phone":"416-555-0123"}'], ['answer', 'add', '--key', j.key, '--label', field, '--value', '555-0123']]) {
+    const no = runJobs(home, door);
+    assert.deepEqual([no.code, /country code/.test(no.json.error)], [2, true], door.join(' '));
+  }
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '+1 416 555 0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);
-  // a form that waits takes a changed fact, and no answer without a country code stands before it
+  // a form that waits takes a changed fact
   const phone = () => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === 'Phone').value;
-  runJobs(home, ['answer', 'add', '--label', 'Phone', '--value', '555-0123', '--key', j.key]);
   assert.equal(phone(), '+1 416 555 0123');
   runJobs(home, ['fact', 'set', 'phone', '+49 151 00000000']);
   assert.equal(phone(), '+49 151 00000000');
@@ -149,9 +154,9 @@ test('no question can only be answered inside an open batch: every answer comman
 function awaitBatch() {
   reset();
   runJobs(home, ['batch', 'open', '--unattended']);
-  const refused = runJobs(home, ['fact', 'set', 'phone', '1']);
+  const refused = runJobs(home, ['fact', 'set', 'school', 'Example University']);
   runJobs(home, ['batch', 'close']);
-  const ok = runJobs(home, ['fact', 'set', 'phone', '1']);
+  const ok = runJobs(home, ['fact', 'set', 'school', 'Example University']);
   return refused.code === 4 && ok.code === 0;
 }
 

@@ -258,12 +258,13 @@ test('an install from before: the pay for forms moves into the note, and each fo
   assert.deepEqual([again.unknownSend, again.fillReady, again.status, again.needsWriting], [undefined, null, 'shortlisted', true]);
 });
 
-test('an install from before: a pay with no currency is no line of the note, so the next form that needs it asks once', () => {
+test('an install from before: a pay with no currency keeps its words in the note', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '180000' } });
   setNote('Backend roles.');
-  assert.match(J('start', 'status').json.upkeep.notes, /removed 180000.*no currency/);
-  assert.deepEqual([noteOf(), readProfile().facts.salary_expectation], ['Backend roles.', undefined]);
+  J('start', 'status');
+  assert.match(noteOf(), /^Backend roles\.\n.*180000/);
+  assert.equal(readProfile().facts.salary_expectation, undefined);
 });
 
 test('an install from before: a posted pay kept as text reads the same, and a board that gives it as data makes no job look changed', () => {

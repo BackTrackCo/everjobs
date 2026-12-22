@@ -23,7 +23,6 @@ import { buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { WANTED_PAY } from './pay.mjs';
 import { addToNote } from './prefs.mjs';
-import { saysCurrency } from './values.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
@@ -105,7 +104,6 @@ const copyOffLine = (p, u = p.unattended) => {
 // typed on one form was saved as that number too: one that a form's typed answer equals was given for that form, so it goes instead.
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
 const PAY_Q = /salary|pay|compensation|remuneration/i;
-// A pay with no currency says too little for the note: the next form that requires a pay asks for it once, for every form.
 const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
 // The posted pay was a text. It stays, in the same words, as a pay that is only words, until the posting is read again; `payWas` keeps the job's
 // hash, so no job looks changed for it (dedupe.mjs).
@@ -301,7 +299,7 @@ export const ITEMS = [
       const { entries } = loadAnswers();
       const profile = readProfile();
       const pay = payFact(profile);
-      const gone = pay && (oneFormPay(pay, entries) ? 'you gave it for one form' : !saysCurrency(pay) && 'it names no currency');
+      const gone = pay && oneFormPay(pay, entries);
       if (pay) {
         if (!gone) addToNote(`Pay to ask for on forms: ${pay}, by the year.`);
         delete profile.facts.salary_expectation;
@@ -315,7 +313,7 @@ export const ITEMS = [
         for (const p of (s.roundParts || {}).issued || []) for (const x of (p.work || {}).sheets || []) for (const k of ['fields', 'map']) x[k] = withIds(x[k], (s.jobs[x.key] || {}).questions || []);
         return yeses;
       });
-      return [gone && `I removed ${pay} as your pay for every job: ${gone}. Tell me the pay you want and its currency, or I'll ask once when a form needs it.`,
+      return [gone && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want and its currency, or I'll ask once when a form needs it.`,
         pay && !gone && `Your pay for forms, ${pay}, is a line in your note now. Where a posting names its pay, I now ask for the middle of its range when that is higher than yours, and never above its top. Say so if you want it another way.`,
         n && `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.`].filter(Boolean).join(' ') || null;
     },

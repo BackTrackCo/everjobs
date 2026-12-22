@@ -143,7 +143,7 @@ const round = (read) => {
   const map = Object.fromEntries(waiting.map((j) => [j.key, { pay: { source: 'wanted_pay', pay: read(j) } }]));
   const r = J('write-result', '--round', '--result', save('round.json', { map, answers: {} }));
   assert.equal(r.code, 0, r.stdout);
-  return { prompt: asked.prompt, waiting: waiting.map((j) => j.key) };
+  return { prompt: asked.prompt, waiting: waiting.map((j) => j.key), next: r.json.next };
 };
 const usual = (j) => pick({ tier: j.pay.length ? { n: 0, ...CAD } : 'none' });
 beforeEach(() => {
@@ -261,7 +261,20 @@ test('the note goes to the writer only with a form that requires pay: a field th
   assert.deepEqual([jobNow(b).needsWriting, jobNow(b).sheet.unanswered.length], [false, 1], 'a second call with no reading is the last: the person is asked');
 });
 
-test('a pay with no currency is asked once for every form, and the answer goes into the note', () => {
+test('a pay in the note with no currency goes to the main session first, also when nobody is there: with its code in the note the forms go on and nobody is asked', () => {
+  J('profile', 'set', '{"applyMode":"auto_no_new"}');
+  prefs.setNote('Backend roles in Toronto. I want 150k.');
+  const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
+  put(...jobs);
+  assert.match(round((j) => ({ ...usual(j), words: 'I want 150k', want: { amounts: [150000], ...CAD } })).next, /J prefs set --wants same/);
+  assert.deepEqual(jobs.map((j) => jobNow(j).parked.reasons), [['needs_facts'], ['needs_facts']]);
+  assert.equal(J('prefs', 'set', '--wants', 'same', '--file', save('note.txt', 'Backend roles in Toronto. I want 150k (CAD).')).code, 0);
+  const settled = round((j) => ({ ...usual(j), words: 'I want 150k (CAD)' }));
+  assert.deepEqual([settled.waiting.length, settled.next, jobs.map(paid)], [2, undefined, ['160000 CAD', '150000 CAD']]);
+  assert.deepEqual(jobs.map((j) => jobNow(j).parked), [null, null]);
+});
+
+test('a pay whose currency is unclear is asked once for every form, and the answer goes into the note', () => {
   prefs.setNote('Backend roles in Toronto. I want 150k.');
   const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
   put(...jobs, jobAt(3, [], { questions: [{ ...FIELD, required: false }] }));
@@ -269,7 +282,7 @@ test('a pay with no currency is asked once for every form, and the answer goes i
   const card = J('ask', 'facts').json;
   assert.equal(card.cards ? card.cards.flatMap((c) => c.questions).length : card.questions.length, 1, 'one question, though two forms need it');
   const id = Object.keys(store.loadState().factPlan)[0];
-  assert.match(J('facts', 'answer', id, '$150k base').json.error, /which dollars/);
+  assert.match(J('facts', 'answer', id, '$150k base').json.error, /currency code/);
   assert.equal(J('facts', 'answer', id, '150k CAD base').code, 0);
   assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
   round((j) => pick({ words: '150k CAD base', tier: j.pay.length ? { n: 0, ...CAD } : 'none' }));

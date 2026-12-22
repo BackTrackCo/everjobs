@@ -21,7 +21,7 @@ const LIMIT_COMMANDS = [
   ['consent', 'record', 'unattended'],
   ['writing', 'approve', 'k1'],
   ['answer', 'add', '--label', 'Q', '--value', 'A'],
-  ['fact', 'set', 'phone', '+49123'],
+  ['fact', 'set', 'phone', '+49 151 0000001'],
   ['profile', 'set', '{"unattended":{"minScore":0}}'],
   ['frequency', 'set', 'weekly'],
   ['start', 'record', '--mode', 'auto_no_new'],
@@ -59,7 +59,7 @@ test('each of those commands refuses while a batch is open, changes nothing, and
 test('the same commands work once the batch is closed (an attended session)', () => {
   assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0);
   assert.equal(runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'nine']).code, 0);
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49123']).code, 0);
+  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000001']).code, 0);
 });
 
 test('a batch is a record in state.json, not a file or a hook', () => {

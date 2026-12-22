@@ -37,7 +37,7 @@ import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageReques
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
 import { WANTED_PAY, payText } from './lib/pay.mjs';
-import { amountsIn, saysCurrency } from './lib/values.mjs';
+import { amountsIn, isPhone, saysCurrency } from './lib/values.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -400,9 +400,12 @@ function releaseStage(key) {
   });
 }
 
+// A pay and a phone are read once, by the main session, when the person gives them. Code only wants the code there.
+const CURRENCY = 'Read the currency from the person\'s words and what you know of them, and put its code beside their words ("$" is many): "80,000 euros (EUR)", or "$150k (USD)" for a person in the US who looks for jobs in the US. Say in your next reply or report which one you took ("I read your $150k as US dollars"). Ask only when it is unclear, as for a person in Canada who applies in the US';
+const PHONE_CODE = 'a phone number is saved whole, with its country code ("+1 415 555 0134"): add the code when their words, their resume or where they live make it clear, else ask which country it is in';
 // Pay has one place, the note. Its line says what they answered, in their words.
 const payLine = (words) => {
-  if (amountsIn(words).length && !saysCurrency(words)) throw new Error('this pay names no currency ("$" is many): ask which dollars, or which currency, and save it with its code ("150k USD base")');
+  if (amountsIn(words).length && !saysCurrency(words)) throw new Error(`this pay has no currency code. ${CURRENCY}`);
   return `Pay to ask for on forms: ${String(words).trim()}`;
 };
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
@@ -1172,6 +1175,7 @@ const commands = {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
       const all = readJsonArg(String(flags.facts));
       const { [WANTED_PAY]: wanted, ...given } = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+      if (given.phone !== undefined && !isPhone(given.phone)) return out({ error: PHONE_CODE }, 2);
       const profile = readProfile();
       const next = { ...profile, facts: { ...(profile.facts || {}), ...given } };
       const bad = validateProfile(next);
@@ -1373,6 +1377,7 @@ const commands = {
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
     if (!job && isBound(null, q)) return out({ error: PAY_IN_NOTE }, 2);
+    if (job && (sourceOf(job, q) || {}).source === 'phone' && !isPhone(flags.value)) return out({ error: PHONE_CODE }, 2);
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
     // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
@@ -1615,7 +1620,9 @@ const commands = {
         // Only checked answers count as drafts. The full settled spend still belongs to this call.
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}) };
+        // A form that found no pay with its currency in the note: the main session settles it, also with nobody there.
+        const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
+        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: `a form needs the pay they want, and the note names none with its currency. When the note has a pay: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). With no pay there, or an unclear one, the person answers once (J ask facts), and with nobody there the form waits` } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {
@@ -2763,6 +2770,7 @@ const commands = {
     const profile = readProfile();
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
+    if (plan[id].factKey === 'phone' && !isPhone(keep)) return out({ error: PHONE_CODE }, 2);
     if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
     else if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };
@@ -2790,6 +2798,7 @@ const commands = {
   async fact([sub, name, ...rest]) {
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
+    if (name === 'phone' && !isPhone(rest.join(' '))) return out({ error: PHONE_CODE }, 2);
     const profile = readProfile();
     // `account` is a list of hosts where the person has an account: each call adds one.
     const value = name === 'account' ? [...new Set([...String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean), ...rest.join(' ').split(/[\s,]+/).filter(Boolean)])].join(' ') : rest.join(' ');
