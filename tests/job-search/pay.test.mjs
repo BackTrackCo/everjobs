@@ -22,7 +22,7 @@ const CAD = { currency: 'CAD', period: 'year', basis: 'base' };
 const cad = (min, max) => ({ min, max, currency: 'CAD', period: 'year', basis: 'base', where: null });
 const FIELD = { id: 'pay', label: 'What are your salary expectations?', required: true, type: 'input_text' };
 // What the writer reads: a field that asks for yearly base pay in CAD, the person's words, and the first posted tier.
-const pick = (over = {}) => ({ asks: CAD, words: ['I want 150k CAD base'], want: { amounts: [150000], ...CAD }, floor: null, amount: null, tier: { n: 0, ...CAD }, hold: null, ...over });
+const pick = (over = {}) => ({ asks: CAD, words: 'I want 150k CAD base', want: { amounts: [150000], ...CAD }, floor: null, amount: null, tier: { n: 0, ...CAD }, hold: null, ...over });
 const on = (pay, over = {}, { q = FIELD, note = NOTE, desc = '' } = {}) => payFor(q, pick(over), { pay, desc }, note);
 
 test('the number is the higher of the person\'s top number and the posted middle, never above the posted top; with no posted pay it is theirs', () => {
@@ -36,19 +36,19 @@ test('the number is the higher of the person\'s top number and the posted middle
   // a range of their own: its top is the number
   const note = 'I want $180k-$200k USD.';
   const USD = { ...CAD, currency: 'USD' };
-  const usd = (min, max) => on([{ ...cad(min, max), currency: 'USD' }], { asks: USD, words: ['$180k-$200k USD'], want: { amounts: [180000, 200000], ...USD }, tier: { n: 0, ...USD } }, { note }).value;
+  const usd = (min, max) => on([{ ...cad(min, max), currency: 'USD' }], { asks: USD, words: '$180k-$200k USD', want: { amounts: [180000, 200000], ...USD }, tier: { n: 0, ...USD } }, { note }).value;
   assert.deepEqual([usd(250000, 270000), usd(190000, 210000), usd(150000, 170000)], ['260000 USD', '200000 USD', '170000 USD']);
 });
 
 test('the person\'s own words win: their rule sets the number, a floor never bends, and a rule code cannot check is asked', () => {
   const note = 'I want 150k CAD base. Ask for the number in the range closest to that.';
-  const rule = (min, max, amount) => on([cad(min, max)], { words: ['I want 150k CAD base', 'closest to that'], amount }, { note });
+  const rule = (min, max, amount) => on([cad(min, max)], { words: note, amount }, { note });
   assert.equal(rule(160000, 190000, 160000).value, '160000 CAD');
   assert.equal(rule(140000, 180000, 150000).value, '150000 CAD');
   assert.match(rule(160000, 190000, 160000).from, /by your words: .*closest to that.*posted 160,000–190,000 CAD/);
   assert.ok(rule(160000, 190000, 165000).ask, 'a number that is neither theirs nor the posted low, middle or top');
   const firm = 'I want 150k CAD, never under 140k.';
-  const floor = (min, max) => on([cad(min, max)], { words: ['I want 150k CAD, never under 140k'], floor: 140000 }, { note: firm });
+  const floor = (min, max) => on([cad(min, max)], { words: 'I want 150k CAD, never under 140k', floor: 140000 }, { note: firm });
   assert.equal(floor(120000, 145000).value, '145000 CAD');
   assert.match(floor(110000, 130000).ask, /stops at 130,000 CAD, under the 140,000 you won't go below/);
 });
@@ -78,7 +78,7 @@ test('a pay that only prose gives has no numbers of its own: the ends are the wr
 
 test('a reading that the note or the posting does not hold is no reading', () => {
   const ask = (over, more) => on([cad(140000, 180000)], over, more).ask;
-  assert.ok(ask({ words: ['I want 190k CAD'] }), 'words the note does not have');
+  assert.ok(ask({ words: 'I want 190k CAD' }), 'words the note does not have');
   assert.ok(ask({ want: { amounts: [190000], ...CAD } }), 'a number the words do not have');
   assert.ok(ask({ tier: { n: 3, ...CAD } }), 'a tier the posting does not have');
   assert.ok(ask({ tier: { words: 'from 200,000 CAD', min: 200000, max: null, ...CAD } }, { desc: 'We pay well.' }), 'a pay the text does not have');
@@ -86,17 +86,24 @@ test('a reading that the note or the posting does not hold is no reading', () =>
   assert.equal(on([cad(140000, 180000)], { words: null }).never, true, 'the note gives no pay');
 });
 
-test('a reading against what the words themselves say is asked', () => {
-  const said = (words, want = CAD, amounts = [150000]) => on([], { words: [words], want: { amounts, ...want }, asks: want, tier: 'none' }, { note: words });
+test('a reading that the field\'s label, the person\'s clause or the posting contradicts is asked; a clause with no currency is asked about once, in general', () => {
+  const USD = { ...CAD, currency: 'USD' };
+  const posted = [cad(140000, 180000)];
+  // the same target and posting each time, and what the writer read
+  const reads = (label, over = {}, note = NOTE) => on(posted, over, { q: { ...FIELD, label }, note });
+  assert.equal(reads('Desired annual base salary (CAD)').value, '160000 CAD');
+  assert.ok(reads('Desired annual base salary (USD)').ask, 'a USD field read as CAD');
+  assert.ok(reads('Hourly rate (CAD)').ask, 'an hourly field read as yearly');
+  const two = 'Toronto 150k CAD base, SF 110k USD base';
+  assert.ok(reads('Desired salary (USD)', { asks: USD, words: two, want: { amounts: [150000], ...USD } }, two).ask, 'the CAD number with the USD of the other city');
+  for (const note of ['I want 150k base', 'about $150k']) assert.equal(reads('Desired salary', { words: note }, note).never, true, `a currency that "${note}" does not say`);
+  const said = (words, want = CAD, amounts = [150000]) => on([], { words, want: { amounts, ...want }, asks: want, tier: 'none' }, { note: words });
   assert.ok(said('I want 150k USD').ask, 'USD read as CAD');
-  assert.ok(said('$85 an hour', CAD, [85]).ask, 'an hourly rate read as a yearly one');
-  assert.ok(said('150k TC').ask, 'total pay read as base');
-  const posted = payOf('The pay range is $45 - $60 per hour.');
-  assert.ok(on(posted, { tier: { n: 0, min: 45, max: 60, ...CAD } }).ask, 'a posted hourly rate read as a yearly one');
-  // words that name none of them, or several, leave it to the reading
-  assert.equal(said('about $150k').value, '150000 CAD');
-  assert.equal(said('150k CAD in Canada, 180k USD in the US').value, '150000 CAD');
-  assert.equal(said('$85 an hour, or 150k a year', { ...CAD, period: 'hour' }, [85]).value, '85 CAD per hour');
+  assert.ok(said('85 CAD an hour', CAD, [85]).ask, 'an hourly rate read as a yearly one');
+  assert.ok(said('85 CAD an hour, or 150k a year', { ...CAD, period: 'hour' }).ask, 'the yearly number with the hour');
+  assert.ok(said('150k CAD TC').ask, 'total pay read as base');
+  assert.equal(said('150k cad').value, '150000 CAD');
+  assert.ok(on(payOf('The pay range is $45 - $60 per hour.'), { tier: { n: 0, min: 45, max: 60, ...CAD } }).ask, 'a posted hourly rate read as a yearly one');
 });
 
 test('a dropdown gets the choice that holds the number, a number field gets digits, and no clear choice is asked', () => {
@@ -169,7 +176,7 @@ test('a changed note, or a changed posting, sends each form that waits back to t
   const set = J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'Backend roles in Toronto. I want 170k CAD base.')).json;
   assert.deepEqual(set.payAgain, [a.key, b.key]);
   assert.equal(paid(a), undefined, 'the old number is on no form');
-  const again = round((j) => pick({ words: ['I want 170k CAD base'], want: { amounts: [170000], ...CAD }, tier: { n: 0, ...CAD } }));
+  const again = round((j) => pick({ words: 'I want 170k CAD base', want: { amounts: [170000], ...CAD }, tier: { n: 0, ...CAD } }));
   assert.deepEqual(again.waiting, [a.key, b.key]);
   assert.deepEqual([paid(a), paid(b)], ['170000 CAD', '140000 CAD']);
   const s = store.loadState();
@@ -223,7 +230,7 @@ test('a note that changes while a filled form waits in its tab: the person hears
   J('ask', 'approval', '--key', b.key);
   const now = J('approve', b.key, '--submit-now');
   assert.deepEqual([now.code, now.json.why], [4, 'sheet_changed']);
-  round((j) => pick({ words: ['I want 170k CAD base'], want: { amounts: [170000], ...CAD }, tier: { n: 0, ...CAD } }));
+  round((j) => pick({ words: 'I want 170k CAD base', want: { amounts: [170000], ...CAD }, tier: { n: 0, ...CAD } }));
   assert.deepEqual([paid(b), jobNow(b).fillReady, store.loadState().approvals[b.key]], ['170000 CAD', null, undefined]);
 });
 
@@ -258,13 +265,14 @@ test('a pay with no currency is asked once for every form, and the answer goes i
   prefs.setNote('Backend roles in Toronto. I want 150k.');
   const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
   put(...jobs, jobAt(3, [], { questions: [{ ...FIELD, required: false }] }));
-  round((j) => ({ ...usual(j), words: ['I want 150k'], want: { amounts: [150000], ...CAD, currency: null } }));
+  round((j) => ({ ...usual(j), words: 'I want 150k', want: { amounts: [150000], ...CAD } })); // a currency the note does not say
   const card = J('ask', 'facts').json;
   assert.equal(card.cards ? card.cards.flatMap((c) => c.questions).length : card.questions.length, 1, 'one question, though two forms need it');
   const id = Object.keys(store.loadState().factPlan)[0];
+  assert.match(J('facts', 'answer', id, '$150k base').json.error, /which dollars/);
   assert.equal(J('facts', 'answer', id, '150k CAD base').code, 0);
   assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
-  round((j) => pick({ words: ['150k CAD base'], tier: j.pay.length ? { n: 0, ...CAD } : 'none' }));
+  round((j) => pick({ words: '150k CAD base', tier: j.pay.length ? { n: 0, ...CAD } : 'none' }));
   assert.deepEqual(jobs.map(paid), ['160000 CAD', '150000 CAD']);
 });
 

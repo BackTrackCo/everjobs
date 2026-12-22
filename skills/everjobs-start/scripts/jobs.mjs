@@ -37,6 +37,7 @@ import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageReques
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
 import { WANTED_PAY, payText } from './lib/pay.mjs';
+import { amountsIn, saysCurrency } from './lib/values.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -400,7 +401,10 @@ function releaseStage(key) {
 }
 
 // Pay has one place, the note. Its line says what they answered, in their words.
-const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
+const payLine = (words) => {
+  if (amountsIn(words).length && !saysCurrency(words)) throw new Error('this pay names no currency ("$" is many): ask which dollars, or which currency, and save it with its code ("150k USD base")');
+  return `Pay to ask for on forms: ${String(words).trim()}`;
+};
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const PAY_NEXT = 'the writer reads the pay for each form from the note: J write-prompt --round, then J write-result --round --result <file>';
 // The note changed: the forms whose pay rests on it go back to the writer.

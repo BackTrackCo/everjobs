@@ -26,10 +26,6 @@ export function dateIn(v, format) {
 export const PERIODS = ['year', 'month', 'two_weeks', 'week', 'day', 'hour'];
 export const BASES = ['base', 'total'];
 export const isCurrency = (c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c) && Intl.supportedValuesOf('currency').includes(c);
-// The currencies a sign can stand for. A bare dollar sign is any dollar.
-const SIGNS = { $: /^(USD|CAD|AUD|NZD|SGD|HKD|MXN|TWD)$/, US$: /^USD$/, CA$: /^CAD$/, C$: /^CAD$/, A$: /^AUD$/, AU$: /^AUD$/, NZ$: /^NZD$/, S$: /^SGD$/, HK$: /^HKD$/, MX$: /^MXN$/, NT$: /^TWD$/, R$: /^BRL$/, '€': /^EUR$/, '£': /^GBP$/, '¥': /^(JPY|CNY)$/, '₹': /^INR$/ };
-const signFits = (sign, currency) => Boolean(SIGNS[sign] && SIGNS[sign].test(currency));
-const PERIOD_WORDS = { year: /^(?:\/|per|a|an|each)?\s*(?:year|yr|annum|annual|annually|yearly)$/, month: /^(?:\/|per|a|each)?\s*(?:month|mo|monthly)$/, two_weeks: /^(?:every|per)?\s*two weeks$|^bi-?weekly$/, week: /^(?:\/|per|a|each)?\s*(?:week|wk|weekly)$/, day: /^(?:\/|per|a|each)?\s*(?:day|daily)$/, hour: /^(?:\/|per|an|each)?\s*(?:hour|hr|hourly)$/ };
 // Every amount written in a text, as numbers: "150k" is 150000, "150,000.00", "150.000" and "150 000" are read by their groups.
 const AMOUNT = /\d+(?:[.,\s'\u2019]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?/g;
 export function amountsIn(v) {
@@ -41,39 +37,32 @@ export function amountsIn(v) {
     return Number(whole) * (/^\s?k\b/i.test(t.slice(m.index + m[0].length)) ? 1000 : 1);
   });
 }
-// The words and signs beside the amounts: "$150,000 CAD per year" has "$", "CAD" and "per year".
-const beside = (v) => text(v).replace(AMOUNT, ' ').replace(/(^|\s)k\b/gi, ' ').replace(/[(),]/g, ' ').match(/(?:[A-Z]{0,2}[$])|[€£¥₹]|\/\s*[a-z]+|(?:per|a|an|each|every)\s+(?:two\s+)?[a-z]+|[^\s$€£¥₹/]+/gi) || [];
-const markOf = (w) => { const u = w.toUpperCase(); return SIGNS[u] || isCurrency(u) ? u : null; };
-const sameMark = (a, b) => a === b || signFits(a, b) || signFits(b, a);
-// The currency, the period and base or total pay that a text itself names ("$85 an hour", "250k TC"), against how somebody read it. A text
-// that names none of them, or more than one, leaves the reading open.
-export function fitsWords(words, u) {
-  const t = text(words);
-  const marks = (t.match(/(?:\b[A-Z]{1,2})?\$|[€£¥₹]|\b[A-Z]{3}\b/g) || []).filter((m) => SIGNS[m] || isCurrency(m));
-  const after = [...t.matchAll(AMOUNT)].map((m) => /^\s?(?:k\b)?\s*(?:[A-Z]{3}\b)?\s*(\/\s*[a-z]+|(?:per|an?|each|every)\s+(?:two\s+)?[a-z]+|[a-z-]+ly\b)/i.exec(t.slice(m.index + m[0].length))).filter(Boolean).map((m) => m[1].toLowerCase().replace(/\s+/g, ' '));
-  const periods = PERIODS.filter((p) => after.some((w) => PERIOD_WORDS[p].test(w)));
-  const bases = [/\bbase\b/i.test(t) && 'base', /\b(?:total|tc|ote)\b/i.test(t) && 'total'].filter(Boolean);
-  return (!marks.length || marks.some((m) => sameMark(m, u.currency))) && (!periods.length || periods.includes(u.period)) && (!bases.length || bases.includes(u.basis));
+// What a text itself names: its currencies, periods, and base or total pay, each as the list of what it can stand for (a bare "$" is any dollar).
+// `code` counts in small letters too ("150k cad").
+const SIGNS = { $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN', 'TWD'], US$: ['USD'], CA$: ['CAD'], C$: ['CAD'], A$: ['AUD'], AU$: ['AUD'], NZ$: ['NZD'], S$: ['SGD'], HK$: ['HKD'], MX$: ['MXN'], NT$: ['TWD'], R$: ['BRL'], '€': ['EUR'], '£': ['GBP'], '¥': ['JPY', 'CNY'], '₹': ['INR'] };
+const per = (word, short) => new RegExp(`(?<!semi[ -]|bi[ -])\\b(?:${word})\\b|(?:/|\\bper|\\ban?)\\s*${short}\\b`, 'i');
+const PERIOD = { year: per('year|yearly|annum|annual|annually', 'yr'), month: per('month|monthly', 'mo'), two_weeks: /\bbi[ -]?week(?:ly)?\b|\b(?:two|2) weeks?\b/i, week: per('week|weekly', 'wk'), day: per('day|daily', 'day'), hour: per('hour|hourly', 'hr') };
+const BASIS = { base: /\bbase\b/i, total: /\b(?:total|tc|ote)\b/i };
+export function named(v, code = '') {
+  const t = text(v).replace(/_/g, ' ');
+  const marks = t.match(/(?<![a-z])(?:[a-z]{0,2}\$|[a-z]{3}(?![a-z]))|[€£¥₹]/gi) || [];
+  const has = (words) => Object.keys(words).filter((k) => words[k].test(t)).map((k) => [k]);
+  return { currency: marks.map((m) => SIGNS[m.toUpperCase()] || (isCurrency(m) || m.toUpperCase() === code ? [m.toUpperCase()] : null)).filter(Boolean), period: has(PERIOD), basis: has(BASIS) };
 }
-// The pay of the sheet against what the field shows: one amount, the same number, and each currency, period or base/total word next to
-// it must be the sheet's. Any other word is a no.
-function sameMoney(want, got) {
-  const amounts = amountsIn(got);
-  if (amounts.length !== 1 || amounts[0] !== want.amount) return false;
-  return beside(got).every((w) => {
-    const word = w.toLowerCase().replace(/\s+/g, ' ');
-    const mark = markOf(w);
-    return mark ? sameMark(mark, want.currency) : PERIOD_WORDS[want.period].test(word) || word === want.basis || (want.basis === 'base' && word === 'salary');
-  });
+// A text says which currency its pay is in: a code, or a sign that only one currency has.
+export const saysCurrency = (v, code) => named(v, code).currency.some((c) => c.length === 1);
+// A text against somebody's reading of it: of each kind it names nothing, or the reading's (`every`: and nothing else).
+export function fits(v, unit, how = 'some') {
+  const its = named(v, unit.currency);
+  return ['currency', 'period', 'basis'].every((k) => !its[k].length || its[k][how]((x) => x.includes(unit[k])));
 }
-// An amount the person typed for this form ("150000"): the same amounts, and no word they did not write. A field may put its own currency
-// sign before an amount they gave with none.
-function sameTypedMoney(want, got) {
-  const mine = beside(want);
-  const marks = mine.map(markOf).filter(Boolean);
-  const words = mine.map((w) => w.toLowerCase());
-  return amountsIn(want).length > 0 && amountsIn(want).join() === amountsIn(got).join()
-    && beside(got).every((w) => (markOf(w) ? !marks.length || marks.some((m) => sameMark(m, markOf(w))) : words.includes(w.toLowerCase())));
+// The pay of the sheet, or an amount the person typed for this form, against what the field shows: the same amounts, and no currency, period
+// or base/total that is not the sheet's. A field may put its own currency beside an amount typed with none.
+function sameMoney({ value, pay }, got) {
+  const [mine, its] = [pay && !pay.choice ? { currency: [[pay.currency]], period: [[pay.period]], basis: [[pay.basis]] } : named(value), named(got)];
+  const amounts = pay && !pay.choice ? [pay.amount] : amountsIn(value);
+  return amounts.length > 0 && amounts.join() === amountsIn(got).join()
+    && Object.keys(its).every((k) => (k === 'currency' && !mine[k].length) || its[k].every((x) => mine[k].some((m) => m.some((c) => x.includes(c)))));
 }
 
 // One field of the sheet against what the form shows for it.
@@ -81,8 +70,7 @@ const TICKED = /^(true|checked|yes|on)$/i;
 export function sameValue(field, got) {
   if (got === undefined || got === null) return false;
   if (field.tag === 'ack' && field.value === 'checked') return got === true || TICKED.test(text(got));
-  if (field.pay && !field.pay.choice) return sameMoney(field.pay, got);
   if (text(got) === text(field.value)) return true;
-  if (field.kind === 'money') return sameTypedMoney(field.value, got);
+  if (field.kind === 'money') return sameMoney(field, got);
   return field.kind === 'phone' && samePhone(field.value, got);
 }

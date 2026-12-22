@@ -1,20 +1,17 @@
-import { BASES, PERIODS, amountsIn, fitsWords, isCurrency } from './values.mjs';
+import { BASES, PERIODS, amountsIn, fits, isCurrency, named, saysCurrency } from './values.mjs';
 
 // Pay, typed. A posting's pay is read once, when the posting comes in, into `job.pay`: a list of tiers {min, max, currency, period, basis,
 // where}, each part as the source gives it in a field of its own and null when it does not. A tier that a posting names in prose (a pay line, the
 // title of a Greenhouse range) also keeps those words as `text`. One that only prose gives has no numbers: the writer reads them, with the words
 // around them (`line`: "starting at", "up to").
 
-// The period names that boards and searches give in a field: "per-year-salary", "1 YEAR", "hourly".
-const PERIOD_NAMES = { year: 'year', yearly: 'year', annual: 'year', annually: 'year', month: 'month', monthly: 'month', 'bi week': 'two_weeks', '2 week': 'two_weeks', '2 weeks': 'two_weeks', biweekly: 'two_weeks', week: 'week', weekly: 'week', day: 'day', daily: 'day', hour: 'hour', hourly: 'hour' };
-const periodOf = (raw) => PERIOD_NAMES[String(raw || '').toLowerCase().replace(/^per-|-(?:salary|wage)$/g, '').replace(/[-_]/g, ' ').replace(/^1 /, '').trim()] || null;
 const PER = { year: '', month: ' per month', two_weeks: ' per two weeks', week: ' per week', day: ' per day', hour: ' per hour' };
 const amount = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 const rangeText = (t) => (t.min !== null && t.max !== null ? (t.min === t.max ? `${t.min}` : `${t.min}-${t.max}`) : t.min !== null ? `${t.min}+` : `up to ${t.max}`);
 
-// One tier from a source's own fields, or null when it gives no amount. A unit code has no name for (a price for a project) stays in the words.
+// One tier from a source's own fields (a period as "per-year-salary", "1 YEAR", "hourly"), or null when it gives no amount. A unit code has no name for (a price for a project) stays in the words.
 export function typedTier({ min, max, currency, period, basis = null, where = null }) {
-  const t = { min: amount(min), max: amount(max), currency: null, period: periodOf(period), basis, where: where ? String(where).trim() : null };
+  const t = { min: amount(min), max: amount(max), currency: null, period: ((named(period).period[0] || [])[0]) || null, basis, where: where ? String(where).trim() : null };
   if (t.min === null && t.max === null) return null;
   const code = String(currency || '').trim().toUpperCase();
   if (isCurrency(code)) t.currency = code;
@@ -51,17 +48,17 @@ function tierPicked(p, job) {
   return [min, max].every((v) => v === null || its.has(v)) ? { min, max, words } : null;
 }
 // The number for one required field that asks what pay the person wants. `pick` is the writer's reading (writing.mjs PAY_RULE): what the field
-// asks, the person's own words and the numbers in them, and the posted tier for this job's place. Code checks each part against the note and
+// asks, the one clause of the person's note with their pay and the numbers in it, and the posted tier for this job's place. Code checks each part against the note and
 // the tiers, and does the arithmetic: the higher of the person's top number and the middle of the tier, never above the tier's top. With no
-// tier, the person's number. Never a conversion. Returns {value, pay, from}, `{never: true}` when the note gives no whole pay, or {ask} with what the person must settle.
+// tier, the person's number. Never a conversion. Returns {value, pay, from}, `{never: true}` when the note gives no pay with its currency, or {ask} with what the person must settle.
 export function payFor(q, pick, job, note = '') {
   const tiers = job.pay || [];
   if (!pick || typeof pick !== 'object') return { ask: UNREAD };
   if (clean(pick.hold)) return { ask: clean(pick.hold) };
-  const words = [].concat(pick.words ?? []).map(clean).filter(Boolean);
-  if (!words.length) return { never: true };
-  if (!words.every((w) => clean(note).includes(w))) return { ask: UNREAD };
-  const theirs = amountsNamed(words.join(' ; '));
+  const words = clean(pick.words);
+  if (!words) return { never: true };
+  if (!clean(note).includes(words)) return { ask: UNREAD };
+  const theirs = amountsNamed(words);
   const want = pick.want || {};
   const floor = pick.floor ?? null;
   const ruled = pick.amount ?? null;
@@ -69,9 +66,9 @@ export function payFor(q, pick, job, note = '') {
   if (!mine.every((n) => amount(n) !== null && theirs.has(n))) return { ask: UNREAD };
   const asks = unitOf(pick.asks);
   const given = mine.length ? unitOf(want) : asks; // a rule with no number of their own ("the middle of the range") is in the unit of the range
-  if (!asks || !fitsWords(q.label, asks)) return { ask: 'I could not tell which currency or period this field wants' };
-  if (!given) return { never: true };
-  if (mine.length && !fitsWords(words.join(' ; '), given)) return { ask: UNREAD };
+  if (!asks || !fits(q.label, asks)) return { ask: 'I could not tell which currency or period this field wants' };
+  if (!given || (mine.length && !saysCurrency(words, given.currency))) return { never: true };
+  if (mine.length && !fits(words, given, 'every')) return { ask: UNREAD };
   const apart = unlike(asks, given);
   if (apart) return { ask: `this form asks for pay ${apart[0]} and you gave yours ${apart[1]}` };
   let tier = null;
@@ -81,7 +78,7 @@ export function payFor(q, pick, job, note = '') {
     // what the source gave in a field of its own wins; the writer reads the rest from the posting's words
     if (['currency', 'period', 'basis'].some((k) => t[k] && pick.tier[k] && t[k] !== pick.tier[k])) return { ask: UNREAD };
     const unit = unitOf({ currency: t.currency || pick.tier.currency, period: t.period || pick.tier.period, basis: t.basis || pick.tier.basis });
-    if (!unit || !fitsWords(t.text || t.words, unit)) return { ask: 'I could not tell the currency or the period of the posted pay' };
+    if (!unit || !fits(t.text || t.words, unit)) return { ask: 'I could not tell the currency or the period of the posted pay' };
     const far = unlike(asks, unit);
     if (far) return { ask: `this form asks for pay ${far[0]} and the posted pay is ${far[1].replace(/^as /, '')}` };
     tier = t;
@@ -98,7 +95,7 @@ export function payFor(q, pick, job, note = '') {
   if (floor !== null && n < floor) return { ask: `${ruled !== null ? `your rule gives ${say(n)}` : `the posted pay stops at ${say(high)}`} ${unit}, under the ${say(floor)} you won't go below` };
   const range = tier && (low === high ? say(low) : high === null ? `pay from ${say(low)}` : low === null ? `pay up to ${say(high)}` : `${say(low)}–${say(high)}`);
   const where = low === high || low === null ? 'the' : n === high ? 'the top of the' : high === null ? 'the start of the' : 'the middle of the';
-  const from = ruled !== null ? `by your words: "${words.join('" and "')}"${tier ? `; posted ${range} ${unit}` : ''}`
+  const from = ruled !== null ? `by your words: "${words}"${tier ? `; posted ${range} ${unit}` : ''}`
     : !tier ? `your number; ${tiers.length ? 'no posted range is for this place' : 'no pay is posted'}`
       : n === top ? `your number; posted ${range} ${unit}` : `${where} posted ${range} ${unit}; you want ${say(top)}`;
   const pay = { amount: n, ...asks, ...(mine.includes(n) ? {} : { reckoned: true }) };

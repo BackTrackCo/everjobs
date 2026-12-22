@@ -23,6 +23,7 @@ import { buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { WANTED_PAY } from './pay.mjs';
 import { addToNote } from './prefs.mjs';
+import { saysCurrency } from './values.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
@@ -105,7 +106,6 @@ const copyOffLine = (p, u = p.unattended) => {
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
 const PAY_Q = /salary|pay|compensation|remuneration/i;
 // A pay with no currency says too little for the note: the next form that requires a pay asks for it once, for every form.
-const NAMES_CURRENCY = /[$€£¥₹]|\b[A-Z]{3}\b/;
 const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
 // The posted pay was a text. It stays, in the same words, as a pay that is only words, until the posting is read again; `payWas` keeps the job's
 // hash, so no job looks changed for it (dedupe.mjs).
@@ -301,7 +301,7 @@ export const ITEMS = [
       const { entries } = loadAnswers();
       const profile = readProfile();
       const pay = payFact(profile);
-      const gone = pay && (oneFormPay(pay, entries) ? 'you gave it for one form' : !NAMES_CURRENCY.test(pay) && 'it names no currency');
+      const gone = pay && (oneFormPay(pay, entries) ? 'you gave it for one form' : !saysCurrency(pay) && 'it names no currency');
       if (pay) {
         if (!gone) addToNote(`Pay to ask for on forms: ${pay}, by the year.`);
         delete profile.facts.salary_expectation;
