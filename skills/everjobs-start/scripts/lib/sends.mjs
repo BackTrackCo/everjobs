@@ -8,7 +8,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
-import { OTHER_VALUE, mayReword, rewordKey } from './sheet.mjs';
+import { sourceOf } from './sheet.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
@@ -56,6 +56,14 @@ function rowsOf(read, known) {
     if (mine.every((m) => m.length === 1)) rows = [...rows.filter((r) => !mine.flat().includes(r)), { id: f.id, label: f.label, parts: f.parts.map((p, i) => ({ name: p.name, value: mine[i][0].value })) }];
   }
   return rows;
+}
+const OTHER_VALUE = 'the form shows another value';
+// The one value a site may spell its own way: the saved city ("Toronto, Ontario, Canada" for "Toronto, ON"). A yes to anything else, such as a
+// typed answer or a draft, covers that exact text.
+function isCity(job, id) {
+  const q = (job.questions || []).find((x) => x.id === id);
+  const f = job.sheet.fields.find((x) => x.id === id);
+  return Boolean(q && f) && f.tag === 'fact' && (sourceOf(job, q) || {}).source === 'location' && !(q.options || []).length;
 }
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
 // (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
@@ -106,17 +114,17 @@ export function checkFilled(state, job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const settled = (f, text) => mayReword(job, { id: f.id, why: OTHER_VALUE, shown: text }) && state.settledTexts.some((w) => w.key === rewordKey(job, f) && w.want === f.value && w.shown === text);
+  const settled = (f, text) => isCity(job, f.id) && state.settledTexts.some((w) => w.want === f.value && w.shown === text);
   const r = readBack(job.sheet, read, { file: h.file, live: h.live, settled });
   if (r.ok) Object.assign(h, { site: r.site, as: r.as });
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }
-// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A text
-// that may be the site's own words for the value goes to the main session first, once for each job, and is no try: this step ends, and the next
-// handout fills it. The main session's yes (`J sheet same`) is kept in `state.settledTexts`, for both texts as they are.
+// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A city
+// in the site's own words goes to the main session first, once for each job, and is no try: this step ends, and the next handout fills it. The main
+// session's yes (`J sheet same`) is kept in `state.settledTexts`, for both texts as they are, so another saved city needs its own.
 export function formDiffers(job, filled) {
   const known = (f) => { const w = (job.reworded || {})[f.id]; return Boolean(w) && w.want === f.want && w.shown === f.shown; };
-  if (filled.fields.every((f) => mayReword(job, f)) && !filled.fields.every(known)) {
+  if (filled.fields.every((f) => f.shown && f.why === OTHER_VALUE && isCity(job, f.id)) && !filled.fields.every(known)) {
     for (const f of filled.fields) (job.reworded ||= {})[f.id] = { want: f.want, shown: f.shown };
     job.inFlight = null;
     return { ...filled, reworded: true, next: 'this step is over: change nothing, do not click submit, and return status "reworded" with these fields' };

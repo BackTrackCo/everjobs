@@ -287,6 +287,8 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
     }
     const mine = j.options.length ? j.options.find((o) => o === value) || j.options.find((o) => norm(o) === norm(value)) : value;
     if (!mine) { needsMapping.push(j.key); continue; }
+    // The saved fact fills this field. A second copy as this job's own answer would stay when the person changes the fact.
+    if (g.factKey && !j.options.length && !hasParts(j) && mine === factValueOf(g, given)) continue;
     addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };

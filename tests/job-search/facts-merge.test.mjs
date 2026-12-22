@@ -184,6 +184,16 @@ test('a form\'s option picked for a saved fact fills that form; after the fact c
   assert.equal(fieldOf(c, 'Location (City)'), undefined, 'the old pick never fills a form after the move');
 });
 
+test('a city typed on the card is the saved fact on the form that asked, so a move changes that form too', () => {
+  reset();
+  const a = prepared(48, 'Acme Placeholder', [q('Location (City)')]);
+  J('ask', 'facts');
+  assert.equal(J('facts', 'answer', 'fact:location', 'Toronto, ON').code, 0);
+  assert.equal(fieldOf(a, 'Location (City)'), 'Toronto, ON');
+  assert.equal(J('fact', 'set', 'location', 'Ottawa, ON').code, 0);
+  assert.equal(fieldOf(a, 'Location (City)'), 'Ottawa, ON');
+});
+
 test('"Not now" saves nothing and the job waits; the page\'s Skip label skips the job', () => {
   reset();
   const a = prepared(24, 'Acme Placeholder', [q('Current company')]);

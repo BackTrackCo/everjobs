@@ -42,7 +42,7 @@ export function samePosting(ep, page) {
   const own = ep.token ? { ats: ep.system, token: ep.token, jobId: ep.jobId } : parseBoardUrl(ep.url);
   const its = parseBoardUrl(page);
   if (!own || !own.jobId) return null;
-  return Boolean(its) && its.ats === own.ats && String(its.jobId) === String(own.jobId) && (!its.token || !own.token || its.token === own.token);
+  return Boolean(its) && its.ats === own.ats && String(its.jobId) === String(own.jobId) && (!its.token || !own.token || its.token.toLowerCase() === own.token.toLowerCase());
 }
 
 export function hostedUrl({ ats, region = 'us', token, jobId }) {
