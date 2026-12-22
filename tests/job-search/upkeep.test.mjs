@@ -267,23 +267,24 @@ test('an install from before: a pay with no currency keeps its words in the note
   assert.equal(readProfile().facts.salary_expectation, undefined);
 });
 
-test('an install from before: a posted pay kept as text reads the same, and a board that gives it as data makes no job look changed', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
+test('an install from before: a posted pay kept as text reads the same, and only a board that gives the same pay leaves the job unchanged', () => {
   const read = { url: 'https://jobs.lever.co/acme/1', ats: 'lever', board: 'lever:acme', sourceId: '1', title: 'Engineer', company: 'Acme', city: 'Toronto', region: '', country: '', remote: false, type: '', applyLinks: [], desc: 'Build.', place: 'toronto' };
-  const old = (over) => ({ ...read, key: read.url, status: 'reviewed', mark: 'fit', fit: 90, salary: '98000-115000 CAD', warnings: [], parked: null, firstSeen: new Date().toISOString(), ...over });
+  const old = (over) => ({ ...read, key: read.url, status: 'reviewed', mark: 'fit', fit: 90, salary: '100000-150000 CAD', warnings: [], parked: null, firstSeen: new Date().toISOString(), ...over });
   // the hash as the old version made it, over the pay text
-  const hash = dedupe.contentHash({ ...old(), payWas: '98000-115000 CAD' });
+  const hash = dedupe.contentHash({ ...old(), pay: [{ text: '100000-150000 CAD' }] });
   const key = dedupe.normalizeUrl(read.url);
-  store.updateState((s) => { s.jobs = { [key]: old({ key, hash, reviewedHash: hash }) }; });
-  J('start', 'status');
   const now = () => store.loadState().jobs[key];
-  assert.deepEqual([now().salary, payText(now().pay), now().hash], [undefined, '98000-115000 CAD', hash]);
-  const sweep = (min, max) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...read, pay: [{ min, max, currency: 'CAD', period: 'year', basis: null, where: null }] }], new Date().toISOString()); });
-  sweep(98000, 115000);
-  assert.deepEqual([now().pay[0].min, now().hash, store.reviewStale(now())], [98000, hash, false], 'the same pay: no new review');
-  sweep(98000, 125000);
-  assert.equal(store.reviewStale(now()), true, 'another pay: reviewed again');
+  const stale = (min, max, currency) => {
+    reset();
+    writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
+    store.updateState((s) => { s.jobs = { [key]: old({ key, hash, reviewedHash: hash }) }; });
+    J('start', 'status');
+    assert.deepEqual([now().salary, payText(now().pay), now().hash], [undefined, '100000-150000 CAD', hash]);
+    store.updateState((s) => { dedupe.mergeJobs(s, [{ ...read, pay: [{ min, max, currency, period: 'year', basis: null, where: null }] }], new Date().toISOString()); });
+    assert.equal(now().pay[0].min, min);
+    return store.reviewStale(now());
+  };
+  assert.deepEqual([stale(100000, 150000, 'CAD'), stale(100000, 150000, 'USD'), stale(100000, 100000, 'CAD'), stale(100000, 180000, 'CAD')], [false, true, true, true]);
 });
 
 test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {

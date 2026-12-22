@@ -105,10 +105,10 @@ const copyOffLine = (p, u = p.unattended) => {
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
 const PAY_Q = /salary|pay|compensation|remuneration/i;
 const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
-// The posted pay was a text. It stays, in the same words, as a pay that is only words, until the posting is read again; `payWas` keeps the job's
-// hash, so no job looks changed for it (dedupe.mjs).
+// The posted pay was a text. It stays, in the same words, as a pay that is only words, until the posting is read again: the job's hash rests on
+// those words (dedupe.mjs), so a job is reviewed again only when its source now writes its pay another way.
 const oldPay = (j) => j.salary !== undefined;
-const typePay = (j) => { if (j.salary) Object.assign(j, { pay: [{ min: null, max: null, currency: null, period: null, basis: null, where: null, text: j.salary }], payWas: j.salary }); delete j.salary; };
+const typePay = (j) => { if (j.salary) Object.assign(j, { pay: [{ min: null, max: null, currency: null, period: null, basis: null, where: null, text: j.salary }] }); delete j.salary; };
 // A form from before each field had its own id: its answers, drafts and yeses are keyed by the label. They move to the ids, and the sheet
 // is built again.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
