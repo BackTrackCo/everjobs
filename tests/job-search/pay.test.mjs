@@ -33,7 +33,7 @@ test('the pay the writer picked goes on the form only when the form itself agree
   for (const label of ['Desired salary (CAD)', 'Desired salary in $', 'Salary, USD or CAD', 'Desired salary']) assert.equal(on(says(150000), { label }), '150000 CAD', label);
   for (const label of ['Desired salary (USD)', 'Desired salary in €']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
   // their words can give an answer with no number
-  assert.equal(on({ value: 'Negotiable', reason: 'you never give a number' }, list), 'Negotiable');
+  assert.equal(on({ value: 'Negotiable', amount: null, reason: 'you never give a number' }, list), 'Negotiable');
   assert.equal(on({ value: 'Negotiable' }, { label: 'Desired salary (USD)' }), 'Negotiable');
   assert.match(on({ ask: 'this job lists pay for two places' })[1], /two places/);
   for (const nothing of [undefined, {}, '150000', { amount: 150000 }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
