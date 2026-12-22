@@ -150,9 +150,13 @@ test('"pause" holds the intro emails too, with a yes or with the consent, until 
     assert.deepEqual([r.handout, r.refused], [null, 'sending_paused']);
     assert.match(r.say, /Sending is paused/);
   }
+  // and an email that waits is no work for the session, so nothing wakes it
+  const due = () => work.workList({ now: Date.now() }).items.filter((i) => i.reason === 'email_due').map((i) => i.waitsForPerson);
+  assert.deepEqual(due(), [true]);
   store.updateState((s) => { s.leads.push(lead(3)); });
   assert.equal(J('email', 'batch').json.drafts.length, 3);
   J('sending', 'resume');
+  assert.deepEqual(due(), [false]);
   assert.equal(J('email', 'next', '--unattended').json.handout.via, 'send');
 });
 
