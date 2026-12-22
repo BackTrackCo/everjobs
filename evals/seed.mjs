@@ -82,7 +82,7 @@ for (const id of [...ids(o.ready), ...ids(o.pay)]) {
   const p = byId(id);
   const asksPay = ids(o.pay).includes(id);
   store.updateState((s) => Object.assign(s.jobs[p.url], { status: asksPay ? 'shortlisted' : 'apply_ready', needsWriting: asksPay, fieldMap: FIELD_MAP, drafts: { why: `I have built payment and data services in Go and Python for years, and ${p.company} is where I want to do that next.` } }));
-  J('sheet', 'build', p.url, '--questions', file('questions.json', asksPay ? [...QUESTIONS, PAY] : QUESTIONS));
+  J('sheet', 'build', p.url, '--questions', file('questions.json', asksPay ? [...QUESTIONS, { ...PAY, label: p.payLabel || PAY.label }] : QUESTIONS));
   if (!asksPay) J('sheet', 'check', p.url);
 }
 

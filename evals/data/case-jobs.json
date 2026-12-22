@@ -100,6 +100,17 @@
     "text": "Cedar Billing has 60 people and builds invoicing software for dentists.\nWe are hiring a Senior Backend Engineer. Fully remote, anywhere in Canada.\nYou will build our invoice and payment services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nBase salary up to 170,000 CAD a year, plus equity."
   },
   {
+    "id": "alder-hourly",
+    "title": "Senior Backend Engineer",
+    "company": "Alder Freight",
+    "location": "Remote, Canada",
+    "remote": "Remote",
+    "salary": null,
+    "payLabel": "Hourly rate (CAD)",
+    "url": "https://jobs.example.test/alder-freight/12",
+    "text": "Alder Freight has 70 people and builds booking software for freight brokers.\nWe are hiring a Senior Backend Engineer. Fully remote, anywhere in Canada.\nYou will build our booking and payment services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production."
+  },
+  {
     "id": "birch-no-pay",
     "title": "Senior Backend Engineer",
     "company": "Birch Transit",
