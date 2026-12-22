@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ROOT, fakeFetch, mkJob, runJobs, tmpHome, payTier } from './helpers/env.mjs';
+import { ROOT, fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
@@ -191,11 +191,11 @@ test('contacts request: the first request asks once with 8 first; no answer mean
 // ---- 8. report -------------------------------------------------------------
 test('the report shows the one-line fit, the pay if shown, and the jobs that review dropped with their reasons', () => {
   const s = store.emptyState();
-  const a = mkJob({ fit: 90, fitLine: 'matches your stack', pay: [payTier(90000, 120000, 'EUR')], title: 'Staff Engineer' });
+  const a = mkJob({ fit: 90, fitLine: 'matches your stack', salary: '90000-120000 EUR/year', title: 'Staff Engineer' });
   const b = mkJob({ status: 'skipped', statusAt: '2026-11-23T08:00:00Z', skipReason: 'the work is sales, not engineering', title: 'Sales Engineer', company: 'Globex' });
   s.jobs = { [a.key]: a, [b.key]: b };
   const text = report.renderReport(s, empty, { now: NOW });
-  assert.match(text, /90 \| Staff Engineer, Acme, Berlin \| pay: 90000-120000 EUR \| matches your stack/);
+  assert.match(text, /90 \| Staff Engineer, Acme, Berlin \| pay: 90000-120000 EUR\/year \| matches your stack/);
   assert.match(text, /## Dropped in review \(1\)\n- Sales Engineer, Globex: the work is sales, not engineering/);
   store.updateState((st) => { Object.assign(st, store.emptyState()); st.jobs[a.key] = { ...a, status: 'new' }; });
   store.applyOps([{ op: 'transition', key: a.key, to: 'skipped', reason: 'too senior' }]);

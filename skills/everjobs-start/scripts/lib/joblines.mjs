@@ -1,5 +1,3 @@
-import { payText } from './pay.mjs';
-
 // One job as one short line for a message to the person: "Company, Title · Place · Pay". The first report's pick lists the jobs this
 // way.
 
@@ -24,4 +22,4 @@ const placeShort = (j) => {
   return at ? `${at} or remote` : 'Remote';
 };
 
-export const jobLine = (j) => [`${j.company}, ${j.title}`, placeShort(j), payShort(payText(j.pay))].filter(Boolean).join(' · ');
+export const jobLine = (j) => [`${j.company}, ${j.title}`, placeShort(j), payShort(j.salary)].filter(Boolean).join(' · ');

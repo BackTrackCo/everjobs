@@ -29,14 +29,13 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
-import { WANTED_PAY, payText } from './lib/pay.mjs';
 import { amountsIn, isPhone, saysCurrency } from './lib/values.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
@@ -124,7 +123,7 @@ export function reviewView(j) {
     // the whole place text of the board when the job has it (every place it lists), else the city and region
     place: [j.rawLocation || [j.city, j.region].filter(Boolean).join(', '), j.country].filter(Boolean).join(', ') || null,
     remote: j.remote === true,
-    pay: payText(j.pay) || null,
+    pay: j.salary || null,
     posted: j.posted || null,
     open: j.status === 'closed' ? 'no' : j.openConfirmed === true ? 'yes' : 'unknown',
     warnings: j.warnings || [],

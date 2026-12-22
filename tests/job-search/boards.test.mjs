@@ -3,14 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, fakeFetch, fixture } from './helpers/env.mjs';
-import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf as payTiers } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
-import { payText } from '../../skills/everjobs-start/scripts/lib/pay.mjs';
+import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
 import { normalizeUrl } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 import { ALLOWED_HOSTS, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
-
-// The pay of a posting as it prints, or null with none.
-const payOf = (text) => payText(payTiers(text)) || null;
-const paid = (j) => payText(j.pay) || null;
 
 test('board URLs parse for each host, including gh_jid pages', () => {
   assert.deepEqual(parseBoardUrl('https://boards.greenhouse.io/figma/jobs/123?gh_src=x'), { ats: 'greenhouse', region: 'us', token: 'figma', jobId: '123' });
@@ -149,7 +144,7 @@ test('a Greenhouse answer with entities inside its escaped HTML loses no entity,
 });
 
 test('a Greenhouse job takes its pay from its text: the salary after a pay word, not an earlier budget; none when the text names no pay', () => {
-  const read = (body, token) => paid(normalizeGreenhouse(body, { token, name: token, region: 'us' })[0]);
+  const read = (body, token) => normalizeGreenhouse(body, { token, name: token, region: 'us' })[0].salary;
   assert.equal(read(fixture('greenhouse-doordashcanada.json'), 'doordashcanada'), '$149,500 \u2014 $187,000 CAD', 'a range with no pay word next to it');
   const pay = fixture('greenhouse-pay.json');
   assert.equal(read(pay.raisin, 'raisin'), '$105,000 \u2014 $120,000 USD', 'the salary, not the development budget of $2,200 before it');
@@ -166,13 +161,13 @@ test('the pay of a posting text is a salary or nothing: no funding sum, stipend 
   assert.equal(payOf('The salary range is $240,000 - $300,000.'), '$240,000 - $300,000');
 });
 
-test('Ashby is asked for the pay, and a posting gives it as data', () => {
+test('Ashby is asked for the pay, and a posting gives it as salary', () => {
   assert.match(boardApiUrl({ ats: 'ashby', token: 'Linear' }), /posting-api\/job-board\/Linear\?includeCompensation=true$/);
   const mk = (compensation) => normalizeAshby({ jobs: [{ id: 'u1', title: 'Engineer', location: 'Remote', isListed: true, descriptionPlain: 'x', compensation }] }, { token: 'acme', name: 'Acme' })[0];
-  assert.equal(paid(mk({ scrapeableCompensationSalarySummary: '$200K - $280K', compensationTierSummary: '$200K to $280K plus equity' })), '$200K - $280K');
-  assert.equal(paid(mk({ compensationTierSummary: '$150K to $190K plus equity' })), '$150K to $190K');
-  assert.deepEqual(mk({ summaryComponents: [{ compensationType: 'Salary', minValue: 150000, maxValue: 190000, currencyCode: 'USD', interval: '1 YEAR' }] }).pay, [{ min: 150000, max: 190000, currency: 'USD', period: 'year', basis: 'base', where: null }]);
-  assert.equal(paid(mk(undefined)), null, 'no compensation: no pay, never a guess');
+  assert.equal(mk({ scrapeableCompensationSalarySummary: '$200K - $280K', compensationTierSummary: '$200K to $280K plus equity' }).salary, '$200K - $280K');
+  assert.equal(mk({ compensationTierSummary: '$150K to $190K plus equity' }).salary, '$150K to $190K plus equity');
+  assert.equal(mk({ summaryComponents: [{ compensationType: 'Salary', minValue: 150000, maxValue: 190000, currencyCode: 'USD', interval: '1 YEAR' }] }).salary, '150000-190000 USD/1 year');
+  assert.equal(mk(undefined).salary, null, 'no compensation: no pay, never a guess');
 });
 
 test('an Ashby job with a pay range for each area keeps every range, named by its area', () => {
@@ -184,12 +179,12 @@ test('an Ashby job with a pay range for each area keeps every range, named by it
     summaryComponents: [{ compensationType: 'Salary', minValue: 142200, maxValue: 216500, currencyCode: 'USD', interval: '1 YEAR' }],
   };
   const [j] = normalizeAshby({ jobs: [{ id: '2d3f9ad1-4471-4bf6-a13f-8a5636cacbc2', title: 'Langfuse - Senior Product Designer', location: 'Germany', isListed: true, descriptionPlain: 'x', compensation }] }, { token: 'clickhouse', name: 'ClickHouse' });
-  assert.equal(paid(j), 'US Premium (NYC, SF, LA, Seattle): 158000-216500 USD; All Other US Locations: 142200-194850 USD; Europe: 90000-160000 EUR');
+  assert.equal(j.salary, 'US Premium (NYC, SF, LA, Seattle): $158,000 \u2013 $216,500; All Other US Locations: $142,200 \u2013 $194,850; Europe: \u20ac90,000 \u2013 \u20ac160,000');
 });
 
 test('a Lever pay that is not by the year names its period', () => {
   // salaryRange of real Lever postings (anavationllc, lyrahealth, cscgeneration-2, 15five; 2026-12-05)
-  const pay = (salaryRange) => paid(normalizeLever([{ id: 'x', text: 'T', categories: {}, descriptionPlain: 'x', salaryRange }], { token: 'acme', name: 'Acme', region: 'us' })[0]);
+  const pay = (salaryRange) => normalizeLever([{ id: 'x', text: 'T', categories: {}, descriptionPlain: 'x', salaryRange }], { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
   assert.equal(pay({ interval: 'per-hour-wage', currency: 'USD', min: 20, max: 25 }), '20-25 USD per hour');
   assert.equal(pay({ max: 17000, min: 15000, currency: 'MXN', interval: 'per-month-salary' }), '15000-17000 MXN per month');
   assert.equal(pay({ min: 24, max: 28, currency: 'USD', interval: 'bi-week-salary' }), '24-28 USD per two weeks');
@@ -197,7 +192,7 @@ test('a Lever pay that is not by the year names its period', () => {
 });
 
 test('a pay by the hour, day, week, two weeks or month keeps its period, so the review never reads it as yearly', () => {
-  const gh = (text) => paid(normalizeGreenhouse({ jobs: [{ id: 7, title: 'Engineer', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0]);
+  const gh = (text) => normalizeGreenhouse({ jobs: [{ id: 7, title: 'Engineer', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
   // the pay of two audited Greenhouse postings (2026-12-05), by the hour and by the month
   const hourly = 'The base rate for this role is $85/hr. This range is posted in compliance with state and municipal law.';
   const monthly = 'Because the format of this role is flexible, compensation will be set based on role, duration, and experience. Expected range for part-time/contract roles is $5,000 - $20,000/month, full time $150,000 - $250,000/annual commensurate with experience.';
@@ -210,7 +205,7 @@ test('a pay by the hour, day, week, two weeks or month keeps its period, so the 
 });
 
 test('a weekly stipend keeps its period: after a list of the same pay in other currencies, or named in the phrase before the amount', () => {
-  const gh = (text) => paid(normalizeGreenhouse({ jobs: [{ id: 7, title: 'Fellow', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0]);
+  const gh = (text) => normalizeGreenhouse({ jobs: [{ id: 7, title: 'Fellow', company_name: 'Acme', location: { name: 'Toronto' }, content: `<p>${text}</p>` }] }, { token: 'acme', name: 'Acme', region: 'us' })[0].salary;
   // the pay line of the Anthropic Fellows postings (Greenhouse, saved 2026-12-05): "per week" comes after the last currency
   const fellows = gh('Compensation The expected base stipend for this role is 4,615 USD / 3,440 GBP / 6,470 CAD / 4,110 EUR per week, with an expectation of 40 hours per week, for 4 months.');
   assert.equal(fellows, '4,615 USD per week; 3,440 GBP per week; 6,470 CAD per week; 4,110 EUR per week');
@@ -269,12 +264,12 @@ test('Greenhouse pay comes from the pay box data, with the unit from its title; 
     job(4, [{ title: 'Annual Salary:', min_cents: 100, max_cents: 200, currency_type: 'USD' }]),
     job(5),
   ] }, { token: 'acme', name: 'Acme', region: 'us' });
-  assert.equal(paid(annual), 'Annual Salary: 320000-405000 USD', 'the box wins over the text');
-  assert.match(paid(hourly), /per hour/);
-  assert.match(paid(intern), /per hour/, 'a box under 1,000 with no unit in its title is by the hour');
-  assert.doesNotMatch(paid(intern), /46-46/, 'a box with one amount shows it once');
-  assert.match(paid(placeholder), /\$150,000 - \$190,000/, 'a $1 to $2 yearly placeholder falls back to the text');
-  assert.match(paid(none), /\$150,000 - \$190,000/, 'a job with no box falls back to the text');
+  assert.equal(annual.salary, 'Annual Salary: 320000-405000 USD', 'the box wins over the text');
+  assert.match(hourly.salary, /per hour/);
+  assert.match(intern.salary, /per hour/, 'a box under 1,000 with no unit in its title is by the hour');
+  assert.doesNotMatch(intern.salary, /46-46/, 'a box with one amount shows it once');
+  assert.match(placeholder.salary, /\$150,000 - \$190,000/, 'a $1 to $2 yearly placeholder falls back to the text');
+  assert.match(none.salary, /\$150,000 - \$190,000/, 'a job with no box falls back to the text');
 });
 
 test('a pay line ends at its period: "TOP performers" after it is not pay', () => {

@@ -11,7 +11,6 @@ import { importMatcher } from './dedupe.mjs';
 import { applyLinkOf } from './platforms.mjs';
 import { UNKNOWN_WORDS, alreadyApplied, pauseLine, readRecord, sentWords } from './sends.mjs';
 import { jobLine } from './joblines.mjs';
-import { payText } from './pay.mjs';
 import { payStale } from './sheet.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
@@ -192,7 +191,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const stateOf = (j) => (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
-    for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${(j.pay || []).length ? ` | pay: ${payText(j.pay)}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(j)}`);
+    for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(j)}`);
     const justSent = (j) => Boolean(j.send) && (!since || Date.parse(j.send.at) >= Date.parse(since));
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
@@ -281,7 +280,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push(`Searched for ${sr.role}${words}${searchedWhere(profile)}${fl}, from ${src('role') === 'resume' ? 'your resume' : 'what you told me'}; tell me to change it.`, '');
   }
   L.push(`## New jobs (${fresh.length})`);
-  for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${(j.pay || []).length ? ` | pay: ${payText(j.pay)}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);
+  for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);
   if (fresh.length > 20) L.push(`- and ${fresh.length - 20} more`);
   const okEp = (j) => Boolean(j.employerPosting);
   const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && okEp(j));

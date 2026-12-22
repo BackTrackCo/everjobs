@@ -8,7 +8,6 @@ const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { noteOf, setNote } = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
-const { payText } = await import('../../skills/everjobs-start/scripts/lib/pay.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
@@ -265,26 +264,6 @@ test('an install from before: a pay with no currency keeps its words in the note
   J('start', 'status');
   assert.match(noteOf(), /^Backend roles\.\n.*180000/);
   assert.equal(readProfile().facts.salary_expectation, undefined);
-});
-
-test('an install from before: a posted pay kept as text reads the same, and only a board that gives the same pay leaves the job unchanged', () => {
-  const read = { url: 'https://jobs.lever.co/acme/1', ats: 'lever', board: 'lever:acme', sourceId: '1', title: 'Engineer', company: 'Acme', city: 'Toronto', region: '', country: '', remote: false, type: '', applyLinks: [], desc: 'Build.', place: 'toronto' };
-  const old = (over) => ({ ...read, key: read.url, status: 'reviewed', mark: 'fit', fit: 90, salary: '100000-150000 CAD', warnings: [], parked: null, firstSeen: new Date().toISOString(), ...over });
-  // the hash as the old version made it, over the pay text
-  const hash = dedupe.contentHash({ ...old(), pay: [{ text: '100000-150000 CAD' }] });
-  const key = dedupe.normalizeUrl(read.url);
-  const now = () => store.loadState().jobs[key];
-  const stale = (min, max, currency) => {
-    reset();
-    writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
-    store.updateState((s) => { s.jobs = { [key]: old({ key, hash, reviewedHash: hash }) }; });
-    J('start', 'status');
-    assert.deepEqual([now().salary, payText(now().pay), now().hash], [undefined, '100000-150000 CAD', hash]);
-    store.updateState((s) => { dedupe.mergeJobs(s, [{ ...read, pay: [{ min, max, currency, period: 'year', basis: null, where: null }] }], new Date().toISOString()); });
-    assert.equal(now().pay[0].min, min);
-    return store.reviewStale(now());
-  };
-  assert.deepEqual([stale(100000, 150000, 'CAD'), stale(100000, 150000, 'USD'), stale(100000, 100000, 'CAD'), stale(100000, 180000, 'CAD')], [false, true, true, true]);
 });
 
 test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {

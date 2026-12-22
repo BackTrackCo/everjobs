@@ -19,9 +19,8 @@ import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { buildSheet } from './sheet.mjs';
+import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
-import { WANTED_PAY } from './pay.mjs';
 import { addToNote } from './prefs.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
@@ -105,10 +104,6 @@ const copyOffLine = (p, u = p.unattended) => {
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
 const PAY_Q = /salary|pay|compensation|remuneration/i;
 const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
-// The posted pay was a text. It stays, in the same words, as a pay that is only words, until the posting is read again: the job's hash rests on
-// those words (dedupe.mjs), so a job is reviewed again only when its source now writes its pay another way.
-const oldPay = (j) => j.salary !== undefined;
-const typePay = (j) => { if (j.salary) Object.assign(j, { pay: [{ min: null, max: null, currency: null, period: null, basis: null, where: null, text: j.salary }] }); delete j.salary; };
 // A form from before each field had its own id: its answers, drafts and yeses are keyed by the label. They move to the ids, and the sheet
 // is built again.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
@@ -291,10 +286,10 @@ export const ITEMS = [
     },
   },
   {
-    // Forms from before each field had its own id, the pay for forms as a fact, and the posted pay as a text. Every live form is built again, so
-    // an old yes covers nothing and a half-filled tab is filled again; a form filled and left in its tab waits for the person's word.
+    // Forms from before each field had its own id, and the pay for forms as a fact. Every live form is built again, so an old yes
+    // covers nothing and a half-filled tab is filled again; a form filled and left in its tab waits for the person's word.
     id: 'forms', kind: 'code',
-    needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)) || jobsOf(raw).some(oldPay),
+    needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)),
     run: () => {
       const { entries } = loadAnswers();
       const profile = readProfile();
@@ -306,7 +301,6 @@ export const ITEMS = [
         writeJsonAtomic(profileFile(), profile);
       }
       const n = updateState((s) => {
-        jobsOf(s).filter(oldPay).forEach(typePay);
         const forms = jobsOf(s).filter(oldForm);
         const yeses = forms.filter((j) => s.approvals[j.key] && !j.mayAt).length;
         for (const j of forms) upgradeForm(s, j, profile, entries);

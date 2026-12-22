@@ -1,6 +1,6 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
-import { NEEDS_HISTORY, buildSheet, checkSheet, isBound, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
+import { NEEDS_HISTORY, WANTED_PAY, buildSheet, checkSheet, isBound, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
@@ -9,7 +9,6 @@ import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
 import { nextSet } from './sets.mjs';
-import { WANTED_PAY } from './pay.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.

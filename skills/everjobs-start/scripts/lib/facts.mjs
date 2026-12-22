@@ -1,8 +1,7 @@
 import { questionKey } from './answers.mjs';
 import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
-import { isBound, isWork } from './sheet.mjs';
-import { WANTED_PAY } from './pay.mjs';
+import { WANTED_PAY, isBound, isWork } from './sheet.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
 // question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,

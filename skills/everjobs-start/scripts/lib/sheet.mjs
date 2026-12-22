@@ -11,7 +11,6 @@ import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
 import { dateIn, isPhone, named } from './values.mjs';
-import { OTHER_PAY, WANTED_PAY } from './pay.mjs';
 import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
@@ -82,6 +81,9 @@ function aiUseOf(q, overlay) {
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
 // A saved fact, or undefined when it is still to be asked: a phone number with no country code is.
 export const factOf = (facts, k) => (!facts[k] || (k === 'phone' && !isPhone(facts[k])) ? undefined : facts[k]);
+// What a field about pay is mapped to: the pay the person wants in this job, or any other question about pay.
+export const WANTED_PAY = 'wanted_pay';
+export const OTHER_PAY = 'other_pay';
 export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', WANTED_PAY, OTHER_PAY, ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
@@ -146,7 +148,7 @@ export function heardPhrase(job) {
 // pay field (`pay`): the person's note, the posted pay and the job's place. A reading made from other ones is no reading.
 export function mapContext(job, profile = {}) {
   const rec = recordOf(profile, job.company) || {};
-  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note: noteOf(), pay: job.pay || [], place: placeText(job) })).slice(0, 12) };
+  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note: noteOf(), pay: job.salary || null, place: placeText(job) })).slice(0, 12) };
 }
 // A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent. A pay the person
 // gave for this job rests on neither.
@@ -164,7 +166,7 @@ const payHold = (q, p) => {
   if (p?.ask) return String(p.ask);
   if (!p?.value || (q.options?.length && !q.options.includes(p.value))) return 'I could not match this field to the pay in your note';
   const its = named(q.label).currency;
-  return p.amount > 0 && its.length && !its.some((c) => c.includes(p.currency)) ? `this form names another currency than ${p.currency}` : null;
+  return p.amount > 0 && its.length && !its.some((c) => c.includes(p.currency)) ? 'this form asks for another currency than the one in your note' : null;
 };
 
 export { checkDraft };

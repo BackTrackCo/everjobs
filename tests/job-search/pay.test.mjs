@@ -7,7 +7,6 @@ import { handOut, lastCheck, mkJob, noReferrals, runJobs, tmpHome } from './help
 // The pay on a form: the writer picks it from the person's note and the posting. Code compares it only with what the writer did not write.
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
-const { payText, typedTier } = await import(`${S}pay.mjs`);
 const prefs = await import(`${S}prefs.mjs`);
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
@@ -18,7 +17,6 @@ const J = (...a) => runJobs(home, a);
 
 const NOTE = 'Backend roles in Toronto. I want 150k CAD base.';
 const CAD = { currency: 'CAD', period: 'year', basis: 'base' };
-const cad = (min, max) => ({ min, max, currency: 'CAD', period: 'year', basis: 'base', where: null });
 const FIELD = { id: 'pay', label: 'What are your salary expectations?', required: true, type: 'input_text' };
 // What the writer gives for a field: the answer as it goes on the form, its amount and unit, and the reason the person sees.
 const says = (amount, over = {}) => ({ value: `${amount} CAD`, amount, ...CAD, reason: 'your number; no pay is posted', ...over });
@@ -33,7 +31,7 @@ test('the pay the writer picked goes on the form only when the form itself agree
   assert.equal(on(says(150000, { value: list.options[1] }), list), '$140,000 - $160,000');
   for (const value of ['$140,000 to $160,000', '150000 CAD']) assert.equal(on(says(150000, { value }), list)[0], true, `"${value}" is no choice of this form`);
   for (const label of ['Desired salary (CAD)', 'Desired salary in $', 'Salary, USD or CAD', 'Desired salary']) assert.equal(on(says(150000), { label }), '150000 CAD', label);
-  for (const label of ['Desired salary (USD)', 'Desired salary in €']) assert.match(on(says(150000), { label })[1], /another currency than CAD/, label);
+  for (const label of ['Desired salary (USD)', 'Desired salary in €']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
   // their words can give an answer with no number
   assert.equal(on({ value: 'Negotiable', reason: 'you never give a number' }, list), 'Negotiable');
   assert.equal(on({ value: 'Negotiable' }, { label: 'Desired salary (USD)' }), 'Negotiable');
@@ -41,19 +39,10 @@ test('the pay the writer picked goes on the form only when the form itself agree
   for (const nothing of [undefined, {}, '150000', { amount: 150000 }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
 });
 
-test('a source\'s own pay is typed, and prints with its period, its place and its currency', () => {
-  assert.deepEqual(typedTier({ min: 20, max: 25, currency: 'USD', period: 'per-hour-wage' }), { min: 20, max: 25, currency: 'USD', period: 'hour', basis: null, where: null });
-  assert.equal(payText([typedTier({ min: 20, max: 25, currency: 'USD', period: 'per-hour-wage' }), typedTier({ min: 90000, max: null, currency: 'EUR', period: '1 YEAR', where: 'Berlin' })]), '20-25 USD per hour; Berlin: 90000+ EUR');
-  assert.equal(typedTier({ min: null, max: null, currency: 'USD', period: 'year' }), null);
-  // a unit code has no name for keeps its word, and is no yearly pay
-  const project = typedTier({ min: 500, max: 900, currency: 'USD', period: 'project' });
-  assert.deepEqual([project.period, payText([project])], [null, '500-900 USD/project']);
-});
-
 // ---- through the commands ------------------------------------------------------------------------------------------------------------------
 const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
 const save = (name, value) => { const f = path.join(home, name); fs.writeFileSync(f, typeof value === 'string' ? value : JSON.stringify(value)); return f; };
-const jobAt = (n, pay, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Acme ${n}`, city: 'Toronto', country: 'CA', status: 'shortlisted', mark: 'fit', fit: 90, placeFit: 'yes', fieldMap: {}, questions: [{ ...FIELD }], pay, ...over });
+const jobAt = (n, salary, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Acme ${n}`, city: 'Toronto', country: 'CA', status: 'shortlisted', mark: 'fit', fit: 90, placeFit: 'yes', fieldMap: {}, questions: [{ ...FIELD }], salary, ...over });
 const put = (...jobs) => store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
 const jobNow = (j) => store.loadState().jobs[j.key];
 const paid = (j) => (jobNow(j).sheet.fields.find((f) => f.id === 'pay') || {}).value;
@@ -77,12 +66,12 @@ beforeEach(() => {
 });
 
 test('each form gets the pay the writer picked for it, and the card says why; nothing is kept that a next form could take it from', () => {
-  const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
+  const jobs = [jobAt(1, '140000-180000 CAD'), jobAt(2, null)];
   put(...jobs);
   const reason = 'the middle of the posted 140,000–180,000 CAD; you want 150,000';
   const { prompt } = round((j) => (j.key === jobs[0].key ? says(160000, { reason }) : says(150000)));
   assert.match(prompt, /I want 150k CAD base/, 'the writer reads the note');
-  assert.match(prompt, /140000/, 'and the posted pay');
+  assert.match(prompt, /140000-180000 CAD/, 'and the posted pay');
   assert.deepEqual(jobs.map(paid), ['160000 CAD', '150000 CAD']);
   assert.deepEqual(jobs.map((j) => jobNow(j).status), ['apply_ready', 'apply_ready']);
   assert.ok(approvalLines(jobNow(jobs[0])).said.join().includes(`Pay: 160000 CAD (${reason})`));
@@ -91,7 +80,7 @@ test('each form gets the pay the writer picked for it, and the card says why; no
 });
 
 test('a changed note, or a changed posting, sends each form that waits back to the writer; a yes counts again only for the same form', () => {
-  const [a, b] = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [cad(110000, 140000)])];
+  const [a, b] = [jobAt(1, '140000-180000 CAD'), jobAt(2, '110000-140000 CAD')];
   put(a, b);
   const second = (j) => (j.key === b.key ? says(140000) : says(170000));
   round((j) => (j.key === b.key ? second(j) : usual()));
@@ -106,7 +95,7 @@ test('a changed note, or a changed posting, sends each form that waits back to t
   const s = store.loadState();
   assert.equal(s.approvals[a.key], undefined, 'another number needs another yes');
   assert.equal(s.approvals[b.key].sheetHash, s.jobs[b.key].sheet.hash, 'the same form keeps its yes');
-  store.updateState((st) => { st.jobs[b.key].pay = [cad(110000, 150000)]; });
+  store.updateState((st) => { st.jobs[b.key].salary = '110000-150000 CAD'; });
   J('work');
   assert.equal(jobNow(b).needsWriting, true, 'the posting changed its pay');
   // the writer says nothing of it: the person is asked, and the form does not go round again
@@ -116,7 +105,7 @@ test('a changed note, or a changed posting, sends each form that waits back to t
 });
 
 test('a note that changes while a helper fills the form stops the send; a form past its last check stays as it is', () => {
-  const [a, b] = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [cad(140000, 180000)])];
+  const [a, b] = [jobAt(1, '140000-180000 CAD'), jobAt(2, '140000-180000 CAD')];
   put(a, b);
   round(usual);
   for (const j of [a, b]) { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); }
@@ -139,7 +128,7 @@ test('a note that changes while a helper fills the form stops the send; a form p
 });
 
 test('a note that changes while a filled form waits in its tab: the person hears that the tab has the old pay, and it never goes out twice', () => {
-  const [a, b] = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [cad(140000, 180000)])];
+  const [a, b] = [jobAt(1, '140000-180000 CAD'), jobAt(2, '140000-180000 CAD')];
   put(a, b);
   round(usual);
   for (const j of [a, b]) { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); }
@@ -159,7 +148,7 @@ test('a note that changes while a filled form waits in its tab: the person hears
 });
 
 test('a form the person finishes after a bot check stays theirs when the note and then a rule change: it is never handed out again', () => {
-  const a = jobAt(1, [cad(140000, 180000)]);
+  const a = jobAt(1, '140000-180000 CAD');
   put(a);
   round(usual);
   J('ask', 'approval', '--key', a.key);
@@ -174,7 +163,7 @@ test('a form the person finishes after a bot check stays theirs when the note an
 
 test('the note goes to the writer only with a form that requires pay: a field that asks for it in other words goes back once, with the note', () => {
   const odd = { ...FIELD, label: 'What number would make you move?' };
-  const [a, b] = [jobAt(1, [], { questions: [odd] }), jobAt(2, [], { questions: [{ ...FIELD, id: 'pay_too', required: false }, odd] })];
+  const [a, b] = [jobAt(1, null, { questions: [odd] }), jobAt(2, null, { questions: [{ ...FIELD, id: 'pay_too', required: false }, odd] })];
   put(a, b);
   const none = round(() => undefined);
   assert.doesNotMatch(none.prompt, /150k/);
@@ -188,7 +177,7 @@ test('the note goes to the writer only with a form that requires pay: a field th
 test('a pay in the note with no currency goes to the main session first, also when nobody is there: with its code in the note the forms go on and nobody is asked', () => {
   J('profile', 'set', '{"applyMode":"auto_no_new"}');
   prefs.setNote('Backend roles in Toronto. I want 150k.');
-  const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
+  const jobs = [jobAt(1, '140000-180000 CAD'), jobAt(2, null)];
   put(...jobs);
   assert.match(round(() => null).next, /J prefs set --wants same/);
   assert.deepEqual(jobs.map((j) => jobNow(j).parked.reasons), [['needs_facts'], ['needs_facts']]);
@@ -200,8 +189,8 @@ test('a pay in the note with no currency goes to the main session first, also wh
 
 test('a pay whose currency is unclear is asked once for every form, and the answer goes into the note', () => {
   prefs.setNote('Backend roles in Toronto. I want 150k.');
-  const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
-  put(...jobs, jobAt(3, [], { questions: [{ ...FIELD, required: false }] }));
+  const jobs = [jobAt(1, '140000-180000 CAD'), jobAt(2, null)];
+  put(...jobs, jobAt(3, null, { questions: [{ ...FIELD, required: false }] }));
   round(() => null);
   assert.deepEqual(store.loadState().jobs['https://boards.greenhouse.io/acme/jobs/3'].status, 'apply_ready', 'an optional pay field stays blank and holds nothing');
   const card = J('ask', 'facts').json;
@@ -216,7 +205,7 @@ test('a pay whose currency is unclear is asked once for every form, and the answ
 
 test('the yes card of one job asks the same general question, and its answer goes into the note too', () => {
   prefs.setNote('Backend roles in Toronto.');
-  const a = jobAt(1, [], { questions: [{ ...FIELD, type: 'multi_value_single_select', options: ['$140,000 - $160,000', '$160,000 - $180,000'] }] });
+  const a = jobAt(1, null, { questions: [{ ...FIELD, type: 'multi_value_single_select', options: ['$140,000 - $160,000', '$160,000 - $180,000'] }] });
   put(a);
   round(() => null);
   const card = J('ask', 'approval', '--key', a.key).json;
@@ -228,7 +217,7 @@ test('the yes card of one job asks the same general question, and its answer goe
 });
 
 test('what the note does not settle is asked for that job, and the answer stays on that job', () => {
-  const [a, b] = [jobAt(1, []), jobAt(2, [])];
+  const [a, b] = [jobAt(1, null), jobAt(2, null)];
   put(a, b);
   J('profile', 'set', '{"applyMode":"auto_no_new"}');
   round(() => ({ ask: 'this form asks for pay in USD and you gave yours in CAD' }));
@@ -251,7 +240,7 @@ test('what the note does not settle is asked for that job, and the answer stays 
   assert.equal(J('answer', 'add', '--label', FIELD.label, '--value', '120000 USD').code, 2, 'no pay is saved for every form');
   assert.equal(J('fact', 'set', 'salary_expectation', '120000 USD').code, 2);
   // current or past pay is the person's to say, for one job
-  const past = jobAt(3, [], { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], fieldMap: { pay: { source: 'other_pay' } }, mappedAt: 'x' });
+  const past = jobAt(3, null, { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], fieldMap: { pay: { source: 'other_pay' } }, mappedAt: 'x' });
   const sheet = sheets.buildSheet({ job: past, questions: past.questions, profile: {}, answers: [] });
   assert.deepEqual([sheet.fields, sheet.unanswered.map((u) => u.ask)], [[], [true]]);
 });

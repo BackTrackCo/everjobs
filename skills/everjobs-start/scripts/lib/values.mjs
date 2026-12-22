@@ -25,7 +25,7 @@ export function dateIn(v, format) {
 }
 
 // ---- money ------------------------------------------------------------------------------------------------------------------------------
-export const isCurrency = (c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c) && Intl.supportedValuesOf('currency').includes(c);
+const isCurrency = (c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c) && Intl.supportedValuesOf('currency').includes(c);
 // Every amount written in a text, as numbers: "150k" is 150000, "150,000.00", "150.000" and "150 000" are read by their groups.
 const AMOUNT = /\d+(?:[.,\s'\u2019]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?/g;
 export function amountsIn(v) {
@@ -43,7 +43,7 @@ const per = (word, short) => new RegExp(`(?<!semi[ -]|bi[ -])\\b(?:${word})\\b|(
 const PERIOD = { year: per('year|yearly|annum|annual|annually', 'yr'), month: per('month|monthly', 'mo'), two_weeks: /\bbi[ -]?week(?:ly)?\b|\b(?:two|2) weeks?\b/i, week: per('week|weekly', 'wk'), day: per('day|daily', 'day'), hour: per('hour|hourly', 'hr') };
 const BASIS = { base: /\bbase\b/i, total: /\b(?:total|tc|ote)\b/i };
 export function named(v) {
-  const t = text(v).replace(/_/g, ' ');
+  const t = text(v);
   const marks = t.match(/(?<![a-z])(?:[a-z]{0,2}\$|[a-z]{3}(?![a-z]))|[€£¥₹]/gi) || [];
   const has = (words) => Object.keys(words).filter((k) => words[k].test(t)).map((k) => [k]);
   return { currency: marks.map((m) => SIGNS[m.toUpperCase()] || (isCurrency(m) ? [m] : null)).filter(Boolean), period: has(PERIOD), basis: has(BASIS) };

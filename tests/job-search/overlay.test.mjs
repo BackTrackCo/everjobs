@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SKILL, mkJob, tmpHome, payTier } from './helpers/env.mjs';
+import { SKILL, mkJob, tmpHome } from './helpers/env.mjs';
 
 tmpHome();
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
@@ -101,7 +101,7 @@ test('J rules add resolves a company rule, returns its facts, and a rule for a n
 
 test('words in a posting, pay and job type never drop a job: those old rules are gone and point to the note', () => {
   const overlay = { rules: [{ id: '2', effect: 'exclude_term', value: 'clearance' }, { id: '3', effect: 'require_term', value: 'python' }, { id: '4', effect: 'min_pay', value: 150000 }, { id: '5', effect: 'employment_type', value: 'fulltime' }] };
-  const job = mkJob({ company: 'Globex', title: 'Fintech designer', desc: 'needs clearance, java', pay: [payTier(100000, 120000)], type: 'Contract' });
+  const job = mkJob({ company: 'Globex', title: 'Fintech designer', desc: 'needs clearance, java', salary: '100000-120000 USD', type: 'Contract' });
   assert.deepEqual(ov.applyRulesToJob(job, overlay).drops, [], 'a rule left in a rules file from an older version drops nothing');
   assert.deepEqual(ov.liveRules(overlay), [], 'and it is never a live rule');
   assert.match(ov.oldRulesNotice(overlay), /J prefs set --file <file>.*J rules remove <id>/);

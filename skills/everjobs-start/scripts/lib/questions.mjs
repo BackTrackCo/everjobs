@@ -8,11 +8,10 @@
 import { graph } from './graph.mjs';
 import { fmt, WEEKLY_CONTACTS } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { AI_USE, ackOf, isBound, sourceOf } from './sheet.mjs';
+import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
 import { ASKS, aboutLine } from './facts.mjs';
-import { OTHER_PAY, WANTED_PAY } from './pay.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';

@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { bump, companyTitleKey, normLabel } from './store.mjs';
 import { parseBoardUrl } from './boards.mjs';
-import { payText } from './pay.mjs';
 
 // gh_jid is kept: on an employer's own page it names the job.
 const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
@@ -112,7 +111,7 @@ export { reviewStale } from './store.mjs';
 // The whole place text (`rawLocation`) counts too: a board that drops a second place changes the job, so its old place verdict goes.
 // A job with no place text keeps the hash it had before the place text counted.
 export function contentHash(job) {
-  return sha([job.title, job.company, job.city, job.region, job.country, job.remote, job.type, payText(job.pay), job.desc, ...(job.rawLocation ? [job.rawLocation] : [])].join('\u0001')).slice(0, 16);
+  return sha([job.title, job.company, job.city, job.region, job.country, job.remote, job.type, job.salary, job.desc, ...(job.rawLocation ? [job.rawLocation] : [])].join('\u0001')).slice(0, 16);
 }
 
 // What a resolved job keeps when the same link comes back from a search that did not resolve it.
@@ -144,9 +143,9 @@ export function mergeJobs(state, swept, nowIso) {
       // the place text counted still matches while the place text is the same (or was not kept then), so an unchanged job keeps its
       // hash and its review after the upgrade.
       const loc = j.rawLocation !== undefined ? j.rawLocation : existing.rawLocation;
-      const pay = (j.pay || []).length ? j.pay : existing.pay || [];
-      const h = contentHash({ ...j, pay, rawLocation: loc });
-      const changed = h !== existing.hash && !(contentHash({ ...j, pay, rawLocation: '' }) === existing.hash && (existing.rawLocation === undefined || existing.rawLocation === loc));
+      const salary = j.salary || existing.salary || null;
+      const h = contentHash({ ...j, salary, rawLocation: loc });
+      const changed = h !== existing.hash && !(contentHash({ ...j, salary, rawLocation: '' }) === existing.hash && (existing.rawLocation === undefined || existing.rawLocation === loc));
       const kept = {};
       // A repeat that carries no employer posting does not wipe the one a board or a lookup gave.
       if (!j.employerPosting && existing.employerPosting) for (const f of RESOLVED) if (existing[f] !== undefined) kept[f] = existing[f];
@@ -154,7 +153,7 @@ export function mergeJobs(state, swept, nowIso) {
       if (existing.employerPosting && (existing.sheet || existing.lookup?.done === 'link')) kept.employerPosting = existing.employerPosting;
       // A job two searches found is one job: it keeps the search that found it first, and names the others.
       const other = j.foundBy && existing.foundBy && j.foundBy !== existing.foundBy ? [...new Set([...(existing.alsoFoundBy || []), j.foundBy])] : existing.alsoFoundBy;
-      Object.assign(existing, { ...j, pay, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, drafts: existing.drafts, statusAt: existing.statusAt, ...kept });
+      Object.assign(existing, { ...j, salary, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, drafts: existing.drafts, statusAt: existing.statusAt, ...kept });
       index(existing);
       if (changed) {
         delete existing.placeFit;
