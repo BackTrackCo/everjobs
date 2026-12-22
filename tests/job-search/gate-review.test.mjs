@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -129,9 +129,13 @@ test('1: a profile with no mode is attended: with consent, rules and a confirmed
   J('batch', 'close');
   setProfile({ applyMode: 'auto_no_new' });
   J('batch', 'open', '--unattended');
+  assert.equal(J('apply', 'next', '--unattended').json.queue[0].reason, 'review_due', 'a verdict from before the person turned sending on does not send');
+  store.updateState((s) => { s.jobs[a.key].wantsFor = wantsNow(); });
+  J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--unattended').json.handout.submit, true);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
   fs.writeFileSync(file, JSON.stringify(noMode));
+  store.updateState((s) => { s.jobs[a.key].wantsFor = wantsNow(); });
   assert.equal(J('may-submit', a.key, hashOf(a.key)).json.why, 'not_auto_mode');
   assert.ok(!store.loadState().jobs[a.key].mayAt, 'the one pass is not used');
 });
@@ -142,7 +146,7 @@ const termsQ = { label: TERMS, required: true, type: 'multi_value_single_select'
 const termsJob = (n) => job(n, { questions: [termsQ], fieldMap: { ...fieldMapOf(), [store.normLabel(TERMS)]: { source: 'legal' } } });
 const ticked = (sheet) => sheet.fields.some((f) => f.label === TERMS && f.tag === 'ack');
 test('1: Send automatically, each permission on its own: terms ticks a legal box, answers sends a new answer, neither does the other', () => {
-  const answer = job(3, { sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
+  const answer = job(3, { wantsFor: wantsLib.wantsVersion(profileOf()), sheet: { hash: 'h3', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } });
   const state = Object.assign(store.emptyState(), { consent: { unattended: {} }, jobs: {} });
   const fails = (profile) => ap.jobFailure({ job: answer, state, profile, overlay: empty, mode: 'unattended', now: Date.now() });
   // no autoAllow at all (sending automatically as main saved it) is neither

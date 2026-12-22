@@ -9,7 +9,7 @@ import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
-import { wantsStale, wantsVersion } from './wants.mjs';
+import { wantsForm, wantsStale, wantsVersion } from './wants.mjs';
 import { needOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
@@ -228,7 +228,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const above = (j) => !awaitsKeep(state, j) && !underFloor(j, profile);
+  const above = (j) => !awaitsKeep(state, j) && (wantsForm(j) ?? !underFloor(j, profile));
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return above;
   let ranked = null;
@@ -236,7 +236,7 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: a link off the deny list that needs no lookup, above the score floor if set,
+// The jobs the skill plans to apply to: a link off the deny list that needs no lookup, a form the person's words ask for,
 // best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
 // reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
@@ -244,7 +244,7 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
+  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && (wantsForm(j) ?? !underFloor(j, profile));
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });

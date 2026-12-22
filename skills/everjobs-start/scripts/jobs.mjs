@@ -6,7 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, pickPending, recordWriting, updateState, view } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, pickPending, readRev, recordWriting, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
@@ -750,11 +750,15 @@ const commands = {
     const now = Date.now();
     const wv = wantsVersion(profile);
     // A job that is past new and not due gets no read: a rank for it is ignored, so a slice cannot roll its result again.
-    updateState((s) => { for (const k of keys) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) s.jobs[k].reviewRead = { wants: wv, at: new Date(now).toISOString() }; });
-    // rev: the version of the text written; the rank sends it back, so the review counts for the text it read
+    updateState((s) => { for (const k of keys) if (s.jobs[k].status === 'new' || verdictStale(s.jobs[k], profile, wv) || (typeof s.jobs[k].fit === 'number' && !s.jobs[k].mark)) {
+      const j = s.jobs[k];
+      const rev = readRev(j.hash, wv);
+      j.reviewRead = { rev, hash: j.hash, wants: wv, at: new Date(now).toISOString(), ...(j.reviewRead && (j.reviewRead.again || j.reviewRead.rev !== rev) ? { again: true } : {}) };
+    } });
+    // rev: the version of the text and the wants written; the rank sends it back, so the review counts for what it read
     // a posting past READ_POST_MAX is read on its first READ_POST_MAX characters and says so; the state keeps all of it
     const st2 = loadState();
-    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: st2.jobs[k].hash || null }; });
+    const jobs = keys.map((k) => { const v = reviewView(st2.jobs[k]); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)), ...(v.text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: v.text.length } : {}), rev: readRev(st2.jobs[k].hash, wv) }; });
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-review-')), 'review.json');
     const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
     fs.writeFileSync(file, body);

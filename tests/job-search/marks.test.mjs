@@ -23,7 +23,7 @@ const ops = (list) => runJobs(home, ['ops', JSON.stringify(list)]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });
 
 // The mark is made in code from the number (markOf): the lines are in graph.json, and the person's own line takes the place of the upper one.
-const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) s.jobs[k].reviewRead = { wants, at: '2026-12-01T00:00:00Z' }; });
+const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) { const { hash } = s.jobs[k]; s.jobs[k].reviewRead = { rev: store.readRev(hash, wants), hash, wants, at: '2026-12-01T00:00:00Z' }; } });
 
 test('markOf makes the mark from the number at the two lines, and nothing else moves them', () => {
   assert.deepEqual([FIT - 1, FIT, POSSIBLE - 1, POSSIBLE, 100, 0].map((n) => store.markOf(n)), ['possible', 'fit', null, 'possible', 'fit', null]);
@@ -228,8 +228,8 @@ test('a job past review whose posting text changed is reviewed again, and an unc
   // a later read that brings back the old text (one posting read two ways) does not end the due review: the verdict is still gone
   refresh(base.desc);
   assert.deepEqual([due(), store.loadState().jobs[base.key].placeFit], [[base.key], undefined]);
-  read(base.key);
-  assert.equal(ops([{ op: 'rank', key: base.key, rev: store.loadState().jobs[base.key].hash, fit: 100, line: 'pay shown and above the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
+  const { rev } = runJobs(home, ['review', 'show', base.key]).json.jobs[0];
+  assert.equal(ops([{ op: 'rank', key: base.key, rev, fit: 100, line: 'pay shown and above the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
   assert.deepEqual(due(), [], 'one rank closes it');
   assert.deepEqual([store.loadState().jobs[base.key].status, store.loadState().jobs[base.key].placeFit], ['apply_ready', 'yes']);
 });
@@ -285,7 +285,7 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   const other = job(98, { status: 'new', desc: 'Build the sync engine.' });
   other.hash = dedupe.contentHash(other);
   store.updateState((s) => { s.jobs[other.key] = other; });
-  const late = hand(first, 99, [...layoff, { op: 'titles', key: base.key, contactTitles: ['Old Title'] }, { op: 'transition', key: base.key, to: 'skipped', reason: 'pay: old text' }, { op: 'rank', key: other.key, rev: other.hash, fit: 100, line: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'] }]);
+  const late = hand(first, 99, [...layoff, { op: 'titles', key: base.key, contactTitles: ['Old Title'] }, { op: 'transition', key: base.key, to: 'skipped', reason: 'pay: old text' }, { op: 'rank', key: other.key, rev: runJobs(home, ['review', 'show', other.key]).json.jobs[0].rev, fit: 100, line: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'] }]);
   assert.deepEqual([late.code, late.json.superseded, late.json.applied], [0, [base.key], 1]);
   assert.deepEqual(now(), [88, true, 0], 'the job is still due, with no hold from the old review');
   assert.deepEqual([store.loadState().jobs[base.key].status, (store.loadState().jobs[base.key].contactTitles || []).includes('Old Title')], ['apply_ready', false]);

@@ -9,7 +9,7 @@ export const RESUME_EXCERPT = 1500;
 export const roleOf = (profile = {}) => { const s = profile.search || {}; return { role: s.role || null, roleWords: [...(s.roleWords || []), ...(s.variants || [])] }; };
 export function reviewPerson(profile = {}) {
   const resume = String(profile.resumeText || '').trim();
-  return { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', places: placesOf(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null };
+  return { ...roleOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off', automatic: profile.applyMode === 'auto_no_new', places: placesOf(profile), resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null };
 }
 // One version of what the review judged a job against: the hash of exactly that person block with the note's `wantsRev` in its place. A field
 // added to the block later is in the version with no further change. A verdict saves it (`wantsFor`). Code acts on a verdict to send on its own,
@@ -21,3 +21,6 @@ export function wantsVersion(profile = {}) {
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;
 export const verdictStale = (job, profile, version = wantsVersion(profile)) => reviewStale(job) || wantsStale(job, version);
+// Whether the person's words ask for this job's form, as the reader answered: `prepare` and `send` do, a job that is only shown or set aside
+// takes no writer. A job they picked is their own word. Null for a job read before the reader gave an action.
+export const wantsForm = (job) => (job.kept === true ? true : job.action ? ['prepare', 'send'].includes(job.action) : null);

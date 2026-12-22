@@ -1,12 +1,13 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
-import { periodLimit, underFloor } from './apply.mjs';
+import { parkedNow, periodLimit, underFloor } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
 import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
+import { wantsForm } from './wants.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
 
@@ -79,12 +80,13 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The fit jobs that wait for the person (checked, and not yet applied to).
+// The jobs on hand for the person's number: a strong match, or one their words send, not yet applied to.
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
-// pick is open its jobs count, so the first search is sized as before.
-export const fitWaiting = (state, profile = {}, now = Date.now()) => {
+// pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is only shown fill no place.
+export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
+  const onHand = (j) => (j.mark === 'fit' || j.action === 'send') && (wantsForm(j) ?? !underFloor(j, profile)) && !j.left && !parkedNow(j, profile, overlay);
+  return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
@@ -109,7 +111,7 @@ export function recommendedNumber(state, profile, now) {
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
   const set = periodLimit(overlay, { profile, now, noDefault: true });
-  const waiting = fitWaiting(state, profile, now);
+  const waiting = fitWaiting(state, profile, now, overlay);
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
     return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
   }

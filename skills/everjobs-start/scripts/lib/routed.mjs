@@ -67,9 +67,8 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
   const before = loadState().jobs[key].hash;
   await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
-  // The reader judges from the text this prints, so its score for a job handed out by `J review show` belongs to the new text: the old and
-  // the new hash are kept on that hand-out, and `J ops` takes the rev of the old one as long as the hash is still the new one.
-  updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.hash !== before) k.reviewRead.readFrom = { from: before, to: k.hash }; });
+  // The reader judges from the text this prints, so its answer for a job handed out by `J review show` belongs to the new text.
+  updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.reviewRead.hash === before) k.reviewRead.hash = k.hash; });
   return { spent: true, text: loadState().jobs[key].desc };
 }
 

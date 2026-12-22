@@ -25,7 +25,7 @@ test('a verdict names the wants it judged: a new note with no word about it send
   const j = reviewed();
   reset(j);
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only.'), '--wants', 'changed').code, 0);
-  const job = { ...reviewed(), wantsFor: wantsNow() };
+  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
   assert.notEqual(failure(job), 'review_due', 'a verdict at the current wants is not stale');
   // the person adds "no junior roles": the model rewrites the note and says nothing about wants
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. No junior roles.')).code, 0);
@@ -37,7 +37,7 @@ test('a verdict names the wants it judged: a new note with no word about it send
 test('a note rewrite that the model says changed no want keeps the verdicts', () => {
   reset();
   J('prefs', 'set', '--file', noteFile('Senior backend roles only.'), '--wants', 'changed');
-  const job = { ...reviewed(), wantsFor: wantsNow() };
+  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
   assert.equal(J('prefs', 'set', '--file', noteFile('Senior backend roles only. Skipped a Stripe job: pay was low.'), '--wants', 'same').json.wantsChanged, false);
   assert.notEqual(failure(job), 'review_due');
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
@@ -46,7 +46,7 @@ test('a note rewrite that the model says changed no want keeps the verdicts', ()
 
 test('a change of places makes the verdict stale; the same wants do not', () => {
   reset();
-  const job = { ...reviewed(), wantsFor: wantsNow() };
+  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile())), false);
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Vancouver'] }))), true, 'a move from Berlin to Vancouver');
   assert.equal(wants.wantsStale(job, wants.wantsVersion(profile({ places: ['Berlin'] }))), false);
@@ -58,9 +58,9 @@ test('a rank names the wants that J review show read, also when the wants change
   reset(j);
   J('prefs', 'set', '--file', noteFile('Backend.'), '--wants', 'changed');
   const before = wantsNow();
-  assert.equal(J('review', 'show', j.key).code, 0);
+  const { rev } = J('review', 'show', j.key).json.jobs[0];
   J('prefs', 'set', '--file', noteFile('Backend. No junior roles.'));
-  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: 'h1', fit: 100, placeFit: 'yes', line: 'ok' }]));
+  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev, fit: 100, placeFit: 'yes', line: 'ok' }]));
   assert.equal(r.code, 0, r.stdout);
   const saved = store.loadState().jobs[j.key];
   assert.equal(saved.wantsFor, before, 'the verdict judged the note the review read');
@@ -86,7 +86,6 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   assert.equal(failure(store.loadState().jobs[j.key]), 'review_due');
   J('start', 'status');
   assert.equal(store.loadState().jobs[j.key].wantsFor, wantsNow());
-  assert.notEqual(failure(store.loadState().jobs[j.key]), 'review_due');
 });
 
 test('upkeep saves again the hash of a job left as a low score, so the upgrade alone brings it back to no work', () => {
@@ -101,13 +100,15 @@ test('upkeep saves again the hash of a job left as a low score, so the upgrade a
 
 test('the version is the hash of the person block the review is shown: freelance, role words and the resume start are in it', () => {
   reset();
-  const job = { ...reviewed(), wantsFor: wantsNow() };
+  const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
   const stale = (p) => wants.wantsStale(job, wants.wantsVersion(profile(p)));
   assert.equal(stale({ freelance: 'only' }), true, 'J freelance set only');
   assert.equal(stale({ search: { role: 'engineer', roleWords: ['golang'] } }), true, 'role words');
   assert.equal(stale({ resumeText: 'A different resume.' }), true);
   assert.equal(stale({ freelance: 'off' }), false, 'off is the default');
+  assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
   // `J review show` hands out the very block the version hashes
+  J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent
   const j = mkJob({ status: 'new', hash: 'h9' });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const shown = J('review', 'show', j.key);

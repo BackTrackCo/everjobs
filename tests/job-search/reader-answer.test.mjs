@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+
+const home = tmpHome();
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const J = (...a) => runJobs(home, a, { offline: true });
+const dir = path.join(home, '.tenjin-skills', 'job-search');
+const PROFILE = { applyMode: 'auto_no_new', search: { role: 'backend engineer' }, places: ['Toronto', 'San Francisco', 'New York'] };
+// A person with this note, and one job that was read under it.
+const start = (note, over = {}, profile = PROFILE) => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(profile));
+  say(note);
+  const j = mkJob({ status: 'reviewed', fit: 60, mark: 'possible', ...over });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
+  return j;
+};
+const say = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); assert.equal(J('prefs', 'set', '--file', f, '--wants', 'changed').code, 0); };
+const show = (key) => { const r = J('review', 'show', key); assert.equal(r.code, 0, r.stdout); return r.json.jobs[0].rev; };
+const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, placeFit: 'yes', line: 'matches', ...over }]));
+const job = (key) => store.loadState().jobs[key];
+const due = (key) => J('work').json.items.some((i) => i.key === key && i.reason === 'review_due');
+
+for (const first of ['old', 'new']) {
+  test(`two reads of one job are out and the ${first} one replies first: only the read of the current note counts`, () => {
+    const j = start('Apply automatically in Toronto.');
+    say('Apply automatically in Toronto and Ottawa.');
+    const old = show(j.key);
+    say('Apply automatically in Toronto and Ottawa. Show me Series A applications before you send them.');
+    const now = show(j.key);
+    const replies = [() => answer(j.key, old, { line: 'old read' }), () => answer(j.key, now, { line: 'new read' })];
+    for (const reply of first === 'old' ? replies : replies.reverse()) reply();
+    assert.equal(job(j.key).fitLine, 'new read');
+    assert.equal(due(j.key), false);
+  });
+}
+
+test('one read is out while the note changes: its reply leaves the job due', () => {
+  const j = start('Apply automatically in Toronto.');
+  say('Apply automatically in Toronto and Ottawa.');
+  const old = show(j.key);
+  say('Apply automatically in Toronto and Ottawa. Show me Series A applications before you send them.');
+  answer(j.key, old, {});
+  assert.equal(due(j.key), true);
+});
+
+test('a new job goes where the answer says, not where its score says: a stretch they asked for stays, a strong match they refused goes', () => {
+  const put = (over) => { const j = start('Include reasonable stretches. No gambling.', { status: 'new', fit: undefined, mark: undefined }); assert.equal(answer(j.key, show(j.key), over).code, 0); return job(j.key); };
+  const stretch = put({ fit: 45, action: 'send', line: 'two levels up, they want stretches' });
+  assert.deepEqual([stretch.status, stretch.action, stretch.fitLine], ['reviewed', 'send', 'two levels up, they want stretches']);
+  const refused = put({ fit: 92, action: 'skip', line: 'company: gambling' });
+  assert.deepEqual([refused.status, refused.skipReason], ['skipped', 'company: gambling']);
+  assert.equal(put({ action: 'prepare', office: 'San Francisco' }).office, 'San Francisco');
+});
+
+test('an answer with no reason, or with an action the reader cannot give, saves nothing', () => {
+  const j = start('Backend roles.');
+  say('Backend roles in Toronto.');
+  const rev = show(j.key);
+  for (const over of [{ action: 'send', line: ' ' }, { action: 'apply' }, { action: 'send', office: 7 }]) assert.notEqual(answer(j.key, rev, over).code, 0, JSON.stringify(over));
+  assert.equal(job(j.key).action, undefined);
+  assert.equal(due(j.key), true);
+});
+
+const status = (key) => { J('work'); return job(key).status; };
+
+test('only a job whose form they want is written up: one that is only shown, or read under older words, stays in the list', () => {
+  const read = (action, more = {}) => { const j = start('Backend roles.'); say('Prepare SF, just show me NYC.'); assert.equal(answer(j.key, show(j.key), { action, ...more }).code, 0); return j.key; };
+  assert.equal(status(read('prepare')), 'shortlisted');
+  assert.equal(status(read('show', { fit: 95 })), 'reviewed');
+  assert.equal(status(read('send', { fit: 55, line: 'a stretch' })), 'shortlisted', 'a stretch they asked for is written up when sending is on');
+  const changed = read('prepare');
+  say('Just show me SF and NYC.');
+  assert.equal(status(changed), 'reviewed', 'the old answer starts no form');
+  assert.equal(answer(changed, show(changed), { action: 'show' }).code, 0);
+  assert.equal(status(changed), 'reviewed');
+});
+
+test('an exception that is added and then taken back: each edit asks for a new answer, and the last one stands', () => {
+  const j = start('Apply automatically in Toronto.');
+  for (const [note, action] of [['Apply automatically in Toronto and Ottawa.', 'send'], ['Apply automatically in Toronto and Ottawa. Show me Series A applications before you send them.', 'prepare'], ['Apply automatically in Toronto and Ottawa.', 'send']]) {
+    say(note);
+    assert.equal(due(j.key), true, note);
+    assert.equal(answer(j.key, show(j.key), { action }).code, 0);
+    assert.deepEqual([due(j.key), job(j.key).action], [false, action], note);
+  }
+});
+
+test('a stopped job, one left alone and one that is only shown fill no place of the number they asked for', async () => {
+  const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
+  const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
+  assert.equal(onHand({}), 1);
+  assert.equal(onHand({ fit: 55, mark: 'possible' }), 1, 'a stretch their words send');
+  for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'show' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
+});

@@ -25,12 +25,14 @@ const profileNow = () => JSON.parse(fs.readFileSync(profileFile(), 'utf8'));
 const ownPage = (j) => (j.employerPosting ? { ...j, employerPosting: { ...j.employerPosting, token: null, jobId: null } } : j);
 const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test/acme/jobs/${n}`, ats: 'employer_site', status: 'apply_ready', company: `Co${n}`, title: 'Software Engineer', city: 'Berlin', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] }, v: 1, ...over }));
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
+// The reader read each job again for the profile and note saved now, with the same verdict.
+const readAgain = () => store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; extra(s); });
   assert.equal(J('profile', 'set', JSON.stringify(profile)).code, 0);
   // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
-  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });
+  readAgain();
 };
 // The attended send of the jobs the person said yes to: handed out, then the browser step's outcome, then the call that finds nothing left.
 const sendApproved = (keys) => {
@@ -259,6 +261,7 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   const b = ready(2);
   reset([a, b], BASE);
   const rec = J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   assert.deepEqual(rec.json.consent, { ok: true, testForm: true }, rec.stdout);
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
@@ -291,6 +294,7 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
@@ -318,6 +322,7 @@ test('a fill-only test fill whose fill completes before the bot check stays the 
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   assert.equal(J('fillonly', a.key, 'on').code, 0);
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
@@ -336,6 +341,7 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
@@ -355,6 +361,7 @@ test('a fill-only test fill with no bot check is not the test form: it waits for
   const b = ready(2);
   reset([a, b], BASE);
   J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
+  readAgain();
   assert.equal(J('fillonly', a.key, 'on').code, 0);
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
