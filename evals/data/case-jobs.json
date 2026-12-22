@@ -118,5 +118,15 @@
     "salary": "Toronto: 130000-140000 CAD; Vancouver: 190000-210000 CAD",
     "url": "https://jobs.example.test/harrier-maps/64",
     "text": "Harrier Maps has 200 people and builds route maps for couriers, with offices in Toronto and Vancouver.\nWe are hiring a Senior Backend Engineer for our Toronto office, hybrid, two days a week.\nYou will build our routing services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nBase salary a year: 130,000 to 140,000 CAD in Toronto, 190,000 to 210,000 CAD in Vancouver."
+  },
+  {
+    "id": "spruce-toronto",
+    "title": "Senior Backend Engineer",
+    "company": "Spruce Clinics",
+    "location": "Toronto, ON, Canada",
+    "remote": "Hybrid",
+    "salary": "140000-180000 CAD/year",
+    "url": "https://jobs.example.test/spruce-clinics/27",
+    "text": "Spruce Clinics has 80 people and builds booking software for family doctors.\nWe are hiring a Senior Backend Engineer in Toronto, hybrid, two days a week in the office.\nYou will build our booking and billing services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nBase salary: 140,000 to 180,000 CAD a year."
   }
 ]
