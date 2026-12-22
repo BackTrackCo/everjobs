@@ -54,7 +54,7 @@ export const saysCurrency = (v) => named(v).currency.some((c) => c.length === 1)
 // or base/total that is not the sheet's. A field may put its own currency beside an amount typed with none.
 function sameMoney({ value, pay }, got) {
   const [mine, its] = [pay ? { currency: [[pay.currency]], period: [[pay.period]], basis: [[pay.basis]] } : named(value), named(got)];
-  const amounts = pay ? [pay.amount] : amountsIn(value);
+  const amounts = amountsIn(value);
   return amounts.length > 0 && amounts.join() === amountsIn(got).join()
     && Object.keys(its).every((k) => (k === 'currency' && !mine[k].length) || its[k].every((x) => mine[k].some((m) => m.some((c) => x.includes(c)))));
 }

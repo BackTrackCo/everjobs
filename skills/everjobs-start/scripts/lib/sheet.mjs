@@ -10,7 +10,7 @@ import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
-import { dateIn, isPhone, named } from './values.mjs';
+import { amountsIn, dateIn, isPhone, named } from './values.mjs';
 import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
@@ -161,12 +161,13 @@ export function payStale(job, profile) {
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
 
 // Why the pay that the writer picked for a field (writing.mjs PAY_RULE) cannot go on the form, or null: the writer says what the person must settle, it gave no
-// answer or one that is not a choice of this form, or the label names another currency.
+// answer or one that is not a choice of this form, or two of the label, the answer and the writer's currency name different ones.
 const payHold = (q, p) => {
   if (p?.ask) return String(p.ask);
   if (!p?.value || (q.options?.length && !q.options.includes(p.value))) return 'I could not match this field to the pay in your note';
-  const its = named(q.label).currency;
-  return p.amount > 0 && its.length && !its.some((c) => c.includes(p.currency)) ? 'this form asks for another currency than the one in your note' : null;
+  const names = [named(q.label).currency, named(p.value).currency, p.currency ? [[p.currency]] : []].filter((c) => c.length);
+  const agree = names.every((a) => names.every((b) => a.some((x) => b.some((y) => x.some((c) => y.includes(c))))));
+  return amountsIn(p.value).length && !agree ? 'this form asks for another currency than the one in your note' : null;
 };
 
 export { checkDraft };
@@ -230,7 +231,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     let tag;
     let src = null;
     let from = null; // where the pay came from, for the person
-    let pay = null; // the pay as an amount with its currency, period and base or total, for the last check
+    let pay = null; // the pay's currency, period and base or total, for the last check
     const ask = (why, extra = {}) => ({ id: q.id, label: q.label, why, ask: true, ...(q.options && q.options.length ? { options: q.options } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}), ...extra });
     let open = null; // why a required field has no value, for the person
     if (isFile(q) && m && m.source === 'resume') {
@@ -347,9 +348,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
         else {
-          const { value: answer, amount, currency, period, basis, reason } = m.pay;
+          const { value: answer, currency, period, basis, reason } = m.pay;
           [value, tag, src, from] = [String(answer), 'fact', WANTED_PAY, reason || 'from your note'];
-          if (amount > 0) pay = { amount, currency, period, basis };
+          if (currency) pay = { currency, period, basis };
         }
       } else if (kind === OTHER_PAY) {
         open = ask('any other question about pay is the person\'s to answer for this job');

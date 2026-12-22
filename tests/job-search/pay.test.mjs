@@ -13,13 +13,14 @@ const prep = await import(`${S}prepare.mjs`);
 const sheets = await import(`${S}sheet.mjs`);
 const { sameValue } = await import(`${S}values.mjs`);
 const { approvalLines } = await import(`${S}questions.mjs`);
+const { writingHold } = await import(`${S}apply.mjs`);
 const J = (...a) => runJobs(home, a);
 
 const NOTE = 'Backend roles in Toronto. I want 150k CAD base.';
 const CAD = { currency: 'CAD', period: 'year', basis: 'base' };
 const FIELD = { id: 'pay', label: 'What are your salary expectations?', required: true, type: 'input_text' };
-// What the writer gives for a field: the answer as it goes on the form, its amount and unit, and the reason the person sees.
-const says = (amount, over = {}) => ({ value: `${amount} CAD`, amount, ...CAD, reason: 'your number; no pay is posted', ...over });
+// What the writer gives for a field: the answer as it goes on the form, its unit, and the reason the person sees.
+const says = (amount, over = {}) => ({ value: `${amount} CAD`, ...CAD, reason: 'your number; no pay is posted', ...over });
 
 test('the pay the writer picked goes on the form only when the form itself agrees: one of its own choices, and no other currency than its label names', () => {
   const on = (pay, q = {}) => {
@@ -32,11 +33,13 @@ test('the pay the writer picked goes on the form only when the form itself agree
   for (const value of ['$140,000 to $160,000', '150000 CAD']) assert.equal(on(says(150000, { value }), list)[0], true, `"${value}" is no choice of this form`);
   for (const label of ['Desired salary (CAD)', 'Desired salary in $', 'Salary, USD or CAD', 'Desired salary']) assert.equal(on(says(150000), { label }), '150000 CAD', label);
   for (const label of ['Desired salary (USD)', 'Desired salary in €']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
+  // the text itself names a currency: the label's, and the one the writer says beside it, must agree with it
+  for (const pay of [says(150000, { value: '150000 USD' }), { value: '150000 USD' }]) assert.match(on(pay, { label: 'Desired salary (CAD)' })[1], /another currency than the one in your note/);
   // their words can give an answer with no number
-  assert.equal(on({ value: 'Negotiable', amount: null, reason: 'you never give a number' }, list), 'Negotiable');
+  assert.equal(on({ value: 'Negotiable', reason: 'you never give a number' }, list), 'Negotiable');
   assert.equal(on({ value: 'Negotiable' }, { label: 'Desired salary (USD)' }), 'Negotiable');
   assert.match(on({ ask: 'this job lists pay for two places' })[1], /two places/);
-  for (const nothing of [undefined, {}, '150000', { amount: 150000 }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
+  for (const nothing of [undefined, {}, '150000', { currency: 'CAD' }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
 });
 
 // ---- through the commands ------------------------------------------------------------------------------------------------------------------
@@ -184,6 +187,7 @@ test('a pay in the note with no currency goes to the main session first, also wh
   assert.equal(J('prefs', 'set', '--wants', 'same', '--file', save('note.txt', 'Backend roles in Toronto. I want 150k (CAD).')).code, 0);
   const settled = round(usual);
   assert.deepEqual([settled.waiting.length, settled.next, jobs.map(paid)], [2, undefined, ['160000 CAD', '160000 CAD']]);
+  assert.deepEqual(jobs.map((j) => writingHold(jobNow(j), { applyMode: 'auto_no_new' })), [null, null], 'a clear pay goes out with no yes');
   assert.deepEqual(jobs.map((j) => jobNow(j).parked), [null, null]);
 });
 
