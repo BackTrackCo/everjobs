@@ -223,6 +223,7 @@ export function applyOp(state, op) {
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
       delete job.reviewRead;
+      delete job.handedOut;
       // The review covers the text it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // text). A job due again takes a rank only with its `rev`.
       if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');

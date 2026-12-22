@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -792,7 +792,7 @@ const commands = {
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',
       arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
-      work: 'work [--commit] [--unattended] [--groups [dir]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment; --reason prints only those reasons (refused with --commit)',
+      work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
       watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
     };
     return out(name && use[name] ? { [name]: use[name] } : { usage: use });
@@ -819,7 +819,16 @@ const commands = {
       // every job that waits for a judgment as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a slice is one line
       dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-slices-')) : String(flags.groups);
       fs.mkdirSync(dir, { recursive: true });
-      const keys = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
+      const waiting = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
+      // A job in an open slice goes into no second one. The mark is set here, a rank ends it, and so do --retry (the slices are back)
+      // and the claim limit (a round that was cut off).
+      let keys = [];
+      const pick = (s) => {
+        keys = waiting.filter((k) => flags.retry === true || !(now - Date.parse(s.jobs[k].handedOut) < CLAIM_MS));
+        if (flags.commit === true) for (const k of keys) s.jobs[k].handedOut = new Date(now).toISOString();
+      };
+      if (flags.commit === true) updateState(pick); else pick(loadState());
+      if (keys.length < waiting.length) wl.inOpenSlice = waiting.length - keys.length;
       // even groups (evenGroups: a count of groups above 8 is a multiple of 8); a group whose text passes READ_BATCH_CHARS is split further
       const curState = loadState();
       const size = (k) => String((curState.jobs[k] || {}).desc || '').length;
@@ -832,7 +841,7 @@ const commands = {
       wl.groups = groups;
       wl.wave = graph().search.harness.subagentsAtOnce; // the maximum number of concurrent subagents, including those in Workflow calls
       // the grouped jobs are in the files: printing them one by one again made a large wave of slices too long to read whole
-      const grouped = new Set(keys);
+      const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
     }
     // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
