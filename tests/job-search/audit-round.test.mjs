@@ -174,7 +174,7 @@ test('a Greenhouse job gets its questions from the board in code; a failed fetch
   const g = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/81', status: 'shortlisted' });
   reset([g]);
   const q = fixture('greenhouse-questions.json');
-  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/1?questions=true': q });
+  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/81?questions=true': q });
   await prep.prepareInCode({ fetch: f, profile });
   assert.ok(store.loadState().jobs[g.key].questions.length > 0, 'questions read by code');
   reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/82', status: 'shortlisted' })]);
