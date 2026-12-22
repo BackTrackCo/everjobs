@@ -85,12 +85,58 @@ test('an AI use box with no seen mark and a "never" still holds the job, and no 
   assert.match(J('sheet', 'check', j.key).json.problems.join(' '), /may require/);
 });
 
-test('a demographic field with no seen mark is not skipped, and the refusal does not say the form requires it', () => {
+const GROUPS = ['Gender', 'Do you identify as transgender?', 'Sexual orientation', 'Which ethnicity do you identify with?', 'Veteran status', 'Disability status'];
+const GROUP = (label, extra = {}) => F(label, { type: 'multi_value_multi_select', options: ['Yes', 'No'], ...extra });
+const NAME = F('First name', { required: true });
+const notAsked = (j) => [open(j), Boolean(saved(j).sheet.eeoMissing), saved(j).sheet.fields.map((f) => f.label)];
+
+test('a demographic group with no seen mark and no answer stays blank: not asked, no hold, on the sheet or only on the live form', () => {
+  const groups = GROUPS.map((l) => GROUP(l));
+  for (const known of [[NAME, ...groups], [NAME]]) {
+    const j = job();
+    J('sheet', 'build', j.key, '--questions', file(known));
+    const r = J('sheet', 'check', j.key, '--live', file([NAME, ...groups]));
+    assert.equal(r.json.ok, true, r.stdout);
+    assert.deepEqual(notAsked(j), [[], false, ['First name']]);
+  }
+});
+
+test('a demographic group with no seen mark takes a standing skip, which then wins over the saved words', () => {
+  const j = job({ eeoText: 'woman' });
+  const groups = GROUPS.map((l) => GROUP(l));
+  J('sheet', 'build', j.key, '--questions', file([NAME, ...groups]));
+  for (const label of GROUPS) assert.equal(J('eeo', 'skip', j.key, label).code, 0, label);
+  assert.equal(J('eeo', 'answer', j.key, GROUPS[0], 'Yes').code, 0);
+  for (const known of [[NAME, ...groups], [NAME]]) {
+    J('sheet', 'build', j.key, '--questions', file(known));
+    const r = J('sheet', 'check', j.key, '--live', file([NAME, ...groups]));
+    assert.equal(r.json.ok, true, r.stdout);
+    assert.deepEqual(notAsked(j), [[], false, ['First name']]);
+  }
+});
+
+test('a demographic group with a seen mark is still asked and cannot be skipped', () => {
   const j = job();
-  J('sheet', 'build', j.key, '--questions', file([F('Gender')]));
-  const r = J('eeo', 'skip', j.key, 'Gender');
-  assert.equal(r.code, 4);
-  assert.match(r.json.error, /may be required/);
+  J('sheet', 'build', j.key, '--questions', file([NAME, GROUP('Gender', { required: true })]));
+  assert.equal(saved(j).sheet.eeoMissing, true);
+  assert.equal(J('sheet', 'check', j.key).json.ok, false);
+  assert.equal(J('eeo', 'skip', j.key, 'Gender').code, 4);
+});
+
+test('a group with no seen mark that is not demographic is still asked and cannot be skipped', () => {
+  const j = job();
+  J('sheet', 'build', j.key, '--questions', file([NAME, GROUP('Which days can you work?')]));
+  assert.deepEqual(open(j), ['Which days can you work?']);
+  assert.equal(J('eeo', 'skip', j.key, 'Which days can you work?').code, 4);
+});
+
+test('a demographic group with no seen mark is filled from a saved answer', () => {
+  const j = job({ eeoText: 'woman' });
+  J('sheet', 'build', j.key, '--questions', file([NAME, GROUP('Gender')]));
+  assert.equal(J('eeo', 'answer', j.key, 'Gender', 'Yes').code, 0);
+  J('sheet', 'build', j.key, '--questions', file([NAME, GROUP('Gender')]));
+  assert.deepEqual(saved(j).sheet.fields.map((f) => [f.label, f.value]), [['First name', 'Ada'], ['Gender', 'Yes']]);
+  assert.equal(J('sheet', 'check', j.key).json.ok, true);
 });
 
 test('a never-filled field with no seen mark waits for the person: it is never filled and never passed over', () => {

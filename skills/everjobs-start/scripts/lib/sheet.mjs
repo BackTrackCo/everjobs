@@ -16,7 +16,7 @@ import { allows } from './modes.mjs';
 const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 // A voluntary demographic field: Greenhouse's compliance and demographic questions (group 'eeo') whatever their label, or a label here.
 const EEO = /\b(gender|race|ethnic\w*|hispanic|latino|veteran\w*|disability|sexual orientation|pronouns?|transgender|sex|person of colou?r|military status|first[- ]generation)\b|lgbt/i;
-const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
+export const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
 // A resume given as text only has no work history with titles: a form that asks for one holds the job, which asks once for the file.
 export const NEEDS_HISTORY = /work history|employment history|job titles?|previous (employer|job|role)s?|most recent (role|employer)|current (title|role)/i;
 
@@ -292,7 +292,9 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       // plain question, before the fill.
       const mine = (job.eeoAnswers || {})[nl];
       // An optional field with no answer, or one the person skipped, stays empty and holds nothing; a required field is never skipped.
-      const skipped = q.required !== true && (profile.eeoSkipped || []).includes(nl);
+      // A demographic field with no seen mark is left as an optional one is: a blank answer here is the person's right.
+      const must = seenRequired(q);
+      const skipped = !must && (profile.eeoSkipped || []).includes(nl);
       const offered = !q.options || !q.options.length || q.options.includes(mine);
       if (skipped) {
         continue;
@@ -302,8 +304,9 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
       } else {
         // An optional field with no answer stays empty and never holds a job: nothing is filled that the person did not say. It is still
         // listed, so the plain question for a required field of the same form asks about it too.
-        if (q.required === true) eeoMissing = true;
-        eeoFields.push({ label: q.label, options: q.options || [], required: q.required === true, noText: !eeoTextOf(profile) });
+        if (must) eeoMissing = true;
+        eeoFields.push({ label: q.label, options: q.options || [], required: must, noText: !eeoTextOf(profile) });
+        if (!must) continue;
       }
     } else if (m && m.source === 'sensitive') {
       if (q.required) forbidden.push(q.label);
@@ -454,7 +457,7 @@ export function checkSheet(sheet, live = null) {
     for (const f of live) {
       if (!f.required || unread(f)) continue; // an unread one is already on the sheet's forbidden list
       if (FORBIDDEN.test(f.label)) problems.push(`live form asks for ${f.label}`);
-      else if (!known.has(normLabel(f.label))) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
+      else if (!known.has(normLabel(f.label)) && !(f.requiredUnknown && isEeo(f))) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
     }
   }
   return { ok: problems.length === 0, problems };
@@ -522,11 +525,12 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     if (!f.required || known.has(nl) || asked.has(nl)) continue;
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
+      if (f.requiredUnknown && (profile.eeoSkipped || []).includes(nl)) continue;
       const mine = (job.eeoAnswers || {})[nl];
       if (mine && eeoTextOf(profile) && (!(f.options || []).length || f.options.includes(mine))) {
         sheet.fields.push({ label: f.label, value: mine, tag: 'fact', required: true });
         changed = true;
-      } else {
+      } else if (!f.requiredUnknown) {
         (sheet.eeoFields ||= []).push({ label: f.label, options: f.options || [], required: true, noText: !eeoTextOf(profile) });
         sheet.eeoMissing = true;
       }
