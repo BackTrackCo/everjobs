@@ -222,7 +222,7 @@ const sellerOf = (spec) => ((/Request:\s*[A-Z]+\s+https?:\/\/([^/\s{]+)/.exec(St
 const isUnpaidContention = (spec) => spec && spec.status === 'native' && /another routing payment was in progress|channel_busy|could not pay the routing fee in time/i.test(String(spec.reason || '')) && /nothing was routed and no provider was paid/i.test(String(spec.reason || ''));
 
 // Runs one need. Returns {ok, status, ingest, cost, reason}. Never sends a paid run twice; never retries step 2.
-// `prePay` is true on a held result when the run request was never sent: nothing was paid, so the need may run again at once.
+// `prePay` is true on a held result when no request that can run was sent: nothing was paid, so the need may run again at once.
 export async function runNeed(client, need, opts = {}) {
   const sent = { yes: false };
   const r = await runNeedOnce(client, need, opts, sent);
@@ -237,10 +237,14 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
   // A need that names a catalog tool by id (the board search) asks `{tool}` for a fresh spec and offer id: no routing decision,
   // so no `native` answer and no other seller. Every other need goes as text and the router picks the seller.
   for (let attempt = 0; attempt < 3; attempt++) {
+    // A CLI may run an operation by itself from a text query: it gets a run's time, and its lost reply is not proof that nothing was paid.
+    const gone = Boolean(client.dead); // a process that already left got nothing
     try {
-      spec = await client.request(need.tool ? { tool: need.tool } : { query: need.text }, client.timeouts.query);
+      spec = await client.request(need.tool ? { tool: need.tool } : { query: need.text }, need.tool ? client.timeouts.query : client.timeouts.run);
     } catch (e) {
-      return held(need, e.code || 'failed', e.message);
+      if (need.tool || gone) return held(need, e.code || 'failed', e.message);
+      sent.yes = true;
+      return { ...held(need, lostStatus(e), e.message), unpaid: is429(e.message) };
     }
     if (!isUnpaidContention(spec) || attempt === 2) break;
     await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));
@@ -308,13 +312,14 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
       const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${missing.length ? ` (${missing.join(', ')})` : ''}`;
       return H(need, 'no_input', `${why}. Nothing was paid.`);
     }
+    const gone = Boolean(client.dead);
     try {
       sent.yes = true;
       env = await client.request({ id: offer, input }, client.timeouts.run);
     } catch (e) {
       // A timed-out run is never sent again in this round: the payment may have settled. A provider's 429 is the one exception.
       if (need.tool && !need.retried && is429(e.message) && !/settle|signed payment|payment (already )?left/i.test(e.message)) return again(client, need, save);
-      return { ...H(need, e.code || 'failed', e.message), unpaid: is429(e.message) };
+      return { ...H(need, gone ? e.code : lostStatus(e), e.message), unpaid: is429(e.message) };
     }
   }
   // A paid answer that is still running is asked for with the free `{job}` check until it settles; it is never paid for twice.
@@ -407,6 +412,8 @@ const isUnpaid = (env) => {
   const cost = Array.isArray(env.cost) ? env.cost : env.cost === undefined ? [] : [env.cost];
   return cost.length > 0 && env.settlement === undefined && cost.every((c) => /^provider price 0(\.0+)? USD$/i.test(String(c).trim()));
 };
+// A process that left while a run was out is a lost reply, not a wallet that never started: `wallet_unavailable` reads as not sent.
+const lostStatus = (e) => (e.code === 'wallet_unavailable' ? 'reply_lost' : e.code || 'failed');
 const is429 = (text) => /\b429\b|too many requests/i.test(String(text || ''));
 async function again(client, need, save) {
   await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));

@@ -121,6 +121,24 @@ test('a run the CLI started by itself from the query is read as a paid run, and 
   assert.equal(calls.length, 1);
 });
 
+test('a lost reply to the text query, which may have run, is not marked safe to repeat; a lost free operation read is', async () => {
+  const lose = async (script) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
+    fs.writeFileSync(path.join(dir, 'script.json'), JSON.stringify(script));
+    const bin = path.join(dir, 'eververb');
+    fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${dir}/script.json" FAKE_LOG="${dir}/log.jsonl" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+    const [r] = await router.runRound([POSTS], { client: new router.RouterClient({ bin, timeouts: { ...router.TIMEOUTS, query: 1500, run: 2000, shutdown: 300 } }) });
+    return r;
+  };
+  const slow = await lose({ answers: [], hangOn: 0 });
+  assert.deepEqual([slow.status, slow.prePay, slow.unpaid], ['timeout', undefined, false]);
+  assert.match(slow.reason, /after 2000 ms/, 'the time of a run, not of a lookup');
+  const left = await lose({ answers: [], exitOn: 0 });
+  assert.deepEqual([left.status, left.prePay, left.unpaid], ['reply_lost', undefined, false]);
+  const freeRead = await lose({ answers: [offer('x-post-search', {})], hangOn: 1 });
+  assert.deepEqual([freeRead.status, freeRead.prePay], ['timeout', true]);
+});
+
 test('the recorded cost of a routed run is what its receipt says was paid, not the estimate', async () => {
   const { r } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]);
   assert.equal(r.ingest.costCents, 1.05);

@@ -1,5 +1,5 @@
 // A fake `tenjin mcp` that speaks MCP over stdio, for the router tests. It answers `tools/call request` from a script:
-// a JSON file with {answers: [...], hangOn: <call index to never answer>, exitOnInit: bool}. Every call is logged.
+// a JSON file with {answers: [...], hangOn: <call index to never answer>, exitOn: <call index to leave on>, exitOnInit: bool}. Every call is logged.
 import fs from 'node:fs';
 import readline from 'node:readline';
 
@@ -17,6 +17,7 @@ rl.on('line', (line) => {
     const i = script.continueAcross ? fs.readFileSync(process.env.FAKE_LOG, 'utf8').split('\n').filter((l) => l.startsWith('{"call"')).length : n++;
     log({ call: msg.params.arguments });
     if (script.hangOn === i) return;
+    if (script.exitOn === i) process.exit(1);
     const answer = script.answers[i];
     const { __text, ...env } = answer;
     const content = [{ type: 'text', text: JSON.stringify(env) }, ...(__text ? [{ type: 'text', text: __text }] : [])];
