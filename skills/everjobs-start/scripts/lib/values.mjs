@@ -33,7 +33,7 @@ const monthOf = (w) => { const i = MONTHS.findIndex((m) => m === w || m.slice(0,
 const day = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d ?? 1)); return t.getUTCMonth() === m - 1 && t.getUTCDate() === (d ?? 1) ? t.toISOString().slice(0, d ? 10 : 7) : null; };
 // A written date as YYYY-MM-DD, or YYYY-MM with no day. Null when its format is not clear: 03/04/2027 is two dates, unless the form's own
 // `format` ("MM/DD/YYYY") says which.
-export function dateOf(v, format = '') {
+function dateOf(v, format = '') {
   const t = text(v).toLowerCase().replace(/(\d)(?:st|nd|rd|th)\b/g, '$1');
   let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/.exec(t);
   if (m) return day(+m[1], +m[2], m[3] ? +m[3] : null);

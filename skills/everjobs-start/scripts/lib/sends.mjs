@@ -34,7 +34,7 @@ export function keepPlace(state, job, now = Date.now()) {
 }
 
 // ---- the read-back ----------------------------------------------------------------------------------------------------------------------
-export const RESUME_VALUE = '<resume>';
+const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
 const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
@@ -120,11 +120,11 @@ export function formDiffers(job, filled) {
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
 // What went to the employer, kept for each send in a file of its own: every field with its value and where it came from, the file, who said
 // yes, and the outcome. `mine` marks a value the skill chose or wrote.
-export const sentDir = () => path.join(stateDir(), 'sent');
+const sentDir = () => path.join(stateDir(), 'sent');
 const recordFile = (step) => path.join(sentDir(), `${step}.json`);
 export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
 const ACK_FROM = { legal: 'your yes to this', attest: 'your yes to the application', ai_use: 'your choice on AI boxes' };
-export function sourceWords(f) {
+function sourceWords(f) {
   if (f.from) return f.from;
   if (f.tag === 'upload') return 'your resume file';
   if (f.tag === 'new_writing') return 'written for this job';
@@ -156,7 +156,7 @@ export function authorize(state, job, { by, now = Date.now() }) {
 }
 // The outcome of a send, on the job and in its record: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`. A
 // form that is filled for the person to submit is `filled` until they say it went out.
-export function setOutcome(job, outcome, { confirmation = null, told = false, now = Date.now() } = {}) {
+function setOutcome(job, outcome, { confirmation = null, told = false, now = Date.now() } = {}) {
   if (!job.send) return;
   Object.assign(job.send, { outcome, ...(confirmation ? { confirmed: true } : {}), ...(told ? { told: true } : {}) });
   const rec = readRecord(job.send.step);

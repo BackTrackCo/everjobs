@@ -42,9 +42,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## libphonenumber-js
 
-- Project: libphonenumber-js, a phone number parser with no dependency. https://gitlab.com/catamphetamine/libphonenumber-js
-- Version: 1.13.19, from the npm package `libphonenumber-js@1.13.19`; see `scripts/lib/vendor/libphonenumber/README.md` for the integrity hash of the tarball.
-- Used: one built file, as `scripts/lib/vendor/libphonenumber/` (with its `LICENSE`). `scripts/lib/values.mjs` reads two written forms of a phone number with it.
+- Project: https://gitlab.com/catamphetamine/libphonenumber-js, version 1.13.19 from npm.
+- Used: one built file, in `scripts/lib/vendor/libphonenumber/`; its `README.md` has the integrity hash.
 - Its phone number metadata comes from Google's libphonenumber (https://github.com/google/libphonenumber, Apache License 2.0).
 
 Copyright (c) 2016 @catamphetamine <purecatamphetamine@gmail.com>
