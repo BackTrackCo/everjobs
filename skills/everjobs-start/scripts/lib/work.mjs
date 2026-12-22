@@ -211,7 +211,7 @@ export function itemVersion(job) {
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
   if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
-  if (state.sendPause && ['email_due', 'apply_ready'].includes(item.reason)) return true; // nothing is handed out until they say go on
+  if (state.sendPause && ['email_due', 'apply_ready'].includes(item.reason)) return true; // a pause hands out nothing until the person ends it
   if (item.reason === 'email_due') return !emailConsentCurrent(state);
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
