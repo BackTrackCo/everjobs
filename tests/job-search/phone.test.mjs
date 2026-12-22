@@ -149,7 +149,7 @@ test('a declined consent reads back only as its own answer; only a ticked box re
   const read = (no, tick) => sends.readBack({ fields: [declined, ticked] }, [{ ...declined, value: no }, { ...ticked, value: tick }]).fields.map((f) => [f.id, f.shown]);
   assert.deepEqual(read('No', 'true'), []);
   assert.deepEqual(read('Yes', 'true'), [['rec', 'Yes']], 'a live Yes is not the declined No');
-  assert.deepEqual(read('No', false), [['arb', 'false']], 'an empty box is not the yes');
+  assert.deepEqual(read('No', false), [['arb', '']], 'an empty box is not the yes');
 });
 
 test('a changed consent choice rebuilds the sheet at once, so the yes given to the old sheet no longer lets Chrome submit', () => {

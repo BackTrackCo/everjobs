@@ -950,7 +950,7 @@ const commands = {
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
         const onPage = live && withIds(live, fieldsOf(job));
         const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
-        if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(isPhoneCountry(f, job.sheet) ? { phoneCountry: f.required ? 'required' : 'optional' } : {}) })) });
+        if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(isPhoneCountry(f, job.sheet) ? { phoneCountry: f.required ? 'required' : 'optional' } : {}), ...(f.parts ? { parts: f.parts.map(({ name }) => ({ name })) } : {}) })) });
         // Two fields nobody can tell apart: no answer settles that, so nothing is asked and the form waits for the person.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('same_label')) return { ...r, held: 'same_label', next: unattendedTurn ? NOBODY_ASKED : parkNext(['same_label'], key) };
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the

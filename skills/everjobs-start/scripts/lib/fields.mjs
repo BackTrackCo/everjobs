@@ -6,20 +6,9 @@
 // form's own "(required)", "(optional)" and "*" dropped.
 export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-// Claude in Chrome's `read_page` cuts a label or an option text at 100 characters and does not say so. The start of a longer text counts as that
-// text only when it was cut there (a helper may drop the last space, or add dots), and the caller checks that it is the start of just one. A
-// change of the text behind the cut is not seen.
-const SHOWN = 100;
-const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-export function cutOf(a, b, key = labelKey) {
-  const [short, long] = [flat(a), flat(b)].sort((x, y) => x.length - y.length);
-  const start = short.replace(/\s*(?:\.{3}|…)$/, '');
-  return long.length > SHOWN && start.length <= SHOWN && start.length >= SHOWN - 5 && key(long).startsWith(key(start));
-}
-
 const POSITION = /^pos-(\d+)$/;
 const siteId = (f) => { const id = String((f && f.id) ?? '').trim(); return id && !POSITION.test(id) ? id : null; };
-const sameLabel = (list, label) => { const k = labelKey(label); return (list || []).filter((x) => labelKey(x.label) === k || cutOf(x.label, label)); };
+const sameLabel = (list, label) => { const k = labelKey(label); return (list || []).filter((x) => labelKey(x.label) === k); };
 
 // The stored field that a newly read one is: the one with its label, or, when several share the label, the one with its site id. Null when
 // it is none of them, or when the page does not say which.
