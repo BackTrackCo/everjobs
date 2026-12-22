@@ -1,64 +1,26 @@
-import { createRequire } from 'node:module';
-
 // Is what the form shows the value the sheet has? A site may write a value its own way ("$150,000" for 150000, "(415) 555-0134" for
-// +14155550134, "Mar 3, 2027" for 2027-03-03). The field's kind says which difference is only a format. Anything this cannot tell is a no.
+// +14155550134). The field's kind says which difference is only a format. Anything this cannot tell is a no.
 const text = (v) => String(v ?? '').normalize('NFKC').replace(/\r\n?/g, '\n').trim();
 
-// ---- phone: libphonenumber, vendored (vendor/libphonenumber) ---------------------------------------------------------------------------
-let lib = null;
-const phoneLib = () => (lib ||= createRequire(import.meta.url)('./vendor/libphonenumber/libphonenumber-min.cjs'));
-const phoneOf = (v, country) => { try { const n = phoneLib().parsePhoneNumber(v, country); return n.isPossible() ? n : null; } catch { return null; } };
-// The person's number is read with its country code, and the form's number in that same country ("020 7946 0958" is +442079460958 for a
-// number saved with +44). A number with no country code is no phone yet: nobody said which country it is in, so the person is asked.
-export const isPhone = (v) => Boolean(phoneOf(text(v)));
+// ---- phone and date -----------------------------------------------------------------------------------------------------------------------
+// The person's number has its country code. With none it is no phone yet: nobody said which country it is in, so the person is asked.
+const digits = (v) => text(v).replace(/\D/g, '');
+export const isPhone = (v) => text(v).startsWith('+') && digits(v).length >= 8 && digits(v).length <= 15;
+// The same digits, or the same with no country code (one digit when it starts with 1 or 7, else two or three) and maybe a 0 in front.
 function samePhone(want, got) {
-  const mine = phoneOf(want);
-  return Boolean(mine) && phoneOf(got, mine.country)?.number === mine.number;
+  const [mine, its] = [digits(want), digits(got)];
+  if (its === mine || text(got).startsWith('+')) return its === mine;
+  return ('17'.includes(mine[0]) ? [1] : [2, 3]).some((n) => [mine.slice(n), `0${mine.slice(n)}`].includes(its));
 }
-
-// The country picker that belongs to a phone field: it shows the dial code of the person's own number ("+1", "Canada +1"), and no other
-// country's name. With no dial code it is a no: a question about where the person lives shows none.
-const COUNTRY_NAME = new Intl.DisplayNames(['en'], { type: 'region' });
-export function countryOfPhone(number, got) {
-  const mine = phoneOf(text(number));
-  const code = /\+\s?(\d{1,3})\b/.exec(text(got));
-  if (!mine || !code || code[1] !== mine.countryCallingCode) return false;
-  const name = text(got).replace(/\(?\+\s?\d{1,3}\)?/, '').trim().toLowerCase();
-  return !name || (Boolean(mine.country) && [mine.country, COUNTRY_NAME.of(mine.country)].some((x) => x.toLowerCase() === name));
-}
-
-// ---- date -------------------------------------------------------------------------------------------------------------------------------
-const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const monthOf = (w) => { const i = MONTHS.findIndex((m) => m === w || m.slice(0, 3) === w || (w === 'sept' && m === 'september')); return i < 0 ? null : i + 1; };
-const day = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d ?? 1)); return t.getUTCMonth() === m - 1 && t.getUTCDate() === (d ?? 1) ? t.toISOString().slice(0, d ? 10 : 7) : null; };
-// A written date as YYYY-MM-DD, or YYYY-MM with no day. Null when its format is not clear: 03/04/2027 is two dates, unless the form's own
-// `format` ("MM/DD/YYYY") says which.
-function dateOf(v, format = '') {
-  const t = text(v).toLowerCase().replace(/(\d)(?:st|nd|rd|th)\b/g, '$1');
-  let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/.exec(t);
-  if (m) return day(+m[1], +m[2], m[3] ? +m[3] : null);
-  m = /^([a-z]+)\.? (?:(\d{1,2}),? )?(\d{4})$/.exec(t);
-  if (m && monthOf(m[1])) return day(+m[3], monthOf(m[1]), m[2] ? +m[2] : null);
-  m = /^(\d{1,2})[ -]([a-z]+)\.?,?[ -](\d{4})$/.exec(t);
-  if (m && monthOf(m[2])) return day(+m[3], monthOf(m[2]), +m[1]);
-  m = /^(\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (m) return day(+m[2], +m[1], null);
-  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (!m) return null;
-  const [a, b, y] = [+m[1], +m[2], +m[3]];
-  const f = String(format || '').toLowerCase();
-  const first = /^m{1,2}\W+d/.test(f) ? 'm' : /^d{1,2}\W+m/.test(f) ? 'd' : a > 12 ? 'd' : b > 12 || a === b ? 'm' : null;
-  return first ? (first === 'm' ? day(y, a, b) : day(y, b, a)) : null;
-}
-// The date as the form's own `format` writes it, or null when the date or the format is not clear.
+// The country picker that belongs to a phone field shows the dial code of the person's own number ("+1", "Canada +1"). With no dial code it is a
+// no: a question about where the person lives shows none.
+export const countryOfPhone = (number, got) => { const code = /\+\s?(\d{1,3})\b/.exec(text(got)); return Boolean(code) && digits(number).startsWith(code[1]); };
+// A date is kept as YYYY-MM-DD and typed the way the form's box shows it ("MM/DD/YYYY"). Any other date or format is typed as it is.
 export function dateIn(v, format) {
-  const iso = dateOf(v);
-  const f = String(format || '').trim();
-  if (!iso || iso.length !== 10 || !/^(?=.*y{4})(?=.*m{2})(?=.*d{2})[ymd./\- ]+$/i.test(f)) return null;
-  const [y, m, d] = iso.split('-');
-  return f.replace(/y{4}/i, y).replace(/m{2}/i, m).replace(/d{2}/i, d);
+  const [, y, m, d] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text(v)) || [];
+  const typed = String(format || '').replace(/yyyy/i, y).replace(/mm/i, m).replace(/dd/i, d);
+  return y && /^[\d./ -]{10}$/.test(typed) ? typed : v;
 }
-const sameDate = (want, got, format) => { const d = dateOf(want, format); return d !== null && d === dateOf(got, format); };
 
 // ---- money ------------------------------------------------------------------------------------------------------------------------------
 export const PERIODS = ['year', 'month', 'two_weeks', 'week', 'day', 'hour'];
@@ -122,7 +84,5 @@ export function sameValue(field, got) {
   if (field.pay && !field.pay.choice) return sameMoney(field.pay, got);
   if (text(got) === text(field.value)) return true;
   if (field.kind === 'money') return sameTypedMoney(field.value, got);
-  if (field.kind === 'phone') return samePhone(text(field.value), text(got));
-  if (field.kind === 'date') return sameDate(field.value, got, field.format);
-  return false;
+  return field.kind === 'phone' && samePhone(field.value, got);
 }

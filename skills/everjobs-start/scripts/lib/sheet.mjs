@@ -80,7 +80,7 @@ function aiUseOf(q, overlay) {
 // reads the field, the person's note and the posted pay, and code works out the number (pay.mjs). Any other question about pay ("other_pay":
 // what they earn or earned, whether a range suits them) is the person's own to answer, for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-// A saved fact, or undefined when it is still to be asked: a phone number with no country code is (values.mjs reads the form's number with it).
+// A saved fact, or undefined when it is still to be asked: a phone number with no country code is.
 export const factOf = (facts, k) => (!facts[k] || (k === 'phone' && !isPhone(facts[k])) ? undefined : facts[k]);
 export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', WANTED_PAY, OTHER_PAY, ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
@@ -394,10 +394,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       fields.push({ ...field, value: pv.map((p) => p.value).join(' '), parts: pv });
       continue;
     }
-    // A phone, an amount and a date are compared by value when the form is read back (values.mjs). A clear date is typed in the format the form shows.
-    const kind = m && m.source === 'phone' ? 'phone' : m && [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : q.type === 'date' ? 'date' : null;
-    if (kind === 'date' && q.format) value = dateIn(value, q.format) || value;
-    fields.push({ ...field, value, ...(kind ? { kind } : {}), ...(kind === 'date' && q.format ? { format: q.format } : {}), ...(from ? { from } : {}), ...(pay ? { pay } : {}) });
+    // A phone and an amount are compared by value when the form is read back (values.mjs).
+    const kind = m && m.source === 'phone' ? 'phone' : m && [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : null;
+    fields.push({ ...field, value: q.type === 'date' ? dateIn(value, q.format) : value, ...(kind ? { kind } : {}), ...(from ? { from } : {}), ...(pay ? { pay } : {}) });
   }
   const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);

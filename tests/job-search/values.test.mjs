@@ -1,7 +1,7 @@
 // The read-back by kind: a value the form writes its own way passes, a value that means something else does not.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sameValue } from '../../skills/everjobs-start/scripts/lib/values.mjs';
+import { dateIn, isPhone, sameValue } from '../../skills/everjobs-start/scripts/lib/values.mjs';
 
 const check = (field, rows) => { for (const [got, ok] of rows) assert.equal(sameValue(field, got), ok, `${JSON.stringify(field.value ?? field.pay)} against ${JSON.stringify(got)}`); };
 
@@ -18,15 +18,17 @@ test('an amount the person typed for one form passes in the form\'s format, and 
   check({ value: 'negotiable', kind: 'money' }, [['negotiable', true], ['', false], ['0', false]]);
 });
 
-test('a phone is the same number, whatever its format; another country or a missing digit is not', () => {
-  check({ value: '+1 416 555 0123', kind: 'phone' }, [['(416) 555-0123', true], ['+14165550123', true], ['1-416-555-0123', true], ['(416) 555-0124', false], ['+44 416 555 0123', false], ['416 555 012', false]]);
-  check({ value: '+44 20 7946 0958', kind: 'phone' }, [['020 7946 0958', true], ['+442079460958', true], ['+1 207 946 0958', false]]);
+test('a phone is the same digits, with or without its country code; another number, another country or a missing digit is not', () => {
+  check({ value: '+1 416 555 0123', kind: 'phone' }, [['(416) 555-0123', true], ['+14165550123', true], ['1-416-555-0123', true], ['(416) 555-0124', false], ['+44 416 555 0123', false], ['416 555 012', false], ['16 555 0123', false], ['+4165550123', false]]);
+  check({ value: '+44 20 7946 0958', kind: 'phone' }, [['020 7946 0958', true], ['20 7946 0958', true], ['+442079460958', true], ['+1 207 946 0958', false], ['7946 0958', false]]);
+  check({ value: '+39 06 1234 5678', kind: 'phone' }, [['06 1234 5678', true]]);
+  check({ value: '+353 1 234 5678', kind: 'phone' }, [['01 234 5678', true]]);
+  assert.deepEqual(['+1 416 555 0123', '416 555 0123', '+49 1', ''].map(isPhone), [true, false, false, false], 'a number with no country code is asked for');
 });
 
-test('a date is the same day, whatever its format, when the format is clear; when it is not, only the exact text or the form\'s own format counts', () => {
-  check({ value: '2027-03-14', kind: 'date' }, [['Mar 14, 2027', true], ['14 March 2027', true], ['03/14/2027', true], ['14/03/2027', true], ['2027-03-15', false], ['March 2027', false]]);
-  check({ value: '2027-03-04', kind: 'date' }, [['03/04/2027', false], ['March 4, 2027', true]]);
-  check({ value: '2027-03-04', kind: 'date', format: 'MM/DD/YYYY' }, [['03/04/2027', true], ['04/03/2027', false]]);
+test('a saved date is typed the way the box shows it; a date in words, or a format that is not whole, leaves it as it is', () => {
+  assert.deepEqual([dateIn('2027-03-04', 'MM/DD/YYYY'), dateIn('2027-03-04', 'dd.mm.yyyy'), dateIn('2027-03-04', 'YYYY-MM-DD')], ['03/04/2027', '04.03.2027', '2027-03-04']);
+  assert.deepEqual([dateIn('2027-03-04'), dateIn('2027-03-04', 'MM/YYYY'), dateIn('In 2 weeks', 'MM/DD/YYYY')], ['2027-03-04', '2027-03-04', 'In 2 weeks']);
 });
 
 test('text is compared exactly: only spaces at the ends and line ends may differ', () => {

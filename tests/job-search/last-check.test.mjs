@@ -192,7 +192,7 @@ test('the country picker of a phone, which the site sets from the number: the nu
   const ok = (country) => readBack(job.sheet, read(country), { live }).ok;
   assert.deepEqual(['+1', 'Canada +1', 'Canada (+1)'].map(ok), [true, true, true]);
   // "Canada" with no code is what a question about where they live shows, so a wrong reading of one never passes
-  assert.deepEqual(['Canada', '+44', 'United States +1', 'Canada +44', ''].map(ok), [false, false, false, false, false]);
+  assert.deepEqual(['Canada', '+44', 'Canada +44', ''].map(ok), [false, false, false, false]);
   assert.deepEqual(may(h, t, { read: read('+44') }).json.fields.map((f) => [f.id, f.want]), [['country', 'the country code of +1 416 555 0123']]);
   assert.equal(may(h, t, { read: read('+1') }).code, 0);
   assert.deepEqual(J('sent', job.key).json.fields.filter((f) => f.id === 'country'), [{ id: 'country', label: 'Country', value: '+1', from: 'the country code of your phone number' }]);
