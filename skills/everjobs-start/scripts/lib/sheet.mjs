@@ -172,7 +172,11 @@ export function parseGreenhouseQuestions(json) {
 
 // The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
 // nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
-export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => (f && typeof f === 'object' && typeof f.required !== 'boolean' ? { ...f, required: true, requiredUnknown: true } : f)) : list);
+export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => {
+  if (!f || typeof f !== 'object') return f;
+  const { value, ...field } = f; // what the page held at the read is never taken in: it is not the person's answer
+  return typeof field.required === 'boolean' ? field : { ...field, required: true, requiredUnknown: true };
+}) : list);
 
 // read_page cuts a label at 100 characters, and a job read that way holds the cut one. When the whole label comes in, the job keeps its
 // own, so its saved answers still match. Two incoming labels with that start are left as read, and asked.
@@ -442,7 +446,8 @@ export function checkSheet(sheet, live = null) {
 export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];
-  const by = new Map(read.map((r) => [normLabel(r.label), String(r.value ?? '').trim()]));
+  const valueOf = (r) => (r.value === false ? '' : String(r.value ?? '').trim()); // false is a box nobody ticked
+  const by = new Map(read.map((r) => [normLabel(r.label), valueOf(r)]));
   for (const f of sheet.fields) {
     if (f.value === '<resume>') continue;
     if (Array.isArray(f.parts) && f.parts.length) {
@@ -461,7 +466,7 @@ export function checkReadBack(sheet, read) {
   }
   // A field the form holds that the fill did not write, with a value in it, was filled by something other than the sheet.
   const known = new Set(sheet.fields.map((f) => normLabel(f.label)));
-  for (const r of read) if (r && !known.has(normLabel(r.label)) && String(r.value ?? '').trim() !== '') { problems.push(`a field the sheet does not hold has a value: ${r.label}`); fields.push({ label: r.label, value: String(r.value).trim(), extra: true }); }
+  for (const r of read) if (r && !known.has(normLabel(r.label)) && valueOf(r) !== '') { problems.push(`a field the sheet does not hold has a value: ${r.label}`); fields.push({ label: r.label, value: valueOf(r), extra: true }); }
   return { ok: problems.length === 0, problems, fields };
 }
 

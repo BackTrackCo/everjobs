@@ -73,6 +73,21 @@
     const inline = els.map((el) => clean(parts(el).filter((n) => n.nodeType === 3 || getComputedStyle(n).display.startsWith('inline')).map(text).join(''))).join(' ');
     return clean(inline) || els.map(own).join(' ');
   };
+  // What the form holds now, for the last check: an empty box is '', no pick is [] or false. No value when it cannot be read from the
+  // control (a password is never read, a file input or a dropdown the page draws itself may hold nothing though one was chosen).
+  const picked = (m) => Boolean(m.checked) || m.getAttribute('aria-checked') === 'true' || m.getAttribute('aria-pressed') === 'true';
+  const held = (members, group) => {
+    const c = members[0];
+    if (c.type === 'password') return undefined;
+    if (c.type === 'file') return c.files.length ? [...c.files].map((f) => f.name) : undefined;
+    if (choice(c)) return group ? hundreds(members.filter(picked).map((m) => pieces(optionText(m)))) : picked(c);
+    if (c.matches('select')) {
+      const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => pieces(clean(o.textContent)));
+      return c.multiple ? hundreds(chosen) : chosen[0] ?? '';
+    }
+    if (c.matches('[role=combobox]') && !c.value) return undefined;
+    return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
+  };
   const fields = [...groups.values()].map((members) => {
     const c = members[0];
     const box = c.closest('fieldset, [role=group], [role=radiogroup]');
@@ -99,10 +114,14 @@
     // Not required only when nothing near the field looks like a mark. A mark that is near but not the label's own is not stated.
     const unsure = !required && aroundField(members).some(marked);
     const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];
+    const id = group && choice(c) ? (members.every((m) => m.name === c.name) && c.name) || c.id : c.id || c.name;
+    const value = held(members, group);
     return {
+      ...(id ? { id } : {}),
       label: pieces(bare(words)), ...(unsure ? {} : { required }), type,
       ...(c.maxLength > 0 ? { maxLength: c.maxLength } : {}),
       ...(options.length ? { options: hundreds(options.map(pieces)) } : {}),
+      ...(value === undefined ? {} : { value }),
     };
   });
   // Every application marks something. A form where nothing came out required has marks this script cannot see, so it states none.

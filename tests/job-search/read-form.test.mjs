@@ -146,3 +146,61 @@ test('a mark beside a label, not inside it, is not read as optional: no mark is 
   assert.equal(by.Name.required, true);
   assert.equal(by.Website.required, false);
 });
+
+const FORM = `<form>
+  <label for="name">Name *</label><input id="name">
+  <label for="why">Why us? *</label><textarea id="why"></textarea>
+  <label for="where">Office *</label><select id="where"><option value="">Choose</option><option value="1">Toronto</option><option value="2">London</option></select>
+  <fieldset><legend>Sponsorship? *</legend><label><input type="radio" name="visa" value="y">Yes</label><label><input type="radio" name="visa" value="n">No</label></fieldset>
+  <fieldset><legend>Days</legend><label><input type="checkbox" name="days" id="mon">Monday</label><label><input type="checkbox" name="days" id="tue">Tuesday</label></fieldset>
+  <div role="group" aria-label="Relocate? *"><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button></div>
+  <label><input type="checkbox" id="news">Send me news</label>
+  <label for="cv">Resume *</label><input type="file" id="cv">
+  <label for="pw">Password</label><input type="password" id="pw">
+  <label for="note">Note</label><div id="note" role="textbox" contenteditable="true"></div>
+</form>`;
+const fill = (why) => `<script>
+  const $ = (q) => document.querySelector(q);
+  $('#name').value = 'Ada'; $('#why').value = ${JSON.stringify(why)}; $('#where').value = '2'; $('[value=n]').checked = true; $('#tue').checked = true;
+  $('button:nth-of-type(1)').setAttribute('aria-pressed', 'true'); $('#pw').value = 'hunter2'; $('#note').textContent = 'hello';
+  const files = new DataTransfer(); files.items.add(new File(['secret text'], 'cv.pdf')); $('#cv').files = files.files;
+</script>`;
+const values = (fields) => fields.map((f) => [f.id, f.value]);
+
+test('every field comes with its id and what the form holds: an empty one reads as empty, a password and file content are never read', { skip }, () => {
+  const empty = read(FORM).result;
+  assert.deepEqual(values(empty), [['name', ''], ['why', ''], ['where', ''], ['visa', []], ['days', []], [undefined, []], ['news', false], ['cv', undefined], ['pw', undefined], ['note', '']]);
+  assert.ok(!('value' in empty.find((f) => f.id === 'cv')) && !('value' in empty.find((f) => f.id === 'pw')));
+  const long = 'word '.repeat(500);
+  const { result, did } = read(FORM + fill(long));
+  assert.deepEqual(did, []);
+  const got = Object.fromEntries(result.map((f) => [f.label, f.value]));
+  assert.equal(got['Why us?'].length, 3);
+  assert.equal(got['Why us?'].join(''), long);
+  assert.deepEqual([got.Name, got.Office, got['Sponsorship?'], got.Days, got['Relocate?'], got['Send me news'], got.Resume, got.Password, got.Note], ['Ada', 'London', ['No'], ['Tuesday'], ['Yes'], false, ['cv.pdf'], undefined, 'hello']);
+  assert.ok(!JSON.stringify(result).match(/hunter2|secret text/));
+  assert.deepEqual(result.map(({ value, ...f }) => f), empty.map(({ value, ...f }) => f));
+});
+
+test('a value from the page is never taken in as an answer, and the read-back of the script\'s own answer fails on a wrong value', { skip }, async () => {
+  const home = tmpHome();
+  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/3', ats: 'ashby', status: 'prepared' });
+  store.updateState((s) => { s.jobs[job.key] = job; });
+  const J = (...a) => runJobs(home, a);
+  const file = (v) => { const f = path.join(home, `${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(v)); return f; };
+  const form = FORM.replace(/<label for="(cv|pw)">[^<]*<\/label><input[^>]*>/g, '');
+  const filled = () => read(form + fill('Because.').replace(/\$\('#pw'\).*\n.*DataTransfer.*\n/, '')).result;
+  J('sheet', 'build', job.key, '--questions', file(filled()));
+  assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'value' in q));
+  assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 0);
+  for (const [label, value] of [['Name', 'Ada'], ['Why us?', 'Because.'], ['Office', 'London'], ['Sponsorship?', 'No'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
+  J('sheet', 'build', job.key, '--questions', file(read(form).result));
+  assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
+  const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
+  const good = J('sheet', 'readback', job.key, '--read', file(back));
+  assert.equal(good.code, 0, good.stdout);
+  const wrong = J('sheet', 'readback', job.key, '--read', file(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: ['Yes'] } : f))));
+  assert.equal(wrong.code, 4);
+  assert.deepEqual(wrong.json.fields.map((f) => f.label), ['Sponsorship?']);
+});
