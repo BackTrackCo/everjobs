@@ -225,6 +225,7 @@ export function applyOp(state, op) {
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
       delete job.reviewRead;
+      delete job.handedOut;
       // The review covers the text it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // text). A job due again takes a rank only with its `rev`.
       if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');
@@ -322,6 +323,7 @@ export function companyTitleKey(job) {
 const readSince = (job, rev) => Boolean(job.reviewRead && job.reviewRead.readFrom && job.reviewRead.readFrom.from === rev && job.reviewRead.readFrom.to === job.hash);
 
 export function applyOps(ops, after = () => {}) {
+  if (!Array.isArray(ops)) throw new Error('ops must be a JSON array of op objects');
   return updateState((state) => {
     // A review of text that changed since it was read is superseded: none of that job's ops in the hand-in land (its rank, its
     // warnings, its transition), so a newer review stays and a job due for review stays due.

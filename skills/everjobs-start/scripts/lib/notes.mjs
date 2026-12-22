@@ -36,6 +36,11 @@ export const NOTES = [
     'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
   { id: 9, lines: [
+    'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
+    'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
+    'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
+  ] },
+  { id: 10, lines: [
     'Before I send a form, I now read it back and compare every field with what you approved. A site may write a value in its own words, such as your city with its country: I send it only when both mean the same. If anything else differs, or I could not read all of it, I do not send it.',
     'The pay you want now lives in your note. When a form requires a number, I give yours, or the middle of the posted range when that is higher, and never more than its top. When the currency does not match, I ask you. To find your pay, the writer (Claude Opus or, with paid writing, Tenjin’s writer) now reads your note.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out until you tell me to start again.',

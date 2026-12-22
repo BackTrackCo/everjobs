@@ -58,7 +58,7 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(item().title, 'Plan the search round');
   runJobs(h, ['yc', '--budget', '1'], { offline: true });
   runJobs(h, ['hn', '--words', 'go'], { offline: true });
-  assert.equal(item().need, 20, 'single searches leave the item due and the need as it was');
+  assert.equal(item().need, 24, 'single searches leave the item due and the need as it was');
   assert.equal(runJobs(h, ['search', 'round']).code, 2, 'the end of a round needs --done');
   const r = runJobs(h, ['search', 'round', '--done', '--waves', '3']);
   assert.equal(r.code, 0, r.stdout);
@@ -332,9 +332,9 @@ test('the first period of the recommended size is the period of the start; a rou
   reset();
   const st = store.loadState();
   st.start = { positionsAt: new Date(NOW - 5 * DAY).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5, 'five days after the start, with no round record at all');
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, 8, 'five days after the start, with no round record at all');
   st.start = { positionsAt: new Date(NOW - 3600000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, 24);
   const day = Date.parse('2026-12-01T22:00:00');
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(day).toISOString(), found: 0, new: 0 });
   st.search.planClaimAt = new Date(day - 3600000).toISOString(); // the plan item was claimed on the evening of 1 December
@@ -395,7 +395,7 @@ test('a later J start record does not start a new first period', () => {
   reset();
   const st = store.loadState();
   st.start = { firstAt: new Date(NOW - 10 * DAY).toISOString(), positionsAt: new Date(NOW - 1000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, 8);
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
@@ -417,7 +417,7 @@ test('J work --commit --groups writes every waiting job to a slice file of up to
   const dir = path.join(h, 'groups');
   const r = runJobs(h, ['work', '--commit', '--groups', dir], { offline: true });
   assert.equal(r.code, 0, r.stdout);
-  assert.deepEqual(r.json.groups.map((g) => g.count), [20, 20, 5]);
+  assert.deepEqual(r.json.groups.map((g) => g.count), [15, 15, 15]);
   assert.deepEqual(r.json.groups.map((g) => path.basename(g.path)), ['slice-1.json', 'slice-2.json', 'slice-3.json']);
   const skill = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   for (const g of r.json.groups) assert.equal(g.prompt, `J is node ${path.join(skill, 'scripts', 'jobs.mjs')}. Read ${path.join(skill, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${g.path}`);
@@ -426,7 +426,7 @@ test('J work --commit --groups writes every waiting job to a slice file of up to
   assert.equal(new Set(all).size, 45, 'each job is in exactly one file');
   const show = runJobs(h, ['review', 'show', '--file', r.json.groups[0].path]);
   assert.equal(show.code, 0, show.stdout);
-  assert.equal(show.json.jobs.length, 20);
+  assert.equal(show.json.jobs.length, 15);
 });
 
 test('after a slice hands in ranks for some of its jobs, the next --groups hands out only the jobs with no rank, and a judged job whose text changed comes back as review_due', () => {
@@ -611,7 +611,7 @@ test('J search input prints the full stored entry; a held search shows its statu
   assert.equal(facts.history.find((x) => x.ids.includes('s2')).status, 'held');
 });
 
-test('--groups shares a last group of fewer than 5 jobs with the group before it, none above 20', () => {
+test('--groups spreads the jobs evenly, none above 20', () => {
   reset();
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
@@ -620,7 +620,7 @@ test('--groups shares a last group of fewer than 5 jobs with the group before it
   for (let i = 0; i < 41; i++) { const j = job({ key: `https://example-jobs.test/q${i}`, title: `Q ${i}`, foundBy: 's1' }); st.jobs[j.key] = j; }
   fs.writeFileSync(file, JSON.stringify(st));
   const r = runJobs(h, ['work', '--groups', path.join(h, 'g')], { offline: true });
-  assert.deepEqual(r.json.groups.map((g) => g.count), [20, 11, 10]);
+  assert.deepEqual(r.json.groups.map((g) => g.count), [14, 14, 13]);
   const none = runJobs(h, ['work', '--commit'], { offline: true });
   assert.equal(none.json.groups, undefined, 'no --groups: no slice file');
   assert.equal(none.json.judgeWaits, 41);

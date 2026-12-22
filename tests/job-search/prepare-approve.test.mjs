@@ -179,9 +179,9 @@ test('the default report is short: a count line, the planned jobs, what needs th
   assert.equal(profile.facts.first_name, 'Ada');
 });
 
-test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has 5 first', () => {
+test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has 8 first', () => {
   reset([planned(7)]);
   assert.doesNotMatch(J('report').stdout, /^Contacts:/m, 'planned jobs, and still no offer in the report');
   assert.doesNotMatch(J('report', '--all').stdout, /^Contacts:/m);
-  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '5 jobs (Recommended)');
+  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '8 jobs (Recommended)');
 });

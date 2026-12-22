@@ -30,7 +30,7 @@ export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) 
 // The rule is a number (the number for each round), 'none', or {catchUp, perRound, at}: a first-run catch-up, then a number for each
 // round. The catch-up applies once, to the period the rule was recorded in, and is not carried over. A rule saved with the older key
 // `perDay` reads as the number for each round. A most, not a target.
-// With no rule saved, the number is the default of graph.json (`search.recommended`: 20 in the first round, 5 each round after), as the search
+// With no rule saved, the number is the default of graph.json (`search.recommended`), as the search
 // size reads it. A person who names "no limit" has a rule of 'none'. `startAt` is when the person's start was recorded (the first round), and
 // `noDefault` is for the callers that size the search with the recommended numbers themselves.
 export const startAtOf = (state) => Date.parse(((state || {}).start || {}).firstAt || ((state || {}).start || {}).positionsAt) || NaN;
