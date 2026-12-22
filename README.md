@@ -36,7 +36,7 @@ Searches run daily by default while Claude Code is open and your computer is awa
 | Find jobs | Company boards on Greenhouse, Lever and Ashby, Hacker News, Y Combinator and web search. Ask to include freelance boards. | **More job sources** include LinkedIn, Indeed, hiring posts on X and Upwork projects |
 | Find people | Team pages, talks, blog posts and public profile links | Find hiring managers by job title and city |
 | Find events | Public event pages for companies you’re interested in | Additional searches across the web, X and LinkedIn |
-| Write applications | Claude Opus drafts answers, cover letters and outreach | **Better writing** uses eververb’s writer for clearer, more personal drafts tailored to each role |
+| Write applications | Claude Opus drafts answers, cover letters and outreach | **Better writing** |
 
 Setup shows a monthly estimate for each paid extra. Choose any combination or skip them all. You pay as you go from a prepaid balance, within your spending limits. Nothing renews automatically.
 
