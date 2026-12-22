@@ -9,11 +9,11 @@ import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRules
 import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, passedCheck, pickPending, recordWriting, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
-import { READ_POST_MAX, packGroups } from './lib/postinfo.mjs';
+import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -29,7 +29,7 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkReadBack, checkSheet, completeFromLive, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf } from './lib/sheet.mjs';
+import { buildSheet, checkReadBack, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
@@ -39,7 +39,7 @@ import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
-import { dollars, writerJobCents } from './lib/prices.mjs';
+import { dollars, WEEKLY_CONTACTS, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
@@ -179,7 +179,7 @@ function parseArgs(argv) {
 
 function loadQuestions(file) {
   const j = readJsonArg(file);
-  return Array.isArray(j) ? j : parseGreenhouseQuestions(j);
+  return Array.isArray(j) ? unknownIsRequired(j) : parseGreenhouseQuestions(j);
 }
 
 // The routed commands run only when Tenjin is ready; an outdated, missing or unfunded Tenjin pays nothing and gets its hint.
@@ -427,8 +427,7 @@ function withEventsQuestion(p, profile) {
 // `state.money.features` holds the picked features and `featuresAt` the day each one last changed. The picked features are what runs.
 function featureOn(list, { replace = false } = {}) {
   const iso = new Date().toISOString();
-  // hiring managers: the weekly rule of 5 unless the person set a count
-  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: 5, words: 'hiring managers for the 5 best jobs each week' });
+  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: WEEKLY_CONTACTS, words: `the default: hiring managers for the ${WEEKLY_CONTACTS} best jobs each week` });
   return updateState((s) => {
     const m = moneyOf(s);
     const cur = runningFeatures(s);
@@ -505,6 +504,7 @@ function featureSwitch(feature, sub) {
 const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(job.status);
 const SKIPPED_NO_FILL = { error: 'This job was skipped or closed after it was handed out: do not fill it.', why: 'skipped', next: 'close its tab without filling anything and return status "skipped"; nothing is recorded' };
 
+const TENJIN_ASK_USAGE = 'tenjin ask-done yes|no --kind runway|limit';
 const commands = {
   // Reads the Tenjin state that the money code reads. It never stops the start, and asks nothing but the runway and limit asks of a person whose
   // features run on Tenjin.
@@ -512,7 +512,7 @@ const commands = {
     if (sub === 'ask-done') {
       // The answer to the runway or the limit ask goes in the ask ledger (lib/money.mjs). A limit "Not now" keeps what the limit was short of,
       // so the report can say the limit held the features back.
-      if (!['yes', 'no'].includes(answer) || !['runway', 'limit'].includes(flags.kind)) return out({ error: 'tenjin ask-done yes|no --kind runway|limit' }, 2);
+      if (!['yes', 'no'].includes(answer) || !['runway', 'limit'].includes(flags.kind)) return out({ error: TENJIN_ASK_USAGE }, 2);
       const kind = flags.kind;
       const heldBack = kind === 'limit' && answer === 'no' ? (limitAskNow() || {}).limited : null;
       const res = updateState((s) => {
@@ -661,7 +661,8 @@ const commands = {
 
 
   async ops([arg]) {
-    const ops = readJsonArg(arg);
+    let ops = readJsonArg(arg);
+    if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
     const r = applyOps(ops);
     // a staged resume goes only with a transition or a rank that landed (a superseded review's transition does not); the ops are saved, so a
@@ -783,6 +784,19 @@ const commands = {
     updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
+  // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
+  async help([name]) {
+    const use = {
+      tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
+      start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
+      chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
+      rc: 'rc set on|unknown: whether Remote Control is on',
+      arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
+      work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
+      watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
+    };
+    return out(name && use[name] ? { [name]: use[name] } : { usage: use });
+  },
   async work(_, flags) {
     const now = Date.now();
     const cur = loadState();
@@ -793,33 +807,41 @@ const commands = {
       } catch {}
     }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
+    if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
+    if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
+    const counts = {};
+    for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
+    wl.counts = counts;
     // An empty list is not an error: wl.empty says so (exit 0 for every list). A committed round ends by starting the watcher again.
     let dir = null;
     if (flags.groups !== undefined) {
       // every job that waits for a judgment as files of up to 20 keys each, fewer when their text passes READ_BATCH_CHARS, so that the Agent prompt of a slice is one line
       dir = flags.groups === true ? fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-slices-')) : String(flags.groups);
       fs.mkdirSync(dir, { recursive: true });
-      const keys = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
-      // a last group of fewer than 5 jobs is shared with the group before it (two even groups, none above 20: `review show` takes 20),
-      // when each half still fits READ_BATCH_CHARS of job text
+      const waiting = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
+      // A job in an open slice goes into no second one. The mark is set here, a rank ends it, and so do --retry (the slices are back)
+      // and the claim limit (a round that was cut off).
+      let keys = [];
+      const pick = (s) => {
+        keys = waiting.filter((k) => flags.retry === true || !(now - Date.parse(s.jobs[k].handedOut) < CLAIM_MS));
+        if (flags.commit === true) for (const k of keys) s.jobs[k].handedOut = new Date(now).toISOString();
+      };
+      if (flags.commit === true) updateState(pick); else pick(loadState());
+      if (keys.length < waiting.length) wl.inOpenSlice = waiting.length - keys.length;
+      // even groups (evenGroups: a count of groups above 8 is a multiple of 8); a group whose text passes READ_BATCH_CHARS is split further
       const curState = loadState();
       const size = (k) => String((curState.jobs[k] || {}).desc || '').length;
-      const chunks = packGroups(keys, size, REVIEW_MAX);
-      if (chunks.length > 1 && chunks[chunks.length - 1].length < 5) {
-        const both = [...chunks[chunks.length - 2], ...chunks[chunks.length - 1]];
-        const halves = [both.slice(0, Math.ceil(both.length / 2)), both.slice(Math.ceil(both.length / 2))];
-        if (halves.every((h) => packGroups(h, size, REVIEW_MAX).length === 1)) chunks.splice(chunks.length - 2, 2, ...halves);
-      }
+      const chunks = evenGroups(keys, REVIEW_MAX).flatMap((g) => packGroups(g, size, REVIEW_MAX));
       const groups = chunks.map((c, n) => {
         const file = path.join(dir, `slice-${n + 1}.json`);
         fs.writeFileSync(file, JSON.stringify(c));
         return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
       });
       wl.groups = groups;
-      wl.wave = graph().search.harness.subagentsAtOnce; // the most Agent calls to start in one message
-      // the grouped jobs are in the files: printing them one by one again made a large check wave too long to read whole
-      const grouped = new Set(keys);
+      wl.wave = graph().search.harness.subagentsAtOnce; // the maximum number of concurrent subagents, including those in Workflow calls
+      // the grouped jobs are in the files: printing them one by one again made a large wave of slices too long to read whole
+      const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
     }
     // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
@@ -837,6 +859,16 @@ const commands = {
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
     }
+    { // every agent of the wave that this call prepared, as Workflow call lists of at most 8 (an item of `args.agents`)
+      const agents = [...(wl.groups || []).map((g) => ({ kind: 'slice', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
+      if (flags.commit === true) {
+        const pages = wl.items.filter((i) => i.reason === 'employer_page' && i.gate)
+          .map(({ key, title, company, place, website, stoppedAs }) => ({ key, title, company, place, website, stoppedAs }));
+        for (const jobs of chunkCalls(pages, 5)) agents.push({ kind: 'employer', jobs });
+      }
+      if (agents.length) wl.calls = chunkCalls(agents);
+    }
+    if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
@@ -874,7 +906,7 @@ const commands = {
       return out(res);
     }
     if (sub === 'check') {
-      const live = flags.live ? readJsonArg(flags.live) : null;
+      let live = flags.live ? unknownIsRequired(readJsonArg(flags.live)) : null;
       { const bad = partsProblems(live || []); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       const unattendedTurn = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
       const NOBODY_ASKED = 'nobody is asked in this turn: the job holds with one notification';
@@ -1439,11 +1471,10 @@ const commands = {
     if (sub !== 'request') return out({ error: 'contacts request [key...] | count <n|all|0> | route [key...]' }, 2);
     if (!keys.length) {
       const rule = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      // The first request asks how many (J ask contacts); no answer means 5, and the answer is stored once.
-      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: 'J ask contacts, then J contacts count <n|all>; no answer means 5', default: 5 }, 4);
-      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? 5 : Number(flags.count), words: String(flags.words || 'contacts for 5 jobs (no answer, the default)') });
+      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: `J ask contacts, then J contacts count <n|all>; no answer means ${WEEKLY_CONTACTS}`, default: WEEKLY_CONTACTS }, 4);
+      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? WEEKLY_CONTACTS : Number(flags.count), words: String(flags.words || (flags.count === 'default' ? `the default: contacts for ${WEEKLY_CONTACTS} jobs` : `contacts for ${flags.count} jobs`)) });
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      const n = cur.value === 'all' ? Infinity : Number(cur.value) || 5;
+      const n = cur.value === 'all' ? Infinity : Number(cur.value) || WEEKLY_CONTACTS;
       const st = loadState(); // a job the first-run pick has not kept gets no contact search
       keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
@@ -1940,7 +1971,7 @@ const commands = {
       const nl = normLabelFn(label);
       const field = ((job.sheet && job.sheet.eeoFields) || []).find((f) => normLabelFn(f.label) === nl) || (job.questions || []).find((q) => normLabelFn(q.label) === nl);
       if (!field) return out({ error: `${label} is not a voluntary demographic field of this form` }, 2);
-      if (field.required) return out({ error: `${label} is required on this form: it cannot be skipped, answer it in your own words or say decline` }, 4);
+      if (field.required && !(field.requiredUnknown && isEeo(field))) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
       const next = { ...profile, eeoSkipped: [...new Set([...(profile.eeoSkipped || []), nl])] };
       const bad = validateProfile(next);
       if (bad.length) return out({ error: bad.join('; ') }, 2);
@@ -2157,7 +2188,7 @@ const commands = {
       positions = 'no limit';
       addRule({ effect: 'period_max', value: 'none', words: String(flags.words || 'As many as possible: no number of positions') });
     } else if (flags.positions === undefined || flags.positions === true || flags.positions === 'skip') {
-      positions = 'skip'; // no number named: nothing is saved, and `periodLimit` reads the default of graph.json (20 now, 5 a round)
+      positions = 'skip'; // no number named: nothing is saved, and `periodLimit` reads the default of graph.json
     } else {
       positions = String(flags.positions);
       addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
@@ -3090,7 +3121,8 @@ async function handedOver() {
 async function main() {
   const passed = await handedOver();
   if (passed !== undefined) { process.exitCode = passed; return; }
-  const [cmd, ...rest] = process.argv.slice(2);
+  let [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === undefined || cmd === '--help' || cmd === '-h') { cmd = 'help'; rest = []; }
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
   // A profile or a state that holds a field from an older version still runs: upkeep (lib/upkeep.mjs) lists what is left to do.

@@ -1,12 +1,12 @@
 # Contacts: hiring managers, intros and email
 
-When the person asks for hiring managers, run `J contacts request [key...]`. If it asks for a count, ask how many jobs with `J ask contacts`. If they want none, stop there. Otherwise save the answer with `J contacts count <n|all> --words "<their words>"` ("Every job that passed review" is `all`; no answer is 5) and run the request again. Later requests reuse the saved count. When the person asks to stop finding hiring managers, `J contacts count 0` ends the weekly picks (the 5 best jobs, from the money choice or `J contacts on`). Once, right after the first send, `J apply next` may print `contactsOffer`: ask `J ask contacts-offer` (references/questions.md); its yes is `J contacts on`, then `J events on`.
+When the person asks for hiring managers, run `J contacts request [key...]`. If it asks for a count, ask how many jobs with `J ask contacts`. If they want none, stop there. Otherwise save the answer with `J contacts count <n|all> --words "<their words>"` ("Every job that passed review" is `all`; no answer is 8) and run the request again. Later requests reuse the saved count. When the person asks to stop finding hiring managers, `J contacts count 0` ends the weekly picks (the 8 best jobs, from the money choice or `J contacts on`). Once, right after the first send, `J apply next` may print `contactsOffer`: ask `J ask contacts-offer` (references/questions.md); its yes is `J contacts on`, then `J events on`.
 
 ## Finding contacts
 
 1. **Code first:** a hiring post's author (X handle, or email in the post) is already a contact, and gets an intro only once its job passes the check. With Tenjin, `J contacts route` runs the company lookup and the people search in code, for the job's `contactTitles` and city. Code drops people of another company and reads no title, headline or place, so judge from them whether to suggest a contact. Never open `profileUrl` yourself.
 2. **`notSearched`:** report each as `"not searched: <reason>"`; say `"returned nothing"` only when a search ran and came back empty. A job with no titles: `J review show <key>` (its output lists the job's title; the file it names has the posting), then a `titles` op in `J ops`: `{"op":"titles","key":"..","contactTitles":[".."]}` (accepted at any status; it changes nothing else).
-3. **Free ways:** one Agent `model: "haiku"` subagent, as the next section says.
+3. **Free ways:** one `model: "haiku"` subagent (a Workflow agent, `references/search.md` section 2), as the next section says.
 
 ## Free ways (subagent)
 
