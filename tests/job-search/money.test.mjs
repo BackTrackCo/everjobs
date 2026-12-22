@@ -44,7 +44,7 @@ test('J ask money: the paid extras card, an option for each feature with its own
   assert.deepEqual(x.options.map((o) => o.label), ['More job sources (Recommended)', 'Hiring managers', 'Better writing']);
   const months = prices.featureMonths({ frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   x.options.slice(0, 3).forEach((o, i) => {
-    const fee = FEATURE_LIST[i] === 'contacts' ? ', including 5% fee to EverVerb for maintenance' : '';
+    const fee = FEATURE_LIST[i] === 'contacts' ? ', including a 5% fee to EverVerb for maintenance of this skill and its features' : '';
     assert.ok(o.description.endsWith(`About ${prices.dollars(months[FEATURE_LIST[i]])} a month${fee}.`), o.description);
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
@@ -248,8 +248,8 @@ test('the text after the install pins the funding step, the Terms line, the fee 
   const { install } = J('money', 'pick', 'sources').json;
   assert.match(install.steps, /run the funding step.s own command .*then follow that command.s own next step \(Pay in the browser\)/);
   assert.match(install.steps, /relay the Terms and Privacy line as the install output asks/);
-  assert.ok(install.steps.includes('"EverVerb charges 5% of the estimated tool cost when it routes a paid run. Tool use is billed separately."'), 'the fee sentence, in the same message');
-  assert.equal(money.FEE_SENTENCE.split('. ').length, 2, 'two sentences only; the limits sentence is not carried');
+  assert.ok(install.steps.includes(`"When EverVerb routes a paid run, you pay the tool's price plus a 5% fee to EverVerb for maintenance of this skill and its features."`), 'the fee sentence, in the same message');
+  assert.equal(money.FEE_SENTENCE.split('. ').length, 1, 'one sentence; the limits sentence is not carried');
   assert.doesNotMatch(money.FEE_SENTENCE, /limit/i);
   assert.match(install.steps, /Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place/);
   assert.equal(install.say, money.paymentSay('missing', { features: ['sources'], searchNow: true }), 'the setup pick: the free search starts now');
@@ -562,7 +562,7 @@ test('the hiring managers feature is the 8 best jobs each week: the text, the ru
   for (let i = 1; i <= 7; i++) store.updateState((s) => { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' } }); s.jobs[j.key] = j; });
   const asked = J('ask', 'money').json;
   const hm = asked.questions[0].options.find((o) => o.label === 'Hiring managers');
-  assert.match(hm.description, /your 8 best jobs each week.* About \$\d+\.\d\d a month, including 5% fee to EverVerb for maintenance\.$/);
+  assert.match(hm.description, /your 8 best jobs each week.* About \$\d+\.\d\d a month, including a 5% fee to EverVerb for maintenance of this skill and its features\.$/);
   assert.doesNotMatch(hm.description, /each fit job|Everything in/);
   const before = [money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources'], NOW), money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources', 'contacts'], NOW)];
   assert.ok(before[1] >= before[0]);
@@ -1409,7 +1409,7 @@ test('the search never waits for a payment: after a pick, J search plan hands ou
 });
 
 test('the card says the fee only where the month holds a routed need: more job sources with events on', () => {
-  const fee = 'including 5% fee to EverVerb for maintenance';
+  const fee = 'including a 5% fee to EverVerb for maintenance of this skill and its features';
   const card = (events) => money.moneyQuestion({ profile: { frequency: 'daily', events }, status: 'unfunded' }).questions[0].options.map((o) => o.description.includes(fee));
   assert.deepEqual(card(false), [false, true, false]);
   assert.deepEqual(card(true), [true, true, false]);
