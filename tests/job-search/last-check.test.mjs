@@ -141,6 +141,64 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   assert.deepEqual(['https://careers.alpha.test/roles/7/apply', 'https://careers.beta.test/roles/7'].map(plain), ['ok', 'other_page']);
 });
 
+test('a value the site writes in other words: the main session says once that it means the same, for this field of this job, and the record shows both', async () => {
+  const fields = [...FIELDS.slice(0, 2), { id: 'location', label: 'Location (City)', required: true }];
+  const { form, job } = await jobOn(23, fields, { location: 'Toronto, ON' });
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  const settle = (id) => J('sheet', 'same', job.key, id);
+  assert.equal(settle('location').code, 2, 'nothing to settle before a check read it');
+  t.set('location', 'Toronto, Ontario, Canada');
+  const first = may(h, t).json;
+  assert.deepEqual([first.why, first.reworded, first.fields.map((f) => [f.id, f.want, f.shown])], ['form_differs', true, [['location', 'Toronto, ON', 'Toronto, Ontario, Canada']]]);
+  assert.equal(jobNow(job).fillTries, undefined, 'it is no fill try');
+  const { hash } = jobNow(job).sheet;
+  assert.equal(settle('location').code, 0);
+  // the yes to this one text covers no other
+  t.set('location', 'Toronto, Ohio, United States');
+  assert.equal(may(h, t).json.reworded, true);
+  assert.equal(form.received.length, 0);
+  t.set('location', 'Toronto, Ontario, Canada');
+  may(h, t);
+  assert.equal(settle('location').code, 0);
+  assert.equal(may(h, t).code, 0);
+  assert.equal(jobNow(job).sheet.hash, hash, 'the person\'s yes stands');
+  const { value, shown } = J('sent', job.key).json.fields.find((f) => f.id === 'location');
+  assert.deepEqual([value, shown], ['Toronto, ON', 'Toronto, Ontario, Canada']);
+  J('batch', 'close');
+});
+
+test('a reworded value nobody settles is a difference like any other: filled again once, then the job waits; a yes the person gives later lets it go out', async () => {
+  const { job } = await jobOn(24, [FIELDS[0], { id: 'location', label: 'Location (City)', required: true }], { location: 'Toronto, ON' });
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  t.set('location', 'Toronto');
+  assert.deepEqual([1, 2, 3].map(() => { const r = may(h, t).json; return [r.reworded, r.held]; }), [[true, undefined], [undefined, undefined], [undefined, 'fill_problem']]);
+  assert.equal(J('sheet', 'same', job.key, 'location').code, 0);
+  J('unpark', job.key);
+  const h2 = nextHandout();
+  const t2 = await fillIn(h2);
+  t2.set('location', 'Toronto');
+  assert.equal(may(h2, t2).code, 0);
+  J('batch', 'close');
+});
+
+test('no model settles pay, a contact detail, a link, a box, a file, a demographic answer, an answer bound to its job or another choice of the form', () => {
+  const Q = { city: 'Location (City)', pay: 'Desired salary', mail: 'Email', site: 'Portfolio', link: 'Your LinkedIn', visa: 'Do you need a visa?', move: 'Will you move?', sex: 'Gender', where: 'Which office?', box: 'I agree', cv: 'Resume' };
+  const value = { mail: 'pat@example.test', site: 'https://pat.example.test/work', where: 'Toronto' };
+  const job = {
+    questions: Object.entries(Q).map(([id, label]) => ({ id, label, ...(id === 'where' ? { options: ['Toronto', 'Ottawa'] } : {}) })),
+    fieldMap: { link: { source: 'linkedin' }, visa: { source: 'work' }, move: { source: 'work' } },
+    sheet: { fields: Object.entries(Q).map(([id, label]) => ({ id, label, value: value[id] || 'x', tag: { box: 'ack', cv: 'upload' }[id] || 'answer' })) },
+  };
+  assert.deepEqual(Object.keys(Q).filter((id) => sheets.mayReword(job, { id, shown: id === 'where' ? 'Ottawa' : 'something else' })), ['city']);
+  assert.equal(sheets.mayReword(job, { id: 'city', shown: '' }), false, 'an empty field says nothing');
+});
+
 test('a box the page filled itself and the helper did not mention is a no', async () => {
   const { form, job } = await jobOn(21);
   load([job]);

@@ -123,6 +123,16 @@ const BOUND = ['resume', 'work', WANTED_PAY, OTHER_PAY, 'referral', 'heard_about
 const PAY_WORDS = /\b(salary|salaries|pay|compensation|remuneration|wages?|CTC)\b/i;
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source) || PAY_WORDS.test(q.label);
 
+// A value that a site may write in other words ("Toronto, Ontario, Canada" for "Toronto, ON"), so a model can say that both mean the same. Never a
+// file, a box, pay, a contact detail or link, a demographic answer, one bound to its job, or another of the form's own choices.
+const EXACT = ['email', 'phone', 'linkedin', 'github', 'website'];
+export function mayReword(job, { id, shown }) {
+  const f = job.sheet.fields.find((x) => x.id === id);
+  if (!f || !shown || ['upload', 'ack'].includes(f.tag) || f.kind || /@/.test(f.value) || URL.canParse(f.value)) return false;
+  const q = (job.questions || []).find((x) => x.id === id) || f;
+  return !isEeo(q) && !isBound(job, q) && !EXACT.includes((sourceOf(job, q) || {}).source) && !(q.options || []).some((o) => shown.split('; ').includes(o));
+}
+
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 

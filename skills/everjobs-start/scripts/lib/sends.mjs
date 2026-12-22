@@ -8,6 +8,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
+import { mayReword } from './sheet.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
@@ -59,21 +60,24 @@ function rowsOf(read, known) {
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
 // (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
 // live check listed it (`live`), must be there too, and empty (a field with no `value` is one nobody read); only the country picker of a phone may show a value, the number's own code
-// (`site`, kept for the record). A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
+// (`site`, kept for the record). `reworded` holds the texts that the main session settled (formDiffers), `as` those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
 // id, or another one than the board's list.
-export function readBack(sheet, read, { file = null, live = [] } = {}) {
+export function readBack(sheet, read, { file = null, live = [], reworded = {} } = {}) {
   const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
   const rows = rowsOf(read, known);
   const list = rows.map((r) => (known.some((k) => k.id === r.id) ? r : { ...r, id: (matchField(r, known, rows) || r).id }));
   const fields = [];
   const site = [];
+  const as = {};
   const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
   for (const f of sheet.fields) {
     const mine = list.filter((r) => r.id === f.id);
     if (mine.length !== 1 || shown(mine[0]) === null) { bad(f, mine.length > 1 ? 'read more than once' : 'not read back', null); continue; }
     const [r] = mine;
+    const w = reworded[f.id];
     if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
     else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
+    else if (w && w.same && w.want === f.value && w.shown === shown(r)) as[f.id] = w.shown;
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, 'the form shows another value', r); }
     else if (!sameValue(f, r.value)) bad(f, 'the form shows another value', r);
   }
@@ -87,7 +91,7 @@ export function readBack(sheet, read, { file = null, live = [] } = {}) {
     if (got === '' && phoneCountry !== 'required') continue;
     fields.push({ id: r.id || null, label: String(r.label ?? ''), why: got === null ? 'not read back' : phoneCountry ? 'it does not show the country code of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country code of ${phone}` : '', shown: got || null });
   }
-  return { ok: fields.length === 0, fields, site };
+  return { ok: fields.length === 0, fields, site, as };
 }
 
 // The filled form of one step, read back whole from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in
@@ -103,12 +107,18 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const r = readBack(job.sheet, read, { file: h.file, live: h.live });
-  if (r.ok) h.site = r.site;
+  const r = readBack(job.sheet, read, { file: h.file, live: h.live, reworded: job.reworded });
+  if (r.ok) Object.assign(h, { site: r.site, as: r.as });
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }
-// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent.
+// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A text
+// that may be the site's own words for the value goes to the main session first, once, and is no try: filling it again would change nothing.
 export function formDiffers(job, filled) {
+  const known = (f) => { const w = (job.reworded || {})[f.id]; return Boolean(w) && w.want === f.want && w.shown === f.shown; };
+  if (filled.fields.every((f) => mayReword(job, f)) && !filled.fields.every(known)) {
+    for (const f of filled.fields) (job.reworded ||= {})[f.id] = { want: f.want, shown: f.shown };
+    return { ...filled, reworded: true, next: 'change nothing, leave the tab open and return status "reworded" with these fields: the main session says if the texts mean the same' };
+  }
   const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
   job.fillTries = { hash: job.sheet.hash, n: tries };
   if (tries < 2) return { ...filled, next: 'fill those fields again once (an empty `want`: clear it), then read the whole form back and run this again. When one of them is no longer on the page, check the live form again first' };
@@ -137,12 +147,12 @@ function sourceWords(f) {
 const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || Boolean(f.pay && f.pay.reckoned);
 
 function record(job, { by, at, outcome }) {
-  const { step, file = null, site = [] } = job.inFlight;
+  const { step, file = null, site = [], as = {} } = job.inFlight;
   job.send = { step, at, outcome };
   const parent = new Map((job.questions || []).map((q) => [q.id, q.parent]));
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
-    fields: [...job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })), ...site],
+    fields: [...job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, ...(as[f.id] ? { shown: as[f.id] } : {}), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })), ...site],
     outcome, confirmation: null,
   });
 }

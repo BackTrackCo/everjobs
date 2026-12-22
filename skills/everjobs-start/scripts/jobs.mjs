@@ -894,7 +894,7 @@ const commands = {
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
 
-  async sheet([sub, key], flags) {
+  async sheet([sub, key, field], flags) {
     const profile = readProfile();
     const fromResume = (sub === 'build' || sub === 'check') ? takeResumeFacts(profile) : null;
     if (sub === 'build') {
@@ -981,7 +981,14 @@ const commands = {
       if (res.skippedNoFill) return out(SKIPPED_NO_FILL, 4);
       return out(fromResume ? { ...res, resumeFacts: fromResume } : res, res.ok ? 0 : 4);
     }
-    return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]]' }, 2);
+    // The main session read both texts and says that they mean the same. The site's text is the one the last check read, never one given here.
+    if (sub === 'same') return out(updateState((s) => {
+      const said = ((s.jobs[key] || {}).reworded || {})[field];
+      if (!said) throw new Error('the last check returned no reworded text for this field');
+      said.same = true;
+      return { ...said, next: 'read the form back and run the last check again in the same tab; it is saved for this field of this job only' };
+    }));
+    return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]] | same <key> <field id>' }, 2);
   },
 
   async apply([sub], flags) {

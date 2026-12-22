@@ -48,6 +48,8 @@ On the first read and in Pass 1, inspect the application's live controls, includ
    - in a dry run: `J dryrun record <step>` with the same three flags; in fill-only: `J fill done <step>` with the same three flags. Leave the tab open.
 
    Only `ok: true` lets you click, once. On a no, follow its `next`: `form_differs` names each field with what it should have (`want`) and what the form shows (`shown`); fill those again once and run the check again. A second time the job holds for the person as `fill_problem`. Never change a value to get past the check.
+
+   With `reworded: true`, a site may only have written a value in its own words ("Toronto, Ontario, Canada" for "Toronto, ON"). The helper changes nothing, leaves the tab open and returns `reworded` with the fields: it never settles its own fill. The main session reads each `want` and `shown`. They mean the same: `J sheet same <key> <field id>`, then the helper runs the last check again in that tab. They do not: the helper fills that field again. You cannot tell: ask the person, or with nobody there `J stop <key> --kind fill_problem`, and go on with the other jobs.
 6. **Outcome:** return the status, any problems, and the employer's confirmation text word for word. The parent records `J ops '[{"op":"transition","key":"<key>","to":"submitted","confirmation":"<that text>"}]'` at once. Say "submitted"; say "confirmed" only on a page or email confirmation. An application recorded as submitted that never passed the last check pauses all sending: say its `say` to the person.
 
 ## Unknown outcomes and pause
