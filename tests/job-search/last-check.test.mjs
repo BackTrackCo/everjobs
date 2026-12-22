@@ -146,24 +146,23 @@ test('a value the site writes in other words: the main session says once that it
   const { form, job } = await jobOn(23, fields, { location: 'Toronto, ON' });
   load([job]);
   J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
+  // each step that ends this way gives the job back, and the next handout fills it again
+  let h;
+  let t;
+  const fillWith = async (city) => { h = nextHandout(); t = await fillIn(h); t.set('location', city); return may(h, t); };
   const settle = (id) => J('sheet', 'same', job.key, id);
   assert.equal(settle('location').code, 2, 'nothing to settle before a check read it');
-  t.set('location', 'Toronto, Ontario, Canada');
-  const first = may(h, t).json;
+  const first = (await fillWith('Toronto, Ontario, Canada')).json;
   assert.deepEqual([first.why, first.reworded, first.fields.map((f) => [f.id, f.want, f.shown])], ['form_differs', true, [['location', 'Toronto, ON', 'Toronto, Ontario, Canada']]]);
-  assert.equal(jobNow(job).fillTries, undefined, 'it is no fill try');
+  assert.deepEqual([jobNow(job).fillTries, jobNow(job).inFlight], [undefined, null], 'it is no fill try, and the job is free for the next handout');
   const { hash } = jobNow(job).sheet;
   assert.equal(settle('location').code, 0);
   // the yes to this one text covers no other
-  t.set('location', 'Toronto, Ohio, United States');
-  assert.equal(may(h, t).json.reworded, true);
+  assert.equal((await fillWith('Toronto, Ohio, United States')).json.reworded, true);
   assert.equal(form.received.length, 0);
-  t.set('location', 'Toronto, Ontario, Canada');
-  may(h, t);
+  await fillWith('Toronto, Ontario, Canada');
   assert.equal(settle('location').code, 0);
-  assert.equal(may(h, t).code, 0);
+  assert.equal((await fillWith('Toronto, Ontario, Canada')).code, 0);
   assert.equal(jobNow(job).sheet.hash, hash, 'the person\'s yes stands');
   const { value, shown } = J('sent', job.key).json.fields.find((f) => f.id === 'location');
   assert.deepEqual([value, shown], ['Toronto, ON', 'Toronto, Ontario, Canada']);
@@ -174,29 +173,31 @@ test('a reworded value nobody settles is a difference like any other: filled aga
   const { job } = await jobOn(24, [FIELDS[0], { id: 'location', label: 'Location (City)', required: true }], { location: 'Toronto, ON' });
   load([job]);
   J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  t.set('location', 'Toronto');
-  assert.deepEqual([1, 2, 3].map(() => { const r = may(h, t).json; return [r.reworded, r.held]; }), [[true, undefined], [undefined, undefined], [undefined, 'fill_problem']]);
+  const fillIt = async () => { const h = nextHandout(); const t = await fillIn(h); t.set('location', 'Toronto'); return () => may(h, t); };
+  assert.equal((await fillIt())().json.reworded, true);
+  const check = await fillIt();
+  assert.deepEqual([check().json, check().json].map((r) => [r.reworded, r.held]), [[undefined, undefined], [undefined, 'fill_problem']]);
+  J('unpark', job.key);
+  J('stop', job.key, '--kind', 'fill_problem'); // the main session cannot tell, and nobody is there
+  assert.deepEqual([jobNow(job).parked.reasons, J('apply', 'next').json.handouts], [['fill_problem'], []]);
   assert.equal(J('sheet', 'same', job.key, 'location').code, 0);
   J('unpark', job.key);
-  const h2 = nextHandout();
-  const t2 = await fillIn(h2);
-  t2.set('location', 'Toronto');
-  assert.equal(may(h2, t2).code, 0);
+  assert.equal((await fillIt())().code, 0);
   J('batch', 'close');
 });
 
-test('no model settles pay, a contact detail, a link, a box, a file, a demographic answer, an answer bound to its job or another choice of the form', () => {
-  const Q = { city: 'Location (City)', pay: 'Desired salary', mail: 'Email', site: 'Portfolio', link: 'Your LinkedIn', visa: 'Do you need a visa?', move: 'Will you move?', sex: 'Gender', where: 'Which office?', box: 'I agree', cv: 'Resume' };
+test('no model settles pay, a contact detail, a link, a box, a file, a written text, a demographic answer, an answer bound to its job or another choice of the form', () => {
+  const Q = { city: 'Location (City)', pay: 'Desired salary', mail: 'Email', site: 'Portfolio', link: 'Your LinkedIn', visa: 'Do you need a visa?', move: 'Will you move?', sex: 'Gender', where: 'Which office?', box: 'I agree', cv: 'Resume', why: 'Why us?' };
+  const why = sheets.OTHER_VALUE;
   const value = { mail: 'pat@example.test', site: 'https://pat.example.test/work', where: 'Toronto' };
   const job = {
     questions: Object.entries(Q).map(([id, label]) => ({ id, label, ...(id === 'where' ? { options: ['Toronto', 'Ottawa'] } : {}) })),
     fieldMap: { link: { source: 'linkedin' }, visa: { source: 'work' }, move: { source: 'work' } },
-    sheet: { fields: Object.entries(Q).map(([id, label]) => ({ id, label, value: value[id] || 'x', tag: { box: 'ack', cv: 'upload' }[id] || 'answer' })) },
+    sheet: { fields: Object.entries(Q).map(([id, label]) => ({ id, label, value: value[id] || 'x', tag: { box: 'ack', cv: 'upload', why: 'new_writing' }[id] || 'answer' })) },
   };
-  assert.deepEqual(Object.keys(Q).filter((id) => sheets.mayReword(job, { id, shown: id === 'where' ? 'Ottawa' : 'something else' })), ['city']);
-  assert.equal(sheets.mayReword(job, { id: 'city', shown: '' }), false, 'an empty field says nothing');
+  assert.deepEqual(Object.keys(Q).filter((id) => sheets.mayReword(job, { id, why: id === 'cv' ? 'the form does not show the file' : why, shown: id === 'where' ? 'Ottawa' : 'something else' })), ['city']);
+  assert.equal(sheets.mayReword(job, { id: 'city', why, shown: '' }), false, 'an empty field says nothing');
+  assert.equal(sheets.mayReword(job, { id: 'city', why: 'the form asks "Country" there', shown: 'Toronto' }), false, 'another question is no rewording');
 });
 
 test('a box the page filled itself and the helper did not mention is a no', async () => {
@@ -286,12 +287,14 @@ test('two fields with one name: with the page\'s own ids each gets its own answe
   const { form, job } = await jobOn(3, TWICE(true), answers);
   load([job]);
   J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
+  let h = nextHandout();
+  let t = await fillIn(h);
   const right = t.read();
   assert.deepEqual(right.slice(2).map((f) => f.value), ['An internship in 2024.', 'Sam, from school.']);
   // the first one wrong and the last one right passed before
   assert.deepEqual(may(h, t, { read: right.map((f) => (f.id === 'q1b' ? { ...f, value: 'Sam, from school.' } : f)) }).json.fields.map((f) => f.id), ['q1b']);
+  h = nextHandout();
+  t = await fillIn(h);
   assert.equal(may(h, t).code, 0);
   await t.submit();
   assert.deepEqual([form.received.length, form.received[0].q1b, form.received[0].q2b], [1, 'An internship in 2024.', 'Sam, from school.']);

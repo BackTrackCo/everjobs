@@ -986,7 +986,7 @@ const commands = {
       const said = ((s.jobs[key] || {}).reworded || {})[field];
       if (!said) throw new Error('the last check returned no reworded text for this field');
       said.same = true;
-      return { ...said, next: 'read the form back and run the last check again in the same tab; it is saved for this field of this job only' };
+      return { ...said, next: 'J apply next hands this job out again. It holds for this text, in this field of this job only' };
     }));
     return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]] | same <key> <field id>' }, 2);
   },

@@ -6,7 +6,7 @@
 - Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
 - Check generated answers and messages for unsupported figures and copied passages.
-- Read every filled form back in its own tab before it is sent, and compare each field by what it means: an amount, a phone number or a date in another format passes, and any other difference stops the send.
+- Read every filled form back in its own tab before it is sent, and compare each field: an amount or a phone number in another format passes, a value the site wrote in its own words passes once the agent says that both mean the same, and any other difference stops the send. The page must be this job's own posting.
 - Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending.
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
 - Work out the pay for each form from your note and the posted pay. The pay saved for all forms moves into your note; one with no currency is asked for again.

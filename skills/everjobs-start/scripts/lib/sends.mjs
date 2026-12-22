@@ -8,7 +8,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
-import { mayReword } from './sheet.mjs';
+import { OTHER_VALUE, mayReword } from './sheet.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
@@ -78,8 +78,8 @@ export function readBack(sheet, read, { file = null, live = [], reworded = {} } 
     if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
     else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
     else if (w && w.same && w.want === f.value && w.shown === shown(r)) as[f.id] = w.shown;
-    else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, 'the form shows another value', r); }
-    else if (!sameValue(f, r.value)) bad(f, 'the form shows another value', r);
+    else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
+    else if (!sameValue(f, r.value)) bad(f, OTHER_VALUE, r);
   }
   for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, 'not read back', null);
   const ours = new Set(sheet.fields.map((f) => f.id));
@@ -112,12 +112,13 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }
 // A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A text
-// that may be the site's own words for the value goes to the main session first, once, and is no try: filling it again would change nothing.
+// that may be the site's own words for the value goes to the main session first, once, and is no try: this step ends, and the next handout fills it.
 export function formDiffers(job, filled) {
   const known = (f) => { const w = (job.reworded || {})[f.id]; return Boolean(w) && w.want === f.want && w.shown === f.shown; };
   if (filled.fields.every((f) => mayReword(job, f)) && !filled.fields.every(known)) {
     for (const f of filled.fields) (job.reworded ||= {})[f.id] = { want: f.want, shown: f.shown };
-    return { ...filled, reworded: true, next: 'change nothing, leave the tab open and return status "reworded" with these fields: the main session says if the texts mean the same' };
+    job.inFlight = null;
+    return { ...filled, reworded: true, next: 'this step is over: change nothing, do not click submit, and return status "reworded" with these fields' };
   }
   const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
   job.fillTries = { hash: job.sheet.hash, n: tries };

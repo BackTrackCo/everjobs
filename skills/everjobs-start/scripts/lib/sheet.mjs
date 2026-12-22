@@ -124,11 +124,12 @@ const PAY_WORDS = /\b(salary|salaries|pay|compensation|remuneration|wages?|CTC)\
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source) || PAY_WORDS.test(q.label);
 
 // A value that a site may write in other words ("Toronto, Ontario, Canada" for "Toronto, ON"), so a model can say that both mean the same. Never a
-// file, a box, pay, a contact detail or link, a demographic answer, one bound to its job, or another of the form's own choices.
+// file, a box, a written text, pay, a contact detail or link, a demographic answer, one bound to its job, or another of the form's own choices.
 const EXACT = ['email', 'phone', 'linkedin', 'github', 'website'];
-export function mayReword(job, { id, shown }) {
+export const OTHER_VALUE = 'the form shows another value';
+export function mayReword(job, { id, why, shown }) {
   const f = job.sheet.fields.find((x) => x.id === id);
-  if (!f || !shown || ['upload', 'ack'].includes(f.tag) || f.kind || /@/.test(f.value) || URL.canParse(f.value)) return false;
+  if (!f || !shown || why !== OTHER_VALUE || ['ack', 'new_writing'].includes(f.tag) || f.kind || /@/.test(f.value) || URL.canParse(f.value)) return false;
   const q = (job.questions || []).find((x) => x.id === id) || f;
   return !isEeo(q) && !isBound(job, q) && !EXACT.includes((sourceOf(job, q) || {}).source) && !(q.options || []).some((o) => shown.split('; ').includes(o));
 }
