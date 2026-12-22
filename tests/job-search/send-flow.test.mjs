@@ -393,6 +393,13 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
   const step6 = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('\n').find((l) => l.startsWith('6. **Outcome:**'));
   const [, kind] = /`J stop <key> --kind (\w+)`/.exec(step6);
   J('stop', a.key, '--kind', kind);
+  // Too early: the unattended batch is still open, so the corrected list is refused and nothing changes.
+  const before = JSON.stringify(job());
+  const early = J('sheet', 'build', a.key, '--questions', form(true));
+  assert.equal(early.code, 4, early.stdout);
+  assert.match(early.stdout, /sheet build is refused while a batch is open/);
+  assert.equal(JSON.stringify(job()), before);
+  assert.equal(job().questions.find((q) => q.label === WHERE).required, false);
   J('batch', 'close');
   const unrelatedEdit = (value) => {
     assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', value, '--words', 'unrelated').code, 0);
