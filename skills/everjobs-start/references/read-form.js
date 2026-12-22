@@ -39,6 +39,8 @@
     }
     return null;
   };
+  // One tick box under a fieldset's own legend is a question with one choice (Greenhouse's "I acknowledge"), not a lone box.
+  const onlyChoice = (c) => c.matches('[type=checkbox], [role=checkbox]') && Boolean(c.closest('fieldset, [role=group], [role=radiogroup]')?.matches('fieldset:has(> legend)'));
   const groups = new Map();
   for (const c of controls) {
     let key = c;
@@ -46,7 +48,7 @@
       const box = c.closest('fieldset, [role=group], [role=radiogroup]');
       const sameKind = box && controls.filter((o) => box.contains(o)).every(choice);
       if (c.matches('button, [role=radio]')) key = box || c.parentElement;
-      else if (sameKind && controls.filter((o) => box.contains(o)).length > 1) key = box;
+      else if (sameKind && (controls.filter((o) => box.contains(o)).length > 1 || onlyChoice(c))) key = box;
       else if (c.name && controls.filter((o) => o.type === c.type && o.name === c.name && o.form === c.form).length > 1) key = `${c.type}:${c.name}`;
     }
     groups.set(key, [...(groups.get(key) || []), c]);
@@ -73,7 +75,7 @@
     const inline = els.map((el) => clean(parts(el).filter((n) => n.nodeType === 3 || getComputedStyle(n).display.startsWith('inline')).map(text).join(''))).join(' ');
     return clean(inline) || els.map(own).join(' ');
   };
-  // What the form holds now, for the last check: an empty box is '', no pick is [] or false. No value when it cannot be read from the
+  // What the form holds now: an empty box is '', no pick is [] or false. No value when it cannot be read from the
   // control (a password is never read, a file input or a dropdown the page draws itself may hold nothing though one was chosen).
   const picked = (m) => Boolean(m.checked) || m.getAttribute('aria-checked') === 'true' || m.getAttribute('aria-pressed') === 'true';
   const held = (members, group) => {
@@ -91,7 +93,7 @@
   const fields = [...groups.values()].map((members) => {
     const c = members[0];
     const box = c.closest('fieldset, [role=group], [role=radiogroup]');
-    const group = members.length > 1 || c.matches('button, [role=radio]');
+    const group = members.length > 1 || c.matches('button, [role=radio]') || onlyChoice(c);
     let asks = [];
     if (group || (c.type === 'file' && box && controls.filter((o) => box.contains(o)).length === 1)) {
       const head = box && (byIds(box.getAttribute('aria-labelledby'))[0] || box.querySelector(':scope > legend, :scope > label'));
@@ -110,7 +112,7 @@
     else if (c.matches('textarea, [role=textbox]')) type = 'textarea';
     else if (c.matches('select')) type = c.multiple ? 'multi_value_multi_select' : 'multi_value_single_select';
     else if (c.matches('[role=combobox]') || c.matches('button, [role=radio], [type=radio]')) type = 'multi_value_single_select';
-    else if (choice(c)) type = members.length > 1 ? 'multi_value_multi_select' : 'checkbox';
+    else if (choice(c)) type = group ? 'multi_value_multi_select' : 'checkbox';
     // Not required only when nothing near the field looks like a mark. A mark that is near but not the label's own is not stated.
     const unsure = !required && aroundField(members).some(marked);
     const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];

@@ -205,3 +205,16 @@ test('a value from the page is never taken in as an answer, and the read-back of
   assert.equal(wrong.code, 4);
   assert.deepEqual(wrong.json.fields.map((f) => f.label), ['Sponsorship?']);
 });
+
+// Hand-written markup: a question whose only choice is one tick box, as a Greenhouse question with a single option is read.
+test('one tick box under a fieldset legend is named by the question, and its choice is its option', { skip }, () => {
+  const page = (checked) => `<form>
+    <fieldset id="question_1[]"><legend>Before submitting your application please review the points below: *</legend>
+      <input type="checkbox" id="question_1[]_7" name="question_1[]" ${checked}><label for="question_1[]_7">I acknowledge the privacy notice</label></fieldset>
+    <fieldset><label><input type="checkbox" id="news">Send me news</label></fieldset>
+    <label for="n">Name *</label><input id="n"></form>`;
+  const [box, news] = read(page('')).result;
+  assert.deepEqual([box.id, box.label, box.required, box.type, box.options, box.value], ['question_1[]', 'Before submitting your application please review the points below:', true, 'multi_value_multi_select', ['I acknowledge the privacy notice'], []]);
+  assert.deepEqual([news.id, news.label, news.type, news.options, news.value], ['news', 'Send me news', 'checkbox', undefined, false]);
+  assert.deepEqual(read(page('checked')).result[0].value, ['I acknowledge the privacy notice']);
+});
