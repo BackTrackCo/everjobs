@@ -188,7 +188,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
-    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you, and new answers wait for your yes. Want to change that?', [
+    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you and fill in the pay from your note. Other new answers wait for your yes. Want to change that?', [
       { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
       { label: 'Also send my answers', description: 'No yes for new answers.' },
       { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
