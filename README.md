@@ -1,83 +1,97 @@
 # everjobs
 
-everjobs runs your job search inside Claude Code. Give it your resume once. On a schedule you choose, every day by default, it finds jobs and the people hiring for them, tells you which jobs fit and why, prepares your answers, and applies through Claude in Chrome on the page of the job itself, or on a page of the same job that it finds.
-
-**By default, it submits nothing without your yes for that job.** Sending on its own is opt-in.
+everjobs is a Claude Code plugin that finds jobs, explains why they fit, and drafts applications from your resume. **By default, you approve each application before everjobs submits it.**
 
 ## Install
 
-You need Claude Code and Node 20 or later.
+You’ll need Node.js 20 or later. Run this in Claude Code.
+
+```text
+/plugin install everjobs --marketplace BackTrackCo/eververb
+```
+
+You can also install from your terminal.
 
 ```sh
 claude plugin install everjobs --marketplace BackTrackCo/eververb
 ```
 
-Or, in a Claude Code session: `/plugin install everjobs --marketplace BackTrackCo/eververb`.
+## Start your search
 
-Start a new session and run `/everjobs-start` (or `/everjobs:everjobs-start` if another command already uses that name). Drop your resume as a file, or paste the text. everjobs says what it read and asks three quick questions: where you want to work, where you need a visa, and anything else. Then it says how it can apply and how many jobs it looks for. You answer in your own words, and the first search runs in the same session. It ends with the jobs it likes most, and you pick the ones to go after: nothing is filled or sent until you pick. Jobs found later follow the way you chose to apply.
+1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
+2. Drop in your resume file or paste the text. Tell everjobs where you want to work, where you need sponsorship, and what to prioritize or skip.
+3. Choose how often to search, how to apply and whether to use any [paid extras](#what-you-can-do).
+4. Review the first matches in the same session. By default, you pick which jobs to pursue before everjobs fills any forms.
 
-## What it does
+You can change your preferences in chat at any time.
 
-- **Finds jobs** on your schedule, from the sources below.
-- **Checks fit:** it marks each job fit, possible or no based on your resume and note, and says why.
-- **Applies** on the page of the job itself or a page of the same job that it finds, in the mode you pick.
-- **Finds people to contact:** hiring managers or team leads for jobs that fit, and authors of hiring posts. It drafts short X DMs and LinkedIn notes for you to send, and intro emails.
-- **Helps with referrals:** it asks which companies you can get a referral at and drafts the request for you to send.
-- **Finds events** (if you turn it on): meetups, talks, hackathons and recruiting events your target companies host, sponsor or speak at in the next 60 days, near you or online. It never registers for you.
-- **Remembers each application it sends**, so it never sends the same job twice. It does not track what happens after.
+> Look for remote backend roles in Canada. Skip management positions. Show me up to five new matches a day and ask before applying.
 
-| | Free | With Tenjin (optional, paid per search) |
+Searches run daily by default while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
+
+## What you can do
+
+| Task | Included | Optional paid extras from eververb |
 | --- | --- | --- |
-| Jobs | Public company boards (Greenhouse, Lever, Ashby), Hacker News "Who is hiring?", Y Combinator jobs, freelance boards when you ask for freelance work, web search | Also LinkedIn, Indeed and other job boards, hiring posts on X, and Upwork projects |
-| People | Team pages, talks, blog posts, profile links | Also a people search by job title and city |
-| Events | Public event pages | Also the web, and posts on X and LinkedIn |
-| Writing | Claude Opus drafts answers, cover letters in text fields and outreach | Tenjin’s writer does the same work, leaving more of your Claude plan available |
+| Find jobs | Company boards on Greenhouse, Lever and Ashby, Hacker News, Y Combinator and web search. Ask to include freelance boards. | **More job sources** include LinkedIn, Indeed, hiring posts on X and Upwork projects |
+| Find people | Team pages, talks, blog posts and public profile links | Find hiring managers by job title and city |
+| Find events | Public event pages for companies you’re interested in | Additional searches across the web, X and LinkedIn |
+| Write applications | Claude Opus drafts answers, cover letters and outreach | **Better writing** uses eververb’s writer for clearer, more personal drafts tailored to each role |
 
-To search one company's board, name it. Paid searches stay within your spend limits. everjobs runs while Claude Code is open and your computer is awake. If it was closed, the search runs when you come back and send a message.
+Setup shows a monthly estimate for each paid extra. Choose any combination or skip them all. You pay as you go from a prepaid balance, within your spending limits. Nothing renews automatically.
 
-## How writing works
+Name a company to follow its job board. Ask everjobs to draft a referral request, LinkedIn note or X message for you to send. Turn on events to find meetups and talks featuring your target companies in the next 60 days. everjobs never registers for you.
 
-Both writers use your resume and saved facts. If a required answer needs a fact they lack, everjobs asks you to supply it.
+## Writing in your voice
 
-- A short cover letter shows how you would approach a task in the posting. A project story opens with the context. An intro email leads with the work and the result.
-- A draft you approve belongs to that job, even if another company asks the same question. You can still reuse facts you supplied yourself.
-- You can preview excerpts from your own writing and choose whether to share them. For example, give an email for outreach and a blog post for longer answers. Without examples the writer follows five short defaults and any rules you set. You can remove any default.
+Both writers use your resume, saved facts and writing rules. Here’s how a cover letter for a database migration role might connect your past work to the job.
 
-Check claims such as why you made a decision or how much a project helped. The checks catch some unsupported numbers and copied passages, but cannot verify every claim.
+> When we moved billing to Postgres, I ran both systems in parallel and compared invoices before switching over. For your migration, I’d start by replaying a month of usage to see where the totals differ.
+
+To help the writer match your voice, add a sample email for outreach or a longer piece for application answers. You preview the excerpts before deciding whether to share them. The writer uses them for style only.
+
+If a required question needs information you haven’t provided, everjobs asks you. Check each draft for accuracy, especially numbers and claims about your work. Approving a draft covers only that job. Facts you supply can carry over to other applications.
 
 ## How you apply
 
-Say how at setup, in your own words, or ask to change it later.
+| Mode | What happens |
+| --- | --- |
+| **Fill and send after your yes** (default) | Review each application with new answers highlighted. Approve it to let everjobs submit. |
+| **Find the jobs** | everjobs opens the job page. You apply yourself. |
+| **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
+| **Send automatically** | After you opt in, everjobs can apply to jobs you pick and strong matches in your chosen locations, subject to your current rules. |
 
-- **Fill and send after your yes (default):** you see what goes out in your name, with each answer it wrote marked for you to check, then it fills and submits after your yes.
-- **Send automatically:** after your yes, and after you see one filled form, it submits on its own the jobs you pick, and jobs marked fit in the places you search, as your search stands when it runs. By default it ticks the legal checkboxes on forms, and new answers wait for your yes. It never ticks a box that says you did not use AI unless you tell it to: it asks you once. If you start with "Fill and send after your yes" and okay at least 3 applications in a row without a change, it can offer this, and those 3 count as the filled form you see first; you can say "ask me again" to go back.
-- **Fill them, you press submit:** it fills the form.
-- **Find the jobs:** it prepares the answers and opens the page, and you apply.
+Before the first automatic submission, you review a filled form unless you’ve already approved three applications in a row without edits. **Automatic mode accepts required legal terms by default** and asks before sending new answers. You can change either permission. everjobs only checks a box saying you didn’t use AI if you explicitly tell it to.
 
-It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the page of the job itself or on a page of the same job that it finds, never on a site on its deny list, and it stops at a sign-in or an account. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
+Say “ask me again” to return to individual approvals. Changes to permissions and writing approvals appear in your next report.
 
-Changes to your consents or writing approvals show up in your next report and as a notification (unless you turned notifications off), so you can spot one you did not make.
-
-The plugin ships no hooks. It changes one Claude Code setting, auto-update for the eververb catalog, and only after your yes. Full rules: [`SKILL.md`](skills/everjobs-start/SKILL.md).
+everjobs looks for the employer’s application page. It never applies on LinkedIn, Indeed or other [excluded sites](skills/everjobs-start/SKILL.md#gates-hard-first). It stops at sign-ins, account creation and bot checks. It records submissions to avoid duplicates.
 
 ## Where your data goes
 
-- Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer. Plugin updates leave them as they are.
-- Searches send search terms, companies and location. Tenjin, if you use it, also receives LinkedIn links, past employers and candidate profiles. If Tenjin is ready and your resume is a LinkedIn link, Tenjin reads it without asking first.
-- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
-- Samples saved under the old summary system stay private until you approve excerpts. Each writing request can include up to 200 actual words from the examples you review, including in unattended runs. Editing a sample requires a new review. Ask to stop sharing or remove your samples at any time.
-- Each application sends what the form asks for to that employer.
-- Intro emails go from your Gmail, and only to an address published in the hiring post. By default, you see each batch and tick the ones to send. You can let it send them without asking, within your rules.
-- With Remote Control on, Anthropic stores the session transcript to sync your devices.
+- **Local records** include your resume, profile, rules, answers and application history. They stay on your computer through plugin updates.
+- **Searches** use role, company and location terms. eververb can also receive LinkedIn links, past employers and candidate profiles. If eververb is ready, it reads a LinkedIn resume link once without a separate prompt, even if you skipped the extras.
+- **Tool suggestions** apply across Claude Code chats on this computer. When suggestions are on, eververb receives your current prompt and up to six preceding messages. Even skipped suggestions can use your balance. You can turn suggestions off separately.
+- **Writing requests** send relevant job and contact details, resume text, profile facts, answers and writing rules to Claude Opus or eververb’s writer. Opus takes over if the paid request fails. Each request can include up to 200 words of approved excerpts, even during automatic runs. Edits require fresh approval. You can stop sharing at any time.
+- **Applications** send form answers and uploads to the employer. Intro emails go through Gmail only to addresses published in hiring posts. You choose which to send unless you separately allow automatic emails.
+- **Remote Control** stores the session transcript on Anthropic’s servers to sync your devices.
 
-## Update and uninstall
+## Updates and removal
 
-After the first report that follows your pick, everjobs asks once to turn on updates (if you moved from the old skill, at your next start), and a no is final. You can turn them on later in `/plugin`, on the Marketplaces tab, under eververb. To update by hand, run `claude plugin update everjobs@eververb`.
+everjobs asks once about automatic updates. You can change your choice in `/plugin` under **Marketplaces → eververb**. A running search switches versions after any open batch of applications finishes.
 
-With catalog updates on, everjobs checks for a new version when the search is quiet, at most once every six hours. Setting `DISABLE_AUTOUPDATER=1` turns off both this check and Claude Code’s own automatic updates. The Claude desktop app can set it automatically.
+| Action | Terminal command |
+| --- | --- |
+| Update everjobs | `claude plugin update everjobs@eververb` |
+| Uninstall everjobs | `claude plugin uninstall everjobs@eververb` |
+| Remove the marketplace **and all its plugins** | `claude plugin marketplace remove eververb` |
 
-Once a new version is installed, a running search switches to it on the next call after any open batch of applications finishes. The new version's setup work runs by itself, and what it did is in your next report in your own turn.
+<details>
+<summary>Troubleshooting updates and removal</summary>
 
-To uninstall, run `claude plugin uninstall everjobs@eververb`. To remove the catalog too, run `claude plugin marketplace remove eververb`, which also uninstalls every plugin from it. If the catalog comes back at the next start, remove its `extraKnownMarketplaces` entry for eververb from your settings file.
+- With automatic updates on, everjobs checks between searches at most once every six hours. If updates stop, check whether `DISABLE_AUTOUPDATER=1` is set.
+- If the marketplace reappears after removal, remove the `eververb` entry under `extraKnownMarketplaces` in your Claude Code settings.
 
-MIT License. To work on everjobs, see [CONTRIBUTING.md](CONTRIBUTING.md).
+</details>
+
+[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
