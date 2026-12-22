@@ -14,7 +14,7 @@ Check current behavior against this design.
 - **The writer** answers the form for that office. Pass the note to the writer only for required pay fields.
 - **Code** runs the loop, batches work and enforces limits. It can stop a send, never authorize one by itself.
 
-Reuse one decision across the queue, report and final check. Changed preferences invalidate every decision based on the old version. Refresh pending work as needed before acting. Pausing preserves the decision.
+Reuse one decision across the queue, report and final check. If the posting or preferences change, invalidate decisions based on the old version. Refresh pending work as needed before acting. Pausing preserves the decision.
 
 ## Keep it small
 
