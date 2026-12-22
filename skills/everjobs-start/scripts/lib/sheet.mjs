@@ -10,7 +10,7 @@ import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
-import { amountsIn, dateIn, isPhone, named } from './values.mjs';
+import { amountsIn, currenciesIn, dateIn, isPhone } from './values.mjs';
 import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
@@ -165,13 +165,14 @@ export function payStale(job, profile) {
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
 
 // Why the pay that the writer picked for a field (writing.mjs PAY_RULE) cannot go on the form, or null: the writer says what the person must settle, it gave no
-// answer or one that is not a choice of this form, or two of the label, the answer and the writer's currency name different ones.
+// answer or one that is not a choice of this form, or a number whose currency nobody named or that the label or the answer itself contradicts.
 const payHold = (q, p) => {
   if (p?.ask) return String(p.ask);
   if (!p?.value || (q.options?.length && !q.options.includes(p.value))) return 'I could not match this field to the pay in your note';
-  const names = [named(q.label).currency, named(p.value).currency, p.currency ? [[p.currency]] : []].filter((c) => c.length);
-  const agree = names.every((a) => names.every((b) => a.some((x) => b.some((y) => x.some((c) => y.includes(c))))));
-  return amountsIn(p.value).length && !agree ? 'this form asks for another currency than the one in your note' : null;
+  if (!amountsIn(p.value).length) return null;
+  if (!p.currency) return 'I could not tell which currency this pay is in';
+  const [asked, given] = [q.label, p.value].map((t) => currenciesIn(t).map((c) => c.includes(p.currency)));
+  return given.every(Boolean) && (!asked.length || asked.some(Boolean)) ? null : 'this form asks for another currency than the one in your note';
 };
 
 export { checkDraft };
@@ -252,7 +253,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     let tag;
     let src = null;
     let from = null; // where the pay came from, for the person
-    let pay = null; // the pay's currency, period and base or total, for the last check
+    let currency = null; // the pay's currency, for the last check
     const ask = (why, extra = {}) => ({ id: q.id, label: q.label, why, ask: true, ...(q.options && q.options.length ? { options: q.options } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}), ...extra });
     let open = null; // why a required field has no value, for the person
     if (isFile(q) && m && m.source === 'resume') {
@@ -373,9 +374,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
         else {
-          const { value: answer, currency, period, basis, reason } = m.pay;
-          [value, tag, src, from] = [String(answer), 'fact', WANTED_PAY, reason || 'from your note'];
-          if (currency) pay = { currency, period, basis };
+          [value, tag, src, from] = [String(m.pay.value), 'fact', WANTED_PAY, m.pay.reason || 'from your note'];
+          currency = m.pay.currency || null;
         }
       } else if (kind === OTHER_PAY) {
         open = ask('any other question about pay is the person\'s to answer for this job');
@@ -437,14 +437,14 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     // A phone and an amount typed in a box are compared by value when the form is read back (values.mjs). A site may spell the saved city its own way
     // (sends.mjs). A yes to anything else, such as a picked choice, a typed answer or a draft, covers that exact text.
     const kind = !m || (q.options || []).length ? null : m.source === 'phone' ? 'phone' : [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : m.source === 'location' && tag === 'fact' ? 'city' : null;
-    fields.push({ ...field, value: q.type === 'date' ? dateIn(value, q.format) : value, ...(kind ? { kind } : {}), ...(from ? { from } : {}), ...(pay ? { pay } : {}) });
+    fields.push({ ...field, value: q.type === 'date' ? dateIn(value, q.format) : value, ...(kind ? { kind } : {}), ...(from ? { from } : {}), ...(currency ? { currency } : {}) });
   }
   const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }
 // What a yes covers: the job, its page, each field with its question and value, and what is still open.
-const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value, ...(f.pay ? [f.pay] : [])]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
+const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value, ...(f.currency ? [f.currency] : [])]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
 
 // The page the form is on, in the sheet hash, so a yes, and a shown record are bound to the page they were made for.
 // A board posting is its system, token and job id (its url can be written another way); any other page is its https url.

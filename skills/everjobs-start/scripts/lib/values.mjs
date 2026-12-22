@@ -37,26 +37,26 @@ export function amountsIn(v) {
     return Number(whole) * (/^\s?k\b/i.test(t.slice(m.index + m[0].length)) ? 1000 : 1);
   });
 }
-// What a text itself names: its currencies, periods, and base or total pay, each as the list of what it can stand for (a bare "$" is any dollar).
+// The currencies a text names, each as the list of what it can stand for: a bare "$" is any dollar, and says nothing next to a currency that is
+// exact ("$150,000 USD", "USD ($)").
 const SIGNS = { $: ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'MXN', 'TWD'], US$: ['USD'], CA$: ['CAD'], C$: ['CAD'], A$: ['AUD'], AU$: ['AUD'], NZ$: ['NZD'], S$: ['SGD'], HK$: ['HKD'], MX$: ['MXN'], NT$: ['TWD'], R$: ['BRL'], '€': ['EUR'], '£': ['GBP'], '¥': ['JPY', 'CNY'], '₹': ['INR'] };
-const per = (word, short) => new RegExp(`(?<!semi[ -]|bi[ -])\\b(?:${word})\\b|(?:/|\\bper|\\ban?)\\s*${short}\\b`, 'i');
-const PERIOD = { year: per('year|yearly|annum|annual|annually', 'yr'), month: per('month|monthly', 'mo'), two_weeks: /\bbi[ -]?week(?:ly)?\b|\b(?:two|2) weeks?\b/i, week: per('week|weekly', 'wk'), day: per('day|daily', 'day'), hour: per('hour|hourly', 'hr') };
-const BASIS = { base: /\bbase\b/i, total: /\b(?:total|tc|ote)\b/i };
-export function named(v) {
-  const t = text(v);
-  const marks = t.match(/(?<![a-z])(?:[a-z]{0,2}\$|[a-z]{3}(?![a-z]))|[€£¥₹]/gi) || [];
-  const has = (words) => Object.keys(words).filter((k) => words[k].test(t)).map((k) => [k]);
-  return { currency: marks.map((m) => SIGNS[m.toUpperCase()] || (isCurrency(m) ? [m] : null)).filter(Boolean), period: has(PERIOD), basis: has(BASIS) };
+const MARK = /(?<![a-z])(?:[a-z]{0,2}\$|[a-z]{3}(?![a-z]))|[€£¥₹]/gi;
+const markOf = (m) => SIGNS[m.toUpperCase()] || (isCurrency(m) ? [m] : null);
+export function currenciesIn(v) {
+  const all = (text(v).match(MARK) || []).map(markOf).filter(Boolean);
+  const exact = all.filter((c) => c.length === 1);
+  return exact.length ? exact : all;
 }
 // A text says which currency its pay is in: a code, or a sign that only one currency has.
-export const saysCurrency = (v) => named(v).currency.some((c) => c.length === 1);
-// The pay of the sheet, or an amount the person typed for this form, against what the field shows: the same amounts, and no currency, period
-// or base/total that is not the sheet's. A field may put its own currency beside an amount typed with none.
-function sameMoney({ value, pay }, got) {
-  const [mine, its] = [pay ? { currency: [[pay.currency]], period: [[pay.period]], basis: [[pay.basis]] } : named(value), named(got)];
-  const amounts = amountsIn(value);
-  return amounts.length > 0 && amounts.join() === amountsIn(got).join()
-    && Object.keys(its).every((k) => (k === 'currency' && !mine[k].length) || its[k].every((x) => mine[k].some((m) => m.some((c) => x.includes(c)))));
+export const saysCurrency = (v) => currenciesIn(v).some((c) => c.length === 1);
+// The pay of the sheet, or an amount the person typed for this form, against what the field shows: the same amounts, no currency that is not the
+// sheet's, and no other word that the sheet does not have ("per month"). A field may put its own currency beside an amount typed with none.
+const wordsBeside = (v) => text(v).replace(AMOUNT, ' ').replace(MARK, (m) => (markOf(m) ? ' ' : m)).replace(/(^|\s)k\b/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+function sameMoney({ value, currency }, got) {
+  const mine = currency ? [[currency]] : currenciesIn(value);
+  const beside = wordsBeside(got);
+  return amountsIn(value).join() === amountsIn(got).join() && (!beside || beside === wordsBeside(value))
+    && (!mine.length || currenciesIn(got).every((x) => mine.some((m) => m.some((c) => x.includes(c)))));
 }
 
 // One field of the sheet against what the form shows for it. `code`: the dial code that the form's country picker shows.
@@ -64,7 +64,7 @@ const TICKED = /^(true|checked|yes|on)$/i;
 export function sameValue(field, got, code = null) {
   if (got === undefined || got === null) return false;
   if (field.tag === 'ack' && field.value === 'checked') return got === true || TICKED.test(text(got));
+  if (field.kind === 'money' && amountsIn(field.value).length) return sameMoney(field, got);
   if (text(got) === text(field.value)) return true;
-  if (field.kind === 'money') return sameMoney(field, got);
   return field.kind === 'phone' && samePhone(field.value, got, code);
 }

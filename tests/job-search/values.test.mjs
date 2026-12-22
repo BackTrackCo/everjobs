@@ -5,17 +5,18 @@ import { dateIn, isPhone, sameValue } from '../../skills/everjobs-start/scripts/
 
 const check = (field, rows, code) => { for (const [got, ok] of rows) assert.equal(sameValue(field, got, code), ok, `${JSON.stringify(field.value ?? field.pay)} against ${JSON.stringify(got)}`); };
 
-test('pay the skill worked out: the same amount in any format passes; another amount, currency, period or kind of pay does not', () => {
-  const base = { value: '150000', kind: 'money', pay: { currency: 'CAD', period: 'year', basis: 'base' } };
-  check(base, [['150000', true], ['$150,000', true], ['150,000.00', true], ['150 000', true], ['$150k', true], ['CA$150,000', true], ['150,000 CAD per year', true], ['CAD 150,000 / year', true], ['150000 base', true],
-    ['15000', false], ['1500000', false], ['150,000 USD', false], ['€150,000', false], ['US$150,000', false], ['$150,000 per month', false], ['$150,000 / hour', false], ['$150,000 total compensation', false], ['$150,000 - $160,000', false], ['', false], [null, false]]);
-  check({ ...base, value: '15000 CAD' }, [['$150,000', false], ['15,000', true]]);
-  check({ value: '80', kind: 'money', pay: { currency: 'EUR', period: 'hour', basis: 'base' } }, [['€80/hour', true], ['80,00', true], ['80 per day', false], ['$80', false]]);
+test('pay: the same amount in any format passes; another amount, a currency that is not the sheet\'s, or a word that the sheet does not have does not', () => {
+  check({ value: '150000', kind: 'money', currency: 'CAD' }, [['150000', true], ['$150,000', true], ['150,000.00', true], ['150 000', true], ['$150k', true], ['CA$150,000', true], ['150,000 CAD', true], ['CAD $150,000', true],
+    ['15000', false], ['1500000', false], ['150,000 USD', false], ['$150,000 USD', false], ['€150,000', false], ['US$150,000', false], ['$150,000 per month', false], ['$150,000 / hour', false], ['$150,000 total compensation', false], ['$150,000 - $160,000', false], ['', false], [null, false]]);
+  check({ value: '15000 CAD', kind: 'money', currency: 'CAD' }, [['$150,000', false], ['15,000', true]]);
+  check({ value: '80', kind: 'money', currency: 'EUR' }, [['€80', true], ['80,00', true], ['$80', false]]);
+  // the value itself is no proof: it says another currency than the one it was picked in
+  check({ value: '$150,000 USD', kind: 'money', currency: 'CAD' }, [['$150,000 USD', false]]);
 });
 
 test('an amount the person typed for one form passes in the form\'s format, and never with a word they did not write', () => {
   check({ value: '150000', kind: 'money' }, [['$150,000', true], ['150,000', true], ['$150,000 per month', false], ['$15,000', false]]);
-  check({ value: '150000 USD', kind: 'money' }, [['$150,000 USD', true], ['150000', true], ['€150,000', false]]);
+  check({ value: '150000 USD per year', kind: 'money' }, [['$150,000 USD per year', true], ['150000', true], ['€150,000', false], ['$150,000 per month', false]]);
   check({ value: 'negotiable', kind: 'money' }, [['negotiable', true], ['', false], ['0', false]]);
 });
 

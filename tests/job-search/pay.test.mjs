@@ -17,7 +17,7 @@ const { writingHold } = await import(`${S}apply.mjs`);
 const J = (...a) => runJobs(home, a);
 
 const NOTE = 'Backend roles in Toronto. I want 150k CAD base.';
-const CAD = { currency: 'CAD', period: 'year', basis: 'base' };
+const CAD = { currency: 'CAD' };
 const FIELD = { id: 'pay', label: 'What are your salary expectations?', required: true, type: 'input_text' };
 // What the writer gives for a field: the answer as it goes on the form, its unit, and the reason the person sees.
 const says = (amount, over = {}) => ({ value: `${amount} CAD`, ...CAD, reason: 'your number; no pay is posted', ...over });
@@ -32,9 +32,11 @@ test('the pay the writer picked goes on the form only when the form itself agree
   assert.equal(on(says(150000, { value: list.options[1] }), list), '$140,000 - $160,000');
   for (const value of ['$140,000 to $160,000', '150000 CAD']) assert.equal(on(says(150000, { value }), list)[0], true, `"${value}" is no choice of this form`);
   for (const label of ['Desired salary (CAD)', 'Desired salary in $', 'Salary, USD or CAD', 'Desired salary']) assert.equal(on(says(150000), { label }), '150000 CAD', label);
-  for (const label of ['Desired salary (USD)', 'Desired salary in €']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
-  // the text itself names a currency: the label's, and the one the writer says beside it, must agree with it
-  for (const pay of [says(150000, { value: '150000 USD' }), { value: '150000 USD' }]) assert.match(on(pay, { label: 'Desired salary (CAD)' })[1], /another currency than the one in your note/);
+  for (const label of ['Desired salary (USD)', 'Desired salary in €', 'Desired salary in USD ($)']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
+  // the answer itself names a currency, with a "$" beside it or not: it must be the one the writer picked the pay in
+  for (const value of ['150000 USD', '$150,000 USD']) assert.match(on(says(150000, { value }), { label: 'Desired salary (CAD)' })[1], /another currency than the one in your note/);
+  // a number whose currency the writer did not say
+  for (const value of ['150000', '150000 USD']) assert.match(on({ value }, { label: 'Desired salary (USD)' })[1], /which currency/);
   // their words can give an answer with no number
   assert.equal(on({ value: 'Negotiable', reason: 'you never give a number' }, list), 'Negotiable');
   assert.equal(on({ value: 'Negotiable' }, { label: 'Desired salary (USD)' }), 'Negotiable');
