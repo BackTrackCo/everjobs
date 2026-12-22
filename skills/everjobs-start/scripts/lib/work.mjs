@@ -491,8 +491,8 @@ function workItems(state, overlay, now, profile, opts) {
 // Positions per period (attended): the sheets brought for the person's yes. A sheet already brought stays; new ones
 // come best fit first until the period's count is reached. The rest stay ranked for the next period, none dropped.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
-// The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list, a yes on
-// the board, an opened page) takes one. `J approve --hash` reads it again under the state lock.
+// The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list or an
+// opened page) takes one.
 export function periodRoom(state, profile, overlay, now = Date.now()) {
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return null;

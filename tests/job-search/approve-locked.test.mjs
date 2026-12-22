@@ -16,6 +16,8 @@ const J = (...a) => runJobs(home, a);
 const DAY = 86400000;
 const RESUME = path.join(home, 'r.pdf');
 fs.writeFileSync(RESUME, 'resume');
+// The person's yes: the card is shown, then answered.
+const yes = (job) => { J('ask', 'approval', '--key', job.key); return J('approve', job.key); };
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
 const QUESTIONS = [
   { label: 'First Name', required: true, type: 'input_text' },
@@ -28,7 +30,6 @@ const EMPLOYER_FIRST = { apply: { where: 'employer', source: 'person' } };
 const EMAIL_FIELD = { label: 'Email', value: 'ada@example.test', tag: 'fact', required: true };
 const readyJob = (i, over = {}) => mkJob({ key: `https://boards.greenhouse.io/co${i}/jobs/${i}`, company: `Co${i}`, status: 'apply_ready', fit: 80, sheet: { hash: `h${i}`, passed: true, fields: [EMAIL_FIELD] }, ...over });
 const stateOf = (jobs, more = {}) => ({ ...store.emptyState(), jobs: Object.fromEntries(jobs.map((j) => [j.key, j])), ...more });
-const edits = (obj) => { const f = path.join(home, 'edits.json'); fs.writeFileSync(f, JSON.stringify(obj)); return f; };
 
 // A person with a saved profile and one job whose checked sheet waits for a yes. The sheet carries one new answer.
 function setup(extra = [], { job: over = {}, profile = {}, questions = QUESTIONS, drafts = DRAFT } = {}) {
@@ -43,56 +44,39 @@ function setup(extra = [], { job: over = {}, profile = {}, questions = QUESTIONS
   return store.loadState().jobs[job.key];
 }
 
-test('a yes for a sheet that changed since it was shown is refused, and nothing is approved', () => {
+test('a yes counts only for the form a card showed: none with no card, none for a form that changed since, none through J ops', () => {
   const job = setup();
-  const r = J('approve', job.key, '--hash', 'stale');
-  assert.deepEqual([r.code, r.json.why], [4, 'changed']);
-  const s = store.loadState();
-  assert.equal(s.approvals[job.key], undefined);
-  assert.equal(s.jobs[job.key].approvalShown, undefined);
+  const ops = (hash) => J('ops', JSON.stringify([{ op: 'approve', key: job.key, sheetHash: hash }])).code;
+  assert.deepEqual([J('approve', job.key).json.why, ops(job.sheet.hash)], ['not_shown', 4]);
+  J('ask', 'approval', '--key', job.key);
+  J('answer', 'add', '--key', job.key, '--label', 'First Name', '--value', 'Eve');
+  assert.equal(J('approve', job.key).json.why, 'not_shown');
+  assert.deepEqual(store.loadState().approvals, {});
 });
 
-test('a form with two questions of the same label takes the yes, and an edit goes to the one it names', () => {
-  const MORE = 'If yes, please explain';
-  const questions = [QUESTIONS[0], { id: 'visa_more', label: MORE, parent: 'Do you need a visa?', required: true, type: 'textarea' }, { id: 'worked_more', label: MORE, parent: 'Have you worked here before?', required: true, type: 'textarea' }];
-  const job = setup([], { questions, job: { fieldMap: { 'first name': { source: 'first_name' }, visa_more: { source: 'none' }, worked_more: { source: 'none' } } }, drafts: { visa_more: 'I have a work permit.', worked_more: 'I was an intern here in 2019.' } });
-  const r = J('approve', job.key, '--hash', job.sheet.hash, '--edits', edits({ worked_more: 'I was an intern on the tools team.' }));
-  assert.equal(r.code, 0, r.stdout);
-  const s = store.loadState();
-  assert.deepEqual(s.jobs[job.key].sheet.fields.map((f) => f.value), ['Ada', 'I have a work permit.', 'I was an intern on the tools team.']);
-  assert.equal(s.approvals[job.key].sheetHash, s.jobs[job.key].sheet.hash);
-});
-
-test('a yes with an edited new answer approves the edited text, and an edit to any other field is refused', () => {
+test('a yes to fill the form only is no yes to send it', () => {
   const job = setup();
-  const label = 'Why do you want to work here?';
-  assert.deepEqual(J('approve', job.key, '--hash', job.sheet.hash, '--edits', edits({ 'First Name': 'Eve' })).json.why, 'bad_edit');
+  assert.equal(J('approve', job.key, '--fill-only').code, 0);
+  assert.equal(J('fillonly', job.key, 'off').code, 0);
   assert.equal(store.loadState().approvals[job.key], undefined);
-  const r = J('approve', job.key, '--hash', job.sheet.hash, '--edits', edits({ [label]: 'I use your product every day.' }));
-  assert.equal(r.code, 0, r.stdout);
-  const s = store.loadState();
-  const j = s.jobs[job.key];
-  assert.equal(j.sheet.fields.find((f) => f.label === label).value, 'I use your product every day.');
-  assert.ok(s.approvals[job.key], 'the job is approved');
-  assert.equal(j.approvalShown.hash, j.sheet.hash, 'the yes is bound to the edited sheet');
+  assert.equal(yes(job).code, 0);
 });
 
-test('a yes whose second new answer fails its check saves no answer and records nothing', () => {
-  const questions = [...QUESTIONS, { label: 'Why us?', required: true, type: 'textarea', maxLength: 60 }];
-  const job = setup([], { questions, drafts: { ...DRAFT, 'Why us?': 'Your tools save me an hour a day.' } });
-  assert.equal(job.sheet.fields.filter((f) => f.tag === 'new_writing').length, 2);
-  const r = J('approve', job.key, '--hash', job.sheet.hash, '--edits', edits({ 'Why us?': 'I have used your product every day for years and I want to help build what comes next.' }));
-  // What was saved comes first: a refusal that already saved the first answer is the failure this test is for.
-  const s = store.loadState();
-  assert.deepEqual(loadAnswers().entries, [], 'the first answer is not saved alone');
-  assert.equal(s.approvals[job.key], undefined);
-  assert.equal(s.jobs[job.key].approvalShown, undefined);
-  assert.deepEqual([r.code, r.json.why], [4, 'bad_edit'], r.stdout);
+test('two new answers of the same label: an edit goes to the one it names, and one that fails its check saves neither', () => {
+  const MORE = 'If yes, please explain';
+  const questions = [QUESTIONS[0], { id: 'visa_more', label: MORE, parent: 'Do you need a visa?', required: true, type: 'textarea' }, { id: 'worked_more', label: MORE, parent: 'Have you worked here before?', required: true, type: 'textarea', maxLength: 60 }];
+  const job = setup([], { questions, job: { fieldMap: { 'first name': { source: 'first_name' }, visa_more: { source: 'none' }, worked_more: { source: 'none' } } }, drafts: { visa_more: 'I have a work permit.', worked_more: 'I was an intern here in 2019.' } });
+  assert.equal(yes(job).code, 0, 'the form takes the yes');
+  const edit = (text) => { const f = path.join(home, 'edits.json'); fs.writeFileSync(f, JSON.stringify({ worked_more: text })); return J('writing', 'approve', job.key, '--edits', f).code; };
+  assert.notEqual(edit('I was an intern on the tools team for a whole summer, and I would like to come back.'), 0);
+  assert.deepEqual(loadAnswers().entries, []);
+  assert.equal(edit('I was an intern on the tools team.'), 0);
+  assert.deepEqual(store.loadState().jobs[job.key].sheet.fields.map((f) => f.value), ['Ada', 'I have a work permit.', 'I was an intern on the tools team.']);
 });
 
 test('"Not for me" on an approved, ready job takes the yes back and ends at skipped with the reason', () => {
   const job = setup();
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   const r = J('approve', job.key, '--withdraw', '--skip', 'pay: the person said not for me');
   assert.equal(r.code, 0, r.stdout);
   const s = store.loadState();
@@ -112,7 +96,7 @@ test('taking back a yes says which jobs had already gone out, and leaves a sent 
   const sent = mkJob({ key: 'https://boards.greenhouse.io/harbor/jobs/4', company: 'Harbor', status: 'submitted', statusAt: ago(0), fit: 88 });
   const busy = mkJob({ key: 'https://boards.greenhouse.io/pebble/jobs/5', company: 'Pebble', status: 'apply_ready', fit: 85, inFlight: { step: 'step1', at: ago(0), host: 'boards.greenhouse.io', mode: 'attended', submit: true, sheetHash: 'h' } });
   const quill = setup([sent, busy]);
-  assert.equal(J('approve', quill.key, '--hash', quill.sheet.hash).code, 0);
+  assert.equal(yes(quill).code, 0);
   store.updateState((s) => { for (const j of [sent, busy]) s.approvals[j.key] = { sheetHash: 'h', at: ago(0) }; });
   const r = J('approve', quill.key, sent.key, busy.key, '--withdraw');
   assert.equal(r.code, 0, r.stdout);
@@ -127,7 +111,7 @@ test('taking back a yes says which jobs had already gone out, and leaves a sent 
 
 test('a second take-back still reports a job that passed its last check and has no result yet', () => {
   const job = setup();
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   store.updateState((s) => { handOut(s, job.key); s.jobs[job.key].mayAt = ago(0); });
   for (const n of [1, 2]) {
     const r = J('approve', job.key, '--withdraw');
@@ -137,7 +121,7 @@ test('a second take-back still reports a job that passed its last check and has 
 
 test('"Not for me" waits while a submit that passed its last check has no result yet', () => {
   const job = setup();
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   store.updateState((s) => { handOut(s, job.key); s.jobs[job.key].mayAt = ago(0); });
   const r = J('approve', job.key, '--withdraw', '--skip', 'pay');
   assert.deepEqual([r.code, r.json.why], [4, 'sending'], r.stdout);
@@ -146,7 +130,7 @@ test('"Not for me" waits while a submit that passed its last check has no result
 
 test('"Not for me" after Chrome passed its last check refuses, so the job stays where its result can be recorded', () => {
   const job = setup();
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   assert.equal(J('batch', 'open').code, 0);
   assert.equal(J('apply', 'next').code, 0);
   { const r = lastCheck(home, job.key, job.sheet.hash); assert.equal(r.code, 0, r.stdout); }
@@ -158,7 +142,7 @@ test('"Not for me" after Chrome passed its last check refuses, so the job stays 
 
 test('"Not for me" after Chrome got the job stops it at its first step: no live check, no resume staged, and the last check says no', () => {
   const job = setup();
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   assert.equal(J('batch', 'open').code, 0);
   assert.equal(J('apply', 'next').json.handout.key, job.key, 'Chrome has the job');
   assert.equal(J('approve', job.key, '--withdraw', '--skip', 'pay').code, 0);
@@ -188,18 +172,9 @@ test('"Not for me" in an unattended round stops a job Chrome has not checked yet
   J('batch', 'close');
 });
 
-test('a yes on the employer form after the person chose the job site saves no yes and no answer', () => {
-  const job = setup([], { job: { siteLinks: INDEED }, profile: EMPLOYER_FIRST });
-  assert.equal(J('approve', job.key, '--via', 'site').code, 0);
-  const r = J('approve', job.key, '--hash', job.sheet.hash);
-  assert.deepEqual([r.code, r.json.why], [4, 'site']);
-  assert.equal(store.loadState().approvals[job.key], undefined);
-  assert.deepEqual(loadAnswers().entries, []);
-});
-
 test('a switch to the job site drops the employer yes, and the last submit check then says no', () => {
   const job = setup([], { job: { siteLinks: INDEED }, profile: EMPLOYER_FIRST });
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   assert.equal(J('batch', 'open').code, 0);
   assert.equal(J('apply', 'next').code, 0);
   assert.equal(J('approve', job.key, '--via', 'site').code, 0);
@@ -211,7 +186,7 @@ test('a switch to the job site drops the employer yes, and the last submit check
 
 test('the route stays while a submit that passed its last check has no result yet', () => {
   const job = setup([], { job: { siteLinks: INDEED }, profile: EMPLOYER_FIRST });
-  assert.equal(J('approve', job.key, '--hash', job.sheet.hash).code, 0);
+  assert.equal(yes(job).code, 0);
   store.updateState((s) => { handOut(s, job.key); s.jobs[job.key].mayAt = ago(0); });
   const r = J('approve', job.key, '--via', 'site');
   assert.deepEqual([r.code, r.json.why], [4, 'sending']);

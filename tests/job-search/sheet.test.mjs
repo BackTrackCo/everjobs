@@ -7,7 +7,7 @@ const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/stor
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
-const { answersWith, writingAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
+const { approveWriting, loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
 // the skill's per-job match of the person's own text to this form's own options (judgment in the skill, recorded by J eeo answer)
 const matched = { gender: 'Female', 'veteran status': 'I am not a protected veteran' };
@@ -125,7 +125,8 @@ test('a saved answer is reused for the same question; an answer to a work questi
   assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: said, drafts: { [SPONSOR]: 'Yes' } }).fields.map((f) => [f.value, f.tag]), [['Yes', 'new_writing']], 'the writer\'s answer for New York');
   // the writer's answer the person approved on Toronto is kept for Toronto only: a new job's same question still waits for the writer
   const approved = { ...toronto, questions: q, sheet: { fields: [{ label: SPONSOR, value: 'No', tag: 'new_writing' }] } };
-  const kept = answersWith(writingAnswers(approved, profile)).entries;
+  approveWriting(approved, profile);
+  const kept = loadAnswers().entries;
   assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: kept }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
   const fresh = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: kept });
   assert.deepEqual([fresh.fields, fresh.unmapped.map((u) => u.label)], [[], [SPONSOR]]);

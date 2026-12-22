@@ -25,7 +25,7 @@ import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mj
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { parseBoardUrl } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
-import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, withWorkNote, writingAnswers } from './lib/answers.mjs';
+import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
@@ -707,7 +707,7 @@ const commands = {
 
   async ops([arg]) {
     const ops = readJsonArg(arg);
-    if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve') && batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'ops approve is refused while an unattended batch is open' }, 4);
+    if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve')) return out({ error: 'a yes is recorded only with J approve, for the form a card showed' }, 4);
     // An application that went out keeps the employer's confirmation in its record. One with no passed check on file pauses all sending.
     const r = applyOps(ops, (s, o) => { if (o.op === 'transition' && o.to === 'submitted') markSent(s, s.jobs[o.key], { confirmation: o.confirmation ? String(o.confirmation).slice(0, 500) : null }); });
     const pause = (loadState().sendPause || {}).why === 'unchecked_send' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {};
@@ -1098,59 +1098,6 @@ const commands = {
         : [sent.length ? `Already submitted: ${who(sent)}.` : '', running.length ? `Being submitted when you took it back: ${who(running)}; it stops at its last check unless the form was already sent.` : '', revoked.length ? 'Every other yes you took back waits for a new approval.' : ''].filter(Boolean).join(' ');
       return out({ withdrawn: running.length + revoked.length, revoked, alreadySent: sent, inFlight: running, state, ...(skip !== undefined ? { skipped: keys[0] } : {}) });
     }
-    // The board's yes, in one call under the state lock: the sheet still has the hash the page showed, each edit is to a new answer
-    // and passes the draft checks, and the sheet built with the edits holds exactly what the page showed. Only then are the answers
-    // saved, the sheet marked shown and the yes recorded. Anything else refuses the whole yes and writes nothing.
-    if (flags.hash !== undefined) {
-      if (keys.length !== 1 || typeof flags.hash !== 'string') return out({ error: 'approve <key> --hash <sheet hash> [--edits file.json] takes one job' }, 2);
-      const key = keys[0];
-      const edits = flags.edits ? readJsonArg(String(flags.edits)) : {};
-      if (!edits || typeof edits !== 'object' || Array.isArray(edits)) return out({ error: '--edits is a JSON object of field id to text' }, 2);
-      const profile = readProfile();
-      const changed = { refused: 'changed', error: 'This application changed after the board showed it. Look at it again.' };
-      const r = updateState((s) => {
-        const j = s.jobs[key];
-        if (!j || !j.sheet || !['prepared', 'apply_ready'].includes(j.status)) return { refused: 'gone', error: 'This application is not ready any more.' };
-        if (j.sheet.hash !== flags.hash || j.sheet.passed !== true || j.parked) return changed;
-        const route = applyPathOf(j, profile);
-        if (route === 'ask') return { refused: 'where', error: 'Pick where to apply first.' };
-        // A yes is for the employer's own form: a card still open after the person chose the job site is refused.
-        if (route !== 'employer') return { refused: 'site', error: 'You chose to apply on the job site for this one, so I don’t send it.' };
-        if (referralHeld(j, profile, loadOverlay())) return { refused: 'referral_pending', error: 'This one waits for your referral.' };
-        // The positions rule, read here under the lock: a job not brought before takes a place in this round only while one is left, so a
-        // limit lowered after the board drew its cards, or while this yes waited for the lock, refuses the yes beyond it.
-        if (!j.broughtAt && periodRoom(s, profile, loadOverlay()) === 0) return { refused: 'limit', error: 'This round already has as many applications as you set. This one waits for the next round.' };
-        const fresh = j.sheet.fields.filter((f) => f.tag === 'new_writing');
-        const edited = byId(edits, fresh);
-        for (const l of Object.keys(edits)) if (!Object.keys(byId({ [l]: '' }, fresh)).length || typeof edits[l] !== 'string') return { refused: 'bad_edit', error: `Only a new answer can be edited here: ${l}` };
-        let sheet = j.sheet;
-        let store = null;
-        if (fresh.length) {
-          // the same rule as `writing approve`, which a batch refuses: saved answers change what a submit may send
-          if (batch.isActive(Date.now(), s)) return { refused: 'batch', error: 'I’m applying right now. Approve this one when the round ends.' };
-          try { store = answersWith(writingAnswers(j, profile, edits)); } catch (e) { return { refused: 'bad_edit', error: e.message }; }
-          const built = buildSheet({ job: j, questions: j.questions, profile, answers: store.entries, drafts: j.drafts || {} });
-          sheet = { ...built, passed: checkSheet(built).ok };
-        }
-        const want = new Map(j.sheet.fields.map((f) => [f.id, Object.hasOwn(edited, f.id) ? edited[f.id] : f.value]));
-        if (!sheet.passed || sheet.fields.length !== want.size || !sheet.fields.every((f) => want.has(f.id) && String(want.get(f.id)) === String(f.value))) return changed;
-        const at = new Date().toISOString();
-        if (store) {
-          saveAnswersHeld(store);
-          j.sheet = sheet;
-          s.answerV = (s.answerV || 0) + 1;
-          (s.consentLog ||= []).push({ at, what: `writing approved for ${j.company} (${fresh.length} answer${fresh.length === 1 ? '' : 's'})` });
-        }
-        j.approvalShown = { hash: j.sheet.hash, at };
-        // The board brought it for this yes: the positions rule counts it, as it counts a job the chat's work list brought.
-        j.broughtAt = j.broughtAt || at;
-        markShown(s, [`yes:${key}`]);
-        applyOp(s, { op: 'approve', key, sheetHash: j.sheet.hash, at, changed: Object.keys(edits).length > 0 });
-        return { approved: 1, key, sheetHash: j.sheet.hash };
-      });
-      if (r.refused) return out({ error: r.error, why: r.refused }, 4);
-      return out({ ...r, state: stateLine(loadState(), profile, loadOverlay(), [key]) });
-    }
     // "Ask me each job": the choice joins the approval. A job site means the person applies there; nothing is approved.
     if (flags.via !== undefined) {
       if (keys.length !== 1 || !['employer', 'site'].includes(flags.via)) return out({ error: 'approve <key> --via employer|site takes one job' }, 2);
@@ -1413,9 +1360,9 @@ const commands = {
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
       // A test fill that a bot check stopped after the fill is the one filled form the person sees first: nothing else is filled while it waits.
       if (kind === 'captcha' && flags.filled === true) keepTestFill(s, key);
-      // After the last check the click may have sent it. A bot check or a code request stands before the send, and `--not-sent` is what the page
-      // itself shows (its own error on a form still open). Anything else: nobody knows, so it is never sent again on its own.
-      const known = ['captcha', 'email_code'].includes(kind) || typeof flags['not-sent'] === 'string';
+      // After the last check the click may have sent it. A bot check stands before the send, and `--not-sent` is what the page itself shows (its
+      // own error on a form still open). Anything else: nobody knows, so it is never sent again on its own.
+      const known = kind === 'captcha' || typeof flags['not-sent'] === 'string';
       const unknown = Boolean(job.mayAt) && !known;
       if (known) markNotSent(s, job);
       if (kind === 'captcha' && flags.filled === true) keepPlace(s, job); // the person submits it
@@ -2050,6 +1997,7 @@ const commands = {
   async fillonly([key, onoff]) {
     return out(updateState((s) => {
       if (!s.jobs[key]) throw new Error(`unknown job: ${key}`);
+      if (onoff === 'off' && s.jobs[key].fillOnly) delete s.approvals[key]; // a yes to fill it is no yes to send it
       s.jobs[key].fillOnly = onoff !== 'off';
       if (onoff !== 'off') s.jobs[key].submitNow = null; // fill-only turned on again ends a "Submit it now"
       if (onoff !== 'off') refreshSheets(s, readProfile(), [key], { always: true }); // an attestation the sheet ticked now waits for the person

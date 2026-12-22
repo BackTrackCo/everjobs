@@ -478,9 +478,12 @@ test('a failure before the submit gives the place back; one after it keeps it un
   assert.ok(![h1.key, h2.key].includes(h3.key));
   const t3 = await fillIn(h3);
   assert.equal(may(h3, t3).code, 0);
-  J('stop', h3.key, '--kind', 'unknown_field', '--unattended');
+  J('stop', h3.key, '--kind', 'email_code', '--unattended');
   assert.deepEqual(store.loadState().jobs[h3.key].parked.reasons, ['sent_unknown']);
   J('unpark', h1.key);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'period_max', 'an unknown one stays counted');
   J('batch', 'close');
+  // the person entered the code on the page, and it went out
+  assert.equal(J('submitted', h3.key).code, 0);
+  assert.deepEqual([sentRecord(h3.step).outcome, Boolean(store.loadState().sendPause)], ['sent', false]);
 });

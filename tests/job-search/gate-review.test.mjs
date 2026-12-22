@@ -342,9 +342,6 @@ test('15: an unattended batch refuses every command that records a yes or loosen
   assert.equal(store.loadState().approvals[a.key], undefined);
   assert.equal(J('sheet', 'check', a.key).code, 0, 'the checks the round needs still run');
   J('batch', 'close');
-  const b = job(19, { sheet: { hash: 'h19', passed: false, eeoMissing: false, unanswered: [], forbidden: [], fields: [] } });
-  store.updateState((s) => { s.jobs[b.key] = b; });
-  assert.equal(J('ops', JSON.stringify([{ op: 'approve', key: b.key, sheetHash: 'h19' }])).code, 2, 'a yes on a sheet that did not pass is refused');
 });
 
 // ---- 17 -----------------------------------------------------------------------------------------------------------

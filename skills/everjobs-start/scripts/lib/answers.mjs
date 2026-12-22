@@ -38,14 +38,6 @@ export function addAnswer(a) {
     return entry;
   });
 }
-// For a caller that already holds the state lock (the lock is not reentrant): the answers with these added, in memory, and the save.
-export function answersWith(list) {
-  const store = loadAnswers();
-  for (const a of list) putAnswer(store, a);
-  return store;
-}
-export const saveAnswersHeld = (store) => writeJsonAtomic(answersFile(), store);
-
 // The match rule: the same question, the same field type, a select answer still among the form's options,
 // and text that fits the length limit. Anything else is new writing. `own` is this job's own answer (`job`: its key): one given for it
 // alone (for this very field when the entry names one), or, for a field whose answer depends on its job (`bound`), any answer given on it. `shared` is an answer that holds for every
@@ -62,7 +54,7 @@ export function matchAnswer(field, entries, job = null, bound = false) {
 
 // The person approved the drafts, as they are or edited: each new-writing field becomes an earlier answer. Every draft is checked
 // before any is saved.
-export function writingAnswers(job, profile, edits = {}, now = Date.now()) {
+export function approveWriting(job, profile, edits = {}, now = Date.now()) {
   const list = [];
   const edited = Object.fromEntries(Object.entries(edits).map(([ref, text]) => { const f = fieldOf(job, ref); if (!f) throw new Error(`this form has no field "${ref}"`); return [f.id, text]; }));
   for (const f of job.sheet.fields.filter((x) => x.tag === 'new_writing')) {
@@ -72,10 +64,7 @@ export function writingAnswers(job, profile, edits = {}, now = Date.now()) {
     if (problems.length) throw new Error(`${f.label}: ${problems.join(', ')}`);
     list.push({ question: f.label, parent: f.parent, field: f.id, answer: text, how: 'approved', source: job.key, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: true, now });
   }
-  return list;
-}
-export function approveWriting(job, profile, edits = {}, now = Date.now()) {
-  return writingAnswers(job, profile, edits, now).map((a) => addAnswer(a));
+  return list.map((a) => addAnswer(a));
 }
 
 // The person's own answer to a work question goes into their note (the work_status fact) with the job's company and place, so the writer

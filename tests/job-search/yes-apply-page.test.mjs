@@ -47,7 +47,6 @@ test('a first stop at a sign-in and a lookup page with the same fields: the yes 
   store.updateState((s) => { s.jobs[a.key].status = 'apply_ready'; s.jobs[a.key].sheet.passed = true; });
   J('approve', '--all');
   assert.equal(yes(a.key), false, 'the shown record of the old page does not approve the new one');
-  assert.equal(J('approve', a.key, '--hash', h1).code === 0 && yes(a.key), false, 'the old hash is not accepted');
 });
 
 test('a lookup page for a job that had no link (no lookup record) drops the sheet that was built for the old page', () => {
