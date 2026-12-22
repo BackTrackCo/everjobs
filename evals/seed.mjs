@@ -51,6 +51,7 @@ J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', '
 J('money', 'pick', 'none');
 J('referral', 'list', 'set', '--words', 'None of them', '--json', '[]');
 J('notes', 'seen');
+if (o.pay) J('writing', 'sample', 'skip'); // asked before the first writer call, and nobody answers in a run
 
 // The postings, as a search stores them, keyed by their link. Today's search already ran. The place is the posting's own text; remote
 // is its work mode, and with no work mode the place text decides, as the board reads do.
