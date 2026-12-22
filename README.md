@@ -68,7 +68,7 @@ The plugin ships no hooks. It changes one Claude Code setting, auto-update for t
 
 - Your resume, profile, rules, saved answers and application records stay in `~/.tenjin-skills/` on your computer. Plugin updates leave them as they are.
 - Searches send search terms, companies and location. Tenjin, if you use it, also receives LinkedIn links, past employers and candidate profiles. If Tenjin is ready and your resume is a LinkedIn link, Tenjin reads it without asking first.
-- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules, and your note when it reads a form (for the pay you want), to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
+- Writing sends the relevant job and contact information, your resume text, profile facts, answers and writing rules, and your note when a form requires the pay you want, to Claude Opus or, with paid writing enabled, Tenjin’s writer. Claude Opus can also take over if the paid call fails.
 - Samples saved under the old summary system stay private until you approve excerpts. Each writing request can include up to 200 actual words from the examples you review, including in unattended runs. Editing a sample requires a new review. Ask to stop sharing or remove your samples at any time.
 - Each application sends what the form asks for to that employer.
 - Intro emails go from your Gmail, and only to an address published in the hiring post. By default, you see each batch and tick the ones to send. You can let it send them without asking, within your rules.

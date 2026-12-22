@@ -59,7 +59,7 @@ const now = new Date().toISOString();
 const job = (p) => {
   const key = p.url;
   const token = new URL(p.url).pathname.split('/')[1];
-  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${token}`, title: p.title, company: p.company, rawLocation: p.location, remote: p.remote ? p.remote === 'Remote' : /remote/i.test(p.location), posted: now, type: 'Full-time', pay: payOf(p.salary || p.text), desc: p.text, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
+  return { key, url: key, employerPosting: { url: key, system: 'greenhouse', token, jobId: '1', source: 'apply_link', confidence: 'exact', checkedAt: now }, openConfirmed: true, ats: 'greenhouse', board: `greenhouse:${token}`, title: p.title, company: p.company, rawLocation: p.location, remote: p.remote ? p.remote === 'Remote' : /remote/i.test(p.location), posted: now, type: 'Full-time', pay: payOf(p.salary), desc: p.text, hash: crypto.createHash('sha256').update(p.text).digest('hex').slice(0, 16), status: 'new', firstSeen: now, lastSeen: now, verifiedAt: now, warnings: [], parked: null, contactTitles: ['Engineering Manager'] };
 };
 const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.ready), ...ids(o.pay)].map((id) => [id, job(byId(id))]));
 const all = Object.values(jobOf);
