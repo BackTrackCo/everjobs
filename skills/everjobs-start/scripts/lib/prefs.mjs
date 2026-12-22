@@ -45,7 +45,7 @@ export function addToNote(line, { after = null, now = Date.now() } = {}) {
     const at = new Date(now).toISOString();
     const history = prev.note ? [...prev.history, { note: prev.note, at: prev.updatedAt, replacedAt: at }].slice(-KEEP_VERSIONS) : prev.history;
     const lines = prev.note ? prev.note.split('\n') : [];
-    const beside = after ? lines.findIndex((l) => l.includes(after)) : -1;
+    const beside = after ? lines.findIndex((l) => l.normalize('NFKC').replace(/\s+/g, ' ').includes(after)) : -1;
     lines.splice(beside < 0 ? lines.length : beside + 1, 0, line);
     writeJsonAtomic(prefsFile(), { ...prev, note: lines.join('\n'), updatedAt: at, history });
   });
