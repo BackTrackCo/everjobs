@@ -8,8 +8,9 @@ import { graph } from './graph.mjs';
 import { kindOf, readResult, loopVars, specInput, fitsSpec, fillFromSpec } from './reader.mjs';
 
 // The one file that spawns `tenjin mcp`: a small JSON-RPC client over stdio, no dependency. Each need goes to the
-// router's own `request` tool in two steps: the need as text (the answer is a spec that names a supplier), then the
-// run with `{id, input}`. The router picks the seller and applies the person's limits and needs_approval; the skill
+// router's own `request` tool in two steps: the need as text or a catalog tool id, then the run with `{id, input}`. The answer to the
+// first step is a spec that names a supplier, or an offer of operations that names none: the offer's lead operation is then read (free)
+// for its input fields. The router picks the seller and applies the person's limits and needs_approval; the skill
 // adds no money rule. Only a `fulfilled` envelope delivers; every other status holds that search with its reason.
 // shutdown: `tenjin mcp` starts a routing top-up each time and, once stdin closes, waits up to 30 s for a deposit in flight to settle;
 // killing it earlier would cut that deposit off. collect and poll: a paid answer that is still running is asked for, free, until it settles.
@@ -168,8 +169,8 @@ export class RouterClient {
     });
   }
 
-  // `request` with the given arguments. The tool answers the envelope as JSON in one text block, and for a spec the
-  // supplier's text (its host, inputs and return shape) in another; the text is kept as `__text`.
+  // `request` with the given arguments. The tool answers the envelope as JSON in one text block, and its words for the agent (for a spec,
+  // the supplier's host, inputs and return shape) in another; that text is kept as `__text`.
   async request(args, timeoutMs) {
     const r = await this.rpc('tools/call', { name: 'request', arguments: args }, timeoutMs);
     const blocks = (r.content || []).map((c) => c.text || '');
@@ -244,42 +245,84 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
     if (!isUnpaidContention(spec) || attempt === 2) break;
     await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));
   }
-  if (spec.status !== 'spec') return held(need, spec.status || 'no_spec', spec.reason || `the router answered ${spec.status || 'nothing'} to the need`, spec);
-  const offer = spec.id; // the spec answer carries the offer id at the top level; it pays once
-  const text = JSON.stringify(spec);
-  sup = need.tool ? pickTool(need.tool, need.kind) : pickSupplier(text, need.kind);
-  if (!offer) return held(need, 'no_adapter', 'no offer in the spec; the next attended turn runs this search as the Haiku step');
-  if (!sup && !kindOf(need.kind)) return held(need, 'no_adapter', 'no known supplier in the spec; the next attended turn runs this search as the Haiku step');
-  noReader = !sup;
-  const seller = sup && sup.host ? sup.host : sellerOf(spec);
-  let input = null;
-  let vars = null;
-  try {
-    vars = loopVars(need.kind, need.fields);
-    if (sup) input = sup.mapper(need.fields);
-  } catch (e) {
-    return H(need, 'no_input', e.message);
-  }
-  const specIn = specInput(spec);
-  let fit = input ? fitsSpec(input, specIn) : { ok: false, missing: [] };
-  if (!input) {
-    const f = fillFromSpec(vars, specIn);
-    if (f && Object.keys(f).length) { input = f; fit = fitsSpec(f, specIn); }
-  }
-  if (!input || !fit.ok) {
-    const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${fit.missing.length ? ` (${fit.missing.join(', ')})` : ''}`;
-    return H(need, 'no_input', `${why}. Nothing was paid.`);
-  }
-  try {
+  // A CLI that offers operations may run one by itself from the query: that answer is a run, paid like any other.
+  const ran = !need.tool && Boolean(spec.receipt || spec.routingPaymentSent);
+  const offered = !ran && spec.status === 'offer';
+  if (!ran && !offered && spec.status !== 'spec') return { ...held(need, spec.status || 'no_spec', spec.reason || `the router answered ${spec.status || 'nothing'} to the need`, spec), ...(spec.status === 'needs_approval' ? { needsApproval: true } : {}) };
+  let seller = ran ? spec.service || 'the service' : null;
+  if (ran) {
     sent.yes = true;
-    env = await client.request({ id: offer, input }, client.timeouts.run);
-  } catch (e) {
-    // A timed-out run is never sent again in this round: the payment may have settled. A provider's 429 is the one exception.
-    if (need.tool && !need.retried && is429(e.message) && !/settle|signed payment|payment (already )?left/i.test(e.message)) return again(client, need, save);
-    return { ...H(need, e.code || 'failed', e.message), unpaid: is429(e.message) };
+    env = spec;
+  } else {
+    const offer = spec.id; // the spec or offer answer carries the offer id at the top level; it pays once
+    let specIn = null;
+    let names = null; // the fields an offered operation lists: nothing else is sent to it
+    let mappers = [];
+    if (offered) {
+      const row = (spec.operations || [])[0];
+      if (!offer || !row || !row.operation || !kindOf(need.kind)) return held(need, 'no_adapter', 'no operation in the offer; the next attended turn runs this search as the Haiku step');
+      seller = `operation ${row.operation}`;
+      let read;
+      try {
+        read = await client.request({ operation: row.operation, id: offer }, client.timeouts.query);
+      } catch (e) {
+        return held(need, e.code || 'failed', e.message);
+      }
+      if (read.status !== 'operation') return held(need, read.status || 'no_spec', read.reason || `the router did not describe ${seller}`, read);
+      specIn = operationInput(read.input, row.input);
+      names = specIn.fields.map((f) => f.name);
+      mappers = SUPPLIERS.filter((s) => s.kind === need.kind).map((s) => s.mapper);
+      noReader = true;
+    } else {
+      sup = need.tool ? pickTool(need.tool, need.kind) : pickSupplier(JSON.stringify(spec), need.kind);
+      if (!offer) return held(need, 'no_adapter', 'no offer in the spec; the next attended turn runs this search as the Haiku step');
+      if (!sup && !kindOf(need.kind)) return held(need, 'no_adapter', 'no known supplier in the spec; the next attended turn runs this search as the Haiku step');
+      noReader = !sup;
+      seller = sup && sup.host ? sup.host : sellerOf(spec);
+      specIn = specInput(spec);
+      if (sup) mappers = [sup.mapper];
+    }
+    // An offer names no seller, so each mapping of this need is tried and only one whose fields the operation lists is used.
+    const listed = (i) => !names || Object.keys(i).every((k) => names.includes(k));
+    let input = null;
+    let vars = null;
+    let fit = { ok: false, missing: [] };
+    try {
+      vars = loopVars(need.kind, need.fields);
+      for (const mapper of mappers) {
+        const mapped = mapper(need.fields);
+        if (!listed(mapped)) continue;
+        input = mapped;
+        fit = fitsSpec(mapped, specIn);
+        if (fit.ok) break;
+      }
+    } catch (e) {
+      return H(need, 'no_input', e.message);
+    }
+    if (!input) {
+      const f = fillFromSpec(vars, specIn);
+      if (f && Object.keys(f).length) { input = f; fit = fitsSpec(f, specIn); }
+    }
+    if (!input || !fit.ok) {
+      const missing = fit.missing.length ? fit.missing : offered ? specIn.fields.filter((f) => f.required).map((f) => f.name) : [];
+      const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${missing.length ? ` (${missing.join(', ')})` : ''}`;
+      return H(need, 'no_input', `${why}. Nothing was paid.`);
+    }
+    try {
+      sent.yes = true;
+      env = await client.request({ id: offer, input }, client.timeouts.run);
+    } catch (e) {
+      // A timed-out run is never sent again in this round: the payment may have settled. A provider's 429 is the one exception.
+      if (need.tool && !need.retried && is429(e.message) && !/settle|signed payment|payment (already )?left/i.test(e.message)) return again(client, need, save);
+      return { ...H(need, e.code || 'failed', e.message), unpaid: is429(e.message) };
+    }
   }
   // A paid answer that is still running is asked for with the free `{job}` check until it settles; it is never paid for twice.
-  if (env.status === 'running' && env.job) env = await collect(client, env);
+  if (env.status === 'running' && env.job) {
+    const { receipt } = env;
+    env = await collect(client, env);
+    if (receipt && !env.receipt) env = { ...env, receipt };
+  }
   if (need.tool && !need.retried && env.status !== 'fulfilled' && is429(`${env.status} ${env.reason || ''} ${env.providerError || ''}`) && !paymentSent(env)) return again(client, need, save);
   // A search that matched nothing is a run that found nothing, not a fault. Only for the search tools of graph.json (`rows.tools`): an answer
   // of "unverified" whose list is present and empty (X), and the one answer that the live test saw for LinkedIn posts: provider status 404,
@@ -314,13 +357,31 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
   const noSave = sup ? sup.noCache : SUPPLIERS.some((x) => x.kind === need.kind && x.noCache);
   const fullResultPath = noSave ? null : save(need.kind, typeof env.result === 'string' ? env.result : JSON.stringify(env.result));
   const cost = Array.isArray(env.cost) ? env.cost.join('; ') : env.cost === undefined ? null : env.cost; // e.g. ["provider price 0.003 USD"]
-  // One generic reader for every seller (reader.mjs): the fields by their usual names, in the shape the need takes.
+  // A routed run's receipt says what was paid; without one the estimate in graph.json is recorded.
+  const costCents = receiptCents(env.receipt);
+  // One generic reader for every seller (reader.mjs): the fields by their usual names, in the shape the need takes. The need picks the
+  // reader, not the seller, so a routed run that names no seller is read the same way; what it cannot read is held.
   const read = readResult(need.kind, result, need.fields);
   if (!read.ok) {
     if (read.notFound) return H(need, 'not_found', `${need.kind} from ${seller}: ${read.reason}`);
     return H(need, 'parse_failure', `the answer of ${need.kind} from ${seller} could not be read: ${read.reason}`, env || undefined);
   }
-  return { ok: true, status: 'fulfilled', cost, ingest: { need: (kindOf(need.kind) || {}).ingestAs || need.kind, query: need.query, status: 'fulfilled', fullResultPath, cost, ...read.ingest } };
+  return { ok: true, status: 'fulfilled', cost, ingest: { need: (kindOf(need.kind) || {}).ingestAs || need.kind, query: need.query, status: 'fulfilled', fullResultPath, cost, ...(costCents === null ? {} : { costCents }), ...read.ingest } };
+}
+
+// An operation's input schema in the shape a spec's input list has. A listing with no properties lists only the names in its offer row.
+function operationInput(schema, rowInput) {
+  const properties = (schema && schema.properties) || rowInput || {};
+  const required = (schema && schema.required) || [];
+  return { fields: Object.entries(properties).map(([name, p]) => ({ name, type: (p && p.type) || null, required: required.includes(name) })) };
+}
+
+// The receipt of a routed run: the fee and the service's payment, each as "$0.00025". In cents, or null when an amount cannot be read.
+function receiptCents(receipt) {
+  if (!receipt || !receipt.routingFee || !receipt.service) return null;
+  const usd = (paid, amount) => (paid ? Number(String(amount).replace(/^\$/, '')) : 0);
+  const sum = usd(receipt.routingFee.paid, receipt.routingFee.amount) + usd(receipt.service.state === 'paid', receipt.service.amount);
+  return Number.isFinite(sum) ? Math.round(sum * 1e6) / 1e4 : null;
 }
 
 // The provider's own "too many requests" answer: the call is sent one more time, with a fresh spec and offer (an offer pays once).
@@ -331,9 +392,11 @@ const UNPAID_STATUS = ['needs_approval', 'needs_input', 'unpaid', 'blocked', 'na
 // not sent when the status is a no-payment status, or the providerError says charged:false or payment_accepted:false, or the reason says
 // "before any payment", or a 429 came with no settlement, or the cost is 0 USD with no settlement field. When the fields do not decide,
 // the row counts as paid and is held: the safe side for money.
-const paymentSent = (env) => Boolean(env.settlementTxHash) || env.settlement === 'unknown' || /signed payment (already )?left|payment (already )?left/i.test(String(env.reason || ''));
+const paymentSent = (env) => Boolean(env.settlementTxHash) || env.settlement === 'unknown' || env.routingPaymentSent === true || /signed payment (already )?left|payment (already )?left/i.test(String(env.reason || ''));
 const isUnpaid = (env) => {
   if (paymentSent(env)) return false;
+  // A routed run has two payments, and its receipt states both: unpaid only when neither was made.
+  if (env.receipt) return !(env.receipt.routingFee || {}).paid && (env.receipt.service || {}).state === 'not_paid';
   if (UNPAID_STATUS.includes(env.status)) return true;
   const pe = String(env.providerError || '');
   let flags = {};

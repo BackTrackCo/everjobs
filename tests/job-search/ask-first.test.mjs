@@ -127,16 +127,16 @@ test('Tenjin outdated: the money choice names the update, with no separate updat
 const graph = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
 const FIXTURE_FOR = { board_search: ['exa-search', 'step2'], job_postings: ['job-postings', 'step2'], event_posts_x: ['x-posts', 'step2'], page_search: ['exa-search', 'step2'], people_search: ['people-search', 'step2'], company_lookup: ['company-lookup', 'step2'], linkedin_profile: ['linkedin-profile', 'step2'] };
 
-test('each price estimate equals its fixture\'s recorded cost, plus 15% for a routed query only, rounded up to a tenth of a cent', () => {
+test('each price estimate equals its fixture\'s recorded cost, plus 5% for a routed query only, rounded up to a tenth of a cent', () => {
   assert.equal(graph.prices.checkedAt, '2026-12-01');
-  assert.equal(graph.prices.routingFeeShare, 0.15);
+  assert.equal(graph.prices.routingFeeShare, 0.05);
   for (const [need, [name, key]] of Object.entries(FIXTURE_FOR)) {
     const fx = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', `${name}.json`), 'utf8'));
     const cost = fx[key].envelope.cost[0];
     const usd = Number(/([\d.]+) USD/.exec(cost)[1]);
     const entry = graph.prices.needs[need];
     assert.equal(entry.providerUsd, usd, `${need}: the recorded provider price`);
-    const fee = entry.via === 'tool_id' ? 1 : 1.15;
+    const fee = entry.via === 'tool_id' ? 1 : 1.05;
     assert.equal(entry.estimateCents, Math.ceil(usd * 100 * fee * 10 - 1e-9) / 10, `${need}: ${entry.via}, rounded up`);
   }
 });
@@ -146,7 +146,9 @@ test('a call by catalog tool id carries no routing fee: the board search, the jo
   assert.deepEqual(toolId, ['board_search', 'company_lookup', 'event_posts_linkedin', 'event_posts_people', 'freelance_jobs', 'job_postings', 'job_posts_linkedin', 'job_posts_x', 'page_search', 'posting_read']);
   assert.equal(graph.prices.needs.board_search.estimateCents, 0.4, 'the provider price, no fee');
   assert.equal(graph.prices.needs.company_lookup.estimateCents, 1.3, '1.225 rounded up to a tenth');
-  assert.equal(graph.prices.needs.people_search.estimateCents, 1.2, 'a routed query keeps the 15%');
+  assert.equal(graph.prices.needs.people_search.estimateCents, 1.1, 'a routed query keeps the 5%');
+  assert.equal(graph.prices.needs.linkedin_profile.estimateCents, 2.1);
+  assert.equal(graph.prices.needs.event_posts_x.estimateCents, 0.6, '0.525 rounded up to a tenth');
   for (const [k, v] of Object.entries(graph.prices.needs)) if (v.via !== 'tool_id') assert.equal(v.via, 'routed_query', k);
   assert.match(graph.prices.note, /no routing fee/);
 });

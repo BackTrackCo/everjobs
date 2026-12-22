@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { tmpHome } from './helpers/env.mjs';
+
+// A CLI that offers operations answers `{query}` with a free offer and no seller: the offered operation is read, run by the offer's id,
+// and its result is read by the need's own reader. A CLI that answers with a spec goes as before. The shapes follow eververb-cli's
+// operation offer, operation read and run envelope; every value is invented.
+tmpHome();
+const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
+const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
+const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
+
+function fake(answers) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
+  const sf = path.join(dir, 'script.json');
+  const lf = path.join(dir, 'log.jsonl');
+  fs.writeFileSync(sf, JSON.stringify({ answers }));
+  const bin = path.join(dir, 'eververb');
+  fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${sf}" FAKE_LOG="${lf}" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+  const calls = () => (fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.call).map((l) => l.call) : []);
+  return { bin, calls };
+}
+const run = async (need, answers) => {
+  const f = fake(answers);
+  const [r] = await router.runRound([need], { client: new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300, contentionRetry: 5 } }) });
+  return { r, calls: f.calls() };
+};
+
+const OFFER_ID = '00000000-0000-4000-8000-00000000aa01';
+const offer = (operation, input) => ({ status: 'offer', id: OFFER_ID, task: 'a task', operations: [{ operation, label: 'An operation', does: 'does it', price: '$0.01', input }], nextStep: 'Call request', cost: ['provider price 0 USD'] });
+const read = (operation, properties, required) => ({ status: 'operation', operation, label: 'An operation', does: 'does it', input: { type: 'object', properties, required }, price: { expected: '$0.01', routingFee: '$0.0005', most: '$0.0115' } });
+const receipt = (fee, state, amount) => ({ routingFee: { amount: fee, payee: 'EverVerb', paid: fee !== '$0' }, service: { state, ...(amount ? { amount } : {}), payee: '0x1111111111111111111111111111111111111111' } });
+const ran = (operation, result, over = {}) => ({ status: 'fulfilled', operation, run: 'run-00000001', service: 'A service', receipt: receipt('$0.0005', 'paid', '$0.01'), cost: ['routing fee 0.0005 USD', 'service price 0.01 USD'], result: JSON.stringify(result), providerContentUntrusted: true, ...over });
+const spec = (url, result) => [{ status: 'spec', id: OFFER_ID, __text: `Request: POST ${url}` }, { status: 'fulfilled', supplier: new URL(url).host, cost: ['provider price 0.01 USD'], result: JSON.stringify(result) }];
+
+const PEOPLE = { kind: 'people_search', text: 'people search: Engineering Manager at Acme (https://acme.example)', fields: { jobKey: 'j1', website: 'https://acme.example', company: 'Acme', names: ['Acme'], titles: ['Engineering Manager'], city: '' }, query: null };
+const LEADS = { success: true, total: 1, leads: [{ firstname: 'Ana', lastname: 'Example', profileUrl: 'https://www.linkedin.com/in/ana-example', lastJobTitle: 'Engineering Manager', lastCompanyName: 'Acme', lastCompanyWebsite: 'acme.example' }] };
+const PEOPLE_READ = read('icypeas-find-people', { query: { type: 'object' }, pagination: { type: 'object' } }, ['query']);
+const PEOPLE_OFFER = offer('icypeas-find-people', { query: '<filters>', pagination: {} });
+
+const PROFILE = { kind: 'linkedin_profile', text: 'read the public LinkedIn profile at https://www.linkedin.com/in/ana-example', fields: { url: 'https://www.linkedin.com/in/ana-example' }, query: { url: 'https://www.linkedin.com/in/ana-example' } };
+const PERSON = { output: { found: true, data: { firstName: 'Ana', lastName: 'Example', headline: 'Engineer', experience: [{ companyName: 'Acme', position: 'Engineer', startDate: '2022-01' }] } } };
+
+const POSTS = { kind: 'event_posts_x', text: 'posts on X that mention a meetup by Acme', fields: { company: 'Acme', place: '', since: '2026-12-01' }, query: { company: 'Acme' } };
+const TWEETS = { tweets: [{ url: 'https://x.example/ana/1', text: 'Acme meetup https://luma.com/acme-night', author: { username: 'ana' } }] };
+const X_READ = read('x-post-search', { query: { type: 'string' }, cursor: { type: 'string' }, sort: { type: 'string', enum: ['latest', 'top'] } }, ['query']);
+
+test('people search: an offer runs the offer lead with the listed fields; a spec answer goes as before', async () => {
+  const { r, calls } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(calls[1], { operation: 'icypeas-find-people', id: OFFER_ID }, 'the free read, with no input');
+  assert.deepEqual(Object.keys(calls[2]).sort(), ['id', 'input']);
+  assert.deepEqual(calls[2].input.query.currentCompanyWebsite, { include: ['acme.example'] });
+  assert.deepEqual(r.ingest.contacts.map((c) => c.name), ['Ana Example']);
+  const old = await run(PEOPLE, spec('https://x402.orthogonal.com/icypeas/api/find-people', LEADS));
+  assert.equal(old.r.ok, true, JSON.stringify(old.r));
+  assert.equal(old.calls.length, 2, 'no operation read for a spec');
+  assert.deepEqual(old.calls[1].input, calls[2].input);
+  assert.equal(old.r.ingest.costCents, undefined);
+});
+
+test('profile read: an offer and a spec both give the resume text', async () => {
+  const offered = await run(PROFILE, [offer('anyapi-linkedin-profile', { url: '<url>' }), read('anyapi-linkedin-profile', { url: { type: 'string' } }, ['url']), ran('anyapi-linkedin-profile', PERSON)]);
+  assert.equal(offered.r.ok, true, JSON.stringify(offered.r));
+  assert.deepEqual(offered.calls[2].input, { url: 'https://www.linkedin.com/in/ana-example' });
+  assert.match(offered.r.ingest.text, /Engineer, Acme/);
+  const old = await run(PROFILE, spec('https://api.getanyapi.com/v1/linkedin/profile', PERSON));
+  assert.equal(old.r.ingest.text, offered.r.ingest.text);
+});
+
+test('X event posts: only the mapping whose fields the operation lists is sent', async () => {
+  const offered = await run(POSTS, [offer('x-post-search', { query: '<terms>', sort: '<latest|top>' }), X_READ, ran('x-post-search', TWEETS)]);
+  assert.equal(offered.r.ok, true, JSON.stringify(offered.r));
+  assert.deepEqual(Object.keys(offered.calls[2].input).sort(), ['query', 'sort']);
+  assert.deepEqual(offered.r.ingest.posts[0].links, ['https://luma.com/acme-night']);
+  const other = await run(POSTS, [offer('x-post-search', {}), read('x-post-search', { query: { type: 'string' }, queryType: { type: 'string' } }, ['query']), ran('x-post-search', TWEETS)]);
+  assert.deepEqual(Object.keys(other.calls[2].input).sort(), ['query', 'queryType']);
+  const old = await run(POSTS, spec('https://glim.sh/api/v1/twitter/search', TWEETS));
+  assert.deepEqual(old.r.ingest.posts, offered.r.ingest.posts);
+});
+
+test('an offered operation that the loop cannot fill is held before anything is paid', async () => {
+  const { r, calls } = await run(PEOPLE, [offer('other-people', { handle: '<handle>' }), read('other-people', { handle: { type: 'string' } }, ['handle'])]);
+  assert.equal(r.status, 'no_input');
+  assert.equal(r.prePay, true);
+  assert.match(r.reason, /operation other-people.*handle.*Nothing was paid/);
+  assert.equal(calls.length, 2);
+});
+
+test('a result the reader cannot read is held, with nothing guessed, and counts as paid', async () => {
+  const { r, calls } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', { rows: [{ who: 'Ana' }] })]);
+  assert.equal(r.status, 'parse_failure');
+  assert.match(r.reason, /people_search from operation icypeas-find-people could not be read/);
+  assert.equal(r.ingest, undefined);
+  assert.equal(r.prePay, undefined);
+  assert.equal(calls.length, 3);
+});
+
+test('needs_approval on a routed run goes back and is never sent again', async () => {
+  const { r, calls } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, { status: 'needs_approval', reason: 'One run costs more than your limit, so nothing was paid.', cost: ['provider price 0 USD'] }]);
+  assert.deepEqual([r.status, r.needsApproval, r.unpaid], ['needs_approval', true, true]);
+  assert.equal(calls.length, 3);
+});
+
+test('what was paid comes from the receipt: a paid fee with no service payment is not free, and a lost routing answer is not', async () => {
+  const stop = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', {}, { status: 'needs_input', receipt: receipt('$0.0005', 'not_paid'), cost: ['routing fee 0.0005 USD', 'service price 0 USD'], result: undefined })]);
+  assert.deepEqual([stop.r.status, stop.r.unpaid], ['needs_input', false]);
+  const free = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', {}, { status: 'failed', receipt: receipt('$0', 'not_paid'), cost: ['routing fee 0 USD', 'service price 0 USD'], result: undefined })]);
+  assert.equal(free.r.unpaid, true);
+  const lost = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, { status: 'native', reason: 'A routing payment went out, and this call ran out of time before its answer.', routingPaymentSent: true }]);
+  assert.equal(lost.r.unpaid, false);
+});
+
+test('a run the CLI started by itself from the query is read as a paid run, and nothing else is sent', async () => {
+  const { r, calls } = await run(POSTS, [ran('x-post-search', TWEETS)]);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(calls.length, 1);
+});
+
+test('the recorded cost of a routed run is what its receipt says was paid, not the estimate', async () => {
+  const { r } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]);
+  assert.equal(r.ingest.costCents, 1.05);
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs.j1 = { key: 'j1', company: 'Acme', title: 'Engineer', status: 'shortlisted' }; });
+  await ing.ingest({ obj: r.ingest, state: store.loadState(), profile: {}, overlay: { rules: [], lessons: [] }, fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
+  assert.deepEqual(store.loadState().paidCalls.map((c) => [c.need, c.cents]), [['people_search', 1.05]]);
+});

@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { cliName, cliAfterInstall } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents, monthlyEstimate } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -217,8 +217,8 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
     { label: 'Not now', description: 'The features run inside your limit, and the report says when it held them back.' },
   ] }] } };
 }
-// Matches the first two sentences of tenjin-agent's ROUTING_FEE_TERMS, without its limits sentence: the person sees no limits.
-export const FEE_SENTENCE = 'Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately.';
+// The CLI's routing fee terms, without its limits sentence: the person sees no limits.
+export const FEE_SENTENCE = 'EverVerb charges 5% of the estimated tool cost when it routes a paid run. Tool use is billed separately.';
 // An outdated CLI is refreshed, then funded by `fund <usd>`, which opens the Pay page at the chosen amount: the refresh's own funding step is not relayed or followed.
 const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`fund <usd>\` with the \`eververb\` or \`tenjin\` command, whichever is installed) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
@@ -281,7 +281,11 @@ export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
 export const OFFERS_NOTICE = ` Pick all extras to add or keep. To suggest paid tools, Tenjin receives your prompt and recent messages from Claude Code chats across this computer. Suggestions (even if skipped) and tool use can automatically draw from the same balance. Say "stop Tenjin's offers" to turn suggestions off.`;
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
-  const month = (f) => `About ${dollars(months[f])} a month.`;
+  // A month that holds a routed need says that its figure includes the fee: hiring managers (the people search), and more job sources when
+  // events are on (the event posts on X). The other paid needs go by catalog tool id, which carries no fee.
+  const routed = { sources: monthlyEstimate(profile, overlay, now).parts.events > 0, contacts: months.contacts > 0 };
+  const fee = `, including ${Math.round(graph().prices.routingFeeShare * 100)}% fee to EverVerb for maintenance`;
+  const month = (f) => `About ${dollars(months[f])} a month${routed[f] ? fee : ''}.`;
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
@@ -361,7 +365,8 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
 const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin']; // these are kept in the search history
-export function recordPaidCall(state, need, now = Date.now()) {
+// `actual` is what a routed run's receipt says was paid, in cents; without one the estimate is recorded.
+export function recordPaidCall(state, need, now = Date.now(), actual = null) {
   const e = graph().prices.needs[need];
   if (!e || SEARCH_KINDS.includes(need)) return;
   // One entry for each need and day: the day's calls add up (`cents`, `n`), so the whole report window stays whatever the volume. Reports,
@@ -369,8 +374,9 @@ export function recordPaidCall(state, need, now = Date.now()) {
   const calls = (state.paidCalls ||= []);
   const day = dayOf(now);
   const same = calls.find((c) => c.need === need && dayOf(Date.parse(c.at)) === day);
-  if (same) { same.cents = (same.cents || 0) + e.estimateCents; same.n = (same.n || 1) + 1; }
-  else calls.push({ need, cents: e.estimateCents, n: 1, at: new Date(now).toISOString() });
+  const cents = Number.isFinite(actual) && actual >= 0 ? actual : e.estimateCents;
+  if (same) { same.cents = (same.cents || 0) + cents; same.n = (same.n || 1) + 1; }
+  else calls.push({ need, cents, n: 1, at: new Date(now).toISOString() });
   state.paidCalls = calls.filter((c) => Date.parse(c.at) >= now - 31 * DAY);
 }
 

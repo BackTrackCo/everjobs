@@ -4,7 +4,7 @@ import { periodLimit } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 
-// What each Tenjin capability costs, as estimates: the recorded provider price, plus the routing fee (15%) for a routed query only,
+// What each Tenjin capability costs, as estimates: the recorded provider price, plus the routing fee (5%) for a routed query only,
 // rounded up to a tenth of a cent, kept in graph.json under `prices` with the date they were checked and how each need goes (`via`:
 // a routed query, or a catalog tool id, which carries no routing fee). Every figure in a hint or the ask is built from this data, so
 // a price change flows into the text.
