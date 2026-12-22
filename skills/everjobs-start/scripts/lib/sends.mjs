@@ -149,7 +149,7 @@ function sourceWords(f) {
   if (f.tag === 'ack') return ACK_FROM[f.src] || 'your yes';
   return f.src === 'referral' ? 'your referral' : f.src === 'resume' ? 'your resume' : 'your profile';
 }
-const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || Boolean(f.pay && f.pay.reckoned);
+const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || f.src === 'wanted_pay';
 
 function record(job, { by, at, outcome }) {
   const { step, file = null, site = [], as = {} } = job.inFlight;

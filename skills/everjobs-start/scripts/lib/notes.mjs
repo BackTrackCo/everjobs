@@ -42,7 +42,7 @@ export const NOTES = [
   ] },
   { id: 10, lines: [
     'Before I send a form, I now read it back and compare every field with what you approved. A site may write your city its own way, such as with its country: I send it only when both name the same place. If anything else differs, or I could not read all of it, I do not send it.',
-    'The pay you want now lives in your note. When a form requires a number, I give yours, or the middle of the posted range when that is higher, and never more than its top. If you told me only a minimum, I never give it as the number: I ask you once what to ask for. I read its currency from your words and tell you which one I took. When it is unclear, or a form wants another one, I ask you. To find your pay, the writer (Claude Opus or, with paid writing, Tenjin’s writer) now reads your note.',
+    'The pay you want now lives in your note. When a form requires a number, I give yours, or the middle of the posted range when that is higher, and never more than its top. I read its currency from your words and tell you which one I took. When it is unclear, or a form wants another one, I ask you. To find your pay, the writer (Claude Opus or, with paid writing, Tenjin’s writer) now reads your note.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
   ] },
 ];

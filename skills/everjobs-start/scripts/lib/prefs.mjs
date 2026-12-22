@@ -38,16 +38,13 @@ export function setNote(text, now = Date.now(), wants) {
 }
 
 // One line the person gave to a question of the skill (the pay they want), added to the note as they said it. It is no change of a want, and the
-// word cap is for the rewrite: an answer is never refused for the length of the note. It goes last, or after the line that has the words `after`.
-export function addToNote(line, { after = null, now = Date.now() } = {}) {
+// word cap is for the rewrite: an answer is never refused for the length of the note.
+export function addToNote(line, now = Date.now()) {
   return withLock(() => {
     const prev = loadPrefs();
     const at = new Date(now).toISOString();
     const history = prev.note ? [...prev.history, { note: prev.note, at: prev.updatedAt, replacedAt: at }].slice(-KEEP_VERSIONS) : prev.history;
-    const lines = prev.note ? prev.note.split('\n') : [];
-    const beside = after ? lines.findIndex((l) => l.normalize('NFKC').replace(/\s+/g, ' ').includes(after)) : -1;
-    lines.splice(beside < 0 ? lines.length : beside + 1, 0, line);
-    writeJsonAtomic(prefsFile(), { ...prev, note: lines.join('\n'), updatedAt: at, history });
+    writeJsonAtomic(prefsFile(), { ...prev, note: [prev.note, line].filter(Boolean).join('\n'), updatedAt: at, history });
   });
 }
 

@@ -168,7 +168,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
       for (const u of before.unmapped) delete (j.fieldMap || {})[u.id]; // a reading the writer leaves out is asked of the person, never read again and again
       j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], j.mapContext || mapContext(j, profile)) };
       // a field that asks for pay in other words: the call did not carry the note, so it goes back to the writer once, with it
-      for (const [id, m] of Object.entries(j.fieldMap)) if (m.source === WANTED_PAY && !m.pay && !noted.includes(id)) delete m.by;
+      for (const [id, m] of Object.entries(j.fieldMap)) if (m.source === WANTED_PAY && m.pay === undefined && !noted.includes(id)) delete m.by;
       j.mappedAt = new Date(now).toISOString();
       delete j.mapContext;
       res.mapped++;

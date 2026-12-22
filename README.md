@@ -56,7 +56,7 @@ Say how at setup, in your own words, or ask to change it later.
 
 Before it sends a form, it reads the filled form back and compares every field with what you approved. A form that differs, or that it could not read back whole, is not sent. Ask what an application said to see every field it sent and where each came from. Say "pause" to stop all sending, intro emails too.
 
-When a form requires the pay you want, it takes it from your note: your number, or the middle of the posted range when that is higher, never above the range. It never gives your minimum as that number unless you say so. It never converts a currency; when yours does not match the form, it asks.
+When a form requires the pay you want, it picks the answer from your note and the posting: your number, or the middle of the posted range when that is higher, and not above the range. Your own words in the note come first. The form's card shows the answer and why. It converts no currency; when yours does not match the form, it asks.
 
 It never applies on job sites such as LinkedIn or Indeed, because their terms ban automated use. It applies on the page of the job itself or on a page of the same job that it finds, never on a site on its deny list, and it stops at a sign-in or an account. It never hides that it is automation, never creates an account, and hands you any CAPTCHA, login or bot check.
 
