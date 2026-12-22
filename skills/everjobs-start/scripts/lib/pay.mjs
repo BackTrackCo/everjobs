@@ -96,7 +96,7 @@ export function payFor(q, pick, job, note = '') {
   const n = Math.round((ruled ?? Math.min(high ?? Infinity, Math.max(top, middle ?? 0))) * 100) / 100;
   const unit = `${asks.currency}${PER[asks.period]}`;
   if (floor !== null && n < floor) return { ask: `${ruled !== null ? `your rule gives ${say(n)}` : `the posted pay stops at ${say(high)}`} ${unit}, under the ${say(floor)} you won't go below` };
-  const range = tier && (low === high ? say(low) : high === null ? `${say(low)} and up` : low === null ? `pay up to ${say(high)}` : `${say(low)}–${say(high)}`);
+  const range = tier && (low === high ? say(low) : high === null ? `pay from ${say(low)}` : low === null ? `pay up to ${say(high)}` : `${say(low)}–${say(high)}`);
   const where = low === high || low === null ? 'the' : n === high ? 'the top of the' : high === null ? 'the start of the' : 'the middle of the';
   const from = ruled !== null ? `by your words: "${words.join('" and "')}"${tier ? `; posted ${range} ${unit}` : ''}`
     : !tier ? `your number; ${tiers.length ? 'no posted range is for this place' : 'no pay is posted'}`
