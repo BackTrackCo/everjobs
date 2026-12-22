@@ -241,6 +241,19 @@ test('a form the person finishes after a bot check stays theirs when the note an
   assert.equal(jobNow(a).status, 'submitted');
 });
 
+test('the note goes to the writer only with a form that requires pay: a field that asks for it in other words goes back once, with the note', () => {
+  const odd = { ...FIELD, label: 'What number would make you move?' };
+  const [a, b] = [jobAt(1, [], { questions: [odd] }), jobAt(2, [], { questions: [{ ...FIELD, id: 'pay_too', required: false }, odd] })];
+  put(a, b);
+  const none = round(() => undefined);
+  assert.doesNotMatch(none.prompt, /150k/);
+  const again = round((j) => (j.key === a.key ? usual(j) : undefined));
+  assert.deepEqual(again.waiting, [a.key, b.key]);
+  assert.match(again.prompt, /150k/);
+  assert.equal(paid(a), '150000 CAD');
+  assert.deepEqual([jobNow(b).needsWriting, jobNow(b).sheet.unanswered.length], [false, 1], 'a second call with no reading is the last: the person is asked');
+});
+
 test('a pay with no currency is asked once for every form, and the answer goes into the note', () => {
   prefs.setNote('Backend roles in Toronto. I want 150k.');
   const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];

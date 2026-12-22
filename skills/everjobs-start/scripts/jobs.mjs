@@ -276,7 +276,7 @@ function roundGaps(st, r, part, rec = null) {
     for (const q of x.fields) if (q.required && empty(ans[q.id])) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
     const mp = byId(r.map[x.key], asked);
     for (const q of x.map) if (!Object.hasOwn(mp, q.id)) gaps.push(`${name(x.key)}: "${q.label}" is not mapped`);
-    for (const q of x.map) if (q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && !mp[q.id].pay))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
+    for (const q of x.map) if (q.pay && q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && !mp[q.id].pay))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
     // a field mapped to `none` that the prompt asked to write as free text, or to `work`, needs its answer (null says it cannot answer); a
     // dropdown left for the person needs none
     for (const q of x.map) if (((mp[q.id] === 'none' && q.needsAnswer) || mp[q.id] === 'work') && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
@@ -289,7 +289,7 @@ function roundGaps(st, r, part, rec = null) {
 // part was sent, not against the pending list that gets shorter as parts are saved.
 function partRecord(w) {
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q) })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: isBound(x.job, q) })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };

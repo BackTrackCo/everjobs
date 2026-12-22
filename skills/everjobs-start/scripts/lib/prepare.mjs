@@ -1,6 +1,6 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
-import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
+import { NEEDS_HISTORY, buildSheet, checkSheet, isBound, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
@@ -9,6 +9,7 @@ import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
 import { nextSet } from './sets.mjs';
+import { WANTED_PAY } from './pay.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.
@@ -163,8 +164,11 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
     if (before.unmapped.length) {
+      const noted = j.questions.filter((q) => isBound(j, q)).map((q) => q.id);
       for (const u of before.unmapped) delete (j.fieldMap || {})[u.id]; // a reading the writer leaves out is asked of the person, never read again and again
       j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], j.mapContext || mapContext(j, profile)) };
+      // a field that asks for pay in other words: the call did not carry the note, so it goes back to the writer once, with it
+      for (const [id, m] of Object.entries(j.fieldMap)) if (m.source === WANTED_PAY && !m.pay && !noted.includes(id)) delete m.by;
       j.mappedAt = new Date(now).toISOString();
       delete j.mapContext;
       res.mapped++;
