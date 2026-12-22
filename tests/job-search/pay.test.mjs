@@ -53,6 +53,27 @@ test('the person\'s own words win: their rule sets the number, a floor never ben
   assert.match(floor(110000, 130000).ask, /stops at 130,000 CAD, under the 140,000 you won't go below/);
 });
 
+const MIN = "I won't go below CAD 150k base.";
+const lone = (over = {}) => ({ words: MIN, want: { amounts: [], ...CAD }, floor: 150000, ...over });
+test('a minimum is never the number to ask for: alone it gives no number, next to one it only refuses less, and their own words can still ask for it', () => {
+  const at = (pay, over = {}, words = MIN) => on(pay, { ...lone({ words }), tier: pay.length ? { n: 0, ...CAD } : 'none', ...over }, { note: words });
+  // alone, with nothing posted and with a range over it, and however the writer says that there is no number to ask for
+  for (const pay of [[], [cad(160000, 200000)]]) for (const want of [{ amounts: [], ...CAD }, null]) assert.deepEqual(at(pay, { want }), { never: true, minimum: MIN });
+  assert.ok(at([], { floor: 140000 }).ask, 'a minimum the words do not have');
+  const both = 'I want 180k CAD base, never below 150k.';
+  const target = { want: { amounts: [180000], ...CAD } };
+  assert.deepEqual([at([], target, both).value, at([cad(140000, 160000)], target, both).value], ['180000 CAD', '160000 CAD']);
+  assert.match(at([cad(110000, 130000)], target, both).ask, /under the 150,000 you won't go below/);
+  assert.equal(at([], { amount: 150000 }, `${MIN} Give that number on forms.`).value, '150000 CAD');
+  assert.equal(at([cad(160000, 200000)], { amount: 180000 }, `${MIN} Ask for the middle of the range.`).value, '180000 CAD');
+});
+
+test('a posted range that is for one place says which, so a range of another place shows on the card', () => {
+  const van = { ...cad(190000, 210000), where: 'Vancouver' };
+  assert.equal(on([van]).from, 'the middle of the posted Vancouver range, 190,000–210,000 CAD; you want 150,000');
+  assert.equal(on([{ ...van, min: 140000, max: 156000 }]).from, 'your number; posted Vancouver range, 140,000–156,000 CAD');
+});
+
 test('a currency, a period or a base and total that differ are asked, never converted', () => {
   const ask = (over, pay = [cad(140000, 180000)]) => on(pay, over).ask;
   assert.match(ask({ asks: { ...CAD, currency: 'USD' } }), /in USD and you gave yours in CAD/);
@@ -112,8 +133,6 @@ test('a dropdown gets the choice that holds the number, a number field gets digi
   const r = on([cad(140000, 180000)], { brackets }, { q: list });
   assert.equal(r.value, '$160,000 - $180,000', 'a number two choices share goes to the higher one');
   assert.match(r.from, /holds 160,000 CAD, the middle of the posted/);
-  assert.equal(sameValue({ value: r.value, pay: r.pay, kind: 'money' }, '$160,000 - $180,000'), true);
-  assert.equal(sameValue({ value: r.value, pay: r.pay, kind: 'money' }, '$140,000 - $160,000'), false);
   assert.ok(on([cad(200000, 240000)], { brackets }, { q: list }).ask, 'no choice holds 220,000');
   assert.ok(on([cad(140000, 180000)], { brackets: [{ option: list.options[1], min: 140000, max: 170000 }] }, { q: list }).ask, 'a bracket its own words do not say');
   assert.equal(on([cad(140000, 180000)], {}, { q: { ...FIELD, type: 'number' } }).value, '160000');
@@ -287,6 +306,43 @@ test('a pay whose currency is unclear is asked once for every form, and the answ
   assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
   round((j) => pick({ words: '150k CAD base', tier: j.pay.length ? { n: 0, ...CAD } : 'none' }));
   assert.deepEqual(jobs.map(paid), ['160000 CAD', '150000 CAD']);
+});
+
+test('a note with only a minimum: an optional field stays blank, one question asks what to ask for, and its answer stands beside the minimum', () => {
+  J('profile', 'set', '{"applyMode":"auto_no_new"}');
+  prefs.setNote(`Backend roles in Toronto. ${MIN}\nNo crypto companies.`);
+  const jobs = [jobAt(1, []), jobAt(2, [cad(160000, 200000)]), jobAt(3, [cad(110000, 140000)]), jobAt(4, [])];
+  const optional = jobAt(5, [], { questions: [{ ...FIELD, required: false }] });
+  put(...jobs, optional);
+  const first = round((j) => ({ ...usual(j), ...lone() }));
+  assert.deepEqual([...jobs, optional].map(paid), Array(5).fill(undefined));
+  assert.deepEqual([jobNow(optional).status, jobNow(optional).sheet.unanswered], ['apply_ready', []], 'an optional field stays blank and holds nothing');
+  assert.doesNotMatch(first.next, /J prefs set/, 'nothing in the note settles it, so nobody is told to settle it there');
+  assert.deepEqual(jobs.map((j) => jobNow(j).parked.reasons), jobs.map(() => ['needs_facts']), 'with nobody there these jobs wait');
+  // a number for one company only is that job's
+  J('answer', 'add', '--key', jobs[3].key, '--label', 'pay', '--value', '170000 CAD');
+  const card = J('ask', 'facts').json;
+  const asked = card.cards ? card.cards.flatMap((c) => c.questions) : card.questions;
+  assert.deepEqual(asked.map((q) => q.question), ['You told me your minimum. What should I ask for on forms?']);
+  assert.match(J('ask', 'approval', '--key', jobs[0].key).json.plain[0].plain, /^You told me your minimum\./);
+  assert.equal(J('facts', 'answer', Object.keys(store.loadState().factPlan)[0], '180k CAD').code, 0);
+  assert.equal(prefs.noteOf(), `Backend roles in Toronto. ${MIN}\nPay to ask for on forms: 180k CAD\nNo crypto companies.`);
+  const again = round((j) => ({ ...usual(j), ...lone({ words: `${MIN} Pay to ask for on forms: 180k CAD`, want: { amounts: [180000], ...CAD } }) }));
+  assert.equal(again.waiting.length, 3, 'the job with its own number is not read again');
+  assert.deepEqual(jobs.map(paid), ['180000 CAD', '180000 CAD', undefined, '170000 CAD']);
+  assert.match(jobNow(jobs[2]).sheet.unanswered[0].about, /stops at 140,000 CAD, under the 150,000/, 'the minimum still holds');
+});
+
+test('a picked choice is compared by its exact text, an amount typed in a box by its value', () => {
+  const list = { ...FIELD, type: 'multi_value_single_select', options: ['Under $140,000', 'Over $140,000'] };
+  const [a, b, c] = [jobAt(1, [], { questions: [list] }), jobAt(2, [], { questions: [{ ...list, label: 'Current pay' }], fieldMap: { pay: { source: 'other_pay' } } }), jobAt(3, [])];
+  put(a, b, c);
+  J('answer', 'add', '--key', b.key, '--label', 'pay', '--value', list.options[0]);
+  round((j) => ({ ...usual(j), brackets: [{ option: list.options[0], min: null, max: 140000 }, { option: list.options[1], min: 140000, max: null }] }));
+  const shows = (j, got) => sameValue(jobNow(j).sheet.fields.find((f) => f.id === 'pay'), got);
+  assert.deepEqual([paid(a), shows(a, 'Over $140,000'), shows(a, 'Under $140,000')], ['Over $140,000', true, false]);
+  assert.deepEqual([shows(b, 'Under $140,000'), shows(b, 'Over $140,000')], [true, false]);
+  assert.deepEqual([shows(c, '$150,000'), shows(c, '$140,000')], [true, false]);
 });
 
 test('the yes card of one job asks the same general question, and its answer goes into the note too', () => {

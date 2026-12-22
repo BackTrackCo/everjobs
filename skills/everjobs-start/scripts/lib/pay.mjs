@@ -50,7 +50,8 @@ function tierPicked(p, job) {
 // The number for one required field that asks what pay the person wants. `pick` is the writer's reading (writing.mjs PAY_RULE): what the field
 // asks, the one clause of the person's note with their pay and the numbers in it, and the posted tier for this job's place. Code checks each part against the note and
 // the tiers, and does the arithmetic: the higher of the person's top number and the middle of the tier, never above the tier's top. With no
-// tier, the person's number. Never a conversion. Returns {value, pay, from}, `{never: true}` when the note gives no pay with its currency, or {ask} with what the person must settle.
+// tier, the person's number. Never a conversion. Their minimum (`floor`) only refuses a number under it. Returns {value, pay, from}, `{never: true}` when
+// the note gives no pay with its currency (`minimum`: the words of one that gives only a minimum), or {ask} with what the person must settle.
 export function payFor(q, pick, job, note = '') {
   const tiers = job.pay || [];
   if (!pick || typeof pick !== 'object') return { ask: UNREAD };
@@ -62,8 +63,10 @@ export function payFor(q, pick, job, note = '') {
   const want = pick.want || {};
   const floor = pick.floor ?? null;
   const ruled = pick.amount ?? null;
-  const mine = [...(Array.isArray(want.amounts) ? want.amounts : []), ...(floor === null ? [] : [floor])];
+  const target = Array.isArray(want.amounts) ? want.amounts : [];
+  const mine = [...target, ...(floor === null ? [] : [floor])];
   if (!mine.every((n) => amount(n) !== null && theirs.has(n))) return { ask: UNREAD };
+  if (floor !== null && !target.length && ruled === null) return { never: true, minimum: words };
   const asks = unitOf(pick.asks);
   const given = mine.length ? unitOf(want) : asks; // a rule with no number of their own ("the middle of the range") is in the unit of the range
   if (!asks || !fits(q.label, asks)) return { ask: 'I could not tell which currency or period this field wants' };
@@ -86,7 +89,7 @@ export function payFor(q, pick, job, note = '') {
   const low = tier ? tier.min ?? null : null;
   const high = tier ? tier.max ?? null : null;
   const middle = low !== null && high !== null ? (low + high) / 2 : low;
-  const top = mine.length ? Math.max(...mine) : null;
+  const top = target.length ? Math.max(...target) : null;
   if (ruled === null && top === null) return { ask: UNREAD };
   // The person's words can set another rule. Its number is still one of theirs, or the tier's low, middle or top.
   if (ruled !== null && ![...mine, low, middle, high].includes(ruled)) return { ask: tier ? 'I could not work out the number from your rule' : 'no pay is posted for this job and your note gives no number' };
@@ -94,10 +97,11 @@ export function payFor(q, pick, job, note = '') {
   const unit = `${asks.currency}${PER[asks.period]}`;
   if (floor !== null && n < floor) return { ask: `${ruled !== null ? `your rule gives ${say(n)}` : `the posted pay stops at ${say(high)}`} ${unit}, under the ${say(floor)} you won't go below` };
   const range = tier && (low === high ? say(low) : high === null ? `pay from ${say(low)}` : low === null ? `pay up to ${say(high)}` : `${say(low)}–${say(high)}`);
-  const where = low === high || low === null ? 'the' : n === high ? 'the top of the' : high === null ? 'the start of the' : 'the middle of the';
-  const from = ruled !== null ? `by your words: "${words}"${tier ? `; posted ${range} ${unit}` : ''}`
+  const part = low === high || low === null ? 'the' : n === high ? 'the top of the' : high === null ? 'the start of the' : 'the middle of the';
+  const posted = tier && `posted ${tier.where ? `${clean(tier.where)} range, ` : ''}${range} ${unit}`;
+  const from = ruled !== null ? `by your words: "${words}"${tier ? `; ${posted}` : ''}`
     : !tier ? `your number; ${tiers.length ? 'no posted range is for this place' : 'no pay is posted'}`
-      : n === top ? `your number; posted ${range} ${unit}` : `${where} posted ${range} ${unit}; you want ${say(top)}`;
+      : n === top ? `your number; ${posted}` : `${part} ${posted}; you want ${say(top)}`;
   const pay = { amount: n, ...asks, ...(mine.includes(n) ? {} : { reckoned: true }) };
   const options = (q.options || []).filter(Boolean);
   if (options.length) {

@@ -39,7 +39,7 @@ export function collectFacts(state, { raw = false } = {}) {
       const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), ...(bound && u.about ? { about: u.about } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
+      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(u.minimum ? { minimum: u.minimum } : {}), ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
       groups.set(id, g);
     }
   }
@@ -158,7 +158,9 @@ const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.k
 const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
 // The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
 // note as they say it.
-export const ASKS = { phone: 'What is your phone number, with its country code (like +1 or +44)?', start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.' };
+// A note with only a minimum has its own question: a minimum is never the number that a form gets.
+export const generalAsk = (key, minimum) => (minimum ? 'You told me your minimum. What should I ask for on forms?' : ASKS[key]);
+const ASKS = { phone: 'What is your phone number, with its country code (like +1 or +44)?', start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.' };
 // Working now, from the resume: a role that runs to the present ("2022 - Present").
 export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
 
@@ -200,7 +202,8 @@ export function factPages(groups, opts = {}) {
     const dated = g.jobs.find((j) => j.parts) || g.jobs.find((j) => hasParts(j));
     const typeHint = dated && !likelyAnswers(g, opts).length ? ` Give ${dated.parts ? partsPhrase(dated.parts) : 'a date'}.` : '';
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
-    const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
+    const minimum = g.jobs.every((j) => j.minimum) ? g.jobs[0].minimum : null;
+    const lead = (g.factKey && generalAsk(g.factKey, minimum)) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
     const who = g.factKey === WANTED_PAY ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
     const question = clip(`${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${typeHint}`, 280);
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));

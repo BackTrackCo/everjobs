@@ -334,7 +334,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         if (!q.required) continue;
         if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
         const r = payFor(q, m.pay, job, note);
-        if (r.never) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
+        if (r.never) open = { id: q.id, label: q.label, why: r.minimum ? 'the note gives only a minimum' : 'the note gives no pay', factKey: WANTED_PAY, ...(r.minimum ? { minimum: r.minimum } : {}) };
         else if (r.ask) open = ask('the note does not settle the pay for this form', { about: r.ask });
         else { value = r.value; tag = 'fact'; from = r.from; pay = r.pay; }
       } else if (kind === OTHER_PAY) {

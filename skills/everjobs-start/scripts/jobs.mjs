@@ -408,6 +408,8 @@ const payLine = (words) => {
   if (amountsIn(words).length && !saysCurrency(words)) throw new Error(`this pay has no currency code. ${CURRENCY}`);
   return `Pay to ask for on forms: ${String(words).trim()}`;
 };
+// The words of a minimum that a form found with no number to ask for: the answer stands beside them, so the writer cites both.
+const minimumOf = (list) => ((list || []).find((x) => x.minimum) || {}).minimum || null;
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const PAY_NEXT = 'the writer reads the pay for each form from the note: J write-prompt --round, then J write-result --round --result <file>';
 // The note changed: the forms whose pay rests on it go back to the writer.
@@ -532,9 +534,9 @@ function featureSwitch(feature, sub) {
 const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(job.status);
 const STEP_OVER = 'this job is no longer handed out to you: do not click submit, and return status "stopped"';
 const PAUSED_NEXT = 'tell the person, in the words of `say`. Only their own word ends it: J sending resume';
+const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {});
 // The read-back of a filled form: every field of the step's own tab, by its id, with the tab and the page it was read from.
 const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>: [{"id","label","value"}]';
-const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {});
 function readBackOf(step, flags) {
   let read = null;
   try { read = readJsonArg(String(flags.read)); } catch {} // no read-back, or one that does not read, is a no
@@ -1181,7 +1183,7 @@ const commands = {
       const bad = validateProfile(next);
       if (bad.length) return out({ error: bad.join('; ') }, 2);
       writeJsonAtomic(profileFile(), next);
-      if (wanted) addToNote(payLine(wanted));
+      if (wanted) addToNote(payLine(wanted), { after: minimumOf(((loadState().jobs[keys[0]] || {}).sheet || {}).unanswered) });
       const r = updateState((s) => {
         repickPay(s, next);
         const job = s.jobs[keys[0]];
@@ -1621,8 +1623,10 @@ const commands = {
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
         // A form that found no pay with its currency in the note: the main session settles it, also with nobody there.
-        const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: `a form needs the pay they want, and the note names none with its currency. When the note has a pay: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). With no pay there, or an unclear one, the person answers once (J ask facts), and with nobody there the form waits` } : {}) };
+        // With only a minimum there is nothing to settle: a minimum is never the number.
+        const noPay = Object.keys(r.map).flatMap((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).filter((u) => u.factKey === WANTED_PAY));
+        const asksOnce = 'the person answers once (J ask facts), and with nobody there the form waits';
+        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay.length ? { next: noPay.every((u) => u.minimum) ? `a form needs the pay to ask for, and the note gives only a minimum, which is never that number: ${asksOnce}` : `a form needs the pay they want, and the note names none with its currency. When the note has a pay: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). With no pay there, or an unclear one, ${asksOnce}` } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {
@@ -2771,7 +2775,7 @@ const commands = {
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
     if (plan[id].factKey === 'phone' && !isPhone(keep)) return out({ error: PHONE_CODE }, 2);
-    if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
+    if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value), { after: minimumOf(plan[id].jobs) });
     else if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };
       const bad = validateProfile(next);
