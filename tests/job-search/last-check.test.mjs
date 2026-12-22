@@ -30,14 +30,14 @@ const FIELDS = [
 const ANSWERS = { bonus: '150000' };
 const saved = []; // the answers the person typed for these jobs, as the skill keeps them
 // A job on a test form of its own, prepared and with its sheet checked.
-async function jobOn(n, fields = FIELDS, answers = ANSWERS) {
+async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
   open.push(form);
   const questions = fields.map((f) => ({ required: false, type: f.options ? 'multi_value_single_select' : 'input_text', options: [], ...f }));
-  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' } } });
+  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
   job.employerPosting = { url: form.url, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
   const typed = fields.filter((f) => answers[f.id]).map((f) => ({ q: questionKey(f), field: f.id, answer: answers[f.id], how: 'typed', type: f.options ? 'multi_value_single_select' : 'input_text', source: job.key, perJob: true }));
-  job.sheet = sheets.buildSheet({ job, questions, profile: { facts: FACTS }, answers: typed });
+  job.sheet = sheets.buildSheet({ job, questions, profile: { facts }, answers: typed });
   const c = sheets.checkSheet(job.sheet);
   assert.equal(c.ok, true, c.problems.join('; '));
   Object.assign(job.sheet, { passed: true });
@@ -128,7 +128,7 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   const [A, B] = ['6f1c1a52-6a0e-4a43-9a43-0d6a2f4f1a01', '0b7e5c3e-93f4-4b53-8b7e-5d1f0c2ab902'];
   const read = [{ id: 'email', label: 'Email', value: 'pat@example.test' }];
   const sheet = { fields: [{ id: 'email', label: 'Email', value: 'pat@example.test', tag: 'fact' }] };
-  const at = (employerPosting) => (url) => checkFilled({ key: 'k', employerPosting, sheet, inFlight: { step: 's', tab: 't', live: [] } }, { tab: 't', url, read }).why || 'ok';
+  const at = (employerPosting) => (url) => checkFilled({}, { key: 'k', employerPosting, sheet, inFlight: { step: 's', tab: 't', live: [] } }, { tab: 't', url, read }).why || 'ok';
   const lever = at({ system: 'lever', token: 'alpha', jobId: A, url: `https://jobs.lever.co/alpha/${A}` });
   assert.deepEqual([`https://jobs.lever.co/alpha/${A}/apply?source=x`, `https://jobs.lever.co/beta/${B}/apply`, `https://jobs.lever.co/alpha/${B}/apply`, 'https://jobs.lever.co/alpha', 'https://example.test/apply'].map(lever), ['ok', 'other_page', 'other_page', 'other_page', 'other_page']);
   // Greenhouse's embed can leave the board out, and never the job
@@ -141,10 +141,11 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   assert.deepEqual(['https://careers.alpha.test/roles/7/apply', 'https://careers.beta.test/roles/7'].map(plain), ['ok', 'other_page']);
 });
 
-test('a value the site writes in other words: the main session says once that it means the same, for this field of this job, and the record shows both', async () => {
-  const fields = [...FIELDS.slice(0, 2), { id: 'location', label: 'Location (City)', required: true }];
-  const { form, job } = await jobOn(23, fields, { location: 'Toronto, ON' });
-  load([job]);
+const CITY = { ...FACTS, location: 'Toronto, ON' };
+const CITY_FORM = [...FIELDS.slice(0, 2), { id: 'location', label: 'Location (City)', required: true }];
+test('a city the site writes in other words: the main session says once that it means the same, and the record shows both', async () => {
+  const { form, job } = await jobOn(23, CITY_FORM, {}, CITY);
+  load([job], { profile: { facts: CITY } });
   J('batch', 'open');
   // each step that ends this way gives the job back, and the next handout fills it again
   let h;
@@ -160,12 +161,52 @@ test('a value the site writes in other words: the main session says once that it
   // the yes to this one text covers no other
   assert.equal((await fillWith('Toronto, Ohio, United States')).json.reworded, true);
   assert.equal(form.received.length, 0);
-  await fillWith('Toronto, Ontario, Canada');
-  assert.equal(settle('location').code, 0);
   assert.equal((await fillWith('Toronto, Ontario, Canada')).code, 0);
   assert.equal(jobNow(job).sheet.hash, hash, 'the person\'s yes stands');
   const { value, shown } = J('sent', job.key).json.fields.find((f) => f.id === 'location');
   assert.deepEqual([value, shown], ['Toronto, ON', 'Toronto, Ontario, Canada']);
+  J('batch', 'close');
+});
+
+test('a settled text holds on every form that takes the same saved fact, and nowhere else', async () => {
+  const OFFICE = { id: 'office', label: 'Which office do you prefer?', required: true };
+  const a = await jobOn(25, CITY_FORM, {}, CITY);
+  const b = await jobOn(26, CITY_FORM, {}, CITY);
+  const c = await jobOn(27, [...CITY_FORM, OFFICE], { office: 'Toronto, ON' }, CITY);
+  load([a.job, b.job, c.job], { profile: { facts: CITY } });
+  J('batch', 'open');
+  const LONG = 'Toronto, Ontario, Canada';
+  // the next step of one job, filled on a site that writes the city its own way
+  const fill = async (job, ids = ['location']) => {
+    store.updateState((s) => { s.approvals = { [job.key]: { sheetHash: s.jobs[job.key].sheet.hash } }; });
+    const h = nextHandout();
+    const t = await fillIn(h);
+    for (const id of ids) t.set(id, LONG);
+    return may(h, t);
+  };
+  assert.equal((await fill(a.job)).json.reworded, true);
+  // a second form that shows it before anybody judged it is no fill try either
+  assert.equal((await fill(b.job)).json.reworded, true);
+  assert.equal(J('sheet', 'same', a.job.key, 'location').code, 0);
+  assert.equal((await fill(b.job)).code, 0, 'the yes was given on the other form');
+  // the office they prefer is no saved city: the same two texts there are a question of their own
+  const office = (await fill(c.job, ['location', 'office'])).json;
+  assert.deepEqual([office.reworded, office.fields.map((f) => f.id)], [true, ['office']]);
+  // an office settled on one job says nothing about the city, nor about another job
+  assert.equal(J('sheet', 'same', c.job.key, 'office').code, 0);
+  assert.deepEqual(store.loadState().settledTexts.map((w) => w.key), ['location', `${c.job.key} office`]);
+  J('batch', 'close');
+});
+
+test('a person who moved: the text settled for the old city passes no more', async () => {
+  const { job } = await jobOn(28, CITY_FORM, {}, { ...FACTS, location: 'Ottawa, ON' });
+  load([job], { profile: { facts: { ...FACTS, location: 'Ottawa, ON' } } });
+  store.updateState((s) => { s.settledTexts.push({ key: 'location', want: 'Toronto, ON', shown: 'Toronto, Ontario, Canada' }); });
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  t.set('location', 'Toronto, Ontario, Canada');
+  assert.equal(may(h, t).json.why, 'form_differs');
   J('batch', 'close');
 });
 

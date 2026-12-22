@@ -133,6 +133,11 @@ export function mayReword(job, { id, why, shown }) {
   const q = (job.questions || []).find((x) => x.id === id) || f;
   return !isEeo(q) && !isBound(job, q) && !EXACT.includes((sourceOf(job, q) || {}).source) && !(q.options || []).some((o) => shown.split('; ').includes(o));
 }
+// What a settled text belongs to: the saved fact that fills the field, on every form, or else this field of this job.
+export function rewordKey(job, f) {
+  const { source } = sourceOf(job, (job.questions || []).find((x) => x.id === f.id) || f) || {};
+  return f.tag === 'fact' && FACT_KEYS.includes(source) ? source : `${job.key} ${f.id}`;
+}
 
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');

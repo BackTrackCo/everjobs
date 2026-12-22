@@ -71,7 +71,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     const a = state.approvals[key];
     if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
   }
-  return checkFilled(job, filled, profile);
+  return checkFilled(state, job, filled, profile);
 }
 
 // An application the skill sent after the person's yes: not one they submitted themselves from a filled tab or a page it opened.

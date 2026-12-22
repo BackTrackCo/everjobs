@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf } from './lib/sheet.mjs';
+import { buildSheet, checkSheet, completeFromLive, isBound, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, rewordKey, sourceOf } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -545,7 +545,7 @@ function filledStep(step, flags, done) {
     const job = jobOfStep(s, step);
     if (!job) return { ok: false, why: 'step_over', next: STEP_OVER };
     key = job.key;
-    const res = checkFilled(job, filled, readProfile());
+    const res = checkFilled(s, job, filled, readProfile());
     if (res.ok) return { ok: true, ...done(s, job) };
     return res.why === 'form_differs' ? formDiffers(job, res) : res;
   });
@@ -983,10 +983,12 @@ const commands = {
     }
     // The main session read both texts and says that they mean the same. The site's text is the one the last check read, never one given here.
     if (sub === 'same') return out(updateState((s) => {
-      const said = ((s.jobs[key] || {}).reworded || {})[field];
-      if (!said) throw new Error('the last check returned no reworded text for this field');
-      said.same = true;
-      return { ...said, next: 'J apply next hands this job out again. It holds for this text, in this field of this job only' };
+      const job = s.jobs[key] || {};
+      const said = (job.reworded || {})[field];
+      const f = said && job.sheet.fields.find((x) => x.id === field);
+      if (!f) throw new Error('the last check returned no reworded text for this field');
+      s.settledTexts.push({ key: rewordKey(job, f), ...said });
+      return { ...said, next: 'J apply next hands this job out again. A text for a saved fact, such as the city, holds on every form while the fact and the text stay the same; any other holds for this field of this job' };
     }));
     return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]] | same <key> <field id>' }, 2);
   },

@@ -8,7 +8,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
-import { OTHER_VALUE, mayReword } from './sheet.mjs';
+import { OTHER_VALUE, mayReword, rewordKey } from './sheet.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
@@ -60,9 +60,9 @@ function rowsOf(read, known) {
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
 // (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
 // live check listed it (`live`), must be there too, and empty (a field with no `value` is one nobody read); only the country picker of a phone may show a value, the number's own code
-// (`site`, kept for the record). `reworded` holds the texts that the main session settled (formDiffers), `as` those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
+// (`site`, kept for the record). `settled` says that the main session took a text for the value (formDiffers); `as` holds those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
 // id, or another one than the board's list.
-export function readBack(sheet, read, { file = null, live = [], reworded = {} } = {}) {
+export function readBack(sheet, read, { file = null, live = [], settled = () => false } = {}) {
   const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
   const rows = rowsOf(read, known);
   const list = rows.map((r) => (known.some((k) => k.id === r.id) ? r : { ...r, id: (matchField(r, known, rows) || r).id }));
@@ -74,10 +74,9 @@ export function readBack(sheet, read, { file = null, live = [], reworded = {} } 
     const mine = list.filter((r) => r.id === f.id);
     if (mine.length !== 1 || shown(mine[0]) === null) { bad(f, mine.length > 1 ? 'read more than once' : 'not read back', null); continue; }
     const [r] = mine;
-    const w = reworded[f.id];
     if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
     else if (f.value === RESUME_VALUE) { if (!file || !String(r.value ?? '').normalize('NFKC').toLowerCase().includes(file.name.normalize('NFKC').toLowerCase())) bad(f, 'the form does not show the file', r); }
-    else if (w && w.same && w.want === f.value && w.shown === shown(r)) as[f.id] = w.shown;
+    else if (settled(f, shown(r))) as[f.id] = shown(r);
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
     else if (!sameValue(f, r.value)) bad(f, OTHER_VALUE, r);
   }
@@ -96,7 +95,7 @@ export function readBack(sheet, read, { file = null, live = [], reworded = {} } 
 
 // The filled form of one step, read back whole from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in
 // and the file it staged. Anything missing or from elsewhere is a no.
-export function checkFilled(job, { tab, url, read }, profile = {}) {
+export function checkFilled(state, job, { tab, url, read }, profile = {}) {
   const h = job.inFlight || {};
   const no = (why, next) => ({ ok: false, why, next });
   if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
@@ -107,12 +106,14 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const r = readBack(job.sheet, read, { file: h.file, live: h.live, reworded: job.reworded });
+  const settled = (f, text) => mayReword(job, { id: f.id, why: OTHER_VALUE, shown: text }) && state.settledTexts.some((w) => w.key === rewordKey(job, f) && w.want === f.value && w.shown === text);
+  const r = readBack(job.sheet, read, { file: h.file, live: h.live, settled });
   if (r.ok) Object.assign(h, { site: r.site, as: r.as });
   return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
 }
 // A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A text
-// that may be the site's own words for the value goes to the main session first, once, and is no try: this step ends, and the next handout fills it.
+// that may be the site's own words for the value goes to the main session first, once for each job, and is no try: this step ends, and the next
+// handout fills it. The main session's yes (`J sheet same`) is kept in `state.settledTexts`, for both texts as they are.
 export function formDiffers(job, filled) {
   const known = (f) => { const w = (job.reworded || {})[f.id]; return Boolean(w) && w.want === f.want && w.shown === f.shown; };
   if (filled.fields.every((f) => mayReword(job, f)) && !filled.fields.every(known)) {
