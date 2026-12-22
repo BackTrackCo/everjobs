@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IN_FLIGHT_MS, inFlight } from './apply.mjs';
+import { samePosting } from './boards.mjs';
 import { labelKey, matchField } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
@@ -97,7 +98,7 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
   if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
   if (!h.tab) return no('live_form_not_checked', `check the live form first: J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>`);
   if (!tab || String(tab) !== h.tab) return no('other_tab', `this step fills tab ${h.tab}: read that tab back. For a new tab, check its live form again (J sheet check ${job.key} --live <file> --step ${h.step} --tab <tab id>) and fill it whole`);
-  if (!url || !systemHostsOf(job.employerPosting.url).includes(hostOf(url))) return no('other_page', 'the read-back must come from the handed-out form\'s own page');
+  if (!url || !systemHostsOf(job.employerPosting.url).includes(hostOf(url)) || samePosting(job.employerPosting, url) === false) return no('other_page', `this page is not the form of this job (${job.employerPosting.url}): open that one, or stop with --kind no_apply`);
   if (job.sheet.fields.some((f) => f.value === RESUME_VALUE)) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);

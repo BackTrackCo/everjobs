@@ -23,7 +23,7 @@ import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
-import { parseBoardUrl } from './lib/boards.mjs';
+import { samePosting } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
@@ -911,8 +911,7 @@ const commands = {
           if (!/^https:\/\//.test(url) || isNeverAutomated(url)) throw new Error('--url must be an https page off the deny list');
           if (job.inFlight && ep && ep.url !== url) throw new Error('this job is handed out at another page: stay on it');
           if (url !== ep?.url) {
-            const board = ep?.token && applySystemOf(url) === ep.system && parseBoardUrl(url);
-            if (board && board.token === ep.token && board.jobId === String(ep.jobId)) ep.url = url;
+            if (ep?.token && applySystemOf(url) === ep.system && samePosting(ep, url)) ep.url = url;
             else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
           }
         }

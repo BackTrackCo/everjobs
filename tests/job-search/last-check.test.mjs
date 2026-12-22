@@ -123,6 +123,24 @@ test('a form that shows another value is filled again once; the second time it w
   J('batch', 'close');
 });
 
+test('the same fields at two employers on one hiring site: only the job\'s own posting passes, however its page is written', async () => {
+  const { checkFilled } = await import(`${S}sends.mjs`);
+  const [A, B] = ['6f1c1a52-6a0e-4a43-9a43-0d6a2f4f1a01', '0b7e5c3e-93f4-4b53-8b7e-5d1f0c2ab902'];
+  const read = [{ id: 'email', label: 'Email', value: 'pat@example.test' }];
+  const sheet = { fields: [{ id: 'email', label: 'Email', value: 'pat@example.test', tag: 'fact' }] };
+  const at = (employerPosting) => (url) => checkFilled({ key: 'k', employerPosting, sheet, inFlight: { step: 's', tab: 't', live: [] } }, { tab: 't', url, read }).why || 'ok';
+  const lever = at({ system: 'lever', token: 'alpha', jobId: A, url: `https://jobs.lever.co/alpha/${A}` });
+  assert.deepEqual([`https://jobs.lever.co/alpha/${A}/apply?source=x`, `https://jobs.lever.co/beta/${B}/apply`, `https://jobs.lever.co/alpha/${B}/apply`, 'https://jobs.lever.co/alpha', 'https://example.test/apply'].map(lever), ['ok', 'other_page', 'other_page', 'other_page', 'other_page']);
+  // Greenhouse's embed can leave the board out, and never the job
+  const gh = at({ system: 'greenhouse', token: 'alpha', jobId: '101', url: 'https://boards.greenhouse.io/alpha/jobs/101' });
+  assert.deepEqual(['https://job-boards.greenhouse.io/alpha/jobs/101#app', 'https://boards.greenhouse.io/embed/job_app?token=101', 'https://boards.greenhouse.io/embed/job_app?for=beta&token=101', 'https://boards.greenhouse.io/embed/job_app?for=alpha&token=202'].map(gh), ['ok', 'ok', 'other_page', 'other_page']);
+  const own = at({ system: 'employer_site', token: null, jobId: null, url: 'https://careers.alpha.test/roles/7?gh_jid=101' });
+  assert.deepEqual(['https://careers.alpha.test/roles/7/?gh_jid=101', 'https://careers.alpha.test/roles/8?gh_jid=202', 'https://careers.beta.test/?gh_jid=101'].map(own), ['ok', 'other_page', 'other_page']);
+  // a page of no known board: its host, as before
+  const plain = at({ system: 'employer_site', token: null, jobId: null, url: 'https://careers.alpha.test/roles/7' });
+  assert.deepEqual(['https://careers.alpha.test/roles/7/apply', 'https://careers.beta.test/roles/7'].map(plain), ['ok', 'other_page']);
+});
+
 test('a box the page filled itself and the helper did not mention is a no', async () => {
   const { form, job } = await jobOn(21);
   load([job]);
