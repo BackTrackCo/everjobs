@@ -18,7 +18,7 @@ import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, 
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, carriesNote, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
@@ -248,25 +248,9 @@ const hasFirstName = (profile) => Boolean(String(((profile || {}).facts || {}).f
 const NAME_NEXT = 'the first name is missing: it is the upkeep item `name` of J start status. Read the name from the saved resume (J resume show) and save it with J fact set first_name <name> (ask the person only when the resume has none), then run this command again; messages wait for it, sheets do not';
 // The messages wait when the first name is missing and there are some that would be written.
 const namePending = (st, profile) => !hasFirstName(profile) && ((st.leads || []).some((l) => l.status === 'new' && !l.intro) || Object.values(st.jobs).filter(passedCheck).some((j) => (st.contacts[j.key] || []).some((c) => c.channel && !c.intro)));
-// What a round result leaves out of the work its part asked for. The part is `--part <n>` (the order of `parts` in J write-prompt --round); with no
-// part, a one-part round is checked whole, and a larger round only for the jobs, leads and contacts that the result names. An explicit null for a
-// required field is the writer saying it cannot answer (kept as before); a missing key, or an empty string, is a gap. Optional fields are skipped.
-function roundGaps(st, r, part, rec = null) {
-  let work;
-  if (rec) work = rec.work;
-  else {
-    // no record of the parts (a round made before it was kept, or no part named): the work as it stands now
-    const all = roundWork(st, readProfile());
-    const parts = splitRound(all, liveRoundLimit());
-    let cur = all;
-    if (part !== undefined && parts[part - 1]) cur = parts[part - 1];
-    else if (parts.length > 1) {
-      const named = new Set([...Object.keys(r.answers), ...Object.keys(r.map), ...Object.keys(r.intros), ...Object.keys(r.leads)]);
-      cur = { sheets: all.sheets.filter((x) => named.has(x.job.key)), leads: all.leads.filter((l) => named.has(l.url)), intros: all.intros.filter((x) => named.has(x.job.key)) };
-      if (!cur.sheets.length && !cur.leads.length && !cur.intros.length) cur = all;
-    }
-    work = partRecord(cur);
-  }
+// What a round result leaves out of the work its part asked for. An explicit null for a required field is the writer saying it cannot answer
+// (kept as before); a missing key, or an empty string, is a gap. Optional fields are skipped.
+function roundGaps(st, r, work) {
   const empty = (v) => v === undefined || (typeof v === 'string' && !v.trim());
   const name = (k) => (st.jobs[k] || {}).company || k;
   const gaps = [];
@@ -286,16 +270,18 @@ function roundGaps(st, r, part, rec = null) {
   return gaps;
 }
 // What one part of a round asks of its writer, as plain data: kept when the prompts are made, so a result is checked against the work its own
-// part was sent, not against the pending list that gets shorter as parts are saved.
+// part was sent, not against the pending list that gets shorter as parts are saved. `saw` is what the readings of each job's form rest on, as this
+// prompt showed it (sheet.mjs mapContext): a prompt that did not carry the person's note saw no pay.
 function partRecord(w) {
+  const noted = carriesNote(w.sheets);
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: isBound(x.job, q) })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: { ...x.mapContext, ...(noted ? {} : { pay: null }) }, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: isBound(x.job, q) })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
 }
 // Every part a prompt issues gets a stable id, kept with the work it was sent for, and stays valid until its result is saved: a refreshed prompt adds
-// new parts and never rewrites the ones already issued. `--part-id <id>` names one; `--part <n>` is the nth part of the latest issue.
+// new parts and never rewrites the ones already issued.
 function issueParts(split) {
   return updateState((s) => {
     const rp = s.roundParts && Array.isArray(s.roundParts.issued) ? s.roundParts : { seq: 0, issued: [] };
@@ -308,23 +294,15 @@ function issueParts(split) {
     return ids;
   });
 }
-function issuedPart(st, flags) {
-  const list = (st.roundParts || {}).issued || [];
-  if (flags['part-id'] !== undefined) return list.find((p) => p.id === String(flags['part-id'])) || null;
-  if (flags.part !== undefined) {
-    const last = Math.max(0, ...list.map((p) => p.issue));
-    return list.find((p) => p.issue === last && p.n === Number(flags.part)) || null;
-  }
-  return null;
-}
+const issuedPart = (st, id) => ((st.roundParts || {}).issued || []).find((p) => p.id === String(id)) || null;
+const NO_PART = { error: 'hand this result in with the id that its own prompt printed: --part-id <id>. Nothing was saved. With that id lost, run J write-prompt --round again and make the new call' };
 const alreadySavedPart = (part) => ({ ok: true, alreadySaved: true, part: part.id, next: 'this part was already saved; nothing changed and no spend was added' });
 function roundWriterFallback(part, flags, gaps) {
-  const partFlag = part ? ` --part-id ${part.id}` : '';
   const spendFlag = flags.spent === undefined ? '' : ` --spent ${flags.spent}`;
   return {
     ok: false,
     fallback: 'parse',
-    next: `send this part to the Opus call, then J write-result --round --result <file>${partFlag} --writer opus --fallback parse${spendFlag}`,
+    next: `send this part to the Opus call, then J write-result --round --result <file> --part-id ${part.id} --writer opus --fallback parse${spendFlag}`,
     ...(gaps ? { incomplete: gaps.slice(0, 10) } : {}),
   };
 }
@@ -408,7 +386,7 @@ const payLine = (words) => {
   return `Pay to ask for on forms: ${String(words).trim()}`;
 };
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
-const PAY_NEXT = 'the writer reads the pay for each form from the note: J write-prompt --round, then J write-result --round --result <file>';
+const PAY_NEXT = 'the writer reads the pay for each form from the note: run J write-prompt --round and follow its next';
 // The note changed: the forms whose pay rests on it go back to the writer.
 const payAgain = () => {
   const keys = updateState((s) => repickPay(s, readProfile()));
@@ -1520,8 +1498,6 @@ const commands = {
       const st = loadState();
       const profile = readProfile();
       const { sheets, leads, intros } = roundWork(st, profile);
-      // The context a mapped choice rests on is kept as it was shown, so the result is checked against what the writer saw.
-      if (sheets.some((x) => x.map.length)) updateState((s) => { for (const x of sheets) if (x.map.length && s.jobs[x.job.key]) s.jobs[x.job.key].mapContext = x.mapContext; });
       const waits = namePending(st, profile);
       const outN = (o) => emit(waits && o.writer ? { ...o, next: o.next ? `${o.next}. Also: ${NAME_NEXT}` : NAME_NEXT } : o);
       try {
@@ -1529,11 +1505,16 @@ const commands = {
         const req = buildRoundRequest({ sheets, leads, intros, profile });
         // Writing off: today's Opus call. Writing on with Tenjin ready: the Tenjin subagent tool's `neon` door, in parts that each fit 80% of the per-call
         // limit, with the same prompt and the same JSON result; Opus is the fallback for any part that does not come back written.
-        if (!featuresOf(st).includes('writing')) return outN({ writer: 'opus', ...req });
-        if ((st.tenjin || {}).status !== 'ready') return outN({ writer: 'opus', fallback: 'not_ready', ...req, next: 'make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback not_ready' });
+        // Every prompt gets an id, a single Opus call too: two can be out at once, and each answer counts only against what its own prompt showed.
+        const opus = (fallback = null, why = '') => {
+          const [id] = issueParts([{ sheets, leads, intros }]);
+          return outN({ writer: 'opus', id, ...(fallback ? { fallback } : {}), ...req, next: `${why}make the Opus call as printed, then J write-result --round --result <file> --part-id ${id}${fallback ? ` --writer opus --fallback ${fallback}` : ''}` });
+        };
+        if (!featuresOf(st).includes('writing')) return opus();
+        if ((st.tenjin || {}).status !== 'ready') return opus('not_ready');
         const limit = liveRoundLimit();
         const split = splitRound({ sheets, leads, intros }, limit);
-        if (split.some((w) => w.estimateCents > limit)) return outN({ writer: 'opus', fallback: 'needs_approval', ...req, next: 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: make the Opus call as printed, then J write-result --round --result <file> --writer opus --fallback needs_approval' });
+        if (split.some((w) => w.estimateCents > limit)) return opus('needs_approval', 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: ');
         const ids = issueParts(split);
         const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
         return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
@@ -1571,14 +1552,14 @@ const commands = {
       // Who wrote the part (`neon` or the Opus call, the default), what a paid writer job settled at (`--spent`, in atomic USDC units, even on a job that
       // stopped), and why Opus wrote a part that the paid writer was meant to (`--fallback`).
       const writer = flags.writer === undefined ? 'opus' : String(flags.writer);
-      if (!['opus', 'neon'].includes(writer)) return out({ error: 'write-result --round --result <file> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>]' }, 2);
+      if (!['opus', 'neon'].includes(writer)) return out({ error: 'write-result --round --result <file> --part-id <id> [--writer neon|opus] [--spent <atomic>] [--fallback <cause>]' }, 2);
       if (flags.fallback !== undefined && (writer !== 'opus' || !FALLBACK_REASONS[flags.fallback])) return out({ error: `--fallback goes with --writer opus and names one cause: ${Object.keys(FALLBACK_REASONS).join('|')}` }, 2);
       if (flags.spent !== undefined && !(Number.isFinite(Number(flags.spent)) && Number(flags.spent) >= 0)) return out({ error: '--spent is the settled amount in atomic USDC units (6 decimals)' }, 2);
       const cents = flags.spent === undefined ? null : Number(flags.spent) / 10000;
       const state = loadState();
-      const rec = issuedPart(state, flags);
-      if (flags['part-id'] !== undefined && !rec) return out({ error: 'unknown writer part id' }, 2);
-      if (rec?.done) return out(alreadySavedPart(rec));
+      const rec = issuedPart(state, flags['part-id']);
+      if (!rec) return out(NO_PART, 2);
+      if (rec.done) return out(alreadySavedPart(rec));
       let r;
       let text;
       try {
@@ -1591,16 +1572,16 @@ const commands = {
       }
       // The whole Neon part goes to Opus if any required work is missing. No jobs or spend are saved until the retry.
       if (writer === 'neon') {
-        const gaps = roundGaps(state, r, flags.part === undefined ? undefined : Number(flags.part), rec);
+        const gaps = roundGaps(state, r, rec.work);
         if (gaps.length) return out(roundWriterFallback(rec, flags, gaps), 4);
       }
       const saved = updateState((s) => {
         // Resolve the stable id again with the cross-process state lock held. Another process may have saved it.
-        const issued = rec && issuedPart(s, { 'part-id': rec.id });
-        if (rec && !issued) return { error: 'unknown writer part id' };
-        if (issued?.done) return alreadySavedPart(issued);
-        const sheets = applyRoundDrafts(s, r.answers, profile, r.map);
-        if (issued) issued.done = true;
+        const issued = issuedPart(s, rec.id);
+        if (!issued) return NO_PART;
+        if (issued.done) return alreadySavedPart(issued);
+        const sheets = applyRoundDrafts(s, r.answers, profile, r.map, Object.fromEntries(issued.work.sheets.map((x) => [x.key, x.saw])));
+        issued.done = true;
         const leads = saveLeadIntros(s, r.leads, { strict: false });
         let refused = s.__refusedLeadIntros || 0;
         delete s.__refusedLeadIntros;
@@ -1625,7 +1606,7 @@ const commands = {
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {
-        const missing = roundGaps(state, r, flags.part === undefined ? undefined : Number(flags.part), rec);
+        const missing = roundGaps(state, r, rec.work);
         if (missing.length) saved.missing = missing;
       }
       return out(saved, saved.error ? 2 : 0);

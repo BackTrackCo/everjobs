@@ -1,6 +1,6 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
-import { NEEDS_HISTORY, WANTED_PAY, buildSheet, checkSheet, isBound, isFile, isWork, mapContext, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
+import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
@@ -152,10 +152,10 @@ export async function prepareInCode({ fetch, profile }) {
 // for a null one (a zip code, where they will work, pay in another currency), so one such field never stops the job.
 export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEntries(Object.keys(r.problems).filter((id) => id !== '_').map((id) => [id, null])), ...r.drafts });
 
-// The round's writer result for the sheets: each job's field mapping is checked and kept (with the context its choices rest on), its
-// drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
+// The round's writer result for the sheets: each job's field mapping is checked and kept with the context that its own prompt showed (`saw`, by
+// job), so an answer to an older prompt never passes for one to the newest. Its drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
 // map, is asked of the person.
-export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.now()) {
+export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, now = Date.now()) {
   const res = { written: 0, mapped: 0, acceptedAnswers: 0, applications: 0 };
   const known = loadAnswers().entries;
   for (const key of new Set([...Object.keys(answers || {}), ...Object.keys(maps || {})])) {
@@ -163,13 +163,9 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
     if (before.unmapped.length) {
-      const noted = j.questions.filter((q) => isBound(j, q)).map((q) => q.id);
       for (const u of before.unmapped) delete (j.fieldMap || {})[u.id]; // a reading the writer leaves out is asked of the person, never read again and again
-      j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], j.mapContext || mapContext(j, profile)) };
-      // a field that asks for pay in other words: the call did not carry the note, so it goes back to the writer once, with it
-      for (const [id, m] of Object.entries(j.fieldMap)) if (m.source === WANTED_PAY && m.pay === undefined && !noted.includes(id)) delete m.by;
+      j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], saw[key]) };
       j.mappedAt = new Date(now).toISOString();
-      delete j.mapContext;
       res.mapped++;
     }
     const mapped = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
@@ -195,7 +191,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, now = Date.
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };
     res.written++;
-    if (sheet.payAgain) { j.needsWriting = true; continue; } // the note changed while the writer worked
+    if (sheet.payAgain) { j.needsWriting = true; continue; } // the note changed while the writer worked, or this prompt did not carry it
     applyOp(state, { op: 'transition', key, to: 'prepared' });
     checkJobSheet(j, null, profile);
     dropOldYes(state, j);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, fixture, mkJob, noReferrals, runJobs, tmpHome, byLabelSheet, withFieldIds } from './helpers/env.mjs';
+import { byLabelSheet, fakeFetch, fixture, mkJob, noReferrals, partId, runJobs, tmpHome, withFieldIds } from './helpers/env.mjs';
 
 // What a form field means is the writer's call; code fills only the exact stored value for the key the writer named.
 const home = tmpHome();
@@ -96,11 +96,9 @@ test('prepare: a sheet with unmapped fields waits for the round\'s writer, which
   assert.match(req.prompt, /"map":\[/);
   assert.match(req.prompt, /"heardFrom":"Greenhouse job board"/);
   assert.match(req.prompt, /about the person themselves/);
-  const { pay, ...saw } = store.loadState().jobs[j.key].mapContext;
-  assert.deepEqual([saw, typeof pay], [{ heard: 'Greenhouse job board', referrer: null }, 'string'], 'what the writer saw is kept');
   const result = path.join(home, 'round.json');
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { 'Referrer\'s email': 'none', 'Why this team?': 'none', 'How did you find us?': { source: 'heard_about', option: 'Job board' } } }, answers: { [j.key]: { 'Referrer\'s email': null, 'Why this team?': 'I like compilers.' } } }));
-  const out = J('write-result', '--round', '--result', result);
+  const out = J('write-result', '--round', '--result', result, ...partId(home));
   assert.equal(out.code, 0, out.stdout);
   const after = store.loadState().jobs[j.key];
   assert.notEqual(after.status, 'stopped');
@@ -127,7 +125,7 @@ test('round: the writer answers a work question for the job\'s place from the pe
   assert.match(req.prompt, /Canadian citizen\. Fine in Canada/, 'and the person\'s own note');
   const result = path.join(home, 'round-work.json');
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { [SPONSOR]: 'work', [TRUE]: 'attest', [TERMS]: 'legal' } }, answers: { [j.key]: { [SPONSOR]: 'Yes' } } }));
-  assert.equal(J('write-result', '--round', '--result', result).code, 0);
+  assert.equal(J('write-result', '--round', '--result', result, ...partId(home)).code, 0);
   const after = store.loadState().jobs[j.key].sheet;
   assert.deepEqual(after.fields.filter((f) => f.label !== 'First name').map((f) => [f.label, f.value, f.tag]), [[SPONSOR, 'Yes', 'new_writing'], [TRUE, 'checked', 'ack']], 'the writer\'s answer for this place, and the attestation the approval covers');
   assert.deepEqual(after.unanswered.map((u) => [u.label, u.ack]), [[TERMS, 'legal']], 'legal terms wait for the person\'s own yes');

@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { handOut, lastCheck, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
+import { handOut, lastCheck, mkJob, noReferrals, partId, runJobs, testFormSeen, tmpHome, wantsNow } from './helpers/env.mjs';
 
 // The pay on a form: the writer picks it from the person's note and the posting. Code compares it only with what the writer did not write.
 const home = tmpHome();
@@ -55,7 +55,7 @@ const round = (read) => {
   const asked = J('write-prompt', '--round').json;
   const waiting = Object.values(store.loadState().jobs).filter((j) => j.needsWriting);
   const map = Object.fromEntries(waiting.map((j) => [j.key, { pay: { source: 'wanted_pay', pay: read(j) } }]));
-  const r = J('write-result', '--round', '--result', save('round.json', { map, answers: {} }));
+  const r = J('write-result', '--round', '--result', save('round.json', { map, answers: {} }), ...partId(home));
   assert.equal(r.code, 0, r.stdout);
   return { prompt: asked.prompt, waiting: waiting.map((j) => j.key), next: r.json.next };
 };
@@ -103,8 +103,39 @@ test('a changed note, or a changed posting, sends each form that waits back to t
   assert.equal(jobNow(b).needsWriting, true, 'the posting changed its pay');
   // the writer says nothing of it: the person is asked, and the form does not go round again
   J('write-prompt', '--round');
-  J('write-result', '--round', '--result', save('round.json', { map: { [b.key]: {} }, answers: {} }));
+  J('write-result', '--round', '--result', save('round.json', { map: { [b.key]: {} }, answers: {} }), ...partId(home));
   assert.deepEqual([jobNow(b).needsWriting, jobNow(b).sheet.unanswered.map((u) => u.id)], [false, ['pay']]);
+});
+
+for (const [when, order] of [['the older answer comes first', 'AB'], ['the newer answer comes first', 'BA'], ['only the older answer comes', 'A']]) test(`the note changes while the writer works, and ${when}: no form ever gets the old pay, and another job of the same request goes on`, () => {
+  J('profile', 'set', '{"applyMode":"auto_no_new","autoAllow":["answers"],"places":["Toronto"]}');
+  assert.equal(J('consent', 'record', 'unattended').code, 0);
+  testFormSeen(store);
+  const j = jobAt(1, null);
+  const other = jobAt(2, null, { questions: [{ id: 'why', label: 'Why us?', required: true, type: 'textarea' }] });
+  put(j, other);
+  J('work');
+  const answers = { A: says(150000), B: says(190000) };
+  const ids = {};
+  const ask = (name, shows) => { const p = J('write-prompt', '--round').json; assert.match(p.prompt, shows); ids[name] = /--part-id (\S+)/.exec(p.next)[1]; };
+  ask('A', /150k CAD/);
+  J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'Backend roles in Toronto. I want 190k CAD base.'));
+  J('work');
+  if (order.includes('B')) ask('B', /190k CAD/);
+  for (const name of order) {
+    const map = { [j.key]: { pay: { source: 'wanted_pay', pay: answers[name] } }, [other.key]: { why: 'none' } };
+    const r = J('write-result', '--round', '--result', save('r.json', { map, answers: { [other.key]: { why: 'I like the team.' } } }), '--part-id', ids[name]);
+    assert.equal(r.code, 0, r.stdout);
+    assert.equal(jobNow(other).status, 'apply_ready');
+    assert.notEqual(paid(j), '150000 CAD');
+  }
+  store.updateState((s) => { for (const x of Object.values(s.jobs)) x.wantsFor = wantsNow(); });
+  J('batch', 'open', '--unattended');
+  const res = J('apply', 'next', '--all', '--unattended');
+  const out = res.json.handouts || [];
+  assert.deepEqual(out.filter((h) => h.key === j.key).map((h) => h.fields[0].value), order === 'A' ? [] : ['190000 CAD'], res.stdout);
+  assert.equal(jobNow(j).needsWriting, order === 'A', 'with only the old answer in, the form still waits for the writer');
+  J('batch', 'close');
 });
 
 test('a note that changes while a helper fills the form stops the send; a form past its last check stays as it is', () => {

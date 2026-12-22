@@ -236,12 +236,15 @@ Use the note for the pay fields only. Never repeat it in an answer or a message.
 // needs one: both read this one function.
 export const mapNoneNeedsAnswer = (q) => !(q.options && q.options.length);
 
+// The note goes to the writer only with a form that requires pay.
+export const carriesNote = (sheets) => sheets.some(({ job, map = [] }) => map.some((q) => q.required && isBound(job, q)));
+
 // One writer call per round: the field mapping and the answers for every sheet that needs them, the intros for the round's new leads
 // and the intros for contacts that can be messaged. Everything it needs is inline. Never sent.
 export function buildRoundRequest({ sheets = [], leads = [], intros = [], profile, rulesText = readWritingRules(), resumeText = '' }) {
   if (!sheets.length && !leads.length && !intros.length) throw new Error('nothing to write this round');
   const mapping = sheets.some((x) => (x.map || []).length);
-  const pay = sheets.some(({ job, map = [] }) => map.some((q) => q.required && isBound(job, q))); // the note goes to the writer only for a form that requires pay
+  const pay = carriesNote(sheets);
   const data = {
     answers: sheets.map(({ job, fields = [], map = [], context, mapContext }) => ({ job: job.key, ...jobData(job), ...(context ? { companyContext: context } : {}), fields: fields.map((q) => ({ ...asked(q), limit: q.maxLength || null })), ...(map.length ? { map: map.map((q) => ({ ...asked(q), type: q.type || 'input_text', required: q.required === true, ...(!mapNoneNeedsAnswer(q) ? { options: q.options } : {}), limit: q.maxLength || null })), heardFrom: (mapContext || {}).heard || null, referrer: (mapContext || {}).referrer || null, place: placeText(job) || null, ...(job.salary ? { pay: job.salary } : {}) } : {}) })),
     leads: leads.map((l) => ({ url: l.url, channel: l.channel, username: l.author, employer: l.employer, role: l.role, post: leadPost(l) })),

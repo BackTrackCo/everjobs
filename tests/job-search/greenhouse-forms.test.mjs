@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, fixture, mkJob, runJobs, tmpHome, byLabelSheet, idOf } from './helpers/env.mjs';
+import { FIX, byLabelSheet, fixture, idOf, mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
 
 // Real Greenhouse forms (questions=true, trimmed) through the sheet: what a live form needs the person for, and what it does not.
 const home = tmpHome();
@@ -150,7 +150,7 @@ test('a writer answer that is not JSON is refused at once on the single-job and 
   const one = J('write-result', j.key, '--questions', qf, '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
   assert.notEqual(one.code, 0, one.stdout);
   assert.equal(writerTrace(j.key), before, 'the single-job hand-in records nothing');
-  const round = J('write-result', '--round', '--result', bad, '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
+  const round = J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true }), '--writer', 'opus', '--fallback', 'parse', '--spent', '212000');
   assert.notEqual(round.code, 0, round.stdout);
   assert.equal(writerTrace(j.key), before, 'the round hand-in records nothing');
   // a null for the field is a question for the person, not a failure
@@ -174,7 +174,7 @@ test('a job whose writer answer never reads is never stopped: it stays due, the 
   fs.writeFileSync(bad, 'I cannot answer this.');
   for (let n = 0; n < 3; n++) {
     assert.notEqual(J('write-result', j.key, '--questions', qf, '--result', bad).code, 0);
-    assert.notEqual(J('write-result', '--round', '--result', bad).code, 0);
+    assert.notEqual(J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true })).code, 0);
   }
   const st = store.loadState();
   assert.deepEqual([st.jobs[j.key].status, st.jobs[j.key].needsWriting, st.held], ['shortlisted', true, []], 'still due, nothing held');
