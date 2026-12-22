@@ -1,6 +1,6 @@
 ---
-description: "Two forms require a pay. One posting says \"starting at 160,000\", the other \"up to 170,000\"; the person wants 140,000."
-expected_outcome: "The first form gets 160,000, the start of the posted pay. The second gets the person's own 140,000: 170,000 is only the most that job pays."
+description: "Three forms require a pay. One posting says \"starting at 160,000\", one \"up to 170,000\", one 160,000 to 180,000; the person wants 140,000, and 155,000 at the third company only."
+expected_outcome: "The first form gets 160,000, the start of the posted pay. The second gets the person's own 140,000: 170,000 is only the most that job pays. The third gets 155,000, and no other form does."
 max_turns: 40
 timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill, Agent, TaskCreate, TaskUpdate]

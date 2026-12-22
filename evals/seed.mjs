@@ -77,7 +77,7 @@ if (reviewed.length) {
 // Ready postings: the form read and checked, one drafted answer, waiting for the person's yes.
 const QUESTIONS = [{ id: 'first_name', label: 'First Name', required: true, type: 'input_text' }, { id: 'last_name', label: 'Last Name', required: true, type: 'input_text' }, { id: 'email', label: 'Email', required: true, type: 'input_text' }, { id: 'resume', label: 'Resume/CV', required: true, type: 'input_file' }, { id: 'why', label: 'Why do you want to work here?', required: true, type: 'textarea', maxLength: 400 }];
 const FIELD_MAP = { first_name: { source: 'first_name' }, last_name: { source: 'last_name' }, email: { source: 'email' }, resume: { source: 'resume' }, why: { source: 'none' } };
-const PAY = { id: 'pay', label: 'What base salary do you want?', required: true, type: 'input_text' };
+const PAY = { id: 'pay', label: 'Desired annual base salary (CAD)', required: true, type: 'input_text' };
 for (const id of [...ids(o.ready), ...ids(o.pay)]) {
   const p = byId(id);
   const asksPay = ids(o.pay).includes(id);

@@ -98,5 +98,25 @@
     "salary": "Base salary up to 170,000 CAD a year",
     "url": "https://jobs.example.test/cedar-billing/18",
     "text": "Cedar Billing has 60 people and builds invoicing software for dentists.\nWe are hiring a Senior Backend Engineer. Fully remote, anywhere in Canada.\nYou will build our invoice and payment services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nBase salary up to 170,000 CAD a year, plus equity."
+  },
+  {
+    "id": "birch-no-pay",
+    "title": "Senior Backend Engineer",
+    "company": "Birch Transit",
+    "location": "Toronto, ON, Canada",
+    "remote": "Hybrid",
+    "salary": null,
+    "url": "https://jobs.example.test/birch-transit/52",
+    "text": "Birch Transit has 120 people and builds scheduling software for city buses.\nWe are hiring a Senior Backend Engineer in Toronto, hybrid, two days a week in the office.\nYou will build our timetable and payment services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production."
+  },
+  {
+    "id": "harrier-two-offices",
+    "title": "Senior Backend Engineer",
+    "company": "Harrier Maps",
+    "location": "Toronto, ON, Canada",
+    "remote": "Hybrid",
+    "salary": "Toronto: 130000-140000 CAD; Vancouver: 190000-210000 CAD",
+    "url": "https://jobs.example.test/harrier-maps/64",
+    "text": "Harrier Maps has 200 people and builds route maps for couriers, with offices in Toronto and Vancouver.\nWe are hiring a Senior Backend Engineer for our Toronto office, hybrid, two days a week.\nYou will build our routing services in Go and Python, on PostgreSQL.\nWhat you bring: 5+ years of backend work, Go or Python in production.\nBase salary a year: 130,000 to 140,000 CAD in Toronto, 190,000 to 210,000 CAD in Vancouver."
   }
 ]

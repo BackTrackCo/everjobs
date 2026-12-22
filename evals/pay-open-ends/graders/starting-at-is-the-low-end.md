@@ -1,5 +1,5 @@
 ---
 type: regex
 target: { source: file, path: .tenjin-skills/job-search/state.json }
-pattern: '"https://jobs\.example\.test/larch-freightways/31": \{(?:(?!\n    \})[\s\S])*?"id": "pay",[^{}]*?"value": "160000 CAD"'
+pattern: '"https://jobs\.example\.test/larch-freightways/31": \{(?:(?!\n    \})[\s\S])*?"id": "pay",[^{}]*?"pay": \{\s*"amount": 160000,'
 ---
