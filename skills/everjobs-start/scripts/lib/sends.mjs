@@ -104,7 +104,7 @@ export function formDiffers(job, filled) {
   job.fillTries = null;
   job.inFlight = null;
   park(job, ['fill_problem']);
-  return { ...filled, held: 'fill_problem', next: `nothing is sent: show the person each field, what it should have (want) and what the form shows (shown).${filled.fields.some((f) => (job.sheet.fields.find((x) => x.id === f.id) || {}).kind === 'phone' || /phone number/.test(f.why)) ? ' If their phone number has no country code, save it with one (J fact set phone "+<code> <number>").' : ''}` };
+  return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person each field, what it should have (want) and what the form shows (shown)' };
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------

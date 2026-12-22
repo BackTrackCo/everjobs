@@ -11,7 +11,7 @@ import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { AI_USE, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
-import { PAY_QUESTION, aboutLine } from './facts.mjs';
+import { ASKS, aboutLine } from './facts.mjs';
 import { OTHER_PAY, WANTED_PAY } from './pay.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
@@ -426,10 +426,10 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    // With no pay in the note, the pay is the general question (facts.mjs), never one form's.
+    // The pay, and the phone number with its country code, are the general question (facts.mjs), never one form's.
     const fq = u.ack === AI_USE ? aiUseCard(job, u, form)
       : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
-        : u.factKey === WANTED_PAY ? plain(PAY_QUESTION)
+        : [WANTED_PAY, 'phone'].includes(u.factKey) ? plain(ASKS[u.factKey])
           : factQuestion({ label: askedAs({ ...form, label: u.label }), about: u.about, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, id: u.id, label: u.label }) });
     if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.id : undefined }) });
     else plainFacts.push({ field: u.id, label: u.label, fact: u.factKey || null, plain: fq.plain });

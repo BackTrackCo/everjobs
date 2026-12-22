@@ -9,7 +9,7 @@ import { matchAnswer } from './answers.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { allows } from './modes.mjs';
-import { dateIn } from './values.mjs';
+import { dateIn, isPhone } from './values.mjs';
 import { OTHER_PAY, WANTED_PAY, payFor } from './pay.mjs';
 import { noteOf } from './prefs.mjs';
 
@@ -79,6 +79,8 @@ function aiUseOf(q, overlay) {
 // reads the field, the person's note and the posted pay, and code works out the number (pay.mjs). Any other question about pay ("other_pay":
 // what they earn or earned, whether a range suits them) is the person's own to answer, for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
+// A saved fact, or undefined when it is still to be asked: a phone number with no country code is (values.mjs reads the form's number with it).
+export const factOf = (facts, k) => (!facts[k] || (k === 'phone' && !isPhone(facts[k])) ? undefined : facts[k]);
 export const SOURCES = [...FACT_KEYS, 'resume', 'referral', 'heard_about', 'work', WANTED_PAY, OTHER_PAY, ...ACK_KINDS, AI_USE, 'sensitive', 'none'];
 // Greenhouse's own field names for its standard fields (the questions API's fields[].name) name the fact exactly.
 const GREENHOUSE_FIELDS = { first_name: 'first_name', last_name: 'last_name', email: 'email', phone: 'phone', resume: 'resume' };
@@ -291,8 +293,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay from the person's note, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
-      const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
+      const { own, shared, typedHere } = matchAnswer(q, kind === 'phone' ? answers.filter((e) => isPhone(e.answer)) : answers, job.key, isBound(job, q));
+      const fact = FACT_KEYS.includes(kind) ? factOf(facts, kind) : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
         continue;
@@ -336,7 +338,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         else { value = r.value; tag = 'fact'; from = r.from; pay = r.pay; }
       } else if (kind === OTHER_PAY) {
         open = ask('any other question about pay is the person\'s to answer for this job');
-      } else if (fact !== undefined && fact !== '') {
+      } else if (fact !== undefined) {
         // The stored value, only when it is one of the form's own options; anything else is the person's choice for this form, never a guess.
         const hit = options.length ? options.find((o) => same(o, fact)) : String(fact);
         if (hit) { value = hit; tag = 'fact'; } else open = ask('the profile value is not one of the form\'s options', { perJob: true });
@@ -376,7 +378,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       }
     }
     if (value === undefined) {
-      if (q.required && !(isEeo(q) && eeoMissing)) unanswered.push(open || { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
+      if ((q.required || (facts.phone && open?.factKey === 'phone')) && !(isEeo(q) && eeoMissing)) unanswered.push(open || { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
       continue;
     }
     const field = { id: q.id, label: q.label, ...(q.parent ? { parent: q.parent } : {}), tag, required: q.required, ...(src ? { src } : {}), ...(earlier && earlier.how === 'approved' ? { how: 'approved' } : {}) };
@@ -403,7 +405,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
 // What a yes covers: the job, its page, each field with its question and value, and what is still open.
 const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value, ...(f.pay ? [f.pay] : [])]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
 
-// The page the form is on, in the sheet hash, so a yes, a shown record and an approve --hash are bound to the page they were made for.
+// The page the form is on, in the sheet hash, so a yes, and a shown record are bound to the page they were made for.
 // A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
 export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep.token ? `${ep.system}:${ep.token}:${ep.jobId}` : ep.url || '') : ''; };
 

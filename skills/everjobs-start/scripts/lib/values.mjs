@@ -9,13 +9,11 @@ let lib = null;
 const phoneLib = () => (lib ||= createRequire(import.meta.url)('./vendor/libphonenumber/libphonenumber-min.cjs'));
 const phoneOf = (v, country) => { try { const n = phoneLib().parsePhoneNumber(v, country); return n.isPossible() ? n : null; } catch { return null; } };
 // The person's number is read with its country code, and the form's number in that same country ("020 7946 0958" is +442079460958 for a
-// number saved with +44). A saved number with no country code matches only a form that shows none either: nobody said which country it is
-// in, so a code that the form's picker put before it may be a wrong one.
+// number saved with +44). A number with no country code is no phone yet: nobody said which country it is in, so the person is asked.
+export const isPhone = (v) => Boolean(phoneOf(text(v)));
 function samePhone(want, got) {
   const mine = phoneOf(want);
-  if (mine) { const shown = phoneOf(got, mine.country); return Boolean(shown) && shown.number === mine.number; }
-  const digits = (v) => (/[^\d\s().\-/]/.test(v) ? null : v.replace(/\D/g, ''));
-  return Boolean(digits(want)) && digits(want) === digits(got);
+  return Boolean(mine) && phoneOf(got, mine.country)?.number === mine.number;
 }
 
 // The country picker that belongs to a phone field: it shows the dial code of the person's own number ("+1", "Canada +1"), and no other

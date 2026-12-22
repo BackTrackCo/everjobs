@@ -8,7 +8,7 @@ import { WANTED_PAY } from './pay.mjs';
 // question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
 // a referral, where the job was found) is never merged: each job asks its own, and the answer holds for that job only. So does a form's
 // option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay the person wants when their note gives
-// none: one general question, asked once, whose answer goes into the note (`PAY_QUESTION`). The model never writes a fact
+// none: one general question, asked once, whose answer goes into the note (`ASKS`). The model never writes a fact
 // question list by hand.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 // A card (one question-tool call) holds 4 pages; the rest come in the next card, right after.
@@ -158,8 +158,7 @@ const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.k
 const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
 // The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
 // note as they say it.
-export const PAY_QUESTION = 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.';
-const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: PAY_QUESTION };
+export const ASKS = { phone: 'What is your phone number, with its country code (like +1 or +44)?', start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, in which currency, and is there a floor? Where a form requires a number I give yours, or the middle of the posted range when that\'s higher: if you want $150k and a job posts $140k-$180k, I ask for $160k. Or tell me your own rule.' };
 // Working now, from the resume: a role that runs to the present ("2022 - Present").
 export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
 

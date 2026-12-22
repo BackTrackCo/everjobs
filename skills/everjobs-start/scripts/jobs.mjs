@@ -2756,7 +2756,9 @@ const commands = {
     const bad = validateProfile(next);
     if (bad.length) return out({ error: bad.join('; ') }, 2);
     writeJsonAtomic(profileFile(), next);
-    return out({ saved: name, resumed: resumeHeld(next) });
+    const resumed = resumeHeld(next);
+    updateState((s) => refreshSheets(s, next, null, { always: true })); // a form that waits holds the old value
+    return out({ saved: name, resumed });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {
