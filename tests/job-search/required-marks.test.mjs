@@ -149,16 +149,51 @@ test('a never-filled field with no seen mark waits for the person: it is never f
 const LONG = 'Describe a system or product you owned end to end. What problem did it solve, who used it, and what tradeoffs did you make?';
 const CUT = LONG.slice(0, 100);
 
-test('a job saved with a label cut at 100 characters is not asked again when the whole label comes in', () => {
-  for (const kept of [CUT, `${CUT}...`]) {
-    const j = job();
-    J('sheet', 'build', j.key, '--questions', file([F(kept, { required: true })]));
-    assert.equal(J('answer', 'add', '--key', j.key, '--label', kept, '--value', 'A queue.').code, 0);
-    J('sheet', 'build', j.key, '--questions', file([F(kept, { required: true })]));
-    assert.equal(J('sheet', 'check', j.key, '--live', file([F(LONG, { required: true })])).json.ok, true);
-    J('sheet', 'build', j.key, '--questions', file([F(LONG, { required: true })]));
-    assert.deepEqual(saved(j).sheet.fields.map((f) => f.value), ['A queue.']);
-  }
+const ID = 'For identity verification, please provide the following information as shown on your official record: date of birth.';
+const ID_CUT = ID.slice(0, 100);
+const REQ = (label) => F(label, { required: true });
+// A job prepared from a read that cut the question, with an answer saved under the cut text.
+const savedCut = (cut, value) => {
+  const j = job();
+  J('sheet', 'build', j.key, '--questions', file([REQ(cut)]));
+  assert.equal(J('answer', 'add', '--key', j.key, '--label', cut, '--value', value).code, 0);
+  J('sheet', 'build', j.key, '--questions', file([REQ(cut)]));
+  assert.deepEqual(saved(j).sheet.fields.map((f) => f.value), [value]);
+  return j;
+};
+const sheetNow = (j) => [saved(j).sheet.fields.map((f) => f.value), saved(j).sheet.forbidden];
+
+test('a saved cut question never hides the end of the live one from the never-filled rule', () => {
+  const fresh = job();
+  J('sheet', 'build', fresh.key, '--questions', file([REQ(ID)]));
+  assert.deepEqual(sheetNow(fresh), [[], [ID]]);
+  assert.equal(J('sheet', 'check', fresh.key, '--live', file([REQ(ID)])).code, 4);
+  const j = savedCut(ID_CUT, 'Ada');
+  assert.equal(J('sheet', 'check', j.key, '--live', file([REQ(ID)])).code, 4);
+  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: ID, value: 'Ada' }])).code, 4);
+  J('sheet', 'build', j.key, '--questions', file([REQ(ID)]));
+  assert.deepEqual(sheetNow(j), [[], [ID]]);
+});
+
+test('a question with the same start and another end is not answered by the old approval', () => {
+  const j = savedCut(CUT, 'A queue.');
+  const changed = `${CUT} of last year only?`;
+  const r = J('sheet', 'check', j.key, '--live', file([REQ(changed)]));
+  assert.equal(r.json.held, 'needs_facts', r.stdout);
+  assert.deepEqual(open(j), [changed]);
+  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: changed, value: 'A queue.' }])).code, 4);
+  J('sheet', 'build', j.key, '--questions', file([REQ(changed)]));
+  assert.deepEqual([sheetNow(j)[0], open(j)], [[], [changed]]);
+});
+
+test('an answer saved under a cut question is asked once for the whole one, and then kept', () => {
+  const j = savedCut(CUT, 'A queue.');
+  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
+  assert.deepEqual(open(j), [LONG]);
+  assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
+  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
+  assert.deepEqual([sheetNow(j)[0], open(j)], [['A queue.'], []]);
+  assert.equal(J('sheet', 'check', j.key, '--live', file([REQ(LONG)])).json.ok, true);
 });
 
 test('two questions that start the same are not matched to a cut label: they are asked', () => {
@@ -170,16 +205,14 @@ test('two questions that start the same are not matched to a cut label: they are
   assert.ok(open(j).includes(LONG) && open(j).includes(other));
 });
 
-test('the last check matches a whole label against the cut one a saved sheet holds, and still refuses a wrong value', () => {
+test('a last read that cuts a question does not pass: it holds until the question is read whole', () => {
   const j = job();
-  J('sheet', 'build', j.key, '--questions', file([F(CUT, { required: true })]));
-  assert.equal(J('answer', 'add', '--key', j.key, '--label', CUT, '--value', 'A queue.').code, 0);
-  J('sheet', 'build', j.key, '--questions', file([F(CUT, { required: true })]));
-  const right = J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A queue.' }]));
-  assert.equal(right.code, 0, right.stdout);
-  const wrong = J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A stack.' }]));
-  assert.equal(wrong.code, 4);
-  assert.deepEqual(wrong.json.problems, [`read-back differs: ${CUT}`]);
+  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
+  assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
+  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
+  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A queue.' }])).code, 0);
+  for (const read of [CUT, `${CUT}...`]) assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A queue.' }])).code, 4);
+  assert.deepEqual(saved(j).parked.reasons, ['fill_problem']);
 });
 
 test('the last check joins a long text given in pieces, and keeps several picked options apart', () => {
@@ -208,22 +241,4 @@ test('a field whose question could not be read holds the form and is never put t
     assert.deepEqual([saved(j).sheet.unanswered, saved(j).sheet.fields], [[], []]);
     assert.match(J('sheet', 'check', j.key).json.problems.join(' '), /could not be read/);
   }
-});
-
-test('a cut label read back matches the one saved question that starts with it, and no other', () => {
-  for (const read of [CUT, `${CUT}...`]) {
-    const j = job();
-    J('sheet', 'build', j.key, '--questions', file([F(LONG, { required: true })]));
-    assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
-    J('sheet', 'build', j.key, '--questions', file([F(LONG, { required: true })]));
-    const right = J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A queue.' }]));
-    assert.equal(right.code, 0, right.stdout);
-    assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A stack.' }])).code, 4);
-  }
-  const j = job();
-  const two = [F(LONG, { required: true }), F(`${CUT} and why?`, { required: true })];
-  J('sheet', 'build', j.key, '--questions', file(two));
-  for (const q of two) assert.equal(J('answer', 'add', '--key', j.key, '--label', q.label, '--value', 'A queue.').code, 0);
-  J('sheet', 'build', j.key, '--questions', file(two));
-  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: CUT, value: 'A queue.' }])).code, 4);
 });

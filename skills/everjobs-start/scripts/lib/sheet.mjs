@@ -178,29 +178,6 @@ export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) =
   return typeof field.required === 'boolean' ? field : { ...field, required: true, requiredUnknown: true };
 }) : list);
 
-// read_page cuts a label at 100 characters, and a job read that way holds the cut one. When the whole label comes in, the job keeps its
-// own, so its saved answers still match. Two incoming labels with that start are left as read, and asked.
-const flatLabel = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-export function asSaved(job, list) {
-  if (!job || !Array.isArray(list)) return list;
-  const saved = [...(job.questions || []), ...(job.sheet?.fields || []), ...(job.sheet?.unanswered || [])].map((q) => q.label);
-  const bare = (s) => flatLabel(s).replace(/\s*(\.{3}|…)$/, '');
-  const startOf = (s) => flatLabel(s).slice(0, 100).trim();
-  return list.map((f) => {
-    const whole = flatLabel(f?.label);
-    const cut = bare(f?.label);
-    // A cut label read in: the one whole label the job holds with that start, when one question of this read has it.
-    if (cut.length >= 99 && cut.length <= 100 && !saved.some((l) => flatLabel(l) === whole)) {
-      const kept = [...new Map(saved.filter((l) => flatLabel(l).length > 100 && startOf(l) === cut).map((l) => [flatLabel(l), l])).values()];
-      return kept.length === 1 && list.filter((o) => bare(o?.label) === cut).length === 1 ? { ...f, label: kept[0] } : f;
-    }
-    if (whole.length <= 100) return f;
-    const start = startOf(whole);
-    const kept = saved.find((l) => bare(l) === start);
-    return kept && list.filter((o) => flatLabel(o?.label).startsWith(start)).length === 1 ? { ...f, label: kept } : f;
-  });
-}
-
 // A field whose question came out with no word in it: nobody can be asked about it, so nothing is filled or ticked there, and a required
 // one holds the form.
 const UNREAD = 'a question that could not be read';

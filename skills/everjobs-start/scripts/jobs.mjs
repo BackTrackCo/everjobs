@@ -29,7 +29,7 @@ import { addAnswer, answersWith, approveWriting, loadAnswers, saveAnswersHeld, w
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { buildSheet, checkReadBack, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf, unknownIsRequired, asSaved } from './lib/sheet.mjs';
+import { buildSheet, checkReadBack, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { normLabel as normLabelFn } from './lib/store.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
@@ -863,9 +863,8 @@ const commands = {
             else job.employerPosting = { url, system: 'employer_site', token: null, jobId: null, source: 'browser', checkedAt: new Date().toISOString() };
           }
         }
-        const read = asSaved(job, questions);
-        const sheet = buildSheet({ job, questions: read, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
-        job.questions = read;
+        const sheet = buildSheet({ job, questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
+        job.questions = questions;
         job.sheet = { ...sheet, passed: false };
         return sheet;
       });
@@ -891,7 +890,6 @@ const commands = {
         // phone and cannot fill anything in Chrome.
         const before = job.sheet.hash;
         const had = new Map((job.sheet.fields || []).map((f) => [f.label, f.value]));
-        live = asSaved(job, live);
         const missing = completeFromLive(job, live, profile, loadOverlay());
         const open = new Set((job.sheet.unanswered || []).map((u) => normLabelFn(u.label)));
         const r = checkJobSheet(job, live ? live.filter((f) => !open.has(normLabelFn(f.label))) : live, profile);
@@ -925,7 +923,7 @@ const commands = {
       const job = loadState().jobs[key];
       // The read-back compares the form's own values (read_page or the form state), never a screenshot alone. A field that does not
       // confirm is filled again once; if it still fails the job holds as fill_problem and the session shows the field and its value.
-      const r = checkReadBack(job.sheet, asSaved(job, readJsonArg(flags.read)));
+      const r = checkReadBack(job.sheet, readJsonArg(flags.read));
       return out(updateState((s) => {
         const j = s.jobs[key];
         if (r.ok) { j.readbackTries = 0; j.readbackBad = null; return r; }
