@@ -2,9 +2,9 @@
 // `id` is the site's own id for the control when the page gives one, else its position at the first read (`pos-3`). Two fields can have
 // the same label ("If yes, please explain"), so a label never names a field where values are kept or compared.
 
-// The one key of a field label: compatible characters made equal, lower case, every letter and digit of any language kept, the
-// form's own "(required)", "(optional)" and "*" dropped.
-export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// The one key of a field label: compatible characters made equal, lower case, the form's own "(required)", "(optional)" and "*" and the end
+// punctuation dropped. Every other sign stays: "C++" and "C#" are two questions.
+export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)|\*/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s?!.:;,]+$/g, '');
 
 const POSITION = /^pos-(\d+)$/;
 const siteId = (f) => { const id = String((f && f.id) ?? '').trim(); return id && !POSITION.test(id) ? id : null; };

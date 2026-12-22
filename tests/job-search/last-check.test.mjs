@@ -169,6 +169,13 @@ test('a control that the page gives no id, or another id than the board\'s list,
   J('batch', 'close');
 });
 
+test('a question that changed on the page under the same id is not the one that was answered, also when one sign is all that changed', async () => {
+  const { readBack } = await import(`${S}sends.mjs`);
+  const sheet = { fields: [{ id: 'q1', label: 'Years of C++ experience?', value: '8', tag: 'answer' }] };
+  const ok = (label) => readBack(sheet, [{ id: 'q1', label, value: '8' }]).ok;
+  assert.deepEqual(['Years of C++ experience *', 'Years of C# experience?'].map(ok), [true, false]);
+});
+
 test('the country picker of a phone, which the site sets from the number: the number\'s own code goes out with the yes on file and into the record, anything else never', async () => {
   const { form, job } = await jobOn(25);
   form.fields = [FIELDS[0], { id: 'country', label: 'Country', parent: 'Phone', required: true }, ...FIELDS.slice(1)];

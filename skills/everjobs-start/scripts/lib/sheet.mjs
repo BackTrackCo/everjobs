@@ -8,6 +8,7 @@ import { byId, fieldsOf, keepField, labelKey, matchField, unclearLabels, withIds
 import { matchAnswer } from './answers.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
+import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
 import { dateIn, isPhone } from './values.mjs';
 import { OTHER_PAY, WANTED_PAY, payFor } from './pay.mjs';
@@ -266,7 +267,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // plain question, before the fill.
       const mine = (job.eeoAnswers || {})[q.id];
       // An optional field with no answer, or one the person skipped, stays empty and holds nothing; a required field is never skipped.
-      const skipped = q.required !== true && (profile.eeoSkipped || []).includes(labelKey(q.label));
+      const skipped = q.required !== true && (profile.eeoSkipped || []).includes(normLabel(q.label));
       const offered = !q.options || !q.options.length || q.options.includes(mine);
       if (skipped) {
         continue;

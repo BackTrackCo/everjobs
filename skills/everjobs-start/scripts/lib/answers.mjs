@@ -8,13 +8,10 @@ export const answersFile = () => path.join(stateDir(), 'answers.json');
 const HOW = ['typed', 'approved'];
 
 // The same question on two forms: the key of its label, and of the question it follows when it has one ("If yes, please explain" is another
-// question after another parent). An entry saved before the one label key existed is read by the same key.
+// question after another parent).
 export const questionKey = (f) => [f.parent, f.label].filter(Boolean).map(labelKey).join(' > ');
 
-export function loadAnswers() {
-  const store = readJson(answersFile(), { entries: [] });
-  return { ...store, entries: store.entries.map((e) => (e.q.includes(' > ') ? e : { ...e, q: labelKey(e.q) })) };
-}
+export const loadAnswers = () => readJson(answersFile(), { entries: [] });
 
 // An entry: the question's key, the field it answers (`field`, for one job), the answer, how it was given, the date and the source application. An entry for one job holds for
 // its source job only: it replaces only that job's answer, and no other job reuses it. That is every approved draft (an approval covers

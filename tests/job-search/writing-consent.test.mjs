@@ -58,6 +58,9 @@ test('normalization: case, spacing, required marks and end punctuation do not ma
   const field = (label, extra = {}) => ({ label, type: 'textarea', ...extra });
   for (const l of ['  WHY do   you want to work here ', 'Why do you want to work here? *', 'Why do you want to work here (required)', 'Why do you want to work here:', 'Ｗhy do you want to work here?']) assert.ok(ans.matchAnswer(field(l), entries).shared, l);
   assert.equal(ans.matchAnswer(field('Why do you want to work with us?'), entries).shared, null, 'a question with one word changed is new writing');
+  // an answer as every version saved it, to a question whose signs carry its meaning
+  const cpp = [{ q: 'years of c++ experience', answer: '8', how: 'typed', type: 'input_text', options: null }];
+  assert.deepEqual(['Years of C++ experience?', 'Years of C# experience?', 'Years of C experience?'].map((label) => ans.matchAnswer({ label }, cpp).shared?.answer), ['8', undefined, undefined]);
   const sh = build({ answers: [{ ...entries[0], q: labelKey('Why do you want to work there?') }] });
   assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
 });
