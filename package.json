@@ -1,0 +1,10 @@
+{
+  "name": "everjobs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check:dashes": "! grep -rn \"$(printf '\\342\\200\\224')\" README.md CONTRIBUTING.md .claude-plugin",
+    "check:skills": "sh scripts/check-skills.sh"
+  }
+}
