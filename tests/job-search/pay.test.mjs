@@ -59,11 +59,21 @@ test('a currency, a period or a base and total that differ are asked, never conv
   assert.match(ask({ asks: { ...CAD, period: 'month' } }), /by the month and you gave yours by the year/);
   assert.match(ask({ asks: { ...CAD, basis: 'total' } }), /as total pay and you gave yours as base pay/);
   assert.match(ask({ tier: { n: 0, ...CAD, currency: 'USD' } }, [{ ...cad(140000, 180000), currency: 'USD' }]), /posted pay is in USD/);
-  assert.match(ask({ want: { amounts: [150000], currency: null, period: 'year', basis: 'base' } }), /your note does not say the currency/);
+  assert.equal(on([cad(140000, 180000)], { asks: CAD }, { q: { ...FIELD, label: 'Desired salary (USD)' } }).value, undefined, 'the field names another currency than the reading');
   assert.match(ask({ hold: 'this job lists pay for two places' }), /two places/);
   // the source's own currency wins over a reading of it, and a "$" that is no CAD sign is no CAD pay
   assert.ok(ask({}, [{ ...cad(140000, 180000), currency: 'USD' }]));
-  assert.ok(ask({}, payOf('The salary range is \u20ac140,000 - \u20ac180,000.')));
+  assert.ok(ask({ tier: { n: 0, min: 140000, max: 180000, ...CAD } }, payOf('The salary range is \u20ac140,000 - \u20ac180,000.')));
+});
+
+test('a pay that only prose gives has no numbers of its own: the ends are the writer\'s, with the words around it', () => {
+  const at = (text, min, max) => { const pay = payOf(text); return [pay[0].line, on(pay, { tier: { n: 0, min, max, ...CAD } }).value]; };
+  assert.deepEqual(at('Salary: starting at $120,000 CAD.', 120000, null), ['Salary: starting at $120,000 CAD.', '150000 CAD']);
+  assert.deepEqual(at('Salary: $140k+ CAD.', 140000, null), ['Salary: $140k+ CAD.', '150000 CAD']);
+  assert.deepEqual(at('Salary: up to $200,000 CAD.', null, 200000), ['Salary: up to $200,000 CAD.', '150000 CAD']);
+  assert.equal(at('The salary range is $150,000 - $180,000 CAD.', 150000, 180000)[1], '165000 CAD');
+  assert.equal(at('Salary: starting at $120,000 CAD.', null, null)[1], undefined, 'no end read: asked');
+  assert.equal(at('Salary: starting at $120,000 CAD.', 110000, null)[1], undefined, 'an amount the words do not have');
 });
 
 test('a reading that the note or the posting does not hold is no reading', () => {
@@ -82,7 +92,7 @@ test('a reading against what the words themselves say is asked', () => {
   assert.ok(said('$85 an hour', CAD, [85]).ask, 'an hourly rate read as a yearly one');
   assert.ok(said('150k TC').ask, 'total pay read as base');
   const posted = payOf('The pay range is $45 - $60 per hour.');
-  assert.ok(on(posted, { asks: CAD, words: ['I want 150k CAD base'] }).ask, 'a posted hourly rate read as a yearly one');
+  assert.ok(on(posted, { tier: { n: 0, min: 45, max: 60, ...CAD } }).ask, 'a posted hourly rate read as a yearly one');
   // words that name none of them, or several, leave it to the reading
   assert.equal(said('about $150k').value, '150000 CAD');
   assert.equal(said('150k CAD in Canada, 180k USD in the US').value, '150000 CAD');
@@ -231,16 +241,16 @@ test('a form the person finishes after a bot check stays theirs when the note an
   assert.equal(jobNow(a).status, 'submitted');
 });
 
-test('a pay never given is asked once for every form, and the answer goes into the note', () => {
-  prefs.setNote('Backend roles in Toronto.');
+test('a pay with no currency is asked once for every form, and the answer goes into the note', () => {
+  prefs.setNote('Backend roles in Toronto. I want 150k.');
   const jobs = [jobAt(1, [cad(140000, 180000)]), jobAt(2, [])];
   put(...jobs, jobAt(3, [], { questions: [{ ...FIELD, required: false }] }));
-  round((j) => ({ ...usual(j), words: null, want: null }));
+  round((j) => ({ ...usual(j), words: ['I want 150k'], want: { amounts: [150000], ...CAD, currency: null } }));
   const card = J('ask', 'facts').json;
   assert.equal(card.cards ? card.cards.flatMap((c) => c.questions).length : card.questions.length, 1, 'one question, though two forms need it');
   const id = Object.keys(store.loadState().factPlan)[0];
   assert.equal(J('facts', 'answer', id, '150k CAD base').code, 0);
-  assert.match(prefs.noteOf(), /Backend roles in Toronto\.\nPay to ask for on forms: 150k CAD base$/);
+  assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
   round((j) => pick({ words: ['150k CAD base'], tier: j.pay.length ? { n: 0, ...CAD } : 'none' }));
   assert.deepEqual(jobs.map(paid), ['160000 CAD', '150000 CAD']);
 });

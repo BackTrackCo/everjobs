@@ -1,8 +1,9 @@
-import { BASES, PERIODS, amountsIn, fitsWords, isCurrency, signFits } from './values.mjs';
+import { BASES, PERIODS, amountsIn, fitsWords, isCurrency } from './values.mjs';
 
 // Pay, typed. A posting's pay is read once, when the posting comes in, into `job.pay`: a list of tiers {min, max, currency, period, basis,
 // where}, each part as the source gives it in a field of its own and null when it does not. A tier that a posting names in prose (a pay line, the
-// title of a Greenhouse range) also keeps those words as `text`: the writer reads what they say. Text printed from a tier is never read back.
+// title of a Greenhouse range) also keeps those words as `text`. One that only prose gives has no numbers: the writer reads them, with the words
+// around them (`line`: "starting at", "up to").
 
 // The period names that boards and searches give in a field: "per-year-salary", "1 YEAR", "hourly".
 const PERIOD_NAMES = { year: 'year', yearly: 'year', annual: 'year', annually: 'year', month: 'month', monthly: 'month', 'bi week': 'two_weeks', '2 week': 'two_weeks', '2 weeks': 'two_weeks', biweekly: 'two_weeks', week: 'week', weekly: 'week', day: 'day', daily: 'day', hour: 'hour', hourly: 'hour' };
@@ -52,7 +53,7 @@ function tierPicked(p, job) {
 // The number for one required field that asks what pay the person wants. `pick` is the writer's reading (writing.mjs PAY_RULE): what the field
 // asks, the person's own words and the numbers in them, and the posted tier for this job's place. Code checks each part against the note and
 // the tiers, and does the arithmetic: the higher of the person's top number and the middle of the tier, never above the tier's top. With no
-// tier, the person's number. Never a conversion. Returns {value, pay, from}, `{never: true}` when the note gives no number, or {ask} with what the person must settle.
+// tier, the person's number. Never a conversion. Returns {value, pay, from}, `{never: true}` when the note gives no whole pay, or {ask} with what the person must settle.
 export function payFor(q, pick, job, note = '') {
   const tiers = job.pay || [];
   if (!pick || typeof pick !== 'object') return { ask: UNREAD };
@@ -68,8 +69,8 @@ export function payFor(q, pick, job, note = '') {
   if (!mine.every((n) => amount(n) !== null && theirs.has(n))) return { ask: UNREAD };
   const asks = unitOf(pick.asks);
   const given = mine.length ? unitOf(want) : asks; // a rule with no number of their own ("the middle of the range") is in the unit of the range
-  if (!asks) return { ask: 'I could not tell which currency or period this field wants' };
-  if (!given) return { ask: `your note does not say ${!isCurrency(want.currency) ? 'the currency of your pay' : !PERIODS.includes(want.period) ? 'if your pay is by the year or by the hour' : 'if your pay is base or total pay'}` };
+  if (!asks || !fitsWords(q.label, asks)) return { ask: 'I could not tell which currency or period this field wants' };
+  if (!given) return { never: true };
   if (mine.length && !fitsWords(words.join(' ; '), given)) return { ask: UNREAD };
   const apart = unlike(asks, given);
   if (apart) return { ask: `this form asks for pay ${apart[0]} and you gave yours ${apart[1]}` };
@@ -80,7 +81,7 @@ export function payFor(q, pick, job, note = '') {
     // what the source gave in a field of its own wins; the writer reads the rest from the posting's words
     if (['currency', 'period', 'basis'].some((k) => t[k] && pick.tier[k] && t[k] !== pick.tier[k])) return { ask: UNREAD };
     const unit = unitOf({ currency: t.currency || pick.tier.currency, period: t.period || pick.tier.period, basis: t.basis || pick.tier.basis });
-    if (!unit || (t.sign && !signFits(t.sign, unit.currency)) || !fitsWords(t.text || t.words, unit)) return { ask: 'I could not tell the currency or the period of the posted pay' };
+    if (!unit || !fitsWords(t.text || t.words, unit)) return { ask: 'I could not tell the currency or the period of the posted pay' };
     const far = unlike(asks, unit);
     if (far) return { ask: `this form asks for pay ${far[0]} and the posted pay is ${far[1].replace(/^as /, '')}` };
     tier = t;

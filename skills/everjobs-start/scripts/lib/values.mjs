@@ -68,7 +68,7 @@ export const BASES = ['base', 'total'];
 export const isCurrency = (c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c) && Intl.supportedValuesOf('currency').includes(c);
 // The currencies a sign can stand for. A bare dollar sign is any dollar.
 const SIGNS = { $: /^(USD|CAD|AUD|NZD|SGD|HKD|MXN|TWD)$/, US$: /^USD$/, CA$: /^CAD$/, C$: /^CAD$/, A$: /^AUD$/, AU$: /^AUD$/, NZ$: /^NZD$/, S$: /^SGD$/, HK$: /^HKD$/, MX$: /^MXN$/, NT$: /^TWD$/, R$: /^BRL$/, '€': /^EUR$/, '£': /^GBP$/, '¥': /^(JPY|CNY)$/, '₹': /^INR$/ };
-export const signFits = (sign, currency) => Boolean(SIGNS[sign] && SIGNS[sign].test(currency));
+const signFits = (sign, currency) => Boolean(SIGNS[sign] && SIGNS[sign].test(currency));
 const PERIOD_WORDS = { year: /^(?:\/|per|a|an|each)?\s*(?:year|yr|annum|annual|annually|yearly)$/, month: /^(?:\/|per|a|each)?\s*(?:month|mo|monthly)$/, two_weeks: /^(?:every|per)?\s*two weeks$|^bi-?weekly$/, week: /^(?:\/|per|a|each)?\s*(?:week|wk|weekly)$/, day: /^(?:\/|per|a|each)?\s*(?:day|daily)$/, hour: /^(?:\/|per|an|each)?\s*(?:hour|hr|hourly)$/ };
 // Every amount written in a text, as numbers: "150k" is 150000, "150,000.00", "150.000" and "150 000" are read by their groups.
 const AMOUNT = /\d+(?:[.,\s'\u2019]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?/g;

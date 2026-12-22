@@ -118,8 +118,8 @@ export function contentHash(job) {
 
 // What a resolved job keeps when the same link comes back from a search that did not resolve it.
 const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
-// The pay an older version kept as text (`payWas`) and the same pay read as data: every amount is one that the text names.
-const samePay = (pay, was) => pay.every((t) => t.min === null && t.max === null ? t.text === was : [t.min, t.max].every((v) => v === null || amountsNamed(was).has(v)));
+// The pay an older version kept as text (`payWas`) and the same pay read now: every amount is one that the text names.
+const samePay = (pay, was) => [...amountsNamed(payText(pay))].every((v) => amountsNamed(was).has(v));
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
 
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.

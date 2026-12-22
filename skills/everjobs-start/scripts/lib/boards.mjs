@@ -147,8 +147,7 @@ function proseTier(t, m) {
   const text = m[0].trim().replace(/[.,;:]+$/, '').slice(0, 60);
   const per = periodOf(t, m.index, end);
   if (!vals.length || !(vals.every((v) => v >= 1000) || (vals.every((v) => v > 0) && per === ' per hour'))) return null;
-  const sign = new RegExp(SIGN).exec(m[0]);
-  return { min: vals[0], max: vals[vals.length - 1], currency: (new RegExp(`\\b${ANY_CODE}\\b`).exec(m[0]) || [null])[0], ...(sign ? { sign: sign[0] } : {}), period: null, basis: null, where: null, text: `${text}${per}` };
+  return { min: null, max: null, currency: null, period: null, basis: null, where: null, text: `${text}${per}`, line: t.slice(Math.max(0, m.index - 60), end + 30).trim() };
 }
 export const payOf = (raw) => {
   const t = String(raw || '');
