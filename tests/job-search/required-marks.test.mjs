@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { checkReadBack } from '../../skills/everjobs-start/scripts/lib/sheet.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -121,4 +122,28 @@ test('two questions that start the same are not matched to a cut label: they are
   const r = J('sheet', 'check', j.key, '--live', file([F(LONG, { required: true }), F(other, { required: true })]));
   assert.equal(r.json.held, 'needs_facts', r.stdout);
   assert.ok(open(j).includes(LONG) && open(j).includes(other));
+});
+
+test('the last check matches a whole label against the cut one a saved sheet holds, and still refuses a wrong value', () => {
+  const j = job();
+  J('sheet', 'build', j.key, '--questions', file([F(CUT, { required: true })]));
+  assert.equal(J('answer', 'add', '--key', j.key, '--label', CUT, '--value', 'A queue.').code, 0);
+  J('sheet', 'build', j.key, '--questions', file([F(CUT, { required: true })]));
+  const right = J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A queue.' }]));
+  assert.equal(right.code, 0, right.stdout);
+  const wrong = J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A stack.' }]));
+  assert.equal(wrong.code, 4);
+  assert.deepEqual(wrong.json.problems, [`read-back differs: ${CUT}`]);
+});
+
+test('the last check joins a long text given in pieces, and keeps several picked options apart', () => {
+  const sheet = (value) => ({ fields: [{ label: 'Q', value }] });
+  const ok = (value, read) => checkReadBack(sheet(value), [{ label: 'Q', value: read }]).ok;
+  const long = 'word '.repeat(500).trim();
+  assert.equal(ok(long, long.match(/[\s\S]{1,1000}/g)), true);
+  assert.equal(ok(long, long.slice(0, -1).match(/[\s\S]{1,1000}/g)), false);
+  assert.equal(ok('Tuesday', ['Tuesday']), true);
+  assert.equal(ok('Monday, Tuesday', ['Monday', 'Tuesday']), true);
+  assert.equal(ok('Tuesday', ['Monday', 'Tuesday']), false);
+  assert.equal(ok('MondayTuesday', ['Monday', 'Tuesday']), false);
 });

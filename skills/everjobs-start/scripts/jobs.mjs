@@ -925,7 +925,7 @@ const commands = {
       const job = loadState().jobs[key];
       // The read-back compares the form's own values (read_page or the form state), never a screenshot alone. A field that does not
       // confirm is filled again once; if it still fails the job holds as fill_problem and the session shows the field and its value.
-      const r = checkReadBack(job.sheet, readJsonArg(flags.read));
+      const r = checkReadBack(job.sheet, asSaved(job, readJsonArg(flags.read)));
       return out(updateState((s) => {
         const j = s.jobs[key];
         if (r.ok) { j.readbackTries = 0; j.readbackBad = null; return r; }

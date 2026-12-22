@@ -190,11 +190,12 @@ test('a value from the page is never taken in as an answer, and the read-back of
   const J = (...a) => runJobs(home, a);
   const file = (v) => { const f = path.join(home, `${Math.random().toString(36).slice(2)}.json`); fs.writeFileSync(f, JSON.stringify(v)); return f; };
   const form = FORM.replace(/<label for="(cv|pw)">[^<]*<\/label><input[^>]*>/g, '');
-  const filled = () => read(form + fill('Because.').replace(/\$\('#pw'\).*\n.*DataTransfer.*\n/, '')).result;
+  const why = 'Because. '.repeat(200).trim(); // over 1,000 characters: the script gives it in pieces
+  const filled = () => read(form + fill(why).replace(/\$\('#pw'\).*\n.*DataTransfer.*\n/, '')).result;
   J('sheet', 'build', job.key, '--questions', file(filled()));
   assert.ok(!store.loadState().jobs[job.key].questions.some((q) => 'value' in q));
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 0);
-  for (const [label, value] of [['Name', 'Ada'], ['Why us?', 'Because.'], ['Office', 'London'], ['Sponsorship?', 'No'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
+  for (const [label, value] of [['Name', 'Ada'], ['Why us?', why], ['Office', 'London'], ['Sponsorship?', 'No'], ['Relocate?', 'Yes']]) assert.equal(J('answer', 'add', '--key', job.key, '--label', label, '--value', value).code, 0);
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));

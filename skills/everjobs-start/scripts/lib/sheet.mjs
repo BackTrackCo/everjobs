@@ -446,7 +446,9 @@ export function checkSheet(sheet, live = null) {
 export function checkReadBack(sheet, read) {
   const problems = [];
   const fields = [];
-  const valueOf = (r) => (r.value === false ? '' : String(r.value ?? '').trim()); // false is a box nobody ticked
+  // A list is a long text in the form script's pieces (every one but the last is 1,000 characters) or else the picked options.
+  const listText = (v) => v.join(v.slice(0, -1).every((p) => String(p).length === 1000) ? '' : ', ');
+  const valueOf = (r) => (r.value === false ? '' : String((Array.isArray(r.value) ? listText(r.value) : r.value) ?? '').trim()); // false is a box nobody ticked
   const by = new Map(read.map((r) => [normLabel(r.label), valueOf(r)]));
   for (const f of sheet.fields) {
     if (f.value === '<resume>') continue;

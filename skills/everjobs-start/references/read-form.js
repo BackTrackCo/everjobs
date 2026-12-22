@@ -80,10 +80,10 @@
     const c = members[0];
     if (c.type === 'password') return undefined;
     if (c.type === 'file') return c.files.length ? [...c.files].map((f) => f.name) : undefined;
-    if (choice(c)) return group ? hundreds(members.filter(picked).map((m) => pieces(optionText(m)))) : picked(c);
+    if (choice(c)) return group ? members.filter(picked).map(optionText) : picked(c);
     if (c.matches('select')) {
-      const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => pieces(clean(o.textContent)));
-      return c.multiple ? hundreds(chosen) : chosen[0] ?? '';
+      const chosen = [...c.selectedOptions].filter((o) => o.value !== '').map((o) => clean(o.textContent));
+      return c.multiple ? chosen : chosen[0] ?? '';
     }
     if (c.matches('[role=combobox]') && !c.value) return undefined;
     return pieces(c.matches('input, textarea') ? c.value : c.innerText.trim());
