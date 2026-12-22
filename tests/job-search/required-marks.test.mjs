@@ -147,3 +147,37 @@ test('the last check joins a long text given in pieces, and keeps several picked
   assert.equal(ok('Tuesday', ['Monday', 'Tuesday']), false);
   assert.equal(ok('MondayTuesday', ['Monday', 'Tuesday']), false);
 });
+
+test('a field whose question could not be read holds the form and is never put to the person', () => {
+  for (const extra of [{ label: '', required: true, type: 'checkbox', kind: 'attest' }, { label: ' * ', type: 'textarea' }]) {
+    const j = job();
+    J('sheet', 'build', j.key, '--questions', file([F('Why us?', { required: false })]));
+    const r = J('sheet', 'check', j.key, '--live', file([extra]));
+    assert.equal(r.code, 4, r.stdout);
+    assert.match(r.json.problems.join(' '), /could not be read/);
+    assert.ok(!r.json.ask);
+    assert.deepEqual(saved(j).sheet.unanswered, []);
+    assert.deepEqual(saved(j).parked.reasons, ['forbidden_field']);
+    J('sheet', 'build', j.key, '--questions', file([extra]));
+    assert.deepEqual([saved(j).sheet.unanswered, saved(j).sheet.fields], [[], []]);
+    assert.match(J('sheet', 'check', j.key).json.problems.join(' '), /could not be read/);
+  }
+});
+
+test('a cut label read back matches the one saved question that starts with it, and no other', () => {
+  for (const read of [CUT, `${CUT}...`]) {
+    const j = job();
+    J('sheet', 'build', j.key, '--questions', file([F(LONG, { required: true })]));
+    assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
+    J('sheet', 'build', j.key, '--questions', file([F(LONG, { required: true })]));
+    const right = J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A queue.' }]));
+    assert.equal(right.code, 0, right.stdout);
+    assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A stack.' }])).code, 4);
+  }
+  const j = job();
+  const two = [F(LONG, { required: true }), F(`${CUT} and why?`, { required: true })];
+  J('sheet', 'build', j.key, '--questions', file(two));
+  for (const q of two) assert.equal(J('answer', 'add', '--key', j.key, '--label', q.label, '--value', 'A queue.').code, 0);
+  J('sheet', 'build', j.key, '--questions', file(two));
+  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: CUT, value: 'A queue.' }])).code, 4);
+});

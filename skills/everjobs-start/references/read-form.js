@@ -25,22 +25,34 @@
     if (c.type === 'file') return (c.id || c.name || labelled(c).length) && shown(c.parentElement);
     return shown(c) || labelled(c).some(shown);
   });
+  // A fieldset's legend or label is the question of these controls only when the fieldset holds no other control.
+  const onlyThese = (box, members) => controls.filter((o) => box.contains(o)).every((o) => members.includes(o));
   // The text before a field or a group of choices, for a form with no label element. It never reaches past another field.
   const before = (start, members) => {
+    const names = (e) => e.matches('label, legend') && !(e.matches('legend') && !onlyThese(e.parentElement, members));
     for (let n = start; n && n !== document.body; n = n.parentElement) {
       const found = [];
       for (let s = n.previousElementSibling; s; s = s.previousElementSibling) {
         const inside = controls.filter((c) => s === c || s.contains(c));
-        if (inside.some((c) => !members.includes(c))) return found.find((e) => e.matches('label, legend')) || found[0] || null;
+        if (inside.some((c) => !members.includes(c))) return found.find(names) || found[0] || null;
         if (!inside.length && clean(text(s))) found.push(s);
       }
-      if (found.length) return found.find((e) => e.matches('label, legend')) || found[0];
+      if (found.length) return found.find(names) || found[0];
       if (controls.some((c) => !members.includes(c) && n.parentElement && n.parentElement.contains(c))) return null;
     }
     return null;
   };
-  // One tick box under a fieldset's own legend is a question with one choice (Greenhouse's "I acknowledge"), not a lone box.
-  const onlyChoice = (c) => c.matches('[type=checkbox], [role=checkbox]') && Boolean(c.closest('fieldset, [role=group], [role=radiogroup]')?.matches('fieldset:has(> legend)'));
+  // One tick box with words of its own, under a question of its own, is a question with one choice (an "I acknowledge"), not a lone box.
+  // The question is the legend or label of the fieldset that holds only this box, or the text before a list that holds only this box.
+  const questionOf = (c) => {
+    if (!c.matches('[type=checkbox], [role=checkbox]') || !labelled(c).some(own)) return null;
+    const box = c.closest('fieldset, [role=group], [role=radiogroup]');
+    const head = box && onlyThese(box, [c]) && [...box.children].find((h) => h.matches('legend, label') && !labelled(c).includes(h) && own(h));
+    if (head) return head;
+    const list = c.closest('ul, ol');
+    const text = list && onlyThese(list, [c]) ? before(list, [c]) : null;
+    return text && !labelled(c).includes(text) ? text : null;
+  };
   const groups = new Map();
   for (const c of controls) {
     let key = c;
@@ -48,7 +60,8 @@
       const box = c.closest('fieldset, [role=group], [role=radiogroup]');
       const sameKind = box && controls.filter((o) => box.contains(o)).every(choice);
       if (c.matches('button, [role=radio]')) key = box || c.parentElement;
-      else if (sameKind && (controls.filter((o) => box.contains(o)).length > 1 || onlyChoice(c))) key = box;
+      // Radios of two names are two questions, whatever box holds them.
+      else if (sameKind && controls.filter((o) => box.contains(o)).length > 1 && new Set(controls.filter((o) => o.type === 'radio' && box.contains(o)).map((o) => o.name)).size < 2) key = box;
       else if (c.name && controls.filter((o) => o.type === c.type && o.name === c.name && o.form === c.form).length > 1) key = `${c.type}:${c.name}`;
     }
     groups.set(key, [...(groups.get(key) || []), c]);
@@ -93,28 +106,32 @@
   const fields = [...groups.values()].map((members) => {
     const c = members[0];
     const box = c.closest('fieldset, [role=group], [role=radiogroup]');
-    const group = members.length > 1 || c.matches('button, [role=radio]') || onlyChoice(c);
+    const only = members.length === 1 ? questionOf(c) : null;
+    const group = members.length > 1 || c.matches('button, [role=radio]') || Boolean(only);
+    const whole = box && onlyThese(box, members) ? box : null;
     let asks = [];
-    if (group || (c.type === 'file' && box && controls.filter((o) => box.contains(o)).length === 1)) {
-      const head = box && (byIds(box.getAttribute('aria-labelledby'))[0] || box.querySelector(':scope > legend, :scope > label'));
+    if (only) asks = [only];
+    else if (group || (c.type === 'file' && box && controls.filter((o) => box.contains(o)).length === 1)) {
+      const head = whole && (byIds(whole.getAttribute('aria-labelledby'))[0] || whole.querySelector(':scope > legend, :scope > label'));
       const wrap = around(labelled(c), members);
       asks = wrap ? [wrap] : head && !members.some((m) => labelled(m).includes(head)) ? [head] : [];
-      if (!asks.length && !box?.getAttribute('aria-label')) asks = [before(c, members)].filter(Boolean);
+      if (!asks.length && !whole?.getAttribute('aria-label')) asks = [before(c, members)].filter(Boolean);
     } else {
-      asks = labelled(c);
+      asks = labelled(c).filter(own); // a label with no words names nothing
       if (!asks.length && !c.getAttribute('aria-label')) asks = [before(c, members)].filter(Boolean);
     }
-    const words = asks.map(own).join(' ') || (group && box?.getAttribute('aria-label')) || c.getAttribute('aria-label') || c.placeholder || c.name || '';
-    const required = members.some((m) => m.required || m.getAttribute('aria-required') === 'true') || box?.getAttribute('aria-required') === 'true'
-      || MARK.test(words) || asks.some(marked);
+    const words = asks.map(own).join(' ') || (group && whole?.getAttribute('aria-label')) || c.getAttribute('aria-label') || c.placeholder || c.name || '';
+    const required = members.some((m) => m.required || m.getAttribute('aria-required') === 'true') || whole?.getAttribute('aria-required') === 'true'
+      || MARK.test(words) || asks.some(marked) || Boolean(only && labelled(c).some((el) => MARK.test(own(el)) || marked(el)));
     let type = 'input_text';
     if (c.type === 'file') type = 'input_file';
     else if (c.matches('textarea, [role=textbox]')) type = 'textarea';
     else if (c.matches('select')) type = c.multiple ? 'multi_value_multi_select' : 'multi_value_single_select';
     else if (c.matches('[role=combobox]') || c.matches('button, [role=radio], [type=radio]')) type = 'multi_value_single_select';
     else if (choice(c)) type = group ? 'multi_value_multi_select' : 'checkbox';
-    // Not required only when nothing near the field looks like a mark. A mark that is near but not the label's own is not stated.
-    const unsure = !required && aroundField(members).some(marked);
+    // Not required is stated only for a single box with nothing near it that looks like a mark. A group of choices with no mark of its
+    // own, or a mark that is near but not the label's own, is not stated.
+    const unsure = !required && (group || aroundField(members).some(marked));
     const options = c.matches('select') ? [...c.options].filter((o) => o.value !== '').map((o) => clean(o.textContent)) : choice(c) && group ? members.map(optionText) : [];
     const id = group && choice(c) ? (members.every((m) => m.name === c.name) && c.name) || c.id : c.id || c.name;
     const value = held(members, group);

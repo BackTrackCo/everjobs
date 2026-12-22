@@ -63,7 +63,7 @@ test('a group of choices is one field with its own mark, and no option becomes a
   assert.deepEqual(result.map((f) => [f.label, f.type, f.required, f.options]), [
     ['Level?', 'multi_value_single_select', true, ['Junior', 'Senior']],
     ['Languages', 'multi_value_multi_select', true, ['German', 'French']],
-    ['Which teams?', 'multi_value_multi_select', false, ['Web', 'Data']],
+    ['Which teams?', 'multi_value_multi_select', undefined, ['Web', 'Data']],
     ['Need a visa?', 'multi_value_single_select', true, ['Yes', 'No']],
     ['I agree to the terms', 'checkbox', false, undefined],
   ]);
@@ -217,4 +217,51 @@ test('one tick box under a fieldset legend is named by the question, and its cho
   assert.deepEqual([box.id, box.label, box.required, box.type, box.options, box.value], ['question_1[]', 'Before submitting your application please review the points below:', true, 'multi_value_multi_select', ['I acknowledge the privacy notice'], []]);
   assert.deepEqual([news.id, news.label, news.type, news.options, news.value], ['news', 'Send me news', 'checkbox', undefined, false]);
   assert.deepEqual(read(page('checked')).result[0].value, ['I acknowledge the privacy notice']);
+});
+
+const fixture = (name) => read(`<form>${fs.readFileSync(new URL(`./fixtures/forms/${name}.html`, import.meta.url), 'utf8')}</form>`).result;
+const shape = (f) => [f.label, f.required, f.type, f.options];
+const EMAIL_BOX = 'I understand that next steps will be sent via email and I have marked the sender addresses above as safe.';
+
+test('a box with no words under its question is named by the question', { skip }, () => {
+  const [f, ...rest] = fixture('ashby-question-over-empty-box');
+  assert.equal(rest.length, 0);
+  assert.match(f.label, /^Trust is one of Acme’s values\. I confirm .* learns otherwise\.$/);
+  assert.deepEqual([f.required, f.type], [true, 'checkbox']);
+});
+
+test('a box with words under its question is one choice of that question', { skip }, () => {
+  const [a, b] = fixture('ashby-question-over-worded-box');
+  assert.deepEqual([a.label, a.required, a.type], ['Applicant Arbitration Agreement Acknowledgement', true, 'multi_value_multi_select']);
+  assert.match(a.options[0], /^I acknowledge that I have opened/);
+  assert.match(b.label, /^I hereby certify .* discharge\.$/);
+  assert.deepEqual([b.required, b.options], [true, ['I confirm I have read the above.']]);
+});
+
+test('a list of one box is named by the text before it', { skip }, () => {
+  const [f] = fixture('lever-question-over-box-list');
+  assert.match(f.label, /^Stay Connected \| .* regularly\.$/);
+  assert.deepEqual(shape(f).slice(1), [true, 'multi_value_multi_select', [EMAIL_BOX]]);
+});
+
+// Hand-written markup from here on.
+test('a section title does not stand in for the questions under it', { skip }, () => {
+  const pair = (name, q) => `<p>${q} *</p><label><input type="radio" name="${name}">Yes</label><label><input type="radio" name="${name}">No</label>`;
+  const two = read(`<form><fieldset><legend>Work eligibility</legend>${pair('a', 'Do you need a visa?')}${pair('b', 'May you work here now?')}</fieldset></form>`).result;
+  assert.deepEqual(two.map(shape), [['Do you need a visa?', true, 'multi_value_single_select', ['Yes', 'No']], ['May you work here now?', true, 'multi_value_single_select', ['Yes', 'No']]]);
+  const boxes = read(`<form><fieldset><legend>Consent</legend><label for="n">Name *</label><input id="n">
+    <label><input type="checkbox">I accept the privacy notice *</label><label><input type="checkbox">Send me marketing</label></fieldset></form>`).result;
+  assert.deepEqual(boxes.map((f) => f.label), ['Name', 'I accept the privacy notice', 'Send me marketing']);
+});
+
+test('a star on a lone box\'s own label counts when a legend names it', { skip }, () => {
+  const [f] = read('<form><fieldset><legend>Consent</legend><label><input type="checkbox">I accept the privacy notice *</label></fieldset></form>').result;
+  assert.deepEqual([f.label, f.required, f.options], ['Consent', true, ['I accept the privacy notice *']]);
+});
+
+test('a group of choices with no mark of its own is not read as optional', { skip }, () => {
+  const [name, group] = read(`<form><label for="n">Name *</label><input id="n">
+    <fieldset><legend>Days</legend><label><input type="checkbox" name="d">Monday</label><label><input type="checkbox" name="d">Tuesday</label></fieldset></form>`).result;
+  assert.equal(name.required, true);
+  assert.ok(!('required' in group));
 });

@@ -184,14 +184,27 @@ const flatLabel = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function asSaved(job, list) {
   if (!job || !Array.isArray(list)) return list;
   const saved = [...(job.questions || []), ...(job.sheet?.fields || []), ...(job.sheet?.unanswered || [])].map((q) => q.label);
+  const bare = (s) => flatLabel(s).replace(/\s*(\.{3}|…)$/, '');
+  const startOf = (s) => flatLabel(s).slice(0, 100).trim();
   return list.map((f) => {
     const whole = flatLabel(f?.label);
+    const cut = bare(f?.label);
+    // A cut label read in: the one whole label the job holds with that start, when one question of this read has it.
+    if (cut.length >= 99 && cut.length <= 100 && !saved.some((l) => flatLabel(l) === whole)) {
+      const kept = [...new Map(saved.filter((l) => flatLabel(l).length > 100 && startOf(l) === cut).map((l) => [flatLabel(l), l])).values()];
+      return kept.length === 1 && list.filter((o) => bare(o?.label) === cut).length === 1 ? { ...f, label: kept[0] } : f;
+    }
     if (whole.length <= 100) return f;
-    const start = whole.slice(0, 100).trim();
-    const kept = saved.find((l) => flatLabel(l).replace(/\s*(\.{3}|…)$/, '') === start);
+    const start = startOf(whole);
+    const kept = saved.find((l) => bare(l) === start);
     return kept && list.filter((o) => flatLabel(o?.label).startsWith(start)).length === 1 ? { ...f, label: kept } : f;
   });
 }
+
+// A field whose question came out with no word in it: nobody can be asked about it, so nothing is filled or ticked there, and a required
+// one holds the form.
+const UNREAD = 'a question that could not be read';
+const unread = (q) => !/[\p{L}\p{N}]/u.test([].concat(q.label ?? '').join(''));
 
 export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing'];
 
@@ -218,6 +231,10 @@ export function buildSheet({ job, questions, profile, answers = [], drafts = {},
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
   for (const q of questions) {
+    if (unread(q)) {
+      if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
+      continue;
+    }
     const m = sourceOf(job, q);
     if (FORBIDDEN.test(q.label)) {
       if (q.required) forbidden.push(q.label);
@@ -422,7 +439,9 @@ export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep
 // sheet check: the sheet itself, then the live form against the sheet.
 export function checkSheet(sheet, live = null) {
   const problems = [];
-  if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
+  const never = sheet.forbidden.filter((x) => x !== UNREAD);
+  if (never.length) problems.push(`form asks for something the skill never fills: ${never.join(', ')}`);
+  if (sheet.forbidden.includes(UNREAD)) problems.push('a field on the form has a question that could not be read, so nobody is asked about it and the form is not sent');
   if ((sheet.aiUseNever || []).length) problems.push(`form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
@@ -433,7 +452,7 @@ export function checkSheet(sheet, live = null) {
     // An optional live field the sheet does not hold (one the skill leaves empty, a bank detail, one added since) stays empty: only a
     // required one stops.
     for (const f of live) {
-      if (!f.required) continue;
+      if (!f.required || unread(f)) continue; // an unread one is already on the sheet's forbidden list
       if (FORBIDDEN.test(f.label)) problems.push(`live form asks for ${f.label}`);
       else if (!known.has(normLabel(f.label))) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
     }
@@ -482,6 +501,10 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   const added = [];
   let changed = false;
   for (const f of live || []) {
+    if (unread(f)) {
+      if (f.required && !sheet.forbidden.includes(UNREAD)) { sheet.forbidden.push(UNREAD); changed = true; }
+      continue;
+    }
     const nl = normLabel(f.label);
     if (FORBIDDEN.test(f.label)) continue;
     // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
