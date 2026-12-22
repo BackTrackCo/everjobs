@@ -97,6 +97,34 @@ test('a claim that times out on a still-open item wakes once, with a version cha
   assert.equal(store.loadState().claims[`${j.key}|employer_page`], undefined);
 });
 
+// The watcher over 70 minutes, one tick a minute; each wake, the session hands the item out again (a new claim).
+const wakesOver70Minutes = async (changeAt) => {
+  const j = fresh(4);
+  reset([j]);
+  store.updateState((s) => { Object.assign(s.jobs[j.key], { status: 'reviewed', reviewedHash: s.jobs[j.key].hash, fit: 70, mark: 'fit', wantsFor: wantsNow() }); });
+  const T0 = Date.parse('2026-11-25T10:00:00Z');
+  work.workList({ now: T0, commit: true });
+  await lease.claimLease({ holder: 'w', pid: process.pid, now: T0 });
+  const wakes = [];
+  for (let m = 1; m <= 70; m++) {
+    const at = T0 + m * 60000;
+    if (m === changeAt) store.updateState((s) => { store.bump(s.jobs[j.key]); });
+    const { lines } = await watcher.tick({ holder: 'w', now: at });
+    if (!lines.length) continue;
+    wakes.push(m);
+    work.workList({ now: at, commit: true });
+  }
+  return wakes;
+};
+
+test('an unchanged item that is claimed again after its wake does not wake the session again', async () => {
+  assert.deepEqual(await wakesOver70Minutes(), [20]);
+});
+
+test('an item whose version changes during a later claim wakes again when that claim ends', async () => {
+  assert.deepEqual(await wakesOver70Minutes(30), [20, 40]);
+});
+
 test('a claim ends when its result is ingested, when the item is left, and when the item is no longer due', () => {
   const [a, b, c] = [fresh(5), fresh(6), fresh(7)];
   reset([a, b, c]);
