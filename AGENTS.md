@@ -1,29 +1,32 @@
 # Working on everjobs
 
-everjobs is a Claude Code skill: a model finds jobs and applies for one person, with their yes. `J` (`skills/everjobs-start/scripts/jobs.mjs`) runs the loop and keeps state.
+Everjobs is a Claude Code skill for finding and applying to jobs. People steer it in conversation. Keep each preference in their own words in one place. Replace superseded instructions and preserve unrelated ones.
 
-It is a skill, not a SaaS, so the person can customize it. They tell the model their preferences and change them on the fly by talking to it: what jobs to apply to, where to look, what to automate, what to run by them, and when to auto-apply. Which jobs get found is the model's judgment from their words. Code holds only guards (limits that hold when the model is wrong or a page tricks it) and plumbing (the loop, state, batch sizes, the reader for each source).
+## Who decides
 
-Before you write code, ask if you need it. While you build, review or answer a review, ask: would this still be right if the person changed their mind in chat? If not, it is the person's call through the model, not code's. For a guard, ask: if the model is wrong here, does something happen in the person's name that they did not approve, or does their data go where it should not? Then it stays in code, even if the first question says otherwise.
+The model reads the current note and posting together. It picks one action (skip, show, prepare or send), the office and a reason. The writer uses that office and the form to choose answers, including pay. Defaults yield to the person's words. A score can order jobs. It cannot grant permission or override the action.
 
-Keep each preference in one place, in the person's words, so a change in chat takes effect everywhere. Code acts on a model judgment only while its inputs are unchanged.
+**What can code observe, remember, enforce or do more cheaply?** A page reader can recover a cut question. Batching can save model calls. A second interpretation of the same words adds no evidence. Avoid translating wishes into flags for code to recombine.
+
+`J` (`skills/everjobs-start/scripts/jobs.mjs`) keeps state and runs the loop. Reuse the decision across the queue, report and final check while its inputs are current. An edit invalidates affected decisions, including queued work. Code can stop a send. It cannot promote a job to send.
 
 ## Guards
 
-- Nothing is done or sent in the person's name without their yes: for one job, or for the auto-apply rules they set. A yes covers only what it names.
+- Require current permission for the specific job or the scope the person delegated. Automatic applications require explicit opt-in. A yes covers only what it names.
+- Enforce pauses, limits and duplicate prevention. Immediately before sending, verify the attempt, destination and actual form against the intended answers. Hold an unknown outcome without retrying.
 - No action on a deny-list site. No account creation, sign-in or bot-check bypass.
 - Never fill ID numbers, birth dates, bank details or passwords.
 - Demographic fields come only from the person's own words.
 - Upload only the staged file.
 - No spend beyond what the person allowed.
 
-Guards fail closed: when unsure, wait for the person or ask. Keep the site, upload and submit gates in `skills/everjobs-start/SKILL.md` until a hook enforces them.
+If a check is uncertain, hold the affected action and explain why. Keep the site, upload and submit gates in `skills/everjobs-start/SKILL.md` until a hook enforces them.
 
 ## Changing code
 
-Name the mechanism behind a bug. Prefer, in order: delete it; give the call to the model; one general rule; a local fix with its reason. Keep guards and fix how they check.
+Find where the failure starts. Prefer deleting the cause. Keep independent guards. Remove obsolete decisions as callers move.
 
-Add code only for a case the current code can reach with real data or a real page. A change that breaks an installed setup gets one repair item in `skills/everjobs-start/scripts/lib/upkeep.mjs`. Test behavior, not doc wording.
+Add code only for a case the current code can reach with real data or a real page. A change that breaks an installed setup gets one repair item in `skills/everjobs-start/scripts/lib/upkeep.mjs`. Test behavior. A changed request tests judgment. A changed form tests the guard.
 
 Before a fix, name the step of the core rebuild that replaces its code ([the backlog issue](https://github.com/BackTrackCo/everjobs/issues/30) links the steps). Each PR description lists `Deletes:`, the code it removes.
 
