@@ -81,6 +81,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
 // One handout at a time, only for an approved draft (or any pending one under the email consent, unattended) that still
 // matches its recorded hash and passes the recipient checks. The model sends exactly what is handed out.
 export function nextEmail(state, { profile, overlay, unattended = false, now = Date.now() }) {
+  if (state.sendPause) return { handout: null, refused: 'sending_paused', queue: [] };
   const e = emailState(state);
   const consent = emailConsentCurrent(state);
   const queue = [];

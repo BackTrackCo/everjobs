@@ -534,6 +534,7 @@ const STEP_OVER = 'this job is no longer handed out to you: do not click submit,
 const PAUSED_NEXT = 'tell the person, in the words of `say`. Only their own word ends it: J sending resume';
 // The read-back of a filled form: every field of the step's own tab, by its id, with the tab and the page it was read from.
 const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>: [{"id","label","value"}]';
+const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {});
 function readBackOf(step, flags) {
   let read = null;
   try { read = readJsonArg(String(flags.read)); } catch {} // no read-back, or one that does not read, is a no
@@ -1085,8 +1086,7 @@ const commands = {
       }
     });
     if (told) told.next = `say \`say\` as printed, and nothing else about what was sent${told.contactsOffer ? ', then ask J ask contacts-offer once (its own card)' : ''}`;
-    const paused = res.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {};
-    return out({ ...res, ...paused, batchClosed, ...(told || {}) }, res.handouts.length ? 0 : 4);
+    return out({ ...res, ...pausedNext(res), batchClosed, ...(told || {}) }, res.handouts.length ? 0 : 4);
   },
 
   // The person's yes, recorded per job and exact sheet hash. Many at once: `--all` (every listed sheet) or `--no-new` (only
@@ -1900,7 +1900,7 @@ const commands = {
   },
   // The person's "pause" and "go on", in their words. A pause works at any moment, also while a form is filled: its last check then says no.
   async sending([sub, ...words]) {
-    if (sub === 'pause') return out({ paused: updateState((s) => pauseSends(s, { why: 'person', words: words.join(' ') || null })).at, note: 'nothing is handed out, and a form that is being filled stops at its last check' });
+    if (sub === 'pause') return out({ paused: updateState((s) => pauseSends(s, { why: 'person', words: words.join(' ') || null })).at, note: 'no form and no email is handed out, and a form that is being filled stops at its last check. An email that was handed out and is not sent yet stays unsent' });
     if (sub === 'resume') return out(updateState((s) => { const was = s.sendPause || null; s.sendPause = null; if (was) (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'sending is on again' }); return { resumed: Boolean(was) }; }));
     return out({ error: 'sending pause ["<their words>"] | resume' }, 2);
   },
@@ -2977,7 +2977,7 @@ const commands = {
     if (sub === 'next') {
       const unattended = flags.unattended === true;
       const r = updateState((s) => em.nextEmail(s, { profile, overlay, unattended }));
-      return out(r);
+      return out({ ...r, ...pausedNext(r) });
     }
     if (sub === 'sent') {
       const [id, messageId] = rest;

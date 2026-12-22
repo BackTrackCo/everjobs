@@ -266,7 +266,7 @@ export function markSubmitted(state, key, applyOp, now = Date.now()) {
 }
 
 // ---- the pause --------------------------------------------------------------------------------------------------------------------------
-// While it is set, no form is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
+// While it is set, no form and no email is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
 // went out with no passed check. Only the person ends it.
 export const pauseSends = (state, p, now = Date.now()) => { state.sendPause = { at: new Date(now).toISOString(), ...p }; return state.sendPause; };
 export function pauseLine(state) {

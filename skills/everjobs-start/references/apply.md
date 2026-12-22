@@ -55,7 +55,7 @@ On the first read and in Pass 1, inspect the application's live controls, includ
 ## Unknown outcomes and pause
 
 - **An unknown outcome:** a submit with no result (the helper died, the tab closed, a stop after the check) is recorded as `sent_unknown`. Say you can't tell. Never send it again and never say it went out: ask the person to look for the employer's email or at the tab. `J submitted <key>` when it went out, `J unpark <key>` when it did not.
-- **Pause:** when the person says to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill: each stops at its last check. Only the person's own word ends it: `J sending resume`, then go on.
+- **Pause:** when the person says to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill: each stops at its last check. Intro emails stop too, also one that was handed out and is not sent yet; searching and drafting go on. Only the person's own word ends it: `J sending resume`, then go on.
 
 ## Stops and the end of a round
 
