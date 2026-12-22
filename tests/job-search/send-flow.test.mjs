@@ -367,3 +367,65 @@ test('a fill-only test fill with no bot check is not the test form: it waits for
   assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[b.key, true, false]], next.refused || JSON.stringify(next.queue));
   J('batch', 'close');
 });
+
+test('a form the site refused stays held through an unrelated edit and a rebuild, and the field it named is asked', () => {
+  const WHERE = 'Which location would you prefer?';
+  const form = (required) => {
+    const file = path.join(home, `refused-${required}.json`);
+    fs.writeFileSync(file, JSON.stringify([
+      { label: 'Email', required: true, type: 'input_text', options: [] },
+      { label: WHERE, required, type: 'multi_value_single_select', options: ['Berlin', 'Bonn'] },
+    ]));
+    return file;
+  };
+  const a = ready(1, { status: 'prepared', sheet: null });
+  reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new', unattended: { minScore: 0 } });
+  const job = () => store.loadState().jobs[a.key];
+  const handouts = () => J('apply', 'next', '--all', '--unattended').json.handouts || [];
+  J('consent', 'record', 'unattended');
+  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString() }; });
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(false)).code, 0);
+  assert.equal(J('sheet', 'check', a.key).json.ok, true);
+  J('batch', 'open', '--unattended');
+  const [first] = handouts();
+  assert.equal(lastCheck(home, a.key, first.sheetHash).json.ok, true);
+  // The page refuses the click and names the location. The stop kind is the one step 6 of the guide gives for that.
+  const step6 = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('6. **Outcome:**')[1];
+  const [, kind] = /`J stop <key> --kind (\w+) --not-sent /.exec(step6);
+  J('stop', a.key, '--kind', kind, '--not-sent', 'Please choose a location');
+  assert.deepEqual([job().mayAt, job().parked.reasons], [null, ['fill_problem']], 'it surely did not go out, so it is no unknown outcome');
+  // Too early: the unattended batch is still open, so the corrected list is refused and nothing changes.
+  const before = JSON.stringify(job());
+  const early = J('sheet', 'build', a.key, '--questions', form(true));
+  assert.equal(early.code, 4, early.stdout);
+  assert.match(early.stdout, /sheet build is refused while a batch is open/);
+  assert.equal(JSON.stringify(job()), before);
+  assert.equal(job().questions.find((q) => q.label === WHERE).required, false);
+  J('batch', 'close');
+  const unrelatedEdit = (value) => {
+    assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', value, '--words', 'unrelated').code, 0);
+    J('batch', 'open', '--unattended');
+    assert.deepEqual(handouts(), [], 'a refused form goes out again after an unrelated edit');
+    J('batch', 'close');
+  };
+  unrelatedEdit('never');
+  // The helper's full list with the named field marked, through the usual build and check: one card, and it lasts.
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
+  J('sheet', 'check', a.key, '--live', form(true));
+  const cards = () => J('ask', 'facts').json.cards || [];
+  assert.equal(cards().length, 1);
+  assert.match(cards()[0].questions[0].question, /location/);
+  unrelatedEdit('always');
+  assert.equal(cards().length, 1);
+  assert.equal(J('facts', 'answer', cards()[0].ids[0], 'Berlin').code, 0);
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
+  assert.equal(J('sheet', 'check', a.key, '--live', form(true)).json.ok, true);
+  J('batch', 'open', '--unattended');
+  assert.deepEqual(handouts(), [], 'held until it is unparked');
+  J('unpark', a.key);
+  J('batch', 'open', '--unattended'); // a call with nothing to hand out closes the batch
+  const [next] = handouts();
+  assert.notEqual(next.sheetHash, first.sheetHash);
+  assert.deepEqual(job().sheet.fields.map((f) => f.value), ['ada@example.test', 'Berlin']);
+  J('batch', 'close');
+});

@@ -49,7 +49,7 @@ const shown = (r) => {
 // a list, and each part of a date as a row of its own, which goes to the one date that has a part of that name.
 const whole = (v, between = '') => (Array.isArray(v) ? v.map((x) => whole(x)).join(between) : v);
 function rowsOf(read, known) {
-  let rows = (Array.isArray(read) ? read : []).filter((r) => r && typeof r === 'object').map((r) => ({ ...r, label: whole(r.label), value: whole(r.value, r.options ? '; ' : '') }));
+  let rows = (Array.isArray(read) ? read : []).filter((r) => r && typeof r === 'object').map((r) => ({ ...r, label: whole(r.label), value: whole(r.value, Array.isArray(r.value) && r.value.slice(0, -1).every((p) => String(p).length === 1000) ? '' : ', ') }));
   for (const f of known.filter((k) => (k.parts || []).length)) {
     const mine = f.parts.map((p) => rows.filter((r) => labelKey(r.label) === labelKey(p.name)));
     if (mine.every((m) => m.length === 1)) rows = [...rows.filter((r) => !mine.flat().includes(r)), { id: f.id, label: f.label, parts: f.parts.map((p, i) => ({ name: p.name, value: mine[i][0].value })) }];

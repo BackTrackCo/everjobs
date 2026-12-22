@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
+- Read forms with one fixed read-only page script: see the required star on forms that draw it with styling only, such as Ashby, get long questions and options whole, ask about a field whose mark could not be seen (a choice question with no star counts as optional once another choice question on the form shows one), except a voluntary demographic one, which stays empty unless your saved words answer it. Every check now compares the whole question: an answer saved under a question that was cut at 100 characters no longer counts for it, so it is asked once more.
 - Both writers use the same five removable defaults and guidance for each type of writing. The bundled rewriting guide and separate style summary call are gone.
 - Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.

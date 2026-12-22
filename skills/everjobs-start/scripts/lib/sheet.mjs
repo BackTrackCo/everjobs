@@ -19,7 +19,7 @@ import { noteOf } from './prefs.mjs';
 const FORBIDDEN = /\b(ssn|social security|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
 // A voluntary demographic field: Greenhouse's compliance and demographic questions (group 'eeo') whatever their label, or a label here.
 const EEO = /\b(gender|race|ethnic\w*|hispanic|latino|veteran\w*|disability|sexual orientation|pronouns?|transgender|sex|person of colou?r|military status|first[- ]generation)\b|lgbt/i;
-const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
+export const isEeo = (q) => q.group === 'eeo' || EEO.test(q.label);
 // A resume given as text only has no work history with titles: a form that asks for one holds the job, which asks once for the file.
 export const NEEDS_HISTORY = /work history|employment history|job titles?|previous (employer|job|role)s?|most recent (role|employer)|current (title|role)/i;
 
@@ -39,10 +39,14 @@ const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.tes
 // Fill-only as the person set it for this job (fillonly.mjs). "Submit it now" does not lift it here: the attestation was asked before
 // that fill, and a lift tied to the sheet's hash must not decide what goes on the sheet.
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
+// The form showed that it requires this field. A field with no seen mark (unknownIsRequired) still needs an answer before the fill, but
+// nothing is ticked or put there on the ground that the form requires it.
+const seenRequired = (q) => q.required === true && !q.requiredUnknown;
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
-// false leaves an optional one (marketing emails, keeping their data) empty, null (off, or a fill-only job) leaves it to the person.
+// false leaves an optional one (marketing emails, keeping their data) empty, null (off, a fill-only job, or a mark nobody saw) leaves it to
+// the person.
 // A box the person declined (`J agree --decline`) is never ticked by the setting: their own answer comes first.
-const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[f.id]) ? f.required === true : null);
+const termsTick = (job, profile, overlay, f) => (allows(profile, 'terms') && !attestAsked(job, profile, overlay) && !((job.declined || {})[f.id]) && !f.requiredUnknown ? seenRequired(f) : null);
 // The value an acknowledgment takes: a checkbox is ticked; a dropdown of one or two options (Greenhouse's "I agree", or "Yes / No")
 // takes the form's own agreeing option. Both only after the same yes. `decline` is the form's other option ("No"), if any. Null for any
 // other field, which the person answers.
@@ -193,6 +197,19 @@ export function parseGreenhouseQuestions(json) {
   return withIds(out.map((q, i) => (twice(q) && before(i) ? { ...q, parent: before(i).label } : q)));
 }
 
+// The browser's field list, as `--questions` or `--live` takes it in. A field with no true or false for `required` is one whose mark
+// nobody saw: it counts as required, so the person is asked and it is never left blank in silence.
+export const unknownIsRequired = (list) => (Array.isArray(list) ? list.map((f) => {
+  if (!f || typeof f !== 'object') return f;
+  const { value, ...field } = f; // what the page held at the read is never taken in: it is not the person's answer
+  return typeof field.required === 'boolean' ? field : { ...field, required: true, requiredUnknown: true };
+}) : list);
+
+// A field whose question came out with no word in it: nobody can be asked about it, so nothing is filled or ticked there, and a required
+// one holds the form.
+const UNREAD = 'a question that could not be read';
+const unread = (q) => !/[\p{L}\p{N}]/u.test([].concat(q.label ?? '').join(''));
+
 export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing'];
 
 // Every field carries one source tag:
@@ -220,6 +237,10 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const ctx = mapContext(job, profile);
   let payAgain = false;
   for (const q of questions) {
+    if (unread(q)) {
+      if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
+      continue;
+    }
     const m = sourceOf(job, q);
     if (FORBIDDEN.test(q.label)) {
       if (q.required) forbidden.push(q.label);
@@ -278,7 +299,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // plain question, before the fill.
       const mine = (job.eeoAnswers || {})[q.id];
       // An optional field with no answer, or one the person skipped, stays empty and holds nothing; a required field is never skipped.
-      const skipped = q.required !== true && (profile.eeoSkipped || []).includes(normLabel(q.label));
+      // A demographic field with no seen mark is left as an optional one is: a blank answer here is the person's right.
+      const must = seenRequired(q);
+      const skipped = !must && (profile.eeoSkipped || []).includes(normLabel(q.label));
       const offered = !q.options || !q.options.length || q.options.includes(mine);
       if (skipped) {
         continue;
@@ -288,8 +311,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       } else {
         // An optional field with no answer stays empty and never holds a job: nothing is filled that the person did not say. It is still
         // listed, so the plain question for a required field of the same form asks about it too.
-        if (q.required === true) eeoMissing = true;
-        eeoFields.push({ id: q.id, label: q.label, options: q.options || [], required: q.required === true, noText: !eeoTextOf(profile) });
+        if (must) eeoMissing = true;
+        eeoFields.push({ id: q.id, label: q.label, options: q.options || [], required: must, noText: !eeoTextOf(profile) });
+        if (!must) continue;
       }
     } else if (m && m.source === 'sensitive') {
       if (q.required) forbidden.push(q.label);
@@ -343,6 +367,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       } else if (kind === WANTED_PAY) {
         // Optional pay stays blank. A pay picked before the note or the posting changed goes back to the writer. `null`: the note gives none to ask for.
         if (!q.required) continue;
+        if (!seenRequired(q)) { unanswered.push(ask('the form read did not show that pay is required, so none is put there unasked', { about: 'I could not see if this form requires it' })); continue; }
         if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
         const hold = payHold(q, m.pay);
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
@@ -432,8 +457,10 @@ export const isPhoneCountry = (f, sheet) => f.kind === 'phone_country' && sheet.
 // sheet check: the sheet itself, then the live form against the sheet.
 export function checkSheet(sheet, live = null) {
   const problems = [];
-  if (sheet.forbidden.length) problems.push(`form asks for something the skill never fills: ${sheet.forbidden.join(', ')}`);
-  if ((sheet.aiUseNever || []).length) problems.push(`form requires a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
+  const never = sheet.forbidden.filter((x) => x !== UNREAD);
+  if (never.length) problems.push(`form asks for something the skill never fills: ${never.join(', ')}`);
+  if (sheet.forbidden.includes(UNREAD)) problems.push('a field on the form has a question that could not be read, so nobody is asked about it and the form is not sent');
+  if ((sheet.aiUseNever || []).length) problems.push(`form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: ${sheet.aiUseNever.join(', ')}`);
   if ((sheet.unmapped || []).length) problems.push(`fields wait for the writer to say what fills them: ${sheet.unmapped.map((u) => u.label).join(', ')}`);
   if (sheet.unanswered.length) problems.push(`unanswered required fields: ${sheet.unanswered.map((u) => u.label).join(', ')}`);
   if (sheet.eeoMissing) problems.push('a voluntary demographic field has no answer from the person\'s own text yet');
@@ -444,9 +471,9 @@ export function checkSheet(sheet, live = null) {
     // An optional live field the sheet does not hold (one the skill leaves empty, a bank detail, one added since) stays empty: only a
     // required one stops.
     for (const f of live) {
-      if (!f.required || isPhoneCountry(f, sheet)) continue;
+      if (!f.required || unread(f) || isPhoneCountry(f, sheet)) continue; // an unread one is already on the sheet's forbidden list
       if (FORBIDDEN.test(f.label)) problems.push(`live form asks for ${f.label}`);
-      else if (!matchField(f, sheet.fields, live)) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
+      else if (!matchField(f, sheet.fields, live) && !(f.requiredUnknown && isEeo(f))) problems.push(`live form has a required field the sheet lacks: ${f.label}`);
     }
   }
   return { ok: problems.length === 0, problems, unclear };
@@ -463,6 +490,10 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
   let changed = false;
   for (const f of withIds(live, fieldsOf(job))) {
     const { id } = f;
+    if (unread(f)) {
+      if (f.required && !sheet.forbidden.includes(UNREAD)) { sheet.forbidden.push(UNREAD); changed = true; }
+      continue;
+    }
     if (FORBIDDEN.test(f.label) || isPhoneCountry(f, sheet)) continue;
     // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
     // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
@@ -482,11 +513,12 @@ export function completeFromLive(job, live, profile = {}, overlay = { rules: [] 
     if (reading === 'pay' && !sourceOf(job, f)) { keepField(job, f); (job.fieldMap ||= {})[id] = { source: OTHER_PAY }; }
     // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
     if (isEeo(f)) {
+      if (f.requiredUnknown && (profile.eeoSkipped || []).includes(normLabel(f.label))) continue;
       const mine = (job.eeoAnswers || {})[id];
       if (mine && eeoTextOf(profile) && (!(f.options || []).length || f.options.includes(mine))) {
         sheet.fields.push({ id, label: f.label, value: mine, tag: 'fact', required: true });
         changed = true;
-      } else {
+      } else if (!f.requiredUnknown) {
         (sheet.eeoFields ||= []).push({ id, label: f.label, options: f.options || [], required: true, noText: !eeoTextOf(profile) });
         sheet.eeoMissing = true;
       }
