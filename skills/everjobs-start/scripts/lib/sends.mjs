@@ -133,9 +133,10 @@ export function formDiffers(job, filled) {
   job.fillTries = { hash: job.sheet.hash, n: tries };
   const has = (why) => filled.fields.some((f) => f.why === why);
   if (tries < 2) return { ...filled, next: [
-    has(LATE) ? `a question came up late: check the live form again in this tab (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says before anything else` : null,
-    has(NOT_READ) ? 'a field was not read back: look at it on the page (read_page) and give what it shows as its `value`, "" when it shows nothing' : null,
-    'fill the other fields listed here again once (an empty `want`: clear it), then read the whole form back and run this again. When one of them is no longer on the page, check the live form again first',
+    has(NOT_READ) ? 'A field was not read back: look at it on the page (read_page) and give what it shows as its `value`, "" when it shows nothing' : null,
+    filled.fields.some((f) => ![NOT_READ, LATE].includes(f.why)) ? 'Fill the fields that show another value again once (an empty `want`: clear it)' : null,
+    has(LATE) ? `A question came up that was not there before. When it is still on the form after that, check the live form again in this tab (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` : null,
+    'Then read the whole form back and run this again. When a field listed here is no longer on the page, check the live form again first',
   ].filter(Boolean).join('. ') };
   job.fillTries = null;
   job.inFlight = null;
