@@ -105,7 +105,7 @@ test('a read-back that does not match the sheet stops before submit', () => {
   assert.deepEqual(readBack(sheet, changed, { file }).fields.map((f) => [f.label, f.want, f.shown]), [['Email', 'ada@example.com', 'other@example.com']]);
   assert.deepEqual(readBack(sheet, read.filter((r) => r.label !== 'Last Name'), { file }).fields.map((f) => [f.label, f.why]), [['Last Name', 'not read back']]);
   assert.deepEqual(readBack(sheet, [...read, { id: 'q9', label: 'Salary', value: '90000' }], { file }).fields.map((f) => f.label), ['Salary'], 'a value the sheet does not hold');
-  assert.equal(readBack(sheet, [...read, { id: 'q9', label: 'Salary', value: '' }], { file }).ok, true, 'a field left empty');
+  assert.equal(readBack(sheet, [...read, { id: 'q9', label: 'Salary', required: false, value: '' }], { file }).ok, true, 'an optional field left empty');
 });
 
 test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {
