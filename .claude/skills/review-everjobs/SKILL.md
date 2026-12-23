@@ -21,7 +21,7 @@ Clean up with `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. I
 
 **Design first.** What’s the simplest way to deliver the outcome the person wants? What does each mechanism independently observe, remember, enforce or save? Check the history of the behavior being changed (`git log -p`). When fixes pile up, trace what keeps failing. If the mechanism itself causes the failure, explain how to remove or replace it.
 
-**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. Check that guards fail closed. Hold the decision fixed and change an independent fact like a pause or the selected option.
+**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. Check that guards fail closed. Hold the decision fixed and change an independent fact like a pause or the selected option. Flag missing coverage for a guard by naming the unsafe behavior existing tests would miss.
 
 **Try to disprove each concern.** Trace a real input. Check existing protections and the author's reasoning. What goes wrong if this ships? For prose, show what someone would understand or do differently.
 
@@ -29,7 +29,7 @@ Report issues this PR introduces or makes reachable. Link the code path, reprodu
 
 **Separate evidence from policy.** Show what was charged, what data went where or which promise broke. If claiming a violation, cite the applicable requirement. Run new legal, privacy or product assumptions by the human reviewer privately before posting them, even when posting is delegated. Keep reporting proven defects.
 
-**Re-review.** Check changes and unresolved findings against the replies. Reopen a settled point only with new evidence.
+**Re-review.** Check changes and unresolved findings. Verify the evidence behind replies against the code or a focused reproduction. Reopen a settled point only with new evidence.
 
 **Verdict.** Name the commit, key behavior checked and any material uncertainty. Say what must change before merge and why. If nothing needs changing, say so and stop.
 
