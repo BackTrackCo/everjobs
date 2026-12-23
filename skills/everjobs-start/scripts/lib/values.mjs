@@ -50,12 +50,11 @@ export function currenciesIn(v) {
 // A text says which currency its pay is in: a code, or a sign that only one currency has.
 export const saysCurrency = (v) => currenciesIn(v).some((c) => c.length === 1);
 // The pay of the sheet, or an amount the person typed for this form, against what the field shows: the same amounts, no currency that is not the
-// sheet's, and no other word that the sheet does not have ("per month"). A field may put its own currency beside an amount typed with none.
-const wordsBeside = (v) => text(v).replace(AMOUNT, ' ').replace(MARK, (m) => (markOf(m) ? ' ' : m)).replace(/(^|\s)k\b/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+// sheet's, and the same other words ("base", "per month"). A field may put its own currency beside an amount typed with none.
+const wordsBeside = (v) => text(v).replace(AMOUNT, ' ').replace(MARK, (m) => (markOf(m) ? ' ' : m)).replace(/(^|\s)k\b|[()]/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 function sameMoney({ value, currency }, got) {
   const mine = currency ? [[currency]] : currenciesIn(value);
-  const beside = wordsBeside(got);
-  return amountsIn(value).join() === amountsIn(got).join() && (!beside || beside === wordsBeside(value))
+  return amountsIn(value).join() === amountsIn(got).join() && wordsBeside(got) === wordsBeside(value)
     && (!mine.length || currenciesIn(got).every((x) => mine.some((m) => m.some((c) => x.includes(c)))));
 }
 

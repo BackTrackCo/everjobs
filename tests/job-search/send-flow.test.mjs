@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -294,7 +294,7 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
-  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;
@@ -339,7 +339,7 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
-  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
   assert.equal(J('stop', tested, '--kind', 'captcha').code, 0); // the filled tab is gone
   J('batch', 'close');
   assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" for a form the person cannot see');
@@ -391,8 +391,8 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
   assert.equal(lastCheck(home, a.key, first.sheetHash).json.ok, true);
   // The page refuses the click and names the location. The stop kind is the one step 6 of the guide gives for that.
   const step6 = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('6. **Outcome:**')[1];
-  const [, kind] = /`J stop <key> --kind (\w+) --not-sent /.exec(step6);
-  J('stop', a.key, '--kind', kind, '--not-sent', 'Please choose a location');
+  const [, kind] = /`J stop <key> --step <step> --kind (\w+) --not-sent /.exec(step6);
+  J('stop', a.key, '--step', first.step, '--kind', kind, '--not-sent', 'Please choose a location');
   assert.deepEqual([job().mayAt, job().parked.reasons], [null, ['fill_problem']], 'it surely did not go out, so it is no unknown outcome');
   // Too early: the unattended batch is still open, so the corrected list is refused and nothing changes.
   const before = JSON.stringify(job());

@@ -192,7 +192,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
     for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(j)}`);
-    const justSent = (j) => Boolean(j.send) && (!since || Date.parse(j.send.at) >= Date.parse(since));
+    const justSent = (j) => Boolean(j.send && readRecord(j.send.step)) && (!since || Date.parse(j.send.at) >= Date.parse(since));
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }

@@ -159,7 +159,7 @@ test('a note that changes while a helper fills the form stops the send; a form p
   J('batch', 'close');
   // a new rule builds every sheet again, but not one that is going out: its result can still be recorded
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I used no AI').code, 0);
-  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: b.key, to: 'submitted' }])).code, 0);
+  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: b.key, to: 'submitted', step: steps[1] }])).code, 0);
   assert.equal(jobNow(b).status, 'submitted');
 });
 

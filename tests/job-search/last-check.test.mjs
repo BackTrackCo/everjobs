@@ -15,6 +15,7 @@ const sheets = await import(`${S}sheet.mjs`);
 const { questionKey } = await import(`${S}answers.mjs`);
 const { park, unpark } = await import(`${S}work.mjs`);
 const { IN_FLIGHT_MS } = await import(`${S}apply.mjs`);
+const { placesUsed } = await import(`${S}sends.mjs`);
 const J = (...a) => runJobs(home, a);
 const open = [];
 after(() => Promise.all(open.map((f) => f.close())));
@@ -64,7 +65,8 @@ async function fillIn(h, { tab, live = (f) => f } = {}) {
 }
 const mayArgs = (h, t, { tab = t.id, url = t.url } = {}) => ['may-submit', h.step, t.hash, '--tab', tab, '--url', url, '--read', '-'];
 const may = (h, t, { read = t.read(), ...o } = {}) => runJobs(home, mayArgs(h, t, o), { input: JSON.stringify(read) });
-const sentOps = (job, confirmation) => J('ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted', ...(confirmation ? { confirmation } : {}) }]));
+// What a helper's result records: the step of its handout, and what the employer's page said.
+const sentOps = ({ key, step }, confirmation) => J('ops', JSON.stringify([{ op: 'transition', key, to: 'submitted', step, ...(confirmation ? { confirmation } : {}) }]));
 const nextHandout = (...f) => { const r = J('apply', 'next', ...f); assert.ok(r.json.handout, r.stdout); return r.json.handout; };
 
 test('no read-back, a part of one, an old one, one of another tab or another page: nothing goes out. The form that matches goes out once, however the page writes the values', async () => {
@@ -87,7 +89,7 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   assert.equal(may(h, t).code, 0);
   assert.equal(await t.submit(), CONFIRMATION);
   assert.equal(may(h, t).json.why, 'already_checked', 'one pass, one click');
-  assert.equal(sentOps(job, CONFIRMATION).code, 0);
+  assert.equal(sentOps(h, CONFIRMATION).code, 0);
   assert.deepEqual(form.received, [{ email: 'pat@example.test', phone: '(416) 555-0123', bonus: '$150,000', notes: '' }]);
   assert.equal(jobNow(job).status, 'submitted');
   assert.equal(store.loadState().sendPause, null);
@@ -240,6 +242,31 @@ test('a city in other words that nobody settles is a difference like any other: 
   assert.equal(J('sheet', 'same', job.key, 'location').code, 0);
   J('unpark', job.key);
   assert.equal((await fillIt())().code, 0);
+  J('batch', 'close');
+});
+
+test('the last check compares what was picked and typed, not how a list or an amount reads as text', async () => {
+  const TEAM = { id: 'team', label: 'Which team?', required: true, options: ['Sales, Marketing', 'Sales', 'Marketing'] };
+  const PAY = { id: 'bonus', label: 'Expected signing bonus', required: true };
+  const { job } = await jobOn(45, [TEAM, PAY], { team: 'Sales, Marketing', bonus: '150000 CAD base' }, {});
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  const shows = (over) => {
+    store.updateState((s) => { s.jobs[job.key].fillTries = null; });
+    const r = may(h, t, { read: t.read().map((f) => (f.id in over ? { ...f, value: over[f.id] } : f)) }).json;
+    return (r.fields || []).map((f) => f.id);
+  };
+  const right = { team: ['Sales, Marketing'], bonus: '$150,000 CAD base' };
+  assert.deepEqual(shows({ ...right, team: ['Sales', 'Marketing'] }), ['team'], 'two picks are not the one option that names both');
+  assert.deepEqual(shows({ ...right, team: ['Sales, Marketing', 'Sales'] }), ['team']);
+  assert.deepEqual(shows({ ...right, team: ['Sales'] }), ['team']);
+  assert.deepEqual(shows({ ...right, bonus: '150000 CAD' }), ['bonus'], 'a word the person approved is gone');
+  assert.deepEqual(shows({ ...right, bonus: '150000 CAD total' }), ['bonus']);
+  assert.equal(jobNow(job).mayAt ?? null, null);
+  assert.deepEqual(shows(right), [], 'the same answers in the form\'s own format');
+  assert.ok(jobNow(job).mayAt);
   J('batch', 'close');
 });
 
@@ -449,7 +476,7 @@ test('after a round that sent three forms on its own, the next report shows the 
     const r = may(h, t);
     assert.equal(r.code, 0, r.stdout);
     await t.submit();
-    assert.equal(sentOps({ key: h.key }, CONFIRMATION).code, 0);
+    assert.equal(sentOps(h, CONFIRMATION).code, 0);
   }
   J('batch', 'close');
   const report = J('report').stdout;
@@ -474,6 +501,70 @@ test('a job handed out again: the read-back of the helper that was too slow coun
   assert.equal(may(h, t).code, 0);
   await t.submit();
   assert.equal(form.received.length, 1);
+  J('batch', 'close');
+});
+
+// Helper A was too slow, so the job went out to helper B: two steps for one job, and A's result comes late.
+const late = {
+  'a bot check': (h) => J('stop', h.key, '--step', h.step, '--kind', 'captcha'),
+  'a bot check after the fill': (h) => J('stop', h.key, '--step', h.step, '--kind', 'captcha', '--filled'),
+  'a stop with no step': (h) => J('stop', h.key, '--kind', 'captcha'),
+  'a refusal of the page': (h) => J('stop', h.key, '--step', h.step, '--kind', 'fill_problem', '--not-sent', 'enter a valid email'),
+  'a stop that nobody can judge': (h) => J('stop', h.key, '--step', h.step, '--kind', 'unknown_field'),
+  'a page that says it went out': (h) => sentOps(h, 'Thanks from the first helper'),
+  'the same with no step': (h) => sentOps({ key: h.key }, 'Thanks from nobody'),
+};
+async function twoSteps(n) {
+  const { form, job } = await jobOn(n);
+  load([job]);
+  J('batch', 'open');
+  const old = nextHandout();
+  store.updateState((s) => { s.jobs[job.key].inFlight.at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); });
+  const h = nextHandout();
+  return { form, job, old, h, t: await fillIn(h) };
+}
+// All that a late result could change: the job, its place in the count, the pauses, and the record that the person can ask for.
+const picture = (job) => { const { jobs, handouts, stops, sendPause, applications } = store.loadState(); return { job: jobs[job.key], handouts, stops, sendPause, applications, sent: J('sent', job.key).json }; };
+
+test('a late result of an earlier step changes nothing while the step that passed its last check waits for its own, and nothing once that is in', async () => {
+  const { form, job, old, h, t } = await twoSteps(41);
+  assert.equal(may(h, t).code, 0);
+  const nothing = (when) => { for (const [what, tell] of Object.entries(late)) { const before = picture(job); assert.notEqual(tell(old).code, 0, `${when}: ${what}`); assert.deepEqual(picture(job), before, `${when}: ${what}`); } };
+  nothing('no result yet');
+  assert.equal(jobNow(job).send.outcome, 'not_known_yet');
+  assert.equal(await t.submit(), CONFIRMATION);
+  assert.equal(sentOps(h, CONFIRMATION).code, 0, 'its own result still counts');
+  nothing('confirmed');
+  const sent = J('sent', job.key).json;
+  assert.deepEqual([sent.step, sent.outcome, sent.confirmation, jobNow(job).status, jobNow(job).parked ?? null], [h.step, 'sent', CONFIRMATION, 'submitted', null]);
+  assert.equal(form.received.length, 1);
+  J('batch', 'close');
+});
+
+test('a late result of an earlier step leaves the outcome nobody saw as it is; the step itself, or the person, still settles it', async () => {
+  const { job, old, h, t } = await twoSteps(42);
+  assert.equal(may(h, t).code, 0);
+  assert.equal(J('stop', h.key, '--step', h.step).json.parked, 'sent_unknown');
+  for (const [what, tell] of Object.entries(late)) { const before = picture(job); assert.notEqual(tell(old).code, 0, what); assert.deepEqual(picture(job), before, what); }
+  assert.equal(sentOps(h, CONFIRMATION).code, 0);
+  assert.deepEqual([J('sent', job.key).json.outcome, jobNow(job).parked ?? null], ['sent', null]);
+  J('batch', 'close');
+});
+
+test('a late stop of an earlier step leaves the job with the step that fills it now', async () => {
+  const { form, job, old, h, t } = await twoSteps(43);
+  for (const what of Object.keys(late).filter((k) => !k.includes('it went out'))) { const before = picture(job); assert.notEqual(late[what](old).code, 0, what); assert.deepEqual(picture(job), before, what); }
+  assert.equal(may(h, t).code, 0);
+  await t.submit();
+  assert.equal(form.received.length, 1);
+  J('batch', 'close');
+});
+
+test('an earlier step that sent with no last check, while another one fills: it is recorded, the other one is stopped and all sending pauses', async () => {
+  const { form, job, old, h, t } = await twoSteps(44);
+  assert.equal(sentOps(old, 'Thanks from the first helper').code, 0);
+  assert.equal(may(h, t).code, 4);
+  assert.deepEqual([jobNow(job).status, store.loadState().sendPause.why, form.received.length], ['submitted', 'unchecked_send', 0]);
   J('batch', 'close');
 });
 
@@ -513,7 +604,7 @@ test('an application that went out with no passed check stops all sending until 
   const h = nextHandout();
   const t = await fillIn(h);
   await t.submit(); // the helper skipped the last check
-  sentOps(a.job, CONFIRMATION);
+  sentOps(h, CONFIRMATION);
   assert.equal(jobNow(a.job).status, 'submitted', 'what went out is recorded');
   assert.equal(J('apply', 'next', '--all').json.handout, null);
   assert.match(J('report').stdout, /Sending is paused\. The application to Co10 went out/);
@@ -546,8 +637,9 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   t.set('email', 'pat@example.test');
   assert.equal(may(h2, t2).code, 0);
   await t.submit();
-  assert.equal(sentOps(job).code, 0);
+  assert.equal(sentOps(h2).code, 0);
   assert.deepEqual([form.received.length, store.loadState().sendPause], [1, null]);
+  assert.equal(placesUsed(store.loadState(), {}), 1, 'filled, then sent: one application');
   assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer/);
   J('batch', 'close');
 });
@@ -565,7 +657,7 @@ test('a form the person submits: the record says what was filled, and that it we
   const h2 = nextHandout();
   const t2 = await fillIn(h2);
   assert.equal(may(h2, t2).code, 0);
-  assert.equal(J('stop', b.job.key, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', b.job.key, '--step', h2.step, '--kind', 'captcha', '--filled').code, 0);
   J('batch', 'close');
   for (const { job } of [a, b]) {
     assert.equal(J('submitted', job.key).code, 0);
@@ -573,6 +665,26 @@ test('a form the person submits: the record says what was filled, and that it we
     assert.deepEqual([rec.outcome, rec.fields.find((f) => f.id === 'bonus').value], ['sent', '150000']);
   }
   assert.equal(store.loadState().sendPause, null);
+});
+
+test('a second try that a bot check stopped before its last check: it holds the place, and the form of the first try is never shown as the one that went out', async () => {
+  const { job } = await jobOn(46);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  assert.equal(may(h, t).code, 0);
+  J('stop', job.key, '--step', h.step, '--kind', 'fill_problem', '--not-sent', 'enter a valid email');
+  assert.deepEqual([J('sent', job.key).json.outcome, placesUsed(store.loadState(), {})], ['not_sent', 0]);
+  J('unpark', job.key);
+  J('batch', 'open'); // a call with nothing to hand out closes the batch
+  const h2 = nextHandout();
+  assert.equal(J('stop', job.key, '--step', h2.step, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(placesUsed(store.loadState(), {}), 1);
+  assert.equal(J('submitted', job.key).code, 0);
+  assert.deepEqual([J('sent').json.sent, J('sent', job.key).code, placesUsed(store.loadState(), {})], [[], 2, 1]);
+  assert.match(J('report').stdout, /Co46 \| submitted/);
+  J('batch', 'close');
 });
 
 const later = (job) => store.updateState((s) => { const at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); s.jobs[job.key].mayAt = at; s.jobs[job.key].inFlight.at = at; });
@@ -593,16 +705,15 @@ test('no result after the last check: it is told as unknown, keeps its place, is
   assert.deepEqual([r.handouts, r.refused], [[], 'period_max'], 'it may have gone out, so it counts');
   assert.deepEqual(jobNow(a.job).parked.reasons, ['sent_unknown']);
   assert.match(J('report').stdout, /Co12, Software Engineer: I can't tell if this application went out/);
-  assert.equal(sentRecord(h.step).outcome, 'unknown');
+  assert.equal(J('sent', a.job.key).json.outcome, 'unknown');
   // it did not go out: the place is free again
   J('batch', 'close');
   assert.equal(J('unpark', a.job.key).code, 0);
-  assert.equal(sentRecord(h.step).outcome, 'not_sent');
+  assert.equal(J('sent', a.job.key).json.outcome, 'not_sent');
   J('batch', 'open', '--unattended');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.handouts.length, 1);
   J('batch', 'close');
 });
-const sentRecord = (step) => JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'sent', `${step}.json`), 'utf8'));
 
 test('a failure before the submit gives the place back; one after it keeps it unless the page showed that nothing went out', async () => {
   const jobs = [await jobOn(14), await jobOn(15), await jobOn(16)];
@@ -612,22 +723,22 @@ test('a failure before the submit gives the place back; one after it keeps it un
   testFormSeen(store);
   J('batch', 'open', '--unattended');
   const h1 = nextHandout('--unattended');
-  J('stop', h1.key, '--kind', 'unknown_field', '--unattended');
+  J('stop', h1.key, '--step', h1.step, '--kind', 'unknown_field', '--unattended');
   const h2 = nextHandout('--unattended');
   assert.notEqual(h2.key, h1.key, 'the place went to the next job');
   const t2 = await fillIn(h2);
   assert.equal(may(h2, t2).code, 0);
-  J('stop', h2.key, '--kind', 'unknown_field', '--not-sent', 'the page says: please enter a valid email', '--unattended');
+  J('stop', h2.key, '--step', h2.step, '--kind', 'unknown_field', '--not-sent', 'the page says: please enter a valid email', '--unattended');
   const h3 = nextHandout('--unattended');
   assert.ok(![h1.key, h2.key].includes(h3.key));
   const t3 = await fillIn(h3);
   assert.equal(may(h3, t3).code, 0);
-  J('stop', h3.key, '--kind', 'email_code', '--unattended');
+  J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--unattended');
   assert.deepEqual(store.loadState().jobs[h3.key].parked.reasons, ['sent_unknown']);
   J('unpark', h1.key);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'period_max', 'an unknown one stays counted');
   J('batch', 'close');
   // the person entered the code on the page, and it went out
   assert.equal(J('submitted', h3.key).code, 0);
-  assert.deepEqual([sentRecord(h3.step).outcome, Boolean(store.loadState().sendPause)], ['sent', false]);
+  assert.deepEqual([J('sent', h3.key).json.outcome, Boolean(store.loadState().sendPause)], ['sent', false]);
 });

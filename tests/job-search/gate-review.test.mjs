@@ -204,7 +204,7 @@ test('3: a job is never handed out twice, and may-submit says no after a submit'
   assert.equal(J('apply', 'next').json.handouts.length, 1);
   assert.equal(J('apply', 'next').json.handouts.length, 0, 'the second call hands out nothing');
   assert.equal(lastCheck(home, a.key, 'h6').code, 0);
-  J('ops', JSON.stringify([{ op: 'transition', key: a.key, to: 'submitted' }]));
+  J('ops', JSON.stringify([{ op: 'transition', key: a.key, to: 'submitted', step: stepOf(a.key) }]));
   store.updateState((s) => { s.jobs[a.key].mayAt = null; });
   assert.equal(lastCheck(home, a.key, 'h6').json.why, 'already_applied');
 });
@@ -254,12 +254,12 @@ test('11: a Chrome stop says no for every open check, in an attended batch too',
   reset([a, b], { eeoText: EEO }, { approve: true });
   J('batch', 'open');
   J('apply', 'next', '--all');
-  assert.equal(J('stop', a.key, '--kind', 'chrome_disconnected').json.batchClosed, true);
+  assert.equal(J('stop', a.key, '--step', stepOf(a.key), '--kind', 'chrome_disconnected').json.batchClosed, true);
   assert.equal(lastCheck(home, b.key, 'h11').json.why, 'batch_closed');
   reset([a, b], { eeoText: EEO }, { approve: true });
   J('batch', 'open');
   J('apply', 'next', '--all');
-  J('stop', a.key, '--kind', 'no_chrome_tools');
+  J('stop', a.key, '--step', stepOf(a.key), '--kind', 'no_chrome_tools');
   store.updateState((s) => { s.batch = { mode: 'attended', denied: [], openedAt: new Date().toISOString(), touchedAt: new Date().toISOString() }; });
   assert.equal(lastCheck(home, a.key, 'h10').json.why, 'stopped');
 });
@@ -424,7 +424,7 @@ test('15: a whole unattended round runs in order and no step is refused', () => 
   // the live check in the step's tab, the file, the fill, and the read-back that the last check takes
   const sent = lastCheck(home, j.key, hash);
   assert.equal(sent.code, 0, sent.stdout);
-  step('submitted', ['ops', JSON.stringify([{ op: 'transition', key: j.key, to: 'submitted' }])]);
+  step('submitted', ['ops', JSON.stringify([{ op: 'transition', key: j.key, to: 'submitted', step: stepOf(j.key) }])]);
   step('batch close', ['batch', 'close']);
   assert.equal(store.loadState().jobs[j.key].status, 'submitted');
 });

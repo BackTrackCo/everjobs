@@ -16,7 +16,9 @@ test('pay: the same amount in any format passes; another amount, a currency that
 
 test('an amount the person typed for one form passes in the form\'s format, and never with a word they did not write', () => {
   check({ value: '150000', kind: 'money' }, [['$150,000', true], ['150,000', true], ['$150,000 per month', false], ['$15,000', false]]);
-  check({ value: '150000 USD per year', kind: 'money' }, [['$150,000 USD per year', true], ['150000', true], ['€150,000', false], ['$150,000 per month', false]]);
+  check({ value: '150000 USD per year', kind: 'money' }, [['$150,000 USD per year', true], ['150,000 per year', true], ['150000', false], ['€150,000', false], ['$150,000 per month', false]]);
+  check({ value: '150000 CAD base', kind: 'money' }, [['$150,000 CAD base', true], ['150,000 base', true], ['150000 CAD', false], ['150000 CAD total', false]]);
+  check({ value: '150000 (CAD)', kind: 'money' }, [['150,000', true], ['CAD 150,000', true]]);
   check({ value: 'negotiable', kind: 'money' }, [['negotiable', true], ['', false], ['0', false]]);
 });
 

@@ -16,30 +16,28 @@ import { park, unpark } from './work.mjs';
 // one pass of the last check and its place in the period's number all hang on that id, so nothing of an earlier step counts for a later one.
 export const newStep = () => crypto.randomBytes(4).toString('hex');
 export const jobOfStep = (state, step) => Object.values(state.jobs).find((j) => j.inFlight && j.inFlight.step && j.inFlight.step === step) || null;
-const placeOf = (state, step) => (state.handouts || []).findLast((h) => step && h.step === step) || null;
+// The step whose result a job waits for: the one that fills its form now, or the one that passed its last check and has no clear result yet.
+// Null on a first read, and once the result is in. A result from any other step says nothing about this one.
+export const openStep = (job) => (job.inFlight || (['not_known_yet', 'unknown'].includes((job.send || {}).outcome) && job.send) || {}).step || null;
 
 // ---- the number for each round ----------------------------------------------------------------------------------------------------------
-// A handout holds one place while its step runs. The place stays taken when the step passed its last check (it went out, or nobody can say)
-// or left a filled form for the person (`kept`). A step that ended before that sent nothing, so its place is free again.
-const spent = (h) => !h.step || Boolean(h.may || h.kept);
+// A handout holds one place while its step runs. The place stays taken by what became of its form (`job.send`): it went out, nobody can say, or
+// it is filled for the person (`kept` after a bot check). A step that ended before that sent nothing, so its place is free again.
+const sendOf = (state, h) => { const { send } = state.jobs[h.key] || {}; return send && h.step && send.step === h.step ? send : null; };
+const spent = (state, h) => { const send = sendOf(state, h); return !h.step || Boolean(send && (send.kept || send.outcome !== 'not_sent')); };
 const running = (state, h, now) => { const j = state.jobs[h.key]; return Boolean(j) && inFlight(j, now) && j.inFlight.step === h.step; };
-const counted = (state, profile, now) => (state.handouts || []).filter((h) => h.counted && Date.parse(h.may || h.at) >= periodStart(now, frequencyOf(profile)));
+const counted = (state, profile, now) => (state.handouts || []).filter((h) => h.counted && Date.parse((sendOf(state, h) || h).at) >= periodStart(now, frequencyOf(profile)));
 // For a new handout: every place taken. For a step's last check: the places spent already, so of two forms that run for the last place the
 // first to finish goes out and the other does not.
-export const placesUsed = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(h) || running(state, h, now)).length;
-export const placesSpent = (state, profile, now = Date.now()) => counted(state, profile, now).filter(spent).length;
-// The filled form stays open for the person to submit: it is one of the period's applications.
-export function keepPlace(state, job, now = Date.now()) {
-  const h = placeOf(state, (job.inFlight || {}).step);
-  if (h) h.kept = new Date(now).toISOString();
-}
+export const placesUsed = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h) || running(state, h, now)).length;
+export const placesSpent = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h)).length;
 
 // ---- the read-back ----------------------------------------------------------------------------------------------------------------------
 const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
 const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
-// What a row shows as text: '' for an empty box, null when nobody read it. The picks of a group are a list.
+// What a row shows as text, for a person to read: '' for an empty box, null when nobody read it. The picks of a group are a list.
 const shown = (r) => {
   if (Array.isArray(r.parts)) return r.parts.some((p) => (p.value ?? null) === null) ? null : r.parts.filter((p) => p.value !== '').map((p) => `${p.name}: ${p.value}`).join('; ');
   return (r.value ?? null) === null ? null : r.value === false ? '' : [].concat(r.value).join(', ').trim();
@@ -58,6 +56,7 @@ function rowsOf(read, known) {
 // A file box holds the staged file and nothing else: the page's list of names is that one name.
 const holdsOnly = (r, file) => { const names = [].concat(r.value).map((n) => String(n).normalize('NFC').trim()); return Boolean(file) && names.length === 1 && names[0] === file.name.normalize('NFC'); };
 const OTHER_VALUE = 'the form shows another value';
+const SEVERAL = 'the form has more than one pick there, and the sheet has one answer'; // "Sales" and "Marketing" are not "Sales, Marketing"
 const NOT_READ = 'not read back';
 const LATE = 'a question that the form requires, or may require, with no answer on the sheet';
 // The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
@@ -83,6 +82,7 @@ export function readBack(sheet, read, { file = null, live = [], settled = () => 
     const [r] = mine;
     if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
     else if (f.value === RESUME_VALUE) { if (!holdsOnly(r, file)) bad(f, 'the form does not show this file, and only this one', r); }
+    else if (Array.isArray(r.value) && r.value.length > 1) bad(f, SEVERAL, r);
     else if (settled(f, shown(r))) as[f.id] = shown(r);
     else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
     else if (!sameValue(f, Array.isArray(r.value) ? shown(r) : r.value, code)) bad(f, OTHER_VALUE, r);
@@ -145,8 +145,8 @@ export function formDiffers(job, filled) {
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
-// What went to the employer, kept for each send in a file of its own: every field with its value and where it came from, the file, who said
-// yes, and the outcome. `mine` marks a value the skill chose or wrote.
+// What went to the employer, kept for each send in a file of its own: every field with its value and where it came from, the file and who said
+// yes. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
 const sentDir = () => path.join(stateDir(), 'sent');
 const recordFile = (step) => path.join(sentDir(), `${step}.json`);
 export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
@@ -169,31 +169,32 @@ function record(job, { by, at, outcome }) {
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
     fields: [...job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, ...(as[f.id] ? { shown: as[f.id] } : {}), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })), ...site],
-    outcome, confirmation: null,
   });
 }
 // The one pass: the step's own place becomes its one attempt, and the record is written before the click.
-export function authorize(state, job, { by, now = Date.now() }) {
+export function authorize(job, { by, now = Date.now() }) {
   const at = new Date(now).toISOString();
-  const h = placeOf(state, job.inFlight.step);
-  if (h) h.may = at;
   job.mayAt = at;
   job.fillTries = null;
   record(job, { by, at, outcome: 'not_known_yet' });
 }
-// The outcome of a send, on the job and in its record: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`. A
+// The outcome of a send: `sent` (with the employer's confirmation when one was seen), `unknown`, or `not_sent`. A
 // form that is filled for the person to submit is `filled` until they say it went out.
 function setOutcome(job, outcome, { confirmation = null, told = false, now = Date.now() } = {}) {
   if (!job.send) return;
-  Object.assign(job.send, { outcome, ...(confirmation ? { confirmed: true } : {}), ...(told ? { told: true } : {}) });
-  const rec = readRecord(job.send.step);
-  if (rec) writeJsonAtomic(recordFile(job.send.step), { ...rec, outcome, outcomeAt: new Date(now).toISOString(), confirmation: confirmation || rec.confirmation });
+  Object.assign(job.send, { outcome, outcomeAt: new Date(now).toISOString(), ...(confirmation ? { confirmation } : {}), ...(told ? { told: true } : {}) });
+}
+// A bot check stopped a filled form: the skill did not send it, and it stays open for the person to submit. With no passed last check it has no record.
+export function leaveFilled(job, step, now = Date.now()) {
+  if ((job.send || {}).step !== step) job.send = { step, at: new Date(now).toISOString() };
+  setOutcome(job, 'not_sent', { now });
+  job.send.kept = true;
 }
 
-// Every send, newest first, or everything one sent form held.
-export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send && j.send.outcome !== 'filled').sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome }));
+// Every send that has a record, newest first, or everything one sent form held.
+export const sentList = (state) => Object.values(state.jobs).filter((j) => j.send && j.send.outcome !== 'filled' && readRecord(j.send.step)).sort((a, b) => b.send.at.localeCompare(a.send.at)).map((j) => ({ key: j.key, company: j.company, title: j.title, at: j.send.at, outcome: j.send.outcome }));
 // What the report says of a job that went out, and of one that nobody can tell about.
-export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' || j.send.told ? 'submitted' : j.send.confirmed ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
+export const sentWords = (j) => (!j.send || j.send.outcome !== 'sent' || j.send.told ? 'submitted' : j.send.confirmation ? 'submitted, and the employer\'s page confirmed it' : 'submitted; I saw no confirmation from the employer');
 export const UNKNOWN_WORDS = 'I can\'t tell if this application went out. Look for the employer\'s confirmation email or the tab in Chrome, then tell me. I won\'t send it again on my own';
 
 // ---- an outcome nobody saw --------------------------------------------------------------------------------------------------------------
@@ -221,10 +222,8 @@ const liftUnknown = (job) => {
   else unpark(job);
 };
 // It surely did not go out (the page showed why, or the person says so): the pass and the place are given back.
-export function markNotSent(state, job, now = Date.now()) {
+export function markNotSent(job, now = Date.now()) {
   if (!job.mayAt) return;
-  const h = placeOf(state, (job.send || {}).step);
-  if (h) delete h.may;
   setOutcome(job, 'not_sent', { now });
   job.mayAt = null;
   liftUnknown(job);
@@ -245,7 +244,6 @@ export function markFillReady(state, key, now = Date.now(), { testFill = false }
   const j = state.jobs[key];
   const { tab, file } = j.inFlight;
   const at = new Date(now).toISOString();
-  keepPlace(state, j, now);
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
   j.fillReady = { at, tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
   j.inFlight = null;

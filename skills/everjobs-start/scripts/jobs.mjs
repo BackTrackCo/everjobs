@@ -31,7 +31,7 @@ import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/
 import { partsProblems } from './lib/parts.mjs';
 import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
-import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
+import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
@@ -508,6 +508,9 @@ function featureSwitch(feature, sub) {
 // no resume. The last submit check refuses it too; this stops it before any field is typed or any file is attached.
 const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(job.status);
 const STEP_OVER = 'this job is no longer handed out to you: do not click submit, and return status "stopped"';
+// A helper's result (a stop, or the page that says it went out) names the step of its handout.
+const stepFlag = (flags) => (flags.step === undefined ? null : String(flags.step));
+const NOT_ITS_STEP = 'nothing is recorded: the job does not wait for this step\'s result. A result of a handed-out form names the step of its own handout; one from a step that is over changes nothing. When its page shows that an application went out, tell the person: code never checked that form';
 const PAUSED_NEXT = 'tell the person, in the words of `say`. Only their own word ends it: J sending resume';
 // The read-back of a filled form: every field of the step's own tab, by its id, with the tab and the page it was read from.
 const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>: [{"id","label","value"}]';
@@ -695,7 +698,12 @@ const commands = {
     if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve')) return out({ error: 'a yes is recorded only with J approve, for the form a card showed' }, 4);
     // An application that went out keeps the employer's confirmation in its record. One with no passed check on file pauses all sending.
-    const r = applyOps(ops, (s, o) => { if (o.op === 'transition' && o.to === 'submitted') markSent(s, s.jobs[o.key], { confirmation: o.confirmation ? String(o.confirmation).slice(0, 500) : null }); });
+    // It is recorded on the step it names. While a form that passed its last check has no result yet, only its own step gives one.
+    const went = (o) => o.op === 'transition' && o.to === 'submitted';
+    const r = applyOps(ops, (s, o) => { if (went(o)) markSent(s, s.jobs[o.key], { confirmation: o.confirmation ? String(o.confirmation).slice(0, 500) : null }); }, (s, o) => {
+      const step = went(o) && s.jobs[o.key] && openStep(s.jobs[o.key]);
+      if (step && o.step !== step && (s.jobs[o.key].mayAt || !o.step)) throw new Error(NOT_ITS_STEP);
+    });
     const pause = (loadState().sendPause || {}).why === 'unchecked_send' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {};
     Object.assign(r, pause);
     // a staged resume goes only with a transition or a rank that landed (a superseded review's transition does not); the ops are saved, so a
@@ -952,7 +960,7 @@ const commands = {
         if (live && stoppedForGood(job)) return { skippedNoFill: true };
         if (!job || !job.sheet) throw new Error('build the sheet first');
         // While a form is filled, its check belongs to one step and one tab: the read-back of that tab is the only one that counts.
-        const step = flags.step === undefined ? null : String(flags.step);
+        const step = stepFlag(flags);
         if (step && !(job.inFlight && job.inFlight.step === step)) return { ok: false, why: 'step_over', next: STEP_OVER };
         if (step && (!live || !flags.tab || flags.tab === true)) throw new Error('sheet check --step needs --live <file> and --tab <the tab you fill>');
         if (step) Object.assign(job.inFlight, { tab: null, live: null });
@@ -1373,11 +1381,13 @@ const commands = {
 
   async stop([key], flags) {
     const kind = flags.kind || 'unknown_field';
-    releaseStage(key);
+    const step = stepFlag(flags);
     let closed = false;
     const r = updateState((s) => {
       const job = s.jobs[key];
       if (!job) throw new Error(`unknown job: ${key}`);
+      // A stop counts once, for the step the job waits for. With no step it is a first read's, or one on a job that no helper holds.
+      if (step !== openStep(job) || job.status === 'submitted') return { ok: false, why: 'step_over', next: NOT_ITS_STEP };
       // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
       // else the job's own link (its form page, or the first-read link when no form page is stored yet).
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
@@ -1387,8 +1397,8 @@ const commands = {
       // own error on a form still open). Anything else: nobody knows, so it is never sent again on its own.
       const known = kind === 'captcha' || typeof flags['not-sent'] === 'string';
       const unknown = Boolean(job.mayAt) && !known;
-      if (known) markNotSent(s, job);
-      if (kind === 'captcha' && flags.filled === true) keepPlace(s, job); // the person submits it
+      if (known) markNotSent(job);
+      if (step && kind === 'captcha' && flags.filled === true) leaveFilled(job, step); // the person submits it
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
       else if (kind === 'no_chrome_tools') {
@@ -1427,11 +1437,13 @@ const commands = {
       if (unknown) { markUnknown(job); return { parked: 'sent_unknown', next: 'nothing is sent again: tell the person you can\'t tell if it went out. ' + parkNext(['sent_unknown'], key) }; }
       return kind === 'captcha' && flags.filled === true ? { fillReady: kind } : { parked: kind };
     });
+    if (r.ok === false) return out(r, 4);
+    releaseStage(key);
     return out({ ...r, batchClosed: closed });
   },
   async unpark([key]) {
     return out(updateState((s) => {
-      if (s.jobs[key].unknownSend) markNotSent(s, s.jobs[key]); // the person looked: it did not go out
+      if (s.jobs[key].unknownSend) markNotSent(s.jobs[key]); // the person looked: it did not go out
       unpark(s.jobs[key]);
       if (s.jobs[key].noChromeTools) {
         s.jobs[key].noChromeTools = false;
@@ -1860,13 +1872,14 @@ const commands = {
       const mode = batch.batchMode(s) === 'unattended' ? 'unattended' : 'attended';
       const job = s.jobs[place.key];
       const res = maySubmit(s, readProfile(), loadOverlay(), place.key, hash, batch.isActive(Date.now(), s), { mode, filled });
-      if (res.ok) authorize(s, job, { by: mode === 'attended' ? 'your yes' : 'sending automatically' }); // the one pass: a second check or a second handout is refused
+      if (res.ok) authorize(job, { by: mode === 'attended' ? 'your yes' : 'sending automatically' }); // the one pass: a second check or a second handout is refused
       if (res.why === 'step_over') return { ...res, next: STEP_OVER };
       if (res.why === 'sending_paused') return { ...res, next: 'leave the form as it is, do not click submit, and return status "paused"' };
       return res.why === 'form_differs' ? formDiffers(job, res) : res;
     });
-    const done = (loadState().handouts || []).findLast((h) => h.step === step);
-    if (done) releaseStage(done.key);
+    const s = loadState();
+    const done = (s.handouts || []).findLast((h) => h.step === step);
+    if (done && [null, step].includes(openStep(s.jobs[done.key] || {}))) releaseStage(done.key); // never the copy that a later step staged
     return out(r, r.ok ? 0 : 4);
   },
   // What went out: every send with its outcome, or, for one job, each field of the form with its value and where it came from (`mine`: the
@@ -1874,8 +1887,9 @@ const commands = {
   async sent([key]) {
     const s = loadState();
     if (!key) return out({ sent: sentList(s), next: 'one application in full: J sent <key>' });
-    const rec = readRecord(((s.jobs[key] || {}).send || {}).step);
-    return rec ? out(rec) : out({ error: 'no form of this job passed the last check, so there is no record of one' }, 2);
+    const { step, outcome, outcomeAt = null, confirmation = null } = (s.jobs[key] || {}).send || {};
+    const rec = readRecord(step);
+    return rec ? out({ ...rec, outcome, outcomeAt, confirmation }) : out({ error: 'no form of this job passed the last check, so there is no record of one' }, 2);
   },
   // The person's "pause" and "go on", in their words. A pause works at any moment, also while a form is filled: its last check then says no.
   async sending([sub, ...words]) {
@@ -1915,7 +1929,7 @@ const commands = {
       if (r.unknown) return out({ error: `unknown job: ${key}` }, 2);
       if (r.skipped) return out(SKIPPED_NO_FILL, 4);
       if (r.none) return out({ staged: null, note: 'this form takes no file' });
-      if (r.line) return out({ staged: null, line: r.line, next: `do not submit without the file: J stop ${key} --kind upload_blocked` });
+      if (r.line) return out({ staged: null, line: r.line, next: `do not submit without the file: J stop ${key} --step <step> --kind upload_blocked` });
       return out({ staged: r.path, name: r.name, next: `upload exactly this path, then J uploads unstage ${key}` });
     }
     if (sub === 'unstage') {

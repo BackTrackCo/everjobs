@@ -322,7 +322,8 @@ export function companyTitleKey(job) {
 // read the new text, so its rev for the old hash counts while the hash is still the one that read made. Any later change drops it.
 const readSince = (job, rev) => Boolean(job.reviewRead && job.reviewRead.readFrom && job.reviewRead.readFrom.from === rev && job.reviewRead.readFrom.to === job.hash);
 
-export function applyOps(ops, after = () => {}) {
+// `check` reads the state before an op changes it, and `after` once it has.
+export function applyOps(ops, after = () => {}, check = () => {}) {
   if (!Array.isArray(ops)) throw new Error('ops must be a JSON array of op objects');
   return updateState((state) => {
     // A review of text that changed since it was read is superseded: none of that job's ops in the hand-in land (its rank, its
@@ -345,7 +346,7 @@ export function applyOps(ops, after = () => {}) {
     });
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
-    for (const op of live) applyOp(copy, op);
+    for (const op of live) { check(copy, op); applyOp(copy, op); }
     for (const op of live) { applyOp(state, op); after(state, op); }
     return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
