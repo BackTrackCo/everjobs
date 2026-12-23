@@ -139,7 +139,7 @@ function rebuildForm(s, j, profile, answers) {
   if (!j.sheet) return;
   const filled = said(j.sheet);
   j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
-  if (j.status !== 'shortlisted' || j.sheet.payAgain) checkJobSheet(j, null, profile);
+  if (j.status !== 'shortlisted' || j.sheet.writerAgain) checkJobSheet(j, null, profile);
   if (said(j.sheet) !== filled) j.fillReady = null;
 }
 

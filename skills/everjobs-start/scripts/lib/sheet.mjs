@@ -227,7 +227,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
-  let payAgain = false;
+  let writerAgain = false; // a reading to make again, or a field nobody read on a job past its preparation
   for (const q of questions) {
     if (unread(q)) {
       if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
@@ -359,7 +359,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         // Optional pay stays blank. A pay picked before the note or the posting changed goes back to the writer. `null`: the note gives none to ask for.
         if (!q.required) continue;
         if (!seenRequired(q)) { unanswered.push(ask('the form read did not show that pay is required, so none is put there unasked', { about: 'I could not see if this form requires it' })); continue; }
-        if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
+        if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); writerAgain = true; continue; }
         const hold = payHold(q, m.pay);
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
@@ -425,7 +425,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     }
     fields.push({ ...field, value, ...(m && m.source === 'phone' ? { kind: 'phone' } : {}), ...(from ? { from } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(writerAgain ? { writerAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }

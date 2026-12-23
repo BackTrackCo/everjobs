@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mj
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, sendBackToWriter, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -384,7 +384,7 @@ const PAY_NEXT = 'the writer reads the pay for each form from the note. First ha
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 // The note changed: the forms whose pay rests on it go back to the writer.
 const payAgain = () => {
-  const keys = updateState((s) => repickPay(s, readProfile()));
+  const keys = updateState((s) => sendBackToWriter(s, readProfile()));
   const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && payStale(j, readProfile())).map((j) => j.company);
   return { ...(keys.length ? { payAgain: keys, next: PAY_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_PAY}` } : {}) };
 };
@@ -1157,7 +1157,7 @@ const commands = {
       writeJsonAtomic(profileFile(), next);
       if (wanted) addToNote(payLine(wanted));
       const r = updateState((s) => {
-        repickPay(s, next);
+        sendBackToWriter(s, next);
         const job = s.jobs[keys[0]];
         if (!job || !job.questions) throw new Error('no prepared sheet for that job');
         const sheet = buildSheet({ job, questions: job.questions, profile: next, answers: loadAnswers().entries, drafts: job.drafts || {} });
@@ -1190,7 +1190,7 @@ const commands = {
     if (flags['submit-now'] === true) for (const k of list) if (st.jobs[k].fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
     const oldPay = flags['submit-now'] === true ? list.filter((k) => payStale(st.jobs[k], readProfile())) : [];
     if (oldPay.length) {
-      updateState((s) => repickPay(s, readProfile(), { notSent: oldPay }));
+      updateState((s) => sendBackToWriter(s, readProfile(), { notSent: oldPay }));
       return out({ error: `nothing is sent: the note or the posting changed the pay after ${oldPay.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the pay as it is now, and then waits for the person again`, why: 'sheet_changed', next: PAY_NEXT }, 4);
     }
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
@@ -2769,7 +2769,7 @@ const commands = {
     // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
     if (plan[id].work) { const jb = plan[id].jobs[0]; writeJsonAtomic(profileFile(), withWorkNote(readProfile(), loadState().jobs[jb.key] || { company: jb.company }, jb.label, value)); }
     const left = updateState((s) => {
-      repickPay(s, readProfile());
+      sendBackToWriter(s, readProfile());
       refreshSheets(s, readProfile());
       delete s.factPlan[id];
       return r.jobs.map((k) => ({ key: k, missing: ((s.jobs[k] && s.jobs[k].sheet && s.jobs[k].sheet.unanswered) || []).length }));
