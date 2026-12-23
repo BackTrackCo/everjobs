@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -91,7 +91,8 @@ test('the first report line says what was searched, with its source', () => {
 
 // ---- facts and EEO hold at their trigger ---------------------------------
 test('a missing form fact holds only its job as needs_facts, names what is missing, and resumes after the answer', () => {
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/60', status: 'prepared', company: 'Globex' });
+  // the writer has read the work question and left it out
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/60', status: 'prepared', company: 'Globex', fieldMap: fieldMapOf({ ...TEST_SOURCES, 'Are you legally authorized to work in the US?': null }) });
   const other = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/61', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; s.jobs[other.key] = other; });
