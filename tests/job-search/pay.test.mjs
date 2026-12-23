@@ -16,12 +16,11 @@ const { writingHold } = await import(`${S}apply.mjs`);
 const J = (...a) => runJobs(home, a);
 
 const NOTE = 'Backend roles in Toronto. I want 150k CAD base.';
-const CAD = { currency: 'CAD' };
 const FIELD = { id: 'pay', label: 'What are your salary expectations?', required: true, type: 'input_text' };
-// What the writer gives for a field: the answer as it goes on the form, its unit, and the reason the person sees.
-const says = (amount, over = {}) => ({ value: `${amount} CAD`, ...CAD, reason: 'your number; no pay is posted', ...over });
+// What the writer gives for a field: the answer as it goes on the form, and the reason the person sees.
+const says = (amount, over = {}) => ({ value: `${amount} CAD`, reason: 'your number; no pay is posted', ...over });
 
-test('the pay the writer picked goes on the form only when the form itself agrees: one of its own choices, and no other currency than its label names', () => {
+test('the pay the writer picked goes on the form as it is, or as one of the form\'s own choices; when the writer asks, the person is asked', () => {
   const on = (pay, q = {}) => {
     const job = mkJob({ key: 'k', status: 'prepared', fieldMap: { pay: { source: 'wanted_pay', pay, by: sheets.mapContext(mkJob({ key: 'k' })).pay } } });
     const { fields: [f], unanswered: [u] } = sheets.buildSheet({ job, questions: [{ ...FIELD, ...q }], profile: {}, answers: [] });
@@ -30,17 +29,12 @@ test('the pay the writer picked goes on the form only when the form itself agree
   const list = { type: 'multi_value_single_select', options: ['Under $140,000', '$140,000 - $160,000', 'Negotiable'] };
   assert.equal(on(says(150000, { value: list.options[1] }), list), '$140,000 - $160,000');
   for (const value of ['$140,000 to $160,000', '150000 CAD']) assert.equal(on(says(150000, { value }), list)[0], true, `"${value}" is no choice of this form`);
-  for (const label of ['Desired salary (CAD)', 'Desired salary in $', 'Salary, USD or CAD', 'Desired salary']) assert.equal(on(says(150000), { label }), '150000 CAD', label);
-  for (const label of ['Desired salary (USD)', 'Desired salary in €', 'Desired salary in USD ($)']) assert.match(on(says(150000), { label })[1], /another currency than the one in your note/, label);
-  // the answer itself names a currency, with a "$" beside it or not: it must be the one the writer picked the pay in
-  for (const value of ['150000 USD', '$150,000 USD']) assert.match(on(says(150000, { value }), { label: 'Desired salary (CAD)' })[1], /another currency than the one in your note/);
-  // a number whose currency the writer did not say
-  for (const value of ['150000', '150000 USD']) assert.match(on({ value }, { label: 'Desired salary (USD)' })[1], /which currency/);
+  // the writer read the question: code does not hold its answer over a currency
+  for (const value of ['150000', '$150,000 CAD (about $110,000 USD)']) assert.equal(on({ value }, { label: 'Desired salary (USD)' }), value);
   // their words can give an answer with no number
   assert.equal(on({ value: 'Negotiable', reason: 'you never give a number' }, list), 'Negotiable');
-  assert.equal(on({ value: 'Negotiable' }, { label: 'Desired salary (USD)' }), 'Negotiable');
   assert.match(on({ ask: 'this job lists pay for two places' })[1], /two places/);
-  for (const nothing of [undefined, {}, '150000', { currency: 'CAD' }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
+  for (const nothing of [undefined, {}, '150000', { reason: 'your number' }]) assert.equal(on(nothing)[0], true, JSON.stringify(nothing));
 });
 
 // ---- through the commands ------------------------------------------------------------------------------------------------------------------
@@ -261,7 +255,6 @@ test('a pay whose currency is unclear is asked once for every form, and the answ
   const card = J('ask', 'facts').json;
   assert.equal(card.cards ? card.cards.flatMap((c) => c.questions).length : card.questions.length, 1, 'one question, though two forms need it');
   const id = Object.keys(store.loadState().factPlan)[0];
-  assert.match(J('facts', 'answer', id, '$150k base').json.error, /currency code/);
   assert.equal(J('facts', 'answer', id, '150k CAD base').code, 0);
   assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
   round(usual);

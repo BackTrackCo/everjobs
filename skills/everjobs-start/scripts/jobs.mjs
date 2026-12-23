@@ -36,7 +36,6 @@ import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
-import { amountsIn, saysCurrency } from './lib/values.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -376,15 +375,12 @@ function releaseStage(key) {
   });
 }
 
-// A pay is read once, by the main session, when the person gives it. Code only wants the currency there.
+// What the main session does about a pay whose currency the writer could not tell.
 const CURRENCY = 'Read the currency from the person\'s words and what you know of them, and put its code beside their words ("$" is many): "80,000 euros (EUR)", or "$150k (USD)" for a person in the US who looks for jobs in the US. Say in your next reply or report which one you took ("I read your $150k as US dollars"). Ask only when it is unclear, as for a person in Canada who applies in the US';
 // Pay has one place, the note. Its line says what they answered, in their words.
-const payLine = (words) => {
-  if (amountsIn(words).length && !saysCurrency(words)) throw new Error(`this pay has no currency code. ${CURRENCY}`);
-  return `Pay to ask for on forms: ${String(words).trim()}`;
-};
+const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
-const PAY_NEXT = 'the writer reads the pay for each form from the note: run J write-prompt --round and follow its next';
+const PAY_NEXT = 'the writer reads the pay for each form from the note. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 // The note changed: the forms whose pay rests on it go back to the writer.
 const payAgain = () => {

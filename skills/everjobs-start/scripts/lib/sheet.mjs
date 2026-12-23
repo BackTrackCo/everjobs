@@ -10,7 +10,6 @@ import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
-import { amountsIn, currenciesIn } from './values.mjs';
 import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
@@ -160,15 +159,12 @@ export function payStale(job, profile) {
 // A pick rests on where the job was found and on whether a referrer is on file (not on the referrer's name).
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
 
-// Why the pay that the writer picked for a field (writing.mjs PAY_RULE) cannot go on the form, or null: the writer says what the person must settle, it gave no
-// answer or one that is not a choice of this form, or a number whose currency nobody named or that the label or the answer itself contradicts.
+// Why the pay that the writer picked for a field (writing.mjs PAY_RULE) cannot go on the form, or null: the writer says what the person must settle, or it gave
+// no answer or one that is not a choice of this form. The writer reads the note, the posting and the question, so code does not judge its number.
 const payHold = (q, p) => {
   if (p?.ask) return String(p.ask);
   if (!p?.value || (q.options?.length && !q.options.includes(p.value))) return 'I could not match this field to the pay in your note';
-  if (!amountsIn(p.value).length) return null;
-  if (!p.currency) return 'I could not tell which currency this pay is in';
-  const [asked, given] = [q.label, p.value].map((t) => currenciesIn(t).map((c) => c.includes(p.currency)));
-  return given.every(Boolean) && (!asked.length || asked.some(Boolean)) ? null : 'this form asks for another currency than the one in your note';
+  return null;
 };
 
 export { checkDraft };

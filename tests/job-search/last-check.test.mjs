@@ -102,6 +102,20 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   J('batch', 'close');
 });
 
+test('an optional answer that nobody could read back goes out, and the report says that it was not read', async () => {
+  const { job } = await jobOn(26, [...FIELDS, { id: 'cover', label: 'Cover letter' }], { ...ANSWERS, cover: 'Dear team.' });
+  job.sheet.fields.find((f) => f.id === 'cover').tag = 'new_writing';
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  assert.equal(may(h, t, { read: t.read().map(({ value, ...f }) => (f.id === 'cover' ? f : { ...f, value })) }).code, 0);
+  await t.submit();
+  assert.equal(J('ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted', step: h.step, confirmation: 'Thank you for applying' }])).code, 0);
+  J('batch', 'close');
+  assert.match(J('report').stdout, /"Cover letter": Dear team\. \(written for this job; I could not read this box back/);
+});
+
 test('a required field left blank is filled again once; the second time the job waits for the person', async () => {
   const { form, job } = await jobOn(2);
   load([job]);

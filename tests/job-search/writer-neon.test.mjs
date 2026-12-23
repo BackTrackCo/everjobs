@@ -836,6 +836,6 @@ test('the paid writer gets the whole note with a form, and a part that leaves ou
   };
   const bare = handIn('wanted_pay');
   assert.deepEqual([bare.code, bare.json.fallback], [4, 'parse']);
-  assert.equal(handIn({ source: 'wanted_pay', pay: { value: '150000', currency: 'CAD', reason: 'your number' } }).code, 0);
+  assert.equal(handIn({ source: 'wanted_pay', pay: { value: '150000', reason: 'your number' } }).code, 0);
   assert.equal(store.loadState().jobs[j.key].sheet.fields[0].value, '150000');
 });

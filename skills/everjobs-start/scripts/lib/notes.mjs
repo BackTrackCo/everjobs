@@ -43,7 +43,7 @@ export const NOTES = [
     'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
   ] },
   { id: 10, lines: [
-    'Before I send a form, I now read it back and compare every field with what you approved. A site may write your city its own way, such as with its country: I send it only when both name the same place. If anything else differs, or I could not read all of it, I do not send it.',
+    'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
     'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. The writer (Claude Opus or, with paid writing, Tenjin’s writer) now gets your whole note about the search with every form.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
     `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
