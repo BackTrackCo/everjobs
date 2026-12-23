@@ -14,6 +14,7 @@ const sets = await import(`${S}sets.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const report = await import(`${S}report.mjs`);
 const { workList } = await import(`${S}work.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');
 // a person who named no limit (with no rule saved the default applies)
@@ -25,8 +26,8 @@ const reset = () => {
   ov.addRule({ effect: 'period_max', value: 'none', words: 'no limit' }); // a named no limit
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
 };
-// n planned jobs, job 1 the best fit
-const seed = (n) => store.updateState((s) => { for (let i = 1; i <= n; i++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'reviewed', mark: 'fit', fit: 100 - i, company: `Co${i}` }); s.jobs[j.key] = j; } });
+// n planned jobs, read for this profile, job 1 the best fit
+const seed = (n, p = profile) => store.updateState((s) => { for (let i = 1; i <= n; i++) { const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, status: 'reviewed', mark: 'fit', fit: 100 - i, company: `Co${i}`, wantsFor: wantsVersion(p) }); s.jobs[j.key] = j; } });
 const run = (p = profile) => prep.prepareInCode({ fetch: null, profile: p });
 const inSet = () => Object.values(store.loadState().jobs).filter((j) => ['shortlisted', 'prepared', 'apply_ready'].includes(j.status));
 const nums = (jobs) => jobs.map((j) => Number(j.key.split('/').pop())).sort((a, b) => a - b);
@@ -99,7 +100,7 @@ test('attended: a job that waits for a yes keeps its slot until the person was a
 
 test('an auto mode: a job that needs the yes frees its slot at once; a sure fit that does not holds it', async () => {
   reset();
-  seed(12);
+  seed(12, auto);
   await run(auto);
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status === 'shortlisted') { j.status = 'apply_ready'; j.sheet = { hash: 'h', passed: true, fields: [] }; j.mark = Number(j.key.split('/').pop()) <= 6 ? 'fit' : 'possible'; } });
   await run(auto);

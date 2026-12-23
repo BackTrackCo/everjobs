@@ -13,6 +13,7 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
+const { wantsVersion } = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -162,7 +163,7 @@ test('auto: the count limits the applications of one period; the rest wait and n
   ap.recordConsent(s, auto, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
-  for (const j of jobs) j.fit = 90;
+  for (const j of jobs) Object.assign(j, { fit: 90, wantsFor: wantsVersion(auto) });
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
     const r = next(o);

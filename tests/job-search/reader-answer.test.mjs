@@ -90,6 +90,19 @@ test('an exception that is added and then taken back: each edit asks for a new a
   }
 });
 
+test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and never sees them', () => {
+  const hold = (key, warning) => ({ op: 'warn', key, warning, hold: true });
+  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'prepare' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
+  const j = start('Backend roles.', { warnings: ['not confirmed open'] });
+  say('Show me Series A applications before you send them.');
+  read(j.key, 'Series A: they want to see it', 'recruiter post');
+  assert.deepEqual(job(j.key).holdWarnings.toSorted(), ['Series A: they want to see it', 'recruiter post']);
+  J('ops', JSON.stringify([hold(j.key, 'the page asks for a fee')])); // the parent, from the live form page
+  say('Apply automatically in Toronto.');
+  assert.deepEqual(read(j.key, 'recruiter post'), ['not confirmed open']);
+  assert.deepEqual(job(j.key).holdWarnings.toSorted(), ['recruiter post', 'the page asks for a fee']);
+});
+
 test('a stopped job, one left alone and one that is only shown fill no place of the number they asked for', async () => {
   const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
   const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };

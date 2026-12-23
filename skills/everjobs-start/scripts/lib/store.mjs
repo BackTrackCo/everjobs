@@ -327,6 +327,25 @@ export function companyTitleKey(job) {
   return `${normLabel(job.company)}|${normLabel(job.title)}`;
 }
 
+// The holds a read gave go with its verdict, or a hold for words the person took back would never end. A hold from anywhere else stays: a
+// reader never sees the page that a scam sign was found on. `readHolds` names the ones of the last read (a job from before it has none, and keeps all).
+const holdOf = (op) => String(op.warning).slice(0, 120);
+function replaceReadHolds(state, live, land) {
+  const ranked = new Set(live.filter((o) => o.op === 'rank').map((o) => o.key));
+  for (const key of ranked) {
+    const j = state.jobs[key];
+    const old = j.readHolds || [];
+    if (old.length) for (const list of ['warnings', 'holdWarnings']) j[list] = (j[list] || []).filter((w) => !old.includes(w));
+    delete j.readHolds;
+  }
+  land();
+  for (const o of live.filter((x) => x.op === 'warn' && x.hold === true)) {
+    const j = state.jobs[o.key];
+    const rest = (j.readHolds || []).filter((w) => w !== holdOf(o));
+    j.readHolds = ranked.has(o.key) ? [...rest, holdOf(o)] : rest;
+  }
+}
+
 // The name of one read of a job: the text and the wants that `J review show` gave. The answer brings it back, so a late reply never counts for
 // words it did not read.
 export const readRev = (hash, wants) => `${hash}.${wants}`;
@@ -358,7 +377,7 @@ export function applyOps(ops) {
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
     for (const op of live) applyOp(copy, op);
-    for (const op of live) applyOp(state, op);
+    replaceReadHolds(state, live, () => { for (const op of live) applyOp(state, op); });
     return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
 }

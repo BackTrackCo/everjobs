@@ -12,6 +12,7 @@ const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const { contentHash, mergeJobs } = await import(`${S}dedupe.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const qs = await import(`${S}questions.mjs`);
@@ -33,7 +34,7 @@ const QUESTIONS = [{ label: 'First name', required: true, type: 'input_text' }, 
 const questionsFile = () => { const f = path.join(home, 'q.json'); fs.writeFileSync(f, JSON.stringify(QUESTIONS)); return f; };
 
 test('a job at its own link is planned, and its prepare_due item carries the link', async () => {
-  const a = ownLink(1);
+  const a = ownLink(1, { wantsFor: wantsVersion(PROFILE) });
   reset([a]);
   assert.deepEqual(work.plannedJobs(store.loadState(), PROFILE, empty, NOW).map((j) => j.key), [a.key]);
   await prep.prepareInCode({ fetch: null, profile: PROFILE });
