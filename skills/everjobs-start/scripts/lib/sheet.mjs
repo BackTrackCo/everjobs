@@ -41,7 +41,7 @@ const askedByWords = (m, q) => (!m || m.source === 'sensitive') && AGREEMENT.tes
 const attestAsked = (job, profile, overlay) => isFillOnly({ ...job, submitNow: null }, overlay, profile);
 // The form showed that it requires this field. A field with no seen mark (unknownIsRequired) still needs an answer before the fill, but
 // nothing is ticked or put there on the ground that the form requires it.
-export const seenRequired = (q) => q.required === true && !q.requiredUnknown;
+const seenRequired = (q) => q.required === true && !q.requiredUnknown;
 // Send automatically's terms permission, the one rule for a legal box the person has not answered: true ticks a box the form requires,
 // false leaves an optional one (marketing emails, keeping their data) empty, null (off, a fill-only job, or a mark nobody saw) leaves it to
 // the person.

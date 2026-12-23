@@ -15,7 +15,6 @@ const money = await import(`${S}money.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const prep = await import(`${S}prepare.mjs`);
-const { graph } = await import(`${S}graph.mjs`);
 const prefs = await import(`${S}prefs.mjs`);
 const J = (...a) => runJobs(home, a);
 const profile = { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', frequency: 'daily', search: { role: 'engineer', place: 'Berlin' } };
@@ -825,61 +824,18 @@ test('with no first name saved, the Neon parts and the gap check leave out the s
   }
 });
 
-test('the paid writer reads a new pay field without the note, and its answer is taken as whole; only the next part carries the note, and that one must bring the pay', async () => {
+test('the paid writer gets the whole note with a form, and a part that leaves out the pay a form requires goes to Opus', async () => {
   const j = await fresh('ready', ['writing'], { questions: [text('Desired salary')], fieldMap: {} });
   prefs.setNote('I want 150k CAD base. I was laid off at Globex.');
-  const part = () => J('write-prompt', '--round').json.parts[0];
-  const handIn = (id, read) => {
+  const [part] = J('write-prompt', '--round').json.parts;
+  assert.match(part.prompt, /laid off at Globex/);
+  const handIn = (read) => {
     const file = path.join(home, 'pay-part.json');
     fs.writeFileSync(file, JSON.stringify({ map: { [j.key]: { 'Desired salary': read } }, answers: {} }));
-    return J('write-result', '--round', '--result', file, '--part-id', id, '--writer', 'neon', '--spent', '1000');
+    return J('write-result', '--round', '--result', file, '--part-id', part.id, '--writer', 'neon', '--spent', '1000');
   };
-  const first = part();
-  assert.doesNotMatch(first.prompt, /laid off at Globex/);
-  const read = handIn(first.id, 'wanted_pay');
-  assert.deepEqual([read.code, read.json.payAgain], [0, [j.key]], read.stdout);
-  const second = part();
-  assert.match(second.prompt, /laid off at Globex/);
-  const bare = handIn(second.id, 'wanted_pay');
-  assert.deepEqual([bare.code, bare.json.fallback], [4, 'parse'], 'the note was there and no pay came back');
-  assert.equal(handIn(second.id, { source: 'wanted_pay', pay: { value: '150000', currency: 'CAD', reason: 'your number' } }).code, 0);
+  const bare = handIn('wanted_pay');
+  assert.deepEqual([bare.code, bare.json.fallback], [4, 'parse']);
+  assert.equal(handIn({ source: 'wanted_pay', pay: { value: '150000', currency: 'CAD', reason: 'your number' } }).code, 0);
   assert.equal(store.loadState().jobs[j.key].sheet.fields[0].value, '150000');
-});
-
-for (const [when, order] of [['the part with the pay fields comes first', [0, 1]], ['the part with the pay fields comes last', [1, 0]]]) test(`a round in two paid parts, ${when}: nothing asks for a new prompt while a part is open, and then only the pay forms go back, in one call`, async () => {
-  await fresh('ready', ['writing']);
-  const forms = Array.from({ length: 40 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i + 1}`, status: 'shortlisted', questions: [text(i < 5 ? 'Desired salary' : 'Why this team?')], fieldMap: {} }));
-  store.updateState((s) => { s.jobs = Object.fromEntries(forms.map((j) => [j.key, j])); });
-  await prep.prepareInCode({ fetch: null, profile });
-  const { parts } = J('write-prompt', '--round').json;
-  assert.equal(parts.length, 2);
-  const keysOf = (p) => forms.map((j) => j.key).filter((k) => p.prompt.includes(`"${k}"`));
-  const handIn = (p) => {
-    const file = path.join(home, `${p.id}.json`);
-    const pay = (k) => forms.findIndex((j) => j.key === k) < 5;
-    fs.writeFileSync(file, JSON.stringify({ map: Object.fromEntries(keysOf(p).map((k) => [k, pay(k) ? { 'Desired salary': 'wanted_pay' } : { 'Why this team?': 'none' }])), answers: Object.fromEntries(keysOf(p).filter((k) => !pay(k)).map((k) => [k, { 'Why this team?': 'I like compilers.' }])) }));
-    const r = J('write-result', '--round', '--result', file, '--part-id', p.id, '--writer', 'neon', '--spent', '1000');
-    assert.equal(r.code, 0, r.stdout);
-    return r.json;
-  };
-  const [first, last] = order.map((i) => parts[i]);
-  const early = handIn(first);
-  assert.equal(early.payAgain, undefined);
-  assert.ok(early.next.includes(last.id) && !early.next.includes('write-prompt'), early.next);
-  const wants = forms.slice(0, 5).map((j) => j.key);
-  assert.deepEqual(handIn(last).payAgain, wants, 'the last part speaks for the whole round');
-  const again = J('write-prompt', '--round').json.parts;
-  assert.deepEqual(again.map(keysOf), [wants]);
-});
-
-test('the writing month counts the second call that a new form with a required pay takes, by the chance that a round has one', () => {
-  const w = graph().prices.writing;
-  const was = w.requiredPayShare.value;
-  const month = (share) => { w.requiredPayShare.value = share; return prices.featureMonths({ frequency: 'daily' }, { rules: [], lessons: [] }, Date.now()).writing; };
-  try {
-    const [none, some, every] = [month(0), month(was), month(1)];
-    const call = prices.writerJobCents({ applications: 1, extraInTokens: writing.promptExtraTokens(undefined, { applications: 1 }) });
-    assert.ok(Math.abs(every - none - 30 * call) < 1, 'with a pay on every form, one more call a day');
-    assert.ok(some > none && some < every);
-  } finally { w.requiredPayShare.value = was; }
 });

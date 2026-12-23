@@ -146,9 +146,7 @@ const writingRound = (jobs, extraIntros = 0) => writerJobCents({
   applications: jobs * writer().newWritingShare.value,
   intros: writer().introsPerRound.value + extraIntros,
   extraInTokens: promptExtraTokens() + extraIntros * Math.ceil(WRITER_TEXT_KEEP / 4),
-}) + payCall(jobs);
-// The second call of a round, for all its new forms that require a pay: its cost times the chance that the round has one.
-const payCall = (jobs) => (1 - (1 - writer().requiredPayShare.value) ** jobs) * writerJobCents({ applications: 1, extraInTokens: promptExtraTokens(undefined, { applications: 1 }) });
+});
 export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const m = model();
   const rounds = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(frequencyOf(profile))));

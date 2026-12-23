@@ -80,14 +80,11 @@ test('the result must pass the draft checks before it can enter a sheet', () => 
   assert.equal(w.parseWritingResult('{}', qs, profile).problems.why[0], 'no draft returned');
 });
 
-test('a writing limit from an import reaches the writer prompt through the writing rules, and the note does not', () => {
+test('a writing limit from an import reaches the writer prompt through the writing rules', () => {
   const LIMIT = 'Use my words only for free text. Do not draft new answers.';
   fs.rmSync(paths.writingRulesPath(), { force: true });
   const none = w.buildRoundRequest({ sheets: [{ job, fields: qs }], profile });
   assert.doesNotMatch(none.prompt, /Use my words only/);
-  const noteFile = path.join(homeDir, 'note.txt'); fs.writeFileSync(noteFile, LIMIT);
-  runJobs(homeDir, ['prefs', 'set', '--file', noteFile]); // the note is read by the matching check only
-  assert.doesNotMatch(w.buildRoundRequest({ sheets: [{ job, fields: qs }], profile }).prompt, /Use my words only/, 'the note never reaches the writer');
   const added = runJobs(homeDir, ['writing', 'rules', 'add', '--words', LIMIT]);
   assert.equal(added.code, 0, added.stdout);
   assert.equal(added.json.added, true);

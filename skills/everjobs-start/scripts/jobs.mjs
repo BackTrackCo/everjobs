@@ -18,7 +18,7 @@ import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, 
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, carriesNote, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, seenRequired, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -260,7 +260,7 @@ function roundGaps(st, r, work) {
     for (const q of x.fields) if (q.required && empty(ans[q.id])) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
     const mp = byId(r.map[x.key], asked);
     for (const q of x.map) if (!Object.hasOwn(mp, q.id)) gaps.push(`${name(x.key)}: "${q.label}" is not mapped`);
-    for (const q of x.map) if (q.pay && q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && mp[q.id].pay === undefined))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
+    for (const q of x.map) if (q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && mp[q.id].pay === undefined))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
     // a field mapped to `none` that the prompt asked to write as free text, or to `work`, needs its answer (null says it cannot answer); a
     // dropdown left for the person needs none
     for (const q of x.map) if (((mp[q.id] === 'none' && q.needsAnswer) || mp[q.id] === 'work') && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
@@ -271,11 +271,10 @@ function roundGaps(st, r, work) {
 }
 // What one part of a round asks of its writer, as plain data: kept when the prompts are made, so a result is checked against the work its own
 // part was sent, not against the pending list that gets shorter as parts are saved. `saw` is what the readings of each job's form rest on, as this
-// prompt showed it (sheet.mjs mapContext): a prompt that did not carry the person's note saw no pay.
+// prompt showed it (sheet.mjs mapContext).
 function partRecord(w) {
-  const noted = carriesNote(w.sheets);
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: { ...x.mapContext, ...(noted ? {} : { pay: null }) }, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: noted && seenRequired(q) })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.mapContext, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q) })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
@@ -1601,18 +1600,9 @@ const commands = {
         // Only checked answers count as drafts. The full settled spend still belongs to this call.
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
-        const done = { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}) };
-        // A new prompt carries every form that still waits, so it comes only after the last part: else the forms of an open part are written, and
-        // paid for, twice. The last part speaks for all of them.
-        const parts = s.roundParts.issued.filter((p) => p.issue === issued.issue);
-        const open = parts.filter((p) => !p.done).map((p) => p.id);
-        if (open.length) return { ...done, next: `hand in the other parts of this round first: ${open.join(', ')}` };
-        const read = [...new Set(parts.flatMap((p) => p.work.sheets.map((x) => x.key)))].filter((k) => (s.jobs[k] || {}).sheet);
-        // A pay field read for the first time: its form goes back to the writer once more, now with the note.
-        const again = read.filter((k) => s.jobs[k].needsWriting && s.jobs[k].sheet.payAgain);
         // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
-        const noPay = read.some((k) => (s.jobs[k].sheet.unanswered || []).some((u) => u.factKey === WANTED_PAY));
-        return { ...done, ...(again.length ? { payAgain: again } : {}), ...(again.length || noPay ? { next: [again.length ? PAY_NEXT : null, noPay ? NO_PAY : null].filter(Boolean).join('. Also: ') } : {}) };
+        const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
+        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: NO_PAY } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {

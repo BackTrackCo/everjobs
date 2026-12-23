@@ -48,7 +48,7 @@ test('the pay the writer picked goes on the form only when the form itself agree
 // ---- through the commands ------------------------------------------------------------------------------------------------------------------
 const profileFile = path.join(home, '.tenjin-skills', 'job-search', 'profile.json');
 const save = (name, value) => { const f = path.join(home, name); fs.writeFileSync(f, typeof value === 'string' ? value : JSON.stringify(value)); return f; };
-const jobAt = (n, salary, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Acme ${n}`, city: 'Toronto', country: 'CA', status: 'shortlisted', mark: 'fit', fit: 90, placeFit: 'yes', fieldMap: { pay: { source: 'wanted_pay' } }, questions: [{ ...FIELD }], salary, ...over });
+const jobAt = (n, salary, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Acme ${n}`, city: 'Toronto', country: 'CA', status: 'shortlisted', mark: 'fit', fit: 90, placeFit: 'yes', fieldMap: {}, questions: [{ ...FIELD }], salary, ...over });
 const put = (...jobs) => store.updateState((s) => { for (const j of jobs) s.jobs[j.key] = j; });
 const jobNow = (j) => store.loadState().jobs[j.key];
 const paid = (j) => (jobNow(j).sheet.fields.find((f) => f.id === 'pay') || {}).value;
@@ -198,55 +198,25 @@ test('a form the person finishes after a bot check stays theirs when the note an
   assert.equal(jobNow(a).status, 'submitted');
 });
 
-// Every prompt that goes out for one form, with a writer that reads the field as `source` and offers a pay each time.
-const PRIVATE = 'I was laid off at Globex';
-const promptsFor = (field, source, over = {}) => {
-  prefs.setNote(`${NOTE} ${PRIVATE}.`);
-  const j = jobAt(1, null, { fieldMap: {}, questions: [{ ...FIELD, ...field }], ...over });
-  put(j);
-  const prompts = [];
-  while (J('work') && jobNow(j).needsWriting) {
-    assert.ok(prompts.length < 3, 'the form goes round and round');
-    prompts.push(J('write-prompt', '--round').json.prompt);
-    const read = source === 'wanted_pay' ? { source, pay: says(150000) } : source;
+test('every form takes the whole note to the writer, once, whatever it asks; only a field that requires the pay they want gets one', () => {
+  prefs.setNote(`${NOTE} I was laid off at Globex.`);
+  for (const [n, label, required, read, want] of [
+    [1, 'Will you pay for your own relocation?', true, 'work', [undefined, 0]],
+    [2, 'Desired salary', false, 'wanted_pay', [undefined, 0]],
+    [3, 'What number would make you move?', true, { source: 'wanted_pay', pay: says(150000) }, ['150000 CAD', 0]],
+    [4, 'Desired salary', true, 'wanted_pay', [undefined, 1]],
+    [5, 'Desired salary', null, { source: 'wanted_pay', pay: says(150000) }, [undefined, 1]],
+  ]) {
+    const j = jobAt(n, null, { questions: undefined });
+    put(j);
+    J('sheet', 'build', j.key, '--questions', save('q.json', [{ ...FIELD, label, required }]));
+    J('work');
+    assert.match(J('write-prompt', '--round').json.prompt, /laid off at Globex/, label);
     const r = J('write-result', '--round', '--result', save('round.json', { map: { [j.key]: { pay: read } }, answers: { [j.key]: { pay: 'Yes.' } } }), ...partId(home));
     assert.equal(r.code, 0, r.stdout);
-    assert.equal(Boolean(r.json.payAgain), jobNow(j).needsWriting, 'the hand-in says when the form needs the writer once more');
+    assert.equal(Boolean(jobNow(j).needsWriting), false, `${label}: one trip`);
+    assert.deepEqual([read === 'work' ? undefined : paid(j), jobNow(j).sheet.unanswered.length], want, `${label}, required ${required}`);
   }
-  return { sent: prompts.map((x) => x.includes(PRIVATE)), pay: paid(j) };
-};
-for (const [label, required, source] of [
-  ['Will you pay for your own relocation?', true, 'work'],
-  ['Do you have experience with pay equity?', true, 'none'],
-  ['What is your current salary?', true, 'other_pay'],
-  ['Desired salary', false, 'wanted_pay'],
-]) test(`the note never leaves with a form that does not require the pay they want: "${label}"${required ? '' : ', optional'}`, () => {
-  assert.deepEqual(promptsFor({ label, required }, source).sent, [false]);
-});
-
-test('a required pay field gets the note only once the writer has read it as one, whatever its words; a pay given without the note never counts', () => {
-  for (const label of ['Desired salary', 'What number would make you move?']) assert.deepEqual(promptsFor({ label }, 'wanted_pay'), { sent: [false, true], pay: '150000 CAD' }, label);
-  assert.deepEqual(promptsFor({ label: 'Desired salary' }, 'wanted_pay', { fieldMap: { pay: { source: 'wanted_pay' } } }), { sent: [true], pay: '150000 CAD' }, 'a field already read as pay takes one trip');
-});
-
-test('a pay field whose required mark nobody saw sends no note and gets no pay', () => {
-  const j = jobAt(1, null, { fieldMap: {}, questions: undefined });
-  put(j);
-  prefs.setNote(`${NOTE} ${PRIVATE}.`);
-  J('sheet', 'build', j.key, '--questions', save('q.json', [{ ...FIELD, required: null }]));
-  J('work');
-  const { prompt } = J('write-prompt', '--round').json;
-  assert.equal(prompt.includes(PRIVATE), false);
-  J('write-result', '--round', '--result', save('round.json', { map: { [j.key]: { pay: { source: 'wanted_pay', pay: says(150000) } } }, answers: {} }), ...partId(home));
-  assert.deepEqual([paid(j), jobNow(j).needsWriting, jobNow(j).sheet.unanswered.map((u) => u.id)], [undefined, false, ['pay']]);
-});
-
-test('a form the writer keeps reading without a pay asks the person after its one trip with the note', () => {
-  const j = jobAt(1, null, { fieldMap: {} });
-  put(j);
-  round(() => undefined);
-  assert.match(round(() => undefined).prompt, /150k/);
-  assert.deepEqual([jobNow(j).needsWriting, jobNow(j).sheet.unanswered.length], [false, 1]);
 });
 
 test('a pay in the note with no currency goes to the main session first, also when nobody is there: with its code in the note the forms go on and nobody is asked', () => {

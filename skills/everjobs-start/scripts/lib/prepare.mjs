@@ -191,7 +191,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };
     res.written++;
-    if (sheet.payAgain) { j.needsWriting = true; continue; } // the note changed while the writer worked, or this prompt did not carry it
+    if (sheet.payAgain) { j.needsWriting = true; continue; } // the note changed while the writer worked
     applyOp(state, { op: 'transition', key, to: 'prepared' });
     checkJobSheet(j, null, profile);
     dropOldYes(state, j);
