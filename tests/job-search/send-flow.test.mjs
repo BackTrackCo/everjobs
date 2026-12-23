@@ -294,6 +294,7 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
+  assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
   assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
   J('batch', 'close');
@@ -323,7 +324,7 @@ test('a fill-only test fill whose fill completes before the bot check stays the 
   const h = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly, h.handout.submit], [a.key, true, true, false], JSON.stringify(h.queue));
   assert.equal(endFill(home, ['fill', 'done'], a.key).code, 0);
-  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', a.key, '--step', h.handout.step, '--kind', 'captcha', '--filled').code, 0, 'the step that filled it still says that a bot check came up');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;

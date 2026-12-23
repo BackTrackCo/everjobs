@@ -560,6 +560,24 @@ test('a late stop of an earlier step leaves the job with the step that fills it 
   J('batch', 'close');
 });
 
+test('a helper that leaves its step out is told so and the round goes on; with the step the same stop ends the round. A first read has no step, also after a helper that died', async () => {
+  const { job } = await jobOn(47);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const none = J('stop', job.key, '--kind', 'no_chrome_tools');
+  assert.deepEqual([none.code, none.json.why, Boolean(store.loadState().batch)], [4, 'no_step', true]);
+  assert.equal(J('stop', job.key, '--step', h.step, '--kind', 'no_chrome_tools').json.batchClosed, true);
+  // the next helper never came back, and the job went to a new first read
+  J('unpark', job.key);
+  store.updateState((s) => { s.jobs[job.key].noChromeTools = false; });
+  J('batch', 'open');
+  nextHandout();
+  store.updateState((s) => { Object.assign(s.jobs[job.key], { status: 'shortlisted', sheet: null }); s.jobs[job.key].inFlight.at = new Date(Date.now() - IN_FLIGHT_MS - 1000).toISOString(); });
+  assert.equal(J('stop', job.key, '--kind', 'captcha').json.parked, 'captcha');
+  J('batch', 'close');
+});
+
 test('an earlier step that sent with no last check, while another one fills: it is recorded, the other one is stopped and all sending pauses', async () => {
   const { form, job, old, h, t } = await twoSteps(44);
   assert.equal(sentOps(old, 'Thanks from the first helper').code, 0);

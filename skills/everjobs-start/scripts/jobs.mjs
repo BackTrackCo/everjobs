@@ -31,7 +31,7 @@ import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/
 import { partsProblems } from './lib/parts.mjs';
 import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
-import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
+import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
@@ -510,7 +510,8 @@ const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(j
 const STEP_OVER = 'this job is no longer handed out to you: do not click submit, and return status "stopped"';
 // A helper's result (a stop, or the page that says it went out) names the step of its handout.
 const stepFlag = (flags) => (flags.step === undefined ? null : String(flags.step));
-const NOT_ITS_STEP = 'nothing is recorded: the job does not wait for this step\'s result. A result of a handed-out form names the step of its own handout; one from a step that is over changes nothing. When its page shows that an application went out, tell the person: code never checked that form';
+const NOT_WAITED = 'nothing is recorded: the job does not wait for this result. When the page shows that an application went out, tell the person at once: it is not the one on record';
+const GIVE_STEP = 'nothing is recorded yet: this form was handed out, so its result names the step of that handout. Give yours (J stop: --step <step>; the submitted op: "step") and run it again';
 const PAUSED_NEXT = 'tell the person, in the words of `say`. Only their own word ends it: J sending resume';
 // The read-back of a filled form: every field of the step's own tab, by its id, with the tab and the page it was read from.
 const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>: [{"id","label","value"}]';
@@ -698,11 +699,12 @@ const commands = {
     if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve')) return out({ error: 'a yes is recorded only with J approve, for the form a card showed' }, 4);
     // An application that went out keeps the employer's confirmation in its record. One with no passed check on file pauses all sending.
-    // It is recorded on the step it names. While a form that passed its last check has no result yet, only its own step gives one.
+    // While a form that passed its last check has no result yet, only its own step gives one.
     const went = (o) => o.op === 'transition' && o.to === 'submitted';
     const r = applyOps(ops, (s, o) => { if (went(o)) markSent(s, s.jobs[o.key], { confirmation: o.confirmation ? String(o.confirmation).slice(0, 500) : null }); }, (s, o) => {
-      const step = went(o) && s.jobs[o.key] && openStep(s.jobs[o.key]);
-      if (step && o.step !== step && (s.jobs[o.key].mayAt || !o.step)) throw new Error(NOT_ITS_STEP);
+      const job = went(o) && s.jobs[o.key];
+      if (job && !o.step && openStep(job)) throw new Error(GIVE_STEP);
+      if (job && o.step && job.mayAt && o.step !== lastStep(s, o.key)) throw new Error(NOT_WAITED);
     });
     const pause = (loadState().sendPause || {}).why === 'unchecked_send' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {};
     Object.assign(r, pause);
@@ -1386,8 +1388,9 @@ const commands = {
     const r = updateState((s) => {
       const job = s.jobs[key];
       if (!job) throw new Error(`unknown job: ${key}`);
-      // A stop counts once, for the step the job waits for. With no step it is a first read's, or one on a job that no helper holds.
-      if (step !== openStep(job) || job.status === 'submitted') return { ok: false, why: 'step_over', next: NOT_ITS_STEP };
+      // A stop is the latest step's. With no step it is a first read's, or one on a job that no helper holds.
+      if (!step && openStep(job)) return { ok: false, why: 'no_step', next: GIVE_STEP };
+      if (job.status === 'submitted' || (step && step !== lastStep(s, key))) return { ok: false, why: 'step_over', next: NOT_WAITED };
       // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
       // else the job's own link (its form page, or the first-read link when no form page is stored yet).
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
@@ -1398,7 +1401,7 @@ const commands = {
       const known = kind === 'captcha' || typeof flags['not-sent'] === 'string';
       const unknown = Boolean(job.mayAt) && !known;
       if (known) markNotSent(job);
-      if (step && kind === 'captcha' && flags.filled === true) leaveFilled(job, step); // the person submits it
+      if (kind === 'captcha' && flags.filled === true) leaveFilled(job); // the person submits it
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
       else if (kind === 'no_chrome_tools') {
@@ -1879,7 +1882,7 @@ const commands = {
     });
     const s = loadState();
     const done = (s.handouts || []).findLast((h) => h.step === step);
-    if (done && [null, step].includes(openStep(s.jobs[done.key] || {}))) releaseStage(done.key); // never the copy that a later step staged
+    if (done && lastStep(s, done.key) === step) releaseStage(done.key); // never the copy that a later step staged
     return out(r, r.ok ? 0 : 4);
   },
   // What went out: every send with its outcome, or, for one job, each field of the form with its value and where it came from (`mine`: the

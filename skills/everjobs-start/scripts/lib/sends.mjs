@@ -16,9 +16,10 @@ import { park, unpark } from './work.mjs';
 // one pass of the last check and its place in the period's number all hang on that id, so nothing of an earlier step counts for a later one.
 export const newStep = () => crypto.randomBytes(4).toString('hex');
 export const jobOfStep = (state, step) => Object.values(state.jobs).find((j) => j.inFlight && j.inFlight.step && j.inFlight.step === step) || null;
+// The job's latest step: a result of an earlier one says nothing about the form that is filled or sent now.
+export const lastStep = (state, key) => ((state.handouts || []).findLast((h) => h.key === key) || {}).step || null;
 // The step whose result a job waits for: the one that fills its form now, or the one that passed its last check and has no clear result yet.
-// Null on a first read, and once the result is in. A result from any other step says nothing about this one.
-export const openStep = (job) => (job.inFlight || (['not_known_yet', 'unknown'].includes((job.send || {}).outcome) && job.send) || {}).step || null;
+export const openStep = (job, now = Date.now()) => ((inFlight(job, now) && job.inFlight) || (['not_known_yet', 'unknown'].includes((job.send || {}).outcome) && job.send) || {}).step || null;
 
 // ---- the number for each round ----------------------------------------------------------------------------------------------------------
 // A handout holds one place while its step runs. The place stays taken by what became of its form (`job.send`): it went out, nobody can say, or
@@ -185,7 +186,9 @@ function setOutcome(job, outcome, { confirmation = null, told = false, now = Dat
   Object.assign(job.send, { outcome, outcomeAt: new Date(now).toISOString(), ...(confirmation ? { confirmation } : {}), ...(told ? { told: true } : {}) });
 }
 // A bot check stopped a filled form: the skill did not send it, and it stays open for the person to submit. With no passed last check it has no record.
-export function leaveFilled(job, step, now = Date.now()) {
+export function leaveFilled(job, now = Date.now()) {
+  const { step } = job.inFlight || {};
+  if (!step) return;
   if ((job.send || {}).step !== step) job.send = { step, at: new Date(now).toISOString() };
   setOutcome(job, 'not_sent', { now });
   job.send.kept = true;

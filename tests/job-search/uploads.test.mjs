@@ -134,8 +134,8 @@ test('a late result of an earlier step never removes the copy that the current s
     store.updateState((s) => { s.jobs[job.key].inFlight.at = new Date(Date.now() - 3600000).toISOString(); });
     const h = J('apply', 'next').json.handout;
     const { staged } = J('uploads', 'stage', job.key).json;
-    for (const late of [['stop', job.key, '--step', old.step, '--kind', 'captcha'], ['stop', job.key, '--kind', 'captcha'], ['may-submit', old.step, 'h']]) {
-      assert.equal(J(...late).json.why, 'step_over', late.join(' '));
+    for (const [why, ...late] of [['step_over', 'stop', job.key, '--step', old.step, '--kind', 'captcha'], ['no_step', 'stop', job.key, '--kind', 'captcha'], ['step_over', 'may-submit', old.step, 'h']]) {
+      assert.equal(J(...late).json.why, why, late.join(' '));
       assert.ok(fs.existsSync(staged), late.join(' '));
     }
     J('stop', job.key, '--step', h.step, '--kind', 'captcha');
