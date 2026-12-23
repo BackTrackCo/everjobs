@@ -8,7 +8,7 @@
 - Check generated answers and messages for unsupported figures and copied passages.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
 - Work with a CLI that answers a search with a list of operations: the hiring-manager search, the LinkedIn profile read and the X event posts run the first one and record what its receipt says was paid.
-- The routing fee estimate is 5% for a routed search, and the paid extras card says how much of a month is that fee.
+- The routing fee estimate is 5% for a routed search, and the paid extras card says the fee one time, above the options.
 
 ## 0.1.0
 

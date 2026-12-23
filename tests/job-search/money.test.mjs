@@ -44,12 +44,11 @@ test('J ask money: the paid extras card, an option for each feature with its own
   assert.deepEqual(x.options.map((o) => o.label), ['More job sources (Recommended)', 'Hiring managers', 'Better writing']);
   const months = prices.featureMonths({ frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   x.options.slice(0, 3).forEach((o, i) => {
-    const fee = FEATURE_LIST[i] === 'contacts' ? ' About 1.8¢ of that is the fee to EverVerb (about 5% of the searches that it routes) for maintenance of this skill and its features.' : '';
-    assert.ok(o.description.endsWith(`About ${prices.dollars(months[FEATURE_LIST[i]])} a month.${fee}`), o.description);
+    assert.ok(o.description.endsWith(`About ${prices.dollars(months[FEATURE_LIST[i]])} a month.`), o.description);
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
-  assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
+  assert.equal(x.question, `${money.MONEY_QUESTION} ${money.FEE_SENTENCE}` + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
   assert.doesNotMatch(JSON.stringify(r.json), /neon/i, 'nothing the person sees names Neon');
   assert.equal(r.json.install, undefined, 'no amount before the pick');
   assert.equal(r.json.budgets, undefined);
@@ -66,7 +65,7 @@ test('J ask money: "As many as possible" raises the months, and only a fresh ins
   const all = J('ask', 'money').json.questions[0];
   assert.deepEqual(all.options.map((o) => o.label), base.options.map((o) => o.label));
   assert.ok(monthOf(all, 0) > monthOf(base, 0) && monthOf(all, 2) > monthOf(base, 2));
-  assert.equal(all.question, money.MONEY_QUESTION, 'an installed Tenjin: no installer sentence');
+  assert.equal(all.question, `${money.MONEY_QUESTION} ${money.FEE_SENTENCE}`, 'an installed Tenjin: no installer sentence');
   store.updateState((s) => { s.tenjin = { status: 'outdated', version: '0.1.0-alpha.20' }; });
   const o = J('ask', 'money').json.questions[0];
   assert.match(o.question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
@@ -561,7 +560,7 @@ test('the hiring managers feature is the 8 best jobs each week: the text, the ru
   for (let i = 1; i <= 7; i++) store.updateState((s) => { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' } }); s.jobs[j.key] = j; });
   const asked = J('ask', 'money').json;
   const hm = asked.questions[0].options.find((o) => o.label === 'Hiring managers');
-  assert.match(hm.description, /your 8 best jobs each week.* About \$\d+\.\d\d a month\. About 1\.8¢ of that is the fee to EverVerb \(about 5% of the searches that it routes\) for maintenance of this skill and its features\.$/);
+  assert.match(hm.description, /your 8 best jobs each week.* About \$\d+\.\d\d a month\.$/);
   assert.doesNotMatch(hm.description, /each fit job|Everything in/);
   const before = [money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources'], NOW), money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources', 'contacts'], NOW)];
   assert.ok(before[1] >= before[0]);
@@ -1407,13 +1406,10 @@ test('the search never waits for a payment: after a pick, J search plan hands ou
   assert.ok(!store.loadState().held.some((h) => h.reason === 'tenjin_setup'), 'J tenjin drops the old hold');
 });
 
-test('the card gives the fee of the routed searches in each month, not a share of the whole month', () => {
-  const fee = (amount) => ` About ${amount} of that is the fee to EverVerb (about 5% of the searches that it routes) for maintenance of this skill and its features.`;
-  const card = (events) => money.moneyQuestion({ profile: { frequency: 'daily', events }, status: 'unfunded' }).questions[0].options.map((o) => o.description.split(/ a month\./)[1]);
-  // about 34 people searches at 1¢ each, and about 77 searches on X for events at 0.5¢ each
-  assert.deepEqual(card(false), ['', fee('1.8¢'), '']);
-  assert.deepEqual(card(true), [fee('2¢'), fee('1.8¢'), '']);
-  // the company lookup and the other event searches go by catalog tool id: they add to the month and nothing to the fee
-  const fees = prices.featureFees({ frequency: 'daily', events: true });
-  assert.ok(Math.abs(fees.contacts - 34.2857 * 0.05) < 0.001 && Math.abs(fees.sources - 76.8 * 0.025) < 0.001, JSON.stringify(fees));
+test('the card says the fee one time, above the options, and no option line names it', () => {
+  for (const events of [true, false]) {
+    const card = money.moneyQuestion({ profile: { frequency: 'daily', events }, status: 'unfunded' }).questions[0];
+    assert.equal(card.question.split(money.FEE_SENTENCE).length, 2, 'one time');
+    for (const o of card.options) assert.doesNotMatch(o.description, /fee|%/);
+  }
 });

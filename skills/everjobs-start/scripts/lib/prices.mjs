@@ -10,8 +10,6 @@ import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 // a price change flows into the text.
 const price = (need) => graph().prices.needs[need].estimateCents;
 const tenths = (cents) => Math.round(cents * 10);
-// The routing fee in one call of a need, in cents: the share of the provider's price for a routed query, and nothing for a catalog tool id.
-const feeIn = (need) => { const n = graph().prices.needs[need]; return n.via === 'routed_query' ? n.providerUsd * 100 * graph().prices.routingFeeShare : 0; };
 
 export const fmt = (cents) => `${Number.isInteger(cents) ? cents : (Math.round(cents * 10) / 10).toString()}¢`;
 const sumTenths = (...needs) => needs.reduce((n, k) => n + tenths(price(k)), 0);
@@ -101,20 +99,15 @@ function costOf(profile, overlay, now, rounds, spanDays) {
   const contactJobs = contactRule === 'all' ? jobs : Math.min(jobs, weekly !== null ? weekly : m.defaultContactJobs);
   const contactsTotal = contactJobs * (price('people_search') + m.companyLookupShare.value * price('company_lookup'));
   const eventsTotal = profile.events === true ? jobs * m.eventsCompaniesShare.value * (price('board_search') + price('event_posts_x') + price('event_posts_linkedin')) : 0;
-  // the routing fee inside the contacts and events parts, from the same calls
-  const fees = {
-    contacts: contactJobs * (feeIn('people_search') + m.companyLookupShare.value * feeIn('company_lookup')),
-    events: profile.events === true ? jobs * m.eventsCompaniesShare.value * (feeIn('board_search') + feeIn('event_posts_x') + feeIn('event_posts_linkedin')) : 0,
-  };
   const parts = { searches: tenth(searchesCents), applicationPages: tenth(pagesCents), contacts: tenth(contactsTotal), events: tenth(eventsTotal) };
-  return { cents: tenth(searchesCents + pagesCents + contactsTotal + eventsTotal), parts, fees, jobs: Math.round(jobs) };
+  return { cents: tenth(searchesCents + pagesCents + contactsTotal + eventsTotal), parts, jobs: Math.round(jobs) };
 }
 export function monthlyEstimate(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const m = model();
   const freq = frequencyOf(profile);
   const roundsInMonth = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(freq)));
   const c = costOf(profile, overlay, now, roundsInMonth, m.daysInMonth);
-  return { cents: c.cents, parts: c.parts, fees: c.fees, rounds: roundsInMonth, jobs: c.jobs, frequency: freq, checkedAt: m.checkedAt, estimate: true };
+  return { cents: c.cents, parts: c.parts, rounds: roundsInMonth, jobs: c.jobs, frequency: freq, checkedAt: m.checkedAt, estimate: true };
 }
 // The busiest day of a plan: the first run plus that day's paid work (the rounds that fit in a day), from the same model as the month.
 // Used to size a daily budget.
@@ -162,10 +155,6 @@ export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.
   const { next } = planModel(profile, overlay, now);
   const intros = weeklyIntros(overlay, next.jobs, rounds, m.daysInMonth);
   return { sources: tenth(base.cents - base.parts.contacts), contacts, writing: tenth(rounds * writingRound(next.jobs, intros)) };
-}
-// The routing fee inside each feature's month. The writer is a catalog tool, with no routing fee.
-export function featureFees(profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  return { sources: monthlyEstimate(profile, overlay, now).fees.events, contacts: monthlyEstimate(profile, withContacts(overlay), now).fees.contacts, writing: 0 };
 }
 export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const day = busiestDay(profile, overlay, now);
