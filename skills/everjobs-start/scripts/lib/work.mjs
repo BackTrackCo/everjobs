@@ -10,7 +10,7 @@ import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsForm, wantsStale, wantsVersion } from './wants.mjs';
-import { needOf, roundOfPeriod } from './searchstate.mjs';
+import { needOf, offersRound, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -432,16 +432,18 @@ function workItems(state, overlay, now, profile, opts) {
   // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on.
   if (!itemStillLeft(state, 'search', profile, now)) {
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
+    // A round is due when the person's number (or the recommended size) is not met by the fit jobs that wait, or is met only with jobs to see
+    // (`offersRound`), and no round ended yet in this period of the search frequency.
+    const need = needOf(state, profile, overlay, now);
+    const start = periodStart(now, frequencyOf(profile));
+    const open = offersRound(need) && !roundOfPeriod(state, start);
     if (routed) {
-      // With Tenjin you plan the round (`J search facts`). It is due when the person's number (or the recommended size) is not met by the
-      // fit jobs that wait, and no search ran yet in this period of the search frequency.
-      const need = needOf(state, profile, overlay, now);
-      const start = periodStart(now, frequencyOf(profile));
+      // With Tenjin you plan the round (`J search facts`).
       const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
-      if (profile.search && profile.search.role && !opts.unattendedOpen && need.need > 0 && !roundOfPeriod(state, start) && hourOk) {
+      if (profile.search && profile.search.role && !opts.unattendedOpen && open && hourOk) {
         items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` });
       }
-    } else if (searchDue(state, profile, now, opts) && needOf(state, profile, overlay, now).need > 0) {
+    } else if (searchDue(state, profile, now, opts) && open) {
       const last = state.routed.lastSearchAt;
       const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
       const only = profile.freelance === 'only';

@@ -57,7 +57,7 @@ import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from
 import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, oldCopyAnswer, stampChanged, updateBlock, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { handover } from './lib/handover.mjs';
 import { instructionsOf, passCall } from './lib/updates.mjs';
@@ -2103,8 +2103,15 @@ const commands = {
     if (sub === 'round') {
       if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
-      // The round ends the period's search for the free path too: the free search item is due again only in the next period.
-      const r = updateState((st) => { const e = endRound(st, { waves: flags.waves === undefined ? null : Number(flags.waves), frequency: frequencyOf(profile) }); st.routed = { ...(st.routed || {}), lastSearchAt: e.at }; return e; });
+      // The search clock moves only when a search ran since the last round: later searches look back to it, so a round that ended with none
+      // must not hide the days that nobody searched.
+      const r = updateState((st) => {
+        const last = lastRoundAt(st) || 0;
+        const ran = searchOf(st).history.some((h) => Date.parse(h.at) >= last);
+        const e = endRound(st, { waves: flags.waves === undefined ? null : Number(flags.waves), frequency: frequencyOf(profile) });
+        if (ran) st.routed = { ...(st.routed || {}), lastSearchAt: e.at };
+        return e;
+      });
       return out({ round: r, next: 'the plan item for this period is closed; the history keeps what ran' });
     }
     if (sub === 'input') {

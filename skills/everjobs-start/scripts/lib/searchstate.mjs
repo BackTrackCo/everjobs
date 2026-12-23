@@ -122,6 +122,10 @@ export function needOf(state, profile, overlay, now) {
   return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, byAction, need: Math.max(0, number - waiting) };
 }
 
+// Whether a round is offered: the number is not met, or only jobs to see meet it. Whether those meet the person's goal ("show me 24", or "apply in
+// Toronto, just show me NYC") is in the note. The parent compares it with `byAction` before any search; code does not read the words.
+export const offersRound = ({ number, fitWaiting: waiting, byAction }) => number === null || waiting - (byAction.show || 0) < number;
+
 // What the parent reads to plan one round.
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 const inputText = (h) => {
