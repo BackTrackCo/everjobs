@@ -72,12 +72,31 @@ test('only a job whose form they want is written up: one that is only shown, or 
   const read = (action, more = {}) => { const j = start('Backend roles.'); say('Prepare SF, just show me NYC.'); assert.equal(answer(j.key, show(j.key), { action, ...more }).code, 0); return j.key; };
   assert.equal(status(read('prepare')), 'shortlisted');
   assert.equal(status(read('show', { fit: 95 })), 'reviewed');
-  assert.equal(status(read('send', { fit: 55, line: 'a stretch' })), 'shortlisted', 'a stretch they asked for is written up when sending is on');
   const changed = read('prepare');
   say('Just show me SF and NYC.');
   assert.equal(status(changed), 'reviewed', 'the old answer starts no form');
   assert.equal(answer(changed, show(changed), { action: 'show' }).code, 0);
   assert.equal(status(changed), 'reviewed');
+});
+
+test('a filled form goes out on its own only when the reader says send, whatever the score, and goes again once the exception is taken back', async () => {
+  const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+  const profile = { ...PROFILE, eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
+  const j = start('Apply automatically.', { status: 'apply_ready', fit: 92, mark: 'fit', placeFit: 'yes', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }, profile);
+  store.updateState((s) => { ap.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
+  const goes = (note, action) => {
+    say(note);
+    assert.equal(answer(j.key, show(j.key), { fit: 92, action, line: `${action} it` }).code, 0);
+    batch.openBatch({ mode: 'unattended', uploadPath: null });
+    const { handout } = J('apply', 'next', '--unattended').json;
+    batch.closeBatch();
+    return Boolean(handout);
+  };
+  assert.equal(goes('Show me Series A applications before you send them.', 'prepare'), false);
+  assert.equal(goes('Just show me Series A.', 'show'), false);
+  assert.equal(goes('No Series A.', 'skip'), false);
+  assert.equal(goes('Apply automatically, Series A too.', 'send'), true);
 });
 
 test('an exception that is added and then taken back: each edit asks for a new answer, and the last one stands', () => {
@@ -92,7 +111,7 @@ test('an exception that is added and then taken back: each edit asks for a new a
 
 test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and never sees them', () => {
   const hold = (key, warning) => ({ op: 'warn', key, warning, hold: true });
-  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'prepare' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
+  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'send' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
   const j = start('Backend roles.', { warnings: ['not confirmed open'] });
   say('Show me Series A applications before you send them.');
   read(j.key, 'Series A: they want to see it', 'recruiter post');
@@ -107,6 +126,5 @@ test('a stopped job, one left alone and one that is only shown fill no place of 
   const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
   const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
   assert.equal(onHand({}), 1);
-  assert.equal(onHand({ fit: 55, mark: 'possible' }), 1, 'a stretch their words send');
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'show' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
 });

@@ -80,12 +80,12 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The jobs on hand for the person's number: a strong match, or one their words send, not yet applied to.
+// The fit jobs on hand for the person's number (checked, and not yet applied to).
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is only shown fill no place.
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => (j.mark === 'fit' || j.action === 'send') && (wantsForm(j) ?? !underFloor(j, profile)) && !j.left && !parkedNow(j, profile, overlay);
+  const onHand = (j) => j.mark === 'fit' && wantsForm(j) && !underFloor(j, profile) && !j.left && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.

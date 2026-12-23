@@ -21,7 +21,7 @@ const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: '
 const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { hosts: ['*'] }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
 const setProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(p); }); };
 const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'));
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', wantsFor: wantsLib.wantsVersion(profile()), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', wantsFor: wantsLib.wantsVersion(profile({ applyMode: 'auto_no_new' })), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 test('a fill-only rule for "Meta" fills Meta, never Metabase; "Meta Platforms, Inc." waits for the person', () => {

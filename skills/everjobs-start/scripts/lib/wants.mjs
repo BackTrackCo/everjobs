@@ -21,6 +21,6 @@ export function wantsVersion(profile = {}) {
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;
 export const verdictStale = (job, profile, version = wantsVersion(profile)) => reviewStale(job) || wantsStale(job, version);
-// Whether the person's words ask for this job's form, as the reader answered: `prepare` and `send` do, a job that is only shown or set aside
-// takes no writer. A job they picked is their own word. Null for a job read before the reader gave an action.
-export const wantsForm = (job) => (job.kept === true ? true : job.action ? ['prepare', 'send'].includes(job.action) : null);
+// Whether the person's words ask for this job's form, as the reader answered: a job that is only shown or set aside takes no writer. A job they
+// picked is their own word. A job read before the reader gave an action has none, and the old floor alone decides (`underFloor`).
+export const wantsForm = (job) => job.kept === true || !job.action || ['prepare', 'send'].includes(job.action);

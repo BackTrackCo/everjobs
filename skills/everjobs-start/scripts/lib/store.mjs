@@ -339,7 +339,10 @@ function replaceReadHolds(state, live, land) {
     delete j.readHolds;
   }
   land();
-  for (const o of live.filter((x) => x.op === 'warn' && x.hold === true)) {
+  // Any answer but `send` holds the job for the person's yes, whatever its score: apply.mjs reads the holds. The hold is the read's own, so the next read ends it.
+  const holds = live.filter((o) => o.op === 'rank' && o.action && o.action !== 'send').map((o) => ({ op: 'warn', key: o.key, warning: o.line, hold: true }));
+  for (const o of holds) applyOp(state, o);
+  for (const o of [...live, ...holds].filter((x) => x.op === 'warn' && x.hold === true)) {
     const j = state.jobs[o.key];
     const rest = (j.readHolds || []).filter((w) => w !== holdOf(o));
     j.readHolds = ranked.has(o.key) ? [...rest, holdOf(o)] : rest;

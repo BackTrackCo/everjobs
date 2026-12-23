@@ -66,7 +66,7 @@ A warning never changes the score (a job with a hold warning keeps its score, wi
 - **Possible scam:** if the posting asks the applicant for money, pressures them to move to WhatsApp or Telegram, or promises implausible pay for little work, judge it in context. If concerned, name the evidence in a warning with `"hold": true`. An unfamiliar site alone is no reason to hold a job.
 - **Unnamed client:** if employer is `<Site>, client not named`, add warning `unnamed company` with `"hold": true`. A listing with an apply link is a job; a post asking for a DM or email is a lead, not a job.
 - **Other warnings:** stealth or unnamed company, recruiter post, contract role (only when `person.freelance` is `off`), or vague responsibilities.
-- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (code checks the flag, not warning text, to block unattended submits). When the person's words make the action `prepare` or `show`, also add a warning that names that reason with `"hold": true`, and score the job as if that line was not in the note.
+- **Hold flag:** set `"hold": true` on stealth, unnamed company and recruiter warnings (code checks the flag, not warning text, to block unattended submits). The person's words about what to do with a job need no warning: the action holds it.
 - Keep `"not confirmed open"` on any job not listed on an employer board; never remove it.
 
 ## Output

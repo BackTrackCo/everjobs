@@ -86,6 +86,8 @@ test('upkeep marks a verdict from before this change with the current wants, so 
   assert.equal(failure(store.loadState().jobs[j.key]), 'review_due');
   J('start', 'status');
   assert.equal(store.loadState().jobs[j.key].wantsFor, wantsNow());
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')); // upkeep changed the mode of this fixture, which has no consent
+  assert.notEqual(ap.jobFailure({ job: store.loadState().jobs[j.key], state: store.loadState(), profile: saved, overlay: empty, mode: 'unattended', now: NOW }), 'review_due');
 });
 
 test('upkeep saves again the hash of a job left as a low score, so the upgrade alone brings it back to no work', () => {
