@@ -12,6 +12,8 @@ tmpHome();
 const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
+const { routeContacts } = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 
 function fake(answers) {
@@ -147,4 +149,24 @@ test('the recorded cost of a routed run is what its receipt says was paid, not t
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs.j1 = { key: 'j1', company: 'Acme', title: 'Engineer', status: 'shortlisted' }; });
   await ing.ingest({ obj: r.ingest, state: store.loadState(), profile: {}, overlay: { rules: [], lessons: [] }, fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
   assert.deepEqual(store.loadState().paidCalls.map((c) => [c.need, c.cents]), [['people_search', 1.05]]);
+});
+
+test('a charge the receipt confirms is recorded once, also when the search is held', async () => {
+  const spent = async (answer) => {
+    store.updateState((s) => {
+      Object.assign(s, store.emptyState());
+      s.jobs.j1 = { key: 'j1', company: 'Acme', title: 'Engineer', status: 'shortlisted', contactTitles: ['Engineering Manager'], employerWebsite: 'https://acme.example' };
+      s.contactsRequested = ['j1'];
+    });
+    const f = fake([PEOPLE_OFFER, PEOPLE_READ, answer]);
+    const client = new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
+    await routeContacts({ keys: ['j1'], profile: {}, client, fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
+    return store.loadState().paidCalls.map((c) => [c.need, c.cents, c.n]);
+  };
+  const stopped = (fee) => ran('icypeas-find-people', {}, { status: 'needs_input', receipt: receipt(fee, 'not_paid'), result: undefined });
+  assert.deepEqual(await spent(ran('icypeas-find-people', LEADS)), [['people_search', 1.05, 1]], 'a usable result counts once');
+  assert.deepEqual(await spent(ran('icypeas-find-people', { rows: [{ who: 'Ana' }] })), [['people_search', 1.05, 1]], 'a result that cannot be read');
+  assert.deepEqual(await spent(stopped('$0.0005')), [['people_search', 0.05, 1]], 'the fee alone');
+  assert.deepEqual(await spent(stopped('$0')), [], 'a confirmed zero');
+  assert.deepEqual(await spent({ status: 'native', reason: 'ran out of time', routingPaymentSent: true }), [], 'no receipt: the amount is unknown');
 });

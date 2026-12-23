@@ -5,6 +5,8 @@ import { findTenjin } from './tenjin.mjs';
 import { ensureDir, rootDir, stateDir } from './paths.mjs';
 import { SUPPLIERS, pickSupplier, pickTool } from './suppliers/index.mjs';
 import { graph } from './graph.mjs';
+import { recordPaidCall } from './money.mjs';
+import { updateState } from './store.mjs';
 import { kindOf, readResult, loopVars, specInput, fitsSpec, fillFromSpec } from './reader.mjs';
 
 // The one file that spawns `tenjin mcp`: a small JSON-RPC client over stdio, no dependency. Each need goes to the
@@ -226,6 +228,9 @@ const isUnpaidContention = (spec) => spec && spec.status === 'native' && /anothe
 export async function runNeed(client, need, opts = {}) {
   const sent = { yes: false };
   const r = await runNeedOnce(client, need, opts, sent);
+  // A receipt confirms a charge whether or not the result can be used. A usable result is counted where it is ingested; a held one is
+  // never ingested, so it is counted here, once.
+  if (!r.ok && sent.cents > 0) updateState((s) => recordPaidCall(s, need.kind, Date.now(), sent.cents));
   return !r.ok && !sent.yes ? { ...r, prePay: true } : r;
 }
 async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
@@ -328,6 +333,7 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
     env = await collect(client, env);
     if (receipt && !env.receipt) env = { ...env, receipt };
   }
+  sent.cents = receiptCents(env.receipt); // what a routed run's receipt says was paid; null when there is none, so nothing is assumed
   if (need.tool && !need.retried && env.status !== 'fulfilled' && is429(`${env.status} ${env.reason || ''} ${env.providerError || ''}`) && !paymentSent(env)) return again(client, need, save);
   // A search that matched nothing is a run that found nothing, not a fault. Only for the search tools of graph.json (`rows.tools`): an answer
   // of "unverified" whose list is present and empty (X), and the one answer that the live test saw for LinkedIn posts: provider status 404,
@@ -363,7 +369,7 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
   const fullResultPath = noSave ? null : save(need.kind, typeof env.result === 'string' ? env.result : JSON.stringify(env.result));
   const cost = Array.isArray(env.cost) ? env.cost.join('; ') : env.cost === undefined ? null : env.cost; // e.g. ["provider price 0.003 USD"]
   // A routed run's receipt says what was paid; without one the estimate in graph.json is recorded.
-  const costCents = receiptCents(env.receipt);
+  const costCents = sent.cents;
   // One generic reader for every seller (reader.mjs): the fields by their usual names, in the shape the need takes. The need picks the
   // reader, not the seller, so a routed run that names no seller is read the same way; what it cannot read is held.
   const read = readResult(need.kind, result, need.fields);
