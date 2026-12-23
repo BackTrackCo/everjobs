@@ -1601,11 +1601,18 @@ const commands = {
         // Only checked answers count as drafts. The full settled spend still belongs to this call.
         recordWriting(s, { writer, answers: sheets.acceptedAnswers, applications: sheets.applications, intros: leads + intros, cents, fallback: flags.fallback || null });
         recordSpend(s, 'writing', cents);
-        // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
-        const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
+        const done = { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}) };
+        // A new prompt carries every form that still waits, so it comes only after the last part: else the forms of an open part are written, and
+        // paid for, twice. The last part speaks for all of them.
+        const parts = s.roundParts.issued.filter((p) => p.issue === issued.issue);
+        const open = parts.filter((p) => !p.done).map((p) => p.id);
+        if (open.length) return { ...done, next: `hand in the other parts of this round first: ${open.join(', ')}` };
+        const read = [...new Set(parts.flatMap((p) => p.work.sheets.map((x) => x.key)))].filter((k) => (s.jobs[k] || {}).sheet);
         // A pay field read for the first time: its form goes back to the writer once more, now with the note.
-        const again = Object.keys(r.map).filter((k) => (s.jobs[k] || {}).needsWriting);
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(again.length ? { payAgain: again } : {}), ...(again.length || noPay ? { next: [again.length ? PAY_NEXT : null, noPay ? NO_PAY : null].filter(Boolean).join('. Also: ') } : {}) };
+        const again = read.filter((k) => s.jobs[k].needsWriting && s.jobs[k].sheet.payAgain);
+        // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
+        const noPay = read.some((k) => (s.jobs[k].sheet.unanswered || []).some((u) => u.factKey === WANTED_PAY));
+        return { ...done, ...(again.length ? { payAgain: again } : {}), ...(again.length || noPay ? { next: [again.length ? PAY_NEXT : null, noPay ? NO_PAY : null].filter(Boolean).join('. Also: ') } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {
