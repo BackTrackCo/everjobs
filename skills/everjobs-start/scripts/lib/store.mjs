@@ -6,6 +6,7 @@ import { ensureDir, readJson, stateDir, stateFile, writeJsonAtomic } from './pat
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
+import { wantsVersion } from './wants.mjs';
 
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the
@@ -212,11 +213,10 @@ export function applyOp(state, op) {
       if (!job.reviewRead) throw new Error(`rank of ${op.key} needs a full read: run J review show with it first`);
       // A job that is already reviewed or further keeps its place when it no longer fits: it is `possible`, and the person decides.
       // What to do with the job is the reader's answer from the person's words, never the score: a stretch they asked for stays, a strong match
-      // they refused goes. An answer with no action is from an older guide, and its score decides as before.
-      if (op.action !== undefined && !ACTIONS.includes(op.action)) throw new Error(`rank action must be one of ${ACTIONS.join(', ')}`);
-      const skip = op.action ? op.action === 'skip' : !markOf(op.fit);
-      const mark = skip && job.status === 'new' ? null : markOf(op.fit) || 'possible';
-      if ((op.action || mark !== 'fit') && !String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
+      // they refused goes. A rank with no action decides nothing, so it is refused and the job stays due.
+      if (!ACTIONS.includes(op.action)) throw new Error(`rank of ${op.key} needs an action: one of ${ACTIONS.join(', ')}`);
+      const mark = op.action === 'skip' && job.status === 'new' ? null : markOf(op.fit) || 'possible';
+      if (!String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
       // The office the answer is about, in the posting's words, when the posting names more than one place.
       if (op.office !== undefined && op.office !== null && !(typeof op.office === 'string' && op.office.trim() && op.office.trim().length <= 80)) throw new Error('rank office is the one place the answer is about, at most 80 characters, or null');
       // The titles of the people on this job's own team, for the contact search: the check judges them from the posting.
@@ -228,7 +228,7 @@ export function applyOp(state, op) {
       // The place verdict and the exact place list it was judged against; a new rank replaces both, so an old verdict never outlives it.
       if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw new Error('rank placeFit must be yes, no or unsure');
       job.placeFit = op.placeFit || null;
-      job.action = op.action || null;
+      job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
@@ -237,7 +237,6 @@ export function applyOp(state, op) {
       delete job.handedOut;
       // The review covers the text and the words it read: the `rev` that `J review show` gave with the job (applyOps drops a rank of an older
       // read). A job due again, or one that two reads were given, takes a rank only with its `rev`.
-      if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw new Error('rank rev must be the rev that J review show gave');
       if (op.rev === undefined && (reviewStale(job) || again)) throw new Error(`rank of ${op.key} needs the rev that J review show gave with it: its posting changed since its last review`);
       job.reviewedHash = job.hash;
       delete job.reviewAgain;
@@ -340,7 +339,7 @@ function replaceReadHolds(state, live, land) {
   }
   land();
   // Any answer but `send` holds the job for the person's yes, whatever its score: apply.mjs reads the holds. The hold is the read's own, so the next read ends it.
-  const holds = live.filter((o) => o.op === 'rank' && o.action && o.action !== 'send').map((o) => ({ op: 'warn', key: o.key, warning: o.line, hold: true }));
+  const holds = live.filter((o) => o.op === 'rank' && o.action !== 'send').map((o) => ({ op: 'warn', key: o.key, warning: o.line, hold: true }));
   for (const o of holds) applyOp(state, o);
   for (const o of [...live, ...holds].filter((x) => x.op === 'warn' && x.hold === true)) {
     const j = state.jobs[o.key];
@@ -352,16 +351,19 @@ function replaceReadHolds(state, live, land) {
 // The name of one read of a job: the text and the wants that `J review show` gave. The answer brings it back, so a late reply never counts for
 // words it did not read.
 export const readRev = (hash, wants) => `${hash}.${wants}`;
-// Whether an answer with this rev is one of the newest read, and the text is still the one it read (a paid read by the reader itself moves
-// `reviewRead.hash` with the text). With no read open, it is a second answer of the read that counted already.
-const newestRead = (job, rev) => (job.reviewRead ? rev === job.reviewRead.rev && job.reviewRead.hash === job.hash : rev === readRev(job.hash, job.wantsFor));
+// Whether an answer is of the newest read, and of the text and the words as they are now: the newest read can be of words that changed since.
+// A paid read by the reader itself moves `reviewRead.hash` with the text. With no read open, it is a second answer of a read that counted.
+const readsNow = (job, rev, wants) => (job.reviewRead
+  ? (rev === undefined || rev === job.reviewRead.rev) && job.reviewRead.hash === job.hash && job.reviewRead.wants === wants
+  : rev === undefined || rev === readRev(job.hash, wants));
 
 export function applyOps(ops) {
   if (!Array.isArray(ops)) throw new Error('ops must be a JSON array of op objects');
   return updateState((state) => {
-    // A review of a text or of words that changed since, with a newer read given out, is superseded: none of that job's ops in the hand-in land (its rank, its
-    // warnings, its transition), so a newer review stays and a job due for review stays due.
-    const superseded = [...new Set((Array.isArray(ops) ? ops : []).filter((o) => o && o.op === 'rank' && typeof o.rev === 'string' && o.rev.trim() && state.jobs[o.key] && !newestRead(state.jobs[o.key], o.rev)).map((o) => o.key))];
+    // A review of a text or of words that changed since is superseded: none of that job's ops in the hand-in land (its rank, its warnings, its
+    // transition), so a newer review stays and a job due for review stays due.
+    const wants = wantsVersion(readJson(path.join(stateDir(), 'profile.json'), {}));
+    const superseded = [...new Set(ops.filter((o) => o && o.op === 'rank' && state.jobs[o.key] && !readsNow(state.jobs[o.key], o.rev, wants)).map((o) => o.key))];
     const kept = superseded.length ? ops.filter((o) => !(o && superseded.includes(o.key))) : ops;
     // A rank for a job that is past `new` and was not read for it (another slice ranked it first, or it is not due) changes nothing: only that rank is dropped.
     // The second rank of one job in one hand-in is dropped the same way.

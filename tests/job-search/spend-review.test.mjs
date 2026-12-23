@@ -205,7 +205,7 @@ test('J route --read that fails or returns no text prints a line, keeps the text
 // A new job as the reader meets it: no hold warning yet (the reader adds it only after `J route --read` printed no posting), handed out by `J review show`.
 const newJob = (n) => { const j = heldJob(n); j.status = 'new'; delete j.reviewRead; delete j.warnings; delete j.holdWarnings; delete j.reviewedHash; delete j.mark; delete j.fit; delete j.placeFit; return j; };
 const J = (...a) => runJobs(home, a);
-const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, line: 'ok', rev: revs[j.key] })));
+const rankAll = (jobs, revs) => JSON.stringify(jobs.map((j) => ({ op: 'rank', key: j.key, fit: 80, action: 'send', line: 'ok', rev: revs[j.key] })));
 const show = (jobs) => Object.fromEntries(J('review', 'show', ...jobs.map((j) => j.key)).json.jobs.map((x) => [x.key, x.rev]));
 test('the score of a job that the reader read with J route --read is saved by the J ops that follows, with the others of the pack', async () => {
   const jobs = [newJob(80), newJob(81), newJob(82)];

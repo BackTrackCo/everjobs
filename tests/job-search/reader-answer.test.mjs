@@ -21,7 +21,7 @@ const start = (note, over = {}, profile = PROFILE) => {
 };
 const say = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); assert.equal(J('prefs', 'set', '--file', f, '--wants', 'changed').code, 0); };
 const show = (key) => { const r = J('review', 'show', key); assert.equal(r.code, 0, r.stdout); return r.json.jobs[0].rev; };
-const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, placeFit: 'yes', line: 'matches', ...over }]));
+const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'send', ...over }]));
 const job = (key) => store.loadState().jobs[key];
 const due = (key) => J('work').json.items.some((i) => i.key === key && i.reason === 'review_due');
 
@@ -48,6 +48,21 @@ test('one read is out while the note changes: its reply leaves the job due', () 
   assert.equal(due(j.key), true);
 });
 
+test('words that changed after the last read was given out: nothing of the old reply lands, so a job they now want is not buried', () => {
+  const j = start('No gambling.', { status: 'new', fit: undefined, mark: undefined });
+  const old = show(j.key);
+  say('Include gambling.');
+  const late = { op: 'rank', key: j.key, fit: 85, placeFit: 'yes', line: 'gambling', action: 'skip' };
+  for (const rank of [{ ...late, rev: old }, late]) {
+    const r = J('ops', JSON.stringify([rank, { op: 'warn', key: j.key, warning: 'gambling', hold: true }, { op: 'transition', key: j.key, to: 'skipped', reason: 'gambling' }]));
+    assert.deepEqual(r.json.superseded, [j.key]);
+    assert.deepEqual([job(j.key).status, job(j.key).holdWarnings || []], ['new', []]);
+    assert.equal(J('work').json.judgeWaits, 1, 'it still waits for the reader');
+  }
+  assert.equal(answer(j.key, show(j.key), {}).code, 0);
+  assert.deepEqual([job(j.key).status, job(j.key).action], ['reviewed', 'send']);
+});
+
 test('a new job goes where the answer says, not where its score says: a stretch they asked for stays, a strong match they refused goes', () => {
   const put = (over) => { const j = start('Include reasonable stretches. No gambling.', { status: 'new', fit: undefined, mark: undefined }); assert.equal(answer(j.key, show(j.key), over).code, 0); return job(j.key); };
   const stretch = put({ fit: 45, action: 'send', line: 'two levels up, they want stretches' });
@@ -57,11 +72,11 @@ test('a new job goes where the answer says, not where its score says: a stretch 
   assert.equal(put({ action: 'prepare', office: 'San Francisco' }).office, 'San Francisco');
 });
 
-test('an answer with no reason, or with an action the reader cannot give, saves nothing', () => {
+test('an answer with no action, no reason, or an action the reader cannot give saves nothing', () => {
   const j = start('Backend roles.');
   say('Backend roles in Toronto.');
   const rev = show(j.key);
-  for (const over of [{ action: 'send', line: ' ' }, { action: 'apply' }, { action: 'send', office: 7 }]) assert.notEqual(answer(j.key, rev, over).code, 0, JSON.stringify(over));
+  for (const over of [{ action: undefined }, { action: null }, { action: 'send', line: ' ' }, { action: 'apply' }, { action: 'send', office: 7 }]) assert.notEqual(answer(j.key, rev, over).code, 0, JSON.stringify(over));
   assert.equal(job(j.key).action, undefined);
   assert.equal(due(j.key), true);
 });
@@ -87,7 +102,7 @@ test('a filled form goes out on its own only when the reader says send, whatever
   store.updateState((s) => { ap.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
   const goes = (note, action) => {
     say(note);
-    assert.equal(answer(j.key, show(j.key), { fit: 92, action, line: `${action} it` }).code, 0);
+    assert.equal(answer(j.key, show(j.key), { fit: 92, action, line: `${action} it` }).code === 0, action !== undefined);
     batch.openBatch({ mode: 'unattended', uploadPath: null });
     const { handout } = J('apply', 'next', '--unattended').json;
     batch.closeBatch();
@@ -96,6 +111,7 @@ test('a filled form goes out on its own only when the reader says send, whatever
   assert.equal(goes('Show me Series A applications before you send them.', 'prepare'), false);
   assert.equal(goes('Just show me Series A.', 'show'), false);
   assert.equal(goes('No Series A.', 'skip'), false);
+  assert.equal(goes('Just show me jobs.', undefined), false, 'a strong score with no action is no decision');
   assert.equal(goes('Apply automatically, Series A too.', 'send'), true);
 });
 
@@ -122,9 +138,22 @@ test('a hold ends with the words it was for: a fresh read replaces the holds of 
   assert.deepEqual(job(j.key).holdWarnings.toSorted(), ['recruiter post', 'the page asks for a fee']);
 });
 
-test('a stopped job, one left alone and one that is only shown fill no place of the number they asked for', async () => {
+test('the jobs on hand for the number they asked for: one to see counts; one that is stopped, left alone or not for them does not', async () => {
   const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
   const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
-  assert.equal(onHand({}), 1);
-  for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'show' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
+  for (const action of ['send', 'prepare', 'show']) assert.equal(onHand({ action }), 1, action);
+  for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
+});
+
+test('24 strong jobs to see meet a need of 24, and the parent still gets the round with the counts by action: only the note says if they are the goal', () => {
+  const seed = (counts) => {
+    start('Just show me 24 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
+    const jobs = Object.entries(counts).flatMap(([action, n]) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${action}${i}`, company: `${action}${i}`, status: 'reviewed', fit: 92, mark: 'fit', action })));
+    store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
+    const { number, need, byAction } = J('search', 'facts').json.need;
+    return { number, need, byAction, listed: J('work').json.items.some((i) => i.reason === 'search_due') };
+  };
+  assert.deepEqual(seed({ show: 24 }), { number: 24, need: 0, byAction: { show: 24 }, listed: true });
+  assert.deepEqual(seed({ show: 10, prepare: 4, send: 6 }), { number: 24, need: 4, byAction: { show: 10, prepare: 4, send: 6 }, listed: true });
+  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: false });
 });

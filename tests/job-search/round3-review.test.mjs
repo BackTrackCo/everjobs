@@ -366,13 +366,13 @@ test('R3 #9: unattended place guard fails closed on review placeFit verdict, val
   // rank op records and validates placeFit and the wants it judged; a later change of the person's places makes the verdict stale.
   const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
   reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: U });
-  store.updateState((s) => { s.jobs[j.key].reviewRead = { wants: wants.wantsVersion({ places: ['United States'] }), at: '2026-12-01T00:00:00Z' }; });
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', line: 'US match' }])).code, 0);
+  J('review', 'show', j.key);
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', action: 'send', line: 'x' }])).code, 2, 'invalid placeFit refused');
+  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', action: 'send', line: 'US match' }])).code, 0);
   const ranked = store.loadState().jobs[j.key];
   assert.equal(ranked.placeFit, 'yes');
-  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');
-  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'] }), 'other places are other wants');
+  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'], applyMode: 'auto_no_new' }), 'the verdict names the wants it judged');
+  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'], applyMode: 'auto_no_new' }), 'other places are other wants');
   const usRule = { places: ['United States'], unattended: U };
   assert.equal(apply.unattendedRuleFailure({ ...ranked, fit: 92 }, usRule, empty, NOW), null);
   assert.equal(apply.jobFailure({ job: { ...ranked, fit: 92 }, state: store.loadState(), profile: { ...usRule, places: ['Paris, France'] }, overlay: empty, mode: 'unattended', now: NOW }), 'review_due', 'a verdict judged for other places waits for a new review');

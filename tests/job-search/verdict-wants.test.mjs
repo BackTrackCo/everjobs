@@ -53,18 +53,20 @@ test('a change of places makes the verdict stale; the same wants do not', () => 
   assert.equal(wants.wantsStale({ key: 'x' }, wants.wantsVersion(profile({ places: ['Vancouver'] }))), false, 'a job with no verdict is not stale, it is not reviewed yet');
 });
 
-test('a rank names the wants that J review show read, also when the wants changed before the rank', () => {
+test('a rank names the wants that J review show read, and one of wants that changed since is not saved', () => {
   const j = mkJob({ status: 'new', hash: 'h1' });
   reset(j);
   J('prefs', 'set', '--file', noteFile('Backend.'), '--wants', 'changed');
   const before = wantsNow();
   const { rev } = J('review', 'show', j.key).json.jobs[0];
   J('prefs', 'set', '--file', noteFile('Backend. No junior roles.'));
-  const r = J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev, fit: 100, placeFit: 'yes', line: 'ok' }]));
-  assert.equal(r.code, 0, r.stdout);
-  const saved = store.loadState().jobs[j.key];
-  assert.equal(saved.wantsFor, before, 'the verdict judged the note the review read');
-  assert.equal(wants.wantsStale(saved, wantsNow()), true);
+  const hand = (rv) => J('ops', JSON.stringify([{ op: 'rank', key: j.key, rev: rv, fit: 100, placeFit: 'yes', action: 'send', line: 'ok' }]));
+  const wantsFor = () => store.loadState().jobs[j.key].wantsFor;
+  assert.deepEqual(hand(rev).json.superseded, [j.key]);
+  assert.equal(wantsFor(), undefined);
+  assert.notEqual(wantsNow(), before);
+  assert.equal(hand(J('review', 'show', j.key).json.jobs[0].rev).json.applied, 1);
+  assert.equal(wantsFor(), wantsNow());
 });
 
 test('a low score that was left comes back when a want changes, and stays left when only the note was reworded', () => {

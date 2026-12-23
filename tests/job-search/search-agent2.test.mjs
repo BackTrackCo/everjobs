@@ -441,7 +441,7 @@ test('after a slice hands in ranks for some of its jobs, the next --groups hands
   const handed = (...a) => runJobs(h, ['work', '--groups', path.join(h, 'g'), ...a], { offline: true }).json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
   assert.deepEqual(handed().sort(), keys);
   const shown = runJobs(h, ['review', 'show', ...keys.slice(0, 4)]).json;
-  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
+  const ranks = shown.jobs.slice(0, 3).map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 100, action: 'send', line: 'ok', placeFit: 'yes', contactTitles: ['Head of Design'] }));
   const rf = path.join(h, 'ranks.json');
   fs.writeFileSync(rf, JSON.stringify(ranks));
   assert.equal(runJobs(h, ['ops', rf]).code, 0);

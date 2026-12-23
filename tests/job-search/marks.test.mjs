@@ -19,7 +19,7 @@ const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
 const prof = () => { try { return JSON.parse(fs.readFileSync(`${home}/.tenjin-skills/job-search/profile.json`, 'utf8')); } catch { return {}; } };
-const ops = (list) => runJobs(home, ['ops', JSON.stringify(list)]);
+const ops = (list) => runJobs(home, ['ops', JSON.stringify(list.map((o) => (o.op === 'rank' ? { action: 'send', ...o } : o)))]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });
 
 // The mark is made in code from the number (markOf): the lines are in graph.json, and the person's own line takes the place of the upper one.
@@ -30,7 +30,7 @@ test('markOf makes the mark from the number at the two lines, and nothing else m
   assert.equal(store.markOf.length, 1, 'the person\'s own line is no input: it only widens or narrows what is asked about');
 });
 
-test('rank makes the mark and the move from the number: fit and possible are reviewed, under 50 is skipped with the line as its reason', () => {
+test('rank makes the mark from the number, and a new job moves with its action: skip sets it aside with the line as its reason', () => {
   reset(job(1), job(2), job(3));
   const [a, b, c] = Object.keys(store.loadState().jobs);
   const unread = ops([{ op: 'rank', key: a, fit: 100, line: 'ok' }]);
@@ -38,7 +38,7 @@ test('rank makes the mark and the move from the number: fit and possible are rev
   assert.throws(() => store.applyOp(store.loadState(), { op: 'rank', key: a, fit: 100, line: 'ok' }), /needs a full read/, 'the guard in the rank itself stays');
   read(a, b, c);
   assert.match(ops([{ op: 'rank', key: b, fit: FIT - 1, line: '  ' }]).json.error, /names its doubts/);
-  assert.equal(ops([{ op: 'rank', key: a, fit: 100, work: 'same', level: 'same' }, { op: 'rank', key: b, fit: MID, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: LOW, line: 'level: intern role, the person asks for senior' }]).code, 0, 'a fit job needs no line');
+  assert.equal(ops([{ op: 'rank', key: a, fit: 100, work: 'same', level: 'same', line: 'ok' }, { op: 'rank', key: b, fit: MID, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: LOW, action: 'skip', line: 'level: intern role, the person asks for senior' }]).code, 0);
   const s = store.loadState();
   assert.deepEqual([s.jobs[a].mark, s.jobs[a].fit, s.jobs[a].status], ['fit', 100, 'reviewed']);
   assert.deepEqual([s.jobs[b].mark, s.jobs[b].fit, s.jobs[b].fitLine, s.jobs[b].status], ['possible', MID, 'pay range crosses the floor', 'reviewed']);
@@ -62,7 +62,7 @@ test('a mark that an older check sends is ignored, the person own line moves no 
     reset(job(7), job(8), job(9));
     const [x, y, z] = Object.keys(store.loadState().jobs);
     read(x, y, z);
-    assert.equal(ops([{ op: 'rank', key: x, fit: LOW, floor: 0, line: 'level: intern role' }, { op: 'rank', key: y, fit: MID, floor: 0, line: 'a doubt' }, { op: 'rank', key: z, fit: 100, floor: 0, line: 'ok' }]).code, 0);
+    assert.equal(ops([{ op: 'rank', key: x, fit: LOW, action: 'skip', floor: 0, line: 'level: intern role' }, { op: 'rank', key: y, fit: MID, floor: 0, line: 'a doubt' }, { op: 'rank', key: z, fit: 100, floor: 0, line: 'ok' }]).code, 0);
     const s2 = store.loadState().jobs;
     assert.deepEqual([s2[x].mark, s2[x].status, s2[y].mark, s2[z].mark], [null, 'skipped', 'possible', 'fit'], `floor ${floor}`);
   }
@@ -293,7 +293,7 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   assert.deepEqual(hand(first, 99, layoff).json.superseded, [base.key]);
   // a due job takes no rank without its rev, and the contact lookup's titles leave the review due
   assert.match(hand(undefined, 100).json.error, /needs the rev that J review show gave/);
-  assert.match(hand('', 100).json.error, /rank rev must be the rev that J review show gave/);
+  assert.deepEqual(hand('', 100).json.superseded, [base.key]);
   assert.equal(ops([{ op: 'titles', key: base.key, contactTitles: ['Head of Design'] }]).code, 0);
   assert.deepEqual([now()[1], store.loadState().jobs[base.key].contactTitles], [true, ['Head of Design']]);
   // the second reviewer read the current text: its rank closes the review; the first one's hand-in, coming later, changes nothing

@@ -7,7 +7,6 @@ import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
 import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
-import { wantsForm } from './wants.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
 
@@ -80,14 +79,15 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The fit jobs on hand for the person's number (checked, and not yet applied to).
+// The fit jobs on hand for the person's number (checked, and not yet applied to), also the ones they only want to see: a search found those.
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
-// pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is only shown fill no place.
-export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
+// pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
+const fitJobs = (state, profile, now, overlay) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => j.mark === 'fit' && wantsForm(j) && !underFloor(j, profile) && !j.left && !parkedNow(j, profile, overlay);
-  return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
+  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !underFloor(j, profile) && !j.left && !parkedNow(j, profile, overlay);
+  return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
 };
+export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
 export const awaitingCheck = (state) => jobsAwaiting(state) + (state.posts || []).filter((p) => p.status === 'new').length;
@@ -111,13 +111,20 @@ export function recommendedNumber(state, profile, now) {
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
   const set = periodLimit(overlay, { profile, now, noDefault: true });
-  const waiting = fitWaiting(state, profile, now, overlay);
+  const jobs = fitJobs(state, profile, now, overlay);
+  const waiting = jobs.length;
+  const byAction = {};
+  for (const j of jobs) if (j.action) byAction[j.action] = (byAction[j.action] || 0) + 1;
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
-    return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
+    return { number: null, sizeFrom: 'all', fitWaiting: waiting, byAction, need: Number.POSITIVE_INFINITY };
   }
   const number = set === null || set === undefined ? recommendedNumber(state, profile, now) : set;
-  return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, need: Math.max(0, number - waiting) };
+  return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, byAction, need: Math.max(0, number - waiting) };
 }
+
+// Whether the parent looks at a round: the number is not met, or it is met only with jobs the person just wants to see. Whether those meet their
+// goal ("show me 24", or "apply to 24, and just show me NYC") is in the note, so the parent decides it from `byAction`, never code.
+export const goalOpen = ({ number, fitWaiting: waiting, byAction }) => number === null || waiting - (byAction.show || 0) < number;
 
 // What the parent reads to plan one round.
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
@@ -159,7 +166,7 @@ export function searchFacts(state, profile, overlay, now) {
   return {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
-    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait' },
+    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait, also the ones they only want to see (`byAction`)' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },

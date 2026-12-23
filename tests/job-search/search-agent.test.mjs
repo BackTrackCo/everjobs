@@ -51,14 +51,14 @@ const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSy
 test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size, 24 and then 8 a day', () => {
   reset();
   const st = store.loadState();
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, need: 20 });
+  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, byAction: {}, need: 20 });
   for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 80, status: 'reviewed' }); st.jobs[j.key] = j; }
   const k = job({ mark: 'possible', fit: 60, status: 'reviewed' }); st.jobs[k.key] = k;
   const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a possible job and a submitted job do not wait');
+  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, byAction: {}, need: 15 }, 'a possible job and a submitted job do not wait');
   assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
   // no number: 24 in the first period (no search before it), then 8 for each round
-  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 24, sizeFrom: 'recommended', fitWaiting: 5, need: 19 });
+  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 24, sizeFrom: 'recommended', fitWaiting: 5, byAction: {}, need: 19 });
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 2 * 3600000).toISOString(), found: 1, new: 1 });
   assert.equal(ss.needOf(st, profile, empty, NOW).number, 24, 'a search in the history does not end the first period: only the end of a round does');
   ss.endRound(st, { waves: 2, now: NOW - 2 * DAY });

@@ -348,9 +348,10 @@ test('J leave takes every work-list key; search items come back at the next peri
 
 // ---- item 13: the log -------------------------------------------------------------------------------------
 test('subagent runs are logged where their result is recorded, and the report shows the day\'s wakes and runs', () => {
-  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/91', status: 'new', hash: 'h', reviewRead: { wants: 'w', at: '2026-12-01T00:00:00Z' } })]);
+  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/91', status: 'new', hash: 'h' })]);
   const k = 'https://boards.greenhouse.io/acme/jobs/91';
-  assert.equal(runJobs(home, ['ops', JSON.stringify([{ op: 'rank', key: k, fit: 100, line: 'ok' }])]).code, 0);
+  runJobs(home, ['review', 'show', k]);
+  assert.equal(runJobs(home, ['ops', JSON.stringify([{ op: 'rank', key: k, fit: 100, action: 'send', line: 'ok' }])]).code, 0);
   const s = store.loadState();
   assert.deepEqual(s.runs.map((r) => [r.kind, r.items]), [['review', 1]]);
   const text = report.renderReport(s, empty, { now: Date.parse(s.runs[0].at) + 1000 });
