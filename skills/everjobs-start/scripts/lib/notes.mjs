@@ -52,7 +52,6 @@ export const NOTES = [
     'With no saved job count, I look for up to 20 jobs in the first round and 5 each round after that again, not 24 and 8. These numbers also limit how many applications I can send automatically. A number you saved, or your choice of no limit, stays in place.',
     'Hiring managers start at your 5 best jobs each week again, not 8. A weekly number that is already saved stays, also an 8 I saved for you as the default. Tell me the number you want to change it.',
     'I still apply in sets of 8, best first.',
-    'I now stop reading once the best jobs of a round stop changing, and I read the rest in a later round. If few jobs fit you, I still read everything I find.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;

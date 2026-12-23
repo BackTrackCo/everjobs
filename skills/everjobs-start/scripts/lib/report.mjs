@@ -15,7 +15,7 @@ import { payStale } from './sheet.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
-import { jobsAwaiting, roundOfPeriod } from './searchstate.mjs';
+import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
@@ -171,7 +171,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
     L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
   }
-  const fresh = jobs.filter((j) => j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
+  const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
   const done = jobs.filter((j) => j.status === 'submitted');
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
@@ -183,9 +183,8 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
   { // the jobs that wait for a read, and the paid searches of this period with their cost, from the real searches
     const waiting = jobsAwaiting(state);
+    if (waiting) L.push(`${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for a read.`);
     const since = periodStart(now, frequencyOf(profile || {}));
-    // once the round is closed, what is left waits for a later one
-    if (waiting) L.push(roundOfPeriod(state, since) ? `${waiting} more job${waiting === 1 ? '' : 's'} found and not read yet. I read them in a later round.` : `${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for a read.`);
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
   }

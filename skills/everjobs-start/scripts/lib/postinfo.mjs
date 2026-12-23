@@ -44,10 +44,14 @@ export function packGroups(list, sizeOf, maxCount) {
   return groups;
 }
 
-// The slices of a hand-out: ceil(n / max) groups with the keys spread evenly (sizes differ by at most 1, none above `max`).
-export function evenGroups(list, max = 20) {
+// The slices of a wave: G = ceil(n / max) groups, and a G above 8 is rounded up to the next multiple of 8 (a Workflow call runs 8 agents
+// at once), with the keys spread evenly (sizes differ by at most 1, none above `max`).
+export function evenGroups(list, max = 20, per = 8) {
   const n = list.length;
-  const g = Math.ceil(n / max);
+  if (!n) return [];
+  let g = Math.ceil(n / max);
+  if (g > per) g = Math.ceil(g / per) * per;
+  g = Math.min(g, n);
   const out = [];
   for (let i = 0, at = 0; i < g; i++) { const len = Math.floor(n / g) + (i < n % g ? 1 : 0); out.push(list.slice(at, at + len)); at += len; }
   return out;

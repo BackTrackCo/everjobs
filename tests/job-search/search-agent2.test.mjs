@@ -96,13 +96,9 @@ test('the facts count the jobs that wait as one number, show one short line for 
 test('the report names the jobs that wait for a read and the paid searches of the period with their cost', () => {
   reset([job({ key: 'https://example-jobs.test/1', foundBy: 's1' })]);
   store.updateState((s) => { s.search.history.push({ id: 's1', kind: 'paid', input: { tool: 'exa-search', query: 'a' }, tool: 'exa-search', at: new Date(NOW).toISOString(), found: 1, new: 1, paid: true, status: 'ok' }); });
-  const short = () => report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true });
-  const text = short();
-  assert.match(text, /^0 new jobs;/m, 'a job that no reader judged is no new job yet');
+  const text = report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true });
   assert.match(text, /1 job waits for a read\./);
   assert.match(text, /1 paid search in this period, about 0\.4¢/);
-  store.updateState((s) => { ss.endRound(s, { now: NOW }); });
-  assert.match(short(), /^1 more job found and not read yet\./m, 'after the round it waits for a later one');
 });
 
 // ---- B4: a sweep of named companies reads those boards only --------------------------------------------------------------------
@@ -698,111 +694,4 @@ test('J search paid ingests a paid answer that an earlier call kept beside the s
   assert.equal(store.loadState().search.history.find((e) => e.id === id).status, 'ok');
   assert.equal(fs.existsSync(side), false);
   assert.equal(runJobs(h, ['search', 'paid', '--file', file], { offline: true }).json.recovered, undefined);
-});
-
-// ---- reading in batches ----------------------------------------------------------------------------------------------------------
-const lc = await import(`${S}lease.mjs`);
-const watcher = await import(`${S}watcher.mjs`);
-const HOUR = 3600000;
-const batchProfile = { places: ['Toronto'], sweepHour: 0, search: { role: 'backend engineer', place: 'Toronto' } };
-const many = (n, tag, over = {}) => Array.from({ length: n }, (_, i) => job({ key: `https://example-jobs.test/${tag}${i}`, title: `${tag} ${i}`, foundBy: 's1', ...over }));
-// A new home with a search in Toronto and paid sources picked, so that the session plans the round.
-function batchHome(jobs) {
-  const h = tmpHome();
-  reset(jobs);
-  const J = (...a) => runJobs(h, a, { offline: true });
-  assert.equal(J('profile', 'set', JSON.stringify(batchProfile)).code, 0);
-  const dir = path.join(h, 'groups');
-  const keysOf = (r) => r.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
-  const hand = (...flags) => J('work', '--commit', '--groups', dir, ...flags).json;
-  return { J, hand, keysOf };
-}
-// A reader: it reads its jobs in full and hands in a score for each.
-function judge(J, keys, fit) {
-  for (let i = 0; i < keys.length; i += 20) assert.equal(J('review', 'show', ...keys.slice(i, i + 20)).code, 0); // a reader has 20
-  store.applyOps(keys.map((key) => ({ op: 'rank', key, fit, line: 'ok', placeFit: 'yes' })));
-  assert.ok(keys.every((k) => store.loadState().jobs[k].fit === fit));
-}
-
-test('each --groups hands out the next 160 jobs and counts the rest, and a second call into the same folder keeps the first files', () => {
-  const jobs = many(400, 'b');
-  const { hand, keysOf } = batchHome(jobs);
-  const first = hand();
-  const second = hand();
-  const third = hand();
-  assert.deepEqual([first, second, third].map((r) => [r.groups.length, r.unread]), [[8, 240], [8, 80], [4, undefined]]);
-  assert.deepEqual([first, second, third].flatMap(keysOf), jobs.map((j) => j.key), 'no key twice, and each file still holds its own jobs');
-});
-
-test('--retry takes only the jobs that a reader had and did not judge, and they keep their batch', () => {
-  const { J, hand, keysOf } = batchHome(many(400, 'r'));
-  const had = keysOf(hand());
-  judge(J, had.slice(0, 15), 80);
-  const retry = hand('--retry');
-  assert.deepEqual(keysOf(retry), had.slice(15));
-  assert.equal(retry.unread, 240, 'the jobs no reader had stay out of it');
-  assert.equal(store.loadState().jobs[had[20]].batch, 1);
-  assert.equal(store.loadState().search.batch, 1, 'a retry is no new batch');
-});
-
-test('a batch has the jobs that are due again first, then those found since the last round, then older ones', () => {
-  const before = new Date(Date.now() - 72 * HOUR).toISOString();
-  const old = many(200, 'old', { firstSeen: before });
-  const fresh = many(10, 'new');
-  const [changed] = many(1, 'changed', { status: 'reviewed', fit: 80, reviewedHash: 'before', firstSeen: before });
-  const { hand, keysOf } = batchHome([...old, ...fresh, changed]);
-  store.updateState((s) => { ss.endRound(s, { now: Date.now() - 24 * HOUR }); });
-  const keys = keysOf(hand());
-  assert.equal(keys.length, 160);
-  assert.deepEqual(keys.slice(0, 11), [changed, ...fresh].map((j) => j.key));
-});
-
-test('the facts count the unread jobs and the best strong jobs by batch, one per company and title', () => {
-  const { J, hand, keysOf } = batchHome(many(200, 'f'));
-  const one = keysOf(hand());
-  const two = keysOf(hand());
-  judge(J, one.slice(0, 15), 80);
-  judge(J, one.slice(15), 20);
-  judge(J, two.slice(0, 10), 90);
-  judge(J, two.slice(10), 20);
-  const reading = () => J('search', 'facts').json.reading;
-  assert.deepEqual(reading(), { unread: 0, lastBatch: 2, list: { size: 20, have: 20, lowest: 80, byBatch: { 1: 10, 2: 10 } } });
-  store.updateState((s) => { s.jobs[two[1]].title = s.jobs[two[0]].title; });
-  assert.deepEqual(reading().list.byBatch, { 1: 11, 2: 9 }, 'the same job under two links counts once');
-  store.updateState((s) => { for (const j of many(3, 'late')) s.jobs[j.key] = j; });
-  assert.equal(reading().unread, 3);
-  store.updateState((s) => { s.applications.push({ source: 'import', key: 'https://elsewhere.test/1', companyKey: store.companyTitleKey(s.jobs['https://example-jobs.test/late0']) }); });
-  assert.equal(reading().unread, 2, 'a job the person applied to before is never handed out, so it is not left to read');
-  judge(J, keysOf(hand()), 20);
-  assert.deepEqual([reading().lastBatch, reading().list.byBatch], [3, { 1: 11, 2: 9 }], 'a batch that put nothing on the list still shows');
-  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'no limit').code, 0);
-  assert.equal(reading().list, undefined, '"As many as possible" has no list to fill');
-});
-
-test('unread jobs are work only while a round is open', async () => {
-  const { J, hand } = batchHome(many(200, 'h'));
-  hand(); // every waiting job is claimed, 160 of them are in slices
-  assert.equal(J('search', 'round', '--done').code, 0);
-  const closed = work.workList();
-  assert.deepEqual([closed.judgeHint, closed.judgeWaits, closed.empty], [undefined, 200, true]);
-  const now = Date.now();
-  await lc.claimLease({ holder: 'w', now });
-  for (const at of [now + 1000, now + work.CLAIM_MS + 60000]) assert.deepEqual((await watcher.tick({ holder: 'w', now: at, seen: { sig: null } })).lines, [], 'no wake');
-  const later = now + 27 * HOUR;
-  const list = () => work.buildWorkList(store.loadState(), empty, later, batchProfile);
-  const searchDue = (wl) => wl.items.some((i) => i.reason === 'search_due');
-  assert.ok(searchDue(list()) && list().judgeHint, 'the next period brings the search and the unread jobs');
-  store.updateState((s) => { for (const j of many(20, 'strong', { status: 'reviewed', fit: 85 })) s.jobs[j.key] = j; });
-  assert.deepEqual([searchDue(list()), list().judgeHint], [false, undefined], 'enough strong jobs wait and no search ran');
-  store.updateState((s) => { s.search.history.push({ id: 's9', kind: 'sweep', input: {}, at: new Date(later - HOUR).toISOString(), found: 1, new: 1 }); });
-  assert.ok(list().judgeHint, 'a session cut off while it read goes on, also with a need of 0');
-});
-
-test('a read is no news about a job, and a saved 24 and 8 gives a list of 24 in the first round', () => {
-  const read = job({ status: 'reviewed' });
-  assert.equal(work.itemVersion({ ...read, batch: 3 }), work.itemVersion(read));
-  const { J } = batchHome(many(30, 'k', { status: 'reviewed', fit: 85 }));
-  assert.equal(J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '24', '--per-round', '8', '--no-pick').code, 0);
-  const { list } = J('search', 'facts').json.reading;
-  assert.deepEqual([list.size, list.have], [24, 24]);
 });

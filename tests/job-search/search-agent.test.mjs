@@ -243,6 +243,8 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   assert.equal(due.routed, true);
   assert.equal(due.need, 20);
   assert.equal(due.sizeFrom, 'recommended');
+  assert.match(due.gate, /J search facts/);
+  assert.match(due.gate, /model: "haiku"/);
   const st = store.loadState();
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 0, new: 0 });
   assert.equal(items(st, empty, NOW).length, 1, 'a single search of any kind does not close the plan item');
@@ -268,11 +270,15 @@ test('the free search runs the free board sweep first, then the web searches', (
   assert.equal(free.query.role, 'backend engineer', 'the item carries what the words file is made from');
 });
 
-test('a freelance-only free search runs no board sweep', () => {
+test('a freelance-only free search runs no board sweep, and no search item names a finder number or a check count', () => {
   const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
+  const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
+  assert.match(free.gate, /First judge the jobs that wait/);
+  assert.ok(free.gate.indexOf('J work --commit --groups') < free.gate.indexOf('J search facts'), 'what waits is judged before the finders');
   const fl = work.buildWorkList(st, empty, NOW, { ...profile, freelance: 'only' }).items.find((i) => i.reason === 'search_due');
   assert.doesNotMatch(fl.gate, /boards sweep/);
   assert.match(fl.gate, /J search plan/);
+  assert.match(fl.gate, /--groups/);
 });
 
 // ---- several processes at the same time ---------------------------------------------------------------------------------------
