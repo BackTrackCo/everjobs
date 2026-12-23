@@ -363,7 +363,7 @@
       },
       "requiredPayShare": {
         "value": 0.04,
-        "basis": "measured 2026-12-23 on public Greenhouse forms: 7 of 194 forms at 50 companies require the pay the person wants. Other hiring systems are not measured. A new form with such a field takes a second writer call, with the note"
+        "basis": "assumed, on the high side: on 2026-12-23, 8 of 379 public Greenhouse forms at 50 companies (2%) required the pay the person wants, most of them for jobs outside the US and Canada. Other hiring systems are not measured. A new form with such a field takes a second writer call, with the note"
       },
       "introsPerRound": {
         "value": 1,
