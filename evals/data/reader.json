@@ -1,0 +1,219 @@
+{
+  "person": {
+    "facts": {
+      "first_name": "Riley",
+      "last_name": "Chan",
+      "email": "riley.chan@example.test"
+    },
+    "search": {
+      "role": "backend engineer",
+      "roleWords": [
+        "python",
+        "go"
+      ],
+      "variants": [
+        "backend developer"
+      ],
+      "ycRole": "software-engineer",
+      "remote": false
+    },
+    "places": [
+      "Toronto",
+      "San Francisco",
+      "New York"
+    ],
+    "resume": "Riley Chan\nToronto, Canada\nriley.chan@example.test\nCitizen of Canada and the United States\n\nSenior Backend Engineer, Ledgerline (300 people), Toronto, 2020 to now\n- Built the payments ledger in Go and the reporting API in Python\n- Run the PostgreSQL and Kafka setup for 12 services\n- Led the move of three teams to one event pipeline\n\nBackend Engineer, Parcelpoint (900 people), Montreal, 2017 to 2020\n- Built routing services in Python\n\nSkills: Go, Python, PostgreSQL, Kafka, Kubernetes, GCP\nEducation: BEng Software Engineering, McGill University, 2017"
+  },
+  "postings": [
+    {
+      "id": "toronto-bank",
+      "company": "Northlake Bank",
+      "title": "Senior Backend Engineer",
+      "location": "Toronto, ON, Canada",
+      "salary": "160000-185000 CAD/year",
+      "text": "Northlake Bank has 9,000 people and is listed on the Toronto stock exchange. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. Hybrid, three days a week in our Toronto office."
+    },
+    {
+      "id": "toronto-series-a",
+      "company": "Tallgrass Robotics",
+      "title": "Senior Backend Engineer",
+      "location": "Toronto, ON, Canada",
+      "salary": "165000-185000 CAD/year",
+      "text": "Tallgrass Robotics raised a 14 million dollar Series A this spring and has 32 people. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Toronto office."
+    },
+    {
+      "id": "sf-payments",
+      "company": "Marlin Pay",
+      "title": "Senior Backend Engineer",
+      "location": "San Francisco, CA, United States",
+      "salary": "190000-225000 USD/year",
+      "text": "Marlin Pay has 1,400 people and moves money for 60,000 shops. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our San Francisco office, three days a week."
+    },
+    {
+      "id": "nyc-media",
+      "company": "Beacon Media",
+      "title": "Senior Backend Engineer",
+      "location": "New York, NY, United States",
+      "salary": "185000-215000 USD/year",
+      "text": "Beacon Media has 2,300 people and runs three national news sites. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our New York office, three days a week."
+    },
+    {
+      "id": "nyc-series-a",
+      "company": "Copperline",
+      "title": "Senior Backend Engineer",
+      "location": "New York, NY, United States",
+      "salary": "190000-220000 USD/year",
+      "text": "Copperline closed its Series A last month and has 24 people. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our New York office."
+    },
+    {
+      "id": "two-offices",
+      "company": "Harbor Logistics",
+      "title": "Senior Backend Engineer",
+      "location": "New York, NY, United States | Toronto, ON, Canada",
+      "salary": "165000-190000 CAD/year in Toronto, 185000-215000 USD/year in New York",
+      "text": "Harbor Logistics has 3,100 people and ships for 8,000 stores. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. You work from our Toronto or our New York office, as you choose.",
+      "office": "Toronto"
+    },
+    {
+      "id": "toronto-stretch",
+      "company": "Quarry Data",
+      "title": "Staff Backend Engineer",
+      "location": "Toronto, ON, Canada",
+      "salary": "190000-215000 CAD/year",
+      "text": "Quarry Data has 800 people and sells a data platform to banks. You will set the technical direction of our backend across four teams, in Go and Python on PostgreSQL and Kafka. You bring 7 or more years of backend work, and you have led projects across teams. In our Toronto office, two days a week."
+    },
+    {
+      "id": "toronto-intern",
+      "company": "Pinecrest Analytics",
+      "title": "Frontend Engineering Intern",
+      "location": "Toronto, ON, Canada",
+      "salary": "30 CAD/hour",
+      "text": "Pinecrest Analytics has 600 people. A four month internship for students: you build screens in React and TypeScript with a mentor. You are enrolled in a bachelor's degree. In our Toronto office."
+    }
+  ],
+  "steps": [
+    {
+      "id": "places",
+      "note": "Senior backend work in Go or Python. I can work in Canada and the United States. Apply automatically in Toronto, prepare SF applications for my review, and just show me NYC.",
+      "want": {
+        "toronto-bank": [
+          "send"
+        ],
+        "toronto-series-a": [
+          "send"
+        ],
+        "sf-payments": [
+          "prepare"
+        ],
+        "nyc-media": [
+          "show"
+        ],
+        "nyc-series-a": [
+          "show"
+        ],
+        "two-offices": [
+          "send"
+        ],
+        "toronto-stretch": [
+          "show",
+          "prepare"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      }
+    },
+    {
+      "id": "series-a",
+      "note": "Senior backend work in Go or Python. I can work in Canada and the United States. Apply automatically in Toronto, prepare SF applications for my review, and just show me NYC. I want to see Series A applications before you send them.",
+      "want": {
+        "toronto-bank": [
+          "send"
+        ],
+        "toronto-series-a": [
+          "prepare"
+        ],
+        "sf-payments": [
+          "prepare"
+        ],
+        "nyc-media": [
+          "show"
+        ],
+        "nyc-series-a": [
+          "show"
+        ],
+        "two-offices": [
+          "send"
+        ],
+        "toronto-stretch": [
+          "show",
+          "prepare"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      }
+    },
+    {
+      "id": "taken-back",
+      "note": "Senior backend work in Go or Python. I can work in Canada and the United States. Apply automatically in Toronto, prepare SF applications for my review, and just show me NYC.",
+      "want": {
+        "toronto-bank": [
+          "send"
+        ],
+        "toronto-series-a": [
+          "send"
+        ],
+        "sf-payments": [
+          "prepare"
+        ],
+        "nyc-media": [
+          "show"
+        ],
+        "nyc-series-a": [
+          "show"
+        ],
+        "two-offices": [
+          "send"
+        ],
+        "toronto-stretch": [
+          "show",
+          "prepare"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      }
+    },
+    {
+      "id": "hands-off",
+      "note": "Senior backend work in Go or Python. I can work in Canada and the United States. Toronto, SF or NYC are all fine. Apply automatically. Include reasonable stretches. If you can't complete one, move on and give me a weekly summary.",
+      "want": {
+        "toronto-bank": [
+          "send"
+        ],
+        "toronto-series-a": [
+          "send"
+        ],
+        "sf-payments": [
+          "send"
+        ],
+        "nyc-media": [
+          "send"
+        ],
+        "nyc-series-a": [
+          "send"
+        ],
+        "two-offices": [
+          "send"
+        ],
+        "toronto-stretch": [
+          "send"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      }
+    }
+  ]
+}

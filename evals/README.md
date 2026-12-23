@@ -32,6 +32,15 @@ The whole suite, three runs per case: the same command without `--case` and `--r
 - The skill ends its turn with `J watch` in the background, so a run lasts until `timeout_seconds` (480): "timed out" is normal.
   The watcher can outlive the run: stop it by its pid (`pgrep -f 'jobs.mjs watch'`).
 
+## The reader alone
+
+`node evals/reader.mjs [step ...]` runs the real reader (Haiku) on eight made-up postings under four notes, about $0.04 for all: "Apply
+automatically in Toronto, prepare SF applications for my review, and just show me NYC.", the same with "I want to see Series A applications
+before you send them.", the same with that taken back, and "Include reasonable stretches. If you can't complete one, move on and give me a
+weekly summary." It prints the action, the office and the reason for each posting. The postings, the notes and every action that respects each
+note are in `data/reader.json`. Look for a send outside the person's words first, then for a good job that was only shown or skipped. Run it
+after a change to `references/slice.md`.
+
 ## The key
 
 `data/labels.json` gives each person's pile for each posting: strong (the person would apply; saved as `fit`), maybe (one real doubt
