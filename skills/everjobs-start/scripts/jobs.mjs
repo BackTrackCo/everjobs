@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -37,7 +37,7 @@ import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageReques
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
 import { amountsIn, isPhone, saysCurrency } from './lib/values.mjs';
-import { LATEST_NOTE, PAY_UNTOLD, notesText } from './lib/notes.mjs';
+import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
@@ -1030,7 +1030,7 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered', PAY_UNTOLD].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         const at = new Date().toISOString();
@@ -1353,7 +1353,6 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label <the question, or its field id> --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
-    if (!job && isBound(null, q)) return out({ error: PAY_IN_NOTE }, 2);
     if (job && (sourceOf(job, q) || {}).source === 'phone' && !isPhone(flags.value)) return out({ error: PHONE_CODE }, 2);
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
     // answer to a work question also goes into the person's note for the writer's next jobs.
@@ -3050,9 +3049,8 @@ const commands = {
     return out(autoUpdateAnswer(answer));
   },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
-  async notes([sub], flags) {
+  async notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
-    if (!attendedTurn(flags)) return out({ error: 'the notes are said to the person, in an attended turn only' }, 4);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick

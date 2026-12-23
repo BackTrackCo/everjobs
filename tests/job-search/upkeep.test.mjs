@@ -164,7 +164,7 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   const sheet = buildSheet({ job, questions: [{ label: TERMS, required: true, type: 'multi_value_single_select', options: ['I agree'] }], profile: p });
   assert.deepEqual([sheet.unanswered, sheet.fields.map((f) => [f.label, f.tag])], [[], [[TERMS, 'ack']]]);
   const answer = { sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } };
-  assert.equal(writingHold(store.loadState(), answer, p), null);
+  assert.equal(writingHold(answer, p), null);
   for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
 });
 

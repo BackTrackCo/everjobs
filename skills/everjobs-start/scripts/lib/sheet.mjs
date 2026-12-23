@@ -124,10 +124,8 @@ export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ?
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 // A resume override, work status, pay, referral and discovery source stay with the job that asked.
 // An answer given for it holds for its own job only, and an answer given on another job never fills it.
-// A question whose words name pay is one of them whatever it is mapped to: at worst it is asked again.
 const BOUND = ['resume', 'work', WANTED_PAY, OTHER_PAY, 'referral', 'heard_about'];
-const PAY_WORDS = /\b(salary|salaries|pay|compensation|remuneration|wages?|CTC)\b/i;
-export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source) || PAY_WORDS.test(q.label);
+export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
 // The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
 export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');

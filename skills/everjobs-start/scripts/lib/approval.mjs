@@ -63,7 +63,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
     const rule = unattendedRuleFailure(job, profile, overlay, now);
     if (rule) return { ok: false, why: rule };
-    const held = writingHold(state, job, profile);
+    const held = writingHold(job, profile);
     if (held) return { ok: false, why: held };
     const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
     if (limit !== null && placesSpent(state, profile, now) >= limit) return { ok: false, why: 'period_max' };

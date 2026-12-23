@@ -1,5 +1,4 @@
-import { PAY_SENDS, allows } from './modes.mjs';
-import { WANTED_PAY } from './sheet.mjs';
+import { PAY_SENDS } from './modes.mjs';
 
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
 // the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
@@ -51,13 +50,6 @@ export const NOTES = [
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
-// Before note 10 every new answer waited for a yes, so a pay the skill picked waits, in sending automatically, until the person was told. Someone
-// who lets new answers go out was never promised that wait.
-const PAY_NOTE = 10;
-export const PAY_UNTOLD = 'pay_change_unseen';
-export const PAY_UNTOLD_LINE = 'Applications with a pay answer wait until you see what changed about pay: open a chat with me and I show you.';
-export const payUntold = (state, profile, job) => (state.notesSeen || 0) < PAY_NOTE && profile.applyMode === 'auto_no_new' && !allows(profile, 'answers') && ((job.sheet || {}).fields || []).some((f) => f.src === WANTED_PAY);
-export const payNewsWaits = (state, profile) => Object.values(state.jobs || {}).some((j) => j.status === 'apply_ready' && payUntold(state, profile || {}, j));
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
 // The lines an upkeep step said (state.upkeepSaid) join the same list, under the release notes, and `J notes seen` clears them too.
 export const notesUnseen = (state) => NOTES.some((n) => n.id > (state.notesSeen || 0)) || (state.upkeepSaid || []).length > 0;

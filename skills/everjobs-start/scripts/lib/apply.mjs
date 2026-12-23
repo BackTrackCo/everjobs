@@ -14,7 +14,6 @@ import { referralHold, referralListHolds } from './referral.mjs';
 import { guardExact, guardNear, guardOf } from './guards.mjs';
 import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
-import { PAY_UNTOLD, payUntold } from './notes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { placesUsed } from './sends.mjs';
 
@@ -22,7 +21,7 @@ import { placesUsed } from './sends.mjs';
 export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
 // A new answer in an unattended submit waits for the person unless they let Send automatically send the answers it writes ('answers', their
 // answer to the setup card). The handout and the last check before the submit both ask here.
-export const writingHold = (state, job, profile) => (payUntold(state, profile, job) ? PAY_UNTOLD : (job.sheet.fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers') ? NEW_ANSWER_HOLD : null);
+export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers') ? NEW_ANSWER_HOLD : null);
 
 
 // ---- unattended consent -------------------------------------------------
@@ -298,6 +297,6 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);
   if (rule) return rule;
-  return writingHold(state, job, profile);
+  return writingHold(job, profile);
 }
 

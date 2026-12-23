@@ -11,7 +11,6 @@ const prefs = await import(`${S}prefs.mjs`);
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const sheets = await import(`${S}sheet.mjs`);
-const { workList } = await import(`${S}work.mjs`);
 const { sameValue } = await import(`${S}values.mjs`);
 const { approvalLines } = await import(`${S}questions.mjs`);
 const { writingHold } = await import(`${S}apply.mjs`);
@@ -229,42 +228,29 @@ test('a pay in the note with no currency goes to the main session first, also wh
   assert.equal(J('prefs', 'set', '--wants', 'same', '--file', save('note.txt', 'Backend roles in Toronto. I want 150k (CAD).')).code, 0);
   const settled = round(usual);
   assert.deepEqual([settled.waiting.length, settled.next, jobs.map(paid)], [2, undefined, ['160000 CAD', '160000 CAD']]);
-  assert.deepEqual(jobs.map((j) => writingHold(store.loadState(), jobNow(j), { applyMode: 'auto_no_new' })), [null, null], 'a clear pay goes out with no yes');
+  assert.deepEqual(jobs.map((j) => writingHold(jobNow(j), { applyMode: 'auto_no_new' })), [null, null], 'a clear pay goes out with no yes');
   assert.deepEqual(jobs.map((j) => jobNow(j).parked), [null, null]);
 });
 
-test('after the update, sending automatically holds a pay the skill picked until the person was told; other jobs go on, and so does the pay of someone who lets new answers go out', () => {
-  const plain = jobAt(2, null, { questions: [{ id: 'email', label: 'Email', required: true, type: 'input_text' }], fieldMap: { email: { source: 'email' } }, mappedAt: 'x' });
-  const next = () => {
-    J('batch', 'open', '--unattended');
-    const keys = (J('apply', 'next', '--all', '--unattended').json.handouts || []).map((h) => h.key).sort();
-    store.updateState((s) => { for (const j of Object.values(s.jobs)) delete j.inFlight; });
-    J('batch', 'close');
-    return keys;
-  };
-  const start = (autoAllow) => {
-    store.updateState((s) => { s.jobs = {}; });
-    J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', autoAllow, places: ['Toronto'], facts: { email: 'pat@example.test' } }));
-    J('consent', 'record', 'unattended');
-    testFormSeen(store);
-    const j = jobAt(1, '140000-180000 CAD');
-    put(j, { ...plain });
-    round(usual);
-    store.updateState((s) => { s.notesSeen = 9; for (const x of Object.values(s.jobs)) x.wantsFor = wantsNow(); });
-    return j;
-  };
-  // the forms the watcher may wake the agent for
-  const wakesFor = () => workList().items.filter((i) => i.reason === 'apply_ready' && !i.waitsForPerson).map((i) => i.key).sort();
-  const j = start(['terms']);
-  assert.deepEqual([wakesFor(), next()], [[plain.key], [plain.key]], 'nothing wakes for a form that cannot go out yet');
+test('sending automatically hands out a form with a clear pay and no yes, also before an update note was said; a job they want to be asked about waits', () => {
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', autoAllow: ['terms'], places: ['Toronto'] }));
+  J('consent', 'record', 'unattended');
+  testFormSeen(store);
+  const [clear, askFirst] = [jobAt(1, '140000-180000 CAD'), jobAt(2, null)];
+  put(clear, askFirst);
+  round((j) => (j.key === clear.key ? usual() : { ask: 'you said to ask you first' }));
+  store.updateState((s) => { s.notesSeen = 9; for (const x of Object.values(s.jobs)) x.wantsFor = wantsNow(); });
   J('batch', 'open', '--unattended');
-  assert.equal(J('notes', 'seen').code, 4, 'nobody was there to be told');
+  assert.deepEqual((J('apply', 'next', '--all', '--unattended').json.handouts || []).map((h) => h.key), [clear.key]);
   J('batch', 'close');
-  assert.match(J('report', '--unattended').stdout, /pay answer wait/);
-  J('notes', 'seen');
-  assert.ok(wakesFor().includes(j.key));
-  assert.ok(next().includes(j.key), 'told: it goes out with no other step');
-  assert.ok((start(['terms', 'answers']), next()).includes(j.key));
+  assert.deepEqual(jobNow(askFirst).parked.reasons, ['needs_facts']);
+});
+
+test('the writer says which question is about the pay they want, not a word in it: an answer to any other one holds for the next form too', () => {
+  const answers = [['Do you have experience with pay equity?', 'Yes'], ['What number would make you move?', '120000 USD']].map(([label, answer]) => ({ q: label.toLowerCase().replace('?', ''), answer, how: 'typed', type: 'input_text', source: 'other' }));
+  const on = (label, source) => sheets.buildSheet({ job: mkJob({ key: 'k', status: 'prepared', mappedAt: 'x', fieldMap: { pay: source } }), questions: [{ ...FIELD, label }], profile: {}, answers }).fields.map((f) => f.value);
+  assert.deepEqual(on('Do you have experience with pay equity?', { source: 'none' }), ['Yes']);
+  assert.deepEqual(on('What number would make you move?', { source: 'wanted_pay' }), []);
 });
 
 test('a pay whose currency is unclear is asked once for every form, and the answer goes into the note', () => {
@@ -317,7 +303,6 @@ test('what the note does not settle is asked for that job, and the answer stays 
   const sent = lastCheck(home, a.key, jobNow(a).sheet.hash);
   assert.equal(sent.code, 0, sent.stdout);
   J('batch', 'close');
-  assert.equal(J('answer', 'add', '--label', FIELD.label, '--value', '120000 USD').code, 2, 'no pay is saved for every form');
   assert.equal(J('fact', 'set', 'salary_expectation', '120000 USD').code, 2);
   // current or past pay is the person's to say, for one job
   const past = jobAt(3, null, { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], fieldMap: { pay: { source: 'other_pay' } }, mappedAt: 'x' });
