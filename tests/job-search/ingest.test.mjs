@@ -124,7 +124,6 @@ test('search_due: with Tenjin it is the plan of the round, due at the first run;
   const items = (st, now) => work.buildWorkList(st, empty, now, profile).items.filter((i) => i.reason === 'search_due');
   const [plan] = items(s, NOW);
   assert.equal(plan.title, 'Plan the search round');
-  assert.match(plan.gate, /model: "haiku"/);
   s.held.push({ reason: 'tenjin_missing', detail: 'missing' });
   const [due] = items(s, NOW);
   assert.deepEqual(due.query, { role: 'software engineer', places: ['Berlin'], remote: false, since: '2026-11-09' });

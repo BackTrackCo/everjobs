@@ -231,3 +231,32 @@ test('fill only: the Referrals page notes a referral, nothing waits for it', () 
   const page = J('ask', 'after-pick').json.cards[0].questions[0];
   assert.doesNotMatch(page.question, /I'll wait for it/);
 });
+
+test('strong jobs that the pick saved and never showed are offered in a later round, and nothing prepares them unless kept', async () => {
+  const jobs = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => checked(n));
+  const profile = fresh(jobs(), { profile: { ...PROFILE, applyMode: 'auto_no_new' } });
+  const facts = () => J('search', 'facts').json;
+  J('report');
+  assert.equal(facts().saved, undefined, 'the pick still waits');
+  assert.equal(J('keep', key(1), key(2)).code, 0);
+  assert.equal(facts().saved.count, 4);
+  assert.deepEqual(facts().saved.next.map((x) => x.key), [7, 8, 9, 10].map(key), 'none of the six that were shown');
+  await prep.prepareInCode({ fetch: null, profile });
+  assert.equal(J('work', '--commit').code, 0);
+  assert.deepEqual([7, 8, 9, 10].map(status), Array(4).fill('reviewed'));
+  const before = facts().need.fitWaiting;
+  assert.equal(J('keep', key(7)).code, 0);
+  assert.deepEqual([facts().saved.count, facts().need.fitWaiting], [3, before + 1]);
+  fresh([...jobs(), checked(11, { mark: 'possible', fit: 60 })]);
+  J('report');
+  assert.equal(J('keep', key(1)).code, 0);
+  assert.equal(facts().saved.count, 4, 'a job with doubts is no strong job');
+  fresh(jobs(), { profile: { ...PROFILE, unattended: { minScore: 83 } } });
+  J('report');
+  assert.equal(J('keep', key(1)).code, 0);
+  assert.deepEqual(facts().saved.next.map((x) => x.key), [key(7)], 'none under the score the person set');
+  fresh(jobs());
+  J('report');
+  assert.equal(J('keep', '--none').code, 0);
+  assert.equal(facts().saved, undefined, 'a person who took none is not asked again');
+});

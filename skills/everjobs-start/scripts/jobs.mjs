@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, inSlice, readingFacts, savedStrong } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -58,7 +58,7 @@ import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from
 import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { dropSearch, endRound, finishSearch, lastRoundAt, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { handover } from './lib/handover.mjs';
 import { instructionsOf, passCall } from './lib/updates.mjs';
@@ -97,6 +97,8 @@ const heldForReferral = (j) => `${j.company}: the referral is pending, so this j
 const BOT_CHECK_FILLED = 'A bot check stopped this form after it was filled. It is open in Chrome: finish the check there and press submit, then tell me.';
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
 const REVIEW_MAX = 20;
+// One hand-out of jobs to judge: 8 slices, one Workflow call. The session decides how many hand-outs run (references/search.md).
+const BATCH_MAX = 8 * REVIEW_MAX;
 // The person's role as the job check file and the post review batch file state it: one helper, so both files say it alike.
 // The check reads the jobs from a file, not from the command's output: 20 whole postings are more than one tool result shows (about
 // 30,000 characters in Claude Code). The file holds the person's part once, then each job with its whole text in lines of at most 160
@@ -831,7 +833,7 @@ const commands = {
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',
       arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
-      work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
+      work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out the next batch of jobs awaiting judgment (up to 160) that are in no open slice and counts the rest as unread, --retry those that a slice left without a result (only when every slice is back); --reason prints only those reasons (refused with --commit)',
       watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
     };
     return out(name && use[name] ? { [name]: use[name] } : { usage: use });
@@ -860,21 +862,37 @@ const commands = {
       fs.mkdirSync(dir, { recursive: true });
       const waiting = wl.items.filter((i) => i.reason === 'new_job' || i.reason === 'review_due').map((i) => i.key);
       // A job in an open slice goes into no second one. The mark is set here, a rank ends it, and so do --retry (the slices are back)
-      // and the claim limit (a round that was cut off).
+      // and the claim limit (a round that was cut off). A hand-out is one batch: the jobs that are due again first, then those found
+      // since the last round, then older ones. --retry gives only what a reader had and did not judge, in the batch it was in.
       let keys = [];
+      let open = 0;
       const pick = (s) => {
-        keys = waiting.filter((k) => flags.retry === true || !(now - Date.parse(s.jobs[k].handedOut) < CLAIM_MS));
-        if (flags.commit === true) for (const k of keys) s.jobs[k].handedOut = new Date(now).toISOString();
+        const since = lastRoundAt(s) || 0;
+        const turn = (k) => (s.jobs[k].status !== 'new' ? 0 : Date.parse(s.jobs[k].firstSeen) > since ? 1 : 2);
+        const free = waiting.filter((k) => !inSlice(s.jobs[k], now));
+        open = flags.retry === true ? 0 : waiting.length - free.length;
+        keys = flags.retry === true ? waiting.filter((k) => s.jobs[k].handedOut) : free.sort((a, b) => turn(a) - turn(b)).slice(0, BATCH_MAX);
+        if (flags.commit !== true || !keys.length) return;
+        const batch = flags.retry === true ? null : (searchOf(s).batch = (searchOf(s).batch || 0) + 1);
+        for (const k of keys) Object.assign(s.jobs[k], { handedOut: new Date(now).toISOString(), ...(batch ? { batch } : {}) });
       };
       if (flags.commit === true) updateState(pick); else pick(loadState());
-      if (keys.length < waiting.length) wl.inOpenSlice = waiting.length - keys.length;
-      // even groups (evenGroups: a count of groups above 8 is a multiple of 8); a group whose text passes READ_BATCH_CHARS is split further
+      if (open) wl.inOpenSlice = open;
+      if (waiting.length > open + keys.length) wl.unread = waiting.length - open - keys.length;
+      // a second hand-out into the same folder adds files: it never writes over a slice that a reader still has
+      let slice = 0;
+      const write = (chunk) => {
+        for (;;) {
+          const file = path.join(dir, `slice-${++slice}.json`);
+          try { fs.writeFileSync(file, JSON.stringify(chunk), { flag: 'wx' }); return file; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+        }
+      };
+      // even groups; a group whose text passes READ_BATCH_CHARS is split further
       const curState = loadState();
       const size = (k) => String((curState.jobs[k] || {}).desc || '').length;
       const chunks = evenGroups(keys, REVIEW_MAX).flatMap((g) => packGroups(g, size, REVIEW_MAX));
-      const groups = chunks.map((c, n) => {
-        const file = path.join(dir, `slice-${n + 1}.json`);
-        fs.writeFileSync(file, JSON.stringify(c));
+      const groups = chunks.map((c) => {
+        const file = write(c);
         return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
       });
       wl.groups = groups;
@@ -2102,8 +2120,11 @@ const commands = {
     }
     if (sub === 'facts') {
       if (!profile.search || !profile.search.role) return out({ error: 'no search role in the profile' }, 2);
-      const facts = searchFacts(loadState(), profile, loadOverlay(), Date.now());
-      return out(facts);
+      const state = loadState();
+      const overlay = loadOverlay();
+      const facts = searchFacts(state, profile, overlay, Date.now());
+      const saved = savedStrong(state, profile, facts.need.number || 5);
+      return out({ ...facts, reading: readingFacts(state, profile, overlay, facts.need.number), ...(saved ? { saved } : {}) });
     }
     if (sub === 'paid') {
       if (!flags.file || flags.file === true) return out({ error: 'search paid --file <file>: [{"tool": "<id>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]. The tools are in `J search facts` (paid.tools).' }, 2);

@@ -82,10 +82,11 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
 // The fit jobs that wait for the person (checked, and not yet applied to).
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before.
-export const fitWaiting = (state, profile = {}, now = Date.now()) => {
+export const fitJobs = (state, profile = {}, now = Date.now()) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
+  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j)));
 };
+export const fitWaiting = (state, profile = {}, now = Date.now()) => fitJobs(state, profile, now).length;
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
 export const awaitingCheck = (state) => jobsAwaiting(state) + (state.posts || []).filter((p) => p.status === 'new').length;

@@ -102,24 +102,19 @@ test('J help gives the usage of every command the Every start line names', () =>
 const info = await import('../../skills/everjobs-start/scripts/lib/postinfo.mjs');
 const sizes = (n) => info.evenGroups(Array.from({ length: n }, (_, i) => i)).map((g) => g.length);
 
-test('slice groups: ceil(n/20), a count above 8 rounds up to a multiple of 8, even sizes, none above 20', () => {
+test('slice groups: ceil(n/20) groups of even sizes, none above 20', () => {
   assert.deepEqual(sizes(83), [17, 17, 17, 16, 16]);
   assert.deepEqual(sizes(160), Array(8).fill(20));
-  assert.deepEqual(sizes(165), [...Array(5).fill(11), ...Array(11).fill(10)]);
+  assert.deepEqual(sizes(165), [...Array(3).fill(19), ...Array(6).fill(18)]);
   assert.deepEqual(sizes(21), [11, 10]);
   assert.deepEqual(sizes(1), [1]);
-  assert.deepEqual(sizes(8), [8]);
   assert.deepEqual(sizes(20), [20]);
-  assert.equal(sizes(159).length, 8);
-  assert.equal(sizes(161).length, 16);
-  assert.equal(sizes(320).length, 16);
-  assert.equal(sizes(321).length, 24);
   assert.deepEqual(sizes(0), []);
   for (let n = 1; n <= 700; n++) {
     const s = sizes(n);
+    assert.equal(s.length, Math.ceil(n / 20), String(n));
     assert.equal(s.reduce((a, b) => a + b, 0), n);
     assert.ok(Math.max(...s) <= 20 && Math.max(...s) - Math.min(...s) <= 1, String(n));
-    assert.ok(s.length <= 8 || s.length % 8 === 0, String(n));
   }
 });
 
@@ -131,21 +126,21 @@ test('calls fill a list of 8 before the next, with post batches after the slice 
   assert.deepEqual(info.chunkCalls([]), []);
 });
 
-test('J work --groups gives every waiting job to one slice and keeps the same prompts for Workflow and Agent', async () => {
+test('J work --groups hands one Workflow call of slices and keeps the same prompts for Workflow and Agent', async () => {
   const jobs = Array.from({ length: 165 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, foundBy: 's1' }));
   reset(jobs);
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   assert.equal(plain.json.groups, undefined);
   const r = runJobs(home, ['work', '--commit', '--groups']);
-  assert.equal(r.json.groups.length, 16);
-  assert.ok(r.json.groups.every((g) => g.count === 10 || g.count === 11));
-  assert.deepEqual(r.json.calls.map((l) => l.length), [8, 8]);
+  assert.deepEqual(r.json.groups.map((g) => g.count), Array(8).fill(20));
+  assert.equal(r.json.unread, 5);
+  assert.deepEqual(r.json.calls.map((l) => l.length), [8]);
   assert.equal(r.json.counts.new_job, jobs.length);
   const { calls } = await run(r.json.calls.flat());
   assert.deepEqual(calls.map((c) => c.prompt), r.json.groups.map((g) => g.prompt.replaceAll(SKILL, SD)));
   const keys = r.json.groups.flatMap((g) => JSON.parse(fs.readFileSync(g.path, 'utf8')));
-  assert.deepEqual(keys.sort(), jobs.map((j) => j.key).sort());
+  assert.deepEqual(keys.sort(), jobs.slice(0, 160).map((j) => j.key).sort());
 });
 
 const wk = await import('../../skills/everjobs-start/scripts/lib/work.mjs');

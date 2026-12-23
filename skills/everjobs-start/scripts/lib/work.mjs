@@ -10,7 +10,7 @@ import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
-import { needOf, roundOfPeriod } from './searchstate.mjs';
+import { fitJobs, lastRoundAt, needOf, roundOfPeriod, searchOf } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -37,9 +37,9 @@ export const GATES = {
   fill_ready_captcha: 'Filled and waiting: a bot check stopped it after the fill, so the skill does not submit it (`J ask approval` and `J approve --submit-now` refuse). Tell the person in plain words that the form is filled in an open tab in Chrome, and that they finish the check there and press submit. When they say they submitted it: `J submitted <key>`. If the tab is gone: `J stop <key> --kind captcha`, then its page opens for them (`J open <key>`). Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
   fill_ready_referral: 'Filled and waiting, and the person waits for a referral at this company, so the skill does not submit it: `J ask approval` and `J approve --submit-now` refuse. Give the person two choices. Submit it themselves: they check the open tab, press submit and say so; then `J submitted <key>`. Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
   employer_page: 'The browser stopped at this job\'s own link, or it has none off the deny list. One Haiku subagent for each 5 of these items: find a page where this same job, still open, can be applied to with no sign-in or account, never on a deny-listed site. A posting on a hiring system is itself the place to apply. If you find no such page, run `J route --page <key>` once: when paid sources are on it prints links from a paid search. Check those links the same way. Write {need:"careers_page", jobKey, status:"fulfilled", applyUrl, reason} (applyUrl null when you found none), then `J ingest <file>`. Use only web search and web fetch, never a browser tool.',
-  search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again only while the need is above 0. Then run `J search round --done`.',
-  search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done`.',
-  search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Workflow finders on `model: "haiku"`, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
+  search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Read and stop as references/search.md, section 1 says. Then run `J search round --done`.',
+  search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources. Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Read and stop as references/search.md, section 1 says. Then run `J search round --done`.',
+  search_plan: 'You plan this round and decide when it is done: references/search.md, section 1 (need, finders, reading in batches, stop). End it with `J search round --done`.',
   review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A file with a post that has no outcome is refused.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
@@ -200,10 +200,37 @@ export function refreshClaims(state, reason, now = Date.now()) {
 // The due items the model could act on now that nobody has been handed.
 export const unclaimedDue = (state, items, now = Date.now()) => items.filter((i) => !i.waitsForPerson && !claimActive(state, i, now));
 
+// A job that a reader has now.
+export const inSlice = (job, now = Date.now()) => now - Date.parse(job.handedOut) < CLAIM_MS;
+
+// What the session sees after a batch, as counts of scores that exist: the jobs a later batch would take (the same set --groups draws
+// from, so it reaches 0), and the best strong jobs that wait (one
+// per company and title, cut at the round's number) by the batch each came from. `lastBatch` shows a batch that put nothing on the list.
+export function readingFacts(state, profile, overlay, number, now = Date.now()) {
+  const waiting = jobItems(state, overlay, now, profile).items.filter((i) => (i.reason === 'new_job' || i.reason === 'review_due') && !inSlice(state.jobs[i.key], now));
+  const counts = { unread: waiting.length, lastBatch: searchOf(state).batch || 0 };
+  if (number === null) return counts;
+  const seen = new Set();
+  const best = fitJobs(state, profile, now).sort(byMarkThenScore).filter((j) => { const k = companyTitleKey(j); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, number);
+  const byBatch = {};
+  for (const j of best) byBatch[j.batch || 0] = (byBatch[j.batch || 0] || 0) + 1;
+  return { ...counts, list: { size: number, have: best.length, lowest: best.length ? best[best.length - 1].fit : null, byBatch } };
+}
+
+// The strong jobs that the first pick saved and never showed. The person did not pick them, so nothing is prepared for them.
+export function savedStrong(state, profile, n) {
+  const pick = (state.start || {}).pick;
+  if (!pick || pick.status !== 'done' || pick.how === 'none') return null;
+  const shown = new Set(pick.shown || []);
+  const saved = pickJobs(state).filter((j) => !shown.has(j.key) && j.mark === 'fit' && awaitsKeep(state, j) && !underFloor(j, profile));
+  if (!saved.length) return null;
+  return { count: saved.length, next: saved.slice(0, n).map((j) => ({ key: j.key, title: j.title, company: j.company, place: [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : ''), salary: j.salary || null, url: applyLinkOf(j) || j.url || j.key })) };
+}
+
 // Every write to an item raises its state version: the version is a hash of the job's own record, apart from the clocks
 // that a re-verify touches without any news.
 export function itemVersion(job) {
-  const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, ...rest } = job;
+  const { handedOut, batch, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, ...rest } = job;
   return sha(canonical(rest)).slice(0, 10);
 }
 // What waits for the person never wakes the model: a sheet that needs their yes (unless they gave it, or the mode is auto),
@@ -484,7 +511,10 @@ function workItems(state, overlay, now, profile, opts) {
     const keep = items.filter((i) => i.reason !== 'new_job' && !(i.reason === 'review_due' && state.jobs[i.key].status === 'new'));
     waits = items.length - keep.length;
     items.splice(0, items.length, ...keep);
-    if (waits) judgeHint = `${waits} job${waits === 1 ? ' waits' : 's wait'} for a judgment: run J work --commit --groups and start one slice for each printed prompt (references/search.md, Slices)`;
+    // The hint is for an open round: none ended in this period, and either more strong jobs are needed or a search ran since the last
+    // round ended (a session cut off while it read). After that the unread jobs wait for a later round.
+    const open = () => !roundOfPeriod(state, periodStart(now, frequencyOf(profile))) && (needOf(state, profile, overlay, now).need > 0 || searchOf(state).history.some((h) => Date.parse(h.at) > (lastRoundAt(state) || 0)));
+    if (waits && open()) judgeHint = `${waits} job${waits === 1 ? ' waits' : 's wait'} for a judgment: run J work --commit --groups and start one slice for each printed prompt (references/search.md, Slices)`;
   }
   return { items, inventory, waits, judgeHint };
 }
@@ -718,7 +748,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     return wl;
   };
   res = commit ? updateState(compute) : compute(loadState());
-  res.empty = res.items.length === 0 && !res.judgeWaits;
+  res.empty = res.items.length === 0 && !res.judgeHint;
   if (staleBatchClosed) res.staleBatchClosed = true;
   return res;
 }
