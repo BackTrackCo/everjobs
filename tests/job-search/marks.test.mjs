@@ -274,7 +274,7 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   const hand = (rev, fit, more = []) => { read(base.key, ...Object.keys(store.loadState().jobs).filter((k) => k !== base.key)); return ops([{ op: 'rank', key: base.key, ...(rev === undefined ? {} : { rev }), fit, line: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'] }, ...more]); };
   const layoff = [{ op: 'warn', key: base.key, warning: 'layoff in October', hold: true }];
   const shown = () => runJobs(home, ['review', 'show', base.key]).json.jobs[0].rev;
-  const now = () => { const j = store.loadState().jobs[base.key]; return [j.fit, dedupe.reviewStale(j), (j.holdWarnings || []).length]; };
+  const now = () => { const j = store.loadState().jobs[base.key]; return [j.fit, dedupe.reviewStale(j), store.holdsOf(j).length]; };
   refresh('Build the editor. Pay: $180,000.');
   const first = shown();
   refresh('Build the editor. Pay: $120,000.');

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
+import { holdsOf } from './store.mjs';
 import { verdictStale } from './wants.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
@@ -114,7 +115,7 @@ const injected = (job) => (job.warnings || []).includes('injection_suspected');
 // A job the unattended gate will never take (not a fit job, a warning the review marked hold: a stealth
 // company, a recruiter post): in an auto mode it waits for the person's yes, and that yes sends it through the attended path. Pay is the
 // review's to judge, from the posting and the person's note.
-export const unattendedNeedsYes = (job, overlay = null, now = Date.now()) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || (job.holdWarnings || []).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
+export const unattendedNeedsYes = (job, overlay = null, now = Date.now()) => (overlay !== null && guardNearMatch(job, overlay)) || injected(job) || holdsOf(job).length > 0 || (!ownChoice(job) && (job.mark !== 'fit' || typeof job.fit !== 'number'));
 // Under the floor: such a job is not planned, prepared, asked about or sent on its own. The floor is the person's own score (`unattended.minScore`, from
 // their words) or, in sending automatically with none said, the mark: a job that is not `fit` is under it. A job the person kept is never under it.
 export const floorOf = (profile) => { const said = ((profile || {}).unattended || {}).minScore; return typeof said === 'number' ? said : null; };
@@ -132,7 +133,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   }
   if (injected(job)) return 'warning_blocks_unattended';
   // A warning the review marked hold (a stealth company, a recruiter post: its judgment) keeps the job for the person.
-  if ((job.holdWarnings || []).length) return 'warning_blocks_unattended';
+  if (holdsOf(job).length) return 'warning_blocks_unattended';
   for (const l of activeLessons(overlay, now)) {
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
   }

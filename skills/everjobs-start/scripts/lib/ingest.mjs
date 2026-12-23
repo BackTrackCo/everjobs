@@ -429,14 +429,13 @@ export function joinLeads(state) {
 }
 
 // A text that differs from the stored one (the employer's board, or the page that a paid read returned): the job is due for a judgment
-// of it, as for any changed text. The verdict (place and hold warnings) judged the old text, so it goes with it.
+// of it, as for any changed text. The verdict (the place and the reader's holds) judged the old text, so it goes with it.
 function storeText(j, desc) {
   if (contentHash({ ...j, desc }) === j.hash) return;
   j.desc = desc;
   j.hash = contentHash(j);
   delete j.placeFit;
-  j.warnings = (j.warnings || []).filter((w) => !(j.holdWarnings || []).includes(w));
-  delete j.holdWarnings;
+  delete j.readHolds;
   if (j.reviewedHash) j.reviewAgain = true;
 }
 

@@ -120,8 +120,7 @@ export function reviewView(j) {
     pay: j.salary || null,
     posted: j.posted || null,
     open: j.status === 'closed' ? 'no' : j.openConfirmed === true ? 'yes' : 'unknown',
-    // without the holds of an earlier read: they can repeat words the person took back, and this read judges anew
-    warnings: (j.warnings || []).filter((w) => !(j.holdWarnings || []).includes(w)),
+    warnings: j.warnings || [],
     text: j.desc || '',
     url: j.url,
   };

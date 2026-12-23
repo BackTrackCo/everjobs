@@ -235,7 +235,7 @@ test('J work lists no job that waits for a judgment unless --groups is given: th
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
 });
 
-test('search_due with Tenjin is the plan of the round: due when the need is above zero and no search ran in the period; not due after one', () => {
+test('search_due with Tenjin is the plan of the round: due once in each period, whatever is on hand', () => {
   reset();
   const items = (st, ov, now) => work.buildWorkList(st, ov, now, profile).items.filter((i) => i.reason === 'search_due');
   const [due] = items(store.loadState(), empty, NOW);
@@ -253,7 +253,7 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   assert.equal(items(st, empty, NOW + 27 * 3600000).length, 1, 'due again a day later');
   const m = { ...store.emptyState(), money: { answer: 'pick', features: ['sources'] } };
   for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 85, status: 'reviewed' }); m.jobs[j.key] = j; }
-  assert.equal(items(m, rule(5), NOW).length, 0, 'the fit jobs that wait meet the number: no round');
+  assert.deepEqual(items(m, rule(5), NOW).map((i) => i.need), [0], 'the jobs that wait meet the number: the parent decides if they are the ones the person means');
   m.held.push({ reason: 'tenjin_missing', detail: 'missing' });
   const [free] = items(m, rule(50), NOW);
   assert.equal(free.routed, false, 'without Tenjin it is the free search');

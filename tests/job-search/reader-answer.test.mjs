@@ -56,7 +56,7 @@ test('words that changed after the last read was given out: nothing of the old r
   for (const rank of [{ ...late, rev: old }, late]) {
     const r = J('ops', JSON.stringify([rank, { op: 'warn', key: j.key, warning: 'gambling', hold: true }, { op: 'transition', key: j.key, to: 'skipped', reason: 'gambling' }]));
     assert.deepEqual(r.json.superseded, [j.key]);
-    assert.deepEqual([job(j.key).status, job(j.key).holdWarnings || []], ['new', []]);
+    assert.deepEqual([job(j.key).status, store.holdsOf(job(j.key))], ['new', []]);
     assert.equal(J('work').json.judgeWaits, 1, 'it still waits for the reader');
   }
   assert.equal(answer(j.key, show(j.key), {}).code, 0);
@@ -94,25 +94,55 @@ test('only a job whose form they want is written up: one that is only shown, or 
   assert.equal(status(changed), 'reviewed');
 });
 
-test('a filled form goes out on its own only when the reader says send, whatever the score, and goes again once the exception is taken back', async () => {
+// A filled form that waits in sending automatically, and whether `J apply next --unattended` hands it out.
+const filledForm = async () => {
   const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const profile = { ...PROFILE, eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
   const j = start('Apply automatically.', { status: 'apply_ready', fit: 92, mark: 'fit', placeFit: 'yes', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }, profile);
   store.updateState((s) => { ap.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
-  const goes = (note, action) => {
-    say(note);
-    assert.equal(answer(j.key, show(j.key), { fit: 92, action, line: `${action} it` }).code === 0, action !== undefined);
+  const goes = () => {
     batch.openBatch({ mode: 'unattended', uploadPath: null });
     const { handout } = J('apply', 'next', '--unattended').json;
     batch.closeBatch();
     return Boolean(handout);
+  };
+  return { key: j.key, goes };
+};
+
+test('a filled form goes out on its own only when the reader says send, whatever the score, and goes again once the exception is taken back', async () => {
+  const form = await filledForm();
+  const goes = (note, action) => {
+    say(note);
+    assert.equal(answer(form.key, show(form.key), { fit: 92, action, line: `${action} it` }).code === 0, action !== undefined);
+    return form.goes();
   };
   assert.equal(goes('Show me Series A applications before you send them.', 'prepare'), false);
   assert.equal(goes('Just show me Series A.', 'show'), false);
   assert.equal(goes('No Series A.', 'skip'), false);
   assert.equal(goes('Just show me jobs.', undefined), false, 'a strong score with no action is no decision');
   assert.equal(goes('Apply automatically, Series A too.', 'send'), true);
+});
+
+test('a warning from the live page holds the form through every later read, also when a reader used the same words; a reader\'s own hold ends with its next answer', async () => {
+  const warn = (key, warning) => ({ op: 'warn', key, warning, hold: true });
+  const page = (key) => assert.equal(J('ops', JSON.stringify([warn(key, 'Application fee requested')])).code, 0);
+  const reader = (key, warning) => { const rank = { op: 'rank', key, rev: show(key), fit: 92, placeFit: 'yes', line: 'matches', action: 'send' }; for (const w of [null, warning]) assert.equal(J('ops', JSON.stringify([warn(key, w || warning), rank])).code, 0); };
+  const cases = [
+    ['the page, then the reader in the same words', (k) => { page(k); reader(k, 'Application fee requested'); }, false],
+    ['the reader, then the page in the same words', (k) => { reader(k, 'Application fee requested'); page(k); }, false],
+    ['the page, then the reader in other words', (k) => { page(k); reader(k, 'Possible fee in posting'); }, false],
+    ['the reader alone', (k) => reader(k, 'Series A: they want to see it'), true],
+  ];
+  for (const [name, arrive, goesAfter] of cases) {
+    const { key, goes } = await filledForm();
+    say('Apply automatically in Toronto. Show me Series A applications before you send them.');
+    arrive(key);
+    assert.equal(goes(), false, name);
+    say('Apply automatically in Toronto and Ottawa.');
+    assert.equal(answer(key, show(key), { fit: 92 }).code, 0);
+    assert.equal(goes(), goesAfter, `${name}: after the next read`);
+  }
 });
 
 test('an exception that is added and then taken back: each edit asks for a new answer, and the last one stands', () => {
@@ -125,17 +155,17 @@ test('an exception that is added and then taken back: each edit asks for a new a
   }
 });
 
-test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and never sees them', () => {
+test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and sees only the ones that are not a reader\'s', () => {
   const hold = (key, warning) => ({ op: 'warn', key, warning, hold: true });
   const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'send' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
   const j = start('Backend roles.', { warnings: ['not confirmed open'] });
   say('Show me Series A applications before you send them.');
   read(j.key, 'Series A: they want to see it', 'recruiter post');
-  assert.deepEqual(job(j.key).holdWarnings.toSorted(), ['Series A: they want to see it', 'recruiter post']);
+  assert.deepEqual(store.holdsOf(job(j.key)).toSorted(), ['Series A: they want to see it', 'recruiter post']);
   J('ops', JSON.stringify([hold(j.key, 'the page asks for a fee')])); // the parent, from the live form page
   say('Apply automatically in Toronto.');
-  assert.deepEqual(read(j.key, 'recruiter post'), ['not confirmed open']);
-  assert.deepEqual(job(j.key).holdWarnings.toSorted(), ['recruiter post', 'the page asks for a fee']);
+  assert.deepEqual(read(j.key, 'recruiter post'), ['not confirmed open', 'the page asks for a fee']);
+  assert.deepEqual(store.holdsOf(job(j.key)).toSorted(), ['recruiter post', 'the page asks for a fee']);
 });
 
 test('the jobs on hand for the number they asked for: one to see counts; one that is stopped, left alone or not for them does not', async () => {
@@ -145,7 +175,7 @@ test('the jobs on hand for the number they asked for: one to see counts; one tha
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
 });
 
-test('24 strong jobs to see meet a need of 24, and the round is still offered with the counts by action: only their words say if those are the goal', () => {
+test('24 strong jobs on hand meet a need of 24, and the round is still offered with the counts by action: only their words say if those are the goal', () => {
   const seed = (counts) => {
     start('Just show me 24 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
     const jobs = Object.entries(counts).flatMap(([action, n]) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${action}${i}`, company: `${action}${i}`, status: 'reviewed', fit: 92, mark: 'fit', action })));
@@ -154,8 +184,9 @@ test('24 strong jobs to see meet a need of 24, and the round is still offered wi
     return { number, need, byAction, listed: J('work').json.items.some((i) => i.reason === 'search_due') };
   };
   assert.deepEqual(seed({ show: 24 }), { number: 24, need: 0, byAction: { show: 24 }, listed: true });
+  assert.deepEqual(seed({ prepare: 24 }), { number: 24, need: 0, byAction: { prepare: 24 }, listed: true });
   assert.deepEqual(seed({ show: 10, prepare: 4, send: 6 }), { number: 24, need: 4, byAction: { show: 10, prepare: 4, send: 6 }, listed: true });
-  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: false });
+  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: true });
 });
 
 test('a round that the parent ends with no search is over for its period only, and leaves the last search where it was', async () => {
