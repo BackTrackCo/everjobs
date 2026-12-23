@@ -6,6 +6,7 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const questions = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const PROFILE = { applyMode: 'auto_no_new', search: { role: 'backend engineer' }, places: ['Toronto', 'San Francisco', 'New York'] };
@@ -166,6 +167,12 @@ test('a hold ends with the words it was for: a fresh read replaces the holds of 
   say('Apply automatically in Toronto.');
   assert.deepEqual(read(j.key, 'recruiter post'), ['not confirmed open', 'the page asks for a fee']);
   assert.deepEqual(store.holdsOf(job(j.key)).toSorted(), ['recruiter post', 'the page asks for a fee']);
+  // the person sees each one once, in the report and with the question for their yes, also when the reader repeats the page's
+  say('Apply automatically in Toronto and Ottawa.');
+  read(j.key, 'the page asks for a fee', 'recruiter post');
+  const times = (text, w) => text.split(w).length - 1;
+  const { application } = questions.approvalQuestions(job(j.key));
+  for (const w of ['not confirmed open', 'the page asks for a fee', 'recruiter post']) assert.deepEqual([times(J('report').stdout, w), application.filter((l) => l.includes(w)).length], [1, 1], w);
 });
 
 test('the jobs on hand for the number they asked for: one to see counts; one that is stopped, left alone or not for them does not', async () => {
