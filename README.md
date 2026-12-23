@@ -61,7 +61,11 @@ If a required question needs information you haven’t provided, everjobs asks y
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
 | **Send automatically** | After you opt in, everjobs can apply to jobs you pick and strong matches in your chosen locations, subject to your current rules. |
 
-Before the first automatic submission, you review a filled form unless you’ve already approved three applications in a row without edits. **Automatic mode accepts required legal terms by default** and asks before sending new answers. You can change either permission. everjobs only checks a box saying you didn’t use AI if you explicitly tell it to.
+Before the first automatic submission, you review a filled form unless you’ve already approved three applications in a row without edits. **Automatic mode accepts required legal terms by default.** It can also send a pay answer based on your instructions without asking again. If that answer is unclear, it holds the application and keeps going with the others. Other new answers it writes wait for your approval. You can change each permission. everjobs only checks a box saying you didn’t use AI if you explicitly tell it to.
+
+**If a form requires pay,** everjobs follows your instructions for that job. By default it uses your target or the midpoint of the posted range for that office, whichever is higher, and stays within the advertised limits. With only a starting rate or a ceiling, it respects that limit. You can ask for any job, company or location to be handled differently. It keeps a private minimum private unless you ask it to share it.
+
+Before it submits a form, the helper that filled it reads it back and fixes what is wrong. If a required field is still blank, everjobs doesn’t submit. Ask “what did you send?” to see each answer and where it came from. Say “pause” to stop all sending, intro emails included.
 
 Say “ask me again” to return to individual approvals. Changes to permissions and writing approvals appear in your next report.
 
@@ -72,7 +76,7 @@ everjobs looks for the employer’s application page. It never applies on Linked
 - **Local records** include your resume, profile, rules, answers and application history. They stay on your computer through plugin updates.
 - **Searches** use role, company and location terms. eververb can also receive LinkedIn links, past employers and candidate profiles. If eververb is ready, it reads a LinkedIn resume link once without a separate prompt, even if you skipped the extras.
 - **Tool suggestions** apply across Claude Code chats on this computer. When suggestions are on, eververb receives your current prompt and up to six preceding messages. Even skipped suggestions can use your balance. You can turn suggestions off separately.
-- **Writing requests** send relevant job and contact details, resume text, profile facts, answers and writing rules to Claude Opus or eververb’s writer. Opus takes over if the paid request fails. Each request can include up to 200 words of approved excerpts, even during automatic runs. Edits require fresh approval. You can stop sharing at any time.
+- **Writing requests** send relevant job and contact details, resume text, profile facts, answers and writing rules to Claude Opus or eververb’s writer. With every form, they also send your whole note about the search. Opus takes over if the paid request fails. Each request can include up to 200 words of approved excerpts, even during automatic runs. Edits require fresh approval. You can stop sharing at any time.
 - **Applications** send form answers and uploads to the employer. Intro emails go through Gmail only to addresses published in hiring posts. You choose which to send unless you separately allow automatic emails.
 - **Remote Control** stores the session transcript on Anthropic’s servers to sync your devices.
 

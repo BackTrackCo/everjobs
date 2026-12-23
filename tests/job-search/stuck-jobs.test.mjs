@@ -214,7 +214,7 @@ test('saved demographic words are offered for an optional field and hold nothing
   fs.writeFileSync(file, JSON.stringify(questions));
   const b = J('sheet', 'build', j.key, '--questions', file);
   assert.equal(b.code, 0, b.stdout.slice(0, 300));
-  assert.deepEqual(b.json.eeoToMap, ['Gender']);
+  assert.deepEqual(b.json.eeoToMap, ['Gender (gender)'], 'named with the id its answer goes to');
   assert.equal(b.json.eeoMissing, false, 'it holds nothing');
 });
 

@@ -108,9 +108,14 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000000']).json.resumed, 0, 'one fact is not enough');
   assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
+  assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);
+  // a form that waits takes a changed fact
+  const phone = () => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === 'Phone').value;
+  assert.equal(phone(), '(416) 555-0123');
+  runJobs(home, ['fact', 'set', 'phone', '+49 151 00000000']);
+  assert.equal(phone(), '+49 151 00000000');
   runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
 });
@@ -142,9 +147,9 @@ test('no question can only be answered inside an open batch: every answer comman
 function awaitBatch() {
   reset();
   runJobs(home, ['batch', 'open', '--unattended']);
-  const refused = runJobs(home, ['fact', 'set', 'phone', '1']);
+  const refused = runJobs(home, ['fact', 'set', 'school', 'Example University']);
   runJobs(home, ['batch', 'close']);
-  const ok = runJobs(home, ['fact', 'set', 'phone', '1']);
+  const ok = runJobs(home, ['fact', 'set', 'school', 'Example University']);
   return refused.code === 4 && ok.code === 0;
 }
 

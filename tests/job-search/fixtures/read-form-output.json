@@ -1,0 +1,17 @@
+{ "from": "what skills/everjobs-start/references/read-form.js at BackTrackCo/everjobs@80d43d3 returned for a made form, filled, in headless Chrome",
+"fields": [
+{"id": "email", "label": "Email", "required": true, "type": "input_text", "value": "pat@example.test"},
+{"id": "phone", "label": "Phone", "required": true, "type": "input_text", "value": "(416) 555-0123"},
+{"id": "office", "label": "This role works from our Lisbon office on Tuesdays, Wednesdays and Thursdays. Can you be there on all three days from your first week?", "required": true, "type": "multi_value_single_select", "options": ["Yes, I can work from the Lisbon office on Tuesdays, Wednesdays and Thursdays, and I do not need help to move there", "No"], "value": "Yes, I can work from the Lisbon office on Tuesdays, Wednesdays and Thursdays, and I do not need help to move there"},
+{"id": "visa", "label": "Do you need a visa?", "required": true, "type": "multi_value_single_select", "options": ["Yes", "No"], "value": ["No"]},
+{"id": "lang", "label": "Languages", "type": "multi_value_multi_select", "options": ["German", "French"], "value": ["French"]},
+{"id": "why", "label": "Why us?", "required": true, "type": "textarea", "value": ["I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four ", "people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people. I led the ledger move in 2023 with four people."]},
+{"id": "start_m", "label": "Month", "type": "multi_value_single_select", "options": ["January", "February", "March"], "value": "March"},
+{"id": "start_y", "label": "Year", "required": false, "type": "multi_value_single_select", "options": ["2026", "2027"], "value": "2027"},
+{"id": "truth", "label": "I confirm that this information is true", "required": true, "type": "checkbox", "value": true},
+{"id": "news", "label": "Send me news", "type": "checkbox", "value": false},
+{"id": "resume", "label": "Resume", "required": true, "type": "input_file", "value": ["Pat-Resume.pdf"]},
+{"id": "letter", "label": "Cover letter", "required": false, "type": "input_file"},
+{"id": "source", "label": "How did you hear about us?", "required": false, "type": "multi_value_single_select"},
+{"id": "notes", "label": "Anything else?", "required": false, "type": "textarea", "value": ""}
+] }

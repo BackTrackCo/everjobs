@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { JOBS, mkJob, noReferrals, runJobs, tmpHome } from './helpers/env.mjs';
+import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, tmpHome } from './helpers/env.mjs';
 
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
 // otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
@@ -15,6 +15,7 @@ const money = await import(`${S}money.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const prep = await import(`${S}prepare.mjs`);
+const prefs = await import(`${S}prefs.mjs`);
 const J = (...a) => runJobs(home, a);
 const profile = { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', frequency: 'daily', search: { role: 'engineer', place: 'Berlin' } };
 const text = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
@@ -112,7 +113,7 @@ test('unanswered questions about the applicant’s work hold an automatic applic
     const file = path.join(home, 'missing-facts.json');
     const values = (value) => ({ [j.key]: Object.fromEntries(fields.map((field) => [field, value])) });
     fs.writeFileSync(file, JSON.stringify({ map: values('none'), answers: values(null) }));
-    const flags = writer === 'neon' ? ['--part-id', prompt.parts[0].id, '--spent', '180000'] : [];
+    const flags = ['--part-id', writer === 'neon' ? prompt.parts[0].id : prompt.id, ...(writer === 'neon' ? ['--spent', '180000'] : [])];
     const r = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
     assert.equal(r.code, 0, r.stdout);
     const job = store.loadState().jobs[j.key];
@@ -133,15 +134,15 @@ test('a fabricated metric goes back to the person on both routes without losing 
     const map = { [first.key]: { [field]: 'none' }, [second.key]: { [field]: 'none' } };
     const answers = { [first.key]: { [field]: 'I cut processing costs by 83%.' }, [second.key]: { [field]: 'I built an import preview.' } };
     fs.writeFileSync(file, JSON.stringify({ map, answers }));
-    const flags = writer === 'neon' ? ['--part-id', prompt.parts[0].id, '--spent', '180000'] : [];
+    const flags = ['--part-id', writer === 'neon' ? prompt.parts[0].id : prompt.id, ...(writer === 'neon' ? ['--spent', '180000'] : [])];
     const result = J('write-result', '--round', '--result', file, '--writer', writer, ...flags);
     assert.equal(result.code, 0, result.stdout);
     assert.equal(result.json.rejectedDrafts[0].job, first.key);
     assert.match(result.json.rejectedDrafts[0].problems[0], /number or unit/);
     const state = store.loadState();
-    assert.equal(state.jobs[first.key].drafts[field], null);
+    assert.equal(state.jobs[first.key].drafts[idOf(state.jobs[first.key], field)], null);
     assert.equal(state.jobs[first.key].sheet.passed, false);
-    assert.equal(state.jobs[second.key].drafts[field], answers[second.key][field]);
+    assert.equal(state.jobs[second.key].drafts[idOf(state.jobs[second.key], field)], answers[second.key][field]);
     assert.equal(state.writing.rounds[0].answers, 1);
     if (writer === 'neon') assert.equal(state.writing.rounds[0].cents, 18);
   }
@@ -190,7 +191,7 @@ test('graph.json carries the paid writer\'s price rule, its tokens and what is a
 test('a paid writer result goes through J write-result as the Opus result does, and its spend is recorded', async () => {
   const j = await fresh('ready', ['writing']);
   J('write-prompt', '--round');
-  const r = J('write-result', '--round', '--result', result(j), '--writer', 'neon', '--spent', '240000');
+  const r = J('write-result', '--round', '--result', result(j), ...partId(home), '--writer', 'neon', '--spent', '240000');
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.writer, 'neon');
   const s = store.loadState();
@@ -202,7 +203,7 @@ test('a paid writer result goes through J write-result as the Opus result does, 
   assert.equal(store.writingWeek(s, Date.now()).neon.cents, 24);
   // the same result as an Opus call goes through the same path
   const j2 = await round(2);
-  const o = J('write-result', '--round', '--result', result(j2, 'o.json'));
+  const o = J('write-result', '--round', '--result', result(j2, 'o.json'), ...partId(home, { prompt: true }));
   assert.equal(o.json.writer, 'opus');
   assert.equal(store.loadState().writing.rounds[1].writer, 'opus');
 });
@@ -211,7 +212,7 @@ test('a paid writer result that does not parse is not recorded: the part goes to
   const j = await fresh('ready', ['writing']);
   const bad = path.join(home, 'bad.json');
   fs.writeFileSync(bad, 'this is not json');
-  const r = J('write-result', '--round', '--result', bad, '--writer', 'neon', '--spent', '10000');
+  const r = J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', '10000');
   assert.equal(r.code, 4);
   assert.deepEqual([r.json.ok, r.json.fallback], [false, 'parse']);
   assert.match(r.json.next, /--writer opus --fallback parse --spent 10000/);
@@ -223,7 +224,7 @@ test('each fallback cause gives the Opus round, one report line with its cause, 
   const causes = { not_ready: /Tenjin is not set up and funded yet/, refused: /Tenjin could not start the writer/, needs_approval: /a limit stopped the writer call/, stopped: /the writer stopped before it finished/, payment: /the Tenjin balance ran out/, parse: /the writer's answer could not be read/ };
   for (const [cause, re] of Object.entries(causes)) {
     const j = await fresh('ready', ['writing']);
-    const r = J('write-result', '--round', '--result', result(j), '--writer', 'opus', '--fallback', cause, ...(cause === 'stopped' ? ['--spent', '50000'] : []));
+    const r = J('write-result', '--round', '--result', result(j), ...partId(home, { prompt: true }), '--writer', 'opus', '--fallback', cause, ...(cause === 'stopped' ? ['--spent', '50000'] : []));
     assert.equal(r.code, 0, r.stdout);
     assert.deepEqual([r.json.writer, r.json.fallback], ['opus', cause]);
     const s = store.loadState();
@@ -248,10 +249,10 @@ test('each fallback cause gives the Opus round, one report line with its cause, 
 test('J write-result rejects what it cannot place: an unknown writer or cause, a cause with the paid writer, a bad spend', async () => {
   const j = await fresh('ready', ['writing']);
   const f = result(j);
-  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'gpt').code, 2);
-  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'opus', '--fallback', 'because').code, 2);
-  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'neon', '--fallback', 'parse').code, 2);
-  assert.equal(J('write-result', '--round', '--result', f, '--writer', 'neon', '--spent', 'lots').code, 2);
+  assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'gpt').code, 2);
+  assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'opus', '--fallback', 'because').code, 2);
+  assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'neon', '--fallback', 'parse').code, 2);
+  assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', 'lots').code, 2);
   assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'nothing was applied');
 });
 
@@ -402,7 +403,7 @@ test('a paid result that is not JSON, or has no usable work, goes to Opus before
     assert.equal(st.jobs[j.key].needsWriting, true);
     assert.deepEqual(st.held.filter((h) => h.reason === 'stopped'), []);
     // the round path: an error object or an empty result is not a success with zero work
-    const round = J('write-result', '--round', '--result', bad, '--writer', 'neon', '--spent', '244059');
+    const round = J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', '244059');
     assert.equal(round.code, 4, body);
     assert.equal(round.json.fallback, 'parse');
     assert.equal((store.loadState().writing || { rounds: [] }).rounds.length, 0, 'not counted as a success');
@@ -412,7 +413,7 @@ test('a paid result that is not JSON, or has no usable work, goes to Opus before
   }
   // the Opus retry records the carried spend once, and the job then moves on
   const good = result(j, 'good2.json');
-  const retry = J('write-result', '--round', '--result', good, '--writer', 'opus', '--fallback', 'parse', '--spent', '244059');
+  const retry = J('write-result', '--round', '--result', good, ...partId(home), '--writer', 'opus', '--fallback', 'parse', '--spent', '244059');
   assert.equal(retry.code, 0, retry.stdout);
   const s = store.loadState();
   assert.deepEqual([s.writing.rounds[0].writer, s.writing.rounds[0].fallback, s.writing.rounds[0].cents], ['opus', 'parse', 24.4059]);
@@ -466,7 +467,7 @@ test('a paid round result is checked against the work asked: an empty answer obj
   const bad = path.join(home, 'gap.json');
   // an empty answer object for a requested job: not a success, the job is not stopped, nothing is recorded
   fs.writeFileSync(bad, JSON.stringify({ map: { [j.key]: {} }, answers: { [j.key]: {} } }));
-  const r = J('write-result', '--round', '--result', bad, '--writer', 'neon', '--spent', '244059');
+  const r = J('write-result', '--round', '--result', bad, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', '244059');
   assert.equal(r.code, 4, r.stdout);
   assert.equal(r.json.fallback, 'parse');
   assert.ok(r.json.incomplete.length > 0, 'the gaps are named');
@@ -477,15 +478,15 @@ test('a paid round result is checked against the work asked: an empty answer obj
   assert.deepEqual(s.paidCalls || [], []);
   // a required answer that is missing from an otherwise written job
   fs.writeFileSync(bad, JSON.stringify({ map: { [j.key]: { 'Why this team?': 'none' } }, answers: { [j.key]: { 'Something else': 'x' } } }));
-  assert.equal(J('write-result', '--round', '--result', bad, '--writer', 'neon', '--spent', '244059').code, 4);
+  assert.equal(J('write-result', '--round', '--result', bad, ...partId(home), '--writer', 'neon', '--spent', '244059').code, 4);
   // the complete result goes through; an explicit null for a field the writer cannot answer is its answer, not a gap
-  assert.equal(J('write-result', '--round', '--result', result(j, 'full.json'), '--writer', 'neon', '--spent', '244059').code, 0);
+  assert.equal(J('write-result', '--round', '--result', result(j, 'full.json'), ...partId(home), '--writer', 'neon', '--spent', '244059').code, 0);
   assert.equal(store.loadState().writing.rounds.length, 1);
   // an optional field left empty is not a failure
   const opt = await round(5, { questions: [text('First name'), text('Why this team?', { type: 'textarea', maxLength: 300 }), text('Anything else?', { type: 'textarea', required: false })] });
   const okFile = path.join(home, 'opt.json');
   fs.writeFileSync(okFile, JSON.stringify({ map: { [opt.key]: { 'Why this team?': 'none', 'Anything else?': 'none' } }, answers: { [opt.key]: { 'Why this team?': 'I like compilers.' } } }));
-  const o = J('write-result', '--round', '--result', okFile, '--writer', 'neon', '--spent', '244059');
+  const o = J('write-result', '--round', '--result', okFile, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', '244059');
   assert.equal(o.code, 0, o.stdout);
 });
 
@@ -516,7 +517,7 @@ test('a paid single-job result with an explicit null keeps the job: the field is
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.fallback, undefined, 'no Opus retry');
   const s = store.loadState();
-  assert.deepEqual(s.jobs[j.key].drafts, { 'Why this team?': 'I like compilers.', 'Your zip code?': null }, 'the null field waits for the person');
+  assert.deepEqual(s.jobs[j.key].drafts, { 'why this team': 'I like compilers.', 'your zip code': null }, 'the null field waits for the person');
   assert.equal(s.jobs[j.key].status, 'shortlisted', 'the job is not stopped');
   assert.deepEqual(s.writing.rounds.map((x) => [x.writer, x.cents]), [['neon', 24.4059]], 'the paid call is counted once');
 });
@@ -621,7 +622,7 @@ test('a required dropdown mapped to none needs no answer; a required free-text f
   assert.match(full, /Which office would you prefer\?/);
   const file = path.join(home, 'map-only.json');
   fs.writeFileSync(file, JSON.stringify({ map: { [k.key]: { 'Which office would you prefer?': 'none', 'Why this team?': 'none' }, [j.key]: { 'Why this team?': 'none' } }, answers: { [k.key]: { 'Why this team?': 'I like compilers.' }, [j.key]: { 'Why this team?': 'I like compilers.' } } }));
-  const r = J('write-result', '--round', '--result', file, '--writer', 'neon', '--spent', '244059');
+  const r = J('write-result', '--round', '--result', file, ...partId(home), '--writer', 'neon', '--spent', '244059');
   assert.equal(r.code, 0, r.stdout);
   assert.ok(body.length > 0);
 });
@@ -657,15 +658,20 @@ test('a refreshed prompt adds new parts and leaves the issued ones valid: part 2
   dropLimitStub();
 });
 
-test('an old part id after a refresh is checked against the work it was issued for, not the part with the same number', async () => {
-  const { issued } = await threeParts();
-  assert.equal(save(issued[0].job, issued[0].id).code, 0);
-  J('write-prompt', '--round');
-  // the latest issue's part 2 is job 3; the old part 2 (job 2) must not be checked against it
-  const wrong = J('write-result', '--round', '--result', result(issued[1].job, 'num.json'), '--writer', 'neon', '--part', '2', '--spent', '80000');
-  assert.equal(wrong.code, 4, 'by number it is the latest issue: job 3 is missing');
-  assert.equal(save(issued[1].job, issued[1].id).code, 0, 'by its own id the old part 2 is complete');
-  dropLimitStub();
+test('a result with no part id, or an id that was never printed, saves nothing and says how to hand it in', async () => {
+  for (const features of [['writing'], []]) {
+    const j = await fresh('ready', features);
+    const p = J('write-prompt', '--round').json;
+    const before = JSON.stringify(store.loadState().jobs[j.key]);
+    for (const flags of [[], ['--part-id', 'r99p1']]) {
+      const r = J('write-result', '--round', '--result', result(j), ...flags);
+      assert.equal(r.code, 2, r.stdout);
+      assert.match(r.json.error, /--part-id/);
+      assert.equal(JSON.stringify(store.loadState().jobs[j.key]), before);
+    }
+    const [, id] = /--part-id (r\d+p\d+)/.exec(p.next) || [null, p.parts?.[0].id];
+    assert.equal(J('write-result', '--round', '--result', result(j), '--part-id', id).code, 0, 'the id its own prompt printed');
+  }
 });
 
 test('a replay of a saved part changes nothing and adds no spend, and says it was already saved', async () => {
@@ -816,4 +822,20 @@ test('with no first name saved, the Neon parts and the gap check leave out the s
     assert.equal(r.nothing, true);
     assert.match(r.next, /J fact set first_name/);
   }
+});
+
+test('the paid writer gets the whole note with a form, and a part that leaves out the pay a form requires goes to Opus', async () => {
+  const j = await fresh('ready', ['writing'], { questions: [text('Desired salary')], fieldMap: {} });
+  prefs.setNote('I want 150k CAD base. I was laid off at Globex.');
+  const [part] = J('write-prompt', '--round').json.parts;
+  assert.match(part.prompt, /laid off at Globex/);
+  const handIn = (read) => {
+    const file = path.join(home, 'pay-part.json');
+    fs.writeFileSync(file, JSON.stringify({ map: { [j.key]: { 'Desired salary': read } }, answers: {} }));
+    return J('write-result', '--round', '--result', file, '--part-id', part.id, '--writer', 'neon', '--spent', '1000');
+  };
+  const bare = handIn('wanted_pay');
+  assert.deepEqual([bare.code, bare.json.fallback], [4, 'parse']);
+  assert.equal(handIn({ source: 'wanted_pay', pay: { value: '150000', reason: 'your number' } }).code, 0);
+  assert.equal(store.loadState().jobs[j.key].sheet.fields[0].value, '150000');
 });

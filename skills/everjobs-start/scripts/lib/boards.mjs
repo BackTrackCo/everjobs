@@ -35,6 +35,15 @@ function parseBoardUrlRaw(raw) {
   return null;
 }
 
+// Is this page the posting `ep` (job.employerPosting)? Its job id, and its board where both name one: a Greenhouse id is one job on every
+// board, and Greenhouse's embed and a company page with `gh_jid` can leave the board out. Null for a posting on no known board: its host decides.
+export function samePosting(ep, page) {
+  const own = ep.token ? { ats: ep.system, token: ep.token, jobId: ep.jobId } : parseBoardUrl(ep.url);
+  const its = parseBoardUrl(page);
+  if (!own || !own.jobId) return null;
+  return Boolean(its) && its.ats === own.ats && String(its.jobId) === String(own.jobId) && (!its.token || !own.token || its.token.toLowerCase() === own.token.toLowerCase());
+}
+
 export function hostedUrl({ ats, region = 'us', token, jobId }) {
   if (!token || !jobId) return null;
   if (ats === 'greenhouse') return `https://${region === 'eu' ? 'job-boards.eu.greenhouse.io' : 'job-boards.greenhouse.io'}/${token}/jobs/${jobId}`;

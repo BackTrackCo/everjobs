@@ -287,7 +287,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const options = [
     { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
     { label: 'Hiring managers', description: `Someone to write to at your ${WEEKLY_CONTACTS} best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
-    { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
+    { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. It gets your whole note about the search with every form. ${month('writing')}` },
   ];
   return {
     questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],

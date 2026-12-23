@@ -10,6 +10,10 @@
 - Letters can end on the contribution. Outreach makes one simple request. Project stories stop at the result, and technical answers focus on one example and how you checked it.
 - Review the actual words a writer can see before sharing any sample, including one saved in a previous version.
 - Check generated answers and messages for unsupported figures and copied passages.
+- Read every filled form back in its own tab before it is sent. A required field that is still blank stops the send, and so does a page that is not this job's own posting.
+- Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending, intro emails too.
+- Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
+- Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words, says which one it took, and asks only when it is unclear.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
 
 ## 0.1.0

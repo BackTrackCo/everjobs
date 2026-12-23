@@ -75,16 +75,16 @@ test('a required paste uses the saved text verbatim unless the applicant supplie
   const label = 'Paste here';
   const profile = { resumeText: RESUME, resumeSource: 'text' };
   function build(extra = {}, answers = [], person = profile, overrides = {}) {
-    const q = { label, type: 'textarea', required: true, ...extra };
+    const q = { id: 'paste', label, type: 'textarea', required: true, ...extra };
     const job = { key: 'one', fieldMap: normMap([q], { [label]: 'resume' }), ...overrides };
-    return buildSheet({ job, questions: [q], profile: person, answers, drafts: { [label]: 'An invented resume' } });
+    return buildSheet({ job, questions: [q], profile: person, answers, drafts: { paste: 'An invented resume' } });
   }
-  const old = { q: 'paste here', how: 'approved', source: 'one', type: 'textarea', answer: 'A previously generated resume' };
+  const old = { q: 'paste here', field: 'paste', how: 'approved', source: 'one', type: 'textarea', answer: 'A previously generated resume' };
   const sheet = build({ maxLength: RESUME.length }, [old]);
-  assert.deepEqual(sheet.fields, [{ label, value: RESUME, required: true, src: 'resume', tag: 'fact' }]);
+  assert.deepEqual(sheet.fields, [{ id: 'paste', label, value: RESUME, required: true, src: 'resume', tag: 'fact' }]);
   assert.deepEqual(sheet.unanswered, []);
   assert.equal(needsWriter(sheet), false);
-  assert.deepEqual(build({ type: 'input_file' }).fields, [{ label, required: true, tag: 'upload', value: '<resume>' }]);
+  assert.deepEqual(build({ type: 'input_file' }).fields, [{ id: 'paste', label, required: true, tag: 'upload', value: '<resume>' }]);
   assert.deepEqual(build({ required: false }).unanswered, []);
   assert.deepEqual(build({ required: false }).fields, []);
   const typed = { ...old, how: 'typed', answer: 'Applicant supplied this.' };
@@ -103,7 +103,7 @@ test('a required paste uses the saved text verbatim unless the applicant supplie
 });
 
 test('two jobs reuse one paste without questions and a shorter answer stays with its job', () => {
-  const q = { label: 'Résumé text', required: true, type: 'textarea' };
+  const q = { id: 'paste', label: 'Résumé text', required: true, type: 'textarea' };
   const profile = { resumeText: RESUME, resumeSource: 'text' };
   const state = { jobs: {} };
   for (const key of ['one', 'two']) {
@@ -131,7 +131,7 @@ test('a new resume invalidates the old paste and a manual file changes only its 
   const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const profile = { resumeSource: 'text', resumeText: RESUME };
   writeProfile(profile);
-  const q = { label: 'Paste here', required: true, type: 'textarea' };
+  const q = { id: 'paste', label: 'Paste here', required: true, type: 'textarea' };
   store.updateState((s) => {
     for (const key of ['one', 'two']) {
       const job = { key, status: 'apply_ready', questions: [q], fieldMap: normMap([q], { [q.label]: 'resume' }) };

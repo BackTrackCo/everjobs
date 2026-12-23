@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
-const sheet = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
+const sheet = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
@@ -53,11 +54,14 @@ test('a required field with no tag fails sheet check', () => {
 });
 
 test('normalization: case, spacing, required marks and end punctuation do not matter; one changed word does', () => {
-  const entries = [{ q: ans.normalizeQuestion('Why do you want to work here?'), answer: 'A', how: 'typed', type: 'textarea', options: null }];
+  const entries = [{ q: labelKey('Why do you want to work here?'), answer: 'A', how: 'typed', type: 'textarea', options: null }];
   const field = (label, extra = {}) => ({ label, type: 'textarea', ...extra });
   for (const l of ['  WHY do   you want to work here ', 'Why do you want to work here? *', 'Why do you want to work here (required)', 'Why do you want to work here:', 'Ｗhy do you want to work here?']) assert.ok(ans.matchAnswer(field(l), entries).shared, l);
   assert.equal(ans.matchAnswer(field('Why do you want to work with us?'), entries).shared, null, 'a question with one word changed is new writing');
-  const sh = build({ answers: [{ ...entries[0], q: ans.normalizeQuestion('Why do you want to work there?') }] });
+  // an answer as every version saved it, to a question whose signs carry its meaning
+  const cpp = [{ q: 'years of c++ experience', answer: '8', how: 'typed', type: 'input_text', options: null }];
+  assert.deepEqual(['Years of C++ experience?', 'Years of C# experience?', 'Years of C experience?'].map((label) => ans.matchAnswer({ label }, cpp).shared?.answer), ['8', undefined, undefined]);
+  const sh = build({ answers: [{ ...entries[0], q: labelKey('Why do you want to work there?') }] });
   assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
 });
 
@@ -175,7 +179,7 @@ test('approving the text, as it is or edited, makes each field an earlier answer
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   const q = path.join(home, 'q.json');
   fs.writeFileSync(q, JSON.stringify(Q));
-  store.updateState((s) => { s.jobs[j.key].drafts = DRAFTS; });
+  store.updateState((s) => { s.jobs[j.key].drafts = Object.fromEntries(Object.entries(DRAFTS).map(([k, v]) => [labelKey(k), v])); });
   runJobs(home, ['sheet', 'build', j.key, '--questions', q]);
   store.updateState((s) => { s.jobs[j.key].parked = { key: `${j.key}@${s.jobs[j.key].hash}`, reasons: ['new_answer_needs_yes'] }; });
   const edits = path.join(home, 'edits.json');

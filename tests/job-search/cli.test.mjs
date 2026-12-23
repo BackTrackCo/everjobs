@@ -89,6 +89,7 @@ test('sheet build, check and approve through the CLI, then apply next in an open
   assert.equal(store.loadState().jobs[j.key].status, 'apply_ready');
   assert.equal(runJobs(home, ['batch', 'open']).code, 0);
   assert.equal(runJobs(home, ['apply', 'next']).json.queue[0].reason, 'no_recorded_yes');
+  assert.equal(runJobs(home, ['ask', 'approval', '--key', j.key]).code, 0);
   assert.equal(runJobs(home, ['approve', j.key]).code, 0);
   const next = runJobs(home, ['apply', 'next']);
   assert.equal(next.code, 0, next.stdout);

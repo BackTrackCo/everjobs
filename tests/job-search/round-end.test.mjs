@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen } from './helpers/env.mjs';
 
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
@@ -18,8 +18,7 @@ const ago = (ms) => store.updateState((s) => { s.batch.touchedAt = new Date(Date
 test('an unattended round that ends closes the batch in code, and the search comes back', () => {
   setup();
   runJobs(home, ['consent', 'record', 'unattended']);
-  runJobs(home, ['dryrun', 'record', 'k', '{}']);
-  runJobs(home, ['dryrun', 'confirm']);
+  testFormSeen(store);
   open('unattended');
   assert.equal(hasSearch(), false, 'the search waits while the batch is open');
   const r = runJobs(home, ['apply', 'next', '--unattended']);
@@ -34,8 +33,7 @@ test('a round with a job left to submit stays open; held and parked jobs end it'
   const j = mkJob({ status: 'apply_ready', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
   setup([j]);
   runJobs(home, ['consent', 'record', 'unattended']);
-  runJobs(home, ['dryrun', 'record', 'k', '{}']);
-  runJobs(home, ['dryrun', 'confirm']);
+  testFormSeen(store);
   open('unattended');
   const first = runJobs(home, ['apply', 'next', '--unattended']);
   assert.equal(first.json.handout.key, j.key);

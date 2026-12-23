@@ -52,7 +52,7 @@ test('a planned job shortlisted in this pass gets its Greenhouse questions in th
   const a = planned(8, { questions: undefined });
   const profile = reset([a]);
   const gh = { questions: [['First name', 'first_name', 'input_text'], ['Email', 'email', 'input_text'], ['Resume', 'resume', 'input_file']].map(([label, name, type]) => ({ label, required: true, fields: [{ name, type }] })) };
-  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/1?questions=true': gh });
+  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/8?questions=true': gh });
   const r = await prep.prepareInCode({ fetch: f, profile });
   assert.equal(f.calls.length, 1, 'the questions are fetched for the job this pass shortlists');
   assert.deepEqual(r.ready, [a.key]);
