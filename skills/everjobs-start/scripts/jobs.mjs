@@ -3050,8 +3050,9 @@ const commands = {
     return out(autoUpdateAnswer(answer));
   },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
-  async notes([sub]) {
+  async notes([sub], flags) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
+    if (!attendedTurn(flags)) return out({ error: 'the notes are said to the person, in an attended turn only' }, 4);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick

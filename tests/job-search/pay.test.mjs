@@ -246,6 +246,9 @@ test('after the update, sending automatically holds a pay the skill picked until
   };
   const j = start(['terms']);
   assert.deepEqual(next(), [plain.key]);
+  J('batch', 'open', '--unattended');
+  assert.equal(J('notes', 'seen').code, 4, 'nobody was there to be told');
+  J('batch', 'close');
   assert.match(J('report', '--unattended').stdout, /pay answer wait/);
   J('notes', 'seen');
   assert.ok(next().includes(j.key), 'told: it goes out with no other step');
