@@ -19,7 +19,7 @@ import { emailConsentCurrent, due as pendingEmails } from './email.mjs';
 import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
-import { NOTES_NEXT, payNewsWaits, notesText, notesUnseen } from './notes.mjs';
+import { NOTES_NEXT, payNewsWaits, payUntold, notesText, notesUnseen } from './notes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import path from 'node:path';
 
@@ -216,6 +216,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
     if (job.noChromeTools) return true; // held on its own reason: nothing for the model to do until Chrome is back
+    if (payUntold(state, profile, job)) return true; // held until the person saw what changed about pay
     const auto = String(profile.applyMode || '').startsWith('auto');
     if (auto && !consentStatus(state).ok) return true; // an auto mode with no current consent waits for the person
     if (guardNearMatch(job, overlay)) return !state.approvals[item.key]; // a company that only resembles a guarded one waits for a yes in every mode
