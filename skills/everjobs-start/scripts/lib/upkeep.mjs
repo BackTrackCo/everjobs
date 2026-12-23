@@ -13,7 +13,7 @@ import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers } from './answers.mjs';
+import { answersFile, loadAnswers, questionKey, withWorkNote } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
@@ -321,6 +321,17 @@ export const ITEMS = [
       const store = readJson(answersFile(), { entries: [] });
       const bad = new Set(reusedWork(store));
       if (!bad.size) return null;
+      // The person's words are kept where the job they were given on is still known: they join work_status with that job and place.
+      const { jobs } = loadState();
+      let profile = readProfile();
+      let kept = false;
+      for (const e of bad) {
+        const job = jobs[e.source];
+        if (!job) continue;
+        profile = withWorkNote(profile, job, (job.questions || []).find((q) => questionKey(q) === e.q)?.label || e.q, e.answer);
+        kept = true;
+      }
+      if (kept) writeJsonAtomic(profileFile(), profile);
       writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !bad.has(e)) });
       return `I removed ${bad.size} saved ${bad.size === 1 ? 'answer' : 'answers'} about the right to work or a visa that were reused across jobs; each job gets its own answer now.`;
     },

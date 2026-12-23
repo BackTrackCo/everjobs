@@ -15,6 +15,7 @@
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
 - Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words, says which one it took, and asks only when it is unclear.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
+- Work permission and the office are asked once each, and every form is answered for its job's place. A field nobody has read goes to the writer before you are asked. Say "write it" to a written question to get a draft for your yes.
 
 ## 0.1.0
 
