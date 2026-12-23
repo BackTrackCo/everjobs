@@ -7,7 +7,7 @@ metadata:
 
 # Review an everjobs PR, or answer a review
 
-Both halves rest on the idea and the questions in `AGENTS.md`.
+Use “Who decides” and “Keep it small” in `AGENTS.md` for reviews and replies.
 
 ## Reviewing
 
@@ -19,7 +19,9 @@ git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --det
 ```
 When done: `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. Before the diff, open one file in the checkout other than `CLAUDE.md` and `AGENTS.md` with the Read tool, and again after a compaction. Review from the checkout. Read the PR body, CI at the head, the last review and the replies. Record the head SHA. Read open PRs that touch the same files.
 
-**Design first.** First ask whether the change makes sense at all. Before you read the diff, write the goal as the person sees it and the simplest design that meets it under the `AGENTS.md` idea. Then read the diff and compare. For each mechanism the PR adds or extends, ask the `AGENTS.md` questions. Run `git log -p` on the lines it changes: if earlier commits already patched the same mechanism, it is the cause, so propose replacing it, not another patch. Raise a design finding, with the simpler design, for anything that hard-codes what the person should be able to change by talking, or that exists for no real case. Check that each guard fails closed. When the PR's reasons do not rule out your simpler design, ask "why this design and not that one?"
+**Design first.** Before the diff, write the outcome the person wants and the simplest way to deliver it. Ask which reachable case each mechanism serves and what it observes, remembers, enforces or saves. If `git log -p` shows repeated patches, trace what keeps failing. If the mechanism causes the failure, propose removing or replacing it and explain why. Check that guards fail closed.
+
+**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. For a guard, hold the decision fixed and change an independent fact, such as the selected option or a pause.
 
 **Then the lines.** A finding needs a case the current code reaches today, what it costs the person, and proof: a reproduction, a test, or a break test. Before you post, check each finding against the code again and drop what you cannot show. Skip nits unless asked, problems already on main, what a linter catches, and missing tests unless a guard is untested.
 
@@ -45,6 +47,4 @@ Not checked: <one line>
 
 ## Answering a review
 
-For each finding, restate it, check it against the code, and ask the `AGENTS.md` questions. Then fix it, or push back with evidence: a test, a run, or a file and line. Agree only after you check. If the suggested fix would hard-code a preference, fix the cause another way and say why. If the code cannot reach the case, push back and name what to delete instead. If it goes against a decision the people already made, ask them.
-
-Reply on each finding with what you did and why.
+Check each finding against the code. Explain the fix or push back with a test, run or source reference. If a suggestion hard-codes a preference, address the cause another way. If it conflicts with an owner decision, flag the conflict. Cover all findings in one reply.
