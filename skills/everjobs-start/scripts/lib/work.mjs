@@ -449,7 +449,7 @@ function workItems(state, overlay, now, profile, opts) {
       const last = state.routed.lastSearchAt;
       const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
       const only = profile.freelance === 'only';
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
+      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}:${periodStart(now, frequencyOf(profile))}` });
     }
   }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.
@@ -471,7 +471,7 @@ function workItems(state, overlay, now, profile, opts) {
     if (referralListWaiting(state, profile) && !pickPending(state)) items.push({ key: 'referral:list', reason: 'referral_list', title: 'Which companies can you get a referral at?', company: '', gate: GATES.referral_list, rv: 'list' }); }
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
-    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
+    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
   const mail = pendingEmails(state);
   if (mail.length && !itemStillLeft(state, 'email', profile, now)) items.push({ key: 'email', reason: 'email_due', title: `${mail.length} email draft${mail.length > 1 ? 's' : ''} to handle`, company: '', gate: GATES.email_due, count: mail.length });
   for (const key of lookupKeys(state)) {
