@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
 - A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
 - Read forms with one fixed read-only page script: see the required star on forms that draw it with styling only, such as Ashby, get long questions and options whole, ask about a field whose mark could not be seen (a choice question with no star counts as optional once another choice question on the form shows one), except a voluntary demographic one, which stays empty unless your saved words answer it. Every check now compares the whole question: an answer saved under a question that was cut at 100 characters no longer counts for it, so it is asked once more.
