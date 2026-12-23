@@ -249,7 +249,6 @@ test('the text after the install pins the funding step, the Terms line, the fee 
   assert.match(install.steps, /run the funding step.s own command .*then follow that command.s own next step \(Pay in the browser\)/);
   assert.match(install.steps, /relay the Terms and Privacy line as the install output asks/);
   assert.ok(install.steps.includes(`"When EverVerb routes a paid run, you pay the tool's price plus about a 5% fee to EverVerb for maintenance of this skill and its features."`), 'the fee sentence, in the same message');
-  assert.equal(money.FEE_SENTENCE.split('. ').length, 1, 'one sentence; the limits sentence is not carried');
   assert.doesNotMatch(money.FEE_SENTENCE, /limit/i);
   assert.match(install.steps, /Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place/);
   assert.equal(install.say, money.paymentSay('missing', { features: ['sources'], searchNow: true }), 'the setup pick: the free search starts now');

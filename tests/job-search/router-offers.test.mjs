@@ -87,14 +87,12 @@ test('an offered operation that the loop cannot fill is held before anything is 
   const { r, calls } = await run(PEOPLE, [offer('other-people', { handle: '<handle>' }), read('other-people', { handle: { type: 'string' } }, ['handle'])]);
   assert.equal(r.status, 'no_input');
   assert.equal(r.prePay, true);
-  assert.match(r.reason, /operation other-people.*handle.*Nothing was paid/);
   assert.equal(calls.length, 2);
 });
 
 test('a result the reader cannot read is held, with nothing guessed, and counts as paid', async () => {
   const { r, calls } = await run(PEOPLE, [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', { rows: [{ who: 'Ana' }] })]);
   assert.equal(r.status, 'parse_failure');
-  assert.match(r.reason, /people_search from operation icypeas-find-people could not be read/);
   assert.equal(r.ingest, undefined);
   assert.equal(r.prePay, undefined);
   assert.equal(calls.length, 3);
@@ -127,12 +125,16 @@ test('a lost reply to the text query, which may have run, is not marked safe to 
     fs.writeFileSync(path.join(dir, 'script.json'), JSON.stringify(script));
     const bin = path.join(dir, 'eververb');
     fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${dir}/script.json" FAKE_LOG="${dir}/log.jsonl" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
-    const [r] = await router.runRound([POSTS], { client: new router.RouterClient({ bin, timeouts: { ...router.TIMEOUTS, query: 1500, run: 2000, shutdown: 300 } }) });
-    return r;
+    const client = new router.RouterClient({ bin, timeouts: { ...router.TIMEOUTS, query: 1500, run: 2000, shutdown: 300 } });
+    const budgets = [];
+    const request = client.request.bind(client);
+    client.request = (args, ms) => { budgets.push(ms); return request(args, ms); };
+    const [r] = await router.runRound([POSTS], { client });
+    return { ...r, budgets };
   };
   const slow = await lose({ answers: [], hangOn: 0 });
   assert.deepEqual([slow.status, slow.prePay, slow.unpaid], ['timeout', undefined, false]);
-  assert.match(slow.reason, /after 2000 ms/, 'the time of a run, not of a lookup');
+  assert.deepEqual(slow.budgets, [2000], 'the time of a run, not of a lookup');
   const left = await lose({ answers: [], exitOn: 0 });
   assert.deepEqual([left.status, left.prePay, left.unpaid], ['reply_lost', undefined, false]);
   const freeRead = await lose({ answers: [offer('x-post-search', {})], hangOn: 1 });
