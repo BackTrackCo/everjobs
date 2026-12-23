@@ -20,22 +20,25 @@ const text = (label, extra = {}) => ({ label, required: true, type: 'input_text'
 const TRAPS = [text('Referrer\'s email'), text('Emergency contact phone'), text('Hiring manager\'s LinkedIn'), text('What school district do you live in?'), { label: 'Are you willing to relocate to our New York location?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }];
 const values = (sh) => sh.fields.map((f) => f.value);
 
-test('no label is filled by its words: an unmapped field waits for the writer, then is asked, never filled with the person\'s facts', () => {
+test('no label is filled by its words: a field nobody read waits for the writer, then is asked when left out, never filled with the person\'s facts', () => {
   const preparing = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: {} }), questions: TRAPS, profile });
   assert.deepEqual(preparing.fields, []);
   assert.deepEqual(preparing.unmapped.map((u) => u.label), TRAPS.map((q) => q.label));
   assert.match(sheet.checkSheet(preparing).problems.join(' '), /wait for the writer/);
   // the writer mapped them as questions about someone else, or not about a stored fact
   const none = Object.fromEntries(TRAPS.map((q) => [store.normLabel(q.label), { source: 'none' }]));
-  const mapped = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: none, mappedAt: '2026-11-30T00:00:00Z' }), questions: TRAPS, profile });
+  const mapped = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: none }), questions: TRAPS, profile });
   for (const v of ['ada@example.test', '+15550100', 'https://www.linkedin.com/in/ada-example', 'Example University', 'Toronto']) assert.ok(!values(mapped).includes(v), v);
   assert.deepEqual(prep.writableFields(mapped).map((u) => u.label), TRAPS.slice(0, 4).map((q) => q.label), 'free text goes to the writer');
   assert.deepEqual(mapped.unanswered.filter((u) => u.ask).map((u) => u.label), [TRAPS[4].label], 'a choice is the person\'s');
-  // past the prepare step, a field nobody mapped is asked of the person (a required one) or left empty (an optional one)
-  const late = sheet.buildSheet({ job: mkJob({ status: 'prepared', fieldMap: {} }), questions: [...TRAPS, text('Twitter handle', { required: false })], profile });
-  assert.deepEqual(late.fields, []);
-  assert.ok(late.unanswered.every((u) => u.ask));
-  assert.equal(late.unanswered.length, TRAPS.length);
+  // past the prepare step, a field nobody read goes to the writer (a required one) or stays empty (an optional one)
+  const later = [...TRAPS, text('Twitter handle', { required: false })];
+  const late = sheet.buildSheet({ job: mkJob({ status: 'prepared', fieldMap: {} }), questions: later, profile });
+  assert.deepEqual([late.fields, late.unanswered, late.unmapped.map((u) => u.label), late.writerAgain], [[], [], TRAPS.map((q) => q.label), true]);
+  // one the writer read and left out is asked of the person for this job
+  const out = Object.fromEntries(later.map((q) => [store.normLabel(q.label), null]));
+  const left = sheet.buildSheet({ job: mkJob({ status: 'prepared', fieldMap: out }), questions: later, profile });
+  assert.deepEqual([left.fields, left.unmapped, left.unanswered.map((u) => [u.ask, u.perJob])], [[], [], TRAPS.map(() => [true, true])]);
 });
 
 test('a mapped fact key fills the exact stored value; a key the profile lacks, or a value that is not one of the options, is asked', () => {
@@ -63,7 +66,7 @@ test('a file field on a form read in the browser waits for the writer too; only 
   const live = [{ label: 'Resume', required: true, type: 'file' }, { label: 'Cover letter', required: false, type: 'file' }];
   const preparing = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: {} }), questions: live, profile });
   assert.deepEqual(preparing.unmapped.map((u) => u.label), ['Resume', 'Cover letter']);
-  const mapped = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', mappedAt: '2026-11-30T00:00:00Z', fieldMap: { resume: { source: 'resume' }, 'cover letter': { source: 'none' } } }), questions: live, profile });
+  const mapped = sheet.buildSheet({ job: mkJob({ status: 'shortlisted', fieldMap: { resume: { source: 'resume' }, 'cover letter': { source: 'none' } } }), questions: live, profile });
   assert.deepEqual(mapped.fields.map((f) => [f.label, f.tag]), [['Resume', 'upload']]);
   assert.deepEqual(mapped.unanswered, [], 'an optional file field with no file stays empty');
   const req = sheet.buildSheet({ job: mkJob({ status: 'prepared', fieldMap: { 'cover letter': { source: 'none' } } }), questions: [{ label: 'Cover letter', required: true, type: 'file' }], profile });
@@ -104,7 +107,6 @@ test('prepare: a sheet with unmapped fields waits for the round\'s writer, which
   assert.notEqual(after.status, 'stopped');
   assert.equal(after.sheet.fields.find((f) => f.label === 'Referrer\'s email'), undefined, 'never filled with the person\'s own email');
   assert.deepEqual(after.sheet.unanswered.map((u) => [u.label, u.ask]), [['Referrer\'s email', true]], 'a required field the writer cannot answer is asked of the person');
-  assert.ok(after.mappedAt);
   assert.deepEqual(after.fieldMap['how did you find us'], { source: 'heard_about', option: 'Job board', by: { heard: 'Greenhouse job board', referrer: null } });
   assert.equal(after.fieldMap['referrer s email'].source, 'none');
 });

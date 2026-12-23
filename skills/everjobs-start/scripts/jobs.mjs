@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, takeLive, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -502,6 +502,7 @@ function featureSwitch(feature, sub) {
 // A job the person skipped, or one that closed, is never filled: the browser stops at its first step (`J sheet check --live`) and stages
 // no resume. The last submit check refuses it too; this stops it before any field is typed or any file is attached.
 const stoppedForGood = (job) => Boolean(job) && ['skipped', 'closed'].includes(job.status);
+const NEEDS_WRITER = 'fill nothing and ask nobody: the writer reads this form first. A helper closes its tab and ends with status "stopped". The main session hands in every writer part that is still out, then runs J write-prompt --round and follows its next';
 const STEP_OVER = 'this job is no longer handed out to you: do not click submit, and return status "stopped"';
 // A helper's result (a stop, or the page that says it went out) names the step of its handout.
 const stepFlag = (flags) => (flags.step === undefined ? null : String(flags.step));
@@ -967,7 +968,8 @@ const commands = {
         // phone and cannot fill anything in Chrome.
         const before = job.sheet.hash;
         const had = new Map((job.sheet.fields || []).map((f) => [f.id, f.value]));
-        const missing = completeFromLive(job, live, profile, loadOverlay());
+        const taken = Boolean(live) && takeLive(job, live); // the live form's questions are now the job's
+        if (taken) job.sheet = { ...buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} }), passed: false };
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
         const onPage = live && withIds(live, fieldsOf(job));
         const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
@@ -977,7 +979,9 @@ const commands = {
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
         // job holds as ai_use_never before anything else is asked. A woken turn only holds it: the choice and the skip are the person's.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('ai_use_never')) return { ...r, held: 'ai_use_never', next: unattendedTurn ? NOBODY_ASKED : parkNext(['ai_use_never'], key) };
-        if (!r.ok && (job.sheet.unanswered || []).some((u) => u.live || u.ack)) {
+        // A field the writer reads first: nobody is asked and nothing is filled in this turn.
+        if (!r.ok && live && (job.sheet.unmapped || []).length) return { ...r, held: 'needs_writer', next: NEEDS_WRITER };
+        if (!r.ok && (job.sheet.unanswered || []).some((u) => taken || u.ack)) {
           // needs_facts, never a fill; an unattended turn is never asked
           park(job, ['needs_facts']);
           job.awaitingApproval = false;

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -17,6 +17,11 @@ const J = (...a) => runJobs(home, a);
 const { plainReason } = await import(`${S}work.mjs`);
 const { checkJobSheet } = await import(`${S}prepare.mjs`);
 const { approvalPage } = await import(`${S}questions.mjs`);
+// The live check's part of `J sheet check --live`: the live form's questions, and the sheet built from them. The labels it asks the person.
+const fromLive = (job, live, profile, overlay) => {
+  if (s.takeLive(job, withFieldIds(live))) job.sheet = s.buildSheet({ job, questions: job.questions, profile, overlay });
+  return job.sheet.unanswered.map((u) => u.label);
+};
 
 const PELOTON = "Please indicate 'Yes' if you have read and agree to the following statement:\n\nAs an applicant for employment at Peloton, I acknowledge and agree that I have not, and I will not, use AI tools during the application and interview process for Peloton employment unless specifically asked or approved by Peloton to do so. My violation of this rule on AI tools is grounds for disqualification of my candidacy and/or disciplinary action if discovered after I have been hired.";
 const AIRBNB = 'Candidate AI Usage Attestation:\n';
@@ -80,13 +85,13 @@ test('a box only the live form shows, read as ai_use: asked with no answer, tick
   const fresh = () => mkJob({ status: 'prepared', sheet: s.buildSheet({ job: mkJob(), questions: [], profile: terms, overlay: NONE }) });
   const live = [{ ...peloton, kind: 'ai_use' }, { ...twilio, kind: 'legal' }];
   const asked = fresh();
-  assert.deepEqual(s.completeFromLive(asked, live, terms, NONE), [PELOTON]);
+  assert.deepEqual(fromLive(asked, live, terms, NONE), [PELOTON]);
   assert.deepEqual([asked.sheet.fields, asked.sheet.unanswered.map((u) => [u.label, u.ack])], [[], [[PELOTON, 'ai_use']]]);
   const always = fresh();
-  assert.deepEqual(s.completeFromLive(always, live, terms, said('always')), []);
+  assert.deepEqual(fromLive(always, live, terms, said('always')), []);
   assert.deepEqual(rows(always.sheet.fields), [[PELOTON, 'Yes', 'ai_use']], 'Twilio\'s optional live box is not on the sheet: it stays blank');
   const never = fresh();
-  assert.deepEqual(s.completeFromLive(never, [...live, { ...airbnb, kind: 'ai_use' }], terms, said('never')), []);
+  assert.deepEqual(fromLive(never, [...live, { ...airbnb, kind: 'ai_use' }], terms, said('never')), []);
   assert.deepEqual([rows(never.sheet.fields), never.sheet.forbidden, never.sheet.aiUseNever], [[[PELOTON, 'No', 'ai_use']], [], [AIRBNB]]);
   // a sheet built again from the live file keeps Peloton's reading: still asked, never asked as a legal term (Twilio's box is one)
   const rebuilt = s.buildSheet({ job: mkJob({ status: 'prepared' }), questions: live, profile: terms, overlay: NONE });

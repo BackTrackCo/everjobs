@@ -32,7 +32,8 @@ export function checkJobSheet(job, live = null, profile = {}) {
   }
   // Fields wait for the writer: one not read yet while the job is prepared, or later a reading to make again (`writerAgain`). The job goes
   // back to be prepared, and a helper that is filling its form is refused at its last check. Two fields with one name still hold the form.
-  if (!unclear.length && (job.sheet.writerAgain || ((job.sheet.unmapped || []).length && job.status === 'shortlisted'))) {
+  // A box that says no AI was used, which the person said not to confirm, holds the form whatever the writer would read.
+  if (!unclear.length && ((job.sheet.writerAgain && !(job.sheet.aiUseNever || []).length) || ((job.sheet.unmapped || []).length && job.status === 'shortlisted'))) {
     job.sheet.passed = false;
     Object.assign(job, { needsWriting: true, awaitingApproval: false, inFlight: null, fillReady: null, submitNow: null, approvalShown: null });
     if (job.status !== 'shortlisted') { job.status = 'shortlisted'; bump(job); }
@@ -153,7 +154,7 @@ export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEnt
 // The round's writer result for the sheets: each job's field mapping is checked and kept with the context that its own prompt showed (`saw`, by
 // job), so an answer to an older prompt never passes for one to the newest. Its drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
 // map, is asked of the person.
-export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, now = Date.now()) {
+export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}) {
   const res = { written: 0, mapped: 0, acceptedAnswers: 0, applications: 0 };
   const known = loadAnswers().entries;
   for (const key of new Set([...Object.keys(answers || {}), ...Object.keys(maps || {})])) {
@@ -161,9 +162,9 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
     if (before.unmapped.length) {
-      for (const u of before.unmapped) delete (j.fieldMap || {})[u.id]; // a reading the writer leaves out is asked of the person, never read again and again
-      j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], saw[key]) };
-      j.mappedAt = new Date(now).toISOString();
+      // A field read again gets a fresh answer or none. One the writer leaves out is kept as null: it is asked of the person, never read again and again.
+      for (const u of before.unmapped) delete (j.drafts || {})[u.id];
+      j.fieldMap = { ...(j.fieldMap || {}), ...Object.fromEntries(before.unmapped.map((u) => [u.id, null])), ...normMap(j.questions, (maps || {})[key], saw[key]) };
       res.mapped++;
     }
     const mapped = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });

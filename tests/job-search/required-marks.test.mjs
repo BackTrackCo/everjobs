@@ -24,6 +24,7 @@ const job = (profile = {}) => {
 };
 const saved = (j) => store.loadState().jobs[j.key];
 const open = (j) => saved(j).sheet.unanswered.map((u) => u.label);
+const waiting = (j) => saved(j).sheet.unmapped.map((u) => u.label);
 
 test('a field read with no mark, or null, counts as required, so a blank one is asked and never silently left out', () => {
   for (const mark of [{}, { required: null }]) {
@@ -34,20 +35,20 @@ test('a field read with no mark, or null, counts as required, so a blank one is 
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([F('First name', { required: true })]));
   const r = J('sheet', 'check', j.key, '--live', file([F('First name'), F(VISA)]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.deepEqual(open(j), [VISA]);
+  assert.equal(r.json.held, 'needs_writer', r.stdout);
+  assert.deepEqual(waiting(j), [VISA]);
 });
 
-test('a saved sheet with every field not required is corrected by the next live read: the job holds and asks', () => {
+test('a saved sheet with every field not required is corrected by the next live read: the job goes back to the writer', () => {
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([F('First name', { required: false }), F('Email', { required: false }), F(VISA, { required: false })]));
   assert.deepEqual(open(j), []);
   assert.equal(J('sheet', 'check', j.key).json.ok, true, 'the saved sheet alone passes');
   const r = J('sheet', 'check', j.key, '--live', file([F('First name', { required: true }), F('Email', { required: true }), F(VISA, { required: true })]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.ok(r.json.ask, r.stdout);
-  assert.deepEqual(open(j), [VISA]);
-  assert.deepEqual(saved(j).parked.reasons, ['needs_facts']);
+  assert.equal(r.json.held, 'needs_writer', r.stdout);
+  assert.ok(!r.json.ask, r.stdout);
+  assert.deepEqual(waiting(j), [VISA]);
+  assert.deepEqual([saved(j).status, saved(j).needsWriting, saved(j).parked], ['shortlisted', true, null]);
 });
 
 test('the terms setting never ticks a box whose mark nobody saw: it is asked', () => {
@@ -122,10 +123,10 @@ test('a demographic group with a seen mark is still asked and cannot be skipped'
   assert.equal(J('eeo', 'skip', j.key, 'Gender').code, 4);
 });
 
-test('a group with no seen mark that is not demographic is still asked and cannot be skipped', () => {
+test('a group with no seen mark that is not demographic is still wanted and cannot be skipped', () => {
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([NAME, GROUP('Which days can you work?')]));
-  assert.deepEqual(open(j), ['Which days can you work?']);
+  assert.deepEqual(waiting(j), ['Which days can you work?']);
   assert.equal(J('eeo', 'skip', j.key, 'Which days can you work?').code, 4);
 });
 
@@ -177,16 +178,16 @@ test('a question with the same start and another end is not answered by the old 
   const j = savedCut(CUT, 'A queue.');
   const changed = `${CUT} of last year only?`;
   const r = J('sheet', 'check', j.key, '--live', file([REQ(changed)]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.deepEqual(open(j), [changed]);
+  assert.equal(r.json.held, 'needs_writer', r.stdout);
+  assert.deepEqual(waiting(j), [changed]);
   J('sheet', 'build', j.key, '--questions', file([REQ(changed)]));
-  assert.deepEqual([sheetNow(j)[0], open(j)], [[], [changed]]);
+  assert.deepEqual([sheetNow(j)[0], waiting(j)], [[], [changed]]);
 });
 
 test('an answer saved under a cut question is asked once for the whole one, and then kept', () => {
   const j = savedCut(CUT, 'A queue.');
   J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
-  assert.deepEqual(open(j), [LONG]);
+  assert.deepEqual(waiting(j), [LONG]);
   assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
   J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
   assert.deepEqual([sheetNow(j)[0], open(j)], [['A queue.'], []]);
@@ -198,8 +199,8 @@ test('two questions that start the same are not matched to a cut label: they are
   J('sheet', 'build', j.key, '--questions', file([F(CUT, { required: true })]));
   const other = `${CUT} and why?`;
   const r = J('sheet', 'check', j.key, '--live', file([F(LONG, { required: true }), F(other, { required: true })]));
-  assert.equal(r.json.held, 'needs_facts', r.stdout);
-  assert.ok(open(j).includes(LONG) && open(j).includes(other));
+  assert.equal(r.json.held, 'needs_writer', r.stdout);
+  assert.ok(waiting(j).includes(LONG) && waiting(j).includes(other));
 });
 
 test('a field whose question could not be read holds the form and is never put to the person', () => {

@@ -379,7 +379,7 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
     ]));
     return file;
   };
-  const a = ready(1, { status: 'prepared', sheet: null });
+  const a = ready(1, { status: 'prepared', sheet: null, fieldMap: { ...fieldMapOf(), [store.normLabel(WHERE)]: { source: 'none' } } });
   reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new', unattended: { minScore: 0 } });
   const job = () => store.loadState().jobs[a.key];
   const handouts = () => J('apply', 'next', '--all', '--unattended').json.handouts || [];

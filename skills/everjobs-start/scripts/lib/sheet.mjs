@@ -4,7 +4,7 @@ import { isFillOnly } from './fillonly.mjs';
 import { eeoTextOf } from './profile.mjs';
 import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
-import { byId, fieldsOf, keepField, labelKey, matchField, unclearLabels, wholeFields, withIds } from './fields.mjs';
+import { byId, fieldsOf, labelKey, matchField, unclearLabels, wholeFields, withIds } from './fields.mjs';
 import { matchAnswer } from './answers.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
@@ -117,6 +117,14 @@ export function normMap(questions, given, ctx) {
   return out;
 }
 export const sourceOf = (job, q) => (q.ghField && GREENHOUSE_FIELDS[q.ghField] ? { source: GREENHOUSE_FIELDS[q.ghField] } : validSource(((job && job.fieldMap) || {})[q.id], q));
+// A field nobody has read: no entry in the job's map, or one that names a source the skill no longer has (an older map). An entry of null
+// is a reading: the writer saw the field and left it out.
+function neverRead(job, q) {
+  if (sourceOf(job, q)) return false;
+  const map = job.fieldMap || {};
+  const entry = map[q.id];
+  return !Object.hasOwn(map, q.id) || (entry !== null && !SOURCES.includes(entry?.source ?? entry));
+}
 // A question about the right to work or a place ("work"): the writer answers it for the job's place.
 export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 // A resume override, work status, pay, referral and discovery source stay with the job that asked.
@@ -212,8 +220,8 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 //         answer does not depend on its job and that no saved fact fills, one given on another form
 //   record: where the skill found the job, as a phrase, or the form's own option the writer picked for it
 //   new_writing: drafted text the person has not approved for this exact question
-// A field nobody has mapped yet waits for the round's writer call while the job is being prepared (`unmapped`); after that, a required
-// one is asked of the person and an optional one stays empty.
+// A field nobody has read yet waits for the writer (`unmapped`): every one while the job is being prepared, only a required one after
+// that. A field the writer read and left out is asked of the person for its job, and an optional one stays empty.
 export function buildSheet({ job, questions: read, profile, answers = [], drafts = {}, overlay = loadOverlay() }) {
   const questions = withIds(read);
   // A contact fact the profile lacks and the saved resume holds exactly once is used as saved (the same value `J fact set` would store).
@@ -225,7 +233,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const unmapped = [];
   let eeoMissing = false;
   const eeoFields = [];
-  const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
+  const preparing = ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
   let writerAgain = false; // a reading to make again, or a field nobody read on a job past its preparation
   for (const q of questions) {
@@ -234,6 +242,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       continue;
     }
     const m = sourceOf(job, q);
+    const unseen = neverRead(job, q);
+    const waits = unseen && (preparing || q.required === true);
     if (FORBIDDEN.test(q.label)) {
       if (q.required) forbidden.push(q.label);
       continue;
@@ -257,7 +267,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       value = r.value;
       tag = 'ack';
       src = AI_USE;
-    } else if (!m && preparing && AGREEMENT.test(q.label)) {
+    } else if (unseen && preparing && AGREEMENT.test(q.label)) {
       unmapped.push({ id: q.id, label: q.label }); // the writer says what kind of box it is
       continue;
     } else if ((ackKindOf(m) || askedByWords(m, q)) && ackOf(q)) {
@@ -310,7 +320,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       if (q.required) forbidden.push(q.label);
       continue;
     } else if (isFile(q)) {
-      if (!m && preparing) { unmapped.push({ id: q.id, label: q.label }); continue; } // the writer says whether it takes the resume
+      if (waits) { unmapped.push({ id: q.id, label: q.label }); writerAgain ||= !preparing; continue; } // the writer says whether it takes the resume
       open = { id: q.id, label: q.label, why: 'a file field the skill has no file for', file: true };
     } else {
       const kind = m ? m.source : null;
@@ -318,12 +328,14 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       const options = (q.options || []).filter(Boolean);
       // Where the value comes from, first to last: this company's referral on record; the answer given for this job; where the skill
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
-      // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
-      // writer before any of these: the writer says what it asks.
+      // an answer given on another form, only for a field the writer read, whose answer does not depend on its job and that no fact fills;
+      // the writer's draft; the person. A field nobody has read, with no answer for this job, waits for the writer before any of these:
+      // the writer says what it asks.
       const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
-      if (!m && preparing) {
+      if (waits && !own) {
         unmapped.push({ id: q.id, label: q.label });
+        writerAgain ||= !preparing;
         continue;
       } else if (kind === 'referral' && ctx.referrer && !options.length) {
         value = ctx.referrer;
@@ -374,12 +386,12 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         if (hit) { value = hit; tag = 'fact'; } else open = ask('the profile value is not one of the form\'s options', { perJob: true });
         // a form that splits the field into parts takes them from a saved answer that says the same as the fact
         if (hit && shared && same(shared.answer, hit)) earlier = shared;
-      } else if (shared) {
+      } else if (shared && m) {
         value = shared.answer;
         tag = 'answer';
         earlier = shared;
       } else if (!m) {
-        open = ask('no one said what fills this field');
+        open = ask('no one said what fills this field', { perJob: true }); // nobody knows what it is, so no answer is shared
       } else if (work) {
         // The writer's answer for this job's place, the form's own option when it has options; null when the person's note does not
         // settle it, and then the person answers for this job.
@@ -464,74 +476,27 @@ export function checkSheet(sheet, live = null) {
   return { ok: problems.length === 0, problems, unclear };
 }
 
-// A complete sheet before any fill: every required field on the live form must have an answer on the sheet. A required field the
-// sheet lacks is added to `unanswered`: a box that reads as an agreement as a legal `ack` (the writer never saw it, so it never says it is
-// only an attestation), anything else as `live`. Returns the labels added.
-export function completeFromLive(job, live, profile = {}, overlay = { rules: [] }) {
-  const sheet = job.sheet;
-  const known = new Set(sheet.fields.map((f) => f.id));
-  const asked = new Set((sheet.unanswered || []).map((u) => u.id));
-  const added = [];
-  let changed = false;
-  for (const f of withIds(live, fieldsOf(job))) {
-    const { id } = f;
-    if (unread(f)) {
-      if (f.required && !sheet.forbidden.includes(UNREAD)) { sheet.forbidden.push(UNREAD); changed = true; }
-      continue;
-    }
-    if (FORBIDDEN.test(f.label) || isPhoneCountry(f, sheet)) continue;
-    // A box the live read calls ai_use: only the person's choice decides it, also when the sheet holds it another way (a legal term the
-    // terms setting or a yes for this job ticked, on a sheet prepared before the ai_use reading or by an earlier read of this form). That
-    // reading is dropped, and the box is decided below as a new one. The job's field map keeps the reading: every rebuild (a new rule
-    // rebuilds each ready sheet) and every later read follow it, also one that names no kind or calls the box legal (ai_use wins).
-    const reading = (sourceOf(job, f) || {}).source === AI_USE ? AI_USE : String(f.kind || '').toLowerCase();
-    if (reading === AI_USE) {
-      keepField(job, f);
-      (job.fieldMap ||= {})[id] = { source: AI_USE };
-      const was = sheet.fields.find((x) => x.id === id);
-      if (was && was.src !== AI_USE) { sheet.fields.splice(sheet.fields.indexOf(was), 1); known.delete(id); changed = true; }
-      if (sheet.unanswered.some((u) => u.id === id && u.ack !== AI_USE)) { sheet.unanswered = sheet.unanswered.filter((u) => u.id !== id); asked.delete(id); }
-      sheet.aiUseNever = (sheet.aiUseNever || []).filter((l) => labelKey(l) !== labelKey(f.label));
-    }
-    if (!f.required || known.has(id) || asked.has(id)) continue;
-    // A pay question the live read found: nobody read it with the note, so the person answers it, for this job only.
-    if (reading === 'pay' && !sourceOf(job, f)) { keepField(job, f); (job.fieldMap ||= {})[id] = { source: OTHER_PAY }; }
-    // A required voluntary demographic field: asked in the session before the fill, as a plain question, never guessed.
-    if (isEeo(f)) {
-      if (f.requiredUnknown && (profile.eeoSkipped || []).includes(normLabel(f.label))) continue;
-      const mine = (job.eeoAnswers || {})[id];
-      if (mine && eeoTextOf(profile) && (!(f.options || []).length || f.options.includes(mine))) {
-        sheet.fields.push({ id, label: f.label, value: mine, tag: 'fact', required: true });
-        changed = true;
-      } else if (!f.requiredUnknown) {
-        (sheet.eeoFields ||= []).push({ id, label: f.label, options: f.options || [], required: true, noText: !eeoTextOf(profile) });
-        sheet.eeoMissing = true;
-      }
-      continue;
-    }
-    // A field found only on the live form: the model that read the form says what it is (`kind`: legal or attest for an agreement, ai_use for a
-    // box that says the person did not use AI, anything else for a question). Only that word lets the terms setting tick a required box (an
-    // optional one stays blank). With no `kind`, the label words only make the field get asked, and only the person's own yes fills it. A
-    // question about a fact is never ticked.
-    if (reading === AI_USE) {
-      const r = aiUseOf(f, overlay);
-      if (r.value) { sheet.fields.push({ id, label: f.label, value: r.value, tag: 'ack', required: true, src: AI_USE }); changed = true; }
-      else if (r.hold) (sheet.aiUseNever ||= []).push(f.label);
-      else { sheet.unanswered.push({ id, label: f.label, why: AI_USE_WHY, ack: AI_USE, live: true, type: f.type, options: f.options || [] }); added.push(f.label); }
-      continue;
-    }
-    const said = ACK_KINDS.includes(reading);
-    const ack = said || AGREEMENT.test(f.label) ? ackOf(f) : null;
-    const kind = ack ? 'legal' : null;
-    if (kind && ((job.acks || {})[id] || (said && termsTick(job, profile, overlay, f)))) {
-      sheet.fields.push({ id, label: f.label, value: ack.value, tag: 'ack', required: true, src: kind });
-      changed = true;
-    } else {
-      // A consent keeps the live field's type and options, so its question offers the form's own decline answer ("No").
-      sheet.unanswered.push(kind ? { id, label: f.label, why: 'needs the person\'s own yes', ack: kind, live: true, type: f.type, options: f.options || [] } : { id, label: f.label, why: 'required on the live form with no answer on the sheet', live: true, options: f.options || [], ...(hasParts(f) ? { type: f.type, parts: f.parts || null } : {}) });
-      added.push(f.label);
-    }
-  }
-  if (changed) sheet.hash = sheetHash(job, sheet);
-  return added;
+// The live read of a form, before a fill. When it requires a field that the sheet neither holds nor asks, or shows a box that says the
+// person did not use AI, the job's questions become the live form's, and `buildSheet` does the rest with them: a field nobody has read
+// goes to the writer. A field the first read had keeps its label, its type (saved answers are kept by it) and what the live read does not
+// give; one that is no longer on the page drops out. The reader's `kind` counts only for a box: `ai_use` always, `legal` and `attest` as a
+// legal term (the writer never saw it, so it never says it is only an attestation). True when the questions changed.
+export function takeLive(job, live) {
+  const read = withIds(live, fieldsOf(job));
+  const onSheet = new Set([...job.sheet.fields, ...job.sheet.unanswered].map((f) => f.id));
+  const kindOf = (f) => String(f.kind || '').toLowerCase();
+  if (!read.some((f) => kindOf(f) === AI_USE || (f.required && !onSheet.has(f.id) && !FORBIDDEN.test(f.label) && !isPhoneCountry(f, job.sheet)))) return false;
+  const before = new Map((job.questions || []).map((q) => [q.id, q]));
+  // A new optional field stays off and empty, as the check of a live form leaves it; only the person's choice on AI boxes reaches an optional one.
+  job.questions = read.filter((f) => before.has(f.id) || f.required || kindOf(f) === AI_USE).map((f) => {
+    const was = before.get(f.id) || {};
+    const { kind, ...seen } = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
+    const q = { ...was, ...seen, ...(was.label ? { label: was.label } : {}), ...(was.type ? { type: was.type } : {}), ...(kindOf(f) === 'phone_country' ? { kind } : {}) };
+    // a mark the live read could not see never takes away one that the first read saw
+    if (f.requiredUnknown && was.id && !was.requiredUnknown) { q.required = was.required; delete q.requiredUnknown; } else if (!f.requiredUnknown) delete q.requiredUnknown;
+    if (kindOf(f) === AI_USE) (job.fieldMap ||= {})[q.id] = { source: AI_USE };
+    else if (ACK_KINDS.includes(kindOf(f)) && !sourceOf(job, q)) (job.fieldMap ||= {})[q.id] = { source: 'legal' };
+    return q;
+  });
+  return true;
 }
