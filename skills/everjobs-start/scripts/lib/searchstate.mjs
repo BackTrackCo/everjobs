@@ -122,10 +122,6 @@ export function needOf(state, profile, overlay, now) {
   return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, byAction, need: Math.max(0, number - waiting) };
 }
 
-// Whether the parent looks at a round: the number is not met, or it is met only with jobs the person just wants to see. Whether those meet their
-// goal ("show me 24", or "apply to 24, and just show me NYC") is in the note, so the parent decides it from `byAction`, never code.
-export const goalOpen = ({ number, fitWaiting: waiting, byAction }) => number === null || waiting - (byAction.show || 0) < number;
-
 // What the parent reads to plan one round.
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
 const inputText = (h) => {

@@ -145,7 +145,7 @@ test('the jobs on hand for the number they asked for: one to see counts; one tha
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
 });
 
-test('24 strong jobs to see meet a need of 24, and the parent still gets the round with the counts by action: only the note says if they are the goal', () => {
+test('24 strong jobs to see meet a need of 24, so no search is due, and the parent gets the counts by action for words that mix them', () => {
   const seed = (counts) => {
     start('Just show me 24 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
     const jobs = Object.entries(counts).flatMap(([action, n]) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${action}${i}`, company: `${action}${i}`, status: 'reviewed', fit: 92, mark: 'fit', action })));
@@ -153,7 +153,7 @@ test('24 strong jobs to see meet a need of 24, and the parent still gets the rou
     const { number, need, byAction } = J('search', 'facts').json.need;
     return { number, need, byAction, listed: J('work').json.items.some((i) => i.reason === 'search_due') };
   };
-  assert.deepEqual(seed({ show: 24 }), { number: 24, need: 0, byAction: { show: 24 }, listed: true });
+  assert.deepEqual(seed({ show: 24 }), { number: 24, need: 0, byAction: { show: 24 }, listed: false });
   assert.deepEqual(seed({ show: 10, prepare: 4, send: 6 }), { number: 24, need: 4, byAction: { show: 10, prepare: 4, send: 6 }, listed: true });
   assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: false });
 });
