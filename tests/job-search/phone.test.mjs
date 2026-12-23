@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, endFill, stepOf } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, endFill, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -25,8 +25,8 @@ const reset = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   J('profile', 'set', JSON.stringify({ ...PROFILE, ...profile }));
 };
-const withSheet = (questions, mode = null) => {
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', company: 'Acme', questions });
+const withSheet = (questions, over = {}) => {
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', company: 'Acme', questions, ...over });
   store.updateState((s) => { s.jobs[job.key] = job; });
   return job;
 };
@@ -35,7 +35,9 @@ const Q = (label, extra = {}) => ({ label, required: true, type: 'input_text', o
 
 test('a required field with no answer is asked first and the job waits as needs_facts with no fill; unattended nobody is asked', () => {
   reset({ places: ['Berlin'] });
-  const job = withSheet([Q('Email'), Q('First name')]);
+  // the writer read the work question before, and the person's words did not settle it even after the general question
+  const work = { source: 'work', by: sheet.mapContext(mkJob(), PROFILE).work, asked: true };
+  const job = withSheet([Q('Email'), Q('First name')], { fieldMap: { ...fieldMapOf(), [id('Work authorization')]: work } });
   build(job, file([Q('Email'), Q('First name')]));
   const live = [Q('Email'), Q('First name'), Q('Earliest start date'), Q('Work authorization', { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
   const r = J('sheet', 'check', job.key, '--live', file(live));

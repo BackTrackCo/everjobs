@@ -37,10 +37,10 @@ test('a sheet comes from a Greenhouse questions=true response', () => {
 
 test('an unknown required field stops the job; no fact is invented', () => {
   const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: {} });
-  assert.deepEqual(sheet.unanswered.map((u) => u.label), ['Why do you want to work here?', WORK]);
+  assert.deepEqual([sheet.unanswered, sheet.unmapped].map((list) => list.map((u) => u.label)), [['Why do you want to work here?'], [WORK]]);
   const c = s.checkSheet(sheet);
   assert.equal(c.ok, false);
-  assert.match(c.problems[0], /Why do you want/);
+  assert.match(c.problems.join(' '), /Why do you want/);
 });
 
 test('a draft that fails the checks never enters the sheet', () => {
@@ -113,7 +113,7 @@ test('a saved answer is reused for the same question; an answer to a work questi
   assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: said }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
   const ny = s.buildSheet({ job: newYork, questions: q, profile, answers: said });
   assert.deepEqual(ny.fields, []);
-  assert.deepEqual(ny.unanswered.map((u) => [u.label, u.ask]), [[SPONSOR, true]], 'asked of the person for this job');
+  assert.deepEqual([ny.unanswered, ny.unmapped.map((u) => u.label)], [[], [SPONSOR]], 'the writer reads it for New York');
   assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: said, drafts: { [SPONSOR]: 'Yes' } }).fields.map((f) => [f.value, f.tag]), [['Yes', 'new_writing']], 'the writer\'s answer for New York');
   // the writer's answer the person approved on Toronto is kept for Toronto only: a new job's same question still waits for the writer
   const approved = { ...toronto, questions: q, sheet: { fields: [{ label: SPONSOR, value: 'No', tag: 'new_writing' }] } };
@@ -204,7 +204,7 @@ test('a box the writer calls a work question is answered for the job, never tick
   const job = mkJobM({ status: 'prepared', fieldMap: await kinds({ [SPONSOR]: 'work', [WEEKS]: 'legal', [CERTIFY]: 'attest' }) });
   const sheet = s.buildSheet({ job, questions: [yesNoQ(SPONSOR), yesNoQ(WEEKS), yesNoQ(CERTIFY)], profile: auto });
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value]), [[CERTIFY, 'Yes']]);
-  assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack, u.ask]), [[SPONSOR, undefined, true], [WEEKS, 'legal', undefined]], 'the sponsorship box is asked for this job; the other confirmation waits for the person\'s yes');
+  assert.deepEqual([sheet.unmapped.map((u) => u.label), sheet.unanswered.map((u) => [u.label, u.ack])], [[SPONSOR], [[WEEKS, 'legal']]], 'the sponsorship box goes to the writer for this job; the other confirmation waits for the person\'s yes');
   const drafted = s.buildSheet({ job, questions: [yesNoQ(SPONSOR)], profile: auto, drafts: { [SPONSOR]: 'No' } });
   assert.deepEqual(drafted.fields.map((f) => [f.value, f.tag]), [['No', 'new_writing']], 'the writer\'s answer for this job\'s place');
 });

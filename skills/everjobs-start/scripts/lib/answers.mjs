@@ -64,10 +64,11 @@ export function approveWriting(job, profile, edits = {}, now = Date.now()) {
   return list.map((a) => addAnswer(a));
 }
 
-// The person's own answer to a work question goes into their note (the work_status fact) with the job's company and place, so the writer
-// can answer the same question for the next job in that place.
-export function withWorkNote(profile, job, label, answer) {
-  const line = `${label} (${[job.company, placeText(job)].filter(Boolean).join(', ')}): ${answer}`;
-  const note = (profile.facts || {}).work_status;
-  return { ...profile, facts: { ...(profile.facts || {}), work_status: note ? `${note}\n${line}` : line } };
+// The person's words join a fact on a line of their own: what they said before stays.
+export function addToFact(profile, fact, words) {
+  const had = (profile.facts || {})[fact];
+  return { ...profile, facts: { ...(profile.facts || {}), [fact]: had ? `${had}\n${words}` : words } };
 }
+// The person's own answer to a work or office question goes into that topic's fact with the job's company and place, so the writer can
+// answer the same question for the next job in that place.
+export const withWorkNote = (profile, job, label, answer, fact = 'work_status') => addToFact(profile, fact, `${label} (${[job.company, placeText(job)].filter(Boolean).join(', ')}): ${answer}`);

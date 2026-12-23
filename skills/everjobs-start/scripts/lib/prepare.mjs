@@ -16,7 +16,7 @@ import { nextSet } from './sets.mjs';
 // holds only that job and asks once for a resume file or the text.
 export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'ai_use_never', 'same_label', 'form_changed', 'eeo_missing', 'needs_resume_file'];
 // The holds the sheet did not cause (a login, an assessment or a bot check from `J stop`, a referral): a new sheet keeps them.
-const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
+export const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
 // Lifts the holds the sheet caused; the others stay as they are.
 const liftSheetHolds = (job) => {
   const kept = otherHolds(job);
@@ -129,8 +129,9 @@ export async function prepareInCode({ fetch, profile }) {
         out.waiting.push(j.key);
         continue;
       }
-      if (j.needsWriting && !Object.keys(j.drafts || {}).length) continue; // waits for the round's writer call
       const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+      // waits for the round's writer call, unless an answer given since left the writer nothing to do
+      if (j.needsWriting && !Object.keys(j.drafts || {}).length && needsWriter(sheet)) continue;
       j.sheet = { ...sheet, passed: false };
       if (needsWriter(sheet)) {
         j.needsWriting = true;
@@ -164,7 +165,9 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}) {
     if (before.unmapped.length) {
       // A field read again gets a fresh answer or none. One the writer leaves out is kept as null: it is asked of the person, never read again and again.
       for (const u of before.unmapped) delete (j.drafts || {})[u.id];
-      j.fieldMap = { ...(j.fieldMap || {}), ...Object.fromEntries(before.unmapped.map((u) => [u.id, null])), ...normMap(j.questions, (maps || {})[key], saw[key]) };
+      const had = j.fieldMap || {};
+      j.fieldMap = { ...had, ...Object.fromEntries(before.unmapped.map((u) => [u.id, null])), ...normMap(j.questions, (maps || {})[key], saw[key]) };
+      for (const u of before.unmapped) if (had[u.id]?.asked && j.fieldMap[u.id]) j.fieldMap[u.id].asked = true; // asked once stays asked
       res.mapped++;
     }
     const mapped = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });

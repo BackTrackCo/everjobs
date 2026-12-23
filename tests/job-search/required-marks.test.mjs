@@ -30,7 +30,7 @@ test('a field read with no mark, or null, counts as required, so a blank one is 
   for (const mark of [{}, { required: null }]) {
     const j = job();
     assert.equal(J('sheet', 'build', j.key, '--questions', file([F('First name', mark), F(VISA, mark)])).code, 0);
-    assert.deepEqual(open(j), [VISA]);
+    assert.deepEqual(waiting(j), [VISA]);
   }
   const j = job();
   J('sheet', 'build', j.key, '--questions', file([F('First name', { required: true })]));
