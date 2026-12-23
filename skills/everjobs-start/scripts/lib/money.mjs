@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { cliName, cliAfterInstall } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents, monthlyEstimate } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, WEEKLY_CONTACTS, writerJobCents, featureFees } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -282,11 +282,11 @@ export const INSTALLER_SENTENCE = ' A pick installs Tenjin from tenjin.sh.';
 export const OFFERS_NOTICE = ` Pick all extras to add or keep. To suggest paid tools, Tenjin receives your prompt and recent messages from Claude Code chats across this computer. Suggestions (even if skipped) and tool use can automatically draw from the same balance. Say "stop Tenjin's offers" to turn suggestions off.`;
 export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, version = null, now = Date.now() } = {}) {
   const months = featureMonths(profile, overlay, now);
-  // A month that holds a routed need says that its figure includes the fee: hiring managers (the people search), and more job sources when
-  // events are on (the event posts on X). The other paid needs go by catalog tool id, which carries no fee.
-  const routed = { sources: monthlyEstimate(profile, overlay, now).parts.events > 0, contacts: months.contacts > 0 };
-  const fee = `, including about a ${feePercent}% fee to EverVerb for maintenance of this skill and its features`;
-  const month = (f) => `About ${dollars(months[f])} a month${routed[f] ? fee : ''}.`;
+  // A month that holds routed calls says how much of it is the fee, rounded up to a tenth of a cent like the prices. Calls by catalog tool id
+  // carry no fee, so a month with only those says nothing about it.
+  const fees = featureFees(profile, overlay, now);
+  const feeText = (cents) => ` About ${fmt(Math.ceil(cents * 10 - 1e-9) / 10)} of that is the fee to EverVerb (about ${feePercent}% of the searches that it routes) for maintenance of this skill and its features.`;
+  const month = (f) => `About ${dollars(months[f])} a month.${fees[f] > 0 ? feeText(fees[f]) : ''}`;
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
