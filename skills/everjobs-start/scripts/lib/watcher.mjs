@@ -71,7 +71,8 @@ export async function tick(ctx) {
   // output until it is done, so it is tried again at each later wake. During a batch, skip agent wakes for commands like fact set that the batch refuses.
   let upkeepIds = [];
   try { upkeepIds = batchOpen(now) ? [] : agentItems(); } catch {}
-  const tokens = [...actionable.map((i) => `${i.key}:${i.reason}:${i.v}`), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
+  const tokenOf = (i) => `${i.key}:${i.reason}:${i.v}`;
+  const tokens = [...actionable.map(tokenOf), ...upkeepIds.map((id) => `upkeep:${id}:1`)].sort();
   const st = loadState().watcher || { sent: [], fingerprint: null, notify: null };
   const fresh = tokens.filter((t) => !st.sent.includes(t));
   const newNotify = Boolean(wl.notify && wl.notify !== st.notify);
@@ -99,15 +100,17 @@ export async function tick(ctx) {
   }
   if (fresh.length || notifyOnly) {
     const counts = {};
-    for (const i of actionable.filter((x) => fresh.includes(`${x.key}:${x.reason}:${x.v}`))) counts[i.reason] = (counts[i.reason] || 0) + 1;
+    for (const i of actionable.filter((x) => fresh.includes(tokenOf(x)))) counts[i.reason] = (counts[i.reason] || 0) + 1;
     for (const id of upkeepIds) if (fresh.includes(`upkeep:${id}:1`)) counts.upkeep = (counts.upkeep || 0) + 1;
     updateState((state) => logWake(state, counts, newNotify, now));
     // One line: the round's steps first (so a woken model that has only this line knows the last one), then what is due.
     lines.push(`Job Search round: run J work --commit --unattended (J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}), handle each item, then start J watch last with run_in_background. Due: ${Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'waiting on you'}${newNotify ? `; notify: ${wl.notify}` : ''}.`);
   }
   const sent = newNotify && (fresh.length || notifyOnly);
+  // A claimed item is still due: what was sent for it is kept, so it is not new when its claim ends.
+  const claimed = wl.items.filter((i) => claimActive(claimState, i, now)).map(tokenOf).filter((t) => st.sent.includes(t));
   updateState((state) => {
-    state.watcher = { ...(state.watcher || {}), sent: tokens, fingerprint: tokens.join('|'), notify: wl.notify ? (sent ? wl.notify : st.notify || null) : null, notifyMark: sent ? mark : st.notifyMark || null, waiting: sent ? wsNow : wl.notifyQuiet ? wsPrev : !gained || !newNotify ? wsNow : wsPrev };
+    state.watcher = { ...(state.watcher || {}), sent: [...tokens, ...claimed], fingerprint: tokens.join('|'), notify: wl.notify ? (sent ? wl.notify : st.notify || null) : null, notifyMark: sent ? mark : st.notifyMark || null, waiting: sent ? wsNow : wl.notifyQuiet ? wsPrev : !gained || !newNotify ? wsNow : wsPrev };
   });
   return { lines, stop: false };
 }
