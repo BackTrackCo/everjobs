@@ -73,6 +73,10 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   return { spent: true, text: loadState().jobs[key].desc };
 }
 
+// The profile read, the "also worked at" searches and the X event posts hand a usable result to no ingestion step, so what its receipt
+// says was paid is counted here. A held result is counted in `runNeed`.
+const countUsable = (need, r) => { if (r.ok && r.ingest.costCents > 0) updateState((s) => recordPaidCall(s, need.kind, Date.now(), r.ingest.costCents)); };
+
 // One paid web search (`exa-search`) for the page where one job can be applied to, for the lookup subagent that found none free. Once for a
 // job (`routedTried.web_search`), whatever the answer, unless nothing was paid. The links on a deny-listed host and the ones that are not
 // https are left out. The links go back to the subagent, which checks them; code stores none.
@@ -99,7 +103,7 @@ export async function routePage({ key, profile = {}, client = new RouterClient()
 // result next to it. Any status but fulfilled asks for a PDF export or the text. The skill never opens linkedin.com.
 export async function readLinkedIn({ url, client = new RouterClient() }) {
   const need = { kind: 'linkedin_profile', text: fill('linkedin_profile', { url }), fields: { url }, query: { url } };
-  const [r] = await runRound([need], { client });
+  const [r] = await runRound([need], { client, onResult: countUsable });
   if (!r.ok) return { ok: false, status: r.status, reason: r.reason };
   return { ok: true, text: r.ingest.text, cost: r.cost, thin: r.ingest.thin !== false, history: r.ingest.history || null, schools: r.ingest.schools || null, titles: r.ingest.titles || [], current: (r.ingest.current || []).map((c) => c.title), headline: r.ingest.headline || null };
 }
@@ -211,12 +215,12 @@ export async function routeWarmPaths({ profile, client = new RouterClient(), now
     const found = [];
     for (const past of pasts(target)) {
       const small = await pastIsSmall(past, target.key);
-      const [ps] = await runRound([{ kind: 'people_search', text: fill('people_search_warm', { company: target.company, url: target.employerWebsite || '', past }), fields: { jobKey: target.key, website: target.employerWebsite || null, company: target.company, names: companyNames(target), pastCompany: past, city: '', count: 25 }, query: null, jobKey: target.key }], { client });
+      const [ps] = await runRound([{ kind: 'people_search', text: fill('people_search_warm', { company: target.company, url: target.employerWebsite || '', past }), fields: { jobKey: target.key, website: target.employerWebsite || null, company: target.company, names: companyNames(target), pastCompany: past, city: '', count: 25 }, query: null, jobKey: target.key }], { client, onResult: countUsable });
       if (!ps.ok) { log.push({ company: target.company, past, ok: false, status: ps.status }); continue; }
       for (const c of ps.ingest.contacts || []) {
         if (small) { found.push({ name: c.name, title: c.title, url: c.sourceUrl, pastCompany: past, basis: 'small employer' }); continue; }
         if (!profileReads.has(c.sourceUrl)) {
-          const [pr] = await runRound([{ kind: 'linkedin_profile', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client });
+          const [pr] = await runRound([{ kind: 'linkedin_profile', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client, onResult: countUsable });
           profileReads.set(c.sourceUrl, pr.ok ? pr.ingest.history || [] : []);
         }
         const m = bigEmployerMatch(history, profileReads.get(c.sourceUrl), past, now);
@@ -250,7 +254,7 @@ export async function routeEvents({ profile, overlay, client = new RouterClient(
     // the key people's own posts, from the profile links the contacts flow found; one page each, never a link the skill opens
     ...peopleLinks(state, t).map((url) => ({ kind: 'event_posts_people', tool: 'anyapi-linkedin-author-posts', text: null, fields: { url }, query: null, company: t })),
   ]);
-  const results = await runRound(needs, { client });
+  const results = await runRound(needs, { client, onResult: countUsable });
   const pace = { n: 0 };
   const items = [];
   const pages = [];

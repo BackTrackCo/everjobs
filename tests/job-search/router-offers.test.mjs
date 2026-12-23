@@ -13,7 +13,7 @@ const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs'
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
-const { routeContacts } = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
+const { routeContacts, routeEvents, routeWarmPaths, readLinkedIn } = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
 const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
 
 function fake(answers) {
@@ -169,4 +169,40 @@ test('a charge the receipt confirms is recorded once, also when the search is he
   assert.deepEqual(await spent(stopped('$0.0005')), [['people_search', 0.05, 1]], 'the fee alone');
   assert.deepEqual(await spent(stopped('$0')), [], 'a confirmed zero');
   assert.deepEqual(await spent({ status: 'native', reason: 'ran out of time', routingPaymentSent: true }), [], 'no receipt: the amount is unknown');
+});
+
+// The profile read, the "also worked at" searches and the X event posts hand their result to no ingestion step.
+const byArgs = () => {
+  const ops = { people: [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)], 'read the': [offer('anyapi-linkedin-profile', {}), read('anyapi-linkedin-profile', { url: { type: 'string' } }, ['url']), ran('anyapi-linkedin-profile', PERSON)], posts: [offer('x-post-search', {}), X_READ, ran('x-post-search', TWEETS)] };
+  let now = null;
+  return { timeouts: router.TIMEOUTS, async start() {}, async close() {}, async request(args) {
+    if (args.tool) return { status: 'native' };
+    if (args.query) now = ops[/profile at/.test(args.query) ? 'read the' : /posts on X/i.test(args.query) ? 'posts' : 'people'];
+    return now[args.query ? 0 : args.operation ? 1 : 2];
+  } };
+};
+const reset = (job = {}) => store.updateState((s) => {
+  Object.assign(s, store.emptyState());
+  s.jobs.j1 = { key: 'j1', company: 'Acme', title: 'Engineer', status: 'shortlisted', employerPosting: { url: 'https://acme.example/jobs/1' }, employerWebsite: 'https://acme.example', ...job };
+});
+const recorded = () => store.loadState().paidCalls.map((c) => [c.need, c.cents, c.n]);
+const noPage = async () => ({ ok: false, status: 404, headers: new Headers(), json: async () => ({}), text: async () => '' });
+
+test('a usable profile read is counted at what its receipt says was paid', async () => {
+  reset();
+  assert.equal((await readLinkedIn({ url: 'https://www.linkedin.com/in/ana-example', client: byArgs() })).ok, true);
+  assert.deepEqual(recorded(), [['linkedin_profile', 1.05, 1]]);
+});
+
+test('the "also worked at" searches count each usable people search and profile read once', async () => {
+  reset();
+  store.updateState((s) => { s.companySizes = { beta: { name: 'Beta', employees: 5000, small: false, at: new Date().toISOString() } }; });
+  await routeWarmPaths({ profile: { resumeHistory: [{ company: 'Beta' }] }, client: byArgs() });
+  assert.deepEqual(recorded(), [['people_search', 1.05, 1], ['linkedin_profile', 1.05, 1]]);
+});
+
+test('a usable X event-post search is counted at what its receipt says was paid', async () => {
+  reset();
+  await routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client: byArgs(), fetch: noPage, sleep: async () => {} });
+  assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
 });
