@@ -361,6 +361,10 @@
         "value": 0.3,
         "basis": "assumed: the share of a round's jobs that need new writing"
       },
+      "requiredPayShare": {
+        "value": 0.04,
+        "basis": "measured 2026-12-23 on public Greenhouse forms: 7 of 194 forms at 50 companies require the pay the person wants. Other hiring systems are not measured. A new form with such a field takes a second writer call, with the note"
+      },
       "introsPerRound": {
         "value": 1,
         "basis": "assumed: one intro in each round"
