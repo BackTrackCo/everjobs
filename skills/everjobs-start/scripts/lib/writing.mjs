@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byId } from './fields.mjs';
-import { FACT_KEYS, isBound, isFile, placeText } from './sheet.mjs';
+import { FACT_KEYS, WANTED_PAY, isFile, placeText, seenRequired, sourceOf } from './sheet.mjs';
 import { checkWriterDraft } from './message.mjs';
 import { writingRulesPath } from './paths.mjs';
 import { approvedSamples, sampleBlock } from './samples.mjs';
@@ -236,8 +236,9 @@ Use the note for the pay fields only. Never repeat it in an answer or a message.
 // needs one: both read this one function.
 export const mapNoneNeedsAnswer = (q) => !(q.options && q.options.length);
 
-// The note goes to the writer only with a form that requires pay.
-export const carriesNote = (sheets) => sheets.some(({ job, map = [] }) => map.some((q) => q.required && isBound(job, q)));
+// The note holds private things, so it goes to the writer only with a form that was seen to require the pay the person wants, in a field the
+// writer has already read as that. A new field is read first, without the note, and then goes back once with it (sheet.mjs `payAgain`).
+export const carriesNote = (sheets) => sheets.some(({ job, map = [] }) => map.some((q) => seenRequired(q) && (sourceOf(job, q) || {}).source === WANTED_PAY));
 
 // One writer call per round: the field mapping and the answers for every sheet that needs them, the intros for the round's new leads
 // and the intros for contacts that can be messaged. Everything it needs is inline. Never sent.

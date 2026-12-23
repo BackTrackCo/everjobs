@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isBound, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, seenRequired, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, keepPlace, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -275,7 +275,7 @@ function roundGaps(st, r, work) {
 function partRecord(w) {
   const noted = carriesNote(w.sheets);
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: { ...x.mapContext, ...(noted ? {} : { pay: null }) }, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: isBound(x.job, q) })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: { ...x.mapContext, ...(noted ? {} : { pay: null }) }, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q), pay: noted && seenRequired(q) })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
@@ -387,6 +387,7 @@ const payLine = (words) => {
 };
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const PAY_NEXT = 'the writer reads the pay for each form from the note: run J write-prompt --round and follow its next';
+const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 // The note changed: the forms whose pay rests on it go back to the writer.
 const payAgain = () => {
   const keys = updateState((s) => repickPay(s, readProfile()));
@@ -1602,7 +1603,9 @@ const commands = {
         recordSpend(s, 'writing', cents);
         // The note gave a form no pay to ask for: the main session settles a missing currency, also with nobody there.
         const noPay = Object.keys(r.map).some((k) => (((s.jobs[k] || {}).sheet || {}).unanswered || []).some((u) => u.factKey === WANTED_PAY));
-        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(noPay ? { next: `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits` } : {}) };
+        // A pay field read for the first time: its form goes back to the writer once more, now with the note.
+        const again = Object.keys(r.map).filter((k) => (s.jobs[k] || {}).needsWriting);
+        return { ...sheets, leads, intros, refused, writer, ...(flags.fallback ? { fallback: flags.fallback } : {}), ...(again.length ? { payAgain: again } : {}), ...(again.length || noPay ? { next: [again.length ? PAY_NEXT : null, noPay ? NO_PAY : null].filter(Boolean).join('. Also: ') } : {}) };
       });
       // A writer that left work out is told to the parent, never dropped silently: the work stays pending and the next prompt carries it again.
       if (!saved.error && writer !== 'neon') {

@@ -15,6 +15,7 @@ const money = await import(`${S}money.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const prep = await import(`${S}prepare.mjs`);
+const prefs = await import(`${S}prefs.mjs`);
 const J = (...a) => runJobs(home, a);
 const profile = { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', frequency: 'daily', search: { role: 'engineer', place: 'Berlin' } };
 const text = (label, extra = {}) => ({ label, required: true, type: 'input_text', ...extra });
@@ -821,4 +822,25 @@ test('with no first name saved, the Neon parts and the gap check leave out the s
     assert.equal(r.nothing, true);
     assert.match(r.next, /J fact set first_name/);
   }
+});
+
+test('the paid writer reads a new pay field without the note, and its answer is taken as whole; only the next part carries the note, and that one must bring the pay', async () => {
+  const j = await fresh('ready', ['writing'], { questions: [text('Desired salary')], fieldMap: {} });
+  prefs.setNote('I want 150k CAD base. I was laid off at Globex.');
+  const part = () => J('write-prompt', '--round').json.parts[0];
+  const handIn = (id, read) => {
+    const file = path.join(home, 'pay-part.json');
+    fs.writeFileSync(file, JSON.stringify({ map: { [j.key]: { 'Desired salary': read } }, answers: {} }));
+    return J('write-result', '--round', '--result', file, '--part-id', id, '--writer', 'neon', '--spent', '1000');
+  };
+  const first = part();
+  assert.doesNotMatch(first.prompt, /laid off at Globex/);
+  const read = handIn(first.id, 'wanted_pay');
+  assert.deepEqual([read.code, read.json.payAgain], [0, [j.key]], read.stdout);
+  const second = part();
+  assert.match(second.prompt, /laid off at Globex/);
+  const bare = handIn(second.id, 'wanted_pay');
+  assert.deepEqual([bare.code, bare.json.fallback], [4, 'parse'], 'the note was there and no pay came back');
+  assert.equal(handIn(second.id, { source: 'wanted_pay', pay: { value: '150000', currency: 'CAD', reason: 'your number' } }).code, 0);
+  assert.equal(store.loadState().jobs[j.key].sheet.fields[0].value, '150000');
 });
