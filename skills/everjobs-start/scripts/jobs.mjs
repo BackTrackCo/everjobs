@@ -964,7 +964,7 @@ const commands = {
         const step = stepFlag(flags);
         if (step && !(job.inFlight && job.inFlight.step === step)) return { ok: false, why: 'step_over', next: STEP_OVER };
         if (step && (!live || !flags.tab || flags.tab === true)) throw new Error('sheet check --step needs --live <file> and --tab <the tab you fill>');
-        if (step) job.inFlight.tab = null;
+        if (step) Object.assign(job.inFlight, { tab: null, live: null });
         // A complete sheet before any fill: every required field on the live form has an answer on the sheet (facts, profile, records,
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
@@ -975,7 +975,7 @@ const commands = {
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
         const onPage = live && withIds(live, fieldsOf(job));
         const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
-        if (r.ok && step) job.inFlight.tab = String(flags.tab);
+        if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(f.parts ? { parts: f.parts.map(({ name }) => ({ name })) } : {}) })) });
         // Two fields nobody can tell apart: no answer settles that, so nothing is asked and the form waits for the person.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('same_label')) return { ...r, held: 'same_label', next: unattendedTurn ? NOBODY_ASKED : parkNext(['same_label'], key) };
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the

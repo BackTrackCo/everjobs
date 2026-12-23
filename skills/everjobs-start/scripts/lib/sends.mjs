@@ -41,22 +41,23 @@ const shown = (r) => {
   if (Array.isArray(r.parts)) { const v = r.parts.map((p) => p.value ?? null); return v.includes(null) ? null : v.every(Boolean) ? v.join(' ') : ''; }
   return (r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim();
 };
-// The page script (references/read-form.js) gives each part of a date as a row of its own: they go back together under the question of the sheet.
-function rowsOf(sheet, read) {
+// The page script (references/read-form.js) gives each part of a date as a row of its own: they go back together under their question.
+function rowsOf(known, read) {
   let rows = wholeFields(read);
-  for (const f of sheet.fields.filter((x) => (x.parts || []).length)) {
+  for (const f of known.filter((x) => (x.parts || []).length)) {
     const mine = f.parts.map((p) => rows.find((r) => labelKey(r.label) === labelKey(p.name)));
     if (mine.every(Boolean)) rows = [...rows.filter((r) => !mine.includes(r)), { id: f.id, label: f.label, parts: mine }];
   }
   return rows;
 }
 // The filled form (`form`, kept for the send record), and its required fields that are blank or that nobody read (`blank`). A field is required
-// when the sheet or the page says so. Code does not compare the values with the sheet: the helper has the answers, looks at the page and puts right
+// when the sheet or the page says so, and when it came up after this step's live check (`live`) with no mark that anyone could see. Code does not compare the values with the sheet: the helper has the answers, looks at the page and puts right
 // what is wrong. The page and the list both come from that helper, so a compare here would only repeat its own look.
-export function readBack(sheet, read) {
-  const rows = rowsOf(sheet, read);
-  const row = (f, r) => ({ id: (f || r).id || null, label: String((f || r).label ?? ''), value: r ? shown(r) : null, required: Boolean((f && f.required) || (r && r.required === true)), asked: Boolean(f) });
-  const form = rows.map((r) => row(sheet.fields.find((f) => f.id === r.id) || matchField(r, sheet.fields, rows), r));
+export function readBack(sheet, read, live = []) {
+  const known = [...sheet.fields, ...live.filter((x) => !sheet.fields.some((f) => f.id === x.id))];
+  const rows = rowsOf(known, read);
+  const row = (f, r) => ({ id: (f || r).id || null, label: String((f || r).label ?? ''), value: r ? shown(r) : null, required: Boolean((f && f.required) || (r && (r.required === true || (!f && r.required !== false)))), asked: sheet.fields.includes(f) });
+  const form = rows.map((r) => row(known.find((f) => f.id === r.id) || matchField(r, known, rows), r));
   const gone = sheet.fields.filter((f) => f.required && !form.some((x) => x.id === f.id)).map((f) => row(f, null));
   return { form, blank: [...gone, ...form.filter((x) => x.required && !x.value)].map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
@@ -74,7 +75,7 @@ export function checkFilled(job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const { form, blank } = readBack(job.sheet, read);
+  const { form, blank } = readBack(job.sheet, read, h.live);
   if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
   h.form = form;
   return { ok: true };

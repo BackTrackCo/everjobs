@@ -158,13 +158,13 @@ test('the form as the page script gives it: a required field with no text, no pi
   const { fields: read } = fixture('read-form-output.json');
   const row = (id) => read.find((r) => r.id === id);
   const sheet = { fields: ['email', 'phone', 'office', 'visa', 'lang', 'why', 'truth', 'resume'].map((id) => ({ id, label: row(id).label, value: 'x', required: id !== 'lang' })) };
-  const blank = (now = {}) => readBack(sheet, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r))).blank.map((f) => [f.id, f.why]);
+  const blank = (now = {}) => readBack(sheet, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r)), read).blank.map((f) => [f.id, f.why]);
   assert.deepEqual(blank(), [], 'the optional cover letter and source, which the script could not read, stop nothing');
   assert.deepEqual(blank({ email: '', visa: [], truth: false, resume: [], lang: [] }), [['email', 'blank'], ['visa', 'blank'], ['truth', 'blank'], ['resume', 'blank']]);
   assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
 });
 
-test('a question that comes up after the live check: a blank one that the form requires is not sent, and the next live check asks for it; an optional one stays blank', async () => {
+test('a question that comes up after the live check: a blank one that the form requires, or may require, is not sent, and the next live check asks for it; an optional one stays blank', async () => {
   const { form, job } = await jobOn(40);
   load([job]);
   J('batch', 'open');
@@ -174,6 +174,8 @@ test('a question that comes up after the live check: a blank one that the form r
   const no = may(h, t);
   assert.deepEqual([no.code, no.json.fields.map((f) => f.id)], [4, ['month']]);
   assert.match(no.json.next, /check the live form again/);
+  // the same with no mark that anyone saw
+  assert.deepEqual(may(h, t, { read: t.read().map(({ required, ...f }) => (f.id === 'month' ? f : { ...f, required })) }).json.fields.map((f) => f.id), ['month']);
   assert.equal(form.received.length, 0);
   J('batch', 'close');
   const { form: form2, job: job2 } = await jobOn(41);
