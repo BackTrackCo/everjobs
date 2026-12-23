@@ -220,6 +220,8 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
 // The routing fee as the person pays it, with nothing about limits: the person sees no limits.
 const feePercent = Math.round(graph().prices.routingFeeShare * 100);
 export const FEE_SENTENCE = `When EverVerb routes a paid run, you pay the tool's price plus about a ${feePercent}% fee to EverVerb for maintenance of this skill and its features.`;
+// The same fee on the paid extras card, shorter: one time, above the options.
+export const CARD_FEE_SENTENCE = `The prices include about a ${feePercent}% fee to EverVerb for maintenance of this skill and its features.`;
 // An outdated CLI is refreshed, then funded by `fund <usd>`, which opens the Pay page at the chosen amount: the refresh's own funding step is not relayed or followed.
 const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`fund <usd>\` with the \`eververb\` or \`tenjin\` command, whichever is installed) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
@@ -291,7 +293,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. ${month('writing')}` },
   ];
   return {
-    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION} ${FEE_SENTENCE}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],
+    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION} ${CARD_FEE_SENTENCE}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],
     record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); no option, or "none" or "free" typed in Other, is `J money pick none`',
   };
 }

@@ -48,7 +48,7 @@ test('J ask money: the paid extras card, an option for each feature with its own
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
-  assert.equal(x.question, `${money.MONEY_QUESTION} ${money.FEE_SENTENCE}` + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
+  assert.equal(x.question, `${money.MONEY_QUESTION} ${money.CARD_FEE_SENTENCE}` + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
   assert.doesNotMatch(JSON.stringify(r.json), /neon/i, 'nothing the person sees names Neon');
   assert.equal(r.json.install, undefined, 'no amount before the pick');
   assert.equal(r.json.budgets, undefined);
@@ -65,7 +65,7 @@ test('J ask money: "As many as possible" raises the months, and only a fresh ins
   const all = J('ask', 'money').json.questions[0];
   assert.deepEqual(all.options.map((o) => o.label), base.options.map((o) => o.label));
   assert.ok(monthOf(all, 0) > monthOf(base, 0) && monthOf(all, 2) > monthOf(base, 2));
-  assert.equal(all.question, `${money.MONEY_QUESTION} ${money.FEE_SENTENCE}`, 'an installed Tenjin: no installer sentence');
+  assert.equal(all.question, `${money.MONEY_QUESTION} ${money.CARD_FEE_SENTENCE}`, 'an installed Tenjin: no installer sentence');
   store.updateState((s) => { s.tenjin = { status: 'outdated', version: '0.1.0-alpha.20' }; });
   const o = J('ask', 'money').json.questions[0];
   assert.match(o.question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
@@ -1409,7 +1409,7 @@ test('the search never waits for a payment: after a pick, J search plan hands ou
 test('the card says the fee one time, above the options, and no option line names it', () => {
   for (const events of [true, false]) {
     const card = money.moneyQuestion({ profile: { frequency: 'daily', events }, status: 'unfunded' }).questions[0];
-    assert.equal(card.question.split(money.FEE_SENTENCE).length, 2, 'one time');
+    assert.equal(card.question.split('The prices include about a 5% fee to EverVerb for maintenance of this skill and its features.').length, 2, 'one time');
     for (const o of card.options) assert.doesNotMatch(o.description, /fee|%/);
   }
 });
