@@ -54,4 +54,13 @@ A warning never changes the score (a job with a hold warning keeps its score, wi
 Return JSON ops only. Copy each job's `rev` from `J review show` into its `rank`. Every job gets one `rank` with its score and no mark, and no `transition` (add `warn` ops as needed). Write each `rank` with its checks before its score, in this order: `work` (`same`, `near` or `other`), `level` (`same`, `one step`, `two or more`, `not stated` by the person, which is no doubt, or `not shown` by the job), `placeFit`, `line`, then `fit`. Code does not read `work` or `level`:
 `[{"op":"rank","key":"..","rev":"..","work":"same","level":"same","placeFit":"yes","line":"<at most 12 words>","fit":88,"contactTitles":["Head of Design","Design Manager"]},{"op":"rank","key":"..","rev":"..","work":"same","level":"same","placeFit":"unsure","line":"pay range crosses the note's minimum","fit":66,"contactTitles":["Engineering Manager"]},{"op":"rank","key":"..","rev":"..","work":"same","level":"two or more","placeFit":"yes","line":"level: intern role, the person asks for senior","fit":30,"contactTitles":[]},{"op":"warn","key":"..","warning":"..","hold":true}]`
 
-For a `review_due` job already reviewed or further along (its `status` in `J review show` is not `new`), emit `rank` and any `warn` ops it needs; if it no longer fits, give a score under 75 with the reason in `line`. Give each job one result, once, then reply in one line with the counts of scores at 75 or more, 50 to 74 and below 50.
+For a `review_due` job already reviewed or further along (its `status` in `J review show` is not `new`), emit `rank` and any `warn` ops it needs; if it no longer fits, give a score under 75 with the reason in `line`. Give each job one result, once.
+
+## Your reply
+
+Eight replies share about 8,000 characters on the way to the person, and the rest is cut, so reply with these lines and nothing else:
+
+- one line with the counts of scores at 75 or more, 50 to 74 and below 50;
+- one line for each job this person would want to see now, best first, four at most: company, title, place, pay when shown, its link as given, your `line` and any warning. None is fine.
+
+Never write about the other jobs, your steps or your files: the results you handed in hold every reason.
