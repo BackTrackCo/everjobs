@@ -21,7 +21,8 @@ import { placesUsed } from './sends.mjs';
 export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
 // A new answer in an unattended submit waits for the person unless they let Send automatically send the answers it writes ('answers', their
 // answer to the setup card). The handout and the last check before the submit both ask here.
-export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers') ? NEW_ANSWER_HOLD : null);
+// A draft that supplies something the person never said (`gap`) waits for their yes also when new answers may go out.
+export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) => f.tag === 'new_writing' && (f.gap || !allows(profile, 'answers'))) ? NEW_ANSWER_HOLD : null);
 
 
 // ---- unattended consent -------------------------------------------------

@@ -148,9 +148,13 @@ export async function prepareInCode({ fetch, profile }) {
   });
 }
 
-// The writer's checked drafts, and null for each field it left null or wrote a draft for that failed its checks: the sheet asks the person
-// for a null one (a zip code, where they will work, pay in another currency), so one such field never stops the job.
-export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEntries(Object.keys(r.problems).filter((id) => id !== '_').map((id) => [id, null])), ...r.drafts });
+// Keeps the writer's checked drafts on the job, and null for each field it left null or wrote a draft for that failed its checks: the sheet
+// asks the person for a null one (a zip code, where they will work, pay in another currency), so one such field never stops the job. What the
+// writer supplied that the person never said goes with its draft (`job.gaps`), and leaves with it.
+export function keepDrafts(job, r) {
+  job.drafts = { ...(job.drafts || {}), ...Object.fromEntries(Object.keys(r.problems).filter((id) => id !== '_').map((id) => [id, null])), ...r.drafts };
+  job.gaps = { ...Object.fromEntries(Object.entries(job.gaps || {}).filter(([id]) => !Object.hasOwn(r.drafts, id))), ...r.gaps };
+}
 
 // The round's writer result for the sheets: each job's field mapping is checked and kept with the context that its own prompt showed (`saw`, by
 // job), so an answer to an older prompt never passes for one to the newest. Its drafts are checked, the sheet is rebuilt and checked, and a passing sheet moves on. A field the writer could not answer, or did not
@@ -180,7 +184,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}) {
     // On a second read (the pay alone, after the note changed) an answer from the first one stays.
     const asked = new Set([...before.unmapped, ...writableFields(before)].map((u) => u.id));
     const want = new Set([...writableFields(mapped), ...[...optional, ...work].filter((q) => asked.has(q.id) || !Object.hasOwn(j.drafts || {}, q.id))].map((u) => u.id));
-    const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), j.questions.filter((q) => want.has(q.id)), profile);
+    const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), j.questions.filter((q) => want.has(q.id)), profile, j.writeIt);
     const accepted = Object.keys(r.drafts).length;
     res.acceptedAnswers += accepted;
     if (accepted) res.applications++;
@@ -188,7 +192,8 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}) {
     for (const [id, problems] of Object.entries(r.problems)) {
       if (given[id] != null) (res.rejectedDrafts ||= []).push({ job: key, id, field: j.questions.find((q) => q.id === id).label, problems });
     }
-    j.drafts = keptDrafts(j.drafts, r);
+    keepDrafts(j, r);
+    for (const id of Object.keys(j.writeIt || {})) if (want.has(id) && !Object.hasOwn(j.drafts, id)) j.drafts[id] = null; // asked once: a field left out goes to the person
     j.needsWriting = false;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };

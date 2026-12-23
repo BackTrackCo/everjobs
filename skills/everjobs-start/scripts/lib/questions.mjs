@@ -436,7 +436,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer, but for work_status and office use J approve <key> --facts, which adds their words to what they said before; J answer add --key <job> --label <field> --value <answer> saves the answer to a question with no fact name, for this job only; J agree <key> <ack> records a yes to an acknowledgment, and J agree <key> <ack> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (when they ask you to write an answer, J facts write --key <job> --field <field> --words "<their words>"; J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer, but for work_status and office use J approve <key> --facts, which adds their words to what they said before; J answer add --key <job> --label <field> --value <answer> saves the answer to a question with no fact name, for this job only; J agree <key> <ack> records a yes to an acknowledgment, and J agree <key> <ack> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -469,6 +469,7 @@ const PAGE_OPTIONS = [
   { label: 'Not this one', description: 'I skip this job and send nothing.' },
 ];
 const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
+const gapNote = (f) => (f.gap ? ` (you never said: ${oneLine(f.gap)})` : '');
 // `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
@@ -480,13 +481,13 @@ export function approvalLines(job) {
     // a form can ask more than one question about work or about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
       const line = kind === 'Work status' || kind === 'Office' || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
-      said.push(line);
-      if (f.tag === 'new_writing') drafted.push(line);
+      said.push(`${line}${gapNote(f)}`);
+      if (f.tag === 'new_writing') drafted.push(`${line}${gapNote(f)}`);
     }
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick
   for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(askedAs(f))}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(askedAs(f))}`);
-  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
+  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"${gapNote(f)}`);
   return { said, wrote, drafted };
 }
 export function approvalPage(job, { chromeOff = false, header = null, intro = '', ask = 'Send it?', options = PAGE_OPTIONS } = {}) {

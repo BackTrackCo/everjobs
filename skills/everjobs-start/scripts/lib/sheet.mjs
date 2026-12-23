@@ -386,6 +386,15 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         if (pick) { value = pick; tag = 'new_writing'; }
         else if (m.asked) open = ask('the person\'s note does not settle it for this job\'s place');
         else open = { id: q.id, label: q.label, why: 'what the person said does not settle it for this job\'s place', factKey: TOPIC_FACT[kind], ...(m.ask ? { about: m.ask } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) };
+      } else if (Object.hasOwn(job.writeIt || {}, q.id)) {
+        // The person asked for this one to be written (J facts write): it waits for the writer until there is a draft.
+        if (drafts[q.id] === undefined) {
+          unanswered.push({ id: q.id, label: q.label, why: 'you asked me to write it' });
+          writerAgain = true;
+          continue;
+        }
+        if (drafts[q.id] === null) open = ask('the writer could not write it from the facts and your words');
+        else if (!checkDraft(drafts[q.id], { limit: q.maxLength, profile }).length) { value = drafts[q.id]; tag = 'new_writing'; }
       } else if (kind === 'heard_about' && !options.length) {
         value = ctx.heard;
         tag = 'record';
@@ -444,7 +453,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       if (q.required && !(isEeo(q) && eeoMissing)) unanswered.push(open || { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
       continue;
     }
-    const field = { id: q.id, label: q.label, ...(q.parent ? { parent: q.parent } : {}), tag, required: q.required, ...(src ? { src } : {}), ...(earlier && earlier.how === 'approved' ? { how: 'approved' } : {}) };
+    const field = { id: q.id, label: q.label, ...(q.parent ? { parent: q.parent } : {}), tag, required: q.required, ...(src ? { src } : {}), ...(earlier && earlier.how === 'approved' ? { how: 'approved' } : {}), ...(tag === 'new_writing' && job.gaps?.[q.id] ? { gap: job.gaps[q.id] } : {}) };
     // A field made of several controls carries each part's value, as the form spells it; an answer that does not match every part's own
     // options is asked again, never guessed.
     if (Array.isArray(q.parts) && q.parts.length && tag !== 'upload' && tag !== 'ack') {

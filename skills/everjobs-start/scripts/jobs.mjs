@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mj
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, otherHolds, prepareInCode, sendBackToWriter, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keepDrafts, otherHolds, prepareInCode, sendBackToWriter, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -399,6 +399,39 @@ const markAsked = (state, fields) => {
     if (entry) map[field] = { ...(typeof entry === 'string' ? { source: entry } : entry), asked: true };
   }
 };
+
+// "You can write it" (J facts write): the person's words stay on the job for that field and the writer drafts the answer, which waits for their
+// yes. Nothing is saved as an answer. Only for free text that no fact, record or choice answers: for one page of the card, each of its jobs
+// gets its own draft.
+function writeThem(id, plan, flags) {
+  if (!flags.key && !Object.hasOwn(plan, id)) return out({ error: 'facts write <id> (a page of J ask facts) | write --key <job> --field <id>, with --words "<their words>"' }, 2);
+  if (plan[id]?.factKey) return out({ error: `this is a fact, never a written answer: J facts answer ${id} <their words>` }, 2);
+  const targets = flags.key ? [{ key: String(flags.key), field: String(flags.field) }] : plan[id].jobs.map((j) => ({ key: j.key, field: j.field }));
+  const profile = readProfile();
+  const words = typeof flags.words === 'string' ? flags.words.trim() : '';
+  const res = updateState((s) => {
+    for (const t of targets) {
+      const job = s.jobs[t.key];
+      const f = job && !job.mayAt && fieldOf(job, t.field);
+      const q = f && (job.questions || []).find((x) => x.id === f.id);
+      const open = q && [...(job.sheet?.unanswered || []), ...(job.sheet?.fields || []).filter((x) => x.tag === 'new_writing')].find((x) => x.id === q.id);
+      if (!open || open.factKey || open.ack || open.file || isFile(q) || isEeo(q) || (q.options || []).length || !['none', undefined].includes(sourceOf(job, q)?.source)) {
+        return { error: `${t.field}: only a free-text answer that no fact or choice gives can be written. A choice is J answer add --key ${t.key} --label <question> --value <one of its options>; a fact is J fact set <name> <value>` };
+      }
+      t.field = q.id;
+    }
+    for (const t of targets) {
+      const job = s.jobs[t.key];
+      job.writeIt = { ...(job.writeIt || {}), [t.field]: words };
+      delete (job.drafts || {})[t.field];
+      job.sheet = { ...buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} }), passed: false };
+      checkJobSheet(job, null, profile);
+    }
+    if (!flags.key) delete s.factPlan[id];
+    return { writing: targets.map((t) => t.key) };
+  });
+  return res.error ? out(res, 2) : out({ ...res, next: `the writer drafts it and the draft waits for their yes. ${WRITER_NEXT}` });
+}
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
@@ -1638,7 +1671,7 @@ const commands = {
     if (wf.error) return out({ error: wf.error }, 2);
     let r;
     const asked = withIds(loadQuestions(flags.questions), fieldsOf(loadState().jobs[key]));
-    try { r = parseWritingResult(fs.readFileSync(flags.result, 'utf8'), asked, profile); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
+    try { r = parseWritingResult(fs.readFileSync(flags.result, 'utf8'), asked, profile, loadState().jobs[key].writeIt); } catch (e) { if (wf.writer === 'neon') return out(unreadWriterResult(wf), 4); throw e; }
     // A paid writer's result that is not JSON, or leaves a required field out or empty, goes to Opus before any job changes state, as a
     // round part does. An explicit null is the writer saying it cannot answer: the person is asked, as in a round.
     if (wf.writer === 'neon' && (r.problems._ || r.missing.length)) return out({ ...unreadWriterResult(wf), incomplete: Object.entries(r.problems).filter(([label]) => label === '_' || r.missing.includes(label)).map(([label, p]) => `${label}: ${p.join(', ')}`).slice(0, 10) }, 4);
@@ -1647,8 +1680,7 @@ const commands = {
     updateState((s) => {
       logRun(s, 'writer', 1);
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
-      const job = s.jobs[key];
-      job.drafts = keptDrafts(job.drafts, r);
+      keepDrafts(s.jobs[key], r);
     });
     return out({ ...r, ok: true });
   },
@@ -2360,7 +2392,7 @@ const commands = {
         ...(cards.length ? { intro: answers.length ? 'The forms need a few answers from you. Answer in any order:' : 'One question first:' } : {}),
         cards,
         next: cards.length
-          ? `${cards.some((c) => c.covers) ? 'A merged page names only some of its companies: before that card, say every company of its `covers` in one line, and ask whether any of them is a company where the person has worked, so that one is answered on its own with --except. ' : ''}say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words>; "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
+          ? `${cards.some((c) => c.covers) ? 'A merged page names only some of its companies: before that card, say every company of its `covers` in one line, and ask whether any of them is a company where the person has worked, so that one is answered on its own with --except. ' : ''}say intro as one line, then make each card with the question tool, one after another (a second card right after the first). Record: ${referralIds}each other page with J facts answer <id> <the chosen label, or their own words> (when they ask you to write it: J facts write <id> --words "<their words>"); "Not now" leaves its jobs waiting, and a "Skip" label is J facts skip <id>.${kind === 'after-pick' ? ' Then run J ask after-pick --done and say its say line.' : ''}`
           : setAside.length ? 'only the set-aside questions wait: ask each in plain words (setAsideNext)' : 'nothing to ask',
       });
     }
@@ -2745,7 +2777,8 @@ const commands = {
       } catch (e) { return out({ error: e.message }, 2); }
     }
     const plan = loadState().factPlan || {};
-    if (!['answer', 'skip'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id>' }, 2);
+    if (sub === 'write') return writeThem(id, plan, flags);
+    if (!['answer', 'skip'].includes(sub) || !id) return out({ error: 'facts answer <id> <value> | skip <id> | write <id> | write --key <job> --field <id>, each write with --words "<their words>"' }, 2);
     if (!Object.hasOwn(plan, id)) return out({ error: `no such question: ${id}; run J ask facts again` }, 2);
     const given = rest.join(' ').trim();
     // "Not now" on a page: nothing is saved and its jobs wait for the answer. The page's "Skip" label is the skip.
