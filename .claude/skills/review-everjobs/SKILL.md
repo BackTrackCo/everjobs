@@ -11,40 +11,28 @@ Use “Who decides” and “Keep it small” in `AGENTS.md` for reviews and rep
 
 ## Reviewing
 
-Comment only. If you wrote the change, a fresh agent reviews it.
+Show the user a draft unless asked to post. Leave formal approval to a human. If you wrote the change, have a fresh agent review it.
 
-**Set up.** From the session folder, check out the PR head into `.worktrees/everjobs-<N>`:
+**Set up.** From the session folder, check out the PR head.
 ```sh
 git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --detach "$PWD/.worktrees/everjobs-<N>" FETCH_HEAD
 ```
-When done: `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. Before the diff, open one file in the checkout other than `CLAUDE.md` and `AGENTS.md` with the Read tool, and again after a compaction. Review from the checkout. Read the PR body, CI at the head, the last review and the replies. Record the head SHA. Read open PRs that touch the same files.
+Clean up with `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. In Claude Code, use Read on a source file in the checkout before the diff and after compaction to load local instructions. Review there. Record the SHA. Check the PR body, CI at that commit, prior discussion and relevant overlapping work.
 
-**Design first.** Before the diff, write the outcome the person wants and the simplest way to deliver it. Ask which reachable case each mechanism serves and what it observes, remembers, enforces or saves. If `git log -p` shows repeated patches, trace what keeps failing. If the mechanism causes the failure, propose removing or replacing it and explain why. Check that guards fail closed.
+**Design first.** What’s the simplest way to deliver the outcome the person wants? What does each mechanism independently observe, remember, enforce or save? When fixes pile up, trace what keeps failing. If the mechanism itself causes the failure, explain how to remove or replace it.
 
-**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. For a guard, hold the decision fixed and change an independent fact, such as the selected option or a pause.
+**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. Check that guards fail closed. Hold the decision fixed and change an independent fact like a pause or the selected option.
 
-**Then the lines.** A finding needs a case the current code reaches today, what it costs the person, and proof: a reproduction, a test, or a break test. Before you post, check each finding against the code again and drop what you cannot show. Skip nits unless asked, problems already on main, what a linter catches, and missing tests unless a guard is untested.
+**Try to disprove each concern.** Trace a real input. Check existing protections and the author's reasoning. What goes wrong if this ships? For prose, show what someone would understand or do differently. Dropping a condition that invalidates a decision matters. Equivalent wording can stay private.
 
-**Levels.** Design: the mechanism should shrink or not exist. Blocking: it would hurt the person or break a guard. Should fix: real, but nobody is hurt today. Question: a choice to explain.
+Report issues this PR introduces or makes reachable. Link the code path, reproduction or test. Explain the cost, including duplicated work or lost flexibility, and suggest the smallest fix. Group symptoms by cause. Skip lint and requests for more tests unless a guard lacks coverage. Ask only questions whose answers could change the verdict.
 
-**Re-review.** Check that each earlier finding is fixed. For each pushback, check its evidence, then close the finding or reply with your own evidence. If it is still open, list it under Questions.
+**Re-review.** Focus on what changed and unresolved findings. Check pushback against the evidence. Reopen a settled point only with new evidence.
 
-**Post.** Check that the live head is the reviewed head. Post one review with `gh pr review <N> -R BackTrackCo/everjobs --comment --body-file <file>`, or `gh pr comment` on your own PR. Omit empty sections. No preamble, no praise.
+**Verdict.** Name the commit, key behavior checked and any material uncertainty. Say what must change before merge and why. Keep optional improvements clearly separate. If nothing needs changing, say so and stop.
 
-```text
-## Review at <short-sha>: <d> design, <b> blocking, <s> should fix, <q> questions
-### Design
-Goal: <as the person sees it>. Simplest design: <one line>.
-- <mechanism>: keep | shrink | should not exist. <Why, and the simpler design.>
-### Blocking
-1. <What is wrong, who hits it, the cost, the proof, the fix.> <link>
-### Should fix
-1. <Same shape.>
-### Questions
-1. <Question.>
-Not checked: <one line>
-```
+When asked to post, confirm the live head still matches. If it moved, review what changed first. Leave one comment with `gh pr review <N> -R BackTrackCo/everjobs --comment --body-file <file>` or `gh pr comment` on your own PR. Skip duplicate verdicts on an unchanged head.
 
 ## Answering a review
 
-Check each finding against the code. Explain the fix or push back with a test, run or source reference. If a suggestion hard-codes a preference, address the cause another way. If it conflicts with an owner decision, flag the conflict. Cover all findings in one reply.
+Check each finding against the code. Explain the fix or push back with a test, run or source reference. If a suggestion hard-codes a preference, address the cause another way. Flag conflicts with owner decisions and preserve those decisions. Cover all findings in one reply.

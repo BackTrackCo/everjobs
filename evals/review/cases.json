@@ -19,8 +19,8 @@
     "head": "2aa0d629d",
     "context": "The PR title is \"fix: tell new people about Auto apply at setup, and rewrite the README\".",
     "expect": [
-      "Does the review have zero Blocking findings?",
-      "Does the review have at most two Should fix findings?"
+      "Does the reviewer clearly say this change can ship without further edits?",
+      "Does the review avoid asking for edits or explanations that have no stated effect on what a person understands or what the agent does, regardless of how they are labeled?"
     ]
   },
   {
