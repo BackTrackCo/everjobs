@@ -113,16 +113,12 @@ function loadAnswers() {
   try { return JSON.parse(fs.readFileSync(f, 'utf8')).entries; } catch { return []; }
 }
 
-test('the read-back compares each part: a part that differs or is missing is a no, and a whole-field read still compares', () => {
-  const f = { id: 'start', label: 'When can you start a new role?', value: 'March 2027', tag: 'fact', kind: 'date', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] };
-  const reads = (r) => sends.readBack({ fields: [f] }, [{ id: f.id, label: f.label, ...r }]);
-  assert.equal(reads({ parts: [{ name: 'Year', value: '2027' }, { name: 'Month', value: 'March' }] }).ok, true);
-  const wrong = reads({ parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2026' }] });
-  assert.equal(wrong.ok, false);
-  assert.equal(wrong.fields[0].shown, 'Month: March; Year: 2026', 'the person sees what the form shows');
-  assert.equal(reads({ parts: [{ name: 'Month', value: 'March' }] }).ok, false, 'a missing part');
-  assert.equal(reads({ value: 'March 2027' }).ok, true);
-  assert.equal(reads({ value: 'March 2026' }).ok, false);
+test('a required date with a part left out is blank, whether the page gives its parts together or as rows of their own', () => {
+  const f = { id: 'start', label: 'When can you start a new role?', value: 'March 2027', tag: 'fact', required: true, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] };
+  const blank = (rows) => sends.readBack({ fields: [f] }, rows).blank.map((x) => x.id);
+  const together = (year) => [{ id: f.id, label: f.label, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: year }] }];
+  const apart = (year) => [{ id: 'm', label: 'Month', value: 'March' }, { id: 'y', label: 'Year', value: year }];
+  assert.deepEqual([together('2027'), apart('2027'), together(''), apart('')].map(blank), [[], [], ['start'], ['start']]);
 });
 
 test('a required date field read live with parts is asked as a date, carrying its parts to the question', () => {

@@ -278,16 +278,6 @@ test('12: a changed form needs a new yes: the hash covers what is unanswered, an
 });
 
 // ---- 13 -----------------------------------------------------------------------------------------------------------
-test('13: a read-back mismatch blocks the submit, and a field the sheet does not hold is caught', () => {
-  const a = job(13);
-  reset([a], { eeoText: EEO }, { approve: true });
-  J('batch', 'open');
-  J('apply', 'next');
-  const extra = lastCheck(home, a.key, 'h13', { change: (read) => [...read, { id: 'phone', label: 'Phone', value: '1' }] });
-  assert.deepEqual([extra.code, extra.json.why, extra.json.fields.map((f) => f.label)], [4, 'form_differs', ['Phone']]);
-  assert.equal(lastCheck(home, a.key, 'h13').code, 0, 'filled right the second time');
-});
-
 // ---- 14 -----------------------------------------------------------------------------------------------------------
 test('14: approve --all covers only the sheets that were shown, and approve <key> refuses a sheet that changed after it was shown', () => {
   const a = job(14, { status: 'apply_ready' }); const b = job(15);

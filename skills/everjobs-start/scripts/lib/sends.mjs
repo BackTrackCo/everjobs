@@ -9,7 +9,6 @@ import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
-import { countryOfPhone, sameValue } from './values.mjs';
 import { park, unpark } from './work.mjs';
 
 // One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
@@ -33,77 +32,38 @@ const counted = (state, profile, now) => (state.handouts || []).filter((h) => h.
 export const placesUsed = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h) || running(state, h, now)).length;
 export const placesSpent = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h)).length;
 
-// ---- the read-back ----------------------------------------------------------------------------------------------------------------------
+// ---- the last check ---------------------------------------------------------------------------------------------------------------------
 const RESUME_VALUE = '<resume>';
 const shaOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return null; } };
 export const fileStamp = (file) => ({ name: path.basename(file), sha: shaOf(file) });
-const partOf = (r, p) => (Array.isArray(r.parts) ? r.parts.find((x) => x && labelKey(x.name) === labelKey(p.name)) : null);
-// What a row shows as text, for a person to read: '' for an empty box, null when nobody read it. The picks of a group are a list.
+// What a field holds on the page, as text: '' for a blank one (no pick, an unticked box, a date with a part left out), null when nobody read it.
 const shown = (r) => {
-  if (Array.isArray(r.parts)) return r.parts.some((p) => (p.value ?? null) === null) ? null : r.parts.filter((p) => p.value !== '').map((p) => `${p.name}: ${p.value}`).join('; ');
-  return (r.value ?? null) === null ? null : r.value === false ? '' : [].concat(r.value).join(', ').trim();
+  if (Array.isArray(r.parts)) { const v = r.parts.map((p) => p.value ?? null); return v.includes(null) ? null : v.every(Boolean) ? v.join(' ') : ''; }
+  return (r.value ?? null) === null ? null : r.value === true ? 'checked' : r.value === false ? '' : [].concat(r.value).join(', ').trim();
 };
-
-// The form as the page script gives it (references/read-form.js). Each part of a date is a row of its own there, which goes to the one date that has
-// a part of that name.
-function rowsOf(read, known) {
+// The page script (references/read-form.js) gives each part of a date as a row of its own: they go back together under the question of the sheet.
+function rowsOf(sheet, read) {
   let rows = wholeFields(read);
-  for (const f of known.filter((k) => (k.parts || []).length)) {
-    const mine = f.parts.map((p) => rows.filter((r) => labelKey(r.label) === labelKey(p.name)));
-    if (mine.every((m) => m.length === 1)) rows = [...rows.filter((r) => !mine.flat().includes(r)), { id: f.id, label: f.label, parts: f.parts.map((p, i) => ({ name: p.name, value: mine[i][0].value })) }];
+  for (const f of sheet.fields.filter((x) => (x.parts || []).length)) {
+    const mine = f.parts.map((p) => rows.find((r) => labelKey(r.label) === labelKey(p.name)));
+    if (mine.every(Boolean)) rows = [...rows.filter((r) => !mine.includes(r)), { id: f.id, label: f.label, parts: mine }];
   }
   return rows;
 }
-// A file box holds the staged file and nothing else: the page's list of names is that one name.
-const holdsOnly = (r, file) => { const names = [].concat(r.value).map((n) => String(n).normalize('NFC').trim()); return Boolean(file) && names.length === 1 && names[0] === file.name.normalize('NFC'); };
-const OTHER_VALUE = 'the form shows another value';
-const SEVERAL = 'the form has more than one pick there, and the sheet has one answer'; // "Sales" and "Marketing" are not "Sales, Marketing"
-const NOT_READ = 'not read back';
-const LATE = 'a question that the form requires, or may require, with no answer on the sheet';
-// The filled form against the sheet, field by field. Every field of the sheet must be there once, under the question the sheet holds
-// (a question that changed on the page is no longer the one that was answered), with its value. Every other field of the page, as this step's
-// live check listed it (`live`), must be there too, and empty (a field with no `value` is one nobody read); only the country picker of a phone may show a value, the number's own code
-// (`site`, kept for the record). An empty one that the form requires now, or that came up after the live check with no mark that says it is optional, is
-// a question nobody was asked (LATE). `settled` says that the main session took a text for the value (formDiffers); `as` holds those that this form shows. A field is found by its id, or the way the live check found it (fields.mjs matchField): a page can give no
-// id, or another one than the board's list.
-export function readBack(sheet, read, { file = null, live = [], settled = () => false } = {}) {
-  const known = [...sheet.fields, ...(live || []).filter((x) => !sheet.fields.some((f) => f.id === x.id))];
-  const rows = rowsOf(read, known);
-  const list = rows.map((r) => (known.some((k) => k.id === r.id) ? r : { ...r, id: (matchField(r, known, rows) || r).id }));
-  const fields = [];
-  const site = [];
-  const as = {};
-  const phone = (sheet.fields.find((f) => f.kind === 'phone') || {}).value;
-  const pickerOf = (r) => (known.find((k) => k.id === r.id) || {}).phoneCountry;
-  const code = list.filter(pickerOf).map((r) => countryOfPhone(phone, shown(r))).find(Boolean);
-  const bad = (f, why, r) => fields.push({ id: f.id, label: f.label, why, want: f.value === RESUME_VALUE ? (file || {}).name || 'the resume' : f.value, shown: r ? shown(r) : null });
-  for (const f of sheet.fields) {
-    const mine = list.filter((r) => r.id === f.id);
-    if (mine.length !== 1 || shown(mine[0]) === null) { bad(f, mine.length > 1 ? 'read more than once' : NOT_READ, null); continue; }
-    const [r] = mine;
-    if (labelKey(r.label) !== labelKey(f.label) && (matchField(r, known, rows) || {}).id !== f.id) bad(f, `the form asks "${String(r.label ?? '')}" there`, r);
-    else if (f.value === RESUME_VALUE) { if (!holdsOnly(r, file)) bad(f, 'the form does not show this file, and only this one', r); }
-    else if (Array.isArray(r.value) && r.value.length > 1) bad(f, SEVERAL, r);
-    else if (settled(f, shown(r))) as[f.id] = shown(r);
-    else if (Array.isArray(f.parts) && f.parts.length && Array.isArray(r.parts)) { if (r.parts.length !== f.parts.length || f.parts.some((p) => !sameValue({ value: p.value }, (partOf(r, p) || {}).value))) bad(f, OTHER_VALUE, r); }
-    else if (!sameValue(f, Array.isArray(r.value) ? shown(r) : r.value, code)) bad(f, OTHER_VALUE, r);
-  }
-  for (const x of known.slice(sheet.fields.length)) if (!list.some((r) => r.id === x.id)) bad({ ...x, value: '' }, NOT_READ, null);
-  const ours = new Set(sheet.fields.map((f) => f.id));
-  for (const r of list.filter((x) => !ours.has(x.id))) {
-    const got = shown(r);
-    const phoneCountry = pickerOf(r);
-    if (phoneCountry && countryOfPhone(phone, got)) { site.push({ id: r.id, label: String(r.label ?? ''), value: got, from: 'the country code of your phone number' }); continue; }
-    const late = got === '' && !phoneCountry && (r.required === true || (r.required !== false && !known.some((k) => k.id === r.id)));
-    if (got === '' && phoneCountry !== 'required' && !late) continue;
-    fields.push({ id: r.id || null, label: String(r.label ?? ''), why: got === null ? NOT_READ : late ? LATE : phoneCountry ? 'it does not show the country code of the phone number' : 'the sheet has no value for it', want: phoneCountry ? `the country code of ${phone}` : '', shown: got || null });
-  }
-  return { ok: fields.length === 0, fields, site, as };
+// The filled form (`form`, kept for the send record), and its required fields that are blank or that nobody read (`blank`). A field is required
+// when the sheet or the page says so. Code does not compare the values with the sheet: the helper has the answers, looks at the page and puts right
+// what is wrong. The page and the list both come from that helper, so a compare here would only repeat its own look.
+export function readBack(sheet, read) {
+  const rows = rowsOf(sheet, read);
+  const row = (f, r) => ({ id: (f || r).id || null, label: String((f || r).label ?? ''), value: r ? shown(r) : null, required: Boolean((f && f.required) || (r && r.required === true)), asked: Boolean(f) });
+  const form = rows.map((r) => row(sheet.fields.find((f) => f.id === r.id) || matchField(r, sheet.fields, rows), r));
+  const gone = sheet.fields.filter((f) => f.required && !form.some((x) => x.id === f.id)).map((f) => row(f, null));
+  return { form, blank: [...gone, ...form.filter((x) => x.required && !x.value)].map((x) => ({ id: x.id, label: x.label, why: x.value === null ? 'not read' : x.asked ? 'blank' : 'blank, and nobody was asked' })) };
 }
 
-// The filled form of one step, read back whole from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in
-// and the file it staged. Anything missing or from elsewhere is a no.
-export function checkFilled(state, job, { tab, url, read }, profile = {}) {
+// The filled form of one step, read from its own tab. `job.inFlight` holds what the step did: the tab it checked the live form in and the file it
+// staged. A form nobody read, another tab or page, a resume that changed since, or a required field left blank is a no.
+export function checkFilled(job, { tab, url, read }, profile = {}) {
   const h = job.inFlight || {};
   const no = (why, next) => ({ ok: false, why, next });
   if (!Array.isArray(read) || !read.length) return no('no_read_back', 'read every field back from the form in this step\'s tab and hand it in on stdin');
@@ -114,40 +74,24 @@ export function checkFilled(state, job, { tab, url, read }, profile = {}) {
     if (!h.file) return no('file_not_staged', `stage and upload the file in this step: J uploads stage ${job.key}`);
     if (h.file.sha === null || h.file.sha !== shaOf(resumeSourceFor(job, profile))) return no('file_changed', `the resume changed after it was uploaded: stage it again (J uploads stage ${job.key}), upload it and read the form back`);
   }
-  const settled = (f, text) => f.kind === 'city' && state.settledTexts.some((w) => w.want === f.value && w.shown === text);
-  const r = readBack(job.sheet, read, { file: h.file, live: h.live, settled });
-  if (r.ok) Object.assign(h, { site: r.site, as: r.as });
-  return r.ok ? { ok: true } : { ok: false, why: 'form_differs', fields: r.fields };
+  const { form, blank } = readBack(job.sheet, read);
+  if (blank.length) return { ok: false, why: 'required_blank', fields: blank };
+  h.form = form;
+  return { ok: true };
 }
-// A form that differs is filled again once. The second time the job holds for the person, whatever step filled it, and nothing is sent. A city
-// in the site's own words goes to the main session first, once for each job, and is no try: this step ends, and the next handout fills it. The main
-// session's yes (`J sheet same`) is kept in `state.settledTexts`, for both texts as they are, so another saved city needs its own.
-export function formDiffers(job, filled) {
-  const known = (f) => { const w = (job.reworded || {})[f.id]; return Boolean(w) && w.want === f.want && w.shown === f.shown; };
-  const city = (f) => f.shown && f.why === OTHER_VALUE && job.sheet.fields.some((x) => x.id === f.id && x.kind === 'city');
-  if (filled.fields.every(city) && !filled.fields.every(known)) {
-    for (const f of filled.fields) (job.reworded ||= {})[f.id] = { want: f.want, shown: f.shown };
-    job.inFlight = null;
-    return { ...filled, reworded: true, next: 'this step is over: change nothing, do not click submit, and return status "reworded" with these fields' };
-  }
-  const tries = job.fillTries && job.fillTries.hash === job.sheet.hash ? job.fillTries.n + 1 : 1;
-  job.fillTries = { hash: job.sheet.hash, n: tries };
-  const has = (why) => filled.fields.some((f) => f.why === why);
-  if (tries < 2) return { ...filled, next: [
-    has(NOT_READ) ? 'A field was not read back: look at it on the page (read_page) and give what it shows as its `value`, "" when it shows nothing' : null,
-    filled.fields.some((f) => ![NOT_READ, LATE].includes(f.why)) ? 'Fill the fields that show another value again once (an empty `want`: clear it)' : null,
-    has(LATE) ? `A question came up that was not there before. When it is still on the form after that, check the live form again in this tab (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` : null,
-    'Then read the whole form back and run this again. When a field listed here is no longer on the page, check the live form again first',
-  ].filter(Boolean).join('. ') };
-  job.fillTries = null;
+// Required fields left blank: the helper fills them once more. The second time the job holds for the person, and nothing is sent.
+export function fillAgain(job, filled) {
+  const again = job.fillTries === job.sheet.hash;
+  job.fillTries = again ? null : job.sheet.hash;
+  if (!again) return { ...filled, next: `fill each of these ("not read": look at it on the page and give what it shows as its \`value\`), read the whole form back and run this again. For one that nobody was asked, or one that is no longer on the page, check the live form again first (J sheet check ${job.key} --live - --step ${(job.inFlight || {}).step} --tab <tab id>) and follow what it says` };
   job.inFlight = null;
   park(job, ['fill_problem']);
-  return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person each field, what it should have (want) and what the form shows (shown)' };
+  return { ...filled, held: 'fill_problem', next: 'nothing is sent: show the person which required fields are still blank' };
 }
 
 // ---- the send record --------------------------------------------------------------------------------------------------------------------
-// What went to the employer, kept for each send in a file of its own: every field with its value and where it came from, the file and who said
-// yes. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
+// What went to the employer, kept for each send in a file of its own: every field with what the form showed and where it came from, the file and
+// who said yes. `approved` is there when the form showed another text than the sheet has, `notRead` when nobody read the field. `mine` marks a value the skill chose or wrote. What became of it is kept once, on the job (`job.send`): the report and the count read it there.
 const sentDir = () => path.join(stateDir(), 'sent');
 const recordFile = (step) => path.join(sentDir(), `${step}.json`);
 export const readRecord = (step) => (step ? readJson(recordFile(step), null) : null);
@@ -164,12 +108,16 @@ function sourceWords(f) {
 const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || f.src === 'wanted_pay';
 
 function record(job, { by, at, outcome }) {
-  const { step, file = null, site = [], as = {} } = job.inFlight;
+  const { step, file = null, form = [] } = job.inFlight;
   job.send = { step, at, outcome };
   const parent = new Map((job.questions || []).map((q) => [q.id, q.parent]));
   writeJsonAtomic(recordFile(step), {
     step, key: job.key, company: job.company, title: job.title, url: job.employerPosting.url, checkedAt: at, yes: by, sheetHash: job.sheet.hash, file,
-    fields: [...job.sheet.fields.map((f) => ({ id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: f.value === RESUME_VALUE ? (file || {}).name || null : f.value, ...(as[f.id] ? { shown: as[f.id] } : {}), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) })), ...site],
+    fields: [...job.sheet.fields.map((f) => {
+      const want = f.value === RESUME_VALUE ? (file || {}).name || null : f.value;
+      const got = (form.find((x) => x.id === f.id) || {}).value ?? null;
+      return { id: f.id, label: f.label, ...(parent.get(f.id) ? { parent: parent.get(f.id) } : {}), value: got ?? want, ...(got === null ? { notRead: true } : got === want ? {} : { approved: want }), from: sourceWords(f), ...(chosen(f) ? { mine: true } : {}) };
+    }), ...form.filter((x) => !x.asked && x.value).map(({ id, label, value }) => ({ id, label, value, from: 'on the form, not from your answers' }))],
   });
 }
 // The one pass: the step's own place becomes its one attempt, and the record is written before the click.

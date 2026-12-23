@@ -25,7 +25,7 @@ export function stateLine(state, profile, overlay, keys) {
 // yes or its handout: sending paused, fill-only turned on, the yes withdrawn, the sheet hash changed or no longer passes, the batch
 // closed, a stop recorded, the job already submitted or already past this check, a company since excluded, or the job site chosen as
 // the place to apply. Then the filled form itself: `filled` is the read-back of this step's own tab ({step, tab, url, read}), and
-// without one that matches the sheet (sends.mjs checkFilled) the answer is no.
+// with none, or with a required field left blank (sends.mjs checkFilled), the answer is no.
 // In an unattended batch there is no yes on file; the job must have been handed out for a submit, and the consent, its rules
 // hash, the dry run, the period limit and the apply mode must all still hold, and the job must still pass the
 // unattended rules that its handout passed (a board refresh after the handout can clear its place verdict).
@@ -71,7 +71,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     const a = state.approvals[key];
     if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
   }
-  return checkFilled(state, job, filled, profile);
+  return checkFilled(job, filled, profile);
 }
 
 // An application the skill sent after the person's yes: not one they submitted themselves from a filled tab or a page it opened.

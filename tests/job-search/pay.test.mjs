@@ -11,7 +11,6 @@ const prefs = await import(`${S}prefs.mjs`);
 const store = await import(`${S}store.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const sheets = await import(`${S}sheet.mjs`);
-const { sameValue } = await import(`${S}values.mjs`);
 const { approvalLines } = await import(`${S}questions.mjs`);
 const { writingHold } = await import(`${S}apply.mjs`);
 const J = (...a) => runJobs(home, a);

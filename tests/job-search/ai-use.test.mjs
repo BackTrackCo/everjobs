@@ -13,7 +13,6 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const s = byLabelSheet(await import(`${S}sheet.mjs`));
 const store = await import(`${S}store.mjs`);
-const sends = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const J = (...a) => runJobs(home, a);
 const { plainReason } = await import(`${S}work.mjs`);
 const { checkJobSheet } = await import(`${S}prepare.mjs`);
@@ -184,7 +183,7 @@ test('a pick from the AI use card saves the choice the person picked: a value th
   assert.deepEqual([aiRules(), rows(store.loadState().jobs[jobs[0].key].sheet.fields)], [['never'], [[PELOTON, 'No', 'ai_use']]]);
 });
 
-test('a box the live read calls ai_use follows the person\'s choice, also when the sheet held it as a legal term with "Yes": the browser gets the new answer and the read-back refuses the old one', () => {
+test('a box the live read calls ai_use follows the person\'s choice, also when the sheet held it as a legal term with "Yes": the browser gets the new answer', () => {
   const key = 'https://boards.greenhouse.io/peloton/jobs/8399937';
   // a sheet prepared before ai_use, which read Peloton's box as a legal term: the terms setting ticked it "Yes"
   const old = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [peloton], fieldMap: { ...fieldMapOf(), [store.normLabel(PELOTON)]: { source: 'legal' } } });
@@ -194,7 +193,6 @@ test('a box the live read calls ai_use follows the person\'s choice, also when t
   const bare = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [] });
   const bareSheet = { ...s.buildSheet({ job: bare, questions: [], profile: terms, overlay: NONE }), passed: true };
   const asAi = file('live-peloton-ai.json', [{ ...peloton, kind: 'ai_use' }]);
-  const readBack = (value) => { const { sheet } = store.loadState().jobs[key]; return sends.readBack(sheet, [{ ...sheet.fields[0], value }]).ok; };
   // the same first read with no terms setting asks the box as a legal term: the corrected read no longer waits for that yes
   for (const [seed, p] of [[{ ...old, sheet: oldSheet }, terms], [{ ...bare, sheet: bareSheet }, terms], [{ ...bare, sheet: bareSheet }, attended]]) {
     reset([seed], p);
@@ -208,8 +206,6 @@ test('a box the live read calls ai_use follows the person\'s choice, also when t
     assert.equal(fixed.code, 0, fixed.stdout);
     assert.deepEqual(pairs(fixed.json.alsoFill), [[PELOTON, 'No']], 'the browser fills the form\'s own "No"');
     assert.deepEqual(rows(store.loadState().jobs[key].sheet.fields), [[PELOTON, 'No', 'ai_use']]);
-    assert.equal(readBack('Yes'), false, 'the old "Yes" on the page does not pass');
-    assert.equal(readBack('No'), true);
   }
 });
 
@@ -220,7 +216,6 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for a
   const seed = () => reset([{ ...old, sheet: { ...s.buildSheet({ job: old, questions: [peloton], profile: terms, overlay: NONE }), passed: true } }], terms);
   const asAi = file('live-peloton-ai.json', [{ ...peloton, kind: 'ai_use' }]);
   const box = () => rows(store.loadState().jobs[key].sheet.fields);
-  const readBack = (value) => { const { sheet } = store.loadState().jobs[key]; return sends.readBack(sheet, [{ ...sheet.fields[0], value }]).ok; };
   // the live read calls the box ai_use and asks; the person picks the form's "No", and the pick rebuilds every ready sheet
   seed();
   const card = J('sheet', 'check', key, '--live', asAi);
@@ -229,13 +224,13 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for a
   const picked = box();
   // the next read names no kind for a field the posting lists (apply.md, Pass 1)
   const plain = J('sheet', 'check', key, '--live', file('live-peloton-plain.json', [peloton]));
-  const nextRead = [plain.code, box(), readBack('Yes'), readBack('No')];
+  const nextRead = [plain.code, box()];
   // "never" said in chat and the live read corrects the sheet; then a fill_only rule for another company rebuilds every ready sheet
   seed();
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'never', '--words', 'never say I did not use AI').code, 0);
   assert.equal(J('sheet', 'check', key, '--live', asAi).code, 0);
   assert.equal(J('rules', 'add', '--effect', 'fill_only', '--value', 'Globex', '--words', 'I submit Globex myself').code, 0);
-  const otherRule = [box(), readBack('Yes')];
+  const otherRule = box();
   // a box the posting does not list: the first read calls it legal, the next ai_use; the Globex rule rebuilds the sheet, which keeps the
   // box, and the read after calls it legal again, or names no kind
   const bare = mkJob({ key, company: 'Peloton', status: 'apply_ready', questions: [] });
@@ -246,10 +241,10 @@ test('the live read\'s ai_use reading outlasts a rebuild: the pick, a rule for a
     assert.equal(J('sheet', 'check', key, '--live', asAi).code, 0);
     assert.equal(J('rules', 'add', '--effect', 'fill_only', '--value', 'Globex', '--words', 'I submit Globex myself').code, 0);
     const r = J('sheet', 'check', key, '--live', file('live-peloton-again.json', [again]));
-    return [r.code, box(), readBack('Yes')];
+    return [r.code, box()];
   });
   const no = [[PELOTON, 'No', 'ai_use']];
-  assert.deepEqual({ picked, nextRead, otherRule, laterRead }, { picked: no, nextRead: [0, no, false, true], otherRule: [no, false], laterRead: [[0, no, false], [0, no, false]] });
+  assert.deepEqual({ picked, nextRead, otherRule, laterRead }, { picked: no, nextRead: [0, no], otherRule: no, laterRead: [[0, no], [0, no]] });
 });
 
 test('with "never", a required box with no decline holds the live check before any other question: it asks neither a missing answer nor the terms', () => {

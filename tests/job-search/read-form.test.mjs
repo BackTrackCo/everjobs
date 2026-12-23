@@ -181,7 +181,7 @@ test('every field comes with its id and what the form holds: an empty one reads 
   assert.deepEqual(result.map(({ value, ...f }) => f), empty.map(({ value, ...f }) => f));
 });
 
-test('a value from the page is never taken in as an answer, and the read-back of the script\'s own answer fails on a wrong value', { skip }, async () => {
+test('a value from the page is never taken in as an answer, and the last check reads the script\'s own answer as it is', { skip }, async () => {
   const home = tmpHome();
   const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/3', ats: 'ashby', status: 'prepared' });
@@ -199,9 +199,9 @@ test('a value from the page is never taken in as an answer, and the read-back of
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
   const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
-  const differs = (rows) => readBack(store.loadState().jobs[job.key].sheet, rows).fields.map((f) => f.label);
-  assert.deepEqual(differs(back), []);
-  assert.deepEqual(differs(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: ['Yes'] } : f))), ['Sponsorship?']);
+  const blank = (rows) => readBack(store.loadState().jobs[job.key].sheet, rows).blank.map((f) => f.label);
+  assert.deepEqual(blank(back), []);
+  assert.deepEqual(blank(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: [] } : f))), ['Sponsorship?']);
 });
 
 // Hand-written markup: a question whose only choice is one tick box, as a Greenhouse question with a single option is read.

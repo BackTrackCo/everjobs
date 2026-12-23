@@ -31,12 +31,12 @@ import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/
 import { partsProblems } from './lib/parts.mjs';
 import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
-import { alreadyApplied, authorize, checkFilled, fileStamp, formDiffers, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
+import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
-import { amountsIn, isPhone, saysCurrency } from './lib/values.mjs';
+import { amountsIn, saysCurrency } from './lib/values.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -376,9 +376,8 @@ function releaseStage(key) {
   });
 }
 
-// A pay and a phone are read once, by the main session, when the person gives them. Code only wants the code there.
+// A pay is read once, by the main session, when the person gives it. Code only wants the currency there.
 const CURRENCY = 'Read the currency from the person\'s words and what you know of them, and put its code beside their words ("$" is many): "80,000 euros (EUR)", or "$150k (USD)" for a person in the US who looks for jobs in the US. Say in your next reply or report which one you took ("I read your $150k as US dollars"). Ask only when it is unclear, as for a person in Canada who applies in the US';
-const PHONE_CODE = 'a phone number is saved whole, with its country code ("+1 415 555 0134"): add the code when their words, their resume or where they live make it clear, else ask which country it is in';
 // Pay has one place, the note. Its line says what they answered, in their words.
 const payLine = (words) => {
   if (amountsIn(words).length && !saysCurrency(words)) throw new Error(`this pay has no currency code. ${CURRENCY}`);
@@ -529,9 +528,9 @@ function filledStep(step, flags, done) {
     const job = jobOfStep(s, step);
     if (!job) return { ok: false, why: 'step_over', next: STEP_OVER };
     key = job.key;
-    const res = checkFilled(s, job, filled, readProfile());
+    const res = checkFilled(job, filled, readProfile());
     if (res.ok) return { ok: true, ...done(s, job) };
-    return res.why === 'form_differs' ? formDiffers(job, res) : res;
+    return res.why === 'required_blank' ? fillAgain(job, res) : res;
   });
   if (key) releaseStage(key);
   return out(r, r.ok ? 0 : 4);
@@ -917,7 +916,7 @@ const commands = {
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
 
-  async sheet([sub, key, field], flags) {
+  async sheet([sub, key], flags) {
     const profile = readProfile();
     const fromResume = (sub === 'build' || sub === 'check') ? takeResumeFacts(profile) : null;
     if (sub === 'build') {
@@ -965,7 +964,7 @@ const commands = {
         const step = stepFlag(flags);
         if (step && !(job.inFlight && job.inFlight.step === step)) return { ok: false, why: 'step_over', next: STEP_OVER };
         if (step && (!live || !flags.tab || flags.tab === true)) throw new Error('sheet check --step needs --live <file> and --tab <the tab you fill>');
-        if (step) Object.assign(job.inFlight, { tab: null, live: null });
+        if (step) job.inFlight.tab = null;
         // A complete sheet before any fill: every required field on the live form has an answer on the sheet (facts, profile, records,
         // saved answers, the resume or drafted writing). One without is asked in the session first, and the job waits as needs_facts
         // with no fill; in a turn the watcher wakes nobody is asked: the job holds with one notification. The person may be on the
@@ -976,7 +975,7 @@ const commands = {
         const open = new Set((job.sheet.unanswered || []).map((u) => u.id));
         const onPage = live && withIds(live, fieldsOf(job));
         const r = checkJobSheet(job, onPage && onPage.filter((f) => !open.has(f.id)), profile);
-        if (r.ok && step) Object.assign(job.inFlight, { tab: String(flags.tab), live: onPage.map((f) => ({ id: f.id, label: f.label, ...(isPhoneCountry(f, job.sheet) ? { phoneCountry: f.required ? 'required' : 'optional' } : {}), ...(f.parts ? { parts: f.parts.map(({ name }) => ({ name })) } : {}) })) });
+        if (r.ok && step) job.inFlight.tab = String(flags.tab);
         // Two fields nobody can tell apart: no answer settles that, so nothing is asked and the form waits for the person.
         if (!r.ok && ((job.parked && job.parked.reasons) || []).includes('same_label')) return { ...r, held: 'same_label', next: unattendedTurn ? NOBODY_ASKED : parkNext(['same_label'], key) };
         // A required AI use box the person said not to confirm, with no decline to give: no other answer lets the form go out, so the
@@ -1004,14 +1003,7 @@ const commands = {
       if (res.skippedNoFill) return out(SKIPPED_NO_FILL, 4);
       return out(fromResume ? { ...res, resumeFacts: fromResume } : res, res.ok ? 0 : 4);
     }
-    // The main session read both texts and says that they name the same city. The site's text is the one the last check read, never one given here.
-    if (sub === 'same') return out(updateState((s) => {
-      const said = ((s.jobs[key] || {}).reworded || {})[field];
-      if (!said) throw new Error('the last check returned no city in other words for this field');
-      s.settledTexts.push(said);
-      return { ...said, next: 'J apply next hands this job out again. This text passes on every form while the saved city stays the same' };
-    }));
-    return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]] | same <key> <field id>' }, 2);
+    return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]]' }, 2);
   },
 
   async apply([sub], flags) {
@@ -1162,7 +1154,6 @@ const commands = {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
       const all = readJsonArg(String(flags.facts));
       const { [WANTED_PAY]: wanted, ...given } = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
-      if (given.phone !== undefined && !isPhone(given.phone)) return out({ error: PHONE_CODE }, 2);
       const profile = readProfile();
       const next = { ...profile, facts: { ...(profile.facts || {}), ...given } };
       const bad = validateProfile(next);
@@ -1363,7 +1354,6 @@ const commands = {
     if (sub !== 'add') return out({ error: 'answer add --label <the question, or its field id> --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
-    if (job && (sourceOf(job, q) || {}).source === 'phone' && !isPhone(flags.value)) return out({ error: PHONE_CODE }, 2);
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
     // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
@@ -1878,7 +1868,7 @@ const commands = {
       if (res.ok) authorize(job, { by: mode === 'attended' ? 'your yes' : 'sending automatically' }); // the one pass: a second check or a second handout is refused
       if (res.why === 'step_over') return { ...res, next: STEP_OVER };
       if (res.why === 'sending_paused') return { ...res, next: 'leave the form as it is, do not click submit, and return status "paused"' };
-      return res.why === 'form_differs' ? formDiffers(job, res) : res;
+      return res.why === 'required_blank' ? fillAgain(job, res) : res;
     });
     const s = loadState();
     const done = (s.handouts || []).findLast((h) => h.step === step);
@@ -2766,7 +2756,6 @@ const commands = {
     const profile = readProfile();
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
-    if (plan[id].factKey === 'phone' && !isPhone(keep)) return out({ error: PHONE_CODE }, 2);
     if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
     else if (plan[id].factKey && keep) {
       const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };
@@ -2794,7 +2783,6 @@ const commands = {
   async fact([sub, name, ...rest]) {
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
-    if (name === 'phone' && !isPhone(rest.join(' '))) return out({ error: PHONE_CODE }, 2);
     const profile = readProfile();
     // `account` is a list of hosts where the person has an account: each call adds one.
     const value = name === 'account' ? [...new Set([...String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean), ...rest.join(' ').split(/[\s,]+/).filter(Boolean)])].join(' ') : rest.join(' ');

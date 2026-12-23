@@ -5,7 +5,6 @@ import { fieldMapOf, fixture, mkJob, tmpHome, byLabelSheet } from './helpers/env
 tmpHome();
 const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
-const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const { approveWriting, loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
@@ -94,18 +93,6 @@ test('a changed live form stops on a new required field or a required forbidden 
   assert.equal(s.checkSheet(sheet, [...live, { label: 'Favourite colour', required: false }]).ok, true);
   assert.match(s.checkSheet(sheet, [...live, { label: 'Date of birth', required: true }]).problems[0], /asks for Date of birth/);
   assert.equal(s.checkSheet(sheet, [...live, { label: 'Date of birth', required: false }]).ok, true);
-});
-
-test('a read-back that does not match the sheet stops before submit', () => {
-  const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: d('Fine.') });
-  const file = { name: 'r.pdf' };
-  const read = sheet.fields.map((f) => ({ id: f.id, label: f.label, value: f.tag === 'upload' ? 'r.pdf' : f.value }));
-  assert.equal(readBack(sheet, read, { file }).ok, true);
-  const changed = read.map((r) => (r.label === 'Email' ? { ...r, value: 'other@example.com' } : r));
-  assert.deepEqual(readBack(sheet, changed, { file }).fields.map((f) => [f.label, f.want, f.shown]), [['Email', 'ada@example.com', 'other@example.com']]);
-  assert.deepEqual(readBack(sheet, read.filter((r) => r.label !== 'Last Name'), { file }).fields.map((f) => [f.label, f.why]), [['Last Name', 'not read back']]);
-  assert.deepEqual(readBack(sheet, [...read, { id: 'q9', label: 'Salary', value: '90000' }], { file }).fields.map((f) => f.label), ['Salary'], 'a value the sheet does not hold');
-  assert.equal(readBack(sheet, [...read, { id: 'q9', label: 'Salary', required: false, value: '' }], { file }).ok, true, 'an optional field left empty');
 });
 
 test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {

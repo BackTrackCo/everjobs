@@ -81,7 +81,6 @@ export function emptyState() {
     stops: [],
     sendPause: null,
     answerV: 0,
-    settledTexts: [],
     watcher: { sent: [], fingerprint: null, notify: null },
     yc: { done: [], sites: {}, lastAt: null, remaining: 0 },
     wakes: [],

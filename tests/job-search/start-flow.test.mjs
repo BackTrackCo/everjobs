@@ -90,14 +90,14 @@ test('the first report line says what was searched, with its source', () => {
 });
 
 // ---- facts and EEO hold at their trigger ---------------------------------
-test('a missing form fact, or a phone number with no country code, holds only its job as needs_facts, names what is missing, and resumes after the answer', () => {
+test('a missing form fact holds only its job as needs_facts, names what is missing, and resumes after the answer', () => {
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/60', status: 'prepared', company: 'Globex' });
   const other = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/61', status: 'prepared' });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; s.jobs[other.key] = other; });
-  runJobs(home, ['profile', 'set', JSON.stringify({ places: ['New York'], facts: { first_name: 'Ada', phone: '(416) 555-0123' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new' })]); // an auto mode holds the job; attended asks in the approval
+  runJobs(home, ['profile', 'set', JSON.stringify({ places: ['New York'], facts: { first_name: 'Ada' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new' })]); // an auto mode holds the job; attended asks in the approval
   const qf = path.join(home, 'qf.json');
-  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Phone', required: false, type: 'input_text' }, { label: 'Are you legally authorized to work in the US?', required: true, type: 'input_text' }]));
+  fs.writeFileSync(qf, JSON.stringify([{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Phone', required: true, type: 'input_text' }, { label: 'Are you legally authorized to work in the US?', required: true, type: 'input_text' }]));
   runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 4);
   const held = store.loadState().jobs[j.key];
@@ -109,18 +109,11 @@ test('a missing form fact, or a phone number with no country code, holds only it
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
   assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
-  // every way to give a number refuses one with no country code, and says so
-  runJobs(home, ['ask', 'facts']);
-  const field = store.loadState().jobs[j.key].questions.find((x) => x.label === 'Phone').id;
-  for (const door of [['fact', 'set', 'phone', '1 416 555 0123'], ['facts', 'answer', 'fact:phone', '0014165550123'], ['approve', j.key, '--facts', '{"phone":"416-555-0123"}'], ['answer', 'add', '--key', j.key, '--label', field, '--value', '555-0123']]) {
-    const no = runJobs(home, door);
-    assert.deepEqual([no.code, /country code/.test(no.json.error)], [2, true], door.join(' '));
-  }
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+1 416 555 0123']).json.resumed, 1);
+  assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);
   // a form that waits takes a changed fact
   const phone = () => store.loadState().jobs[j.key].sheet.fields.find((f) => f.label === 'Phone').value;
-  assert.equal(phone(), '+1 416 555 0123');
+  assert.equal(phone(), '(416) 555-0123');
   runJobs(home, ['fact', 'set', 'phone', '+49 151 00000000']);
   assert.equal(phone(), '+49 151 00000000');
   runJobs(home, ['sheet', 'build', j.key, '--questions', qf]);

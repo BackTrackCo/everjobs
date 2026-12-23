@@ -65,7 +65,7 @@ Before the first automatic submission, you review a filled form unless you’ve 
 
 **If a form requires pay,** everjobs follows your instructions for that job. By default it uses your target or the midpoint of the posted range for that office, whichever is higher, and stays within the advertised limits. With only a starting rate or a ceiling, it respects that limit. You can ask for any job, company or location to be handled differently. It keeps a private minimum private unless you ask it to share it.
 
-Before it submits a form, everjobs reads the filled form back and compares it with what it was meant to send. If something differs or can’t be read, it doesn’t submit. Ask “what did you send?” to see each answer and where it came from. Say “pause” to stop all sending, intro emails included.
+Before it submits a form, the helper that filled it reads it back and fixes what is wrong. If a required field is still blank, everjobs doesn’t submit. Ask “what did you send?” to see each answer and where it came from. Say “pause” to stop all sending, intro emails included.
 
 Say “ask me again” to return to individual approvals. Changes to permissions and writing approvals appear in your next report.
 

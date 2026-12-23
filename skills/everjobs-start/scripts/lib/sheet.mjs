@@ -10,7 +10,7 @@ import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
 import { allows } from './modes.mjs';
-import { amountsIn, currenciesIn, dateIn, isPhone } from './values.mjs';
+import { amountsIn, currenciesIn } from './values.mjs';
 import { noteOf } from './prefs.mjs';
 
 // Fail-closed stops by label, a layer under the writer's own mapping: a required field stops when one of these matches OR the writer marks
@@ -83,8 +83,6 @@ function aiUseOf(q, overlay) {
 // picks the answer from the person's note and the posting. Any other question about pay ("other_pay":
 // what they earn or earned, whether a range suits them) is the person's own to answer, for each job.
 export const FACT_KEYS = ['first_name', 'last_name', 'full_name', 'email', 'phone', 'linkedin', 'github', 'website', 'current_company', 'location', 'current_title', 'school', 'start_date', 'notice_period', 'student_status'];
-// A saved fact, or undefined when it is still to be asked: a phone number with no country code is.
-export const factOf = (facts, k) => (!facts[k] || (k === 'phone' && !isPhone(facts[k])) ? undefined : facts[k]);
 // What a field about pay is mapped to: the pay the person wants in this job, or any other question about pay.
 export const WANTED_PAY = 'wanted_pay';
 export const OTHER_PAY = 'other_pay';
@@ -250,7 +248,6 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     let tag;
     let src = null;
     let from = null; // where the pay came from, for the person
-    let currency = null; // the pay's currency, for the last check
     const ask = (why, extra = {}) => ({ id: q.id, label: q.label, why, ask: true, ...(q.options && q.options.length ? { options: q.options } : {}), ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}), ...extra });
     let open = null; // why a required field has no value, for the person
     if (isFile(q) && m && m.source === 'resume') {
@@ -327,8 +324,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, kind === 'phone' ? answers.filter((e) => isPhone(e.answer)) : answers, job.key, isBound(job, q));
-      const fact = FACT_KEYS.includes(kind) ? factOf(facts, kind) : undefined;
+      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
+      const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
         continue;
@@ -372,7 +369,6 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
         else {
           [value, tag, src, from] = [String(m.pay.value), 'fact', WANTED_PAY, m.pay.reason || 'from your note'];
-          currency = m.pay.currency || null;
         }
       } else if (kind === OTHER_PAY) {
         open = ask('any other question about pay is the person\'s to answer for this job');
@@ -416,7 +412,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       }
     }
     if (value === undefined) {
-      if ((q.required || (facts.phone && open?.factKey === 'phone')) && !(isEeo(q) && eeoMissing)) unanswered.push(open || { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
+      if (q.required && !(isEeo(q) && eeoMissing)) unanswered.push(open || { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) });
       continue;
     }
     const field = { id: q.id, label: q.label, ...(q.parent ? { parent: q.parent } : {}), tag, required: q.required, ...(src ? { src } : {}), ...(earlier && earlier.how === 'approved' ? { how: 'approved' } : {}) };
@@ -431,24 +427,20 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       fields.push({ ...field, value: pv.map((p) => p.value).join(' '), parts: pv });
       continue;
     }
-    // A phone and an amount typed in a box are compared by value when the form is read back (values.mjs). A site may spell the saved city its own way
-    // (sends.mjs). A yes to anything else, such as a picked choice, a typed answer or a draft, covers that exact text.
-    const kind = !m || (q.options || []).length ? null : m.source === 'phone' ? 'phone' : [WANTED_PAY, OTHER_PAY].includes(m.source) ? 'money' : m.source === 'location' && tag === 'fact' ? 'city' : null;
-    fields.push({ ...field, value: q.type === 'date' ? dateIn(value, q.format) : value, ...(kind ? { kind } : {}), ...(from ? { from } : {}), ...(currency ? { currency } : {}) });
+    fields.push({ ...field, value, ...(m && m.source === 'phone' ? { kind: 'phone' } : {}), ...(from ? { from } : {}) });
   }
   const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }
 // What a yes covers: the job, its page, each field with its question and value, and what is still open.
-const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value, ...(f.currency ? [f.currency] : [])]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
+const sheetHash = (job, s) => sha(canonical({ job: job.key, page: pageOf(job), fields: s.fields.map((f) => [f.id, f.label, f.value]), open: [...s.unanswered, ...s.unmapped].map((u) => u.id).concat(s.forbidden, s.aiUseNever).sort() })).slice(0, 16);
 
 // The page the form is on, in the sheet hash, so a yes, and a shown record are bound to the page they were made for.
 // A board posting is its system, token and job id (its url can be written another way); any other page is its https url.
 export const pageOf = (job) => { const ep = job.employerPosting; return ep ? (ep.token ? `${ep.system}:${ep.token}:${ep.jobId}` : ep.url || '') : ''; };
 
-// The country picker of a phone field is part of the number, not a question of its own: a site sets it from the number that is typed. The last
-// check reads it against the number (sends.mjs readBack).
+// The country picker of a phone field is part of the number, not a question of its own: a site sets it from the number that is typed.
 export const isPhoneCountry = (f, sheet) => f.kind === 'phone_country' && sheet.fields.some((x) => x.kind === 'phone' && x.id !== f.id);
 
 // sheet check: the sheet itself, then the live form against the sheet.

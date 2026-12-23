@@ -7,7 +7,6 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const { mapContext } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const J = (...a) => runJobs(home, a);
 const pf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
@@ -25,7 +24,6 @@ const job = (profile = {}) => {
 };
 const saved = (j) => store.loadState().jobs[j.key];
 const open = (j) => saved(j).sheet.unanswered.map((u) => u.label);
-const back = (j, read) => readBack(saved(j).sheet, read).ok; // the last check of the filled form
 
 test('a field read with no mark, or null, counts as required, so a blank one is asked and never silently left out', () => {
   for (const mark of [{}, { required: null }]) {
@@ -171,7 +169,6 @@ test('a saved cut question never hides the end of the live one from the never-fi
   assert.equal(J('sheet', 'check', fresh.key, '--live', file([REQ(ID)])).code, 4);
   const j = savedCut(ID_CUT, 'Ada');
   assert.equal(J('sheet', 'check', j.key, '--live', file([REQ(ID)])).code, 4);
-  assert.equal(back(j, [{ label: ID, value: 'Ada' }]), false);
   J('sheet', 'build', j.key, '--questions', file([REQ(ID)]));
   assert.deepEqual(sheetNow(j), [[], [ID]]);
 });
@@ -182,7 +179,6 @@ test('a question with the same start and another end is not answered by the old 
   const r = J('sheet', 'check', j.key, '--live', file([REQ(changed)]));
   assert.equal(r.json.held, 'needs_facts', r.stdout);
   assert.deepEqual(open(j), [changed]);
-  assert.equal(back(j, [{ label: changed, value: 'A queue.' }]), false);
   J('sheet', 'build', j.key, '--questions', file([REQ(changed)]));
   assert.deepEqual([sheetNow(j)[0], open(j)], [[], [changed]]);
 });
@@ -204,27 +200,6 @@ test('two questions that start the same are not matched to a cut label: they are
   const r = J('sheet', 'check', j.key, '--live', file([F(LONG, { required: true }), F(other, { required: true })]));
   assert.equal(r.json.held, 'needs_facts', r.stdout);
   assert.ok(open(j).includes(LONG) && open(j).includes(other));
-});
-
-test('a last read that cuts a question does not pass: it holds until the question is read whole', () => {
-  const j = job();
-  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
-  assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
-  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
-  assert.equal(back(j, [{ label: LONG, value: 'A queue.' }]), true);
-  for (const read of [CUT, `${CUT}...`]) assert.equal(back(j, [{ label: read, value: 'A queue.' }]), false);
-});
-
-test('the last check joins a long text given in pieces, and keeps several picked options apart', () => {
-  const sheet = (value) => ({ fields: [{ id: 'q', label: 'Q', value }] });
-  const ok = (value, read) => readBack(sheet(value), [{ id: 'q', label: 'Q', value: read }]).ok;
-  const long = 'word '.repeat(500).trim();
-  assert.equal(ok(long, long.match(/[\s\S]{1,1000}/g)), true);
-  assert.equal(ok(long, long.slice(0, -1).match(/[\s\S]{1,1000}/g)), false);
-  assert.equal(ok('Tuesday', ['Tuesday']), true);
-  assert.equal(ok('Monday, Tuesday', ['Monday', 'Tuesday']), true);
-  assert.equal(ok('Tuesday', ['Monday', 'Tuesday']), false);
-  assert.equal(ok('MondayTuesday', ['Monday', 'Tuesday']), false);
 });
 
 test('a field whose question could not be read holds the form and is never put to the person', () => {

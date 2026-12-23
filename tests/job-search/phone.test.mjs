@@ -143,15 +143,6 @@ test('a required consent found only on the live form offers the form\'s own decl
   assert.equal(store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === STRIPE_REC).value, 'No');
 });
 
-test('a declined consent reads back only as its own answer; only a ticked box reads back', () => {
-  const declined = { id: 'rec', label: STRIPE_REC, value: 'No', tag: 'ack', required: true };
-  const ticked = { id: 'arb', label: 'I agree to the arbitration agreement', value: 'checked', tag: 'ack', required: true };
-  const read = (no, tick) => sends.readBack({ fields: [declined, ticked] }, [{ ...declined, value: no }, { ...ticked, value: tick }]).fields.map((f) => [f.id, f.shown]);
-  assert.deepEqual(read('No', 'true'), []);
-  assert.deepEqual(read('Yes', 'true'), [['rec', 'Yes']], 'a live Yes is not the declined No');
-  assert.deepEqual(read('No', false), [['arb', '']], 'an empty box is not the yes');
-});
-
 test('a changed consent choice rebuilds the sheet at once, so the yes given to the old sheet no longer lets Chrome submit', () => {
   reset();
   const live = [Q('Email'), Q(STRIPE_REC, { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
@@ -177,17 +168,17 @@ test('optional fields the profile or resume answers are filled', () => {
   assert.equal(s.unanswered.length, 0);
 });
 
-test('a form that shows another value is filled again once, then the job holds as fill_problem and shows the field and its value', async () => {
+test('a required field left blank is filled again once, then the job holds as fill_problem and names the field', async () => {
   reset({ applyMode: 'fill_only' });
   const live = [Q('Email')];
   const job = withSheet(live);
   build(job, file(live));
   store.updateState((s) => { handOut(s, job.key); });
-  const wrong = { change: (read) => read.map((r) => (r.label === 'Email' ? { ...r, value: 'wrong@x.test' } : r)) };
-  const first = endFill(home, ['fill', 'done'], job.key, wrong);
-  assert.deepEqual([first.code, first.json.why, first.json.fields.map((f) => [f.label, f.want, f.shown])], [4, 'form_differs', [['Email', 'ada@example.test', 'wrong@x.test']]]);
+  const blank = { change: (read) => read.map((r) => (r.label === 'Email' ? { ...r, value: '' } : r)) };
+  const first = endFill(home, ['fill', 'done'], job.key, blank);
+  assert.deepEqual([first.code, first.json.why, first.json.fields.map((f) => [f.label, f.why])], [4, 'required_blank', [['Email', 'blank']]]);
   assert.deepEqual([store.loadState().jobs[job.key].parked, store.loadState().jobs[job.key].fillReady], [null, undefined], 'filled again once, not held yet');
-  const second = endFill(home, ['fill', 'done'], job.key, wrong);
+  const second = endFill(home, ['fill', 'done'], job.key, blank);
   assert.deepEqual([second.json.held, second.json.fields.map((f) => f.label)], ['fill_problem', ['Email']]);
   assert.deepEqual([store.loadState().jobs[job.key].parked.reasons, store.loadState().jobs[job.key].inFlight], [['fill_problem'], null]);
   assert.match((await import(`${S}work.mjs`)).notifyLine(store.loadState(), empty, Date.now()).line, /a field that did not fill right/);

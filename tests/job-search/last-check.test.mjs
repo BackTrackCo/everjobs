@@ -1,5 +1,5 @@
 // What an employer gets, on a form of our own that counts it (helpers/test-form.mjs): a form goes out once, only after its own tab was
-// read back whole and matches, and nothing goes out while sending is paused or when nobody can tell what happened.
+// read back with no required field blank, and nothing goes out while sending is paused or when nobody can tell what happened.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -69,7 +69,7 @@ const may = (h, t, { read = t.read(), ...o } = {}) => runJobs(home, mayArgs(h, t
 const sentOps = ({ key, step }, confirmation) => J('ops', JSON.stringify([{ op: 'transition', key, to: 'submitted', step, ...(confirmation ? { confirmation } : {}) }]));
 const nextHandout = (...f) => { const r = J('apply', 'next', ...f); assert.ok(r.json.handout, r.stdout); return r.json.handout; };
 
-test('no read-back, a part of one, an old one, one of another tab or another page: nothing goes out. The form that matches goes out once, however the page writes the values', async () => {
+test('no read-back, a part of one, an old one, one of another tab or another page: nothing goes out. The filled form goes out once, and the record has what the page showed', async () => {
   const { form, job } = await jobOn(1);
   load([job]);
   J('batch', 'open');
@@ -82,9 +82,9 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   assert.equal(runJobs(home, ['may-submit', 'an-old-step', t.hash, '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).json.why, 'step_over');
   assert.equal(runJobs(home, ['may-submit', h.step, 'an-old-sheet', '--tab', t.id, '--url', t.url, '--read', '-'], { input: JSON.stringify(t.read()) }).json.why, 'sheet_changed');
   assert.deepEqual(t.read().map((f) => f.value), ['pat@example.test', '(416) 555-0123', '$150,000', ''], 'the page writes the phone and the money its own way');
-  // one field was not read back
+  // a required field was not read back
   const part = may(h, t, { read: t.read().slice(1) });
-  assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'form_differs', ['email']]);
+  assert.deepEqual([part.code, part.json.why, part.json.fields.map((f) => f.id)], [4, 'required_blank', ['email']]);
   assert.equal(form.received.length, 0);
   assert.equal(may(h, t).code, 0);
   assert.equal(await t.submit(), CONFIRMATION);
@@ -97,31 +97,38 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   assert.match(J('report').stdout, /Co1 \| submitted, and the employer's page confirmed it/);
   const sent = J('sent', job.key).json;
   assert.deepEqual([sent.company, sent.outcome, sent.confirmation], ['Co1', 'sent', CONFIRMATION]);
-  assert.deepEqual(sent.fields.map((f) => [f.label, f.value, f.from]), [['Email', 'pat@example.test', 'your profile'], ['Phone', '+1 416 555 0123', 'your profile'], ['Expected signing bonus', '150000', 'your answer']]);
+  assert.deepEqual(sent.fields.map((f) => [f.label, f.value, f.from]), [['Email', 'pat@example.test', 'your profile'], ['Phone', '(416) 555-0123', 'your profile'], ['Expected signing bonus', '$150,000', 'your answer']]);
+  assert.deepEqual(sent.fields.map((f) => f.approved), [undefined, '+1 416 555 0123', '150000']);
   J('batch', 'close');
 });
 
-test('a form that shows another value is filled again once; the second time it waits for the person, who sees what the form shows', async () => {
+test('a required field left blank is filled again once; the second time the job waits for the person', async () => {
   const { form, job } = await jobOn(2);
   load([job]);
   J('batch', 'open');
   const h = nextHandout();
   const t = await fillIn(h);
-  t.set('bonus', '$15,000');
+  t.set('bonus', '');
   const first = may(h, t);
-  assert.deepEqual([first.json.why, first.json.held, first.json.fields.map((f) => [f.label, f.want, f.shown])], ['form_differs', undefined, [['Expected signing bonus', '150000', '$15,000']]]);
+  assert.deepEqual([first.json.why, first.json.held, first.json.fields.map((f) => [f.label, f.why])], ['required_blank', undefined, [['Expected signing bonus', 'blank']]]);
   assert.equal(may(h, t).json.held, 'fill_problem');
   assert.deepEqual(jobNow(job).parked.reasons, ['fill_problem']);
   assert.equal(may(h, t).code, 4, 'the step is over');
-  // a value in a field the sheet leaves empty is a no as well
-  J('unpark', job.key);
-  store.updateState((s) => { s.approvals[job.key] = { sheetHash: s.jobs[job.key].sheet.hash }; });
-  const h2 = nextHandout();
-  assert.notEqual(h2.step, h.step);
-  const t2 = await fillIn(h2);
-  t2.set('notes', 'left over from another form');
-  assert.equal(may(h2, t2).json.why, 'form_differs');
   assert.equal(form.received.length, 0);
+  J('batch', 'close');
+});
+
+test('code compares no value: the helper checks what it typed, and the record keeps what the form showed beside what was approved', async () => {
+  const { job } = await jobOn(23);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  t.set('bonus', '150000 CAD');
+  t.set('notes', 'filled in by the site');
+  assert.equal(may(h, t).code, 0);
+  const { fields } = J('sent', job.key).json;
+  assert.deepEqual(fields.slice(2).map((f) => [f.id, f.value, f.approved, f.from]), [['bonus', '150000 CAD', '150000', 'your answer'], ['notes', 'filled in by the site', undefined, 'on the form, not from your answers']]);
   J('batch', 'close');
 });
 
@@ -130,7 +137,7 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   const [A, B] = ['6f1c1a52-6a0e-4a43-9a43-0d6a2f4f1a01', '0b7e5c3e-93f4-4b53-8b7e-5d1f0c2ab902'];
   const read = [{ id: 'email', label: 'Email', value: 'pat@example.test' }];
   const sheet = { fields: [{ id: 'email', label: 'Email', value: 'pat@example.test', tag: 'fact' }] };
-  const at = (employerPosting) => (url) => checkFilled({}, { key: 'k', employerPosting, sheet, inFlight: { step: 's', tab: 't', live: [] } }, { tab: 't', url, read }).why || 'ok';
+  const at = (employerPosting) => (url) => checkFilled({ key: 'k', employerPosting, sheet, inFlight: { step: 's', tab: 't' } }, { tab: 't', url, read }).why || 'ok';
   const lever = at({ system: 'lever', token: 'alpha', jobId: A, url: `https://jobs.lever.co/alpha/${A}` });
   assert.deepEqual([`https://jobs.lever.co/alpha/${A}/apply?source=x`, `https://jobs.lever.co/beta/${B}/apply`, `https://jobs.lever.co/alpha/${B}/apply`, 'https://jobs.lever.co/alpha', 'https://example.test/apply'].map(lever), ['ok', 'other_page', 'other_page', 'other_page', 'other_page']);
   // one board, whatever case its name is written in
@@ -146,163 +153,15 @@ test('the same fields at two employers on one hiring site: only the job\'s own p
   assert.deepEqual(['https://careers.alpha.test/roles/7/apply', 'https://careers.beta.test/roles/7'].map(plain), ['ok', 'other_page']);
 });
 
-const CITY = { ...FACTS, location: 'Toronto, ON' };
-const CITY_FORM = [...FIELDS.slice(0, 2), { id: 'location', label: 'Location (City)', required: true }];
-test('a city the site writes in other words: the main session says once that it means the same, and the record shows both', async () => {
-  const { form, job } = await jobOn(23, CITY_FORM, {}, CITY);
-  load([job], { profile: { facts: CITY } });
-  J('batch', 'open');
-  // each step that ends this way gives the job back, and the next handout fills it again
-  let h;
-  let t;
-  const fillWith = async (city) => { h = nextHandout(); t = await fillIn(h); t.set('location', city); return may(h, t); };
-  const settle = (id) => J('sheet', 'same', job.key, id);
-  assert.equal(settle('location').code, 2, 'nothing to settle before a check read it');
-  const first = (await fillWith('Toronto, Ontario, Canada')).json;
-  assert.deepEqual([first.why, first.reworded, first.fields.map((f) => [f.id, f.want, f.shown])], ['form_differs', true, [['location', 'Toronto, ON', 'Toronto, Ontario, Canada']]]);
-  assert.deepEqual([jobNow(job).fillTries, jobNow(job).inFlight], [undefined, null], 'it is no fill try, and the job is free for the next handout');
-  const { hash } = jobNow(job).sheet;
-  assert.equal(settle('location').code, 0);
-  // the yes to this one text covers no other
-  assert.equal((await fillWith('Toronto, Ohio, United States')).json.reworded, true);
-  assert.equal(form.received.length, 0);
-  assert.equal((await fillWith('Toronto, Ontario, Canada')).code, 0);
-  assert.equal(jobNow(job).sheet.hash, hash, 'the person\'s yes stands');
-  const { value, shown } = J('sent', job.key).json.fields.find((f) => f.id === 'location');
-  assert.deepEqual([value, shown], ['Toronto, ON', 'Toronto, Ontario, Canada']);
-  J('batch', 'close');
-});
-
-test('the city settled on one form passes on the next one at its first check', async () => {
-  const LONG = 'Toronto, Ontario, Canada';
-  const [a, b] = [await jobOn(25, CITY_FORM, {}, CITY), await jobOn(26, CITY_FORM, {}, CITY)];
-  load([a.job, b.job], { profile: { facts: CITY } });
-  J('batch', 'open');
-  const fill = async (job) => {
-    store.updateState((s) => { s.approvals = { [job.key]: { sheetHash: s.jobs[job.key].sheet.hash } }; });
-    const h = nextHandout();
-    const t = await fillIn(h);
-    t.set('location', LONG);
-    return may(h, t);
-  };
-  assert.equal((await fill(a.job)).json.reworded, true);
-  assert.equal(J('sheet', 'same', a.job.key, 'location').code, 0);
-  assert.equal((await fill(b.job)).code, 0);
-  J('batch', 'close');
-});
-
-test('a yes to a typed answer or an approved draft covers that exact text: another one is filled again once, then waits, and no model call lets it out', async () => {
-  const WHY = 'I built payment rails for six years. Yours is the team I would like to do it with next.';
-  const rows = [
-    ['years', 'How many years of Kubernetes experience do you have?', '3', '8'],
-    ['compete', 'Are you bound by a non-compete?', 'Yes, until March 2027', 'No'],
-    ['why', 'Why us?', { answer: WHY, how: 'approved' }, 'I built payment rails for six years.'],
-    ['office', 'Which office do you prefer?', 'Toronto, ON', 'Toronto, Ontario, Canada'],
-  ];
-  for (const [i, [id, label, answer, shown]] of rows.entries()) {
-    const { form, job } = await jobOn(30 + i, [...CITY_FORM, { id, label, required: true }], { [id]: answer }, CITY);
-    load([job], { profile: { facts: CITY } });
-    store.updateState((s) => { s.settledTexts.push({ want: 'Toronto, ON', shown: 'Toronto, Ontario, Canada' }); });
-    J('batch', 'open');
-    const h = nextHandout();
-    const t = await fillIn(h);
-    t.set(id, shown);
-    const [first, second] = [may(h, t).json, may(h, t).json];
-    assert.deepEqual([first.why, first.reworded, first.fields.map((f) => [f.id, f.shown])], ['form_differs', undefined, [[id, shown]]], label);
-    assert.equal(second.held, 'fill_problem');
-    assert.equal(J('sheet', 'same', job.key, id).code, 2);
-    assert.equal(form.received.length, 0);
-    J('batch', 'close');
-  }
-});
-
-test('a person who moved: the text settled for the old city passes no more', async () => {
-  const { job } = await jobOn(28, CITY_FORM, {}, { ...FACTS, location: 'Ottawa, ON' });
-  load([job], { profile: { facts: { ...FACTS, location: 'Ottawa, ON' } } });
-  store.updateState((s) => { s.settledTexts.push({ want: 'Toronto, ON', shown: 'Toronto, Ontario, Canada' }); });
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  t.set('location', 'Toronto, Ontario, Canada');
-  assert.equal(may(h, t).json.why, 'form_differs');
-  J('batch', 'close');
-});
-
-test('a city in other words that nobody settles is a difference like any other: filled again once, then the job waits; a yes the person gives later lets it go out', async () => {
-  const { job } = await jobOn(24, CITY_FORM, {}, CITY);
-  load([job], { profile: { facts: CITY } });
-  J('batch', 'open');
-  const fillIt = async () => { const h = nextHandout(); const t = await fillIn(h); t.set('location', 'Toronto'); return () => may(h, t); };
-  assert.equal((await fillIt())().json.reworded, true);
-  const check = await fillIt();
-  assert.deepEqual([check().json, check().json].map((r) => [r.reworded, r.held]), [[undefined, undefined], [undefined, 'fill_problem']]);
-  J('unpark', job.key);
-  J('stop', job.key, '--kind', 'fill_problem'); // the main session cannot tell, and nobody is there
-  assert.deepEqual([jobNow(job).parked.reasons, J('apply', 'next').json.handouts], [['fill_problem'], []]);
-  assert.equal(J('sheet', 'same', job.key, 'location').code, 0);
-  J('unpark', job.key);
-  assert.equal((await fillIt())().code, 0);
-  J('batch', 'close');
-});
-
-test('the last check compares what was picked and typed, not how a list or an amount reads as text', async () => {
-  const TEAM = { id: 'team', label: 'Which team?', required: true, options: ['Sales, Marketing', 'Sales', 'Marketing'] };
-  const PAY = { id: 'bonus', label: 'Expected signing bonus', required: true };
-  const { job } = await jobOn(45, [TEAM, PAY], { team: 'Sales, Marketing', bonus: '150000 CAD base' }, {});
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  const shows = (over) => {
-    store.updateState((s) => { s.jobs[job.key].fillTries = null; });
-    const r = may(h, t, { read: t.read().map((f) => (f.id in over ? { ...f, value: over[f.id] } : f)) }).json;
-    return (r.fields || []).map((f) => f.id);
-  };
-  const right = { team: ['Sales, Marketing'], bonus: '$150,000 CAD base' };
-  assert.deepEqual(shows({ ...right, team: ['Sales', 'Marketing'] }), ['team'], 'two picks are not the one option that names both');
-  assert.deepEqual(shows({ ...right, team: ['Sales, Marketing', 'Sales'] }), ['team']);
-  assert.deepEqual(shows({ ...right, team: ['Sales'] }), ['team']);
-  assert.deepEqual(shows({ ...right, bonus: '150000 CAD' }), ['bonus'], 'a word the person approved is gone');
-  assert.deepEqual(shows({ ...right, bonus: '150000 CAD total' }), ['bonus']);
-  assert.equal(jobNow(job).mayAt ?? null, null);
-  assert.deepEqual(shows(right), [], 'the same answers in the form\'s own format');
-  assert.ok(jobNow(job).mayAt);
-  J('batch', 'close');
-});
-
-test('a box the page filled itself and the helper did not mention is a no', async () => {
-  const { form, job } = await jobOn(21);
-  load([job]);
-  J('batch', 'open');
-  const h = nextHandout();
-  const t = await fillIn(h);
-  t.set('notes', 'read from the resume by the site');
-  assert.deepEqual(may(h, t, { read: t.read().filter((f) => f.id !== 'notes') }).json.fields.map((f) => [f.id, f.why]), [['notes', 'not read back']]);
-  assert.equal(form.received.length, 0);
-  t.set('notes', '');
-  assert.equal(may(h, t).code, 0);
-  J('batch', 'close');
-});
-
-test('the form as the page script gives it: long texts, picks, ticks, a file and the parts of a date are read as they stand, and what nobody read is a no', async () => {
+test('the form as the page script gives it: a required field with no text, no pick, no tick or no file is blank, and one that nobody read is named as that', async () => {
   const { readBack } = await import(`${S}sends.mjs`);
   const { fields: read } = fixture('read-form-output.json');
   const row = (id) => read.find((r) => r.id === id);
-  const value = { phone: '+1 416 555 0123', visa: 'No', lang: 'French', why: row('why').value.join(''), truth: 'checked', resume: '<resume>' };
-  const sheet = { fields: [...['email', 'phone', 'office', 'visa', 'lang', 'why', 'truth', 'resume'].map((id) => ({ id, label: row(id).label, value: value[id] || row(id).value, tag: id === 'truth' ? 'ack' : 'answer', ...(id === 'phone' ? { kind: 'phone' } : {}) })),
-    { id: 'start', label: 'When can you start?', value: 'March 2027', kind: 'date', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] }] };
-  const live = ['news', 'letter', 'source', 'notes'].map(row);
-  const wrong = (now = {}) => readBack(sheet, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r)), { file: { name: 'Pat-Resume.pdf' }, live }).fields.map((f) => [f.id, f.why]);
-  // the script gives no value for a file box or a drawn dropdown that holds none: the helper looks at those
-  assert.deepEqual(wrong(), [['letter', 'not read back'], ['source', 'not read back']]);
-  const looked = { letter: '', source: '' };
-  assert.deepEqual(wrong(looked), []);
-  for (const [id, v] of Object.entries({ visa: ['Yes'], lang: ['German', 'French'], why: [row('why').value[0]], truth: false, news: true, notes: 'typed by the site', email: null })) assert.deepEqual(wrong({ ...looked, [id]: v }).map((f) => f[0]), [id]);
-  assert.deepEqual(wrong({ ...looked, start_y: '2026' }), [['start', 'the form shows another value']]);
-  // a file box holds the staged file and no other, also when the helper read its name from the page
-  for (const files of [['Other.pdf'], ['old-Pat-Resume.pdf'], ['Pat-Resume.pdf', 'Pat-Cover.pdf'], [], '']) assert.deepEqual(wrong({ ...looked, resume: files }).map((f) => f[0]), ['resume'], JSON.stringify(files));
-  assert.deepEqual(wrong({ ...looked, resume: 'Pat-Resume.pdf' }), []);
-  assert.deepEqual(wrong({ ...looked, letter: ['Pat-Resume.pdf'] }).map((f) => f[0]), ['letter'], 'nothing goes into a second file box');
+  const sheet = { fields: ['email', 'phone', 'office', 'visa', 'lang', 'why', 'truth', 'resume'].map((id) => ({ id, label: row(id).label, value: 'x', required: id !== 'lang' })) };
+  const blank = (now = {}) => readBack(sheet, read.map((r) => (r.id in now ? { ...r, value: now[r.id] } : r))).blank.map((f) => [f.id, f.why]);
+  assert.deepEqual(blank(), [], 'the optional cover letter and source, which the script could not read, stop nothing');
+  assert.deepEqual(blank({ email: '', visa: [], truth: false, resume: [], lang: [] }), [['email', 'blank'], ['visa', 'blank'], ['truth', 'blank'], ['resume', 'blank']]);
+  assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
 });
 
 test('a question that comes up after the live check: a blank one that the form requires is not sent, and the next live check asks for it; an optional one stays blank', async () => {
@@ -315,8 +174,6 @@ test('a question that comes up after the live check: a blank one that the form r
   const no = may(h, t);
   assert.deepEqual([no.code, no.json.fields.map((f) => f.id)], [4, ['month']]);
   assert.match(no.json.next, /check the live form again/);
-  // the same with no mark that anyone saw
-  assert.deepEqual(may(h, t, { read: t.read().map(({ required, ...f }) => (f.id === 'month' ? f : { ...f, required })) }).json.fields.map((f) => f.id), ['month']);
   assert.equal(form.received.length, 0);
   J('batch', 'close');
   const { form: form2, job: job2 } = await jobOn(41);
@@ -355,14 +212,9 @@ test('a control that the page gives no id, or another id than the board\'s list,
   J('batch', 'close');
 });
 
-test('a question that changed on the page under the same id is not the one that was answered, also when one sign is all that changed', async () => {
-  const { readBack } = await import(`${S}sends.mjs`);
-  const sheet = { fields: [{ id: 'q1', label: 'Years of C++ experience?', value: '8', tag: 'answer' }] };
-  const ok = (label) => readBack(sheet, [{ id: 'q1', label, value: '8' }]).ok;
-  assert.deepEqual(['Years of C++ experience *', 'Years of C# experience?'].map(ok), [true, false]);
-});
-
-test('the country picker of a phone, which the site sets from the number: the number\'s own code goes out with the yes on file and into the record, anything else never', async () => {
+test('the country picker of a phone is part of the number: nobody is asked about it, and a required one left blank stops the send', async () => {
+  const { buildSheet } = await import(`${S}sheet.mjs`);
+  assert.deepEqual(buildSheet({ job: { key: 'k' }, questions: [{ id: 'country', label: 'Country', required: true, kind: 'phone_country' }], profile: {}, answers: [] }).unanswered, [], 'a first read that names it asks nothing');
   const { form, job } = await jobOn(25);
   form.fields = [FIELDS[0], { id: 'country', label: 'Country', parent: 'Phone', required: true }, ...FIELDS.slice(1)];
   load([job]);
@@ -370,21 +222,9 @@ test('the country picker of a phone, which the site sets from the number: the nu
   const h = nextHandout();
   const t = await fillIn(h, { live: (f) => (f.id === 'country' ? { ...f, kind: 'phone_country' } : f) });
   assert.equal(t.hash, h.sheetHash, 'the sheet is the one the person said yes to');
-  const read = (country) => t.read().map((f) => (f.id === 'country' ? { ...f, value: country } : f));
-  const { readBack } = await import(`${S}sends.mjs`);
-  const { buildSheet } = await import(`${S}sheet.mjs`);
-  assert.deepEqual(buildSheet({ job: { key: 'k' }, questions: [{ id: 'country', label: 'Country', required: true, kind: 'phone_country' }], profile: {}, answers: [] }).unanswered, [], 'a first read that names it asks nothing');
-  const { live } = jobNow(job).inFlight;
-  const ok = (country) => readBack(job.sheet, read(country), { live }).ok;
-  assert.deepEqual(['+1', 'Canada +1', 'Canada (+1)'].map(ok), [true, true, true]);
-  // "Canada" with no code is what a question about where they live shows, so a wrong reading of one never passes
-  assert.deepEqual(['Canada', '+44', 'Canada +44', ''].map(ok), [false, false, false, false]);
-  assert.deepEqual(may(h, t, { read: read('+44') }).json.fields.map((f) => [f.id, f.want]), [['country', 'the country code of +1 416 555 0123']]);
-  // a number shown without its code: only the code that the picker shows may be missing
-  const uk = (country, number) => readBack({ fields: [{ id: 'phone', label: 'Phone', value: '+44 20 7946 0958', kind: 'phone' }] }, [{ id: 'phone', label: 'Phone', value: number }, { id: 'country', label: 'Country', value: country }], { live: live.filter((f) => f.id === 'country') }).ok;
-  assert.deepEqual([uk('United Kingdom +44', '020 7946 0958'), uk('United Kingdom +44', '07946 0958'), uk('+1', '020 7946 0958')], [true, false, false]);
-  assert.equal(may(h, t, { read: read('+1') }).code, 0);
-  assert.deepEqual(J('sent', job.key).json.fields.filter((f) => f.id === 'country'), [{ id: 'country', label: 'Country', value: '+1', from: 'the country code of your phone number' }]);
+  assert.deepEqual(may(h, t).json.fields.map((f) => f.id), ['country']);
+  t.set('country', 'Canada +1');
+  assert.equal(may(h, t).code, 0);
   J('batch', 'close');
 });
 
@@ -394,7 +234,7 @@ const TWICE = (ids) => [
   { ...(ids ? { id: 'q1b' } : {}), label: 'If yes, please explain', parent: 'Have you worked here before?', required: true },
   { ...(ids ? { id: 'q2b' } : {}), label: 'If yes, please explain', parent: 'Do you know anyone here?', required: true },
 ];
-test('two fields with one name: with the page\'s own ids each gets its own answer, and a mix-up is a no; without ids the form waits for the person', async () => {
+test('two fields with one name: with the page\'s own ids each gets its own answer; without ids the form waits for the person', async () => {
   const answers = { q1: 'Yes', q1b: 'An internship in 2024.', q2b: 'Sam, from school.' };
   const { form, job } = await jobOn(3, TWICE(true), answers);
   load([job]);
@@ -403,8 +243,6 @@ test('two fields with one name: with the page\'s own ids each gets its own answe
   const t = await fillIn(h);
   const right = t.read();
   assert.deepEqual(right.slice(2).map((f) => f.value), ['An internship in 2024.', 'Sam, from school.']);
-  // the first one wrong and the last one right passed before
-  assert.deepEqual(may(h, t, { read: right.map((f) => (f.id === 'q1b' ? { ...f, value: 'Sam, from school.' } : f)) }).json.fields.map((f) => f.id), ['q1b']);
   assert.equal(may(h, t).code, 0);
   await t.submit();
   assert.deepEqual([form.received.length, form.received[0].q1b, form.received[0].q2b], [1, 'An internship in 2024.', 'Sam, from school.']);
@@ -631,7 +469,7 @@ test('an application that went out with no passed check stops all sending until 
   J('batch', 'close');
 });
 
-test('"Submit it now" on a filled form: the same tab is read back again, and one that changed since is not sent', async () => {
+test('"Submit it now" on a filled form: the same tab is read back again, and one with a required field that is blank by now is not sent', async () => {
   const { form, job } = await jobOn(18);
   load([job]);
   assert.equal(J('fillonly', job.key, 'on').code, 0);
@@ -647,11 +485,11 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   assert.equal(J('approve', job.key, '--submit-now').code, 0);
   const h2 = nextHandout();
   assert.deepEqual([h2.submit, h2.tab], [true, t.id]);
-  t.set('email', 'typed-over@example.test');
+  t.set('email', '');
   const live = runJobs(home, ['sheet', 'check', h2.key, '--live', '-', '--step', h2.step, '--tab', t.id], { input: JSON.stringify(t.live()) });
   assert.equal(live.code, 0, live.stdout);
   const t2 = { ...t, hash: h2.sheetHash };
-  assert.deepEqual(may(h2, t2).json.fields.map((f) => [f.id, f.shown]), [['email', 'typed-over@example.test']]);
+  assert.deepEqual(may(h2, t2).json.fields.map((f) => f.id), ['email']);
   t.set('email', 'pat@example.test');
   assert.equal(may(h2, t2).code, 0);
   await t.submit();
@@ -680,7 +518,7 @@ test('a form the person submits: the record says what was filled, and that it we
   for (const { job } of [a, b]) {
     assert.equal(J('submitted', job.key).code, 0);
     const rec = J('sent', job.key).json;
-    assert.deepEqual([rec.outcome, rec.fields.find((f) => f.id === 'bonus').value], ['sent', '150000']);
+    assert.deepEqual([rec.outcome, rec.fields.find((f) => f.id === 'bonus').value], ['sent', '$150,000']);
   }
   assert.equal(store.loadState().sendPause, null);
 });

@@ -128,7 +128,7 @@ export const ALL_LINE = 'That is the short report. `J report --all`, or ask for 
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
-const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from})`);
+const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from})`);
 const SENT_ALL = 'Under each application sent since your last report are the values I chose or wrote. Ask what an application said, and I show every field.';
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 
