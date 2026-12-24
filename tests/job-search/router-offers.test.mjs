@@ -171,6 +171,23 @@ test('a charge the receipt confirms is recorded once, also when the search is he
   assert.deepEqual(await spent({ status: 'native', reason: 'ran out of time', routingPaymentSent: true }), [], 'no receipt: the amount is unknown');
 });
 
+test('a busy CLI that paid nothing leaves the job for the next round, which finds the contact', async () => {
+  const busy = { status: 'native', reason: 'The fee could not be paid in time (another routing payment was in progress). Nothing was routed and no service was paid.' };
+  // The answer can come to the query, where it is asked again in the round, or to the run, which is sent once.
+  for (const [first, asked] of [[[PEOPLE_OFFER, PEOPLE_READ, busy], 3], [[busy, busy, busy], 3]]) {
+    reset({ contactTitles: ['Engineering Manager'] });
+    store.updateState((s) => { s.contactsRequested = ['j1']; });
+    const round = async (answers) => {
+      const f = fake(answers);
+      const client = new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300, contentionRetry: 5 } });
+      await routeContacts({ keys: ['j1'], profile: {}, client, fetch: noPage });
+      return { calls: f.calls().length, contacts: (store.loadState().contacts.j1 || []).map((c) => c.name) };
+    };
+    assert.deepEqual(await round(first), { calls: asked, contacts: [] });
+    assert.deepEqual(await round([PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]), { calls: 3, contacts: ['Ana Example'] });
+  }
+});
+
 // The profile read, the "also worked at" searches and the X event posts hand their result to no ingestion step.
 const byArgs = () => {
   const ops = { people: [PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)], 'read the': [offer('anyapi-linkedin-profile', {}), read('anyapi-linkedin-profile', { url: { type: 'string' } }, ['url']), ran('anyapi-linkedin-profile', PERSON)], posts: [offer('x-post-search', {}), X_READ, ran('x-post-search', TWEETS)] };

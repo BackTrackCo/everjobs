@@ -165,7 +165,7 @@ export async function routeContacts({ keys, profile, fetch, client = new RouterC
             log.push({ job: need.jobKey, ok: true, contacts: out.contacts, searchedBy: need.fields.website ? 'website' : 'name and city' });
           } else {
             hold(r, now, { clock: false });
-            updateState((s) => { if (s.jobs[need.jobKey]) { (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
+            updateState((s) => { if (s.jobs[need.jobKey]) { if (!r.busy) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
             log.push({ job: need.jobKey, ok: false, status: r.status });
           }
         }
