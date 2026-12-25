@@ -177,9 +177,9 @@ export function partMonths(part, state, profile, overlay, now = Date.now()) {
   const month = (p, o) => runningMonth(state, p, o, now);
   const withPositions = (v) => ({ ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'period_max'), { id: 'part', effect: 'period_max', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] });
   if (part === 'frequency') return ['daily', 'every_180m', 'twice_daily', 'weekly'].map((f) => month({ ...profile, frequency: f }, overlay));
-  if (part === 'contacts') return [WEEKLY_CONTACTS, 16, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
+  if (part === 'contacts') return [WEEKLY_CONTACTS, 10, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
   if (part === 'events') return [true, false].map((v) => month({ ...profile, events: v }, overlay));
-  if (part === 'positions') return [{ catchUp: 24, perRound: 8 }, { catchUp: 40, perRound: 16 }, { catchUp: 80, perRound: 24 }, 'none'].map((v) => month(profile, withPositions(v)));
+  if (part === 'positions') return [{ catchUp: 20, perRound: 5 }, { catchUp: 40, perRound: 10 }, { catchUp: 80, perRound: 20 }, 'none'].map((v) => month(profile, withPositions(v)));
   return null;
 }
 export const perCallCommand = (usd) => `${cliName()} config set maxAutoSpend ${usd}`;

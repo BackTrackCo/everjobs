@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Work permission and the office are asked once each, and every form is answered for its job's place. A field nobody has read goes to the writer before you are asked. Say "write it" to a written question to get a draft for your yes.
+- With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
 - A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
@@ -15,7 +17,6 @@
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
 - Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words, says which one it took, and asks only when it is unclear.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
-- Work permission and the office are asked once each, and every form is answered for its job's place. A field nobody has read goes to the writer before you are asked. Say "write it" to a written question to get a draft for your yes.
 
 ## 0.1.0
 
