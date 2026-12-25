@@ -152,7 +152,7 @@ const wk = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 
 test('J work --commit batches up to five gated employer items per agent, with the live lookup gate', async () => {
   const jobs = Array.from({ length: 11 }, (_, i) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, employerPosting: null, status: 'reviewed', mark: 'fit', fit: 90, company: `Co${i}`, employerWebsite: `co${i}.test` }));
-  store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, tenjin: { status: 'ready' } }); for (const j of jobs) s.jobs[j.key] = j; });
+  store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] }, tenjin: { status: 'ready' }, start: { firstAt: new Date().toISOString() } }); for (const j of jobs) s.jobs[j.key] = j; });
   const plain = runJobs(home, ['work']);
   assert.equal(plain.json.calls, undefined);
   const r = runJobs(home, ['work', '--commit']);

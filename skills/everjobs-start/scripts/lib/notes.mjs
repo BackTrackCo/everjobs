@@ -38,9 +38,7 @@ export const NOTES = [
     'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
   { id: 9, lines: [
-    'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
-    'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
   ] },
   { id: 10, lines: [
     'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
@@ -49,6 +47,11 @@ export const NOTES = [
     `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
   { id: 11, lines: [
+    'With no saved job count, I look for up to 20 jobs in the first round and 5 each round after that. If you saw 24 and 8 before, that default is 20 and 5 again. These numbers also limit how many applications I can send automatically. A number you saved, or your choice of no limit, stays in place.',
+    'Hiring managers start at your 5 best jobs each week. If you saw 8 before, that default is 5 again. A weekly number that is already saved stays, also an 8 I saved for you as the default. Tell me the number you want to change it.',
+    'I still apply in sets of 8, best first.',
+  ] },
+  { id: 12, lines: [
     'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply to a job I saved earlier, I read it again with your words.',
     'If I send automatically for you, I now do it while we talk too, not only when you are away. Say "pause" to stop, or "show me every one first" to go back to a yes for each.',
     'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',

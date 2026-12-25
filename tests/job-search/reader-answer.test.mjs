@@ -235,18 +235,18 @@ test('the jobs on hand for the number they asked for: one to see counts; one tha
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
 });
 
-test('24 strong jobs on hand meet a need of 24, and the round is still offered with the counts by action: only their words say if those are the goal', () => {
+test('20 strong jobs on hand meet a need of 20, and the round is still offered with the counts by action: only their words say if those are the goal', () => {
   const seed = (counts) => {
-    start('Just show me 24 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
+    start('Just show me 20 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
     const jobs = Object.entries(counts).flatMap(([action, n]) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${action}${i}`, company: `${action}${i}`, status: 'reviewed', fit: 92, mark: 'fit', action })));
     store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
     const { number, need, byAction } = J('search', 'facts').json.need;
     return { number, need, byAction, listed: J('work').json.items.some((i) => i.reason === 'search_due') };
   };
-  assert.deepEqual(seed({ show: 24 }), { number: 24, need: 0, byAction: { show: 24 }, listed: true });
-  assert.deepEqual(seed({ prepare: 24 }), { number: 24, need: 0, byAction: { prepare: 24 }, listed: true });
-  assert.deepEqual(seed({ show: 10, prepare: 4, send: 6 }), { number: 24, need: 4, byAction: { show: 10, prepare: 4, send: 6 }, listed: true });
-  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: true });
+  assert.deepEqual(seed({ show: 20 }), { number: 20, need: 0, byAction: { show: 20 }, listed: true });
+  assert.deepEqual(seed({ prepare: 20 }), { number: 20, need: 0, byAction: { prepare: 20 }, listed: true });
+  assert.deepEqual(seed({ show: 8, prepare: 2, send: 6 }), { number: 20, need: 4, byAction: { show: 8, prepare: 2, send: 6 }, listed: true });
+  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 20, need: 0, byAction: { prepare: 14, send: 10 }, listed: true });
 });
 
 test('a person who only wants to find jobs gets the list with links: no form, no question and no page until they pick one', () => {
@@ -284,8 +284,8 @@ test('a round that the parent ends with no search is over for its period only, a
   const day = 86400000;
   const last = new Date(Date.now() - 9 * day).toISOString();
   for (const tenjin of [true, false]) {
-    start('Just show me 24 strong matches.', {}, profile);
-    const jobs = Array.from({ length: 24 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, company: `Co${i}`, status: 'reviewed', fit: 92, mark: 'fit', action: 'show' }));
+    start('Just show me 20 strong matches.', {}, profile);
+    const jobs = Array.from({ length: 20 }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${i}`, company: `Co${i}`, status: 'reviewed', fit: 92, mark: 'fit', action: 'show' }));
     store.updateState((s) => {
       s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j]));
       s.routed = { ...s.routed, lastSearchAt: last };

@@ -29,10 +29,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^24 now, 8 each round$/ : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^20 now, 5 each round$/ : /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['24 now, 8 each round', '40 now, 16 each round', '80 now, 24 each round', 'As many as possible']);
+  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
@@ -132,16 +132,16 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('a named no limit lifts the limit; no rule is the default of 24 now and 8 a round', () => {
+test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
   const s = stateOf(readyJobs(25));
   s.start = { firstAt: new Date(NOW).toISOString() };
-  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 24);
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
   for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 24);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });
@@ -193,9 +193,9 @@ test('the positions question has four options, each with its numbers in words; A
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  assert.match(opts[0].description, /twenty-four jobs.*eight new jobs in each round/);
-  assert.match(opts[1].description, /forty jobs.*sixteen new jobs in each round/);
-  assert.match(opts[2].description, /eighty jobs.*twenty-four new jobs in each round/);
+  assert.match(opts[0].description, /twenty jobs.*five new jobs in each round/);
+  assert.match(opts[1].description, /forty jobs.*ten new jobs in each round/);
+  assert.match(opts[2].description, /eighty jobs.*twenty new jobs in each round/);
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
