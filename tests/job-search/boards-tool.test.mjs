@@ -679,6 +679,35 @@ test('a title word matches with hyphens and spaces left out on both sides, in th
   assert.equal(bs.rowMatches(row('Front-end Developer'), bs.parseWords({ title: ['backend'] })), false);
 });
 
+test('a title word starts a word of the title, or its first word ends one, so it does not match across words or in the middle of one', () => {
+  const has = (word, title) => {
+    const w = bs.parseWords({ title: [word] });
+    const live = bs.jobMatches({ title, remote: false }, w);
+    assert.equal(bs.rowMatches({ title, company: 'C', location: 'Berlin', country: '', remote: false, stale: false }, w), live, `the index row and the live read agree: ${word} in ${title}`);
+    return live;
+  };
+  const yes = [
+    // hyphens and spaces left out on both sides
+    ['backend', 'Back-End Engineer'], ['backend', 'Back End Engineer'], ['back end', 'Backend Engineer'],
+    // the start of a title word is enough
+    ['engineer', 'Engineering Manager'], ['engineer', 'Software Engineers'],
+    // punctuation starts a word, also in a search word
+    ['sre', 'Sr. SRE/DevOps'], ['devops', 'Sr. SRE/DevOps'], ['sre', 'Engineer (SRE)'], ['(sre', 'Engineer (SRE)'], ['.net', 'Senior .NET Developer'], ['c++', 'C++ Developer'],
+    // the end of a title word
+    ['ops', 'Devops Engineer'], ['ops', 'DEVOPS LEAD'], ['admin', 'Sysadmin'], ['vp', 'SVP, Sales'], ['security', 'Cybersecurity Analyst'], ['security engineer', 'Cybersecurity Engineer'],
+    // a lower case letter before an upper case one starts a word
+    ['sec', 'DevSecOps Engineer'],
+    // no spaces between words
+    ['ai', '生成AI活用エンジニア'],
+  ];
+  const no = [
+    ['sre', 'Sales Representative'], ['sre', 'Account Executive, US Remote'], ['sre', 'Analyst, Accounts Receivable'],
+    ['rust', 'Trusted Partner Lead'], ['ops', 'Top Secret Cleared Engineer'], ['system', 'Ecosystems Manager'], ['ml', 'Team Lead'], ['ai', 'Retail Associate'],
+  ];
+  for (const [word, title] of yes) assert.equal(has(word, title), true, `${word} is in ${title}`);
+  for (const [word, title] of no) assert.equal(has(word, title), false, `${word} is not in ${title}`);
+});
+
 test('every board job keeps every place its board lists, the review reads them all, and a hybrid Ashby job is not remote', () => {
   const box = bs.parseWords({ title: ['engineer'], remote: true });
   // a list of places: the review sees "Remote, US", not only the first place
