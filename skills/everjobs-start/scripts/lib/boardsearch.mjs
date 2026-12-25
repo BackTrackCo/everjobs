@@ -253,9 +253,10 @@ export async function pool(items, size, fn) {
 export const DROPPED_KEEP = 50;
 
 // Reads one board and filters it at once, so memory holds only the matching jobs and never the whole list of the board.
-async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
+async function readOneBoard(b, { w, eff, overlay, fetch, now, saved }) {
   const res = await fetchBoard(b, fetch);
-  if (!res.ok) return { b, ok: false, reason: res.reason, take: [], dropped: [] };
+  const facts = factsOf(b, res, saved);
+  if (!res.ok) return { b, ok: false, facts, reason: res.reason, take: [], dropped: [] };
   const hits = res.jobs.filter((j) => !isFakeJob(j) && jobMatches(j, w));
   const mine = [];
   const dropped = [];
@@ -265,7 +266,7 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
     mine.push({ ...j, warnings: screen.warnings });
   }
   const take = mine.sort((a, c) => Date.parse(c.posted || 0) - Date.parse(a.posted || 0));
-  return { b, ok: true, open: res.jobs.length, matched: hits.length, take, dropped };
+  return { b, ok: true, facts, open: res.jobs.length, matched: hits.length, take, dropped };
 }
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
@@ -293,6 +294,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   const was = new Map(boardsOf(state).filter((b) => b.lastRead && b.lastWordsKey === readKey).map((b) => [boardId(b), Date.parse(b.lastRead)]));
   const todo = skipReadSince === null ? all : all.filter((b) => !(was.get(boardId(b)) >= skipReadSince));
   const skipped = all.length - todo.length;
+  const saved = savedOnBoards(state);
   const counts = [];
   const unread = [];
   const dropped = [];
@@ -301,10 +303,10 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   let noMatch = 0;
   let read = 0;
   for (let i = 0; i < todo.length; i += batchSize) {
-    const results = await pool(todo.slice(i, i + batchSize), READ_AT_ONCE, (b) => readOneBoard(b, { w, eff, overlay, fetch, now }));
+    const results = await pool(todo.slice(i, i + batchSize), READ_AT_ONCE, (b) => readOneBoard(b, { w, eff, overlay, fetch, now, saved }));
     const part = { at, words: w, jobs: [], entries: [] };
     for (const r of results) {
-      part.entries.push({ b: r.b, ok: r.ok });
+      part.entries.push({ b: r.b, ok: r.ok, facts: r.facts });
       if (!r.ok) { unread.push({ board: `${r.b.ats}:${r.b.token}`, from: r.b.from, reason: r.reason }); continue; }
       read++;
       droppedTotal += r.dropped.length;
@@ -322,11 +324,74 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   };
 }
 
+// ---- what a board says about the saved jobs ------------------------------------------------------------------------------------
+// Facts only, for the stale check (work.mjs): listed today, not listed, or the board could not be read, and today's text when it differs
+// from the saved one. It changes no status, score or hash. A failed or empty read is `unread`, never `not_listed` (fetchBoard gives
+// both as not ok).
+export function boardRefOf(job) {
+  const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
+  const ep = job.employerPosting;
+  const [ats, token] = String(job.board || '').split(':');
+  return (ep && ref(ep.system, ep.token, ep.jobId, ep.url)) || ref(ats, token, job.sourceId, job.url);
+}
+const boardKey = (b) => boardId(b).toLowerCase();
+// The saved jobs that are still live, by board.
+export function savedOnBoards(state) {
+  const by = new Map();
+  for (const j of Object.values(state.jobs || {})) {
+    const r = graph().terminal.includes(j.status) ? null : boardRefOf(j);
+    if (r) by.set(boardKey(r), [...(by.get(boardKey(r)) || []), { key: j.key, jobId: r.jobId }]);
+  }
+  return by;
+}
+// One read of one board as facts for the saved jobs on it. Only the jobs known before the read get a fact, so a job stored while the
+// board was read is never called "not listed".
+function factsOf(b, res, saved) {
+  const listed = new Map((res.ok ? res.jobs : []).map((j) => [String(j.sourceId).toLowerCase(), j.desc || '']));
+  return (saved.get(boardKey(b)) || []).map(({ key, jobId }) => {
+    const id = jobId.toLowerCase();
+    return { key, says: !res.ok ? 'unread' : listed.has(id) ? 'listed' : 'not_listed', ...(listed.get(id) ? { text: listed.get(id) } : {}) };
+  });
+}
+// `listed` is what the last good read said. A job that was off its board and is on it again is counted in `relisted`: that is news for a
+// job that was called stale (work.mjs inputsHash).
+export function recordBoardFacts(state, facts, at) {
+  for (const f of facts || []) {
+    const job = state.jobs[f.key];
+    if (!job) continue;
+    const { text, ...was } = job.boardSays || {};
+    const now = { ...was, at, says: f.says };
+    if (f.says !== 'unread') {
+      if (f.says === 'listed' && was.listed === false) now.relisted = (was.relisted || 0) + 1;
+      now.listed = f.says === 'listed';
+      if (now.listed) now.listedAt = at;
+      if (f.text && f.text !== job.desc) now.text = f.text;
+    }
+    job.boardSays = now;
+  }
+}
+// The boards of these jobs, each read once in a period (`since` is its start), at most READ_AT_ONCE at a time. Free requests.
+export async function readBoardFacts({ keys, fetch, since, load, update, now = Date.now() }) {
+  const state = load();
+  const boards = new Map();
+  for (const k of keys) {
+    const job = state.jobs[k];
+    const r = job && boardRefOf(job);
+    if (r && !(Date.parse((job.boardSays || {}).at) >= since)) boards.set(boardKey(r), r);
+  }
+  if (!boards.size) return 0;
+  const saved = savedOnBoards(state);
+  const facts = await pool([...boards.values()], READ_AT_ONCE, async ({ ats, token, region }) => factsOf({ ats, token, region }, await fetchBoard({ ats, token, region, name: '' }, fetch), saved));
+  update((s) => recordBoardFacts(s, facts.flat(), new Date(now).toISOString()));
+  return boards.size;
+}
+
 // Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
   const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep' })), part.at);
   const list = boardsOf(state);
-  for (const { b, ok } of part.entries) {
+  for (const { b, ok, facts } of part.entries) {
+    recordBoardFacts(state, facts, part.at);
     const have = list.find((x) => boardId(x) === boardId(b));
     if (have) { if (ok) { have.lastRead = part.at; have.lastWordsKey = wordsKey(part.words); } } else list.push({ name: b.name, ats: b.ats, token: b.token, region: b.region || 'us', from: b.from, lastRead: ok ? part.at : null, ...(ok ? { lastWordsKey: wordsKey(part.words) } : {}) });
   }
