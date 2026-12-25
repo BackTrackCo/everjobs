@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { handOut, lastCheck, mkJob, noReferrals, partId, runJobs, testFormSeen, tmpHome, wantsNow } from './helpers/env.mjs';
+import { handOut, lastCheck, mkJob, noReferrals, partId, runJobs, testFormSeen, tmpHome, wantsNow, searched } from './helpers/env.mjs';
 
 // The pay on a form: the writer picks it from the person's note and the posting. Code compares it only with what the writer did not write.
 const home = tmpHome();
@@ -60,7 +60,7 @@ beforeEach(() => {
   fs.mkdirSync(path.dirname(profileFile), { recursive: true });
   fs.writeFileSync(profileFile, JSON.stringify({ applyMode: 'attended', facts: { first_name: 'Ada' }, resumeText: 'Ada, engineer', search: { role: 'engineer', places: ['Toronto'] } }));
   prefs.setNote(NOTE);
-  store.updateState((s) => { noReferrals(s); });
+  store.updateState((s) => { noReferrals(s); searched(s); });
 });
 
 test('each form gets the pay the writer picked for it, and the card says why; nothing is kept that a next form could take it from', () => {

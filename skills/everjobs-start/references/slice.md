@@ -32,7 +32,7 @@ The score is your whole judgment of the job, with no mark beside it: code reads 
 - **50 to 64:** one doubt that the text shows against what the person asks (the level one step from the person's level, or a remote job listed in another country whose text does not name the person's country), or two small doubts of the kinds above. Such a job is `possible`, with its doubts in `line`: the person decides.
 - **Below 50:** three or more doubts that the text shows, or one condition of the person that the text shows is probably not met. A condition that the text does not show is not a doubt that counts toward `no`. Such a job is `no`, unless the note says the person wants it.
 
-Besides the jobs the person kept at the pick, an unattended submit goes only to a `fit` job, so give 75 or more only when the work, the level and the place match and the text shows them.
+Besides the jobs the person named, an unattended submit goes only to a `fit` job, so give 75 or more only when the work, the level and the place match and the text shows them.
 
 ## Place verdict and contact titles
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, searched } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -151,6 +151,9 @@ test('J search round --done closes the free search for the period', () => {
   store.updateState((s) => { s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); });
   const due = () => (J('work').json.items || []).some((i) => i.reason === 'search_due');
   assert.equal(due(), true);
+  assert.equal(J('search', 'round', '--done').code, 4, 'a round in which no source answered stays open');
+  assert.equal(due(), true);
+  store.updateState((s) => ss.sourceAnswered(s));
   const done = J('search', 'round', '--done');
   assert.equal(done.code, 0, done.stdout);
   assert.equal(due(), false, 'closed');
@@ -165,10 +168,10 @@ test('"Remote (India)" and "Remote - North America" reach the review: the sweep 
 });
 
 // ---- review round: each finding has its behaviour test --------------------------------------------------------------------------
-test('a merged page says where the full list of companies is, and after-pick asks for the same call again', () => {
+test('a merged page says where the full list of companies is, and the ready card asks for the same call again', () => {
   reset();
   for (let n = 1; n <= 6; n++) openJob(n, `Company ${n} Placeholder`, `Have you ever worked at Company ${n} Placeholder?`);
-  for (const kind of ['facts', 'after-pick']) {
+  for (const kind of ['facts', 'ready-card']) {
     const g = J('ask', kind);
     assert.equal(g.code, 0, g.stdout.slice(0, 300));
     assert.ok(Array.isArray(g.json.group), `${kind} returns the group step`);
@@ -218,15 +221,16 @@ test('saved demographic words are offered for an optional field and hold nothing
   assert.equal(b.json.eeoMissing, false, 'it holds nothing');
 });
 
-test('the free round is not due while the person has all the jobs they need waiting', () => {
+test('the free round is due in each period, however many jobs wait, and not again after it ran', () => {
   const st = freeState();
   for (let k = 0; k < 25; k++) {
     const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 500}`, status: 'reviewed', fit: 90, verifiedAt: new Date(NOW).toISOString() });
     st.jobs[j.key] = j;
   }
-  assert.equal(ss.needOf(st, person, empty, NOW).need, 0);
-  assert.equal(work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due'), false);
-  assert.equal(work.buildWorkList(freeState(), empty, NOW, person).items.some((i) => i.reason === 'search_due'), true, 'with none waiting it is due');
+  const due = () => work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due');
+  assert.equal(due(), true);
+  searched(st, person.frequency || 'daily', NOW);
+  assert.equal(due(), false);
 });
 
 test('J retry clears only the held line of its own job, also when two stopped jobs share a company', () => {

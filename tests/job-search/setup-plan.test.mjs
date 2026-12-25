@@ -32,27 +32,20 @@ test('--no-limit records period_max none, a skipped question records nothing, a 
   assert.equal(skip, 'skip');
 });
 
-test('needOf: an explicit none gives sizeFrom all and no number; a skip keeps 20 and 5; a number wins', () => {
-  const st = store.emptyState();
-  const all = ss.needOf(st, profile, rule('none'), NOW);
-  assert.equal(all.sizeFrom, 'all');
-  assert.equal(all.number, null);
-  assert.equal(all.need, Number.POSITIVE_INFINITY);
-  assert.equal(ss.needOf(st, profile, empty, NOW).sizeFrom, 'recommended');
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW).sizeFrom, 'number');
+test('the most for a round: none is no limit, no rule is 5, a number wins, and a first-round number counts once', () => {
   assert.equal(ap.periodLimit(rule('none')), null, 'applying has no cap');
-  assert.equal(ss.needOf(st, profile, rule({ catchUp: null, perRound: 'none', at: new Date(NOW).toISOString() }), NOW).sizeFrom, 'all');
-  assert.equal(ss.needOf(st, profile, rule({ catchUp: 50, perRound: 'none', at: new Date(NOW).toISOString() }), NOW).number, 50, 'the catch-up round keeps its number');
+  assert.equal(ap.periodLimit(empty, { now: NOW }), 5);
+  assert.equal(ap.periodLimit(rule(20)), 20);
+  assert.equal(ap.periodLimit(rule({ catchUp: null, perRound: 'none', at: new Date(NOW).toISOString() }), { now: NOW }), null);
+  assert.equal(ap.periodLimit(rule({ catchUp: 50, perRound: 'none', at: new Date(NOW).toISOString() }), { now: NOW }), 50, 'the first round keeps its number');
 });
 
-test('J search facts prints need null and the stop rule for all', () => {
+test('J search facts gives the period and no number of jobs to search for', () => {
   J('profile', 'set', JSON.stringify(profile));
   J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit');
-  const n = J('search', 'facts').json.need;
-  assert.equal(n.sizeFrom, 'all');
-  assert.equal(n.need, null);
-  assert.match(n.until, /nothing new/);
+  const facts = J('search', 'facts').json;
+  assert.equal(facts.need, undefined);
+  assert.deepEqual(Object.keys(facts.period), ['start', 'frequency']);
 });
 
 // ---- the cadence is an interval; the number counts for each round -----------------------------
@@ -87,7 +80,7 @@ test('a profile that holds an interval validates, and J frequency set and start 
   assert.equal(J('start', 'record', '--mode', 'attended', '--every', 'never').code, 2);
 });
 
-test('periods and due times follow the interval', () => {
+test('periods follow the interval', () => {
   const at = (s) => new Date(s).getTime();
   assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'every_180m'), at('2026-12-02T09:00:00'));
   assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'every_60m'), at('2026-12-02T10:00:00'));
@@ -95,13 +88,6 @@ test('periods and due times follow the interval', () => {
   const s2 = sched.periodStart(at('2026-12-02T10:30:00'), 'every_2880m');
   assert.equal(new Date(s2).getHours(), 0, 'a window of whole days starts at local midnight');
   assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'daily'), at('2026-12-02T00:00:00'));
-  const due = (frequency, hoursAgo) => sched.searchIsDue({ lastAt: NOW - hoursAgo * H, now: NOW, frequency, hour: 0 });
-  assert.equal(due('every_60m', 0.5), false);
-  assert.equal(due('every_60m', 0.9), true, 'a sixth of the hour before it ends');
-  assert.equal(due('every_180m', 2), false);
-  assert.equal(due('every_180m', 2.6), true);
-  assert.equal(due('daily', 10), false);
-  assert.equal(due('weekly', 24 * 6.9), true);
 });
 
 test('the number counts for each round, with an hourly, a daily and a weekly interval', () => {
@@ -110,9 +96,7 @@ test('the number counts for each round, with an hourly, a daily and a weekly int
   for (const f of ['every_60m', 'daily', 'weekly']) {
     assert.equal(lim({ catchUp: 50, perRound: 10, at }, f), 10, `${f}: 10 each round`);
     assert.equal(lim(10, f), 10);
-    assert.equal(ss.needOf(store.emptyState(), { ...profile, frequency: f }, rule(10), NOW).number, 10);
   }
-  // the first round takes the catch-up: the person's rule was recorded in this period
   assert.equal(lim({ catchUp: 50, perRound: 10, at: new Date(NOW).toISOString() }, 'every_60m'), 50);
   // an older rule saved with perDay reads as the number for each round
   assert.equal(lim({ catchUp: null, perDay: 7, at }, 'weekly'), 7);
@@ -186,7 +170,7 @@ test('the job count in the setup message comes from graph.json, not from typed n
   Object.assign(rec, { first: 30, perRound: 7 });
   try {
     const p = q.planQuestion({ overlay: empty });
-    assert.match(p.second, /up to 30 jobs now, then up to 7 new ones a day/);
+    assert.match(p.second, /up to 30 jobs now, then up to 7 a day/);
     assert.doesNotMatch(p.record, /--catch-up \d/);
   } finally { Object.assign(rec, was); }
 });
@@ -256,7 +240,7 @@ test('J ask plan keeps a positions rule from the setup: its message says that ru
   ov.addRule({ effect: 'period_max', value: { catchUp: 20, perRound: 4 }, words: 'from my old loop' }); // as the import writes it
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max').value.perRound, 4, 'control: the imported rule is there');
   const { record, second } = J('ask', 'plan').json;
-  assert.match(second, /up to 20 jobs now, then up to 4 new ones a day/);
+  assert.match(second, /up to 20 jobs now, then up to 4 a day/);
   assert.doesNotMatch(record, /--catch-up \d|--per-round \d/);
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
@@ -274,10 +258,11 @@ test('round windows are as long as the stated interval: three times a week is 56
   assert.equal(sched.periodStart(NOW, 'every_180m') % (3 * H) === sched.periodStart(NOW, 'every_180m') % (3 * H), true);
 });
 
-test('the month model counts the measured 9 paid searches for a round of 10', () => {
+test('the month model counts the same paid searches for a round of every size', () => {
   const g = gmod.graph();
-  assert.equal(g.prices.month.paidSearches.minPerRound, 9);
-  assert.match(g.prices.month.paidSearches.basis, /9 for a need of 10/);
+  assert.equal(g.prices.month.paidSearches.allPerRound, 20);
+  assert.equal(g.prices.month.paidSearches.minPerRound, undefined);
+  assert.ok(prices.monthlyEstimate({ frequency: 'daily' }, rule(5), NOW).cents <= prices.monthlyEstimate({ frequency: 'daily' }, rule(80), NOW).cents);
 });
 
 test('with Chrome off, the second setup message says that filling and sending need it; with Chrome on it says nothing of Chrome', () => {
@@ -323,7 +308,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
   assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
-  assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
+  assert.ok(r.plan.some((l) => /^Each round: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
   assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
@@ -335,7 +320,7 @@ test('start status with no saved plan prints no plan lines', () => {
   const r = J('start', 'status').json;
   assert.ok(r.missing.includes('start_questions'));
   assert.equal(r.plan, undefined);
-  assert.equal(r.steps.length, 4, 'the setup task list while setup is not finished');
+  assert.equal(r.steps.length, 3, 'the setup task list while setup is not finished');
 });
 
 // ---- the message after setup: J start record says back what it understood -------------------------------------
@@ -351,8 +336,8 @@ test('J start record says back the way it recorded, once; a later change says on
     fresh();
     const r = record('--mode', mode);
     assert.equal(r.code, 0, r.stdout);
-    assert.ok(r.json.say.includes(modes.MODES[key].back({ ownSite: true, pick: true, testForm: key === 'auto' })), `${mode}: the say-back is the recorded way`);
-    for (const [other, m] of Object.entries(modes.MODES)) if (other !== key) assert.ok(!r.json.say.includes(m.back({ ownSite: true, pick: true, testForm: true })), `${mode}: not ${other}`);
+    assert.ok(r.json.say.includes(modes.MODES[key].back({ ownSite: true, testForm: key === 'auto' })), `${mode}: the say-back is the recorded way`);
+    for (const [other, m] of Object.entries(modes.MODES)) if (other !== key) assert.ok(!r.json.say.includes(m.back({ ownSite: true, testForm: true })), `${mode}: not ${other}`);
     assert.ok(r.json.say.includes(q.SEARCHING_LINE), 'the first record says the search starts now');
     assert.equal(r.json.reminder, undefined, 'the phone tip is part of `say`, not a line of its own');
   }
@@ -361,15 +346,16 @@ test('J start record says back the way it recorded, once; a later change says on
   assert.ok(later.say.includes(modes.MODES.fill_only.back({ ownSite: true })));
 });
 
-test('--no-pick changes only the say-back and the task list; --later keeps their words for later; an empty --later is refused', () => {
+test('--no-pick from an older version is read and changes nothing; --later keeps their words for later; an empty --later is refused', () => {
   fresh();
-  const r = record('--mode', 'auto_no_new', '--no-pick', '--later', 'maybe more after a week').json;
-  assert.ok(r.say.includes(modes.MODES.auto.back({ ownSite: true, pick: false, testForm: true })));
-  assert.match(r.next, /You pick the jobs/, 'there is no pick, so its task is marked done');
+  const old = record('--mode', 'auto_no_new', '--no-pick', '--later', 'maybe more after a week');
+  assert.equal(old.code, 0, old.stdout);
+  assert.ok(old.json.say.includes(modes.MODES.auto.back({ ownSite: true, testForm: true })));
   assert.equal(store.loadState().start.later.words, 'maybe more after a week');
+  assert.equal(store.loadState().start.pick, undefined);
   fresh();
-  const plain = record('--mode', 'attended').json;
-  assert.doesNotMatch(plain.next, /You pick the jobs/);
+  const plain = record('--mode', 'auto_no_new').json;
+  assert.equal(plain.say, old.json.say);
   assert.equal(store.loadState().start.later, undefined, 'no words, nothing kept');
   for (const bad of [['--later'], ['--later', '  ']]) assert.equal(record('--mode', 'attended', ...bad).code, 2, bad.join(' '));
 });
@@ -456,17 +442,16 @@ test('Send automatically: J ask auto is one short card whose answer is the saved
   for (const bad of [['--mode', 'attended', '--also', 'terms'], ['--mode', 'auto_no_new', '--also', 'everything']]) assert.equal(record(...bad).code, 2, bad.join(' '));
 });
 
-test('no number of jobs named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)', () => {
+test('no number of jobs named: nothing is saved, and the limit is read from graph.json (5 in every round)', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   const p = readProfileNow();
-  // no number named: nothing is saved, and the limit is read from graph.json (20 in the first round, 5 after)
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
   const st0 = store.loadState();
   const at0 = ap.startAtOf(st0);
   assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
-  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 20, 'the first round');
+  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), 5, 'the first round');
   assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), 5, 'a later round');
 });
 
@@ -482,15 +467,14 @@ test('the limit with a default, a named number and a named no-limit', () => {
   // also when no setup option has its numbers.
   const saved = rule({ catchUp: 24, perRound: 8, at: new Date(start).toISOString() });
   for (const [now, expected] of [[start, 24], [start + 3 * 86400000, 8]]) {
-    assert.equal(ss.needOf(store.emptyState(), profile, saved, now).number, expected);
     assert.equal(ap.periodLimit(saved, { profile, now, startAt: start }), expected);
   }
-  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('New jobs:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
+  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('Each round:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
   for (const text of shown) assert.match(text, /\b24\b.*\b8\b/);
   // a named number wins, and a named no-limit stays no limit
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
   // the words say the default number, never "no limit"
-  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs now, then up to ${rec.perRound} new ones a day`));
+  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs a day`));
 });

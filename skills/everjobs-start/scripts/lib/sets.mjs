@@ -24,10 +24,11 @@ export function holdsSlot(state, job, profile = {}, overlay = { rules: [] }) {
   return true;
 }
 
-export const slotsTaken = (state, profile, overlay) => Object.values(state.jobs).filter((j) => holdsSlot(state, j, profile, overlay)).length;
+// `inRound` (work.mjs roundList) leaves a job that lost its place out of the set, so it blocks no other job.
+export const slotsTaken = (state, profile, overlay, inRound = null) => Object.values(state.jobs).filter((j) => (!inRound || inRound.has(j.key)) && holdsSlot(state, j, profile, overlay)).length;
 
 // The planned jobs that may be shortlisted now: reviewed and not parked, best first (the order of `planned`), as many as the set has room for.
-export function nextSet(state, planned, profile, overlay) {
-  const room = Math.max(0, setSize() - slotsTaken(state, profile, overlay));
+export function nextSet(state, planned, profile, overlay, inRound = null) {
+  const room = Math.max(0, setSize() - slotsTaken(state, profile, overlay, inRound));
   return planned.filter((j) => j.status === 'reviewed' && !j.parked).slice(0, room);
 }

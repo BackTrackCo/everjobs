@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, testFormSeen } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen, searched } from './helpers/env.mjs';
 
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
@@ -8,15 +8,15 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer', place: 'Berlin' } };
 const hasSearch = () => runJobs(home, ['work']).json.items.some((i) => i.reason === 'search_due');
-const setup = (jobs = []) => {
-  store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
+const setup = (jobs = [], { done = true } = {}) => {
+  store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; if (done) searched(s); });
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
 };
 const open = (mode) => runJobs(home, ['batch', 'open', ...(mode === 'unattended' ? ['--unattended'] : []), '--upload', '/r.pdf']);
 const ago = (ms) => store.updateState((s) => { s.batch.touchedAt = new Date(Date.now() - ms).toISOString(); });
 
 test('an unattended round that ends closes the batch in code, and the search comes back', () => {
-  setup();
+  setup([], { done: false });
   runJobs(home, ['consent', 'record', 'unattended']);
   testFormSeen(store);
   open('unattended');

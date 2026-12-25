@@ -106,30 +106,6 @@ test('with no pick, auto apply waits for the list: no handout, no may-submit, 30
   assert.equal(r.json.handout.key, a.key, 'after the answer the handout goes out');
 });
 
-test('after the pick, the list holds only the jobs at a kept company: with nothing kept nothing waits, and a job found later at another company goes', () => {
-  const a = job(4, 'Acme Placeholder', { kept: true });
-  const b = job(5, 'Beta Placeholder');
-  auto([a, b]);
-  store.updateState((s) => { s.start = { pick: { status: 'done', how: 'picked' } }; });
-  J('batch', 'open', '--unattended');
-  let r = J('apply', 'next', '--unattended', '--all');
-  assert.deepEqual(r.json.handouts.map((h) => h.key), [b.key], 'Beta was never on the Referrals page');
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_list_unanswered' }], 'Acme waits for the answer');
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.filter((i) => i.reason === 'referral_list').length, 1);
-  clean();
-  store.updateState((s) => { s.jobs[a.key].kept = false; s.start.pick.how = 'none'; });
-  r = handout();
-  assert.ok(r.json.handout, '"Keep none": nothing waits for a page that never comes');
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.filter((i) => i.reason === 'referral_list').length, 0, 'and nothing asks for it');
-  assert.doesNotMatch(require_report(), /waits for one answer/);
-  clean();
-});
-
-function require_report() {
-  const report = JSON.stringify(J('report', '--all').json || {}) + (J('report', '--all').stdout || '');
-  return report;
-}
-
 test('"none" in any wording saves an empty answered list, and unattended handouts then pass for any company', () => {
   for (const words of ['none', 'None.', 'no one', 'n/a']) {
     const a = job(3, 'Acme Placeholder');

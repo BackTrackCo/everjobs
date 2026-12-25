@@ -179,7 +179,7 @@ export function partMonths(part, state, profile, overlay, now = Date.now()) {
   if (part === 'frequency') return ['daily', 'every_180m', 'twice_daily', 'weekly'].map((f) => month({ ...profile, frequency: f }, overlay));
   if (part === 'contacts') return [WEEKLY_CONTACTS, 10, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
   if (part === 'events') return [true, false].map((v) => month({ ...profile, events: v }, overlay));
-  if (part === 'positions') return [{ catchUp: 20, perRound: 5 }, { catchUp: 40, perRound: 10 }, { catchUp: 80, perRound: 20 }, 'none'].map((v) => month(profile, withPositions(v)));
+  if (part === 'positions') return [{ catchUp: graph().search.recommended.first, perRound: graph().search.recommended.perRound }, { catchUp: 40, perRound: 10 }, { catchUp: 80, perRound: 20 }, 'none'].map((v) => month(profile, withPositions(v)));
   return null;
 }
 export const perCallCommand = (usd) => `${cliName()} config set maxAutoSpend ${usd}`;

@@ -312,6 +312,7 @@ test('14b: approve --all with no list shown records no yes for any form', () => 
 test('14c: with more than one card, a yes to all covers the forms on the cards shown so far, not the rest', () => {
   const six = [50, 51, 52, 53, 54, 55].map((n) => job(n, { status: 'apply_ready' }));
   reset(six, { eeoText: EEO });
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'as many as possible').code, 0);
   store.updateState((s) => { delete s.shownApprove; });
   const first = J('ask', 'approve', '--group', '0').json.pages.map((p) => p.key);
   assert.equal(first.length, 4);

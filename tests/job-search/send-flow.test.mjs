@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet, stepOf } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet, stepOf, searched } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -27,7 +27,7 @@ const ready = (n, over = {}) => ownPage(mkJob({ key: `https://jobs.site${n}.test
 const sent = (n, over = {}) => ready(n, { status: 'submitted', ...over });
 const reset = (jobs = [], profile = BASE, extra = () => {}) => {
   for (const f of ['rules.json', 'profile.json']) fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', f), { force: true });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; extra(s); });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; searched(s); extra(s); });
   assert.equal(J('profile', 'set', JSON.stringify(profile)).code, 0);
   // the helper's jobs name the wants of the profile saved when they were made: the verdicts here judged this profile
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(profileNow()); });

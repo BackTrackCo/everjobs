@@ -456,7 +456,7 @@ test('with no paid feature on there is no runway, no top-up ask and no runway li
   // with a paid feature on, the same balance asks
   const on = { ...none, money: { ...none.money, features: ['sources'] } };
   assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).kind, 'runway');
-  assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).amount, 5);
+  assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).amount, 7);
   // the projected spend follows the features that run
   assert.ok(money.monthCents({ ...on, money: { ...on.money, features: ['writing'] } }, p, e, Date.now()).cents > money.monthCents(on, p, e, Date.now()).cents);
 });

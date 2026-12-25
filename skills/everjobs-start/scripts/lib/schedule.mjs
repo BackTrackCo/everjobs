@@ -72,22 +72,6 @@ export function intervalWords(freq) {
   return `every ${minutes} minutes`;
 }
 
-// A search is due 4 hours before its interval ends (a sixth of the interval when that is shorter, so 2 hours for a twice-a-day search),
-// and always when it is past due by 2 hours (half the interval when that is shorter). A daily search before its morning hour waits for
-// it, as before.
-// The lead before an interval ends when the next run is due: 4 hours, or a sixth of the interval when that is shorter.
-export const dueLead = (interval) => Math.min(4 * HOUR, interval / 6);
-export function searchIsDue({ lastAt, now, frequency = 'daily', hour = 7 }) {
-  if (lastAt === null || lastAt === undefined) return true;
-  const interval = intervalMsOf(frequency) ?? INTERVAL_MS.daily;
-  const elapsed = now - lastAt;
-  const lead = dueLead(interval);
-  const grace = Math.min(2 * HOUR, interval / 2);
-  if (elapsed >= interval + grace) return true;
-  if (elapsed < interval - lead) return false;
-  return frequency === 'daily' ? new Date(now).getHours() >= hour : true;
-}
-
 // The start of the current period, in local time: midnight (daily), midnight or noon (twice a day), Monday midnight (weekly). Any other
 // interval is cut from local midnight: an interval of a day or less that divides the day starts its windows there; a longer one counts
 // whole local days from a Monday.

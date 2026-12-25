@@ -56,13 +56,10 @@ export const pricesCheckedAt = () => graph().prices.checkedAt;
 // `periodLimit`, as the search reads it; this function adds no rule of its own about it.
 const model = () => graph().prices.month;
 const searchAvgCents = () => SEARCH_NEEDS.reduce((n, k) => n + price(k), 0) / SEARCH_NEEDS.length;
-const searchesFor = (jobs) => {
-  const m = model().paidSearches;
-  return jobs === null ? m.allPerRound : Math.max(m.minPerRound, Math.ceil(jobs * m.perJob));
-};
 const roundCents = (jobs) => {
   const m = model();
-  const searches = searchesFor(jobs);
+  // a round plans its search from what the sources hold, whatever the number of jobs
+  const searches = m.paidSearches.allPerRound;
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
   return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };

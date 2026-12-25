@@ -60,6 +60,7 @@ function setup() {
     Object.assign(s, store.emptyState());
     s.found = ['an old field']; // an item that code does by itself
     s.routed = { ...(s.routed || {}), lastSearchAt: new Date().toISOString() }; // today's search ran: no search round is due
+    s.search = { rounds: [{ at: new Date().toISOString(), period: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() }] };
     s.notesSeen = 3; // a note the person has not read
     s.upkeepStamp = 'the-version-before';
     ap.recordConsent(s, readProfile());

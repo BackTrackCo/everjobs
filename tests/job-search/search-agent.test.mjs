@@ -47,35 +47,15 @@ const job = (over = {}) => mkJob({ status: 'new', hash: 'h', ...over });
 const rule = (value) => ({ rules: [{ id: 'r1', effect: 'period_max', value }], lessons: [] });
 const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); return f; };
 
-// ---- the need of a round ------------------------------------------------------------------------------------------------------
-test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size, 20 and then 5 a day', () => {
-  reset();
-  const st = store.loadState();
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, need: 20 });
-  for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 80, status: 'reviewed' }); st.jobs[j.key] = j; }
-  const k = job({ mark: 'possible', fit: 60, status: 'reviewed' }); st.jobs[k.key] = k;
-  const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a possible job and a submitted job do not wait');
-  assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
-  // no number: 20 in the first period (no search before it), then 5 for each round
-  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 20, sizeFrom: 'recommended', fitWaiting: 5, need: 15 });
-  st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 2 * 3600000).toISOString(), found: 1, new: 1 });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20, 'a search in the history does not end the first period: only the end of a round does');
-  ss.endRound(st, { waves: 2, now: NOW - 2 * DAY });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
-  // the number counts for each round: an hourly, a daily and a weekly interval all get 5, and the 20 of the first round stays 20
-  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, 5, `${f}: 5 for each round`);
-  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, 5);
-});
-
-test('J search facts: the note, the need, the paid tools, the history with its counts, and the harness limit as a fact', () => {
+// ---- what a round is told ---------------------------------------------------------------------------------------------------
+test('J search facts: the note, the period, the paid tools, the history with its counts, and the harness limit as a fact', () => {
   reset();
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const r = runJobs(h, ['search', 'facts']);
   assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.need.sizeFrom, 'recommended');
-  assert.equal(r.json.need.number, 20);
+  assert.equal(r.json.need, undefined, 'no number of jobs sizes a search');
+  assert.deepEqual(Object.keys(r.json.period), ['start', 'frequency']);
   assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
   assert.equal(r.json.harness.subagentsAtOnce, 20);
   assert.deepEqual(r.json.history, []);
@@ -235,14 +215,13 @@ test('J work lists no job that waits for a judgment unless --groups is given: th
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
 });
 
-test('search_due with Tenjin is the plan of the round: due when the need is above zero and no search ran in the period; not due after one', () => {
+test('search_due with Tenjin is the plan of the round: due once in each period, whatever is saved or waits; not due after one', () => {
   reset();
   const items = (st, ov, now) => work.buildWorkList(st, ov, now, profile).items.filter((i) => i.reason === 'search_due');
   const [due] = items(store.loadState(), empty, NOW);
   assert.equal(due.title, 'Plan the search round');
   assert.equal(due.routed, true);
-  assert.equal(due.need, 20);
-  assert.equal(due.sizeFrom, 'recommended');
+  assert.equal(due.need, undefined);
   assert.match(due.gate, /J search facts/);
   assert.match(due.gate, /model: "haiku"/);
   const st = store.loadState();
@@ -251,13 +230,25 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   ss.endRound(st, { waves: 1, now: NOW - 3600000 });
   assert.equal(items(st, empty, NOW).length, 0, 'the round ended in this period');
   assert.equal(items(st, empty, NOW + 27 * 3600000).length, 1, 'due again a day later');
-  const m = { ...store.emptyState(), money: { answer: 'pick', features: ['sources'] } };
-  for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 85, status: 'reviewed' }); m.jobs[j.key] = j; }
-  assert.equal(items(m, rule(5), NOW).length, 0, 'the fit jobs that wait meet the number: no round');
-  m.held.push({ reason: 'tenjin_missing', detail: 'missing' });
-  const [free] = items(m, rule(50), NOW);
-  assert.equal(free.routed, false, 'without Tenjin it is the free search');
-  assert.equal(free.title, 'Daily free search');
+  // 80 saved jobs, five forms that wait, a reached number: a search is due in each case
+  const sheet = { hash: 'h', passed: true, eeoMissing: false, fields: [] };
+  for (const [name, jobs] of [['80 saved', Array.from({ length: 80 }, () => job({ mark: 'fit', fit: 85, status: 'reviewed' }))], ['5 waiting forms', Array.from({ length: 5 }, () => job({ mark: 'fit', fit: 85, status: 'apply_ready', sheet }))], ['the number is reached', Array.from({ length: 5 }, () => job({ mark: 'fit', fit: 85, status: 'submitted', broughtAt: new Date(NOW - 1000).toISOString() }))]]) {
+    const m = { ...store.emptyState(), money: { answer: 'pick', features: ['sources'] } };
+    for (const j of jobs) m.jobs[j.key] = j;
+    assert.equal(items(m, rule(5), NOW).length, 1, name);
+    m.held.push({ reason: 'tenjin_missing', detail: 'missing' });
+    const [free] = items(m, rule(5), NOW);
+    assert.deepEqual([free.routed, free.title], [false, 'Daily free search'], `${name}: without Tenjin it is the free search`);
+  }
+});
+
+test('the free search runs at 22:00 and again at 09:00 the next day, and not twice in a day', () => {
+  const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
+  const due = (at) => work.buildWorkList(st, empty, Date.parse(at), profile).items.some((i) => i.reason === 'search_due');
+  assert.equal(due('2026-12-01T22:00:00'), true);
+  ss.endRound(st, { now: Date.parse('2026-12-01T22:20:00') });
+  assert.equal(due('2026-12-01T23:00:00'), false);
+  assert.equal(due('2026-12-02T09:00:00'), true);
 });
 
 test('the free search runs the free board sweep first, then the web searches', () => {

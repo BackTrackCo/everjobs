@@ -8,7 +8,7 @@ import { loadState, updateState, withLock } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { personalIn } from './personal.mjs';
 import { hostsOf } from './suppliers/rows.mjs';
-import { finishSearch, searchOf, startSearch } from './searchstate.mjs';
+import { finishSearch, searchOf, sourceAnswered, startSearch } from './searchstate.mjs';
 
 // The paid searches of a round, called by catalog tool id through the router. The parent decides which searches run and how many; this
 // file only checks each one (an allowed tool, a query with no personal data), runs the allowed ones one after the other under the
@@ -106,7 +106,7 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
   for (const p of (loadState().routed.pendingIngest || []).filter((x) => x.searchId)) {
     try {
       const out = await ingest({ obj: p.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now, noClock: true, foundBy: p.searchId, windowDays: p.windowDays });
-      updateState((s) => finishSearch(s, p.searchId, { status: 'ok', found: foundOf(p.ingest), new: out.added, posts: out.posts }));
+      updateState((s) => { finishSearch(s, p.searchId, { status: 'ok', found: foundOf(p.ingest), new: out.added, posts: out.posts }); sourceAnswered(s); });
       done.push({ search: p.searchId, status: 'recovered' });
     } catch (e) {
       updateState((s) => finishSearch(s, p.searchId, { status: 'ingest_failed', reason: String(e.message).slice(0, 200) }));
@@ -136,7 +136,7 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   });
   const settle = (i, patch) => {
     Object.assign(results[i], patch);
-    updateState((s) => finishSearch(s, results[i].search, { status: patch.status, found: patch.found || 0, new: patch.new || 0, ...(patch.posts ? { posts: patch.posts } : {}), paid: patch.paid === true, ...(patch.reason ? { reason: String(patch.reason).slice(0, 200) } : {}) }));
+    updateState((s) => { finishSearch(s, results[i].search, { status: patch.status, found: patch.found || 0, new: patch.new || 0, ...(patch.posts ? { posts: patch.posts } : {}), paid: patch.paid === true, ...(patch.reason ? { reason: String(patch.reason).slice(0, 200) } : {}) }); if (patch.status === 'ok' || patch.status === 'empty') sourceAnswered(s); });
   };
   // One payment at a time. Each answer is ingested right after its own payment and before the next payment of the file, with the router
   // lock released (the lock covers the payment only), so an answer that is not saved to disk (the seller's terms) never waits in memory.

@@ -1,5 +1,4 @@
-// One job as one short line for a message to the person: "Company, Title · Place · Pay". The first report's pick lists the jobs this
-// way.
+// One job as one short line: "Company, Title · Place · Pay". `J report --saved` lists the saved jobs this way.
 
 // A yearly pay range in US dollars, euros or pounds, as "$200K–$320K". Anything else (one amount, an hourly or monthly pay, another
 // currency, more than two amounts) is null and the line leaves pay out: a short pay that is wrong is worse than none.
