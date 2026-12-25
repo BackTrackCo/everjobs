@@ -62,41 +62,10 @@ export function parseWords(raw) {
 // it was kept has only its city and region.
 const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region || ''}`} ${job.country || ''}`.toLowerCase();
 
-// A title word is in a title when it is in it with hyphens and spaces left out on both sides, and it starts a word of the title or its
-// first word ends one: "backend" is in "Back-End Engineer" and in "Back End Engineer", "back end" is in "Backend Engineer", "ops" is in
-// "DevOps" and in "Devops", and "sre" is not in "Sales Representative". A word of a title also starts or ends at other punctuation, where
-// a lower case letter meets an upper case one, and at each Chinese, Japanese or Thai character (no spaces there).
-const BOUNDARY = /[^\p{L}\p{M}\p{N}]|[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}ー]/u;
+// A title word is in a title when it is in it with hyphens and spaces left out on both sides: "backend" is in "Back-End Engineer" and
+// in "Back End Engineer", and "back end" is in "Backend Engineer".
 const squash = (t) => String(t || '').toLowerCase().replace(/[\s-]+/g, '');
-// The squashed title, and the positions in it where a word of the title starts or ends.
-function titleText(title) {
-  let text = '';
-  let prev = '';
-  const edges = new Set([0]);
-  for (const c of String(title || '')) {
-    if (!/[\s-]/.test(c)) {
-      if (BOUNDARY.test(prev) || BOUNDARY.test(c) || (/\p{Ll}/u.test(prev) && /\p{Lu}/u.test(c))) edges.add(text.length);
-      text += c.toLowerCase();
-    }
-    prev = c;
-  }
-  edges.add(text.length);
-  return { text, edges };
-}
-const titleHas = (title, words) => {
-  const { text, edges } = titleText(title);
-  return words.some((x) => {
-    const want = squash(x);
-    const first = squash(x.split(/[\s-]+/).find(Boolean)).length;
-    for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + 1)) {
-      if (edges.has(i)) return true;
-      let next = i + 1;
-      while (!edges.has(next)) next++;
-      if (next === i + first) return true;
-    }
-    return false;
-  });
-};
+const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
 // A normalized board job against the box. The text filter reads the posting text that the state keeps (the whole posting). Place rule: with place words, a job needs a place word or it is remote and
 // remote is allowed. With no place words and remote on, only remote jobs stay. With neither, any place.
 export function jobMatches(job, w) {

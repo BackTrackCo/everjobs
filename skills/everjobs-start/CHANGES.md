@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A search word for job titles no longer matches across or in the middle of other words: `sre` no longer brings in Sales Representative.
+- A job that your search stored is read before it is set aside, also when its title looks wrong.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.
