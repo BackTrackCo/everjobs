@@ -25,7 +25,8 @@ Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` h
 1. Finish every prepare step first: an unattended batch refuses changes to sheets and new approvals.
 2. `J batch open [--unattended] [--upload <resume>]`.
 3. `J apply next --all [--unattended]` hands out one job per company board. Start one browser subagent for each, all in one message, each in its own tab. Run it again as boards free up, and once more after the last one ends: it then prints the line to say. Other work goes on meanwhile.
-4. `J batch close` ends an attended batch. Code closes an unattended one at the end of its round, and any batch when Chrome is gone.
+4. Tell each helper what the handout does not: leave a field with no answer empty and clear what the site wrote there, and in a phone field pick the number's own country.
+5. `J batch close` ends an attended batch. Code closes an unattended one at the end of its round, and any batch when Chrome is gone.
 
 A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job. In an open batch, let the other jobs finish, close it, then save the answer.
 
@@ -53,7 +54,7 @@ On the first read and in Pass 1, read the application's live controls, including
 
 ## When the person sends it themselves
 
-A job counts as submitted only on their word: `J submitted <key>`.
+A job counts as submitted only on their word: `J submitted <key>`. That is the last status: nothing after it is tracked, so never ask whether the employer answered.
 
 - **Open only:** `J open <key...>` opens the page in their own browser, also on a host of the deny list, because nothing is read or filled there. Show the answers as text so they can copy them.
 - **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): fill, leave the tab open, `J fill done`. They press submit.
@@ -78,6 +79,6 @@ Only after an explicit yes: "apply for me from the start" at setup, the yes to t
 - **They see the first form.** Until 3 applications they okayed went out, the first one is a dry run (`handout.dryRun`): fill it, `J dryrun record`, and nothing else is filled until they have seen it. When the report prints `test form`, ask `J ask dryrun` as the only question of that turn.
 - **The later offer:** when a report prints `later (for you, not the person)`, judge from their `words` and `approvedUnchanged` whether the time has come ("after 10" means after 10). If so, ask `J ask later` as the only question of that turn.
 - **What waits for them:** a job with a doubt (`possible`), a new answer unless `J ask auto` allowed answers (`J writing approve <key> [--edits <file>]` saves it), a warning, a pending referral. The report says how many jobs have a doubt. "Show them": list them, then `J keep <key...>` for the ones they name.
-- **Their own limits,** only from their words: `unattended` with `excludeLevels` (title words), `hosts` and `minScore`.
-- **They take it back:** `J start record --mode attended`. A consent that was taken back returns only after you show the rules again and they clearly say yes: `J consent record unattended`.
+- **Their own limits,** only from their words: `unattended` with `excludeLevels` (title words), `hosts` (hiring systems by name, such as `greenhouse`; `"*"` is any) and `minScore`.
+- **They take it back:** `J consent revoke unattended` at once (it works in an open batch too), then `J start record --mode attended`. If the mode stays automatic, nothing goes out until you show the rules again and they clearly say yes: `J consent record unattended`.
 - **While they are there,** visit the public board page of each hiring site once, so Chrome allows it for the session. A wake can still meet a permission prompt, because the skill writes no settings.

@@ -13,15 +13,15 @@ Goal: enough good jobs for this round, with no search wasted. You plan, finders 
 
 When the person is there, say one line per wave, and show the matches worth their time now, with links, as each batch of judged jobs comes back. If they choose a job before the pick, note it and go on: `J keep` closes the list, so run it once, after they answered the pick, with that job in it.
 
-**Paid or free:** `search_plan` means paid sources are on. On `search_due`, or when they ask for free only, it is the same round with no `J search paid`, and one finder runs the web queries of `J search plan`.
+**Paid or free:** `search_plan` means paid sources are on. On `search_due`, or when they ask for free only, it is the same round with no `J search paid`, and one finder runs the web queries: write what `J search plan` prints to a file and give it the path.
 
 ## Plan a wave
 
 - Put all the useful finders in the first wave, up to `harness.subagentsAtOnce` (a limit for all running helpers together, not a target). A wave takes as long as its slowest finder, so split a wide title such as "engineer" into groups.
 - In a new period, first repeat what found `fit` jobs (`J search input <id>` prints the whole search), then try new ones. In the same period a repeat finds nothing: change titles, companies or words. Never resend a search whose status is `held`.
-- **Company boards** are free. A sweep with many title variants and the city or country gives volume. A list of companies you name gives the best share of fits, and only `--only <file>` narrows a sweep to it.
+- **Company boards** are free. A sweep with many title variants and the city or country gives volume. A list of companies you name gives the best share of fits, and only `--only <file>` narrows a sweep to it. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
 - **Hacker News and Y Combinator** are free. Run each again while its `remaining` is above 0. They are off with `hn` or `yc` false.
-- **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The X and LinkedIn post searches pay off for startups and freelance only.
+- **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The X and LinkedIn post searches pay off for startups and freelance only. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.
 
 ### What you write for a finder
 
@@ -49,7 +49,7 @@ One finder runs `J freelance read`, which covers We Work Remotely and Himalayas,
 - **Slices, post reviews and pages to apply on:** `J work --commit` prints them ready in `calls`: each list is the `args.agents` of one call.
 - **Contacts:** `{"kind": "raw", "label", "prompt"}` ([contacts.md](contacts.md)).
 
-At most 8 agents per call. Start all the calls of a wave in one message and fill spare places with other work. Start an item once, also when a later `J work` still lists it. With no Workflow tool, make parallel Agent calls with the prompts from `wave.js` and the models of gate 10.
+At most 8 agents per call. Start all the calls of a wave in one message and fill spare places with other work. Start an item once, also when a later `J work` still lists it. With no Workflow tool, make parallel Agent calls with the prompts from `wave.js`, the real path of the skill folder in them, and the models of gate 10.
 
 **Slices** judge every job that is new, or whose posting or wants changed: `J work --commit --groups` cuts them into files of up to 20 jobs. When the last one is back, run it once more with `--retry` for the jobs that no slice judged. What is left waits for the next round.
 

@@ -6,8 +6,8 @@ It runs in every apply mode, best jobs first, in sets of 8: a new one starts whe
 
 ## Steps
 
-1. **The questions.** Code reads Greenhouse forms. For any other system a browser helper reads the live form at the item's `url` ([apply.md](apply.md), "The browser subagent", the first read).
-2. **The sheet.** `J sheet build <key> --questions <file> [--url <page>]`, with `--url` when the job has no saved apply page. Say yes to nothing here: terms, a box about AI use and demographic fields wait for the person.
+1. **The questions.** Code reads Greenhouse forms and builds their sheets. Those jobs, and any other whose sheet is saved, go straight to the writer (step 3). For the rest a browser helper reads the live form at the item's `url` ([apply.md](apply.md), "The browser subagent", the first read).
+2. **The sheet,** after such a read: `J sheet build <key> --questions <file> [--url <page>]`, with `--url` when the job has no saved apply page. Say yes to nothing here: terms, a box about AI use and demographic fields wait for the person.
 3. **The writer.** One call for the whole round: `J write-prompt --round`, then hand in its answer as `next` says. It matches the fields, picks the pay and writes the texts. Code checks each draft.
 4. **What is still open.** `J ask facts`: what neither the resume, the saved answers nor the writer could settle.
 5. **The check.** `J sheet check <key>`. Build again first if something changed.

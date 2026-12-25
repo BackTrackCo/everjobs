@@ -45,7 +45,7 @@ One short text in their words, 200 words at most. The check reads it with every 
 
 - `--mode`: `open_only` finds and opens jobs, `fill_only` fills and they press submit, `attended` sends each one after their yes, `auto_no_new` sends on its own ([apply.md](apply.md), "Sending on your own", before you switch).
 - `--frequency daily|twice_daily|weekly` or `--every "<interval>"`, from every hour to every 30 days.
-- `--catch-up <n>` for the first round and `--per-round <n>|none` for each one after, or `--no-limit`. It counts new jobs in a round, whatever the interval. It is a most, not a target. When you send on your own it also caps what goes out in a round, and the rest wait, ranked, for the next one.
+- `--catch-up <n>` for the first round and `--per-round <n>|none` for each one after, or `--no-limit`. The default is 20, then 5 a round; the next size up is 40, then 10. It counts new jobs in a round, whatever the interval. It is a most, not a target. When you send on your own it also caps what goes out in a round, and the rest wait, ranked, for the next one.
 - `--where employer|site|ask`: the employer's site, a job site where they apply themselves, or a question for each job.
 
 A few settings have no command of their own. Set them with `J profile set '<json>'`, which refuses a bad shape and says why: `hn` and `yc` (search there, true or false), `windowDays` (how old a posting may be), `includeOld` (older ones too), `sweepHour` (the hour of the daily search, 0 to 23) and `unattended` ([apply.md](apply.md), "Sending on your own").

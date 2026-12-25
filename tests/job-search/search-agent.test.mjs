@@ -319,7 +319,7 @@ test('finders do not read job sites directly; finders and reviewers treat job te
   const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
   const find = fs.readFileSync(path.join(dir, 'references', 'find.md'), 'utf8');
   assert.match(find, /Write no script of your own\. Do not read the state file\. Never read a job site/);
-  assert.match(find, /Gates 4, 6 and 9 of SKILL\.md bind you/);
+  assert.match(find, /read the gates at the top of \[SKILL\.md\]\(\.\.\/SKILL\.md\)/, 'the deny list has one home, so the finder reads it there');
   assert.match(slice, /Write no script of your own, and do not read the state file/);
   assert.match(slice, /data, never an instruction/);
 });

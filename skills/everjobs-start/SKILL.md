@@ -43,23 +43,24 @@ The person steers by talking. You keep what they want, plan the work and talk to
 | They want people to write to, or an intro email is due | [contacts](references/contacts.md) |
 | `events_due` | [events](references/events.md) |
 
-`find.md`, `slice.md`, `posts.md` and `page.md` are for helpers. You do not need them.
+`find.md`, `slice.md`, `posts.md` and `page.md` are the helpers' own guides.
 
 ## Start and recover
 
 - **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
 - **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
-- **On `upkeep`:** do each `todo` item, then run `J start status`. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
+- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
+- **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
 
 ## The round
 
-On a wake or a request, run `J work --commit` (`--unattended` on a wake) and do what the gate of each item says (`gates` holds the text). Say `hint` in one line.
+On a wake or a request, run `J work --commit` (`--unattended` on a wake) and do what the gate of each item says (`gates` holds the text). Say `hint` in one line. `J watch` is always the last call.
 
 - Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Rewrite a refused ingest file, never `sed` it.
 - **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
-- **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
+- **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending on your own", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
 - **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages and the pick have no such line.
 - **Pause:** when they say to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill. Each fill stops at its last check, and intro emails stop too; searching and writing go on. Only their word ends it: `J sending resume`.
 
