@@ -13,6 +13,9 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
+const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
+const rec = graph().search.recommended;
+const sizes = [rec, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each round`);
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -28,10 +31,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^20 now, 5 each round$/ : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? new RegExp(`^${sizes[0]}$`) : /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
+  assert.deepEqual(p.questions[2].options.map((o) => o.label), [...sizes, 'As many as possible']);
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
@@ -131,16 +134,16 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
+test('a named no limit lifts the limit; no rule is the default of graph.json', () => {
   const s = stateOf(readyJobs(25));
   s.start = { firstAt: new Date(NOW).toISOString() };
-  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, rec.first);
   for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), rec.first);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });

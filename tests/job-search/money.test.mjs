@@ -18,6 +18,9 @@ const report = await import(`${S}report.mjs`);
 const tenjinLib = await import(`${S}tenjin.mjs`);
 const ovl = await import(`${S}overlay.mjs`);
 const ing = await import(`${S}ingest.mjs`);
+const { readProfile } = await import(`${S}watcher.mjs`);
+const apply = await import(`${S}apply.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
 
 const DAY = 86400000;
 const NOW = Date.parse('2026-12-02T10:00:00');
@@ -555,19 +558,19 @@ test('one install, one command: no command runs a bare installer or a bare tenji
   }
 });
 
-test('the hiring managers feature is the 5 best jobs each week: the text, the rule and the first request come with the pick, no second contacts question follows, and "every job" is a higher pick', () => {
+test('the hiring managers feature is the best jobs each week: the text, the rule and the first request come with the pick, no second contacts question follows, and "every job" is a higher pick', () => {
   reset({ ...eligible, tenjin: { status: 'missing' } });
   plain();
   for (let i = 1; i <= 7; i++) store.updateState((s) => { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' } }); s.jobs[j.key] = j; });
   const asked = J('ask', 'money').json;
   const hm = asked.questions[0].options.find((o) => o.label === 'Hiring managers');
-  assert.match(hm.description, /your 5 best jobs each week.* About \$\d+\.\d\d a month\.$/);
+  assert.match(hm.description, new RegExp(`your ${graph().contacts.recommended} best jobs each week.* About \\$\\d+\\.\\d\\d a month\\.$`));
   assert.doesNotMatch(hm.description, /each fit job|Everything in/);
   const before = [money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources'], NOW), money.budgetFor({ frequency: 'daily' }, { rules: [] }, ['sources', 'contacts'], NOW)];
   assert.ok(before[1] >= before[0]);
   J('money', 'pick', 'sources,contacts');
   const rule = J('rules').json.find((r) => r.effect === 'contact_count');
-  assert.equal(rule.value, 5);
+  assert.equal(rule.value, graph().contacts.recommended);
   assert.match(rule.words, /default/, 'the saved count is marked as a default');
   assert.ok(store.loadState().contactsPlan.on, 'the plan is saved');
   assert.notEqual(J('contacts', 'request').json.ask, 'contacts', 'no second contacts question');
@@ -654,20 +657,20 @@ test('the $10 option in setup order: money choice with no jobs, then the first s
   J('ask', 'money');
   J('money', 'pick', 'sources,contacts');
   assert.deepEqual(store.loadState().contactsRequested, [], 'no jobs yet, nothing requested');
-  assert.equal(J('rules').json.find((r) => r.effect === 'contact_count').value, 5);
+  assert.equal(J('rules').json.find((r) => r.effect === 'contact_count').value, graph().contacts.recommended);
   const t0 = Date.now();
   const items = (at) => work.workList({ now: at }).items.filter((i) => i.reason === 'contacts_requested').map((i) => i.key);
   assert.equal(items(t0).length, 0, 'before the first review there is nothing to take, and the week is not used up');
   // the first search and review leave twelve fit jobs
   store.updateState((s) => { for (let i = 1; i <= 12; i++) { const j = fit(i, { employerPosting: { url: 'https://x', confidence: 'exact' }, fit: 100 - i }); s.jobs[j.key] = j; } });
   const first = items(t0 + 1000);
-  assert.equal(first.length, 5, 'the 5 best jobs, without anyone asking again');
+  assert.equal(first.length, graph().contacts.recommended, 'the best jobs, without anyone asking again');
   // day 3: no new five (the first five still wait or are done)
   store.updateState((s) => { for (const k of first) s.contacts[k] = [{ name: 'A Manager', title: 'Engineering Manager', source: 'https://x.test' }]; });
   assert.equal(items(t0 + 3 * DAY).length, 0, 'day 3: no other jobs are picked');
   // day 7: the next 5
   const next = items(t0 + 7 * DAY + 60000);
-  assert.equal(next.length, 5, 'day 7: the next 5');
+  assert.equal(next.length, Math.min(graph().contacts.recommended, 12 - graph().contacts.recommended), 'day 7: the next ones');
   assert.ok(next.every((k) => !first.includes(k)));
   // a count the person set before stays theirs
   reset({ ...eligible, tenjin: { status: 'missing' } });
@@ -1114,6 +1117,42 @@ test('the part questions for frequency and job count show each option\'s month w
   for (const part of ['frequency', 'positions']) {
     for (const o of J('ask', 'plan', '--part', part).json.questions[0].options) assert.doesNotMatch(o.description, /a month with Tenjin/, 'the free path shows no money');
   }
+});
+
+// ---- each default count and setup option lives once, in graph.json ----------------------------------------------------------------
+const withRule = (overlay, effect, value) => ({ ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== effect), { id: 'part', effect, value, words: 'the option', date: '2026-12-02' }] });
+const monthWith = (state, p, overlay, effect, value) => prices.dollars(money.runningMonth(state, p, withRule(overlay, effect, value), Date.now()));
+const onCard = (o) => /About (\$\d+\.\d\d) a month/.exec(o.description)[1];
+
+test('each job count and contact count option is priced from the numbers in its own name', () => {
+  dailyOwn(['sources', 'contacts']);
+  const priced = (args, effect, read) => {
+    for (const o of J(...args).json.questions[0].options) assert.equal(onCard(o), monthWith(store.loadState(), readProfile(), ovl.loadOverlay(), effect, read(o.label)), o.label);
+  };
+  priced(['ask', 'plan', '--part', 'positions'], 'period_max', (label) => {
+    const n = /^(\d+) now, (\d+) each round$/.exec(label);
+    return n ? { catchUp: Number(n[1]), perRound: Number(n[2]) } : 'none';
+  });
+  priced(['ask', 'contacts'], 'contact_count', (label) => { const n = /^(\d+) jobs/.exec(label); return n ? Number(n[1]) : 'all'; });
+});
+
+test('a count changed in graph.json moves its option name, its price and the default limit', () => {
+  const { search, contacts } = graph(); // the same cached object that the library reads
+  const was = structuredClone({ search, contacts });
+  const state = { ...store.emptyState(), tenjin: { status: 'ready', balanceCents: 50000 }, money: { answer: 'pick', features: ['sources', 'contacts'] } };
+  const prices1 = (part) => money.partMonths(part, state, profile, empty, NOW);
+  const before = { positions: prices1('positions'), contacts: prices1('contacts') };
+  Object.assign(search.recommended, { first: 60, perRound: 15 });
+  Object.assign(contacts, { recommended: 7, larger: 14 });
+  try {
+    assert.equal(qs.startQuestions().questions[2].options[0].label, '60 now, 15 each round');
+    assert.deepEqual(qs.contactsCountQuestion().questions[0].options.slice(0, 2).map((o) => o.label), ['7 jobs (Recommended)', '14 jobs']);
+    assert.ok(prices1('positions')[0] > before.positions[0], 'the price of the default job count follows');
+    assert.ok(prices1('contacts')[0] > before.contacts[0] && prices1('contacts')[1] > before.contacts[1], 'the prices of both contact counts follow');
+    assert.equal(apply.periodLimit(empty, { now: NOW, startAt: NOW }), 60);
+    assert.equal(apply.periodLimit(empty, { now: NOW + 3 * DAY, startAt: NOW }), 15);
+    assert.equal(prices.withContacts(empty).rules[0].value, 7);
+  } finally { Object.assign(search.recommended, was.search.recommended); Object.assign(contacts, was.contacts); }
 });
 
 // ---- the guard: every writer of a cost input prints the month line ------------------------------------------------------------------------
