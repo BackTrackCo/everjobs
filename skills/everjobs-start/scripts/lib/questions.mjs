@@ -62,7 +62,7 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
         { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of jobs, so a shorter interval costs more Claude usage and more paid searches.' },
-        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of jobs. Without eververb, about twice the Haiku usage of a daily search.' },
+        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of jobs. Without EverVerb, about twice the Haiku usage of a daily search.' },
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many jobs should I make ready in each round?', [
