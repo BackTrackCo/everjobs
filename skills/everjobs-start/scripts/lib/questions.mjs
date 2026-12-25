@@ -157,7 +157,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    `Each round: ${positionsWords(rule || { value: { catchUp: rec.first, perRound: rec.perRound } })}`,
+    `How many: ${positionsWords(rule || { value: { catchUp: rec.first, perRound: rec.perRound } })}`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }

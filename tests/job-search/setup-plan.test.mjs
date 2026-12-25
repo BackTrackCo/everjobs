@@ -308,7 +308,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
   assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
-  assert.ok(r.plan.some((l) => /^Each round: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
+  assert.ok(r.plan.some((l) => /^How many: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
   assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
@@ -469,7 +469,7 @@ test('the limit with a default, a named number and a named no-limit', () => {
   for (const [now, expected] of [[start, 24], [start + 3 * 86400000, 8]]) {
     assert.equal(ap.periodLimit(saved, { profile, now, startAt: start }), expected);
   }
-  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('Each round:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
+  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('How many:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
   for (const text of shown) assert.match(text, /\b24\b.*\b8\b/);
   // a named number wins, and a named no-limit stays no limit
   assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
