@@ -1,7 +1,6 @@
 import { graph } from './graph.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
-import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
@@ -20,8 +19,7 @@ import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
 import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
-import path from 'node:path';
+import { placesOf, readProfile, remoteOf } from './profile.mjs';
 
 export const POST_BATCH = 100;
 // Until the person answers the freelance question, the post reviewer, who reads every post, reports a freelance or contract
@@ -558,7 +556,7 @@ export function markShown(state, keys = null) {
 }
 export function waitingSetRaw(state) {
   const w = {};
-  const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+  const profile = readProfile();
   const overlay = loadOverlay();
   const mode = profile.applyMode; // a fill needs no yes, and nothing is submitted in fill_only or open_only
   const factGroups = collectFacts(state).flatMap(splitByOptions);
@@ -692,7 +690,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
   if ((loadState().contactsPlan || {}).on) updateState((s) => { weeklyContacts(s, overlay, now); });
   let res;
   const compute = (state) => {
-    const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+    const profile = readProfile();
     // The notes of an update, for the person's turn; `J notes seen` marks them seen after the agent says them.
     // `--groups` is the round's own step, also in a woken turn: it prints no update notes and no attended ask.
     const quiet = unattended || groups;
