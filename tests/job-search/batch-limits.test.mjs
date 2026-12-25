@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
@@ -21,7 +21,7 @@ const LIMIT_COMMANDS = [
   ['consent', 'record', 'unattended'],
   ['writing', 'approve', 'k1'],
   ['answer', 'add', '--label', 'Q', '--value', 'A'],
-  ['fact', 'set', 'phone', '+49123'],
+  ['fact', 'set', 'phone', '+49 151 0000001'],
   ['profile', 'set', '{"unattended":{"minScore":0}}'],
   ['frequency', 'set', 'weekly'],
   ['start', 'record', '--mode', 'auto_no_new'],
@@ -59,7 +59,7 @@ test('each of those commands refuses while a batch is open, changes nothing, and
 test('the same commands work once the batch is closed (an attended session)', () => {
   assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0);
   assert.equal(runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'nine']).code, 0);
-  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49123']).code, 0);
+  assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000001']).code, 0);
 });
 
 test('a batch is a record in state.json, not a file or a hook', () => {
@@ -80,12 +80,11 @@ test('end to end: in an unattended batch, a new-writing job reaches no submit by
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), { force: true });
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const q = path.join(home, 'q.json');
-  fs.writeFileSync(q, JSON.stringify(Q));
+  fs.writeFileSync(q, JSON.stringify(withFieldIds(Q)));
   assert.equal(runJobs(home, ['sheet', 'build', j.key, '--questions', q]).code, 0);
   assert.equal(runJobs(home, ['sheet', 'check', j.key]).code, 0);
   assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 0);
-  runJobs(home, ['dryrun', 'record', j.key, '{}']);
-  assert.equal(runJobs(home, ['dryrun', 'confirm']).code, 0);
+  testFormSeen(store);
   assert.equal(runJobs(home, ['batch', 'open', '--unattended', '--upload', profile.resumePath]).code, 0);
   for (const c of LIMIT_COMMANDS) assert.equal(runJobs(home, c).code, 4, c.join(' '));
   assert.equal(runJobs(home, ['ops', '[{"op":"consent","which":"unattended"}]']).code, 2);

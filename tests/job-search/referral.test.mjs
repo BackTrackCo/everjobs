@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ref = await import(`${S}referral.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const sheet = await import(`${S}sheet.mjs`);
+const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const work = await import(`${S}work.mjs`);
 const warm = await import(`${S}warmpath.mjs`);
 const routed = await import(`${S}routed.mjs`);
@@ -40,8 +40,7 @@ function auto(jobs, profile = prof()) {
   reset(jobs, profile);
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
   J('consent', 'record', 'unattended');
-  for (const j of jobs) J('dryrun', 'record', j.key, '{}');
-  J('dryrun', 'confirm');
+  testFormSeen(store);
 }
 const handout = () => { J('batch', 'open', '--unattended'); const r = J('apply', 'next', '--unattended'); return r; };
 const clean = () => { J('batch', 'close'); store.updateState((s) => { for (const j of Object.values(s.jobs)) { j.parked = null; delete j.inFlight; } }); };
@@ -99,8 +98,8 @@ test('with no pick, auto apply waits for the list: no handout, no may-submit, 30
   assert.match(items[0].gate, /J referral list set/);
   assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /referral/);
   J('batch', 'open', '--unattended');
-  store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'unattended', submit: true, sheetHash: 'h2', at: new Date().toISOString() }; });
-  assert.equal(J('may-submit', a.key, 'h2').json.why, 'referral_list_unanswered');
+  store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
+  assert.equal(lastCheck(home, a.key, 'h2').json.why, 'referral_list_unanswered');
   clean();
   assert.equal(J('referral', 'list', 'set', '--words', 'none', '--json', '[]').code, 0);
   r = handout();
@@ -158,8 +157,8 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_pending' }]);
   clean();
   J('batch', 'open', '--unattended');
-  store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'unattended', submit: true, sheetHash: 'h4', at: new Date().toISOString() }; });
-  assert.equal(J('may-submit', a.key, 'h4').json.why, 'referral_pending');
+  store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
+  assert.equal(lastCheck(home, a.key, 'h4').json.why, 'referral_pending');
   clean();
   const q = qs.approvalQuestions(a, 'employer', { referral: ref.recordOf(profileFile(), a.company) });
   assert.ok(q.application.includes('referral pending at Acme Placeholder: Pat Placeholder'));
@@ -182,9 +181,9 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   const report = J('report').stdout;
   assert.match(report, /Acme Placeholder, Berlin \| waiting for your referral/);
   assert.doesNotMatch(report, /Need your yes/);
-  store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4', at: new Date().toISOString() }; s.jobs[a.key].sheet = { hash: 'h4', passed: true, fields: [], eeoMissing: false }; s.jobs[a.key].inFlight = { mode: 'attended', sheetHash: 'h4', at: new Date().toISOString() }; });
+  store.updateState((s) => { s.approvals[a.key] = { sheetHash: 'h4', at: new Date().toISOString() }; s.jobs[a.key].sheet = { hash: 'h4', passed: true, fields: [], unanswered: [], forbidden: [], eeoMissing: false }; handOut(s, a.key); });
   J('batch', 'open');
-  assert.equal(J('may-submit', a.key, 'h4').json.why, 'referral_pending');
+  assert.equal(lastCheck(home, a.key, 'h4').json.why, 'referral_pending');
   store.updateState((s) => { delete s.jobs[a.key].inFlight; });
   assert.deepEqual(J('apply', 'next').json.queue, [{ key: a.key, reason: 'referral_pending' }], 'an attended round hands it to no browser');
   // "Fill it, I submit" is the person's own submit: it is never held
@@ -192,8 +191,8 @@ test('a listed company holds its jobs in every mode: no handout, no submit, no a
   store.updateState((s) => { s.jobs[a.key].fillOnly = false; });
   // the referral is in: the hold ends and the job goes on under the apply mode
   assert.equal(J('referral', 'in', 'Acme Placeholder').code, 0);
-  store.updateState((s) => { s.jobs[a.key].inFlight = { mode: 'attended', sheetHash: 'h4', at: new Date().toISOString() }; });
-  assert.equal(J('may-submit', a.key, 'h4').json.ok, true);
+  store.updateState((s) => { handOut(s, a.key); });
+  { const r = lastCheck(home, a.key, 'h4'); assert.equal(r.json.ok, true, r.stdout); }
   J('batch', 'close');
 });
 
@@ -217,11 +216,11 @@ test('"Submit it now" on a filled form is the skill\'s submit: a pending referra
   store.updateState((s) => { const j = s.jobs[a.key]; s.approvals[a.key] = { sheetHash: 'h6', at: new Date().toISOString() }; j.submitNow = { sheetHash: 'h6', fillRules: '[]', at: new Date().toISOString() }; j.fillOnly = false; });
   J('batch', 'open');
   assert.deepEqual(J('apply', 'next').json.queue, [{ key: a.key, reason: 'referral_pending' }], 'not sent');
-  store.updateState((s) => { s.jobs[a.key].parked = null; s.jobs[a.key].inFlight = { mode: 'attended', sheetHash: 'h6', at: new Date().toISOString() }; });
-  assert.equal(J('may-submit', a.key, 'h6').json.why, 'referral_pending');
+  store.updateState((s) => { s.jobs[a.key].parked = null; handOut(s, a.key); });
+  assert.equal(lastCheck(home, a.key, 'h6').json.why, 'referral_pending');
   // the referral is in: "Submit it now" goes on
   J('referral', 'in', 'Acme Placeholder');
-  assert.equal(J('may-submit', a.key, 'h6').json.ok, true);
+  assert.equal(lastCheck(home, a.key, 'h6').json.ok, true);
   J('batch', 'close');
 });
 
@@ -250,6 +249,7 @@ test('a referral hold a round stored ends when the person switches to fill-only:
 test('a referral hold a round stored, which the job\'s route now lets go, shows nowhere: not in the report', () => {
   const a = job(15, 'Acme Placeholder');
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');
   J('profile', 'set', JSON.stringify({ applyMode: 'fill_only' }));
@@ -264,6 +264,7 @@ test('a referral hold a round stored, which the job\'s route now lets go, shows 
 test('a job approved before its company was listed shows "Waiting for your referral" in the report', () => {
   const a = job(14, 'Acme Placeholder');
   reset([a], prof({ ...ANSWERED, applyMode: 'attended' }));
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.match(J('report').stdout, /Acme Placeholder, Berlin \| approved, applying next/);
   J('referral', 'add', 'Acme Placeholder', '--words', 'add Acme Placeholder');

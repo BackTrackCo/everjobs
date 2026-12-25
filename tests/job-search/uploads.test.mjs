@@ -103,7 +103,7 @@ test('the staged copy keeps the original name, sits in a hidden folder of the wo
   } finally { delete process.env.CLAUDE_PROJECT_DIR; }
 });
 
-test('the handout names the staged path and the steps; a stop, the read-back, may-submit and the outcome all remove the copy', () => {
+test('the handout names the staged path and the steps; a stop, the last check and the outcome all remove the copy', () => {
   const dir = proj();
   const job = setup(dir);
   store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; });
@@ -115,12 +115,31 @@ test('the handout names the staged path and the steps; a stop, the read-back, ma
     J('uploads', 'unstage', job.key);
     assert.equal(h.stage, `J uploads stage ${job.key}`);
     assert.equal(h.unstage, `J uploads unstage ${job.key}`);
-    for (const later of [['may-submit', job.key, 'h'], ['stop', job.key, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])], ['sheet', 'readback', job.key, '--read', '[]']]) {
+    for (const later of [['may-submit', h.step, 'h'], ['stop', job.key, '--step', h.step, '--kind', 'unknown_field'], ['submitted', job.key], ['ops', JSON.stringify([{ op: 'transition', key: job.key, to: 'submitted' }])]]) {
       J('uploads', 'stage', job.key);
       assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')));
       J(...later);
       assert.equal(fs.existsSync(path.join(dir, '.job-search-upload')), false, later.slice(0, 2).join(' '));
     }
+  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
+});
+
+test('a late result of an earlier step never removes the copy that the current step staged', () => {
+  const dir = proj();
+  const job = setup(dir);
+  store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; });
+  try {
+    J('batch', 'open');
+    const old = J('apply', 'next').json.handout;
+    store.updateState((s) => { s.jobs[job.key].inFlight.at = new Date(Date.now() - 3600000).toISOString(); });
+    const h = J('apply', 'next').json.handout;
+    const { staged } = J('uploads', 'stage', job.key).json;
+    for (const [why, ...late] of [['step_over', 'stop', job.key, '--step', old.step, '--kind', 'captcha'], ['no_step', 'stop', job.key, '--kind', 'captcha'], ['step_over', 'may-submit', old.step, 'h']]) {
+      assert.equal(J(...late).json.why, why, late.join(' '));
+      assert.ok(fs.existsSync(staged), late.join(' '));
+    }
+    J('stop', job.key, '--step', h.step, '--kind', 'captcha');
+    assert.equal(fs.existsSync(staged), false);
   } finally { delete process.env.CLAUDE_PROJECT_DIR; }
 });
 

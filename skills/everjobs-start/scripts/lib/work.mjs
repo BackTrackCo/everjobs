@@ -43,7 +43,7 @@ export const GATES = {
   review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A file with a post that has no outcome is refused.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
-  prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
+  prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
   site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the watcher woke it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
   open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; then show each job\'s sheet as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
@@ -211,6 +211,7 @@ export function itemVersion(job) {
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
   if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
+  if (state.sendPause && ['email_due', 'apply_ready'].includes(item.reason)) return true; // a pause hands out nothing until the person ends it
   if (item.reason === 'email_due') return !emailConsentCurrent(state);
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
@@ -341,12 +342,14 @@ const PARK_NEXT = {
   needs_facts: 'ask its missing answers with J ask facts, and a box to agree to (terms, or AI use) with J ask approval --key <key>',
   unknown_field: 'ask the form question with J ask facts',
   eeo_missing: 'ask the plain demographic question with J eeo question --key <key>, then J eeo set, J eeo answer or J eeo skip',
-  forbidden_field: 'the form asks for something that is never filled: the person applies on the page themselves, or skip it',
-  ai_use_never: 'the form requires a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
+  forbidden_field: 'the form asks for something that is never filled, or has a question that could not be read: the person applies on the page themselves, or skip it',
+  ai_use_never: 'the form requires, or may require, a box that says the person did not use AI, and they said not to confirm it: they apply on the page themselves, change their choice with J rules add --effect ai_use, or skip it',
+  same_label: 'the form has two fields with one name and the page does not say which is which, so an answer could go in the wrong one: the person applies on the page themselves, or skip it',
   form_changed: 'build its sheet again with J sheet build, then J sheet check',
   needs_resume_file: 'ask the person for a resume file or the text of their work history, then J resume',
   referral_pending: 'ask "Is your referral in?" with J ask referral',
   fill_problem: 'look at the filled form with the person, then J unpark <key> or skip it',
+  sent_unknown: 'it passed its last check and no result came back, so nobody knows if it went out. Ask the person to look for the employer\'s confirmation email or the tab in Chrome. It went out: J submitted <key>. It did not: J unpark <key>, and it can be sent again',
 };
 export const parkNext = (reasons, key) => {
   const steps = [...new Set(reasons.map((r) => PARK_NEXT[r] || `tell the person what stopped it (${plainReason(r)}), then J unpark <key> once it is resolved`))];
@@ -445,7 +448,7 @@ function workItems(state, overlay, now, profile, opts) {
       const last = state.routed.lastSearchAt;
       const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
       const only = profile.freelance === 'only';
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}` });
+      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}:${periodStart(now, frequencyOf(profile))}` });
     }
   }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.
@@ -467,7 +470,7 @@ function workItems(state, overlay, now, profile, opts) {
     if (referralListWaiting(state, profile) && !pickPending(state)) items.push({ key: 'referral:list', reason: 'referral_list', title: 'Which companies can you get a referral at?', company: '', gate: GATES.referral_list, rv: 'list' }); }
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
-    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
+    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
   const mail = pendingEmails(state);
   if (mail.length && !itemStillLeft(state, 'email', profile, now)) items.push({ key: 'email', reason: 'email_due', title: `${mail.length} email draft${mail.length > 1 ? 's' : ''} to handle`, company: '', gate: GATES.email_due, count: mail.length });
   for (const key of lookupKeys(state)) {
@@ -489,8 +492,8 @@ function workItems(state, overlay, now, profile, opts) {
 // Positions per period (attended): the sheets brought for the person's yes. A sheet already brought stays; new ones
 // come best fit first until the period's count is reached. The rest stay ranked for the next period, none dropped.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
-// The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list, a yes on
-// the board, an opened page) takes one. `J approve --hash` reads it again under the state lock.
+// The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list or an
+// opened page) takes one.
 export function periodRoom(state, profile, overlay, now = Date.now()) {
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return null;
@@ -575,6 +578,7 @@ export function waitingSetRaw(state) {
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
   const mail = pendingEmails(state);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
+  if (state.sendPause && state.sendPause.why === 'unchecked_send') w['sending'] = state.sendPause.at;
   for (const h of state.held) if (PERSON_HELD.includes(h.reason)) w[`held:${h.reason}:${h.detail || ''}`] = h.reason;
   // An update line goes to the report and the notify set, never a wake of its own.
   for (const l of state.updateLines || []) w[`update:${sha(l).slice(0, 8)}`] = l;
@@ -584,7 +588,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
@@ -616,6 +620,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const consents = fresh.filter((k) => k.startsWith('consent:'));
   const updates = fresh.filter((k) => k.startsWith('update:'));
   const parts = [];
+  if (fresh.includes('sending')) parts.push(`sending is paused: the application to ${state.sendPause.company} went out and I can't tell what was in it`);
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
   if (checks) parts.push(`${checks} filled, then stopped by a bot check: finish it in Chrome and press submit`);
   if (yes) parts.push(`${yes} application${yes > 1 ? 's wait' : ' waits'} for your yes`);

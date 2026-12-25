@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fieldMapOf, mkJob, runJobs, tmpHome, endFill, lastCheck, byLabelSheet, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const sheetLib = await import(`${S}sheet.mjs`);
+const sheetLib = byLabelSheet(await import(`${S}sheet.mjs`));
 const { MODES } = await import(`${S}modes.mjs`);
 const J = (...a) => runJobs(home, a);
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
@@ -63,7 +63,7 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'the writer\'s answer is marked; the work answer shows as the work status');
   assert.doesNotMatch(page, /a@b\.test/, 'a fact from the profile is not what the page asks about');
   // "Change something": the answer changes (the sheet is built again), the old page no longer counts, and the page is shown again
-  store.updateState((s) => { s.jobs[a.key].sheet = { ...s.jobs[a.key].sheet, hash: 'h1b', fields: fields.map((f) => (f.label === 'Why us?' ? { ...f, value: 'I like fast models.' } : f)) }; });
+  store.updateState((s) => { s.jobs[a.key].sheet = { ...s.jobs[a.key].sheet, hash: 'h1b', fields: s.jobs[a.key].sheet.fields.map((f) => (f.label === 'Why us?' ? { ...f, value: 'I like fast models.' } : f)) }; });
   assert.equal(J('approve', a.key).code, 4, 'a yes to the page shown before the change is refused');
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
@@ -265,7 +265,7 @@ test('"Apply for me from the start": one filled form waits for the person\'s yes
   assert.equal(h.handouts.length, 1, 'one test form, even with two hosts free');
   assert.deepEqual([h.handout.dryRun, h.handout.submit], [true, false]);
   const tested = h.handout.key;
-  assert.equal(J('dryrun', 'record', tested, '{}').code, 0);
+  assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'nothing else is filled until the yes');
   J('batch', 'close');
   assert.match(J('report').stdout, /^test form \(for you, not the person\): Co\d is filled/m);
@@ -294,7 +294,8 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
-  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(endFill(home, ['dryrun', 'record'], tested).code, 0);
+  assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;
@@ -307,7 +308,7 @@ test('a bot check after the test fill keeps that form as the one that waits; its
   J('batch', 'open', '--unattended');
   const own = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual(own.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[other, false, true]], own.refused || JSON.stringify(own.queue));
-  assert.equal(J('may-submit', tested, store.loadState().jobs[tested].sheet.hash).code, 4);
+  assert.equal(lastCheck(home, tested, store.loadState().jobs[tested].sheet.hash).code, 4);
   J('batch', 'close');
   assert.equal(J('submitted', tested).code, 0);
   assert.equal(store.loadState().jobs[tested].status, 'submitted');
@@ -322,8 +323,8 @@ test('a fill-only test fill whose fill completes before the bot check stays the 
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly, h.handout.submit], [a.key, true, true, false], JSON.stringify(h.queue));
-  assert.equal(J('fill', 'done', a.key).code, 0);
-  assert.equal(J('stop', a.key, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(endFill(home, ['fill', 'done'], a.key).code, 0);
+  assert.equal(J('stop', a.key, '--step', h.handout.step, '--kind', 'captcha', '--filled').code, 0, 'the step that filled it still says that a bot check came up');
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits', 'no second test form on another site');
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;
@@ -339,7 +340,7 @@ test('a test form whose tab is gone no longer waits: no first look, nothing to c
   J('batch', 'open', '--unattended');
   const tested = J('apply', 'next', '--all', '--unattended').json.handout.key;
   const other = tested === a.key ? b.key : a.key;
-  assert.equal(J('stop', tested, '--kind', 'captcha', '--filled').code, 0);
+  assert.equal(J('stop', tested, '--step', stepOf(tested), '--kind', 'captcha', '--filled').code, 0);
   assert.equal(J('stop', tested, '--kind', 'captcha').code, 0); // the filled tab is gone
   J('batch', 'close');
   assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" for a form the person cannot see');
@@ -359,11 +360,73 @@ test('a fill-only test fill with no bot check is not the test form: it waits for
   J('batch', 'open', '--unattended');
   const h = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual([h.handout.key, h.handout.dryRun, h.handout.fillOnly], [a.key, true, true], JSON.stringify(h.queue));
-  assert.equal(J('fill', 'done', a.key).code, 0);
+  assert.equal(endFill(home, ['fill', 'done'], a.key).code, 0);
   J('batch', 'close');
   assert.equal(J('ask', 'dryrun').json.asked, false, 'no "Send it" card for a form the skill never sends');
   J('batch', 'open', '--unattended');
   const next = J('apply', 'next', '--all', '--unattended').json;
   assert.deepEqual(next.handouts.map((x) => [x.key, x.dryRun, x.submit]), [[b.key, true, false]], next.refused || JSON.stringify(next.queue));
+  J('batch', 'close');
+});
+
+test('a form the site refused stays held through an unrelated edit and a rebuild, and the field it named is asked', () => {
+  const WHERE = 'Which location would you prefer?';
+  const form = (required) => {
+    const file = path.join(home, `refused-${required}.json`);
+    fs.writeFileSync(file, JSON.stringify([
+      { label: 'Email', required: true, type: 'input_text', options: [] },
+      { label: WHERE, required, type: 'multi_value_single_select', options: ['Berlin', 'Bonn'] },
+    ]));
+    return file;
+  };
+  const a = ready(1, { status: 'prepared', sheet: null });
+  reset([a], { ...BASE, facts: { email: 'ada@example.test' }, applyMode: 'auto_no_new', unattended: { minScore: 0 } });
+  const job = () => store.loadState().jobs[a.key];
+  const handouts = () => J('apply', 'next', '--all', '--unattended').json.handouts || [];
+  J('consent', 'record', 'unattended');
+  store.updateState((s) => { s.consent.dryRun = { records: [], confirmedAt: new Date().toISOString() }; });
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(false)).code, 0);
+  assert.equal(J('sheet', 'check', a.key).json.ok, true);
+  J('batch', 'open', '--unattended');
+  const [first] = handouts();
+  assert.equal(lastCheck(home, a.key, first.sheetHash).json.ok, true);
+  // The page refuses the click and names the location. The stop kind is the one step 6 of the guide gives for that.
+  const step6 = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('6. **Outcome:**')[1];
+  const [, kind] = /`J stop <key> --step <step> --kind (\w+) --not-sent /.exec(step6);
+  J('stop', a.key, '--step', first.step, '--kind', kind, '--not-sent', 'Please choose a location');
+  assert.deepEqual([job().mayAt, job().parked.reasons], [null, ['fill_problem']], 'it surely did not go out, so it is no unknown outcome');
+  // Too early: the unattended batch is still open, so the corrected list is refused and nothing changes.
+  const before = JSON.stringify(job());
+  const early = J('sheet', 'build', a.key, '--questions', form(true));
+  assert.equal(early.code, 4, early.stdout);
+  assert.match(early.stdout, /sheet build is refused while a batch is open/);
+  assert.equal(JSON.stringify(job()), before);
+  assert.equal(job().questions.find((q) => q.label === WHERE).required, false);
+  J('batch', 'close');
+  const unrelatedEdit = (value) => {
+    assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', value, '--words', 'unrelated').code, 0);
+    J('batch', 'open', '--unattended');
+    assert.deepEqual(handouts(), [], 'a refused form goes out again after an unrelated edit');
+    J('batch', 'close');
+  };
+  unrelatedEdit('never');
+  // The helper's full list with the named field marked, through the usual build and check: one card, and it lasts.
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
+  J('sheet', 'check', a.key, '--live', form(true));
+  const cards = () => J('ask', 'facts').json.cards || [];
+  assert.equal(cards().length, 1);
+  assert.match(cards()[0].questions[0].question, /location/);
+  unrelatedEdit('always');
+  assert.equal(cards().length, 1);
+  assert.equal(J('facts', 'answer', cards()[0].ids[0], 'Berlin').code, 0);
+  assert.equal(J('sheet', 'build', a.key, '--questions', form(true)).code, 0);
+  assert.equal(J('sheet', 'check', a.key, '--live', form(true)).json.ok, true);
+  J('batch', 'open', '--unattended');
+  assert.deepEqual(handouts(), [], 'held until it is unparked');
+  J('unpark', a.key);
+  J('batch', 'open', '--unattended'); // a call with nothing to hand out closes the batch
+  const [next] = handouts();
+  assert.notEqual(next.sheetHash, first.sheetHash);
+  assert.deepEqual(job().sheet.fields.map((f) => f.value), ['ada@example.test', 'Berlin']);
   J('batch', 'close');
 });

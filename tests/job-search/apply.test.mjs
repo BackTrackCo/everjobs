@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, handOut } from './helpers/env.mjs';
 
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
@@ -246,10 +246,10 @@ test('only an explicit hiring system limit restricts the form site, including at
   s.jobs[job.key] = job;
   const h = run(s, { mode: 'unattended' }).handout;
   assert.equal(h?.submit, true);
-  job.inFlight = { at: new Date(NOW).toISOString(), host: h.host, mode: 'unattended', submit: true, sheetHash: h.sheetHash };
-  const may = (hosts) => maySubmit(s, { ...profile(), unattended: { hosts } }, empty(), job.key, h.sheetHash, true, { now: NOW, mode: 'unattended' });
-  assert.deepEqual(may(['lever']), { ok: true });
-  assert.deepEqual(may(['greenhouse']), { ok: false, why: 'host_not_in_rules' });
+  handOut(s, job.key, { mode: 'unattended' });
+  const may = (hosts) => maySubmit(s, { ...profile(), unattended: { hosts } }, empty(), job.key, h.sheetHash, true, { now: NOW, mode: 'unattended', filled: { step: job.inFlight.step } }).why;
+  assert.equal(may(['lever']), 'no_read_back', 'only the filled form is still to check');
+  assert.equal(may(['greenhouse']), 'host_not_in_rules');
   const other = ready({ employerPosting: { url: 'https://jobs.lever.co.example.test/acme/7', source: 'lookup' } });
   assert.equal(ap.unattendedRuleFailure(other, profile(), empty()), 'host_not_in_rules');
   for (const hosts of [undefined, [], ['*']]) {
@@ -264,12 +264,12 @@ test('unattended: the last submit check says no when a board refresh after the h
   s.jobs[j.key] = j;
   const h = run(s, { mode: 'unattended' }).handout;
   assert.equal(h.submit, true);
-  j.inFlight = { at: new Date(NOW).toISOString(), host: h.host, mode: 'unattended', submit: true, sheetHash: h.sheetHash };
-  const may = () => approval.maySubmit(s, profile(), empty(), j.key, h.sheetHash, true, { now: NOW, mode: 'unattended' });
-  assert.deepEqual(may(), { ok: true });
+  handOut(s, j.key, { mode: 'unattended' });
+  const may = () => approval.maySubmit(s, profile(), empty(), j.key, h.sheetHash, true, { now: NOW, mode: 'unattended', filled: { step: j.inFlight.step } }).why;
+  assert.equal(may(), 'no_read_back', 'only the filled form is still to check');
   // the refresh found a changed posting (dedupe.mjs deletes the verdict), so the job waits for a new review or the person's yes
   delete j.placeFit;
-  assert.deepEqual(may(), { ok: false, why: 'place_not_in_rules' });
+  assert.equal(may(), 'place_not_in_rules');
 });
 
 test('unattended: a job outside the rules goes to the attended queue with its reason', () => {
@@ -360,9 +360,9 @@ test('a handout names every host of its hiring system and carries the current sh
   assert.deepEqual(byKey[old.key].hosts, ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io']);
   assert.deepEqual(byKey[own.key].hosts, ['careers.acme.test'], 'a page on no known hiring system keeps its own host');
   assert.deepEqual(byKey[old.key].fields, [
-    { label: 'Email', value: 'pat@example.test' },
-    { label: 'Start date', value: 'March 2027', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
-    { label: 'Resume', value: '<resume>' },
+    { id: 'email', label: 'Email', value: 'pat@example.test' },
+    { id: 'start date', label: 'Start date', value: 'March 2027', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
+    { id: 'resume', label: 'Resume', value: '<resume>' },
   ]);
   assert.deepEqual(byKey[own.key].fields, []);
 });

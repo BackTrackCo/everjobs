@@ -8,10 +8,11 @@
 import { graph } from './graph.mjs';
 import { fmt, WEEKLY_CONTACTS } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
-import { AI_USE, ackOf, isBound, sourceOf } from './sheet.mjs';
+import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
+import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
-import { PAY_QUESTION } from './facts.mjs';
-import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf } from './modes.mjs';
+import { ASKS, aboutLine } from './facts.mjs';
+import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf, permits } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
@@ -65,9 +66,9 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: '24 now, 8 each round', description: 'Up to twenty-four jobs from the last two weeks on the first round, then up to eight new jobs in each round after.' },
-        { label: '40 now, 16 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to sixteen new jobs in each round after.' },
-        { label: '80 now, 24 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty-four new jobs in each round after.' },
+        { label: '20 now, 5 each round', description: 'Up to twenty jobs from the last two weeks on the first round, then up to five new jobs in each round after.' },
+        { label: '40 now, 10 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to ten new jobs in each round after.' },
+        { label: '80 now, 20 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty new jobs in each round after.' },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
@@ -110,7 +111,7 @@ const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) =
 // How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
 const everyWords = (frequency) => intervalWords(frequency).replace('once a day', 'every day');
 // How many jobs, as the setup messages say it: the positions rule, or graph.json's recommended numbers when none is set; "a day" for a
-// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 24 jobs now").
+// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 20 jobs now").
 export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = false } = {}) {
   const rec = graph().search.recommended;
   const v = rule ? rule.value : { catchUp: rec.first, perRound: rec.perRound };
@@ -187,10 +188,10 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
-    questions: [q('On my own', 'By default, I tick the legal checkboxes on forms for you, and new answers wait for your yes. Want to change that?', [
-      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes; answers wait.' },
+    questions: [q('On my own', `By default, I tick the legal checkboxes on forms for you. ${permits(AUTO_DEFAULT).rest} Want to change that?`, [
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes. Other new answers wait.' },
       { label: 'Also send my answers', description: 'No yes for new answers.' },
-      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your yes.' },
+      { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your approval.' },
     ], true)],
     also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
     next: 'record with J start record --also <the value in `also` for their picks>; no tick is "Keep that"; ask once if "Keep that" comes with another pick',
@@ -243,7 +244,7 @@ export function contactsCountQuestion() {
   const cost = `The free ways are a Haiku step; the router\'s people search runs in code at the router\'s price for each job the free ways left without a contact, plus a company lookup (about ${fmt(graph().prices.needs.company_lookup.estimateCents)}) for a job whose website is not known.`;
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
     { label: `${WEEKLY_CONTACTS} jobs (Recommended)`, description: `The ${WEEKLY_CONTACTS} best-fitting jobs each week. ${cost}` },
-    { label: '16 jobs', description: `The 16 best-fitting jobs each week, about twice the work and router price. ${cost}` },
+    { label: '10 jobs', description: `The 10 best-fitting jobs each week, about twice the work and router price. ${cost}` },
     { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
   ])] };
 }
@@ -283,11 +284,12 @@ export function writingExcerptsQuestion() {
 // (a phone number, pay) is always a plain question.
 // A question whose answer depends on its job (`perJob`: the right to work, pay, a referral, where the job was found) is answered for this
 // job only, never reused.
-export function factQuestion({ label, options = [], perJob = false }) {
+export function factQuestion({ label, about = '', options = [], perJob = false }) {
   const opts = options.filter(Boolean);
+  const why = about ? ` ${aboutLine(about)}` : '';
   const reuse = perJob ? '' : ', and reuse it for the same question';
-  if (opts.length >= 2 && opts.length <= 3) return { questions: [q('Missing fact', `A form asks: ${label}`, [...opts.map((o) => ({ label: o, description: `Answer "${o}" for "${label}"${reuse}.` })), { label: 'Skip this job', description: 'Do not apply to this job.' }])] };
-  return plain(`A form asks: ${label}${opts.length ? ` Its options are: ${opts.join('; ')}.` : ''} What should I answer? Or say skip to leave the job.`);
+  if (opts.length >= 2 && opts.length <= 3) return { questions: [q('Missing fact', `A form asks: ${label}${why}`, [...opts.map((o) => ({ label: o, description: `Answer "${o}" for "${label}"${reuse}.` })), { label: 'Skip this job', description: 'Do not apply to this job.' }])] };
+  return plain(`A form asks: ${label}${why}${opts.length ? ` Its options are: ${opts.join('; ')}.` : ''} What should I answer? Or say skip to leave the job.`);
 }
 
 // A place the resume does not give, or a role with no clear guess: a plain question with the guess in its text.
@@ -333,7 +335,7 @@ export function aiUseQuestion({ company, text, yes = null, no = null }) {
 
 // The form field an open entry of a sheet asks about. A consent found only on the live form is not in job.questions: its own entry
 // carries the live type and options.
-const formOf = (job, u) => (job.questions || []).find((x) => x.label === u.label) || (u.live && u.ack ? { label: u.label, type: u.type, options: u.options, required: true } : {});
+const formOf = (job, u) => (job.questions || []).find((x) => x.id === u.id) || (u.live && u.ack ? { id: u.id, label: u.label, type: u.type, options: u.options, required: true } : {});
 const aiUseCard = (job, u, form = formOf(job, u)) => aiUseQuestion({ company: job.company, text: u.label, yes: (ackOf(form) || {}).value, no: (ackOf(form) || {}).decline });
 // What a pick on an open AI use card saves (`J rules add --effect ai_use --from-choice`): the first option is "always", the second
 // "never", and "Skip this job" ("skip") saves nothing. Null for a label that no open card offers, or that means both, so a rule saved
@@ -391,7 +393,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   // A filled form waiting for the person (`fill_ready`): the person may be on the phone, so the notice offers "Submit it now",
   // checked by `J may-submit` on the unchanged sheet hash, next to "I'll submit in Chrome" and "Not this one".
   if (job.fillReady) {
-    return { application: (job.sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`), questions: [chromeQ('Submit', `${job.title} at ${job.company} is filled and waiting. Submit it now?`, [
+    return { application: (job.sheet.fields || []).map((f) => `${askedAs(f)}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.tag.replace('_', ' ')})`), questions: [chromeQ('Submit', `${job.title} at ${job.company} is filled and waiting. Submit it now?`, [
       { label: 'Submit it now (Recommended)', description: 'Records your yes for this exact sheet; the form is checked once more and then submitted, filled again first if the tab was closed.' },
       { label: 'I\'ll submit in Chrome', description: 'Nothing is submitted; you press submit in the open tab and tell me.' },
       { label: 'Not this one', description: 'Skip this job.' },
@@ -399,7 +401,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   }
   const sheet = job.sheet || { fields: [], unanswered: [] };
   const application = [
-    ...(sheet.fields || []).map((f) => `${f.label}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.from || f.tag.replace('_', ' ')})`),
+    ...(sheet.fields || []).map((f) => `${askedAs(f)}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.from || f.tag.replace('_', ' ')})`),
     ...(job.warnings || []).map((w) => `warning: ${w}`),
     ...(near ? [`warning: ${nearFacts(near)}`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
@@ -423,18 +425,18 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
     const form = formOf(job, u);
     const options = (form.options || u.options || []).filter(Boolean);
     // A legal acknowledgment (and the fill-only attestation) is its own yes, asked here with the job's other questions, before the fill.
-    // With no pay target saved, the pay is the general question (facts.mjs), never one form's: its answer is the target for every form.
+    // The pay is the general question (facts.mjs), never one form's.
     const fq = u.ack === AI_USE ? aiUseCard(job, u, form)
       : u.ack ? acknowledgeQuestion({ company: job.company, text: u.label, optional: form.required === false, decline: (ackOf(form) || {}).decline, agree: (ackOf(form) || {}).value })
-        : u.factKey === 'salary_expectation' ? plain(PAY_QUESTION)
-          : factQuestion({ label: u.label, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, label: u.label }) });
-    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.label : undefined }) });
-    else plainFacts.push({ label: u.label, fact: u.factKey || null, plain: fq.plain });
+        : u.factKey === WANTED_PAY ? plain(ASKS[WANTED_PAY])
+          : factQuestion({ label: askedAs({ ...form, label: u.label }), about: u.about, options, perJob: Boolean(u.perJob) || isBound(job, { ...form, id: u.id, label: u.label }) });
+    if (fq.questions) facts.push({ ...fq.questions[0], fact: u.factKey || null, ...(u.ack === AI_USE ? { rule: AI_USE } : { ack: u.ack ? u.id : undefined }) });
+    else plainFacts.push({ field: u.id, label: u.label, fact: u.factKey || null, plain: fq.plain });
   }
   if (facts.length || plainFacts.length) {
     // A missing name is read from the saved resume first (a semantic read, done by the agent); the person is asked only when the resume has none.
     const nameGap = (sheet.unanswered || []).some((u) => ['first_name', 'last_name', 'full_name'].includes(u.factKey));
-    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --label <label> --value <answer> --key <job> saves the answer to a question with no fact name, for this job only; J agree <key> <label> records a yes to an acknowledgment, and J agree <key> <label> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
+    return { application, step: 'facts first', ...(nameGap ? { first: 'The name is missing: read it from the saved resume first (J resume show), save it with J fact set first_name <name> and J fact set last_name <name>, tell the person in one line which name you use, and ask the name questions below only when the resume has none.' } : {}), questions: facts.slice(0, 4), plain: plainFacts, then: 'J ask approval --key <job> again once every fact is saved (J approve <key> --facts <json> saves choices; J fact set <name> <value> saves a plain answer; J answer add --key <job> --label <field> --value <answer> saves the answer to a question with no fact name, for this job only; J agree <key> <ack> records a yes to an acknowledgment, and J agree <key> <ack> --decline its decline or blank choice; a page with rule ai_use is the person\'s choice for every form: its first option is J rules add --effect ai_use --value always --from-choice "<the label they chose>", its second --value never, and "Skip this job" skips only this job)', next: 'show the application, ask the fact questions in their own call; the approval comes after, with the completed sheet' };
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
@@ -459,7 +461,7 @@ export function appliedQuestion(job) {
 // same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
 // get an application turned down. A work answer is the writer's too, but it shows as the work status. The yes counts only for the sheet
 // shown (its hash, as `J approve` checks).
-const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', salary_expectation: 'Pay' };
+const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
 export const SEND_IT = 'Send it';
 const PAGE_OPTIONS = [
   { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
@@ -470,20 +472,21 @@ const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
 // `drafted`: the lines of `said` whose answer the writer drafted (a new work answer, for example).
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
-  const kindOf = (f) => KINDS[(sourceOf(job, { label: f.label }) || {}).source] || null;
+  const sourceIs = (f) => (sourceOf(job, { id: f.id, label: f.label }) || {}).source;
+  const kindOf = (f) => KINDS[sourceIs(f)] || null;
   const said = [];
   const drafted = [];
   for (const kind of ['Work status', 'Start date', 'Pay']) {
-    // a form can ask more than one work question, so each work answer names its question
+    // a form can ask more than one question about work or about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      const line = kind === 'Work status' ? `${kind}, "${oneLine(f.label)}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
+      const line = kind === 'Work status' || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`;
       said.push(line);
       if (f.tag === 'new_writing') drafted.push(line);
     }
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick
-  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(f.label)}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(f.label)}`);
-  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(f.label)} "${oneLine(f.value)}"`);
+  for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(askedAs(f))}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(askedAs(f))}`);
+  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
   return { said, wrote, drafted };
 }
 export function approvalPage(job, { chromeOff = false, header = null, intro = '', ask = 'Send it?', options = PAGE_OPTIONS } = {}) {
@@ -500,7 +503,8 @@ export function approvalPage(job, { chromeOff = false, header = null, intro = ''
 }
 // What each answer of a page records. Every "Send it" of one card goes in one `J approve` call.
 const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something': `make the change they name: J answer add --key ${key} --label "<field>" --value "<their words>" (a fact every form uses: J fact set <name> <value>), then show the page again with J ask approval --key ${key}`, 'Not this one': `J approve ${key} --withdraw --skip "<their words, or not this one>"` });
-const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
+const AFTER_CARD = 'Only their answer to this card counts: a yes from before it ("send them all") covers no form they had not seen.';
+const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. ' + AFTER_CARD + ' Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
 // More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
 // one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
 // drafted come first, marked, and the rest are counted as using only answers the person okayed.
@@ -537,7 +541,7 @@ export function approveCard(jobs, { chromeOff = false, group = null } = {}) {
       questions: [listPage(jobs, chromeOff)],
       keys: jobs.map((j) => j.key),
       record: { [`Send all ${n}`]: 'J approve --all', 'Go one by one': 'J ask approve --group 0, then --group 1 and on, each card after the last one is answered' },
-      next: 'ask this card with the question tool as printed, then run the `record` of the answer. Say the state line J approve prints as given.',
+      next: `ask this card with the question tool as printed, then run the \`record\` of the answer. ${AFTER_CARD} Say the state line J approve prints as given.`,
     };
   }
   const page = jobs.slice((group || 0) * 4, (group || 0) * 4 + 4);
@@ -583,8 +587,8 @@ export function contactsOfferQuestion() {
 export const LATER_YES = 'Yes, send them';
 export function laterQuestion({ unchanged = 0 } = {}) {
   return {
-    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? I'd still stop and ask when a form has a question I haven't answered before. Each one shows up in your morning message.`, [
-      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}.` },
+    questions: [q('On my own', `Quick one. You okayed my last ${unchanged} applications without changing a word. Want me to send ones like these on my own? Each one shows up in your morning message.`, [
+      { label: LATER_YES, description: `I ${MODES.auto.say(AUTO_DEFAULT)}` },
       { label: 'Keep asking me', description: 'I keep showing you each one before it goes out.' },
       { label: 'Don\'t ask again', description: 'I won\'t offer this again. You can still ask for it anytime.' },
     ])],

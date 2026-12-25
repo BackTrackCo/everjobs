@@ -6,7 +6,7 @@
 const SIGNS = { $: '$', USD: '$', '€': '€', EUR: '€', '£': '£', GBP: '£' };
 export function payShort(text) {
   const t = String(text || '');
-  if (/\b(?:hour|hr|day|week|month|hourly|daily|weekly|monthly)\b|\/(?:h|mo)\b/i.test(t)) return null;
+  if (/\b(?:hour|hr|day|weeks?|month|hourly|daily|weekly|monthly)\b|\/(?:h|mo)\b/i.test(t)) return null;
   const codes = t.match(/\b[A-Z]{3}\b|[A-Z]{1,3}\$|[$€£]/g) || [];
   const signs = [...new Set(codes.map((c) => SIGNS[c] || null))];
   if (signs.length !== 1 || !signs[0]) return null;

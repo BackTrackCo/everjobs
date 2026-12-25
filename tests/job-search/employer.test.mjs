@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, endFill, handOut } from './helpers/env.mjs';
 
 const home = tmpHome();
 const emp = await import('../../skills/everjobs-start/scripts/lib/employer.mjs');
@@ -12,6 +12,7 @@ const net = await import('../../skills/everjobs-start/scripts/lib/net.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const fo = await import('../../skills/everjobs-start/scripts/lib/fillonly.mjs');
+const sends = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const plat = await import('../../skills/everjobs-start/scripts/lib/platforms.mjs');
 
 const NOW = Date.parse('2026-11-23T10:00:00Z');
@@ -79,7 +80,8 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.equal(next({ overlay: { rules: [{ effect: 'fill_only', value: true }], lessons: [] } }).handout.submit, false, 'a rule for every job');
   assert.equal(next({ overlay: { rules: [{ effect: 'fill_only', value: 'globex' }], lessons: [] } }).handout.submit, false, 'a rule for a named company');
   assert.equal(next({ overlay: { rules: [{ effect: 'fill_only', value: 'initech' }], lessons: [] } }).handout, null);
-  fo.markFillReady(s, j.key, NOW);
+  handOut(s, j.key);
+  sends.markFillReady(s, j.key, NOW);
   assert.equal(next({ overlay: { rules: [{ effect: 'fill_only', value: true }], lessons: [] } }).handout, null, 'a filled job is not handed out again');
   const wl = work.buildWorkList(s, empty, NOW);
   assert.ok(wl.items.some((i) => i.reason === 'fill_ready' && i.key === j.key));
@@ -88,24 +90,27 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   assert.match(n.line, /1 filled, waiting for your submit/);
   s.notified = n.next;
   assert.equal(work.notifyLine(s, empty, NOW).line, null, 'one notification');
-  fo.markSubmitted(s, j.key, store.applyOp, NOW);
+  sends.markSubmitted(s, j.key, store.applyOp, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);
   assert.equal(s.applications.length, 1);
   // Said again (an old board tab, or chat after the board), it is the same answer: no second entry.
-  assert.equal(fo.markSubmitted(s, j.key, store.applyOp), 'already');
+  assert.equal(sends.markSubmitted(s, j.key, store.applyOp), 'already');
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.applications.length, 1);
   const never = mkJob({ status: 'prepared', key: 'https://boards.greenhouse.io/acme/jobs/32' });
   s.jobs[never.key] = never;
-  assert.throws(() => fo.markSubmitted(s, never.key, store.applyOp), /not filled and waiting/);
+  assert.throws(() => sends.markSubmitted(s, never.key, store.applyOp), /not filled and waiting/);
 });
 
 test('fill-only through the CLI: the rule, the handout and fill done', () => {
-  const j = mkJob({ status: 'apply_ready', key: 'https://boards.greenhouse.io/acme/jobs/31' });
+  const j = mkJob({ status: 'apply_ready', key: 'https://boards.greenhouse.io/acme/jobs/31', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact' }] } });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   assert.equal(runJobs(home, ['fillonly', j.key, 'on']).json.fillOnly, true);
-  assert.equal(runJobs(home, ['fill', 'done', j.key]).code, 0);
+  runJobs(home, ['batch', 'open']);
+  assert.equal(runJobs(home, ['apply', 'next']).json.handout.fillOnly, true);
+  { const r = endFill(home, ['fill', 'done'], j.key); assert.equal(r.code, 0, r.stdout); }
+  runJobs(home, ['batch', 'close']);
   assert.ok(store.loadState().jobs[j.key].fillReady);
   assert.equal(runJobs(home, ['submitted', j.key]).code, 0);
   assert.equal(store.loadState().jobs[j.key].status, 'submitted');

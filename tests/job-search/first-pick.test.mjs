@@ -92,7 +92,7 @@ test('a picked job is the person\'s own choice: their rules and the score floor 
   const warned = store.loadState().jobs[key(1)];
   assert.deepEqual([gate(warned), apply.unattendedNeedsYes(warned)], ['warning_blocks_unattended', true], 'a warning that lands after the pick holds the job until the person says yes');
   assert.equal(report.keptSay([jobs[key(2)]], [], profileNow()), "On it. I'm getting this one ready:\nCo2: reading the form\nI'll show you each one before I send it.", 'when every kept job waits for a yes, no send is promised');
-  assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. New answers wait for your yes\.$/, 'the promised send names what the permissions leave to the person');
+  assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. .*pay answer.* Other new answers I write wait/, 'the promised send names what the permissions leave to the person');
 });
 
 test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {

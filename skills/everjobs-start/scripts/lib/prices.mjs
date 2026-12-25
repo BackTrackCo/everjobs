@@ -94,7 +94,7 @@ function costOf(profile, overlay, now, rounds, spanDays) {
   const pagesCents = first.pageCents + (rounds - 1) * next.pageCents;
   const jobs = first.jobs + (rounds - 1) * next.jobs;
   const contactRule = ruleValue(overlay, 'contact_count');
-  // a number the person set is the best jobs for each week, so a span of days carries that many weeks of it; with none set, the default is a one-time eight
+  // a number the person set is the best jobs for each week, so a span of days carries that many weeks of it; with none set, the default is a one-time five
   const weekly = Number.isInteger(Number(contactRule)) && Number(contactRule) > 0 ? Number(contactRule) * Math.max(1, spanDays / 7) : null;
   const contactJobs = contactRule === 'all' ? jobs : Math.min(jobs, weekly !== null ? weekly : m.defaultContactJobs);
   const contactsTotal = contactJobs * (price('people_search') + m.companyLookupShare.value * price('company_lookup'));
@@ -122,8 +122,8 @@ export const dailyBudgetUsd = (profile, overlay, now) => Math.max(1, Math.ceil((
 // A money pick is a list of features: `sources` (paid searches, the employer's application page, and events when they are on), `contacts`
 // (a hiring manager for the best jobs each week) and `writing` (the round's writer on a paid model). Each has its own month from the person's
 // plan, and the amount and the daily budget of a pick are sums over the picked features only.
-export const WEEKLY_CONTACTS = 8;
-// The person's own contact count stays theirs; with none set, the weekly eight.
+export const WEEKLY_CONTACTS = 5;
+// The person's own contact count stays theirs; with none set, the weekly five.
 export const withContacts = (overlay) => ((overlay.rules || []).some((r) => r.effect === 'contact_count') ? overlay : { ...overlay, rules: [...(overlay.rules || []), { effect: 'contact_count', value: WEEKLY_CONTACTS }] });
 const writer = () => graph().prices.writing;
 const tokenCents = (inTokens, outTokens) => ((inTokens * writer().inPerMillionUsd) + (outTokens * writer().outPerMillionUsd)) / 1e4;

@@ -15,7 +15,7 @@ const J = (...a) => runJobs(home, a);
 const LEAD = { url: 'hn:1', channel: 'x', author: 'staff', employer: 'Acme', role: 'PM', excerpt: 'hiring', status: 'new' };
 const profile = { facts: { first_name: 'Ada' }, resumeText: 'Ada built compilers.' };
 const job = mkJob();
-const questions = [{ label: 'Why us?', required: true }];
+const questions = [{ id: 'why', label: 'Why us?', required: true }];
 const contacts = [{ name: 'Pat', channel: 'email' }];
 const request = () => w.buildWritingRequest({ job, profile, questions }).prompt;
 const sample = (...args) => J('writing', 'sample', ...args);
@@ -144,7 +144,7 @@ test('unattended batches cannot grant permission and a sample cannot supply an a
   assert.equal(approve(r).code, 0);
   const answer = JSON.stringify({ 'Why us?': text });
   const rejected = w.parseWritingResult(answer, questions, profile);
-  assert.match(rejected.problems['Why us?'].join(), /copies eight/);
+  assert.match(rejected.problems[questions[0].id].join(), /copies eight/);
   const supported = w.parseWritingResult(answer, questions, { ...profile, resumeText: text });
   assert.equal(supported.ok, true, 'the resume may independently establish the same words');
   reset();

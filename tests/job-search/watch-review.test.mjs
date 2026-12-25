@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -182,10 +182,10 @@ test('45: no "watcher: stopped" line while a round is open, so a restart is not 
 
 // ---- 60 -----------------------------------------------------------------------------------------------------------
 test('60: one over-long lead intro does not drop the round\'s other answers', () => {
-  reset({ leads: [lead(1, { channel: 'x', handle: 'p', intro: null }), lead(2, { channel: 'x', handle: 'q', intro: null })] });
+  reset({ leads: [lead(1, { channel: 'x', handle: 'p', intro: null }), lead(2, { channel: 'x', handle: 'q', intro: null })] }, { facts: { first_name: 'Ada' } });
   const file = path.join(home, 'round.json');
   fs.writeFileSync(file, JSON.stringify({ answers: {}, leads: { 'hn:1': { subject: '', text: 'x'.repeat(400) }, 'hn:2': { subject: '', text: 'short enough' } }, intros: {} }));
-  const r = J('write-result', '--round', '--result', file);
+  const r = J('write-result', '--round', '--result', file, ...partId(home, { prompt: true }));
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.leads, 1);
   assert.equal(r.json.refused, 1);

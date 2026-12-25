@@ -37,6 +37,17 @@ export function setNote(text, now = Date.now(), wants) {
   });
 }
 
+// One line the person gave to a question of the skill (the pay they want), added to the note as they said it. It is no change of a want, and the
+// word cap is for the rewrite: an answer is never refused for the length of the note.
+export function addToNote(line, now = Date.now()) {
+  return withLock(() => {
+    const prev = loadPrefs();
+    const at = new Date(now).toISOString();
+    const history = prev.note ? [...prev.history, { note: prev.note, at: prev.updatedAt, replacedAt: at }].slice(-KEEP_VERSIONS) : prev.history;
+    writeJsonAtomic(prefsFile(), { ...prev, note: [prev.note, line].filter(Boolean).join('\n'), updatedAt: at, history });
+  });
+}
+
 // The current note, then each older version, newest first.
 export function noteHistory() {
   const p = loadPrefs();

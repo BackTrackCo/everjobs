@@ -7,18 +7,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
-import { loadState, stateFile, updateState } from './store.mjs';
+import { loadState, normLabel, stateFile, updateState } from './store.mjs';
 import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers, normalizeQuestion } from './answers.mjs';
-import { siteLinksOf } from './platforms.mjs';
+import { answersFile, loadAnswers } from './answers.mjs';
+import { unclearLabels, withIds } from './fields.mjs';
+import { markUnknown } from './sends.mjs';
+import { questionsUrl, siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
-import { PAY_KINDS, buildSheet, sourceOf } from './sheet.mjs';
+import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
+import { addToNote } from './prefs.mjs';
 import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
@@ -84,12 +87,6 @@ const profileCodeFixes = (p) => {
 // deletes the copy. A copy that differed from the search could hold jobs the search takes: sending automatically goes off, with one line
 // that names each difference (null when there is none).
 const SEARCH_COPY = ['places', 'roles', 'remote'];
-// A sheet that an optional demographic field held, before it held nothing: built again, it frees the job that it parked.
-const rebuiltWithoutHold = (j, profile, answers) => {
-  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.sheet.eeoMissing || !j.questions) return null;
-  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
-  return sheet.eeoMissing ? null : sheet;
-};
 const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
 const copyOffLine = (p, u = p.unattended) => {
   const now = listWords(placesOf(p)) || 'remote jobs';
@@ -103,27 +100,49 @@ const copyOffLine = (p, u = p.unattended) => {
   return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
 };
 
-// Before answers were kept per job, a pay typed on one form was saved for every form: as the target, and as an answer. Such an old answer
-// (typed, with no per-job mark, on a pay question of a job still in the state) is marked for its own job, once; when it holds the target's
-// value, the target came from it and goes. A pay given for one job now is always marked, so a target the person sets later is never taken
-// for one. A ready form is built again when an answer on it changes, or a pay that the old code filled (a pay with no `from`: the target in
-// "Current base salary" too) or that came from the removed target.
-const isPay = (job, label) => PAY_KINDS.includes((sourceOf(job, { label }) || {}).source);
-// The answer keeps its question normalized as the answer store does ("(required)" dropped), the map keys the form's own label: the job's
-// questions that normalize to it give the labels to look up.
-const payAnswer = (job, e) => [e.q, ...(job.questions || []).filter((q) => q && normalizeQuestion(q.label) === e.q).map((q) => q.label)].some((label) => isPay(job, label));
-const oldPay = (raw, answers) => { const jobs = (raw && raw.jobs) || {}; return answers.filter((e) => e && e.how === 'typed' && !e.perJob && jobs[e.source] && payAnswer(jobs[e.source], e)); };
-const formPay = (profile, old) => {
-  const pay = String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
-  return pay && old.some((e) => String(e.answer).trim() === pay) ? pay : null;
-};
-const staleSheet = (j, profile, answers, payGone = false) => {
-  if (!['prepared', 'apply_ready'].includes(j.status) || !j.sheet || !j.questions) return null;
-  const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
-  const now = new Map(sheet.fields.map((f) => [f.label, f.value]));
-  const built = new Set(j.questions.map((q) => q.label));
-  return (j.sheet.fields || []).some((f) => built.has(f.label) && (f.tag === 'answer' || (isPay(j, f.label) && (payGone || !f.from))) && now.get(f.label) !== f.value) ? sheet : null;
-};
+// The pay for forms was a fact, one number for every form. It is a line of the person's note now. Before answers were kept per job, a pay
+// typed on one form was saved as that number too: one that a form's typed answer equals was given for that form, so it goes instead.
+const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
+const PAY_Q = /salary|pay|compensation|remuneration/i;
+const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
+// A form from before each field had its own id: its answers, drafts and yeses are keyed by the label. They move to the ids, and the sheet
+// is built again.
+const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
+const noIds = (list) => (list || []).some((f) => f && !f.id);
+const oldForm = (j) => LIVE.includes(j.status) && !j.unknownSend && (noIds(j.questions) || (Boolean(j.sheet) && noIds(j.sheet.fields)));
+export const formsFromBefore = (raw) => jobsOf(raw).some(oldForm);
+const said = (sheet) => JSON.stringify((sheet.fields || []).map((f) => [f.label, f.value]));
+// Past its last check with no result, on a form that nobody read back, or filled with other answers in an open tab, which the person may have
+// submitted: it stays as it was and is never sent again on its own. It is upgraded as the others once the person says that it did not go out.
+function upgradeForm(s, j, profile, answers) {
+  const was = structuredClone(j);
+  if (!j.mayAt) rebuildForm(s, j, profile, answers);
+  if (!was.mayAt && (!was.fillReady || j.fillReady)) return;
+  for (const k of Object.keys(j)) delete j[k];
+  markUnknown(Object.assign(j, was, { mayAt: was.mayAt || was.fillReady.at }));
+}
+function rebuildForm(s, j, profile, answers) {
+  delete s.approvals[j.key];
+  Object.assign(j, { inFlight: null, submitNow: null, approvalShown: null });
+  delete j.readbackBad;
+  delete j.readbackTries;
+  // Two fields with one label shared one answer. The board gives each its own id, so its form is read again.
+  if (unclearLabels(j.questions).length && questionsUrl(j)) {
+    Object.assign(j, { questions: null, sheet: null, fieldMap: {}, drafts: {}, fillReady: null, status: 'shortlisted' });
+    delete j.questionsTried;
+    return;
+  }
+  j.questions = withIds(j.questions || []);
+  const byField = (m, key) => Object.fromEntries(j.questions.filter((q) => m && m[key(q.label)] !== undefined).map((q) => [q.id, m[key(q.label)]]));
+  for (const k of ['fieldMap', 'acks', 'declined', 'eeoAnswers']) if (j[k]) j[k] = byField(j[k], normLabel);
+  if (j.drafts) j.drafts = byField(j.drafts, (l) => l);
+  for (const m of Object.values(j.fieldMap || {})) if (m && m.source === 'salary_expectation') m.source = WANTED_PAY; // with no reading: the writer reads it with the note
+  if (!j.sheet) return;
+  const filled = said(j.sheet);
+  j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
+  if (j.status !== 'shortlisted' || j.sheet.payAgain) checkJobSheet(j, null, profile);
+  if (said(j.sheet) !== filled) j.fillReady = null;
+}
 
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
 const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
@@ -278,61 +297,30 @@ export const ITEMS = [
     },
   },
   {
-    id: 'optional_eeo_sheets', kind: 'code',
-    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return jobsOf(raw).some((j) => rebuiltWithoutHold(j, profile, answers)); },
+    // Forms from before each field had its own id, and the pay for forms as a fact. Every live form is built again, so an old yes
+    // covers nothing and a half-filled tab is filled again; a form filled and left in its tab waits for the person's word.
+    id: 'forms', kind: 'code',
+    needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)),
     run: () => {
+      const { entries } = loadAnswers();
       const profile = readProfile();
-      const answers = loadAnswers().entries;
-      updateState((s) => {
-        for (const j of jobsOf(s)) {
-          const sheet = rebuiltWithoutHold(j, profile, answers);
-          if (!sheet) continue;
-          const before = j.sheet.hash;
-          j.sheet = { ...sheet, passed: false };
-          checkJobSheet(j, null, profile);
-          // A yes covers the sheet the person saw: a changed sheet asks again.
-          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
-          if (j.sheet.hash !== before) { j.fillReady = null; j.submitNow = null; }
-        }
-      });
-      return null;
-    },
-  },
-  {
-    id: 'answers_per_job', kind: 'code',
-    needed: ({ raw, profile }) => { const answers = loadAnswers().entries; return oldPay(raw, answers).length > 0 || jobsOf(raw).some((j) => staleSheet(j, profile, answers)); },
-    run: () => {
-      const store = loadAnswers();
-      const answers = store.entries;
-      let profile = readProfile();
-      const old = oldPay(loadState(), answers);
-      const pay = formPay(profile, old);
+      const pay = payFact(profile);
+      const gone = pay && oneFormPay(pay, entries);
       if (pay) {
-        const { salary_expectation: _gone, ...facts } = profile.facts;
-        profile = { ...profile, facts };
+        if (!gone) addToNote(`Pay to ask for on forms: ${pay}, by the year.`);
+        delete profile.facts.salary_expectation;
         writeJsonAtomic(profileFile(), profile);
       }
-      // the old answers are for their own job from now on, so this runs once
-      if (old.length) {
-        for (const e of old) e.perJob = true;
-        writeJsonAtomic(answersFile(), store);
-      }
-      let n = 0;
-      updateState((s) => {
-        for (const j of jobsOf(s)) {
-          const sheet = staleSheet(j, profile, answers, Boolean(pay));
-          if (!sheet) continue;
-          n += 1;
-          j.sheet = { ...sheet, passed: false };
-          checkJobSheet(j, null, profile);
-          // A yes covers the sheet the person saw: a changed sheet asks again, and a tab filled from the old one is filled again.
-          if (s.approvals[j.key] && s.approvals[j.key].sheetHash !== j.sheet.hash) delete s.approvals[j.key];
-          j.fillReady = null;
-          j.submitNow = null;
-        }
+      const n = updateState((s) => {
+        const forms = jobsOf(s).filter(oldForm);
+        const yeses = forms.filter((j) => s.approvals[j.key] && !j.mayAt).length;
+        for (const j of forms) upgradeForm(s, j, profile, entries);
+        for (const p of (s.roundParts || {}).issued || []) for (const x of (p.work || {}).sheets || []) for (const k of ['fields', 'map']) x[k] = withIds(x[k], (s.jobs[x.key] || {}).questions || []);
+        return yeses;
       });
-      return [pay && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the yearly pay to put on forms that require one, or I'll ask once when a form needs it.`,
-        n && `I built ${n} ready ${n === 1 ? 'form' : 'forms'} again under the new rules: an answer you gave for another job no longer fills ${n === 1 ? 'it' : 'them'}, and pay comes only from your target, on forms that require one, or from you.`].filter(Boolean).join(' ') || null;
+      return [gone && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want and its currency, or I'll ask once when a form needs it.`,
+        pay && !gone && `Your pay for forms, ${pay}, is a line in your note now, as your target. When the midpoint of a posted range is higher, I ask for that. Tell me if you want it another way.`,
+        n && `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.`].filter(Boolean).join(' ') || null;
     },
   },
   {

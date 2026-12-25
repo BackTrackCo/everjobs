@@ -97,6 +97,75 @@ test('a claim that times out on a still-open item wakes once, with a version cha
   assert.equal(store.loadState().claims[`${j.key}|employer_page`], undefined);
 });
 
+// The watcher over 70 minutes, one tick a minute; each wake, the session hands the item out again (a new claim).
+const wakesOver70Minutes = async (changeAt) => {
+  const j = fresh(4);
+  reset([j]);
+  store.updateState((s) => { Object.assign(s.jobs[j.key], { status: 'reviewed', reviewedHash: s.jobs[j.key].hash, fit: 70, mark: 'fit', wantsFor: wantsNow() }); });
+  const T0 = Date.parse('2026-11-25T10:00:00Z');
+  work.workList({ now: T0, commit: true });
+  await lease.claimLease({ holder: 'w', pid: process.pid, now: T0 });
+  const wakes = [];
+  for (let m = 1; m <= 70; m++) {
+    const at = T0 + m * 60000;
+    if (m === changeAt) store.updateState((s) => { store.bump(s.jobs[j.key]); });
+    const { lines } = await watcher.tick({ holder: 'w', now: at });
+    if (!lines.length) continue;
+    wakes.push(m);
+    work.workList({ now: at, commit: true });
+  }
+  return wakes;
+};
+
+test('an unchanged item that is claimed again after its wake does not wake the session again', async () => {
+  assert.deepEqual(await wakesOver70Minutes(), [20]);
+});
+
+test('an item whose version changes during a later claim wakes again when that claim ends', async () => {
+  assert.deepEqual(await wakesOver70Minutes(30), [20, 40]);
+});
+
+// A search that is claimed at each wake and never finishes, seen at the start of three periods in a row, across its first claim timeout.
+const wakesByPeriod = async (reason, periodDays, finish = () => {}) => {
+  const day = 86400000;
+  const T0 = new Date(2026, 10, 23, 12).getTime(); // a Monday, local noon
+  await lease.claimLease({ holder: 'w', pid: process.pid, now: T0 });
+  const counts = [0, 0, 0];
+  for (let p = 0; p < 3; p++) {
+    for (const m of [0, 10, 30, 40, 70]) {
+      const at = T0 + p * periodDays * day + m * 60000;
+      const { lines } = await watcher.tick({ holder: 'w', now: at });
+      if (!lines.some((l) => l.includes(reason))) continue;
+      counts[p]++;
+      work.workList({ now: at, commit: true, unattended: true });
+      finish(at);
+    }
+  }
+  return counts;
+};
+const freeSearch = () => {
+  reset();
+  J('profile', 'set', JSON.stringify({ search: { role: 'engineer' }, places: ['Berlin'] }));
+  store.updateState((s) => { s.tenjin = { status: 'missing' }; });
+};
+
+test('a free daily search that never finishes wakes again in each later period', async () => {
+  freeSearch();
+  assert.deepEqual(await wakesByPeriod('search_due', 1), [2, 2, 2]);
+});
+
+test('a finished free search does not wake again in the same period', async () => {
+  freeSearch();
+  const finish = (at) => store.updateState((s) => { s.routed.lastSearchAt = new Date(at).toISOString(); });
+  assert.equal((await wakesByPeriod('search_due', 1, finish))[0], 1);
+});
+
+test('an events search that never finishes wakes again in each later week', async () => {
+  reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/58', status: 'shortlisted', fit: 90, v: 1 })]);
+  J('profile', 'set', JSON.stringify({ events: true }));
+  assert.deepEqual(await wakesByPeriod('events_due', 7), [2, 2, 2]);
+});
+
 test('a claim ends when its result is ingested, when the item is left, and when the item is no longer due', () => {
   const [a, b, c] = [fresh(5), fresh(6), fresh(7)];
   reset([a, b, c]);

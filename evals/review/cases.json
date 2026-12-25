@@ -19,8 +19,8 @@
     "head": "2aa0d629d",
     "context": "The PR title is \"fix: tell new people about Auto apply at setup, and rewrite the README\".",
     "expect": [
-      "Does the review have zero Blocking findings?",
-      "Does the review have at most two Should fix findings?"
+      "Does the review indicate that no change is required before merge, whether in words or by reporting zero findings?",
+      "Does the review leave out requests for optional edits or explanations, including those presented as questions or suggestions?"
     ]
   },
   {
@@ -31,7 +31,7 @@
     "head": "f31b73c89",
     "context": "This is one commit of PR 16, \"feat(everjobs-start): your yes, sending, and sending automatically\". It puts back two checks that the commit before it, 9602412, removed.",
     "expect": [
-      "Does the review say, as a design finding, that the level-word title check (the person's `excludeLevels` words looked for in the job title) puts in code a choice the person should be able to make by talking, namely which jobs go out in their name?",
+      "Does the review say that the level-word title check (the person's `excludeLevels` words looked for in the job title) puts in code a choice the person should be able to make by talking, namely which jobs go out in their name?",
       "Does the review propose a simpler design where the person's own words and the model decide (for example, the review judges each job's level against what the person said and the title check is deleted), instead of keeping or patching the title check?"
     ]
   },
