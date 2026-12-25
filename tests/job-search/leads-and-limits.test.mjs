@@ -56,12 +56,13 @@ const file = (over) => ({ need: 'hn_hiring_posts', query: { role: 'engineer', pl
 const run = (obj, f = fakeFetch({})) => ing.ingest({ obj, state: store.loadState(), profile: { places: ['Berlin'], includeOld: true }, overlay: empty, fetch: f, now: NOW });
 const seed = () => { reset(); store.updateState((s) => { s.posts = posts(); }); };
 
-test('a file with a post that has no outcome is refused, and every post stays in the queue', async () => {
+test('a post with no outcome stays in the queue, and the posts that have one are recorded', async () => {
   seed();
   const r = await run(file({ outcomes: [{ url: posts()[0].url, outcome: 'no_fit' }] }));
-  assert.match(r.held[0], /no outcome for 4 posts/);
-  assert.equal(store.loadState().posts.length, 5);
-  assert.equal(store.loadState().leads.length, 0);
+  assert.deepEqual(r.held, []);
+  assert.deepEqual(store.loadState().posts.map((p) => p.url), posts().slice(1).map((p) => p.url));
+  assert.deepEqual(store.loadState().postOutcomes, { no_fit: 1 });
+  seed();
   assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job', fit: 60, why: 'a fit' }] }))).held[0], /two outcomes/);
   assert.match((await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: 'maybe' })) }))).held[0], /one of job, lead, not_hiring, no_fit/);
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');

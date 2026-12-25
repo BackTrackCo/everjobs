@@ -94,8 +94,6 @@ export function validateIngest(o) {
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
-    const missing = o.batch.filter((u) => !seen.has(u));
-    if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
     if (o.freelanceOffer !== undefined && typeof o.freelanceOffer !== 'boolean') return 'freelanceOffer must be true or false';
   }

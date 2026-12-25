@@ -5,7 +5,7 @@ import { loadOverlay } from './overlay.mjs';
 import { loadState, updateState } from './store.mjs';
 import { normalizeUrl } from './dedupe.mjs';
 import { remoteOf } from './profile.mjs';
-import { iso, marketplacePosting, plainText } from './marketplace.mjs';
+import { iso, plainText } from './marketplace.mjs';
 
 // The free freelance readers, run by a search of a slice (`J freelance read`), only for a person whose `freelance` is `also` or `only`. Two
 // sources, each read through guardedFetch with the `freelance` option (one host and one path each, GET only, logged out, no redirect

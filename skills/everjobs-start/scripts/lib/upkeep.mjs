@@ -22,7 +22,7 @@ import { checkJobSheet } from './prepare.mjs';
 import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { addToNote } from './prefs.mjs';
-import { consentStatus, samePlaces } from './apply.mjs';
+import { samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
