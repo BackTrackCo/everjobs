@@ -567,3 +567,27 @@ test('an update removes the saved bot-check lessons and frees the jobs they held
   J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'nothing is needed after that');
 });
+
+test('a hiring-manager search an older version held on an offer is due again; a mark that may stand for a paid try stays', async () => {
+  const { jobNeeds } = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
+  reset();
+  writeProfile({ facts: { first_name: 'Ana' } });
+  const marked = (key, reason) => mkJob({ key, status: 'shortlisted', contactTitles: ['Engineering Manager'], routedTried: { people_search: true, posting_read: true }, contactsStatus: { state: 'not_searched', reason } });
+  const jobs = { offer: marked('offer', 'the search was held (offer)'), paid: marked('paid', 'the search was held (parse_failure)'), over: marked('over', 'tried once and held') };
+  patchState((s) => { s.jobs = jobs; s.contactsRequested = Object.keys(jobs); });
+  const due = () => jobNeeds(store.loadState(), {}, { rules: [] }).map((n) => n.jobKey);
+  assert.equal(J('start', 'status').code, 0);
+  assert.deepEqual(due(), ['offer']);
+  assert.deepEqual(store.loadState().jobs.offer.routedTried, { posting_read: true });
+  assert.equal(store.loadState().jobs.paid.routedTried.people_search, true);
+  assert.equal(store.loadState().jobs.over.routedTried.people_search, true);
+  // The reason stays on the record; with the mark gone the item has nothing left to do, so a later mark is not its to clear again.
+  const item = (await import('../../skills/everjobs-start/scripts/lib/upkeep.mjs')).ITEMS.find((i) => i.id === 'offer_held_search');
+  const raw = () => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+  assert.equal(item.needed({ raw: raw() }), false);
+  patchState((s) => { s.jobs = { paid: jobs.paid, over: jobs.over }; });
+  const before = raw().jobs;
+  assert.equal(item.needed({ raw: raw() }), false);
+  assert.equal(J('start', 'status').code, 0);
+  assert.deepEqual(raw().jobs, before);
+});
