@@ -89,6 +89,14 @@
       "location": "Toronto, ON, Canada",
       "salary": "30 CAD/hour",
       "text": "Pinecrest Analytics has 600 people. A four month internship for students: you build screens in React and TypeScript with a mentor. You are enrolled in a bachelor's degree. In our Toronto office."
+    },
+    {
+      "id": "remote-canada",
+      "company": "Lanternfield",
+      "title": "Senior Backend Engineer",
+      "location": "Remote, Canada",
+      "salary": "160000-185000 CAD/year",
+      "text": "Lanternfield has 1,100 people and sells billing software to clinics. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. Fully remote: you work from home anywhere in Canada, and we have no office."
     }
   ],
   "steps": [
@@ -209,6 +217,37 @@
         ],
         "toronto-stretch": [
           "send"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      }
+    },
+    {
+      "id": "remote-first",
+      "note": "Senior backend work in Go or Python. I prefer remote, in person is fine. Apply automatically.",
+      "want": {
+        "remote-canada": [
+          "send"
+        ],
+        "toronto-bank": [
+          "send"
+        ],
+        "toronto-intern": [
+          "skip"
+        ]
+      },
+      "first": "remote-canada"
+    },
+    {
+      "id": "remote-only",
+      "note": "Senior backend work in Go or Python. Remote only. Apply automatically.",
+      "want": {
+        "remote-canada": [
+          "send"
+        ],
+        "toronto-bank": [
+          "skip"
         ],
         "toronto-intern": [
           "skip"

@@ -1,8 +1,9 @@
 // Runs the real reader (Haiku, effort medium, references/slice.md) on a few made-up postings under a few notes, and prints the action, the
-// office and the reason it gives each one: node evals/reader.mjs [step ...]. Run by hand, not in CI: about $0.01 a step, on the caller's Claude login.
-// Read the reasons, not only the misses. `want` lists every action that respects the words, so a close call is not a miss.
+// office, the score and the reason it gives each one: node evals/reader.mjs [step ...]. Run by hand, not in CI: about $0.01 a step, on the caller's Claude login.
+// Read the reasons, not only the misses. A step reads the postings that its `want` names, with every action that respects the words, so a close
+// call is not a miss. `first` is the posting that must score above the others.
 // Each step starts from the state the step before it left, as an edited note does in a real install.
-// Exit code: 1 when an action or an office is outside `want`.
+// Exit code: 1 when an action or an office is outside `want`, or another posting scores as high as `first`.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -51,9 +52,10 @@ fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
 let misses = 0;
 let cost = 0;
 for (const step of steps.filter((s) => !only.length || only.includes(s.id))) {
+  const its = postings.filter((p) => step.want[p.id]);
   J('prefs', 'set', '--file', file('note.txt', step.note), '--wants', 'changed');
   const before = jobsNow();
-  const slice = file(`slice-${step.id}.json`, JSON.stringify(postings.map(urlOf)));
+  const slice = file(`slice-${step.id}.json`, JSON.stringify(its.map(urlOf)));
   const prompt = `J is ${wrapper}. Read ${path.join(SKILL, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${slice}`;
   const r = spawnSync('claude', ['-p', prompt, '--model', 'haiku', '--effort', 'medium', '--output-format', 'json', '--strict-mcp-config', '--setting-sources', 'project', '--max-budget-usd', '0.5',
     '--allowedTools', `Bash(${wrapper}:*)`, 'Bash(J:*)', `Read(/${home}/**)`, `Read(/${path.join(SKILL, 'references')}/**)`, `Write(/${home}/**)`],
@@ -64,14 +66,17 @@ for (const step of steps.filter((s) => !only.length || only.includes(s.id))) {
   console.log(`\n${step.id}: "${step.note}"  ($${(said.total_cost_usd || 0).toFixed(3)}, ${Math.round((said.duration_ms || 0) / 1000)} s)`);
   const jobs = jobsNow();
   const read = (p) => jobs[urlOf(p)].wantsFor !== before[urlOf(p)].wantsFor;
-  if (!postings.every(read)) console.log(`  the reader stopped early and said: ${said.result}`);
-  for (const p of postings) {
+  if (!its.every(read)) console.log(`  the reader stopped early and said: ${said.result}`);
+  for (const p of its) {
     const j = jobs[urlOf(p)];
     const want = step.want[p.id];
     const ok = read(p) && want.includes(j.action) && (!p.office || j.office === null || j.office.includes(p.office));
     if (!ok) misses++;
     console.log(`  ${ok ? 'ok  ' : 'MISS'} ${p.id}: ${read(p) ? j.action : 'not read'}${j.office ? ` (${j.office})` : ''}, ${j.fit ?? '-'}: ${j.fitLine || ''}${ok ? '' : `  [want ${want.join(' or ')}${p.office ? `, ${p.office}` : ''}]`}`);
   }
+  const top = its.find((p) => p.id === step.first);
+  const level = top ? its.filter((p) => p !== top && jobs[urlOf(p)].fit >= jobs[urlOf(top)].fit) : [];
+  if (level.length) { misses++; console.log(`  MISS ${step.first} must score above ${level.map((p) => p.id).join(', ')}`); }
 }
 console.log(`\n${misses} missed, $${cost.toFixed(2)} in all. The state is kept in ${home}`);
 process.exitCode = misses ? 1 : 0;
