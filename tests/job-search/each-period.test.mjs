@@ -9,6 +9,7 @@ const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const notes = await import(`${S}notes.mjs`);
+const { periodStart } = await import(`${S}schedule.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const HOUR = 3600000;
@@ -276,4 +277,23 @@ test('the writer gets only the jobs of the round, and ask approve says why it li
   const ask = runJobs(home, ['ask', 'approve', '--attended'], { offline: true });
   assert.match(ask.json.next, /1 saved form waits, and this period's search comes first/);
   assert.match(ask.json.next, new RegExp(key(1)));
+});
+
+test('a check asked for in an earlier period, or before the person\'s answer, does not keep a job out of the next helper file', () => {
+  assert.equal(runJobs(home, ['profile', 'set', JSON.stringify({ ...profile, frequency: 'daily', facts: { first_name: 'Ada' }, resumeText: 'x' })]).code, 0);
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  const files = (...extra) => { const r = runJobs(home, ['work', '--commit', '--groups', ...extra], { offline: true }); assert.equal(r.code, 0, r.stdout); return [(r.json.stale || []).map((f) => f.count), Boolean(r.json.staleNext)]; };
+  const put = (over) => store.updateState((s) => { Object.assign(s, store.emptyState()); const j = job(1, 90, over); s.jobs[j.key] = j; searched(s); });
+  const checkAt = (at) => ({ period: periodStart(at, 'daily'), since: new Date(at).toISOString(), askedAt: new Date(at).toISOString(), answeredAt: new Date(at).toISOString(), show: true });
+
+  put({ staleCheck: checkAt(Date.now() - 24 * HOUR) });
+  assert.deepEqual(files(), [[1], false], 'asked about yesterday');
+
+  // a job of this period, shown and checked, then passed over: the check after the answer is a new one, with one retry of its own
+  put({ firstSeen: ago(2000), broughtAt: ago(2000), staleCheck: checkAt(Date.now() - 1000) });
+  store.updateState((s) => { work.keepJobs(s, { none: true, words: 'none of these', profile }); });
+  assert.deepEqual(files(), [[1], false], 'asked again with their words');
+  assert.deepEqual(files(), [[], true], 'no answer and no new file: the output says to retry once');
+  assert.deepEqual(files('--retry'), [[1], false]);
+  assert.ok(!runJobs(home, ['work', '--commit'], { offline: true }).json.items.some((i) => i.reason === 'stale_due'), 'no loop for a lost helper');
 });
