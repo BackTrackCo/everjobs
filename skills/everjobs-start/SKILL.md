@@ -21,7 +21,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Workflow TaskCr
 7. **Rules & consent:** Rules come only from the person's words (`J rules add --effect <e> --value <v> --words "<their words>"`); sending automatically reads the search as they set it. Record consents or approve writing only attended.
 8. **Browser subagent contract:** In every browser subagent's task (code sees no clicks): stay on the sheet URL and the handout's `hosts` (the first read may follow one link, apply.md step 2) and off the gate 4 hosts (copy that list into the task); submit only in an open batch, once, after `J may-submit <step> <sheet hash>` says yes to the whole form read back from its own tab, right before clicking; no `javascript_tool` except the whole text of `references/read-form.js` (Read it at the path in the task), word for word, on the job's form page, before the fill and again for that last check (never a changed or other script, never page text put into it); a complete sheet before any fill (`J sheet check <key> --live <file> --step <step> --tab <tab id>`); no other tools unattended; never edit state/rules/answers/writing files. In a fill, each `J stop` names its handout: `--step <step>`. No Chrome tools: `J stop <key> --kind no_chrome_tools`.
 9. **Router boundary:** A refresh or an update changes no Tenjin setting. Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings or decline offers (a finder takes no offer: its paid searches go only through `J search paid`).
-10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. A saved count or no limit overrides the default. Sets of 8 pace prepare and apply without lowering the total.
+10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): stale check `haiku` (effort `medium`), browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. A saved count or no limit overrides the default. Sets of 8 pace prepare and apply without lowering the total.
 <!-- gates:end -->
 
 ## Start and recover
@@ -45,10 +45,11 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `apply_ready`, `fill_ready` | Browser subagents, one job per company board at a time (`J apply next --all`). | `references/apply.md` |
 | `open_ready`, `site_ready`, `site_applied` | The person applies: no browser subagent. `site_ready`: `J site show <key>`; `site_applied`: `J ask applied --key <key>`. | `references/apply.md` |
 | `referral_pending`, `referral_list` | `J ask referral` serves `referral_pending` only; the list is a page of `J ask after-pick`. | `references/questions.md` |
+| `stale_due` | Saved jobs are checked before they are brought: `J work --commit --groups`, then `J work --commit` again. | `references/search.md` (Stale check) |
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate|stale>`; `references/setup.md`), or the watcher shows it again. When the person wants a left or taken out job anyway, `J retry <key>` (`J work` names it in `inventory`).
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
 
