@@ -21,7 +21,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
 2. Drop in your resume file or paste the text. Tell everjobs where you want to work, where you need sponsorship, and what to prioritize or skip.
 3. Choose how often to search, how to apply and whether to use any [paid extras](#what-you-can-do).
-4. Review the first matches in the same session. By default, you pick which jobs to pursue before everjobs fills any forms.
+4. Review the first matches in the same session. By default, everjobs fills the forms for the best ones, shows them to you and sends one only after your yes.
 
 You can change your preferences in chat at any time.
 
@@ -59,7 +59,7 @@ If a required question needs information you haven’t provided, everjobs asks y
 | **Fill and send after your yes** (default) | Review each application with new answers highlighted. Approve it to let everjobs submit. |
 | **Find the jobs** | everjobs opens the job page. You apply yourself. |
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
-| **Send automatically** | After you opt in, everjobs can apply to jobs you pick and strong matches in your chosen locations, subject to your current rules. |
+| **Send automatically** | After you opt in, everjobs can apply to jobs you name and strong matches in your chosen locations, subject to your current rules. |
 
 Before the first automatic submission, you review a filled form unless you’ve already approved three applications in a row without edits. **Automatic mode accepts required legal terms by default.** It can also send a pay answer based on your instructions without asking again. If that answer is unclear, it holds the application and keeps going with the others. Other new answers it writes wait for your approval. You can change each permission. everjobs only checks a box saying you didn’t use AI if you explicitly tell it to.
 

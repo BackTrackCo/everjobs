@@ -547,3 +547,22 @@ test('a referral is never emailed: J referral email is refused and the email lis
   assert.equal(J('email', 'next').json.handout, null);
   assert.equal(profileFile().referrals['acme placeholder'].referrerEmail, undefined);
 });
+
+test('the open question holds only the companies it asks about; before it is asked, every job waits', () => {
+  const a = job(4, 'Acme Placeholder');
+  const b = job(5, 'Beta Placeholder');
+  const why = (j) => ref.referralListHolds(store.loadState(), profileFile(), j);
+  auto([a]);
+  assert.equal(why(a), true);
+  J('ask', 'ready-card');
+  store.updateState((s) => { s.jobs[b.key] = b; });
+  assert.deepEqual([why(a), why(b)], [true, false], 'Beta was not on the question');
+  // an answered pick of an older version asked about its kept jobs only
+  auto([{ ...a, kept: true }, b]);
+  store.updateState((s) => { s.start = { pick: { status: 'done', how: 'picked' } }; });
+  assert.deepEqual([why(a), why(b)], [true, false]);
+  assert.deepEqual(J('ask', 'ready-card').json.cards[0].questions.find((q) => q.header === 'Referrals').options.map((o) => o.label), ['Acme Placeholder', 'None of them']);
+  store.updateState((s) => { s.jobs[a.key].kept = false; delete s.start.referralAsked; s.start.pick.how = 'none'; });
+  assert.equal(why(a), false, 'nothing kept: nothing waits');
+  assert.equal(ref.referralListWaiting(store.loadState(), profileFile()), false);
+});

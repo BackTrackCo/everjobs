@@ -281,6 +281,8 @@ export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
   return job.status !== 'shortlisted' && String(profile.applyMode || '').startsWith('auto') && !state.approvals[job.key] && unattendedNeedsYes(job, overlay);
 }
 
+export const noteHeld = (state, job) => (state.notesSeen || 0) < OLD_PICK_NOTE && !state.approvals[job.key] && fromOldPick(state, job);
+
 export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
   const path = applyPathOf(job, profile);
@@ -314,7 +316,7 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (verdictStale(job, profile)) return 'review_due';
   // A job an old first-run pick held back goes out on its own only after the person was told that it now can (notes.mjs).
-  if ((state.notesSeen || 0) < OLD_PICK_NOTE && !state.approvals[job.key] && fromOldPick(state, job)) return 'update_note';
+  if (noteHeld(state, job)) return 'update_note';
   // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);

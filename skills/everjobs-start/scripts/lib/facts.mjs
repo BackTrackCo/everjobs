@@ -23,6 +23,8 @@ export function collectFacts(state, { raw = false } = {}) {
   const groups = new Map();
   for (const job of Object.values(state.jobs)) {
     if (!LIVE.includes(job.status) || !job.sheet) continue;
+    // the check said "not now" to this job the person passed over (work.mjs answerStale): nothing is asked for it
+    if (job.staleCheck && job.staleCheck.show === false && !job.kept && !(state.approvals || {})[job.key]) continue;
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
       const form = (job.questions || []).find((x) => x.id === u.id) || {};

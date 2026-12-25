@@ -174,3 +174,106 @@ test('an automatic batch that is open when a new period starts hands out nothing
   apply.recordConsent(s, auto, DAY1);
   assert.equal(apply.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: DAY2, batchOpen: true, round: work.roundList(s, auto, empty, DAY2) }).refused, 'new_period');
 });
+
+const searchstate = await import(`${S}searchstate.mjs`);
+const facts = await import(`${S}facts.mjs`);
+const MIN = 60000;
+const at = (t) => Date.parse(t);
+const dayProfile = { ...profile, frequency: 'daily' };
+// The work list as `J work --commit` uses it: it claims what it hands out.
+const commit = (s, t, p) => { const wl = work.buildWorkList(s, empty, t, p); work.claimItems(s, wl.items, t); return wl; };
+const due = (wl) => wl.items.some((i) => i.reason === 'search_due');
+
+test('a daily search that crosses midnight is that day\'s round: its jobs come when it ends, and the new day has its own search at its normal time', () => {
+  for (const paid of [true, false]) {
+    const s = store.emptyState();
+    s.tenjin = { status: paid ? 'ready' : 'missing' };
+    for (const j of strong(12)) s.jobs[j.key] = j;
+    searched(s, 'daily', at('2026-12-09T09:00:00'));
+    const start = at('2026-12-10T23:45:00');
+    assert.ok(due(commit(s, start, dayProfile)), `${paid}: the search is handed out`);
+    searchstate.sourceAnswered(s, start + 5 * MIN);
+    const done = at('2026-12-11T00:10:00');
+    assert.equal(searchstate.answeredInRound(s, 'daily', done), true, `${paid}: --done is accepted`);
+    const round = searchstate.endRound(s, { now: done });
+    assert.equal(Date.parse(round.period), at('2026-12-10T00:00:00'), `${paid}: the round of the day it started`);
+    const after = work.roundList(s, dayProfile, empty, done + MIN);
+    assert.equal(after.pending, false);
+    assert.deepEqual(nums(after.listed), [1, 2, 3, 4, 5]);
+    assert.equal(after.strong.length, 7);
+    bring(s, done + MIN, [1, 2, 3, 4, 5]);
+    assert.ok(!due(commit(s, at('2026-12-11T00:20:00'), dayProfile)), 'not before the hour of the search');
+    const morning = at('2026-12-11T07:30:00');
+    assert.ok(due(commit(s, morning, dayProfile)), `${paid}: the new day's search`);
+    searchstate.sourceAnswered(s, morning + 5 * MIN);
+    assert.equal(Date.parse(searchstate.endRound(s, { now: morning + 20 * MIN }).period), at('2026-12-11T00:00:00'));
+    for (const n of [13, 14, 15, 16, 17, 18]) s.jobs[key(n)] = job(n, 100);
+    assert.deepEqual(members(s, morning + 21 * MIN, empty, dayProfile).slice(-5), [13, 14, 15, 16, 17], 'a full round of places for the new day');
+  }
+});
+
+test('an hourly search that runs past the hour brings its jobs when it ends, and the next hour has its own search', () => {
+  const p = { ...profile, frequency: 'every_60m' };
+  const s = store.emptyState();
+  for (const j of strong(12)) s.jobs[j.key] = j;
+  searched(s, 'every_60m', at('2026-12-10T09:10:00'));
+  assert.ok(due(commit(s, at('2026-12-10T10:40:00'), p)));
+  searchstate.sourceAnswered(s, at('2026-12-10T10:50:00'));
+  searchstate.endRound(s, { now: at('2026-12-10T11:05:00'), frequency: 'every_60m' });
+  const l = work.roundList(s, p, empty, at('2026-12-10T11:06:00'));
+  assert.equal(l.pending, false);
+  assert.equal(l.members.size, 5);
+  assert.ok(due(commit(s, at('2026-12-10T11:06:00'), p)), 'the search of 11:00');
+});
+
+test('a claim of a search that said nothing does not give a later search its period', () => {
+  const s = store.emptyState();
+  searched(s, 'daily', at('2026-12-08T09:00:00'));
+  commit(s, at('2026-12-09T09:00:00'), dayProfile);
+  commit(s, at('2026-12-10T09:00:00'), dayProfile);
+  searchstate.sourceAnswered(s, at('2026-12-10T09:05:00'));
+  assert.equal(Date.parse(searchstate.endRound(s, { now: at('2026-12-10T09:20:00') }).period), at('2026-12-10T00:00:00'));
+});
+
+test('a job that waits for the update note takes no place, so newer jobs still go out on their own', () => {
+  const s = stateOf([...[1, 2, 3, 4, 5].map((n) => job(n, 99 - n, { status: 'apply_ready', sheet, checkedAt: new Date(DAY1 - HOUR).toISOString() })), ...[6, 7].map((n) => job(n, 80 - n, { status: 'apply_ready', sheet, checkedAt: new Date(DAY2).toISOString() }))], DAY2);
+  s.start = { pick: { status: 'done', how: 'picked', shown: [], shownAt: new Date(DAY1).toISOString(), doneAt: new Date(DAY1).toISOString() } };
+  s.notesSeen = notes.OLD_PICK_NOTE - 1;
+  assert.deepEqual(members(s, DAY2, empty, auto), [6, 7]);
+  assert.match(notes.NOTES.find((n) => n.id === notes.OLD_PICK_NOTE).lines.join(' '), /Jobs you did not pick before are in the list again/);
+  s.notesSeen = notes.OLD_PICK_NOTE;
+  assert.deepEqual(members(s, DAY2, empty, auto), [1, 2, 3, 4, 5]);
+});
+
+test('"not now" takes a parked form out of the list, and its question is not asked', () => {
+  const parked = { status: 'apply_ready', sheet: { ...sheet, unanswered: [{ id: 'q1', label: 'Where are you based?', factKey: 'location', ask: true }] }, questions: [{ id: 'q1', label: 'Where are you based?', required: true, type: 'input_text' }] };
+  const s = stateOf([job(1, 90, parked), job(2, 80)]);
+  Object.assign(s.jobs[key(1)], { parked: { key: `${key(1)}@h1`, reasons: ['missing_facts'] }, broughtAt: new Date(DAY1).toISOString() });
+  work.keepJobs(s, { none: true, words: 'none of these', profile }, DAY1 + HOUR);
+  searched(s, 'daily', DAY2);
+  assert.deepEqual(nums(work.roundList(s, profile, empty, DAY2).theirs), [1], 'still listed while the answer is on its way');
+  assert.equal(facts.collectFacts(s).length, 1);
+  work.markStaleCheck(s, [key(1)], profile, { asked: true, now: DAY2 });
+  work.answerStale(s, [{ key: key(1), stale: false, show: false, why: 'none of these' }], [key(1)], empty, profile, DAY2);
+  assert.deepEqual(nums(work.roundList(s, profile, empty, DAY2).listed), [2]);
+  assert.deepEqual(work.plannedJobs(s, profile, empty, DAY2).map((j) => j.key), [key(2)]);
+  assert.equal(facts.collectFacts(s).length, 0);
+});
+
+test('the writer gets only the jobs of the round, and ask approve says why it lists no form', () => {
+  const toWrite = { status: 'shortlisted', needsWriting: true, sheet: { ...sheet, fields: [], unmapped: [{ id: 'why', label: 'Why us?' }], unanswered: [] }, questions: [{ id: 'why', label: 'Why us?', required: true, type: 'textarea' }], fieldMap: { why: { source: 'none' } } };
+  const checked = () => { const now = new Date().toISOString(); return { period: new Date(new Date().setHours(0, 0, 0, 0)).getTime(), since: now, answeredAt: now }; };
+  const set = (jobs, done) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = { ...j, staleCheck: checked() }; if (done) searched(s); });
+  assert.equal(runJobs(home, ['profile', 'set', JSON.stringify({ ...profile, frequency: 'daily', facts: { first_name: 'Ada' }, resumeText: 'x' })]).code, 0);
+  set([1, 2, 3, 4, 5, 6, 7, 8].map((n) => job(n, 99 - n, { ...toWrite, wantsFor: undefined })), true);
+  const prompt = () => { const r = runJobs(home, ['write-prompt', '--round'], { offline: true }); assert.equal(r.code, 0, r.stdout); return r.stdout; };
+  const out = prompt();
+  assert.ok(out.includes('Engineer 5 at Co5') || out.includes('Co5'), out.slice(0, 200));
+  assert.ok(!out.includes('Co6'), 'outside the round');
+  set([1, 2].map((n) => job(n, 90, { ...toWrite, wantsFor: undefined })), false);
+  assert.ok(!prompt().includes('Co1'), 'the search comes first');
+  set([job(1, 90, { status: 'apply_ready', sheet })], false);
+  const ask = runJobs(home, ['ask', 'approve', '--attended'], { offline: true });
+  assert.match(ask.json.next, /1 saved form waits, and this period's search comes first/);
+  assert.match(ask.json.next, new RegExp(key(1)));
+});

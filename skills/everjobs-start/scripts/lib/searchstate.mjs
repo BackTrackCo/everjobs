@@ -48,7 +48,10 @@ export function endRound(state, { waves = null, now = Date.now(), frequency = 'd
 }
 // A source answered a search, also with nothing found. A round ends only after one did (`J search round --done`).
 export function sourceAnswered(state, now = Date.now()) {
-  searchOf(state).answeredAt = new Date(now).toISOString();
+  const se = searchOf(state);
+  // a search that no work list handed out started no later than its first answer
+  if ((Date.parse(se.planClaimAt) || 0) <= (lastRoundAt(state) || 0)) se.planClaimAt = new Date(now).toISOString();
+  se.answeredAt = new Date(now).toISOString();
 }
 export function answeredInRound(state, frequency = 'daily', now = Date.now()) {
   const se = searchOf(state);

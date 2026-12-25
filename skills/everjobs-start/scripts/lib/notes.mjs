@@ -54,7 +54,7 @@ export const NOTES = [
   { id: 12, lines: [
     'Before I bring you a saved job, I now check whether it is still worth applying to, and I take it out if it is closed or out of date. If you picked it or said yes to it, I tell you why, and it comes back when you ask for it.',
   ] },
-  { id: 13, lines: [
+  { id: 13, oldPicks: true, lines: [
     'I now search in every period, also while jobs wait for you. Saved jobs and new ones compete by fit, and I bring you the best ones. Searching more often uses more of your Claude usage.',
     'With no saved job count, a round now brings 5 jobs, the first round too (before it was 20). A number you saved stays. Tell me another number at any time, or ask for more.',
     'I no longer stop at a first list for you to pick from. Jobs you did not pick before are in the list again. If I send applications on my own, the strong ones among them can go out now.',
@@ -62,7 +62,8 @@ export const NOTES = [
   ] },
 ];
 // The note that says jobs of an old first-run pick can go out on their own again (apply.mjs).
-export const OLD_PICK_NOTE = 13;
+// It is found by its mark, so it stays the right one when the notes get new numbers.
+export const OLD_PICK_NOTE = NOTES.find((n) => n.oldPicks).id;
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';
 // The lines an upkeep step said (state.upkeepSaid) join the same list, under the release notes, and `J notes seen` clears them too.

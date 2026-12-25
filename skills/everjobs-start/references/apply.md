@@ -20,6 +20,12 @@ Apply only on the page that `J apply next` hands out, off the deny list of gate 
 2. **Open:** `J batch open [--unattended] [--upload <resume>]`.
 3. **Dispatch in parallel:** `J apply next --all [--unattended]` returns `handouts`, one job per company board (a Greenhouse, Lever or Ashby board, or the host of an employer's own site). The other jobs on a busy board wait as `host_busy`. After a CAPTCHA stop, every job on that hiring site waits as `site_paused` for 30 minutes (`captchaPauseMinutes` in graph.json). Other sites go on. Start browser subagents for the whole set in one message as parallel Agent calls, each in its own tab. Run `J apply next --all` again as boards free up, and once more after the last one ends: attended, it then prints the line after a send (`say`). The round's writer call (`J write-prompt --round`), `tenjin mcp` search needs and board API reads still run in turn.
 
+`queue` gives the reason a job was not handed out, and a work list item that `waits` gives it too:
+- `search_first`: this period has had no search round yet. The round comes first.
+- `not_in_round`: the round's places went to better jobs. It goes out in a later round, or when the person names it.
+- `update_note`: a job an older version held back. It waits until the person was shown the update note (`J report` in their turn, then `J notes seen`).
+- A refusal `new_period`: a new period started during the batch. Let the open forms finish, close the batch and run the round.
+
 ## Where the person applies (a job site)
 
 `apply.where` (set at start) is `employer`, `site` (a job site such as LinkedIn or Indeed) or `ask`:

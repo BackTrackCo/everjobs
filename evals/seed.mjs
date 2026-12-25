@@ -1,8 +1,8 @@
 // Seeds one eval run's starting state, in the run's empty workspace, with the skill's own commands and store.
 // Each case's scaffold.sh runs it (outside the run's sandbox, as the operator, with no network):
-//   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pay id,..] [--pick] [--auto] [--said <words>]
+//   node seed.mjs <person> [--jobs <file in data/>] [--new id,..] [--ready id,..] [--pay id,..] [--auto] [--said <words>]
 // --new: postings that wait for the review. --ready: postings reviewed as strong fits, with a checked form that waits for the
-// person's yes. --pay: the same, but the form also requires a pay and waits for the writer. --pick: the first run's pick is still open. --auto: the person chose to send automatically, with the
+// person's yes. --pay: the same, but the form also requires a pay and waits for the writer. --auto: the person chose to send automatically, with the
 // answers it writes, and saw the test form. --said: words the person said in an earlier session, saved in their note.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const EVALS = path.dirname(fileURLToPath(import.meta.url));
 const SKILL = path.join(EVALS, '..', 'skills', 'everjobs-start');
 const OFFLINE = pathToFileURL(path.join(EVALS, '..', 'tests', 'job-search', 'helpers', 'offline.mjs')).href;
-const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pay: { type: 'string', default: '' }, pick: { type: 'boolean' }, auto: { type: 'boolean' }, said: { type: 'string' } } });
+const { values: o, positionals: [personId] } = parseArgs({ allowPositionals: true, options: { jobs: { type: 'string', default: 'jobs.json' }, new: { type: 'string', default: '' }, ready: { type: 'string', default: '' }, pay: { type: 'string', default: '' }, auto: { type: 'boolean' }, said: { type: 'string' } } });
 const read = (f) => JSON.parse(fs.readFileSync(path.join(EVALS, 'data', f), 'utf8'));
 const person = read(`people/${personId}.json`);
 const postings = read(o.jobs);
@@ -29,6 +29,7 @@ fs.mkdirSync(root, { recursive: true });
 fs.symlinkSync(root, path.join(os.homedir(), '.tenjin-skills'));
 process.env.TENJIN_SKILLS_DIR = root;
 const store = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'store.mjs')).href);
+const { endRound } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'searchstate.mjs')).href);
 const { recordDryRun } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib', 'apply.mjs')).href);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-seed-'));
 const file = (name, body) => { const f = path.join(tmp, name); fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
@@ -47,7 +48,7 @@ J('fact', 'set', 'email', person.email);
 J('profile', 'set', JSON.stringify({ search: { ...person.search, sources: { role: 'resume' } }, places: person.places }));
 if (person.workStatus) J('fact', 'set', 'work_status', person.workStatus);
 J('prefs', 'set', '--file', file('note.txt', o.said ? `${person.wishes}\n${o.said}` : person.wishes));
-J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'answers'] : []), ...(o.pick ? [] : ['--no-pick']), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
+J('start', 'record', '--mode', o.auto ? 'auto_no_new' : 'attended', '--where', 'employer', ...(o.auto ? ['--also', 'answers'] : []), '--no-limit', '--words', o.auto ? 'Apply for me from the start' : 'Fill and send after my yes');
 J('money', 'pick', 'none');
 J('referral', 'list', 'set', '--words', 'None of them', '--json', '[]');
 J('notes', 'seen');
@@ -63,7 +64,7 @@ const job = (p) => {
 };
 const jobOf = Object.fromEntries([...ids(o.new), ...ids(o.ready), ...ids(o.pay)].map((id) => [id, job(byId(id))]));
 const all = Object.values(jobOf);
-store.updateState((s) => { for (const j of all) s.jobs[j.key] = j; s.routed = { ...(s.routed || {}), lastSearchAt: now }; s.sweep = { ...(s.sweep || {}), lastAt: now }; });
+store.updateState((s) => { for (const j of all) s.jobs[j.key] = j; s.routed = { ...(s.routed || {}), lastSearchAt: now }; s.sweep = { ...(s.sweep || {}), lastAt: now }; endRound(s); });
 
 // Reviewed postings: the review's own ops, a strong fit in the person's places.
 const reviewed = [...ids(o.ready), ...ids(o.pay)].map((id) => jobOf[id]);

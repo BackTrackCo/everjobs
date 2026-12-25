@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, plannedJobs, roundList, answerStale, comeBack, leaveStale, markStaleCheck, staleHeld, staleLine, staleView, staleWaiting, untoldStale } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, plannedJobs, roundList, searchPending, answerStale, comeBack, leaveStale, markStaleCheck, staleHeld, staleLine, staleView, staleWaiting, untoldStale } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -95,6 +95,16 @@ export function readySheets(st, profile = readProfile(), overlay = loadOverlay()
   const unchecked = held ? new Set() : staleHeld(st, profile, overlay);
   const listed = held ? null : roundList(st, profile, overlay).listed;
   return Object.values(st.jobs).filter((j) => !unchecked.has(j.key) && (!listed || listed.has(j.key)) && ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
+}
+// Why `ask approve` has no form to list: each saved form that waits for a yes is left out of the list for a reason of its own.
+function whyNoneToAsk(st, profile) {
+  const overlay = loadOverlay();
+  const saved = readySheets(st, profile, overlay, { held: true });
+  if (!saved.length) return 'nothing waits for a yes';
+  const unchecked = staleHeld(st, profile, overlay);
+  if (saved.some((r) => unchecked.has(r.key))) return 'saved jobs are checked before they are asked about: run J work --commit --groups, then ask again';
+  const why = searchPending(st, profile) ? 'this period\'s search comes first: ask again when the round has ended' : 'they did not make this round';
+  return `${saved.length} saved form${saved.length === 1 ? ' waits' : 's wait'}, and ${why}. When the person asks for one, run J ask approval --key <job>: ${saved.map((r) => r.key).join(' ')}`;
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
@@ -232,7 +242,8 @@ function writerFlags(flags) {
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
   const unchecked = staleHeld(st, profile, loadOverlay()); // nothing is written for a job before its stale check
-  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && !unchecked.has(j.key)).map((j) => {
+  const { members } = roundList(st, profile, loadOverlay()); // and none for a job outside the round
+  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && !unchecked.has(j.key) && members.has(j.key)).map((j) => {
     const want = new Set(writableFields(j.sheet).map((u) => u.id));
     const unmapped = new Set((j.sheet.unmapped || []).map((u) => u.id));
     return { job: j, fields: j.questions.filter((q) => want.has(q.id)), map: j.questions.filter((q) => unmapped.has(q.id)), mapContext: mapContext(j, profile), context: companyContextFor(st, j) };
@@ -2378,7 +2389,9 @@ const commands = {
       }
       const answers = factPages(collectFacts(st), { working: workingNow(givenResumeText(profile), profile.facts || {}) });
       const ready = kind === 'ready-card' ? plannedJobs(st, profile, overlay) : [];
-      const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
+      // an older version's answered pick asked about the kept jobs' companies only, and the question stays at those
+      const oldPick = !(st.start || {}).referralAsked && ((st.start || {}).pick || {}).status === 'done';
+      const companies = [...new Set((oldPick ? ready.filter((j) => j.kept) : ready).map((j) => j.company).filter(Boolean))];
       const referrals = kind === 'ready-card' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
       // A page that cannot be shown (the employer's own wording breaks the question tool's shape) is set aside, and every other page is
       // asked. Its jobs keep waiting, and its question is asked in plain words, so one odd question never blocks the rest.
@@ -2388,6 +2401,7 @@ const commands = {
       updateState((s) => {
         s.factPlan = Object.fromEntries(answers.map((p) => [p.id, p.plan])); // a set-aside page keeps its plan too, so J facts answer works on it
         if (kind === 'ready-card' && cards.length) s.start = { ...(s.start || {}), afterPick: { askedAt: new Date().toISOString() } };
+        if (referrals.length) s.start = { ...(s.start || {}), referralAsked: [...new Set([...((s.start || {}).referralAsked || []), ...companies])] };
       });
       const referralIds = referrals.length ? 'the Referrals pages: run J referral list set --words "<their answer>" --json \'[{"company","referrer"}]\' once for all of them, with each company they picked or typed and any referrer name they gave ([] for "None of them"); ' : '';
       return out({
@@ -2423,8 +2437,7 @@ const commands = {
       // A job at a company that only resembles a guarded one is never on the list page or in "Send all": it has its own page, which names the guard.
       const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearHold(st.jobs[r.key], loadOverlay()));
       const others = rows.filter((r) => !own.includes(r)).map((r) => ({ key: r.key, company: r.company, ask: `J ask approval --key ${r.key}` }));
-      const unchecked = !own.length && !others.length && readySheets(st, profile, undefined, { held: true }).length;
-      if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : unchecked ? 'saved jobs are checked before they are asked about: run J work --commit --groups, then ask again' : 'nothing waits for a yes' });
+      if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : whyNoneToAsk(st, profile) });
       const group = flags.group === undefined ? null : Number(flags.group);
       if (group !== null && (!Number.isInteger(group) || group < 0 || group * 4 >= own.length)) return out({ error: `ask approve --group takes 0 to ${Math.ceil(own.length / 4) - 1}` }, 2);
       const card = qs.approveCard(own.map((r) => st.jobs[r.key]), { chromeOff: st.chrome === 'off', group });

@@ -4,14 +4,14 @@ import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, inFlight, noteHeld, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
-import { roundOfPeriod } from './searchstate.mjs';
+import { lastRoundAt, roundOfPeriod, searchOf } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -166,8 +166,15 @@ export const claimActive = (state, item, now = Date.now()) => {
 };
 export function claimItems(state, items, now = Date.now()) {
   for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString() };
-  // the claim of the plan item gives the period of the round that follows
-  if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
+  // The claim of the search item gives the period of the round that follows. The first claim after the last round stays until the round ends,
+  // also across the end of its period. A claim of an earlier period whose search has said nothing for CLAIM_MS is over.
+  const search = items.find((i) => i.reason === 'search_due');
+  if (search) {
+    const se = searchOf(state);
+    const claim = Date.parse(se.planClaimAt) || 0;
+    const start = Number(String(search.rv).split(':').pop());
+    if (claim <= (lastRoundAt(state) || 0) || (claim < start && now - Math.max(claim, Date.parse(se.answeredAt) || 0) >= CLAIM_MS)) se.planClaimAt = new Date(now).toISOString();
+  }
 }
 // Drop claims for items that are no longer due, and end claims past the limit: an item still due then wakes once.
 export function settleClaims(state, items, now = Date.now()) {
@@ -234,9 +241,19 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
 // ---- the one list of a round ------------------------------------------------------------------------------------------------------
-// The search comes first: until this period's round has ended, no job is newly prepared, brought or sent on its own, unless the person
-// chose it.
-export const searchPending = (state, profile = {}, now = Date.now()) => Boolean(profile.search && profile.search.role) && !roundOfPeriod(state, periodStart(now, frequencyOf(profile)));
+// A search round is due in each period that has none.
+const searchDue = (state, profile, now) => Boolean(profile.search && profile.search.role) && !roundOfPeriod(state, periodStart(now, frequencyOf(profile)));
+// The search comes first: no job is newly prepared, brought or sent on its own, unless the person chose it, until a round has ended in this
+// period. A round that started before the period's end counts too, so what it found is brought when it ends.
+export const searchPending = (state, profile = {}, now = Date.now()) => searchDue(state, profile, now) && !((lastRoundAt(state) || 0) >= periodStart(now, frequencyOf(profile)));
+// From when a brought job holds a place of this round. A round of an earlier period that ended in this one brought its jobs on its own
+// places, so they hold none of the places of this period's round.
+function broughtSince(state, profile, now) {
+  const start = periodStart(now, frequencyOf(profile));
+  const own = roundOfPeriod(state, start);
+  const late = own && searchOf(state).rounds.some((r) => Date.parse(r.at) >= start && Date.parse(r.period || r.at) < start);
+  return late ? Date.parse(own.at) : start;
+}
 // Named or said yes to by the person: it stays in work and takes no place from the list.
 export const chosen = (state, job) => Boolean(job.kept || state.approvals[job.key]);
 // What the person said about jobs: each `J keep` answer (and the answer to a first-run pick of an older version) speaks about a whole
@@ -285,24 +302,27 @@ const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 //   listed: what a list or a question may show: members, theirs and, while the search runs, the forms already brought.
 //   round: the keys that hold a place of this round. strong: the saved strong jobs the round did not bring, best first.
 export function roundList(state, profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  const start = periodStart(now, frequencyOf(profile));
+  const since = broughtSince(state, profile, now);
   const pending = searchPending(state, profile, now);
   const applied = importMatcher(state);
   const saidBefore = (j) => [j.kept ? j.keptAt : null, (state.approvals[j.key] || {}).at].some((at) => at && Date.parse(at) <= Date.parse(j.broughtAt));
-  const broughtNow = (j) => Date.parse(j.broughtAt) >= start;
+  const broughtNow = (j) => Date.parse(j.broughtAt) >= since;
+  // a job that waits for the update note before it can go out on its own takes no place from one that can
+  const beforeNote = (j) => String(profile.applyMode || '').startsWith('auto') && noteHeld(state, j);
   const sending = (j) => Boolean(inFlight(j, now) || j.mayAt || j.unknownSend || j.submitNow);
   const withThem = (j) => formMayBeOut(j, now) || withPerson(state, j, profile, overlay);
   const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left);
-  const round = new Set(Object.values(state.jobs).filter((j) => broughtNow(j) && !saidBefore(j)).map((j) => j.key));
+  const round = new Set(Object.values(state.jobs).filter((j) => broughtNow(j) && !saidBefore(j) && !beforeNote(j)).map((j) => j.key));
   const members = new Set();
   const theirs = new Set();
   const rest = [];
   for (const j of usable) {
     // the person's own choice stays in work, whatever its score or route: the send check holds what may not go
     if (chosen(state, j)) members.add(j.key);
+    else if (beforeNote(j)) { if (mayShow(state, j, profile, now)) theirs.add(j.key); }
     else if (withThem(j) && !broughtNow(j)) {
       // one that is being sent right now takes its place, and one that waits on the person and was not brought in this period takes none
-      if (sending(j)) { round.add(j.key); members.add(j.key); } else theirs.add(j.key);
+      if (sending(j)) { round.add(j.key); members.add(j.key); } else if (mayShow(state, j, profile, now)) theirs.add(j.key);
     } else if (!broughtNow(j) && (underFloor(j, profile) || applied(j) || !hasRoute(j, profile))) continue;
     else if (broughtNow(j) || round.has(j.key)) { if (mayShow(state, j, profile, now)) members.add(j.key); }
     else if (mayShow(state, j, profile, now)) rest.push(j);
@@ -593,7 +613,7 @@ function workItems(state, overlay, now, profile, opts) {
   // One is due in each period of the search frequency, whatever is saved and whatever waits for the person.
   const start = periodStart(now, frequencyOf(profile));
   const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
-  if (searchPending(state, profile, now) && !opts.unattendedOpen && hourOk) {
+  if (searchDue(state, profile, now) && !opts.unattendedOpen && hourOk) {
     // "No web search tool" leaves out the web part only.
     const noWeb = itemStillLeft(state, 'search', profile, now) || itemStillLeft(state, 'web', profile, now);
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed, ...(noWeb ? { noWebSearch: true } : {}) };
@@ -649,9 +669,9 @@ function workItems(state, overlay, now, profile, opts) {
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
 function periodSplit(state, items, profile, overlay, now) {
   const list = roundList(state, profile, overlay, now);
-  const start = periodStart(now, frequencyOf(profile));
+  const since = broughtSince(state, profile, now);
   const outside = items.filter((i) => (i.reason === 'prepare_due' && !list.members.has(i.key)) || (BRING.includes(i.reason) && !list.listed.has(i.key)));
-  const bring = items.filter((i) => BRING.includes(i.reason) && list.members.has(i.key) && !(Date.parse(state.jobs[i.key].broughtAt) >= start)).map((i) => i.key);
+  const bring = items.filter((i) => BRING.includes(i.reason) && list.members.has(i.key) && !(Date.parse(state.jobs[i.key].broughtAt) >= since)).map((i) => i.key);
   return { bring, outside, pending: list.pending };
 }
 
