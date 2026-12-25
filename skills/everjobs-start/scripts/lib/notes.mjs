@@ -38,9 +38,7 @@ export const NOTES = [
     'Your old writing samples stay private. If you approve excerpts, up to 200 of your words can go to Claude Opus or, with paid writing, to Tenjin’s writer. You can ask me to stop sharing at any time.',
   ] },
   { id: 9, lines: [
-    'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
-    'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
   ] },
   { id: 10, lines: [
     'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
