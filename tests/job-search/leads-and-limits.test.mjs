@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -128,9 +128,10 @@ test('the intros for a round\'s new leads come from one writer call, fit their c
   runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' }, resumeText: 'Ada builds compilers.' })]);
   const req = runJobs(home, ['write-prompt', '--leads', 'x']).json;
   assert.equal(req.model, 'opus');
-  assert.match(req.prompt, /under 300 characters/);
-  assert.match(req.prompt, /"channel":"x"/);
-  assert.match(req.prompt, /"channel":"email"/);
+  const reads = writerReads(req);
+  assert.match(reads, /under 300 characters/);
+  assert.match(reads, /"channel": ?"x"/);
+  assert.match(reads, /"channel": ?"email"/);
   const result = path.join(home, 'lead-intros.json');
   fs.writeFileSync(result, JSON.stringify({ 'https://x.com/ada_dev/status/111': { text: 'Hi, I build compilers and your platform role fits.' }, 'hn:333': { subject: 'Software Engineer', text: 'Hello, a short note about the role.\nAda' } }));
   assert.equal(runJobs(home, ['leads', 'save', '--result', result]).json.saved, 2);
