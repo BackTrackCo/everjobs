@@ -8,7 +8,7 @@ import { loadState, updateState } from './store.mjs';
 //  - while a batch is open the CLI refuses every command that changes what a submit may do (BATCH_DENIED);
 //  - an unattended batch closes in code at the end of its round (see jobs.mjs apply next and stop);
 //  - a batch with two hours of no activity counts as closed, and the next `work` call cleans it up.
-// The rest is a rule in the browser subagent's task (references/apply.md); nothing in code sees its clicks.
+// The rest is a rule in the browser subagent's task (SKILL.md gate 8, references/fill.md); nothing in code sees its clicks.
 
 // A batch that saw no call for two hours is abandoned. One application takes minutes and a round of 20 about two hours
 // of work in total, and every `apply next` and every batch-aware command refreshes the record, so only a batch with no

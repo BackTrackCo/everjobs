@@ -125,7 +125,7 @@ export function handOut(state, key, over = {}) {
 export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {}).inFlight || {}).step || ((s.handouts || []).findLast((h) => h.key === key) || {}).step || 'no-step'; };
 // The id that the last writer prompt of a round printed, as its result is handed in with it. `prompt` first asks for one.
 export const partId = (home, { prompt = false } = {}) => { if (prompt) runJobs(home, ['write-prompt', '--round']); return ['--part-id', stateNow().roundParts.issued.at(-1).id]; };
-// The turn up to the end of the fill, as references/apply.md has it: the live form is checked in the step's own tab, the file is staged,
+// The turn up to the end of the fill, as references/fill.md has it: the live form is checked in the step's own tab, the file is staged,
 // and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
 export function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
   const step = stepOf(key);
