@@ -164,7 +164,7 @@ test('an optional new answer waits like a required one', () => {
 });
 
 test('attended mode is unchanged: the person sees the draft and says yes', () => {
-  const j = readyJob(build());
+  const j = readyJob(build(), { wantsFor: wantsLib.wantsVersion(profile) });
   const s = store.emptyState();
   s.jobs[j.key] = j;
   s.approvals[j.key] = { sheetHash: j.sheet.hash };

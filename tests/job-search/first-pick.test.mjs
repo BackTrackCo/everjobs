@@ -14,6 +14,7 @@ const work = await import(`${S}work.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
 const report = await import(`${S}report.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -30,6 +31,7 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   J('profile', 'set', JSON.stringify(profile));
   const mode = profile.applyMode === 'fill_only' ? 'fill_only' : String(profile.applyMode).startsWith('auto') ? 'auto_no_new' : 'attended';
   assert.equal(J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer', ...record).code, 0);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.action) j.wantsFor = wantsVersion(profileNow()); });
   return profile;
 }
 const status = (n) => store.loadState().jobs[key(n)].status;

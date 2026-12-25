@@ -146,6 +146,68 @@ test('a yes sends the form as it is, in every mode and with nobody in the chat; 
   }
 });
 
+test('newer words count more than an older yes: the form waits for the new read, and stays in when they no longer want it sent', async () => {
+  for (const mode of ['attended', 'auto_no_new']) {
+    const { key, goes } = await filledForm(mode);
+    const yes = () => { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); };
+    say('Show me every application before you send it.');
+    assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+    yes();
+    for (const [note, action, out] of [['Show me every application first. No agencies.', 'prepare', true], ['Just show me Toronto.', 'show', false], ['No Toronto.', 'skip', false]]) {
+      say(note);
+      assert.equal(goes(), false, `${mode}: waits for the read of "${note}"`);
+      assert.doesNotMatch(J('report').stdout, /approved, applying next/);
+      assert.equal(answer(key, show(key), { action, line: 'Toronto' }).code, 0);
+      assert.equal(goes(), out, `${mode}: ${action}`);
+    }
+    say('Toronto too, and show me every application before you send it.');
+    assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+    assert.equal(goes(), false, `${mode}: a yes that ended does not come back`);
+    // a yes after the newer words is about this one form: once those are read, it goes
+    say('Just show me Toronto again.');
+    yes();
+    assert.equal(answer(key, show(key), { action: 'show', line: 'Toronto' }).code, 0);
+    assert.equal(goes(), true, mode);
+    assert.equal(J('keep', key, '--for', 'prepare').code, 0);
+    assert.equal(goes(), false, `${mode}: "let me see it first" takes the yes back`);
+    // the posting becomes one their words refuse: the yes was for the posting as it was
+    yes();
+    assert.equal(goes(), true, mode);
+    store.updateState((s) => { s.jobs[key].hash = `moved-${mode}`; });
+    assert.equal(answer(key, show(key), { action: 'skip', line: 'moved to Ottawa' }).code, 0);
+    assert.equal(goes(), false, mode);
+  }
+});
+
+test('a yes to one form is for that form: when an answer on it changes, an older "send it" does not count again', async () => {
+  const { key, goes } = await filledForm();
+  assert.equal(J('keep', key, '--for', 'send').code, 0);
+  say('Show me every application before you send it.');
+  assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  assert.equal(goes(), true);
+  store.updateState((s) => { s.jobs[key].sheet.hash = 'another-answer'; });
+  assert.equal(goes(), false);
+});
+
+test('taking it back stops a form that would go out on its own, one or all, also when it is read again; a new yes sends it', async () => {
+  for (const which of ['one', 'all']) {
+    const { key, goes } = await filledForm();
+    say('Apply automatically in Toronto.');
+    assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
+    assert.equal(goes(), true);
+    assert.equal(J('approve', which === 'one' ? key : '--all', '--withdraw').code, 0);
+    assert.equal(goes(), false, which);
+    say('Apply automatically in Toronto and Ottawa.');
+    assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
+    assert.equal(goes(), false, which);
+    J('ask', 'approval', '--key', key);
+    assert.equal(J('approve', key).code, 0);
+    assert.equal(goes(), true, which);
+  }
+});
+
 test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
   const { key, goes } = await filledForm();
   say('Just show me jobs in New York.');
@@ -161,6 +223,24 @@ test('a job they only want to see: the report names it once with its reason and 
   assert.doesNotMatch(J('report').stdout, /For you to look at/);
 });
 
+test('a form they submit themselves is not filled for a job they only want to see, and one that is filled is not listed again', async () => {
+  const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
+  const { key } = await filledForm('fill_only');
+  const fills = (action) => {
+    say(`${action} it`);
+    assert.equal(answer(key, show(key), { action, line: 'Toronto' }).code, 0);
+    batch.openBatch({ mode: 'attended', uploadPath: null });
+    const { handout } = J('apply', 'next').json;
+    batch.closeBatch();
+    store.updateState((s) => { s.jobs[key].inFlight = null; });
+    return Boolean(handout);
+  };
+  assert.deepEqual([fills('prepare'), fills('show')], [true, false]);
+  assert.match(J('report').stdout, /For you to look at/);
+  store.updateState((s) => { s.jobs[key].fillReady = { at: new Date().toISOString() }; });
+  assert.doesNotMatch(J('report').stdout, /For you to look at|still in your list/);
+});
+
 test('what they say after a pick counts more than the pick; a new pick counts again', async () => {
   const { key, goes } = await filledForm();
   assert.equal(J('keep', key).code, 0);
@@ -171,7 +251,28 @@ test('what they say after a pick counts more than the pick; a new pick counts ag
   say('Just show me jobs in New York from now on.');
   assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
   assert.equal(goes(), false);
+  J('report');
   assert.equal(J('keep', key).code, 0);
+  assert.equal(goes(), true);
+  say('Send nothing on your own from now on. Just show me jobs.');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  assert.equal(goes(), false, 'the same answer to newer words ends the pick too');
+  assert.match(J('report').stdout, /For you to look at \(1\)/, 'and the report names the job again');
+  assert.equal(J('keep', key).code, 0);
+  assert.equal(goes(), true);
+  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
+  assert.equal(answer(key, show(key), { action: 'skip', line: 'moved to Ottawa' }).code, 0);
+  assert.equal(goes(), false, 'the pick was for the posting as it was');
+  // a pick made while a read is due is the newer word: it stands with that answer
+  say('Just show me jobs in New York and Boston.');
+  assert.equal(J('keep', key).code, 0);
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  assert.equal(goes(), true);
+  assert.equal(J('keep', key, '--for', 'prepare').code, 0);
+  say('Apply automatically in New York.');
+  assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
+  assert.equal(goes(), false, 'they asked to see this one first');
+  assert.equal(J('keep', key, '--for', 'send').code, 0);
   assert.equal(goes(), true);
   say('No crypto at all.');
   assert.equal(answer(key, show(key), { action: 'skip', line: 'crypto' }).code, 0);
@@ -258,6 +359,7 @@ test('a person who only wants to find jobs gets the list with links: no form, no
   const j = start('Backend roles.', { key: url, url, employerPosting, status: 'prepared', fit: 92, mark: 'fit', sheet }, profile);
   say('Backend roles in Toronto.');
   const items = () => J('work').json.items.filter((i) => i.key === j.key).map((i) => i.reason);
+  assert.deepEqual(items(), ['review_due'], 'after an update no page opens before the new read');
   const asked = () => /security clearance/.test(J('ask', 'facts').stdout);
   assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go and Postgres, Toronto' }).code, 0);
   assert.deepEqual([items(), asked()], [[], false]);
@@ -266,6 +368,32 @@ test('a person who only wants to find jobs gets the list with links: no form, no
   assert.doesNotMatch(report, /go after|your yes|security clearance/);
   assert.equal(J('keep', j.key).code, 0);
   assert.deepEqual([items().includes('open_ready'), asked()], [true, true], 'a picked job has its page to open and its question to answer');
+});
+
+test('the first search of a person who only wants to find jobs ends with the whole list, not with a pick, and a job they applied to themselves is recorded', () => {
+  const j = start('Backend roles.', {}, { search: PROFILE.search, places: PROFILE.places });
+  assert.match(J('start', 'record', '--mode', 'open_only').json.next, /There is no pick/);
+  say('Backend roles in Toronto.');
+  assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go, Toronto' }).code, 0);
+  assert.match(J('report').stdout, /For you to look at \(1\)\n- .*Go, Toronto \| https/);
+  assert.equal(J('submitted', j.key).code, 0);
+  assert.equal(job(j.key).status, 'submitted');
+  assert.doesNotMatch(J('report').stdout, /For you to look at/);
+});
+
+test('a job their words now refuse is in no pick, and brings no paid contact search and no email; a job that is only shown takes no place of a form', async () => {
+  const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
+  const sets = await import('../../skills/everjobs-start/scripts/lib/sets.mjs');
+  const { candidates } = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
+  const picked = (action) => {
+    const j = mkJob({ status: 'shortlisted', fit: 92, mark: 'fit', action });
+    const s = { ...store.emptyState(), jobs: { [j.key]: j }, contactsPlan: { on: true }, money: { answer: 'pick', features: ['contacts'] } };
+    const [slot, found] = [sets.holdsSlot(s, j, PROFILE), work.weeklyContacts(s, { rules: [], lessons: [] }).length];
+    s.contacts[j.key] = [{ name: 'Lee', channel: 'email', email: 'lee@acme.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
+    j.status = 'reviewed';
+    return [slot, found, candidates(s).length, work.pickList(s).length];
+  };
+  assert.deepEqual([picked('send'), picked('show'), picked('skip')], [[true, 1, 1, 1], [false, 1, 1, 1], [false, 0, 0, 0]]);
 });
 
 test('the reader is told how the person applies, and only a change that matters to its answer has the jobs read again', () => {

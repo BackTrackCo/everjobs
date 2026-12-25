@@ -88,7 +88,7 @@ test('a board alias keeps the sheet identity, but a followed form on another sit
 });
 
 test('apply next hands out a page with no open or verified field on the job', () => {
-  const j = mkJob({ status: 'apply_ready', fit: 90, ats: null, openConfirmed: undefined, verifiedAt: undefined, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: { url: 'https://apply.acme.test/form/1', system: 'employer_site', token: null, jobId: null, source: 'browser' } });
+  const j = mkJob({ status: 'apply_ready', fit: 90, wantsFor: wantsVersion({}), ats: null, openConfirmed: undefined, verifiedAt: undefined, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, employerPosting: { url: 'https://apply.acme.test/form/1', system: 'employer_site', token: null, jobId: null, source: 'browser' } });
   const s = store.emptyState();
   s.jobs[j.key] = j;
   s.approvals[j.key] = { sheetHash: 'h' };

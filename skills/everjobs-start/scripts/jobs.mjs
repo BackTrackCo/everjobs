@@ -10,7 +10,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
-import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
+import { actionOf, reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
@@ -1073,7 +1073,10 @@ const commands = {
     let list = keys;
     // Withdraw: the first step whenever the person says stop or don't apply. The yes goes back to waiting for its approval.
     if (flags.withdraw === true) {
-      const gone = flags.all === true ? Object.keys(st.approvals) : keys;
+      // Sending automatically, a ready form goes out with no yes: taking it back leaves it waiting for one.
+      const profile = readProfile();
+      const goes = (j) => Boolean(j) && ['prepared', 'apply_ready'].includes(j.status) && profile.applyMode === 'auto_no_new' && actionOf(j) === 'send';
+      const gone = flags.all === true ? Object.keys(st.jobs).filter((k) => st.approvals[k] || goes(st.jobs[k])) : keys;
       if (!gone.length) return out({ error: 'approve <key> --withdraw | --withdraw --all' }, 2);
       // `--skip "<reason>"` (the board's "Not for me"): the take-back and the skip in one state lock, so `J may-submit` cannot pass
       // between them. A job past its last submit check (`mayAt`) may be going out now: it keeps its status, so its result can still be
@@ -1099,6 +1102,7 @@ const commands = {
           if (j && (j.status === 'submitted' || inLedger(s, j))) { sent.push(k); continue; }
           (j && (j.inFlight || j.mayAt) ? running : revoked).push(k);
           delete s.approvals[k];
+          if (j && wantsForm(j)) Object.assign(j, { keptFor: 'prepare', saidFor: wantsVersion(profile) });
           if (j) { j.fillOnly = false; j.inFlight = null; bump(j); }
         }
         if (skip !== undefined) {
@@ -1198,7 +1202,7 @@ const commands = {
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
     if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
     // `changed`: the person changed an answer after the page first showed it. The offer to send on their own counts only yeses with none.
-    const res = applyOps(list.map((key) => ({ op: 'approve', key, sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
+    const res = applyOps(list.map((key) => ({ op: 'approve', key, saidFor: wantsVersion(readProfile()), sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
     // "Submit it now" on a filled form: the yes above, for the unchanged sheet hash, lifts fill-only for that job; `J may-submit` checks it and
     // the browser subagent presses submit, filling again first (in one pass) when the tab was closed or the form lost its values.
     if (flags['submit-now'] === true) {
@@ -2238,8 +2242,10 @@ const commands = {
     // after a post review reports a freelance or contract offer (J work carries askFreelance). Neither is asked at setup. `--later` keeps
     // the person's words about doing more later (for the offer that comes after the first jobs). The first record opens the first-run
     // pick: the first search stops at the list, and only the jobs the person keeps (`J keep`) are worked on. With --no-pick (they want to
-    // fill or send from the start) there is no pick: the first search is worked on as every later one.
+    // fill or send from the start) there is no pick: the first search is worked on as every later one. "Find the jobs" has none either: the
+    // person gets the whole list.
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
+    const noPick = flags['no-pick'] === true || mode === 'open_only';
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
     const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
@@ -2247,7 +2253,7 @@ const commands = {
     const overlay = loadOverlay();
     let consent = null;
     updateState((s) => {
-      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
+      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(noPick ? {} : { pick: { status: 'pending', at: now } }) } : {}), ...(mode === 'open_only' && pickPending(s) ? { pick: undefined } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
       recordConsent(s, nextProfile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
@@ -2269,12 +2275,12 @@ const commands = {
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
     // yes to the offer to send on their own gets the way's own line.
     const testForm = auto && !dryRunDone(stAfter);
-    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? !noPick : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
-      : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
+      : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
@@ -3069,7 +3075,7 @@ const commands = {
     if (Boolean(keys.length) === none || (flags.for !== undefined && !['send', 'prepare'].includes(flags.for))) return out({ error: 'keep <key...> [--for send|prepare] | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for });
+      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for, profile });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });

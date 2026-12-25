@@ -44,7 +44,7 @@ test('a near match to a fill-only company is not filled with no yes, in an atten
   const s = store.emptyState();
   s.jobs[near.key] = near;
   const o = rule('fill_only', 'Meta');
-  const why = (st, applyMode = 'attended') => { const r = ap.applyNext({ state: st, profile: profile({ applyMode }), overlay: o, now: NOW, batchOpen: true }); return r.handout ? 'goes' : r.queue[0].reason; };
+  const why = (st, applyMode = 'attended') => { near.wantsFor = wantsLib.wantsVersion(profile({ applyMode })); const r = ap.applyNext({ state: st, profile: profile({ applyMode }), overlay: o, now: NOW, batchOpen: true }); return r.handout ? 'goes' : r.queue[0].reason; };
   ap.recordConsent(s, profile(), NOW);
   assert.equal(why(s), 'no_recorded_yes');
   assert.equal(why(s, 'fill_only'), 'no_recorded_yes');

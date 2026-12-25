@@ -232,12 +232,20 @@ export function applyOp(state, op, { byReader = false } = {}) {
       job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
-      if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
+      const changed = job.action !== op.action;
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
       job.readHolds = []; // the warnings of this read come in the same hand-in, after its rank
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
+      // A yes ends for good when the person's words since then leave the job in the list only, or out, and so does a yes or a pick when the
+      // posting became one their words refuse.
+      const refused = op.action === 'skip' && reviewStale(job);
+      const yes = state.approvals[op.key];
+      if (yes && (refused || (['show', 'skip'].includes(op.action) && yes.saidFor !== job.wantsFor))) delete state.approvals[op.key];
+      if (refused) delete job.saidFor;
+      // The report names a job to look at once, from this time: when the answer is new, or when newer words ended their pick.
+      if (changed || (job.kept && job.saidFor !== job.wantsFor)) job.actionAt = new Date().toISOString();
       const { again } = job.reviewRead;
       delete job.reviewRead;
       delete job.handedOut;
@@ -321,7 +329,7 @@ export function applyOp(state, op, { byReader = false } = {}) {
       if (!job.sheet || job.sheet.hash !== op.sheetHash) throw new Error('the yes must name this job and its current sheet hash');
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
       // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
-      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
+      state.approvals[op.key] = { sheetHash: op.sheetHash, saidFor: op.saidFor, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
       break;
   }
 }

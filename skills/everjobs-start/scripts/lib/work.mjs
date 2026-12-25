@@ -9,7 +9,7 @@ import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
-import { wantsForm, wantsStale, wantsVersion } from './wants.mjs';
+import { actionOf, verdictStale, wantsForm, wantsStale, wantsVersion } from './wants.mjs';
 import { needOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
@@ -260,7 +260,7 @@ export function pickList(state, n = PICK_SIZE) {
   const applied = importMatcher(state);
   const seen = new Set();
   return Object.values(state.jobs)
-    .filter((j) => j.status === 'reviewed' && passedCheck(j) && !j.left && !applied(j))
+    .filter((j) => j.status === 'reviewed' && passedCheck(j) && actionOf(j) !== 'skip' && !j.left && !applied(j))
     .sort((a, b) => byMarkThenScore(a, b) || Number(Boolean(b.employerPosting)) - Number(Boolean(a.employerPosting)))
     .filter((j) => { const k = companyTitleKey(j); if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, n);
@@ -283,7 +283,7 @@ export function endPick(state, how, now = Date.now()) {
 // 3", "all but Acme") and passes the keys of the jobs they mean. A job that closed since (or that they applied to themselves) cannot be
 // kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
 // lands nothing.
-export function keepJobs(state, { keys = [], none = false, as } = {}, now = Date.now()) {
+export function keepJobs(state, { keys = [], none = false, as, profile } = {}, now = Date.now()) {
   const pick = (state.start || {}).pick;
   const missing = keys.find((k) => !state.jobs[k]);
   if (missing !== undefined) return { refused: `There is no job with the key ${missing}.` };
@@ -291,9 +291,11 @@ export function keepJobs(state, { keys = [], none = false, as } = {}, now = Date
   const gone = chosen.filter((j) => !passedCheck(j));
   const kept = chosen.filter((j) => passedCheck(j));
   const at = new Date(now).toISOString();
+  const saidFor = wantsVersion(profile);
   for (const j of kept) {
-    if (j.kept && j.keptFor === as && j.keptOver === j.action) continue;
-    Object.assign(j, { kept: true, keptFor: as, keptOver: j.action });
+    if (as === 'prepare') delete state.approvals[j.key]; // "let me see it first" takes a yes back
+    if (j.kept && j.keptFor === as && j.saidFor === saidFor) continue;
+    Object.assign(j, { kept: true, keptFor: as, saidFor });
     j.keptAt = at;
     bump(j); // the person's answer is news about the job: its work comes due
   }
@@ -381,7 +383,7 @@ function jobItems(state, overlay, now, profile) {
     // Their words no longer ask for its form (they only want to see it now): what is ready stays, and nothing more is done with it.
     const toApply = wantsForm(j) || hasYes(state, j);
     if (openUrl && toApply && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
-      items.push({ key: j.key, reason: 'open_ready', title: j.title, company: j.company, url: openUrl, gate: GATES.open_ready });
+      if (!verdictStale(j, profile, wv)) items.push({ key: j.key, reason: 'open_ready', title: j.title, company: j.company, url: openUrl, gate: GATES.open_ready });
       continue;
     }
     if (parkedNow(j, profile, overlay)) {
@@ -658,7 +660,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || WEEKLY_CONTACTS;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
-    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))
+    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && actionOf(j) !== 'skip' && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))
     .sort(byMarkThenScore).slice(0, n).map((j) => j.key);
   if (!keys.length) return [];
   state.contactsRequested = [...asked, ...keys];

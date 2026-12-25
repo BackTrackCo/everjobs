@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". The review answers skip, show, prepare or send for each job, and sending, preparing and the report follow it. Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) move into your note, and saved jobs are read again before anything goes out. What you say later counts more than an older yes or pick, and taking a yes back also stops a job that would go out on its own. With "Find the jobs", you get a list with links, and no form is written unless you pick a job.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.

@@ -227,7 +227,7 @@ export const ITEMS = [
         (u.excludeLevels || []).length && `Ask me before you apply to a job with ${listWords(u.excludeLevels.map((x) => `"${x}"`), 'or')} in its title.`,
         (u.hosts || []).length && !u.hosts.includes('*') && `Ask me before you apply on a site other than ${listWords(u.hosts, 'or')}.`,
       ].filter(Boolean);
-      if (said.length) addToNote(said.join('\n'));
+      if (said.length) addToNote(said.join('\n'), { wants: 1 });
       writeJsonAtomic(profileFile(), { ...profile, ...(u.minScore > 0 ? { emailMinScore: u.minScore } : {}) });
       return said.length ? `Your limits for applying on my own are in your note now, in plain words: ${said.join(' ')} Tell me if you want them another way.` : null;
     },

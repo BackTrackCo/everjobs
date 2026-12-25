@@ -8,6 +8,7 @@ const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { noteOf, setNote } = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
+const { verdictStale, wantsVersion } = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const profileFile = path.join(dir, 'profile.json');
@@ -171,11 +172,12 @@ test('the limits a person set for sending automatically move into their note in 
     const p = { applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ana' }, unattended };
     writeProfile(p);
     setNote(note);
-    store.updateState((s) => { recordConsent(s, p); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: 'x' }; });
+    const read = mkJob({ status: 'reviewed', fit: 80, mark: 'fit', action: 'send', wantsFor: wantsVersion(p) });
+    store.updateState((s) => { s.jobs[read.key] = read; recordConsent(s, p); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: 'x' }; });
     patchState((s) => { delete s.upkeepStamp; });
     const { upkeep } = J('start', 'status').json;
     assert.deepEqual([readProfile().unattended, consentStatus(store.loadState()).ok, dryRunDone(store.loadState())], [undefined, true, true], 'the yes and the test form stay');
-    return { said: (upkeep || {}).notes, note: noteOf(), emails: readProfile().emailMinScore };
+    return { said: (upkeep || {}).notes, note: noteOf(), emails: readProfile().emailMinScore, readAgain: verdictStale(read, readProfile()) };
   };
   const own = update({ minScore: 85, excludeLevels: ['intern', 'junior'], hosts: ['greenhouse', 'lever'] });
   for (const text of [own.said, own.note]) {
@@ -184,11 +186,11 @@ test('the limits a person set for sending automatically move into their note in 
     assert.match(text, /other than greenhouse or lever/);
   }
   assert.match(own.note, /^Backend roles\./);
-  assert.equal(own.emails, 85);
+  assert.deepEqual([own.emails, own.readAgain], [85, true], 'an answer from before the limits were in the note does not count');
   patchState((s) => { delete s.upkeepStamp; });
   J('start', 'status');
   assert.equal(noteOf(), own.note, 'moved once');
-  assert.deepEqual(update({ minScore: 0, hosts: ['*'], excludeLevels: [] }), { said: undefined, note: 'Backend roles.', emails: undefined });
+  assert.deepEqual(update({ minScore: 0, hosts: ['*'], excludeLevels: [] }), { said: undefined, note: 'Backend roles.', emails: undefined, readAgain: false });
   assert.equal(J('profile', 'set', JSON.stringify({ unattended: { minScore: 60 } })).code, 2, 'nothing writes them back');
 });
 

@@ -181,8 +181,8 @@ export function applyNext(ctx) {
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
     const fillOnly = isFillOnly(job, overlay, profile);
-    const alone = !hasYes(state, job) && (!fillOnly || guardNearMatch(job, overlay)); // a fill sends nothing, so it needs no yes
-    const why = jobFailure({ job, state, profile, overlay, now }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : null);
+    const alone = !hasYes(state, job) && (!fillOnly || guardNearMatch(job, overlay) || !wantsForm(job)); // a fill sends nothing, so it needs no yes
+    const why = jobFailure({ job, state, profile, overlay, now }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : !fillOnly && verdictStale(job, profile) ? 'review_due' : null);
     if (why) {
       queue.push({ key: job.key, reason: why });
       continue;

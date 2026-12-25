@@ -1,6 +1,7 @@
 import { canonical } from './overlay.mjs';
 import { sha, reviewStale } from './dedupe.mjs';
 import { loadPrefs } from './prefs.mjs';
+import { ACTIONS } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 
 // What the review is shown about the person, in one place (`J review show`, the plan inputs and the send check all read it). The note is not in
@@ -23,10 +24,15 @@ export function wantsVersion(profile = {}) {
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;
 export const verdictStale = (job, profile, version = wantsVersion(profile)) => reviewStale(job) || wantsStale(job, version);
-// What the person's words say to do with a job (store.mjs ACTIONS), read by every later step. Their word about this one job comes first
-// (`J keep --for`). A job they picked with no such word goes out, unless their note asks to see that kind of form first, and until the reader
-// answers anew (`keptOver`: its answer when they picked): what they said after the pick counts more.
-const pickStands = (job) => job.kept && job.action !== 'prepare' && (job.keptOver === undefined || job.keptOver === job.action);
-export const actionOf = (job) => job.keptFor || (pickStands(job) ? 'send' : job.action) || null;
+// Their word about one job (a pick, `J keep --for`, a yes taken back) is the last word while the answer was read with the wants they had
+// when they said it (`saidFor`).
+const wordStands = (job) => Boolean(job.saidFor) && job.saidFor === job.wantsFor;
+// What the person's words say to do with a job (store.mjs ACTIONS), read by every later step. A job they picked goes out, unless their note asks
+// to see that kind of form first. After newer words, the more careful of the pick and the new answer counts.
+export function actionOf(job) {
+  const said = job.keptFor || (job.kept && job.action !== 'prepare' ? 'send' : null);
+  if (said && (wordStands(job) || ACTIONS.indexOf(said) < ACTIONS.indexOf(job.action))) return said;
+  return job.action || null;
+}
 // Whether they want this job's form at all: a job that is only shown or set aside takes no writer.
 export const wantsForm = (job) => !['show', 'skip'].includes(actionOf(job));

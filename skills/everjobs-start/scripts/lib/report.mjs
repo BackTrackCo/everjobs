@@ -165,7 +165,7 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 function toSeeLines(state, profile, since) {
   const wv = wantsVersion(profile);
   const applied = importMatcher(state);
-  const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
+  const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !j.fillReady && !j.unknownSend && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
@@ -203,7 +203,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
   const wv = wantsVersion(profile);
   const again = (j) => (verdictStale(j, profile, wv) ? 'being read again' : null);
-  const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
+  const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : again(j) || (hasYes(state, j) ? 'approved, applying next' : 'applying next'));
   const stateOf = (j) => (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);

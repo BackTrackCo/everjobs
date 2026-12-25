@@ -145,7 +145,7 @@ test('the fill-only mode: every job is handed out as fill-only with no per-job y
 });
 
 test('may-submit answers no after fill-only, a withdraw, a changed sheet, a closed batch or a stop', () => {
-  const j = ready(6);
+  const j = ready(6, { wantsFor: wants.wantsVersion({}) });
   reset([j]);
   J('ask', 'approval', '--key', j.key);
   J('approve', j.key);
@@ -222,6 +222,7 @@ test('"Just open the pages" opens each prepared job\'s employer page, in rank or
   try {
     const a = ready(21, { fit: 90 }); const b = ready(22, { fit: 70 });
     reset([a, b], { applyMode: 'open_only' });
+    store.updateState((s) => { for (const j of Object.values(s.jobs)) j.wantsFor = wants.wantsVersion({ applyMode: 'open_only' }); });
     const items = work.workList({ now: Date.now(), commit: true }).items.filter((i) => i.reason === 'open_ready');
     assert.equal(items.length, 2);
     assert.equal(J('open', a.key, b.key).json.opened, 2);

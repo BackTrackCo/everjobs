@@ -102,6 +102,20 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   J('batch', 'close');
 });
 
+test('words that change while a form with a yes is being filled: it does not go out before the job is read again', async () => {
+  const { form, job } = await jobOn(27);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  const note = path.join(home, 'words.txt');
+  fs.writeFileSync(note, 'Just show me jobs from now on.');
+  assert.equal(J('prefs', 'set', '--file', note, '--wants', 'changed').code, 0);
+  assert.equal(may(h, t).json.why, 'review_due');
+  J('batch', 'close');
+  assert.equal(form.received.length, 0);
+});
+
 test('an optional answer that nobody could read back goes out, and the report says that it was not read', async () => {
   const { job } = await jobOn(26, [...FIELDS, { id: 'cover', label: 'Cover letter' }], { ...ANSWERS, cover: 'Dear team.' });
   job.sheet.fields.find((f) => f.id === 'cover').tag = 'new_writing';
