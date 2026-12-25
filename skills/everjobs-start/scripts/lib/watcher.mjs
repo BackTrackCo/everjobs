@@ -13,6 +13,8 @@ import { batchOwnedHere, isActive as batchOpen } from './batch.mjs';
 import { UPDATED_LINE, handover, orphaned } from './handover.mjs';
 import { checkDue, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
+import { frequencyOf } from './schedule.mjs';
+import { graph } from './graph.mjs';
 
 const DAY = 86400000;
 
@@ -66,7 +68,11 @@ export async function tick(ctx) {
   // Wake the model only for due work it can act on now. What waits for the person never wakes it (its one notification
   // is the notify line). The fingerprint of what was last sent is kept in state, so a restart or a re-arm repeats nothing,
   // and nothing repeats on a timer: it wakes when the due set gains an item or an item's version changes.
-  const actionable = wl.items.filter((i) => !i.waitsForPerson && !claimActive(claimState, i, now));
+  // A new day makes saved jobs due for their check at 00:00, hours before they are needed. Unless one of them has a yes, the check does
+  // not wake the model before the hour of the daily search.
+  const early = frequencyOf(profile) === 'daily' && new Date(now).getHours() < (profile.sweepHour ?? graph().sweep.defaultHour);
+  const waits = (i) => early && i.reason === 'stale_due' && !i.keys.some((k) => claimState.approvals[k]);
+  const actionable = wl.items.filter((i) => !i.waitsForPerson && !waits(i) && !claimActive(claimState, i, now));
   // An upkeep item for the agent is work of the same wake: it wakes the model once, with no question and no wait. It stays listed in the J
   // output until it is done, so it is tried again at each later wake. During a batch, skip agent wakes for commands like fact set that the batch refuses.
   let upkeepIds = [];

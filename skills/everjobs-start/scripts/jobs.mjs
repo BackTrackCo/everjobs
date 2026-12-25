@@ -918,6 +918,8 @@ const commands = {
         });
         wl.wave = graph().search.harness.subagentsAtOnce;
         wl.items = wl.items.filter((i) => i !== staleItem);
+        const open = staleItem.keys.length - due.length;
+        if (open) wl.staleNext = `${open} saved job${open === 1 ? ' has' : 's have'} no answer yet and ${open === 1 ? 'is' : 'are'} in no new file. When the helpers are back, run \`J work --commit --groups --retry\` once, then go on with the rest.`;
       }
     }
     // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:

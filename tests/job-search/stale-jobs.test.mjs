@@ -117,6 +117,42 @@ test('a picked job that the model calls stale leaves with one line, and J retry 
   assert.ok(!work.staleHeld(store.loadState(), profile, empty).has(key(1)), 'their word wins at once');
 });
 
+test('a job the person said yes to stays out until they were told why, also when news comes before the report', async () => {
+  const profile = reset([saved(1, { firstSeen: new Date().toISOString() })]);
+  await prep.prepareInCode({ fetch: null, profile });
+  assert.equal(J('ask', 'approve').code, 0);
+  assert.equal(J('approve', '--all').code, 0);
+  store.updateState((s) => { s.jobs[key(1)].firstSeen = ago(2); });
+  const [file] = check();
+  J('stale', 'answer', '--file', file, '--answers', JSON.stringify([{ key: key(1), stale: true, why: 'the role is filled' }]));
+  await readBoards([key(1)], fakeFetch(board(2)), Date.now() + DAY);
+  await readBoards([key(1)], fakeFetch(board(1)), Date.now() + 2 * DAY);
+  store.updateState((s) => { s.jobs[key(1)].hash = 'h2'; });
+  const committed = J('work', '--commit');
+  assert.equal(job(1).left.reason, 'stale');
+  assert.ok(!committed.json.items.some((i) => i.key === key(1) || (i.keys || []).includes(key(1))), 'no work for it yet');
+  const line = work.staleLine(job(1));
+  assert.ok(J('report').stdout.includes(line), 'the person is still told');
+  work.workList({ commit: true });
+  assert.equal(job(1).left, null, 'once told, the news brings it back');
+  assert.deepEqual([...work.staleHeld(store.loadState(), profile, empty)], [key(1)]);
+});
+
+test('a helper that answers part of its file: the rest gets one more helper, then is no longer listed', () => {
+  const profile = reset([saved(1), saved(2)]);
+  const [file] = check();
+  J('stale', 'answer', '--file', file, '--answers', JSON.stringify([{ key: key(1), stale: false }]));
+  const again = J('work', '--commit', '--groups').json;
+  assert.deepEqual([again.stale, Boolean(again.staleNext)], [[], true], 'no new file, and the output says what to do');
+  const retry = J('work', '--commit', '--groups', '--retry').json;
+  assert.deepEqual([retry.stale.map((f) => f.count), retry.staleNext], [[1], undefined]);
+  assert.ok(!work.workList({ commit: true }).items.some((i) => i.reason === 'stale_due'), 'no check left to run, so no loop');
+  assert.deepEqual([...work.staleHeld(store.loadState(), profile, empty)], [key(2)], 'still held for its time');
+  assert.deepEqual([...work.staleHeld(store.loadState(), profile, empty, Date.now() + 21 * 60000)], []);
+  const next = work.workList({ now: Date.now() + DAY }).items.find((i) => i.reason === 'stale_due');
+  assert.ok(next.keys.includes(key(2)), 'asked about again in the next period');
+});
+
 test('a job left as stale comes back and is judged again when its board lists it again, or its text changes', async () => {
   const profile = reset([saved(1), saved(2)]);
   await readBoards([key(1), key(2)], fakeFetch(board(3)));
