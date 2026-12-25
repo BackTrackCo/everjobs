@@ -171,10 +171,11 @@ test('a charge the receipt confirms is recorded once, also when the search is he
   assert.deepEqual(await spent({ status: 'native', reason: 'ran out of time', routingPaymentSent: true }), [], 'no receipt: the amount is unknown');
 });
 
-test('a busy CLI that paid nothing leaves the job for the next round, which finds the contact', async () => {
-  const busy = { status: 'native', reason: 'The fee could not be paid in time (another routing payment was in progress). Nothing was routed and no service was paid.' };
-  // The answer can come to the query, where it is asked again in the round, or to the run, which is sent once.
-  for (const [first, asked] of [[[PEOPLE_OFFER, PEOPLE_READ, busy], 3], [[busy, busy, busy], 3]]) {
+const BUSY = { status: 'native', reason: 'The fee could not be paid in time (another routing payment was in progress). Nothing was routed and no service was paid.' };
+
+test('a CLI that stays busy and paid nothing leaves the job for the next round, which finds the contact', async () => {
+  // The answer can come to the query or to the run. Either is asked three times in the round.
+  for (const [first, asked] of [[[PEOPLE_OFFER, PEOPLE_READ, BUSY, BUSY, BUSY], 5], [[BUSY, BUSY, BUSY], 3]]) {
     reset({ contactTitles: ['Engineering Manager'] });
     store.updateState((s) => { s.contactsRequested = ['j1']; });
     const round = async (answers) => {
@@ -186,6 +187,31 @@ test('a busy CLI that paid nothing leaves the job for the next round, which find
     assert.deepEqual(await round(first), { calls: asked, contacts: [] });
     assert.deepEqual(await round([PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]), { calls: 3, contacts: ['Ana Example'] });
   }
+});
+
+test('a run is sent again only when the CLI says it was busy and nothing shows that a payment was or may have been made', async () => {
+  const sends = async (answer, extra = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
+    fs.writeFileSync(path.join(dir, 'script.json'), JSON.stringify({ answers: [PEOPLE_OFFER, PEOPLE_READ, answer, ran('icypeas-find-people', LEADS)], ...extra }));
+    const bin = path.join(dir, 'eververb');
+    fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${dir}/script.json" FAKE_LOG="${dir}/log.jsonl" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+    await router.runRound([PEOPLE], { client: new router.RouterClient({ bin, timeouts: { ...router.TIMEOUTS, run: 1500, shutdown: 300, contentionRetry: 5 } }) });
+    return fs.readFileSync(path.join(dir, 'log.jsonl'), 'utf8').split('\n').filter((l) => l.includes('"input"')).length;
+  };
+  assert.equal(await sends(BUSY), 2, 'busy, then the answer');
+  const once = {
+    'a low balance': { status: 'native', reason: 'EverVerb could not pay the routing fee (the wallet balance is too low). Free routing still works. Nothing was routed and no service was paid.' },
+    'a payment that may have left': { status: 'native', reason: 'A routing payment may have gone out and no answer came back; no service was paid.', routingPaymentSent: true },
+    'marked as sent': { ...BUSY, routingPaymentSent: true },
+    'a settlement that is unknown': { ...BUSY, settlement: 'unknown' },
+    'a settlement hash': { ...BUSY, settlementTxHash: '0x1' },
+    'a receipt with a fee': { ...BUSY, receipt: receipt('$0.0005', 'not_paid') },
+    'a receipt with a service payment': { ...BUSY, receipt: receipt('$0', 'paid', '$0.01') },
+    'a failed run': { ...BUSY, status: 'failed' },
+  };
+  for (const [name, answer] of Object.entries(once)) assert.equal(await sends(answer), 1, name);
+  assert.equal(await sends(BUSY, { hangOn: 2 }), 1, 'a lost reply');
+  assert.equal(await sends(BUSY, { exitOn: 2 }), 1, 'a CLI that left');
 });
 
 // The profile read, the "also worked at" searches and the X event posts hand their result to no ingestion step.
@@ -222,4 +248,36 @@ test('a usable X event-post search is counted at what its receipt says was paid'
   reset();
   await routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client: byArgs(), fetch: noPage, sleep: async () => {} });
   assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
+});
+
+// One busy answer to the run, then normal ones. `times` is how many runs of the X search or the profile read get it.
+const busyRuns = (times) => {
+  const client = byArgs();
+  const request = client.request.bind(client);
+  let left = times;
+  return { ...client, timeouts: { ...router.TIMEOUTS, contentionRetry: 5 }, async request(args) {
+    const answer = await request(args);
+    return args.input && left-- > 0 ? BUSY : answer;
+  } };
+};
+
+test('one busy answer to the run does not lose the X event posts', async () => {
+  reset();
+  await routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client: busyRuns(1), fetch: noPage, sleep: async () => {} });
+  assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
+});
+
+test('one busy answer to the run does not lose the profile read', async () => {
+  reset();
+  const r = await readLinkedIn({ url: 'https://www.linkedin.com/in/ana-example', client: busyRuns(1) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test('an event search that paid nothing because the CLI stayed busy is not marked done', async () => {
+  reset();
+  const events = (client) => routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client, fetch: noPage, sleep: async () => {} });
+  await events(busyRuns(3));
+  assert.equal(store.loadState().events?.lastRouteAt, undefined);
+  await events(byArgs());
+  assert.ok(store.loadState().events.lastRouteAt);
 });

@@ -219,11 +219,12 @@ export class RouterError extends Error {
 // The service's host: today's spec text says "Request: GET https://<host>/...".
 const sellerOf = (spec) => ((/Request:\s*[A-Z]+\s+https?:\/\/([^/\s{]+)/.exec(String(spec.__text || '')) || [])[1] || 'unknown').toLowerCase().replace(/[^a-z0-9.:-]/g, '');
 
-// Transient step-1 contention when another session on the same wallet had a routing payment in flight:
-// Tenjin explicitly reports nothing was routed and no provider was paid, so retrying step 1 cannot double-pay.
-const isUnpaidContention = (spec) => spec && spec.status === 'native' && /another routing payment was in progress|channel_busy|could not pay the routing fee in time/i.test(String(spec.reason || '')) && /nothing was routed and no (provider|service) was paid/i.test(String(spec.reason || ''));
+// Transient contention when another session on the same wallet had a routing payment in flight: the CLI says that nothing was routed and
+// nothing was paid, so asking again cannot double-pay. An answer that shows a payment, or one that may have left, is never that.
+const isUnpaidContention = (spec) => spec && spec.status === 'native' && !spec.receipt && !spec.settlement && !paymentSent(spec) && /another routing payment was in progress|channel_busy|could not pay the routing fee in time/i.test(String(spec.reason || '')) && /nothing was routed and no (provider|service) was paid/i.test(String(spec.reason || ''));
 
-// Runs one need. Returns {ok, status, ingest, cost, reason}. Never sends a paid run twice; never retries step 2.
+// Runs one need. Returns {ok, status, ingest, cost, reason}. Never sends a paid run twice; step 2 is sent again only after an
+// isUnpaidContention answer.
 // `prePay` is true on a held result when no request that can run was sent: nothing was paid, so the need may run again at once.
 export async function runNeed(client, need, opts = {}) {
   const sent = { yes: false };
@@ -317,10 +318,15 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
       const why = !specIn && !input ? `the service lists no input fields and the loop has no mapping for ${need.kind} from ${seller}` : `the loop's input does not hold the fields ${need.kind} from ${seller} requires${missing.length ? ` (${missing.join(', ')})` : ''}`;
       return H(need, 'no_input', `${why}. Nothing was paid.`);
     }
-    const gone = Boolean(client.dead);
+    let gone = false;
     try {
-      sent.yes = true;
-      env = await client.request({ id: offer, input }, client.timeouts.run);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        gone = Boolean(client.dead);
+        sent.yes = true;
+        env = await client.request({ id: offer, input }, client.timeouts.run);
+        if (!isUnpaidContention(env) || attempt === 2) break;
+        await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));
+      }
     } catch (e) {
       // A timed-out run is never sent again in this round: the payment may have settled. A provider's 429 is the one exception.
       if (need.tool && !need.retried && is429(e.message) && !/settle|signed payment|payment (already )?left/i.test(e.message)) return again(client, need, save);

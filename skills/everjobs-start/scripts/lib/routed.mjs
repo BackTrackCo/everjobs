@@ -110,7 +110,7 @@ export async function readLinkedIn({ url, client = new RouterClient() }) {
 
 // The router's people search for the jobs asked, in code. First the company: from what code has (a link field, the posting's website,
 // a board page's homepage), else with Tenjin a company lookup (one routed need, a free spec first); a domain is saved only after code
-// checks it against the company name. Then the people search, by domain or, with no website, by name and city. Held, never retried;
+// checks it against the company name. Then the people search, by domain or, with no website, by name and city. A held search is not asked again, except after a busy answer that paid nothing;
 // the free ways stay a Haiku step. Every job it did not search is reported with its reason.
 export async function routeContacts({ keys, profile, fetch, client = new RouterClient(), now = Date.now(), lock }) {
   const log = [];
@@ -281,8 +281,11 @@ export async function routeEvents({ profile, overlay, client = new RouterClient(
   }
   const added = updateState((s) => {
     const n = saveEvents(s, dedupeEvents(items.map((i) => i.event)).map((e) => items.find((i) => i.event.id === e.id)), now);
-    s.events.lastRouteAt = new Date(now).toISOString();
-    delete s.events.routeWindowAt;
+    // A round that paid nothing and met a busy CLI is not done: it stays due.
+    if (results.some(paidOf) || !results.some((r) => r.busy)) {
+      s.events.lastRouteAt = new Date(now).toISOString();
+      delete s.events.routeWindowAt;
+    }
     s.events.pages = [...(s.events.pages || []), ...pages].filter((p, i, a) => a.findIndex((x) => x.url === p.url) === i);
     return n;
   });
