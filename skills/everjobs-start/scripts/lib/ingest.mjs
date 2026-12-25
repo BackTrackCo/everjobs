@@ -14,7 +14,7 @@ import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { updateState } from './store.mjs';
 import { flattenRaw } from './websearch.mjs';
-import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
+import { emailsIn, handleOf, postTextOf } from './postinfo.mjs';
 
 // The request tool's envelope status, copied exactly. Only a fulfilled result is clean. Every other word
 // (unverified, running, needs_approval, needs_input, unpaid, failed, native) holds the source for this run.
@@ -349,7 +349,7 @@ export function leadKey(url) {
 // A web search result becomes a posting, a post for review, or nothing. A result with no company goes to the post review, a board link included.
 // A platform result is used only from the result itself.
 async function webPostings(results, state, foundBy = null) {
-  const out = { postings: [], posts: [], ownServices: 0 };
+  const out = { postings: [], posts: [] };
   const known = new Set((state.posts || []).map((p) => p.url));
   // A post goes to the post review. The review reads the whole post (`body`, or `text` when the post is short). `text`, the first 1,000
   // characters, is only the key of the duplicate check and of the seen-post hash. The whole text stays on the post, and code puts it on
@@ -357,7 +357,6 @@ async function webPostings(results, state, foundBy = null) {
   const queue = (r, source) => {
     const full = source === 'web' ? [r.title, r.snippet].filter(Boolean).join('\n') : String(r.snippet || r.title || '');
     const text = full.slice(0, 1000);
-    if (isOwnServices(full)) { out.ownServices++; return; } // a person who offers their own services: no job offer
     if (known.has(r.url) || postSeen(state, { url: r.url, text })) return;
     known.add(r.url);
     out.posts.push({ url: r.url, author: r.author || '', postedAt: r.postedAt || null, text, ...(full.length > text.length ? { body: full } : {}), ...(Array.isArray(r.links) && r.links.length ? { links: r.links } : {}), status: 'new', source, ...(foundBy ? { foundBy } : {}) });
