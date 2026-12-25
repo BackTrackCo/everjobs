@@ -5,7 +5,7 @@ import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
-import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
+import { awaitsKeep, calledStale, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
@@ -84,7 +84,7 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
 // pick is open its jobs count, so the first search is sized as before.
 export const fitWaiting = (state, profile = {}, now = Date.now()) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
+  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !calledStale(j) && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;

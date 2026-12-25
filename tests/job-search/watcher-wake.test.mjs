@@ -81,7 +81,8 @@ test('a left item comes back only on its triggers: news about the job, the perso
   runJobs(home, ['leave', j.key, '--reason', 'low_score']);
   assert.deepEqual(due(), [k.key]);
   // time alone does nothing
-  assert.deepEqual(work.workList({ now: NOW + 90 * 86400000 }).items.map((i) => i.key), [k.key]);
+  // the saved job is older by then, so it is checked for staleness first; the left one stays out
+  assert.deepEqual(work.workList({ now: NOW + 90 * 86400000 }).items.map((i) => [i.reason, i.keys]), [['stale_due', [k.key]]]);
   // a rule that does not affect it does nothing; one that does brings it back
   runJobs(home, ['rules', 'add', '--effect', 'notify_off', '--value', 'true', '--words', 'quiet']);
   assert.deepEqual(due(), [k.key]);
