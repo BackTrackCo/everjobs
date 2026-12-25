@@ -26,6 +26,15 @@ A `J` output also says what comes next. Do its `next`, `then` or `record`, and s
 10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. A saved count or no limit overrides the default. Sets of 8 pace prepare and apply without lowering the total.
 <!-- gates:end -->
 
+## Start and recover
+
+- **Every start, after compaction or `/resume`,** whatever they ask for: `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
+- **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
+- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
+- **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
+- **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
+- **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
+
 ## Who does what
 
 The person steers by talking. You keep what they want, plan the work and talk to them. Helpers read, judge and fill. Code keeps the state, the counts and the limits. Read a guide when its part comes up, not before.
@@ -44,15 +53,6 @@ The person steers by talking. You keep what they want, plan the work and talk to
 | `events_due` | [events](references/events.md) |
 
 `find.md`, `slice.md`, `posts.md` and `page.md` are the helpers' own guides.
-
-## Start and recover
-
-- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
-- **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
-- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
-- **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
-- **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
-- **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
 
 ## The round
 
