@@ -68,6 +68,22 @@ test('a post with no outcome stays in the queue, and the posts that have one are
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');
 });
 
+test('a posting whose post has no outcome is not stored: the post comes back, and the job then carries the text of the post', async () => {
+  seed();
+  const post = posts()[2];
+  const posting = { title: 'Software Engineer', employer: 'Initech', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [], description: 'x', sourceUrl: post.url };
+  const others = posts().filter((p) => p.url !== post.url).map((p) => ({ url: p.url, outcome: 'no_fit' }));
+  const r = await run(file({ postings: [posting], outcomes: others }));
+  assert.equal(r.added, 0);
+  assert.deepEqual(r.refused.map((x) => x.url), [post.url]);
+  assert.deepEqual(Object.keys(store.loadState().jobs), []);
+  assert.deepEqual(store.loadState().posts.map((p) => p.url), [post.url]);
+  assert.deepEqual(store.loadState().postOutcomes, { no_fit: 4 });
+  const again = await run(file({ batch: [post.url], postings: [posting], outcomes: [{ url: post.url, outcome: 'job', fit: 60, why: 'a fit' }] }));
+  assert.equal(again.added, 1);
+  assert.match(JSON.stringify(Object.values(store.loadState().jobs)[0]), /email jobs@initech\.test to apply/);
+});
+
 test('outcomes are recorded in the same write as the postings; not_hiring and no_fit are counted in the report', async () => {
   seed();
   const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/': { jobs: [{ id: 77, title: 'Backend Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: '' }] } });

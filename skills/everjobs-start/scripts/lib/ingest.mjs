@@ -203,6 +203,13 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     postings = w.postings;
     plan.posts.push(...w.posts);
   }
+  if (Array.isArray(obj.batch)) {
+    // A posting waits when its post has no outcome here: without one, the job would not get the text of the post.
+    const waiting = new Set(obj.batch);
+    for (const o of obj.outcomes) waiting.delete(o.url);
+    for (const p of postings) if (waiting.has(p.sourceUrl)) plan.refused.push({ title: p.title || '', company: p.employer || '', url: p.sourceUrl, why: 'its post has no outcome in this file, so both wait for the next review' });
+    postings = postings.filter((p) => !waiting.has(p.sourceUrl));
+  }
   // The postings are read at the same time, 10 at a time, as the box sweep reads boards (each posting's board probes stay in order).
   const slots = postings.map(() => []);
   await pool(postings.map((p, i) => [p, i]), 10, async ([p, i]) => {
