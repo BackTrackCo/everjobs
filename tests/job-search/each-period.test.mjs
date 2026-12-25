@@ -127,6 +127,17 @@ test('after the round is brought, no other job comes before the next period unle
   assert.deepEqual(members(s, DAY1 + HOUR), [1, 2, 3, 4, 5, 9]);
 });
 
+test('a form that waits for a yes gives its place to a stronger new job, and an equal score does not move it', () => {
+  const s = stateOf([1, 2, 3, 4, 5].map((n) => job(n, 85 - n)));
+  bring(s, DAY1, [1, 2, 3, 4, 5]);
+  s.jobs[key(8)] = job(8, 80);
+  searched(s, 'daily', DAY2);
+  assert.deepEqual(members(s, DAY2), [1, 2, 3, 4, 5], 'equal to the weakest form: it stays');
+  s.jobs[key(9)] = job(9, 95);
+  assert.deepEqual(members(s, DAY2), [1, 2, 3, 4, 9]);
+  assert.equal(s.jobs[key(5)].status, 'apply_ready', 'the form and its answers stay saved');
+});
+
 test('jobs with a yes stay in work and take no place from the list', () => {
   const s = stateOf([1, 2, 3, 4, 5].map((n) => job(n, 85 - n)));
   bring(s, DAY1, [1, 2, 3, 4, 5]);

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A search runs in every period, whatever already waits, and ends only when new searches find little. Saved and new jobs compete for the places of the round by fit, so searching more often costs more usage.
+- A search runs in every period, whatever already waits, and ends only when new searches find little. Saved and new jobs compete for the places of the round by fit, so searching more often costs more usage. A stronger new job can take the place of a form that waits for your yes. The form stays saved.
 - There is no pick on the first run. With no saved number each round brings up to 5 jobs, the first one too (not 20 and then 5). A saved number stays. Name jobs in your own words at any time.
 - When more strong jobs are saved than a round brought, one line says how many. Jobs you passed over are not dropped: the model reads what you said and decides whether to show one again.
 - With sending on your own, only the round's jobs go out, best first, after that period's search. A round with no source answering stays open and a later wake tries again.

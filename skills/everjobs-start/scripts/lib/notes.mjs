@@ -58,6 +58,7 @@ export const NOTES = [
     'I now search in every period, also while jobs wait for you. Saved jobs and new ones compete by fit, and I bring you the best ones. Searching more often uses more of your Claude usage.',
     'With no saved job count, a round now brings 5 jobs, the first round too (before it was 20). A number you saved stays. Tell me another number at any time, or ask for more.',
     'I no longer stop at a first list for you to pick from. Jobs you did not pick before are in the list again. If I send applications on my own, the strong ones among them can go out now.',
+    'A stronger new job can take the place of a form that waits for your yes. That form and its answers stay saved, and you can ask for it.',
   ] },
 ];
 // The note that says jobs of an old first-run pick can go out on their own again (apply.mjs).

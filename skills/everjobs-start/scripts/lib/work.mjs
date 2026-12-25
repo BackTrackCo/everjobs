@@ -290,7 +290,6 @@ export function roundList(state, profile = {}, overlay = { rules: [] }, now = Da
   const applied = importMatcher(state);
   const saidBefore = (j) => [j.kept ? j.keptAt : null, (state.approvals[j.key] || {}).at].some((at) => at && Date.parse(at) <= Date.parse(j.broughtAt));
   const broughtNow = (j) => Date.parse(j.broughtAt) >= start;
-  const waiting = (j) => ['prepared', 'apply_ready'].includes(j.status) && Boolean(j.broughtAt);
   const sending = (j) => Boolean(inFlight(j, now) || j.mayAt || j.unknownSend || j.submitNow);
   const withThem = (j) => formMayBeOut(j, now) || withPerson(state, j, profile, overlay);
   const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left);
@@ -305,12 +304,12 @@ export function roundList(state, profile = {}, overlay = { rules: [] }, now = Da
       // one that is being sent right now takes its place, and one that waits on the person and was not brought in this period takes none
       if (sending(j)) { round.add(j.key); members.add(j.key); } else theirs.add(j.key);
     } else if (!broughtNow(j) && (underFloor(j, profile) || applied(j) || !hasRoute(j, profile))) continue;
-    else if (broughtNow(j) || round.has(j.key) || waiting(j)) { if (mayShow(state, j, profile, now)) { members.add(j.key); round.add(j.key); } }
+    else if (broughtNow(j) || round.has(j.key)) { if (mayShow(state, j, profile, now)) members.add(j.key); }
     else if (mayShow(state, j, profile, now)) rest.push(j);
   }
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   const room = limit === null ? rest.length : Math.max(0, limit - round.size);
-  // at an equal score a job already in work goes first
+  // an equal score does not move a form that already has a place
   const began = (j) => Number(j.status !== 'reviewed' || Boolean(j.siteShownAt));
   rest.sort((a, b) => byMarkThenScore(a, b) || began(b) - began(a));
   if (!pending) for (const j of rest.slice(0, room)) { members.add(j.key); round.add(j.key); }
