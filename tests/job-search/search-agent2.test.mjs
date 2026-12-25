@@ -511,7 +511,7 @@ test('the claim of the plan item that starts a round stays until the round ends:
   assert.equal(store.loadState().search.planClaimAt, new Date(after + 7200000).toISOString(), 'a claim after the round ended starts the next one');
 });
 
-test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given)', () => {
+test('J work writes each post review batch to a file and prints only the file and the count (in the --groups folder when given)', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
@@ -528,9 +528,9 @@ test('J work writes each post review batch to a file with its gate and prints on
   const body = fs.readFileSync(item.file, 'utf8');
   const batch = JSON.parse(body);
   assert.deepEqual(batch.posts.map((p) => p.text.join(' ')), ['Acme is hiring', long], 'each post whole, in lines');
-  assert.ok(body.split('\n').every((l) => l.length <= 200 || /^\s*"(read|gate|freelanceCheck)":/.test(l)), 'post text in short lines: a large batch can be read in parts by lines');
+  assert.ok(body.split('\n').every((l) => l.length <= 200 || /^\s*"(read|freelanceCheck)":/.test(l)), 'post text in short lines: a large batch can be read in parts by lines');
   assert.equal(item.lines, body.split('\n').length, 'J work gives the line count');
-  assert.match(batch.gate, /outcomes\[\]/);
+  assert.equal(batch.gate, undefined, 'the rules are in references/posts.md, not in each batch');
   const r = runJobs(h, ['work', '--commit', '--groups', path.join(h, 'g')], { offline: true });
   assert.equal(r.code, 0, r.stdout);
   const again = r.json.items.find((i) => i.reason === 'post_review');
@@ -585,13 +585,6 @@ test('the counters are right: jobs made from posts count also for a job that the
   assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
-test('the post review gate defines the employer, the lead rule and the query', () => {
-  const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /`Upwork, client not named`/);
-  assert.match(gate, /Copy `person\.role` into `query\.role`: `\{"role": "<person\.role>"/);
-  assert.match(gate, /no_fit` with reason `other_role`/);
-});
-
 // ---- the last fix list --------------------------------------------------------------------------------------------------------------
 test('J search input prints the full stored entry; a held search shows its status in the facts; an HN search counts posts and no new job', () => {
   reset();
@@ -638,13 +631,11 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
 });
 
-test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid; the post review gate form asks for the status fulfilled', () => {
+test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
   assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
   assert.match(md, /paid searches go only through `J search paid`/);
-  const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /"status": "fulfilled"/);
 });
 
 test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {

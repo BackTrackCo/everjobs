@@ -232,9 +232,9 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   }
 });
 
-test('SKILL.md: send only what J email next handed out; the never-sites list names the job sites and X', () => {
+test('contacts.md: send only what J email next hands out; the never-sites list names the job sites and X', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /send only what `J email next` handed out/i);
+  assert.match(fs.readFileSync(path.join(SKILL, 'references', 'contacts.md'), 'utf8'), /send only what `J email next` hands out/i);
   assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
   assert.match(skill, /X \(x\.com, twitter\.com\)/);
 });

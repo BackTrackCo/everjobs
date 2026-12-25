@@ -124,7 +124,6 @@ test('search_due: with Tenjin it is the plan of the round, due at the first run;
   const items = (st, now) => work.buildWorkList(st, empty, now, profile).items.filter((i) => i.reason === 'search_due');
   const [plan] = items(s, NOW);
   assert.equal(plan.title, 'Plan the search round');
-  assert.match(plan.gate, /model: "haiku"/);
   s.held.push({ reason: 'tenjin_missing', detail: 'missing' });
   const [due] = items(s, NOW);
   assert.deepEqual(due.query, { role: 'software engineer', places: ['Berlin'], remote: false, since: '2026-11-09' });
@@ -194,14 +193,17 @@ test('search_due waits while an unattended batch is open, and is back when it cl
   assert.equal(has(), true);
 });
 
-test('an ingest file written as the references describe passes as it is: the exact HN batch shape, with the one status word', async () => {
+test('each hand-in shape in the helper guides passes as it is written, with only its blanks filled in', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const ref = fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
-  const shape = JSON.parse([...ref.matchAll(/```json\n(\{"need":"hn_hiring_posts"[\s\S]*?)\n```/g)].find((m) => m[1].includes('"query"'))[1].replace('<every post link in the batch>', 'hn:100').replace('"url":".."', '"url":"hn:100"').replace('"job|lead|not_hiring|no_fit"', '"not_hiring"'));
-  assert.equal(shape.status, 'fulfilled', 'the reference names the one word');
-  shape.query = { role: 'software engineer', place: 'Berlin', remote: false, since: null };
-  assert.equal(ing.validateIngest(shape), null, 'the file as written passes, with no edit');
+  const guide = (f) => fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'references', f), 'utf8');
+  const shapes = ['find.md', 'posts.md', 'page.md'].flatMap((f) => [...guide(f).matchAll(/```json\n([\s\S]*?)\n```/g)].map((m) => JSON.parse(m[1])));
+  assert.deepEqual(shapes.map((s) => s.need), ['web_search', 'job_postings', 'hn_hiring_posts', 'careers_page']);
+  const [, posting, posts] = shapes;
+  for (const p of [...posting.postings, ...posts.postings]) Object.assign(p, { title: 'Engineer', employer: 'Acme', sourceUrl: 'https://acme.test/1', applyLinks: [{ ...p.applyLinks[0], url: 'https://acme.test/1' }] });
+  posts.batch = ['hn:100'];
+  posts.outcomes[0].url = 'hn:100';
+  for (const s of shapes) assert.equal(ing.validateIngest(s), null, `${s.need}: the file as written passes`);
   // the internal sub-ingests use the same word, so a post with a board link needs no second status
   assert.doesNotMatch(fs.readFileSync(path.join(path.resolve(import.meta.dirname, '..', '..'), 'skills', 'everjobs-start', 'scripts', 'lib', 'ingest.mjs'), 'utf8'), /status: 'ok'/);
 });

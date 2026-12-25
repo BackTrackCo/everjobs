@@ -185,7 +185,6 @@ test('the post review batch file carries the role of the person and not the note
   const batch = JSON.parse(fs.readFileSync(item.file, 'utf8'));
   assert.equal(batch.note, undefined, 'the post review judges the role only: the note stays out of its file');
   assert.deepEqual(batch.person, { role: 'product manager', roleWords: ['product owner', 'head of product'] });
-  assert.match(batch.gate, /other_role/);
   const show = runJobs(home, ['review', 'show', 'k1']);
   const check = JSON.parse(fs.readFileSync(show.json.file, 'utf8'));
   assert.equal(check.person.role, batch.person.role);
