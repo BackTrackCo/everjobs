@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ref = await import(`${S}referral.mjs`);
-const sheet = await import(`${S}sheet.mjs`);
+const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const up = await import(`${S}uploads.mjs`);
@@ -71,8 +71,7 @@ function setupAuto(jobs, extraProf = {}) {
   reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extraProf });
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
   J('consent', 'record', 'unattended');
-  for (const j of jobs) J('dryrun', 'record', j.key, '{}');
-  J('dryrun', 'confirm');
+  testFormSeen(store);
 }
 
 function fakeTenjinMcp(script) {
@@ -163,8 +162,9 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   const hAlice = st.jobs[a.key].sheet.hash;
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => f.label === 'Referred by').value, 'Alice');
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => /hear/i.test(f.label)).value, 'Employee referral');
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
-  store.updateState((s) => { s.jobs[a.key].submitNow = { sheetHash: hAlice, at: new Date().toISOString() }; s.jobs[a.key].inFlight = { mode: 'attended', sheetHash: hAlice, at: new Date().toISOString() }; });
+  store.updateState((s) => { s.jobs[a.key].submitNow = { sheetHash: hAlice, at: new Date().toISOString() }; handOut(s, a.key); });
 
   // Rename Alice -> Bob: sheet updates, hash changes, old approval/submitNow cleared.
   assert.equal(J('referral', 'name', 'Acme Placeholder', 'Bob').code, 0);
@@ -179,6 +179,8 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(st.jobs[a.key].sheet.fields.find((f) => /hear/i.test(f.label)).value, 'Employee referral', 'a referrer is still on file');
 
   // Approve Bob's sheet, then switch to referral without: Bob disappears, the pick made with a referrer is asked again, approval cleared.
+  assert.equal(J('approve', a.key).json.why, 'not_shown', 'the card showed the sheet with Alice');
+  J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
   assert.equal(J('referral', 'without', 'Acme Placeholder').code, 0);
   st = store.loadState();

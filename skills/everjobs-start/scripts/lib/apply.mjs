@@ -16,6 +16,7 @@ import { guardExact, guardNear, guardOf } from './guards.mjs';
 import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
+import { placesUsed } from './sends.mjs';
 
 // The hold on a new answer that waits for the person's yes. `J writing approve` saves the answer, which ends it.
 export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
@@ -175,13 +176,15 @@ export function pausedSites(state, now = Date.now()) {
   return new Set((state.stops || []).filter((s) => s.kind === 'captcha' && s.url && now - Date.parse(s.at) < ms).map((s) => siteOf(s.url)));
 }
 // What the browser needs from the handout: every host the form may redirect to, and the sheet as it is now (the approval card can be
-// older), each field's label and value and a date's parts. The browser fills exactly these, plus the `alsoFill` of `J sheet check --live`.
-const applyPage = (job) => ({ hosts: systemHostsOf(job.employerPosting.url), fields: (job.sheet.fields || []).map((f) => ({ label: f.label, value: f.value, ...(f.parts ? { parts: f.parts } : {}) })) });
+// older), each field's id, question and value, and a date's parts. The browser fills exactly these, plus the `alsoFill` of `J sheet check --live`.
+export const toFill = (f) => ({ id: f.id, label: f.label, ...(f.parent ? { after: f.parent } : {}), value: f.value, ...(f.parts ? { parts: f.parts } : {}) });
+const applyPage = (job) => ({ hosts: systemHostsOf(job.employerPosting.url), fields: (job.sheet.fields || []).map(toFill) });
 export function applyNext(ctx) {
   const { state, profile, overlay, mode = 'attended', now = Date.now(), batchOpen, all = false, workingFolder: folder } = ctx;
   const queue = [];
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
+  if (state.sendPause) return out({ refused: 'sending_paused' });
   let dry = false;
   if (mode === 'unattended') {
     // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
@@ -198,8 +201,7 @@ export function applyNext(ctx) {
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   let room = Infinity;
   if (mode === 'unattended' && limit !== null) {
-    const start = periodStart(now, frequencyOf(profile));
-    const done = (state.handouts || []).filter((h) => h.counted && Date.parse(h.at) >= start).length;
+    const done = placesUsed(state, profile, now);
     if (done >= limit) return out({ refused: 'period_max', limit, done });
     room = limit - done;
   }
@@ -228,7 +230,7 @@ export function applyNext(ctx) {
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.
     const source = (job.sheet.fields || []).some((f) => f.tag === 'upload') ? resumeSourceFor(job, profile) : null;
     const resume = source ? stagedPathFor(source, folder, job.key) : null;
-    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true } : {}), ...applyPage(job) });
+    handouts.push({ key: job.key, url: job.employerPosting.url, host, sheetHash: job.sheet.hash, mode, dryRun: dry, fillOnly, submit: !dry && !fillOnly, ...(resume ? { resume, stage: `J uploads stage ${job.key}`, unstage: `J uploads unstage ${job.key}` } : {}), ...(job.submitNow ? { fromFilled: true, ...((job.fillReady || {}).tab ? { tab: job.fillReady.tab } : {}) } : {}), ...applyPage(job) });
     busy.add(slot);
     if (!all || dry || handouts.length >= room) break;
   }

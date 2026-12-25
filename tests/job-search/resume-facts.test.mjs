@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -11,7 +11,7 @@ const J = (...a) => runJobs(home, a);
 
 // ---- contact facts are taken from the saved resume before the person is asked ------------------------------------------------
 const resumeFx = await import('../../skills/everjobs-start/scripts/lib/personal.mjs');
-const sheetFx = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
+const sheetFx = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const FORM = [{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Email', required: true, type: 'input_text' }];
 test('a resume with one email and no saved email fact fills the email and asks nothing about it', () => {
   const profile = { resumeText: 'Ana Rivera\nana@example.com | 555 123 4567\nlinkedin.com/in/anarivera\n', facts: { first_name: 'Ana' } };

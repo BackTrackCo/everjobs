@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-import { checkReadBack } from '../../skills/everjobs-start/scripts/lib/sheet.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const { mapContext } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
 const J = (...a) => runJobs(home, a);
 const pf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const file = (v) => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'marks-')), 'q.json'); fs.writeFileSync(f, JSON.stringify(v)); return f; };
@@ -63,15 +63,14 @@ test('the terms setting never ticks a box whose mark nobody saw: it is asked', (
   assert.deepEqual(open(j), [TERMS]);
 });
 
-test('the pay target goes only where a mark was seen: with none, the pay is asked for this job', () => {
-  const profile = { facts: { first_name: 'Ada', salary_expectation: '150000 USD' } };
+test('the pay goes only where a mark was seen: with none, the pay is asked for this job', () => {
   const PAY = 'Expected salary';
-  const j = job(profile);
-  store.updateState((s) => { s.jobs[j.key].fieldMap = { [store.normLabel(PAY)]: { source: 'salary_expectation' } }; });
-  J('sheet', 'build', j.key, '--questions', file([F(PAY)]));
+  const j = job();
+  store.updateState((s) => { const x = s.jobs[j.key]; x.fieldMap = { pay: { source: 'wanted_pay', pay: { value: '150000 USD', reason: 'your target' }, by: mapContext(x).pay } }; });
+  J('sheet', 'build', j.key, '--questions', file([F(PAY, { id: 'pay' })]));
   assert.deepEqual(open(j), [PAY]);
   assert.equal(saved(j).sheet.fields.length, 0);
-  J('sheet', 'build', j.key, '--questions', file([F(PAY, { required: true })]));
+  J('sheet', 'build', j.key, '--questions', file([F(PAY, { id: 'pay', required: true })]));
   assert.deepEqual(saved(j).sheet.fields.map((f) => f.value), ['150000 USD']);
 });
 
@@ -170,7 +169,6 @@ test('a saved cut question never hides the end of the live one from the never-fi
   assert.equal(J('sheet', 'check', fresh.key, '--live', file([REQ(ID)])).code, 4);
   const j = savedCut(ID_CUT, 'Ada');
   assert.equal(J('sheet', 'check', j.key, '--live', file([REQ(ID)])).code, 4);
-  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: ID, value: 'Ada' }])).code, 4);
   J('sheet', 'build', j.key, '--questions', file([REQ(ID)]));
   assert.deepEqual(sheetNow(j), [[], [ID]]);
 });
@@ -181,7 +179,6 @@ test('a question with the same start and another end is not answered by the old 
   const r = J('sheet', 'check', j.key, '--live', file([REQ(changed)]));
   assert.equal(r.json.held, 'needs_facts', r.stdout);
   assert.deepEqual(open(j), [changed]);
-  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: changed, value: 'A queue.' }])).code, 4);
   J('sheet', 'build', j.key, '--questions', file([REQ(changed)]));
   assert.deepEqual([sheetNow(j)[0], open(j)], [[], [changed]]);
 });
@@ -203,28 +200,6 @@ test('two questions that start the same are not matched to a cut label: they are
   const r = J('sheet', 'check', j.key, '--live', file([F(LONG, { required: true }), F(other, { required: true })]));
   assert.equal(r.json.held, 'needs_facts', r.stdout);
   assert.ok(open(j).includes(LONG) && open(j).includes(other));
-});
-
-test('a last read that cuts a question does not pass: it holds until the question is read whole', () => {
-  const j = job();
-  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
-  assert.equal(J('answer', 'add', '--key', j.key, '--label', LONG, '--value', 'A queue.').code, 0);
-  J('sheet', 'build', j.key, '--questions', file([REQ(LONG)]));
-  assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: LONG, value: 'A queue.' }])).code, 0);
-  for (const read of [CUT, `${CUT}...`]) assert.equal(J('sheet', 'readback', j.key, '--read', file([{ label: read, value: 'A queue.' }])).code, 4);
-  assert.deepEqual(saved(j).parked.reasons, ['fill_problem']);
-});
-
-test('the last check joins a long text given in pieces, and keeps several picked options apart', () => {
-  const sheet = (value) => ({ fields: [{ label: 'Q', value }] });
-  const ok = (value, read) => checkReadBack(sheet(value), [{ label: 'Q', value: read }]).ok;
-  const long = 'word '.repeat(500).trim();
-  assert.equal(ok(long, long.match(/[\s\S]{1,1000}/g)), true);
-  assert.equal(ok(long, long.slice(0, -1).match(/[\s\S]{1,1000}/g)), false);
-  assert.equal(ok('Tuesday', ['Tuesday']), true);
-  assert.equal(ok('Monday, Tuesday', ['Monday', 'Tuesday']), true);
-  assert.equal(ok('Tuesday', ['Monday', 'Tuesday']), false);
-  assert.equal(ok('MondayTuesday', ['Monday', 'Tuesday']), false);
 });
 
 test('a field whose question could not be read holds the form and is never put to the person', () => {

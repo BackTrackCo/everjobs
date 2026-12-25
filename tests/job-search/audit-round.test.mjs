@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, noReferrals, byLabelSheet } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -19,7 +19,7 @@ const prep = await import(`${S}prepare.mjs`);
 const writing = await import(`${S}writing.mjs`);
 const web = await import(`${S}websearch.mjs`);
 const post = await import(`${S}postinfo.mjs`);
-const { buildSheet } = await import(`${S}sheet.mjs`);
+const { buildSheet } = byLabelSheet(await import(`${S}sheet.mjs`));
 
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -174,7 +174,7 @@ test('a Greenhouse job gets its questions from the board in code; a failed fetch
   const g = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/81', status: 'shortlisted' });
   reset([g]);
   const q = fixture('greenhouse-questions.json');
-  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/1?questions=true': q });
+  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/81?questions=true': q });
   await prep.prepareInCode({ fetch: f, profile });
   assert.ok(store.loadState().jobs[g.key].questions.length > 0, 'questions read by code');
   reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/82', status: 'shortlisted' })]);

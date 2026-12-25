@@ -108,14 +108,13 @@ test('a form where nothing comes out required states no mark at all, so every fi
   assert.ok(result.every((f) => !('required' in f)));
 });
 
-test('a long label from the script matches the saved field map, so the writer gets the question', { skip }, async () => {
+test('a field from the script is found in the saved field map by its id, however long its label is', { skip }, async () => {
   const home = tmpHome();
   const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const { sourceOf } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
   const fields = read(`<form><label for="a">${LONG} *</label><textarea id="a"></textarea></form>`).result;
-  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', fieldMap: { [store.normLabel(LONG)]: { source: 'none' } } });
+  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', fieldMap: { a: { source: 'none' } } });
   assert.deepEqual(sourceOf(job, fields[0]), { source: 'none' });
-  assert.equal(sourceOf(job, { label: `${LONG.slice(0, 100)}...` }), null, 'a label cut the way read_page cuts it is not found');
   const file = path.join(home, 'q.json');
   fs.writeFileSync(file, JSON.stringify(fields));
   store.updateState((s) => { s.jobs[job.key] = job; });
@@ -182,7 +181,7 @@ test('every field comes with its id and what the form holds: an empty one reads 
   assert.deepEqual(result.map(({ value, ...f }) => f), empty.map(({ value, ...f }) => f));
 });
 
-test('a value from the page is never taken in as an answer, and the read-back of the script\'s own answer fails on a wrong value', { skip }, async () => {
+test('a value from the page is never taken in as an answer, and the last check reads the script\'s own answer as it is', { skip }, async () => {
   const home = tmpHome();
   const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
   const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/3', ats: 'ashby', status: 'prepared' });
@@ -199,11 +198,10 @@ test('a value from the page is never taken in as an answer, and the read-back of
   J('sheet', 'build', job.key, '--questions', file(read(form).result));
   assert.equal(store.loadState().jobs[job.key].sheet.fields.length, 5);
   const back = filled().filter((f) => !['Days', 'Note'].includes(f.label));
-  const good = J('sheet', 'readback', job.key, '--read', file(back));
-  assert.equal(good.code, 0, good.stdout);
-  const wrong = J('sheet', 'readback', job.key, '--read', file(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: ['Yes'] } : f))));
-  assert.equal(wrong.code, 4);
-  assert.deepEqual(wrong.json.fields.map((f) => f.label), ['Sponsorship?']);
+  const { readBack } = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
+  const blank = (rows) => readBack(store.loadState().jobs[job.key].sheet, rows).blank.map((f) => f.label);
+  assert.deepEqual(blank(back), []);
+  assert.deepEqual(blank(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: [] } : f))), ['Sponsorship?']);
 });
 
 // Hand-written markup: a question whose only choice is one tick box, as a Greenhouse question with a single option is read.

@@ -138,6 +138,28 @@ test('unattended email needs its own consent: refused inside a batch, kept throu
   assert.equal(J('email', 'next', '--unattended').json.handout, null);
 });
 
+test('"pause" holds the intro emails too, with a yes or with the consent, until the person says go on; drafts are still made', () => {
+  reset({ leads: [lead(1), lead(2)] });
+  J('email', 'connector', 'send');
+  J('consent', 'record', 'email');
+  J('email', 'batch');
+  J('email', 'approve', ids()[0]);
+  J('sending', 'pause', 'stop for now');
+  for (const mode of [[], ['--unattended']]) {
+    const r = J('email', 'next', ...mode).json;
+    assert.deepEqual([r.handout, r.refused], [null, 'sending_paused']);
+    assert.match(r.say, /Sending is paused/);
+  }
+  // and an email that waits is no work for the session, so nothing wakes it
+  const due = () => work.workList({ now: Date.now() }).items.filter((i) => i.reason === 'email_due').map((i) => i.waitsForPerson);
+  assert.deepEqual(due(), [true]);
+  store.updateState((s) => { s.leads.push(lead(3)); });
+  assert.equal(J('email', 'batch').json.drafts.length, 3);
+  J('sending', 'resume');
+  assert.deepEqual(due(), [false]);
+  assert.equal(J('email', 'next', '--unattended').json.handout.via, 'send');
+});
+
 test('unattended sends keep the person\'s rules: an excluded company and a fit floor stop it', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'reviewed', company: 'Acme5', fit: 40 });
   reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme5.test', cares: 'x', channel: 'email', email: 'pat@acme5.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] }, leads: [lead(1, { employer: 'Blocked Co' })] });

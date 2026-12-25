@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, endFill, lastCheck, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -56,19 +56,18 @@ test('claims and may-submit work per job; a stop on one job leaves the others ha
   assert.equal(r.json.handouts.length, 3);
   const st = store.loadState();
   for (const k of [a.key, b.key, c.key]) assert.ok(ap.inFlight(st.jobs[k]), 'each job has its own claim');
-  const may = (k) => approval.maySubmit(store.loadState(), { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, empty, k, st.jobs[k].sheet.hash, true);
-  assert.deepEqual([a.key, b.key, c.key].map((k) => may(k).ok), [true, true, true]);
+  const may = (k) => approval.maySubmit(store.loadState(), { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, empty, k, st.jobs[k].sheet.hash, true, { filled: { step: st.jobs[k].inFlight.step } }).why;
+  assert.deepEqual([a.key, b.key, c.key].map(may), ['no_read_back', 'no_read_back', 'no_read_back'], 'only the filled form is still to check');
   // a bot check on one job (attended) stops only that job
-  const stop = J('stop', b.key, '--kind', 'upload_blocked');
+  const stop = J('stop', b.key, '--step', stepOf(b.key), '--kind', 'upload_blocked');
   assert.equal(stop.json.batchClosed, false);
-  assert.deepEqual([a.key, b.key, c.key].map((k) => may(k).ok), [true, false, true], 'the others are still handed out');
-  assert.equal(may(b.key).why, 'stopped');
+  assert.deepEqual([a.key, b.key, c.key].map(may), ['no_read_back', 'stopped', 'no_read_back'], 'the others are still handed out');
   assert.equal(store.loadState().jobs[b.key].inFlight, null);
   // a Chrome disconnect closes the round: every open job answers no
-  J('stop', c.key, '--kind', 'chrome_disconnected', '--unattended');
+  J('stop', c.key, '--step', stepOf(c.key), '--kind', 'chrome_disconnected', '--unattended');
   store.updateState((s) => { s.batch = null; });
   assert.deepEqual([a.key, c.key].map((k) => approval.maySubmit(store.loadState(), { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, empty, k, st.jobs[k].sheet.hash, false).why), ['batch_closed', 'batch_closed']);
-  assert.equal(J('may-submit', a.key, st.jobs[a.key].sheet.hash).code, 4, 'through the CLI too');
+  assert.equal(lastCheck(home, a.key, st.jobs[a.key].sheet.hash).code, 4, 'through the CLI too');
 });
 
 test('an unattended round closes only when nothing is handed out and nothing is still running', () => {
@@ -111,19 +110,19 @@ test('a bot check on a first read pauses the site it showed on: the job\'s first
   J('batch', 'close');
 });
 
-test('a late or repeated fill done keeps the bot-check handoff: the skill still offers no submit and never sends it, also after the pause', () => {
+test('a late fill done is refused and keeps the bot-check handoff: the skill still offers no submit and never sends it, also after the pause', () => {
   const a = gh(71, 'acme');
   reset([a]);
   J('fillonly', a.key, 'on');
   J('batch', 'open');
   assert.equal(J('apply', 'next').json.handout.key, a.key);
-  J('stop', a.key, '--kind', 'captcha', '--filled');
-  assert.equal(J('fill', 'done', a.key).code, 0);
+  J('stop', a.key, '--step', stepOf(a.key), '--kind', 'captcha', '--filled');
+  assert.equal(endFill(home, ['fill', 'done'], a.key).json.why, 'step_over');
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'captcha');
   assert.equal(J('approve', a.key, '--submit-now').json.why, 'captcha');
   store.updateState((s) => { for (const x of s.stops) x.at = new Date(Date.now() - pauseMs() - 1000).toISOString(); });
   assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
-  assert.equal(J('may-submit', a.key, a.sheet.hash).code, 4);
+  assert.equal(lastCheck(home, a.key, a.sheet.hash).code, 4);
   assert.match(J('report').stdout, new RegExp(`${a.company}: the form is filled`), 'it still waits for the person');
   assert.doesNotMatch(J('report').stdout, /Submit it now/);
   J('batch', 'close');
@@ -136,9 +135,9 @@ test('a bot check pauses its whole hiring site for the set minutes: other sites 
   J('batch', 'open');
   assert.equal(J('apply', 'next').json.handout.key, g0.key);
   assert.equal(J('apply', 'next').json.handout.key, g1.key);
-  const stop = J('stop', g1.key, '--kind', 'captcha');
+  const stop = J('stop', g1.key, '--step', stepOf(g1.key), '--kind', 'captcha');
   assert.equal(stop.json.batchClosed, false, 'a bot check does not end the round');
-  assert.equal(J('may-submit', g0.key, g0.sheet.hash).code, 0, 'a Greenhouse form handed out before the stop still finishes');
+  assert.equal(lastCheck(home, g0.key, g0.sheet.hash).code, 0, 'a Greenhouse form handed out before the stop still finishes');
   const r = J('apply', 'next', '--all');
   assert.deepEqual(r.json.handouts.map((h) => h.key), [l1.key, o1.key], 'Lever and an own site go on');
   assert.deepEqual(r.json.queue, [{ key: g1.key, reason: 'parked' }, { key: g2.key, reason: 'site_paused' }], 'every Greenhouse board waits, on any of its hosts');
@@ -148,7 +147,7 @@ test('a bot check pauses its whole hiring site for the set minutes: other sites 
   // a bot check on an own site pauses that site only, also for a job a Greenhouse board listed
   const g3 = gh(55, 'umbrella');
   store.updateState((s) => { s.jobs[g3.key] = g3; s.approvals[g3.key] = { sheetHash: g3.sheet.hash }; });
-  J('stop', o1.key, '--kind', 'captcha');
+  J('stop', o1.key, '--step', stepOf(o1.key), '--kind', 'captcha');
   assert.equal(o1.ats, 'greenhouse');
   assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [g3.key]);
   J('batch', 'close');
@@ -159,12 +158,12 @@ test('a bot check after the fill keeps the filled form for the person: it waits 
   reset([a, b]);
   J('batch', 'open');
   assert.equal(J('apply', 'next').json.handout.key, a.key);
-  const stop = J('stop', a.key, '--kind', 'captcha', '--filled').json;
+  const stop = J('stop', a.key, '--step', stepOf(a.key), '--kind', 'captcha', '--filled').json;
   assert.deepEqual([stop.batchClosed, stop.parked], [false, undefined], 'the stop does not say the job is parked');
   const j = store.loadState().jobs[a.key];
   assert.equal(j.parked, null, 'not parked: the filled form keeps its work');
   assert.ok(j.fillReady);
-  assert.equal(J('may-submit', a.key, a.sheet.hash).code, 4, 'the skill never presses submit past a bot check');
+  assert.equal(lastCheck(home, a.key, a.sheet.hash).code, 4, 'the skill never presses submit past a bot check');
   assert.deepEqual(J('apply', 'next', '--all').json.queue, [{ key: b.key, reason: 'site_paused' }], 'the stop pauses its site');
   assert.deepEqual(work(a.key), ['fill_ready'], 'it waits as a filled form, not as a page to open');
   const wl = runJobs(home, ['work'], { offline: true }).json;

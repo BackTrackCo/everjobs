@@ -12,13 +12,17 @@ const OWN_SITE = ", on the company's own site";
 export const AUTO_ALLOW = ['terms', 'answers'];
 export const AUTO_DEFAULT = ['terms'];
 export const allows = (profile = {}, what) => profile.applyMode === 'auto_no_new' && (profile.autoAllow || []).includes(what);
-// Those permissions in words: what it also does, and what still waits for the person.
-const permits = (allow = []) => {
+// What sending automatically does with pay, whatever they picked: the pay comes from their own instructions, and an unclear one waits.
+export const PAY_SENDS = "I can send a pay answer based on your instructions without asking again. If it's unclear, I'll hold that application and keep going.";
+// Those permissions in words, as every screen says them: what it also does (`also` ends "I send strong fits on my own"), then the pay and what
+// waits for the person (`rest`, whole sentences).
+export const permits = (allow = []) => {
   const terms = allow.includes('terms');
   const answers = allow.includes('answers');
+  const waits = answers ? (terms ? '' : ' Legal checkboxes wait for your approval.') : terms ? ' Other new answers I write wait for your approval.' : ' Legal checkboxes and other new answers I write wait for your approval.';
   return {
     also: answers ? `, with answers I write${terms ? ', and tick the legal checkboxes for you' : ''}` : terms ? ' and tick the legal checkboxes for you' : '',
-    waits: answers ? (terms ? '' : 'Legal checkboxes wait for your yes') : terms ? 'New answers wait for your yes' : 'Legal checkboxes and new answers wait for your yes',
+    rest: `${PAY_SENDS}${waits}`,
   };
 };
 export const MODES = {
@@ -45,14 +49,14 @@ export const MODES = {
   // unattended send there is a test form (a dry run). `say()` with no permissions yet is the way as the setup message lists it.
   auto: {
     name: 'Send automatically',
-    say: (allow) => { if (!allow) return 'send strong fits on my own'; const p = permits(allow); return `send strong fits on my own${p.also}${p.waits ? `. ${p.waits}` : ''}`; },
-    back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll send the strong fits you keep on my own" : `I'll ${pick === false ? 'skip the pick and ' : ''}send strong fits on my own`}${p.also}.${p.waits ? ` ${p.waits}.` : ''}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
+    say: (allow) => { if (!allow) return 'send strong fits on my own'; const p = permits(allow); return `send strong fits on my own${p.also}. ${p.rest}`; },
+    back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll send the strong fits you keep on my own" : `I'll ${pick === false ? 'skip the pick and ' : ''}send strong fits on my own`}${p.also}. ${p.rest}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
     // `waits` names the kept jobs that wait for the person's yes ("Acme and Beta"), `all` is true when every kept job does. The send it
     // promises names what the permissions leave to the person, as `back` does.
     kept: ({ testForm, waits = '', all = false, allow = [] }) => {
       if (all) return "I'll show you each one before I send it.";
       const p = permits(allow);
-      return `${waits ? `${waits} will wait for your yes. ` : ''}${testForm ? "Before the first one goes out, I'll show you one filled form." : `I'll send ${waits ? 'the others' : 'each one'} on my own${p.also}.${p.waits ? ` ${p.waits}.` : ''}`}`;
+      return `${waits ? `${waits} will wait for your yes. ` : ''}${testForm ? "Before the first one goes out, I'll show you one filled form." : `I'll send ${waits ? 'the others' : 'each one'} on my own${p.also}. ${p.rest}`}`;
     },
   },
 };

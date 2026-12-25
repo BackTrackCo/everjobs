@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen } from './helpers/env.mjs';
 
 const home = tmpHome();
 // The commands built here name the CLI found on PATH, so never this machine's own: they read `tenjin` unless a test puts a stub in place.
@@ -1089,8 +1089,7 @@ test('in a woken (unattended) turn a change prints no month line and no ask', ()
   limitStub(1);
   J('profile', 'set', JSON.stringify({ frequency: 'daily', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer', place: 'Berlin' } }));
   const consent = J('consent', 'record', 'unattended');
-  J('dryrun', 'record', 'k', '{}');
-  J('dryrun', 'confirm');
+  testFormSeen(store);
   const open = J('batch', 'open', '--unattended', '--upload', '/r.pdf');
   assert.equal(open.code, 0, `${consent.stdout} ${open.stdout}`);
   const r = J('frequency', 'set', 'every 60 minutes').json;

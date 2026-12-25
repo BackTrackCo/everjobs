@@ -183,6 +183,7 @@ test('"Ask me each job" puts the choice in the approval call, and a plain approv
   assert.equal(ap.applyPathOf(store.loadState().jobs[j.key], { apply: { where: 'ask' } }), 'site');
   const k = liJob(48);
   store.updateState((s) => { s.jobs[k.key] = k; });
+  runJobs(home, ['ask', 'approval', '--key', k.key]);
   assert.equal(runJobs(home, ['approve', k.key, '--via', 'employer']).code, 0);
   assert.equal(store.loadState().jobs[k.key].applyVia, 'employer');
   assert.ok(store.loadState().approvals[k.key]);

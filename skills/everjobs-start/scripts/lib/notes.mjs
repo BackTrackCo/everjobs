@@ -1,3 +1,5 @@
+import { PAY_SENDS } from './modes.mjs';
+
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
 // the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
 // check, or what the skill does for them, add a note with the next id.
@@ -39,6 +41,12 @@ export const NOTES = [
     'With no saved job count, I now look for up to 24 jobs in the first round and 8 each round after that, up from 20 and 5. These numbers also limit how many applications I can send automatically. Your saved number or choice of no limit stays in place.',
     'I now apply in sets of 8, best first, instead of 10. The total stays the same.',
     'If you already chose a number of jobs for hiring managers each week, it stays. Only a new choice starts at 8.',
+  ] },
+  { id: 10, lines: [
+    'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
+    'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. The writer (Claude Opus or, with paid writing, Tenjin’s writer) now gets your whole note about the search with every form.',
+    'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
+    `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
