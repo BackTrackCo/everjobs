@@ -13,6 +13,7 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
+const { needOf } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -210,6 +211,17 @@ test('attended: a stopped form gives its place to the next round; one that waits
   jobs[0].parked = { reasons: ['login'] };
   const s = stateOf([...jobs, ...waiting(6)]);
   assert.equal(work.plannedJobs(s, profile, rule(3), NOW + DAY).filter((j) => j.status === 'reviewed').length, 1);
+});
+
+test('a filled form stops counting in the next round, with or without a bot check: the skill is done with it', () => {
+  for (const applyMode of ['fill_only', 'attended', 'auto_no_new']) for (const captcha of [true, false]) {
+    const filled = readyJobs(5);
+    for (const j of filled) Object.assign(j, { mark: 'fit', statusAt: at(NOW), fillReady: { at: at(NOW), captcha } });
+    const s = stateOf([...filled, ...waiting(6)]);
+    const begun = (now) => work.plannedJobs(s, { ...profile, applyMode }, rule(5), now).filter((j) => j.status === 'reviewed').length;
+    assert.deepEqual([begun(NOW), begun(NOW + DAY)], [0, 5], `${applyMode}, bot check: ${captcha}`);
+    assert.equal(needOf(stateOf(filled), profile, rule(5), NOW + DAY).need, 5, 'the search looks for the whole number again');
+  }
 });
 
 test('auto: the forms that go out on their own are limited by what was sent, not by what was brought', () => {

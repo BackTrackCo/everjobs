@@ -252,10 +252,10 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   if (limit === null) return all;
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);
   const started = all.filter(began);
-  // A form an earlier period left with the person takes no place, so it never keeps the next ones from being prepared: a parked one, and,
-  // when forms go out on their own, any that waits for the person. One left in this period keeps its place, so a round begins no more than its number.
+  // A form an earlier period left with the person takes no place, so it never keeps the next ones from being prepared: a filled one, a parked
+  // one, and, when forms go out on their own, any that waits for the person. One left in this period keeps its place.
   const start = periodStart(now, frequencyOf(profile));
-  const left = (j) => (profile.applyMode === 'auto_no_new' ? withPerson(state, j, profile, overlay) : parkedNow(j, profile, overlay));
+  const left = (j) => (profile.applyMode === 'auto_no_new' ? withPerson(state, j, profile, overlay) : Boolean(j.fillReady) || parkedNow(j, profile, overlay));
   const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
   return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
 }
