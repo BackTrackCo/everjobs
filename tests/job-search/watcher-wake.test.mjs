@@ -153,3 +153,15 @@ test('a job is not left across search or post items: leave refuses an unknown ke
   reset();
   assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
 });
+
+test('a new day alone wakes for the check of saved jobs only at the hour of the search, or at once when one has a yes', async () => {
+  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed', fit: 90, firstSeen: '2026-09-01T00:00:00Z' });
+  const at = (h, m) => new Date(2026, 11, 5, h, m).getTime();
+  const woken = async (now) => { await lease.claimLease({ holder: 'w', now }); return (await tick({ sig: null }, now)).some((l) => l.includes('stale_due')); };
+  for (const yes of [false, true]) {
+    reset([job]);
+    if (yes) store.updateState((s) => { s.approvals[job.key] = { at: new Date(at(0, 0)).toISOString() }; });
+    assert.equal(await woken(at(0, 1)), yes);
+    assert.equal(await woken(at(7, 1)), !yes, 'and only once');
+  }
+});
