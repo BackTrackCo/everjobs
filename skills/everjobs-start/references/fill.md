@@ -16,7 +16,7 @@ The script never gives these. Before you hand a list in, add them yourself where
 - `parent`: the question it follows up on ("If yes, please explain").
 - `"type":"date","parts":[{"name":"Month","options":[…]},{"name":"Year","options":[…]}]` in place of the separate controls of one date.
 - `kind`:
-  - `phone_country`: the country picker of a phone number, often a list "Country" with entries like "Canada +1". It is never a question for the person.
+  - `phone_country`: a separate list of countries beside a phone number, often called "Country", with entries like "Canada +1". Never the box for the number itself.
   - `pay`: any question about pay.
   - `ai_use`: a box that says the person did not use AI, or attests to how they used it. It wins over the next two.
   - `attest`: a statement that the information is true, or is the person's own.
