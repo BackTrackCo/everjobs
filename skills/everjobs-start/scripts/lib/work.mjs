@@ -140,7 +140,9 @@ export function leaveRecord(state, job, overlay, reason, profile = {}) {
   if (!LEAVE_REASONS.includes(reason)) throw new Error(`the reason is one of ${LEAVE_REASONS.join(', ')}`);
   return { reason, at: new Date().toISOString(), inputs: inputsHash(state, job, overlay, profile, reason) };
 }
-export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason));
+// A taken out job the person picked or said yes to stays out until they were told why, also when news came about it.
+const untold = (job) => calledStale(job) && Boolean(job.left.picked || job.left.saidYes) && !job.left.told;
+export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && (untold(job) || job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason)));
 
 // Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
@@ -283,14 +285,16 @@ export function staleWaiting(state, profile, overlay, now = Date.now()) {
   return staleSet(state, profile, overlay, now).filter((j) => { const c = j.staleCheck; return !(c && c.period === period && (c.answeredAt || now - Date.parse(c.since) >= CLAIM_MS)); });
 }
 export const staleHeld = (state, profile, overlay, now = Date.now()) => new Set(staleWaiting(state, profile, overlay, now).map((j) => j.key));
-// Starts the clock of each waiting job (`asked`: its file was written for a helper).
+// Starts the clock of each waiting job (`asked`: its file was written for a helper, `retriedAt`: for a second one).
 export function markStaleCheck(state, keys, profile, { asked = false, now = Date.now() } = {}) {
   const period = periodStart(now, frequencyOf(profile));
   const at = new Date(now).toISOString();
   for (const k of keys) {
     const job = state.jobs[k];
     if (!(job.staleCheck && job.staleCheck.period === period)) job.staleCheck = { period, since: at };
-    if (asked) job.staleCheck.askedAt ||= at;
+    if (!asked) continue;
+    if (job.staleCheck.askedAt) job.staleCheck.retriedAt ||= at;
+    else job.staleCheck.askedAt = at;
   }
 }
 // The person's words win: the job is back in the list, and the next check is told that they asked for it.
@@ -362,7 +366,7 @@ export function staleView(state, job, profile = {}, now = Date.now()) {
   };
 }
 // The jobs the person picked or said yes to that were taken out and not yet told: one line each, once.
-export const untoldStale = (state) => Object.values(state.jobs).filter((j) => calledStale(j) && (j.left.picked || j.left.saidYes) && !j.left.told);
+export const untoldStale = (state) => Object.values(state.jobs).filter(untold);
 export const staleLine = (j) => `I took out ${j.title} at ${j.company}, which you ${j.left.picked ? 'picked' : 'said yes to'}: ${j.left.why}. Say "try it anyway" to keep it.`;
 
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
@@ -537,8 +541,11 @@ function jobItems(state, overlay, now, profile) {
     else if (j.status === 'apply_ready' && referralHeld(j, profile, overlay)) inventory.push({ key: j.key, title: j.title, company: j.company, waits: 'referral_pending' });
     else if (j.status === 'apply_ready') add(j, 'apply_ready');
   }
-  // One item for all of them. `J work --groups` turns it into the helper files.
-  if (unchecked.size) items.push({ key: 'stale', reason: 'stale_due', title: `${unchecked.size} saved job${unchecked.size === 1 ? '' : 's'} to check`, company: '', gate: GATES.stale_due, count: unchecked.size, keys: [...unchecked], rv: `stale:${periodStart(now, frequencyOf(profile))}:${sha([...unchecked].sort().join('|')).slice(0, 8)}` });
+  // One item for all of them. `J work --groups` turns it into the helper files. A job that got no answer from a second helper either is
+  // not listed again: it stays held until its time is over.
+  const period = periodStart(now, frequencyOf(profile));
+  const toAsk = [...unchecked].filter((k) => { const c = state.jobs[k].staleCheck; return !(c && c.period === period && c.retriedAt); });
+  if (toAsk.length) items.push({ key: 'stale', reason: 'stale_due', title: `${toAsk.length} saved job${toAsk.length === 1 ? '' : 's'} to check`, company: '', gate: GATES.stale_due, count: toAsk.length, keys: toAsk, rv: `stale:${period}:${sha([...toAsk].sort().join('|')).slice(0, 8)}` });
   return { items, inventory };
 }
 // The work list's items before the positions rule (`periodSplit`), with the jobs left as inventory.
