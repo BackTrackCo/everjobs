@@ -22,7 +22,7 @@ const start = (note, over = {}, profile = PROFILE) => {
 };
 const say = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); assert.equal(J('prefs', 'set', '--file', f, '--wants', 'changed').code, 0); };
 const show = (key) => { const r = J('review', 'show', key); assert.equal(r.code, 0, r.stdout); return r.json.jobs[0].rev; };
-const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'send', ...over }]));
+const answer = (key, rev, over) => J('ops', JSON.stringify([{ op: 'rank', key, rev, fit: 88, line: 'matches', action: 'send', ...over }]));
 const job = (key) => store.loadState().jobs[key];
 const due = (key) => J('work').json.items.some((i) => i.key === key && i.reason === 'review_due');
 
@@ -53,7 +53,7 @@ test('words that changed after the last read was given out: nothing of the old r
   const j = start('No gambling.', { status: 'new', fit: undefined, mark: undefined });
   const old = show(j.key);
   say('Include gambling.');
-  const late = { op: 'rank', key: j.key, fit: 85, placeFit: 'yes', line: 'gambling', action: 'skip' };
+  const late = { op: 'rank', key: j.key, fit: 85, line: 'gambling', action: 'skip' };
   for (const rank of [{ ...late, rev: old }, late]) {
     const r = J('ops', JSON.stringify([rank, { op: 'warn', key: j.key, warning: 'gambling', hold: true }, { op: 'transition', key: j.key, to: 'skipped', reason: 'gambling' }]));
     assert.deepEqual(r.json.superseded, [j.key]);
@@ -96,17 +96,23 @@ test('only a job whose form they want is written up: one that is only shown, or 
 });
 
 // A filled form that waits in sending automatically, and whether `J apply next --unattended` hands it out.
-const filledForm = async () => {
+const filledForm = async (mode = 'auto_no_new') => {
   const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
-  const profile = { ...PROFILE, eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
-  const j = start('Apply automatically.', { status: 'apply_ready', fit: 92, mark: 'fit', placeFit: 'yes', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }, profile);
+  const profile = { ...PROFILE, applyMode: mode, eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
+  const j = start('Apply automatically.', { status: 'apply_ready', fit: 92, mark: 'fit', action: 'send', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }, profile);
   store.updateState((s) => { ap.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
+  // Asked in a round that a person started and in one the watcher woke: the two always agree.
   const goes = () => {
-    batch.openBatch({ mode: 'unattended', uploadPath: null });
-    const { handout } = J('apply', 'next', '--unattended').json;
-    batch.closeBatch();
-    return Boolean(handout);
+    const [chat, away] = ['attended', 'unattended'].map((turn) => {
+      batch.openBatch({ mode: turn, uploadPath: null });
+      const { handout } = J('apply', 'next', ...(turn === 'unattended' ? ['--unattended'] : [])).json;
+      batch.closeBatch();
+      store.updateState((s) => { s.jobs[j.key].inFlight = null; });
+      return Boolean(handout && handout.submit);
+    });
+    assert.equal(chat, away, 'the same decision in the chat and away');
+    return away;
   };
   return { key: j.key, goes };
 };
@@ -125,10 +131,57 @@ test('a filled form goes out on its own only when the reader says send, whatever
   assert.equal(goes('Apply automatically, Series A too.', 'send'), true);
 });
 
+test('a yes sends the form as it is, in every mode and with nobody in the chat; a warning found after it asks again', async () => {
+  for (const mode of ['attended', 'auto_no_new']) {
+    const { key, goes } = await filledForm(mode);
+    say('Show me every application before you send it.');
+    assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+    assert.equal(goes(), false, mode);
+    J('ask', 'approval', '--key', key);
+    assert.equal(J('approve', key).code, 0);
+    assert.equal(goes(), true, mode);
+    assert.equal(J('ops', JSON.stringify([{ op: 'warn', key, warning: 'asks for a fee', hold: true }])).code, 0);
+    assert.equal(goes(), false, mode);
+    assert.match(J('report').stdout, /asks for a fee/);
+  }
+});
+
+test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
+  const { key, goes } = await filledForm();
+  say('Just show me jobs in New York.');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York: you only want to see it' }).code, 0);
+  const first = J('report').stdout;
+  assert.match(first, /For you to look at \(1\)\n- .*New York: you only want to see it \| https/);
+  assert.doesNotMatch(first, /Need your yes|waiting for your yes|Planned to apply to \([1-9]/);
+  assert.deepEqual(J('ask', 'approve').json.pages || [], []);
+  assert.match(J('report').stdout, /1 more from earlier is still in your list/, 'named once');
+  assert.match(J('report', '--all').stdout, /For you to look at \(1\)\n- .*New York/, 'the full report names it again');
+  assert.equal(J('keep', key, '--for', 'send').code, 0);
+  assert.equal(goes(), true);
+  assert.doesNotMatch(J('report').stdout, /For you to look at/);
+});
+
+test('what they say after a pick counts more than the pick; a new pick counts again', async () => {
+  const { key, goes } = await filledForm();
+  assert.equal(J('keep', key).code, 0);
+  assert.equal(goes(), true);
+  say('Anywhere is fine.');
+  assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
+  assert.equal(goes(), true);
+  say('Just show me jobs in New York from now on.');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  assert.equal(goes(), false);
+  assert.equal(J('keep', key).code, 0);
+  assert.equal(goes(), true);
+  say('No crypto at all.');
+  assert.equal(answer(key, show(key), { action: 'skip', line: 'crypto' }).code, 0);
+  assert.equal(goes(), false);
+});
+
 test('a warning from the live page holds the form through every later read, also when a reader used the same words; a reader\'s own hold ends with its next answer', async () => {
   const warn = (key, warning) => ({ op: 'warn', key, warning, hold: true });
   const page = (key) => assert.equal(J('ops', JSON.stringify([warn(key, 'Application fee requested')])).code, 0);
-  const reader = (key, warning) => { const rank = { op: 'rank', key, rev: show(key), fit: 92, placeFit: 'yes', line: 'matches', action: 'send' }; for (const w of [null, warning]) assert.equal(J('ops', JSON.stringify([warn(key, w || warning), rank])).code, 0); };
+  const reader = (key, warning) => { const rank = { op: 'rank', key, rev: show(key), fit: 92, line: 'matches', action: 'send' }; for (const w of [null, warning]) assert.equal(J('ops', JSON.stringify([warn(key, w || warning), rank])).code, 0); };
   const cases = [
     ['the page, then the reader in the same words', (k) => { page(k); reader(k, 'Application fee requested'); }, false],
     ['the reader, then the page in the same words', (k) => { reader(k, 'Application fee requested'); page(k); }, false],
@@ -158,7 +211,7 @@ test('an exception that is added and then taken back: each edit asks for a new a
 
 test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and sees only the ones that are not a reader\'s', () => {
   const hold = (key, warning) => ({ op: 'warn', key, warning, hold: true });
-  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, placeFit: 'yes', line: 'matches', action: 'send' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
+  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, line: 'matches', action: 'send' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
   const j = start('Backend roles.', { warnings: ['not confirmed open'] });
   say('Show me Series A applications before you send them.');
   read(j.key, 'Series A: they want to see it', 'recruiter post');
@@ -194,6 +247,35 @@ test('24 strong jobs on hand meet a need of 24, and the round is still offered w
   assert.deepEqual(seed({ prepare: 24 }), { number: 24, need: 0, byAction: { prepare: 24 }, listed: true });
   assert.deepEqual(seed({ show: 10, prepare: 4, send: 6 }), { number: 24, need: 4, byAction: { show: 10, prepare: 4, send: 6 }, listed: true });
   assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 24, need: 0, byAction: { prepare: 14, send: 10 }, listed: true });
+});
+
+test('a person who only wants to find jobs gets the list with links: no form, no question and no page until they pick one', () => {
+  const profile = { ...PROFILE, applyMode: 'open_only' };
+  const url = 'https://boards.greenhouse.io/acme/jobs/7';
+  const employerPosting = { url, system: 'greenhouse', token: 'acme', jobId: '7', source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() };
+  // the form was written up before the update, with a question still open
+  const sheet = { hash: 'h', passed: false, fields: [], unanswered: [{ id: 'q1', label: 'Do you have a security clearance?', ask: true, why: 'not known' }] };
+  const j = start('Backend roles.', { key: url, url, employerPosting, status: 'prepared', fit: 92, mark: 'fit', sheet }, profile);
+  say('Backend roles in Toronto.');
+  const items = () => J('work').json.items.filter((i) => i.key === j.key).map((i) => i.reason);
+  const asked = () => /security clearance/.test(J('ask', 'facts').stdout);
+  assert.equal(answer(j.key, show(j.key), { action: 'show', line: 'Go and Postgres, Toronto' }).code, 0);
+  assert.deepEqual([items(), asked()], [[], false]);
+  const report = J('report').stdout;
+  assert.match(report, /For you to look at \(1\)\n- .*Go and Postgres, Toronto \| https/);
+  assert.doesNotMatch(report, /go after|your yes|security clearance/);
+  assert.equal(J('keep', j.key).code, 0);
+  assert.deepEqual([items().includes('open_ready'), asked()], [true, true], 'a picked job has its page to open and its question to answer');
+});
+
+test('the reader is told how the person applies, and only a change that matters to its answer has the jobs read again', () => {
+  const j = start('Backend roles.', {}, { ...PROFILE, applyMode: 'attended' });
+  say('Backend roles in Toronto.');
+  assert.equal(answer(j.key, show(j.key), { action: 'prepare' }).code, 0);
+  for (const [mode, again] of [['fill_only', false], ['open_only', true]]) {
+    assert.equal(J('start', 'record', '--mode', mode).code, 0);
+    assert.equal(due(j.key), again, mode);
+  }
 });
 
 test('a round that the parent ends with no search is over for its period only, and leaves the last search where it was', async () => {

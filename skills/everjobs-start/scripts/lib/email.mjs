@@ -69,7 +69,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
   // A company that only resembles an excluded one waits for the person: an address under the email consent alone is not sent to it.
   if (unattended && c.employer && guardNear({ company: c.employer }, overlay, 'exclude_company')) return 'near_excluded_company';
   if (unattended && c.job) {
-    const floor = (profile.unattended || {}).minScore;
+    const floor = profile.emailMinScore;
     const job = state.jobs[c.job];
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
     // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.

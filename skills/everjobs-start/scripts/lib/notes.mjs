@@ -48,6 +48,11 @@ export const NOTES = [
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
     `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
+  { id: 11, lines: [
+    'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply to a job I saved earlier, I read it again with your words.',
+    'If I send automatically for you, I now do it while we talk too, not only when you are away. Say "pause" to stop, or "show me every one first" to go back to a yes for each.',
+    'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

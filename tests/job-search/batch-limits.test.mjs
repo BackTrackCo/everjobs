@@ -10,9 +10,7 @@ const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 70 };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'] };
 
 // Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
 const LIMIT_COMMANDS = [
@@ -75,7 +73,7 @@ test('a batch is a record in state.json, not a file or a hook', () => {
 
 test('end to end: in an unattended batch, a new-writing job reaches no submit by any of those commands', () => {
   const Q = [{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Resume/CV', required: true, type: 'input_file' }, { label: 'Why us?', required: true, type: 'textarea', maxLength: 300 }];
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', url: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], drafts: { 'Why us?': 'I enjoy building tools.' } });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', url: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', fit: 90, action: 'send', drafts: { 'Why us?': 'I enjoy building tools.' } });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), { force: true });
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);

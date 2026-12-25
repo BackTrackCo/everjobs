@@ -1,4 +1,5 @@
 import { questionKey } from './answers.mjs';
+import { wantsForm } from './wants.mjs';
 import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
 import { WANTED_PAY, isBound, isWork } from './sheet.mjs';
@@ -22,7 +23,7 @@ const DAY = 86400000;
 export function collectFacts(state, { raw = false } = {}) {
   const groups = new Map();
   for (const job of Object.values(state.jobs)) {
-    if (!LIVE.includes(job.status) || !job.sheet) continue;
+    if (!LIVE.includes(job.status) || !job.sheet || !wantsForm(job)) continue;
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
       const form = (job.questions || []).find((x) => x.id === u.id) || {};

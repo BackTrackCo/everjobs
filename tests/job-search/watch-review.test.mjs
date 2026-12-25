@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, wantsNow } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
+const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const work = await import(`${S}work.mjs`);
 const em = await import(`${S}email.mjs`);
 const report = await import(`${S}report.mjs`);
@@ -55,7 +56,7 @@ test('8: an approved job with no Chrome tools, an auto mode with no consent, and
   reset({ jobs: { [j.key]: j }, approvals: { [j.key]: { sheetHash: 'h2' } } }, { applyMode: 'attended' });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === j.key).waitsForPerson, true);
   const k = ready(3);
-  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', places: ['x'], unattended: { minScore: 0 } });
+  reset({ jobs: { [k.key]: k } }, { applyMode: 'auto_no_new', places: ['x'] });
   assert.equal(work.workList({ now: NOW }).items.find((i) => i.key === k.key).waitsForPerson, true, 'no consent');
   // a second draft to an address already approached: not due, and J leave email works for what is left
   reset({ leads: [lead(1)] });
@@ -137,7 +138,7 @@ test('41: an update line never wakes the session on its own, and the same line i
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
 test('42: the email wording follows the email consent under the real profile', () => {
-  reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
+  reset({ leads: [lead(1)] }, { places: ['x'] });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
   store.updateState((s) => em.recordEmailConsent(s));
   assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
@@ -147,7 +148,12 @@ test('42: the email wording follows the email consent under the real profile', (
 
 test('43: reports and pushes say a yes is needed only when one is', () => {
   const j = ready(6);
-  const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' }; };
+  const view = (settings) => {
+    const profile = { places: ['Berlin'], ...settings };
+    reset({ jobs: { [j.key]: { ...j, action: 'send' } } }, profile);
+    store.updateState((s) => { recordConsent(s, profile); s.jobs[j.key].wantsFor = wantsNow(); });
+    return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' };
+  };
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
   assert.match(attended.push, /waits for your yes/);

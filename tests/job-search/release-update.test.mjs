@@ -65,7 +65,7 @@ function setup() {
     ap.recordConsent(s, readProfile());
   });
 }
-const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, unattended: readProfile().unattended, consent: store.loadState().consent.unattended });
+const rules = () => ({ mode: readProfile().applyMode, allow: readProfile().autoAllow, consent: store.loadState().consent.unattended });
 
 test('a real update: the old version hands over, the loop runs on the new one, the permissions stay, and the old version reads the data', async () => {
   setup();
@@ -126,7 +126,9 @@ test('a real update: the old version hands over, the loop runs on the new one, t
 
   // 5. Nothing widened: the mode, the permissions and the limits are what the person gave.
   const after = rules();
-  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the limits');
+  assert.deepEqual(after, before, 'this update keeps the mode, the permissions and the consent');
+  assert.equal(readProfile().unattended, undefined);
+  assert.match(JSON.parse(fs.readFileSync(path.join(stateDirOf(), 'prefs.json'), 'utf8')).note, /score of 90 or more[^]*other than greenhouse/, 'the limits are in the note the reader reads');
 });
 
 test('an open batch finishes on the old version: no handover until it closes', () => {

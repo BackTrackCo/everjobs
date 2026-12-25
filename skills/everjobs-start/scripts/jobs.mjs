@@ -10,11 +10,11 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
-import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
+import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -24,18 +24,18 @@ import { watcherStatus } from './lib/lease.mjs';
 import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
 import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, formStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
+import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -90,7 +90,7 @@ const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runnin
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
 export function readySheets(st, profile = readProfile(), overlay = loadOverlay()) {
-  return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
+  return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && wantsForm(j) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
@@ -226,7 +226,7 @@ function writerFlags(flags) {
 // The work a round asks of its writer: the sheets that need writing (their free-text fields and unmapped fields), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
-  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions).map((j) => {
+  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && wantsForm(j)).map((j) => {
     const want = new Set(writableFields(j.sheet).map((u) => u.id));
     const unmapped = new Set((j.sheet.unmapped || []).map((u) => u.id));
     return { job: j, fields: j.questions.filter((q) => want.has(q.id)), map: j.questions.filter((q) => unmapped.has(q.id)), mapContext: mapContext(j, profile), context: companyContextFor(st, j) };
@@ -380,13 +380,13 @@ const CURRENCY = 'Read the currency from the person\'s words and what you know o
 // Pay has one place, the note. Its line says what they answered, in their words.
 const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
-const PAY_NEXT = 'the writer reads the pay for each form from the note. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
+const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
-// The note changed: the forms whose pay rests on it go back to the writer.
-const payAgain = () => {
-  const keys = updateState((s) => repickPay(s, readProfile()));
-  const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && payStale(j, readProfile())).map((j) => j.company);
-  return { ...(keys.length ? { payAgain: keys, next: PAY_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_PAY}` } : {}) };
+// The note changed: the forms with an answer that rests on it go back to the writer.
+const formsAgain = () => {
+  const keys = updateState((s) => rereadForms(s, readProfile()));
+  const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && formStale(j, readProfile())).map((j) => j.company);
+  return { ...(keys.length ? { readAgain: keys, next: READ_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_ANSWER}` } : {}) };
 };
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
@@ -661,8 +661,6 @@ const commands = {
       }
       // The refusal stays for a write that would save an old field again.
       { const again = oldFields(given).filter((o) => given[o.field] !== null && !o.nested); if (again.length) return out({ error: oldFieldError(again) }, 2); }
-      // Companies to skip have one home: the exclude_company rule (`J rules add`), resolved into a name, aliases and a site, and said back.
-      if (given.unattended && typeof given.unattended === 'object' && Array.isArray(given.unattended.excludeCompanies) && given.unattended.excludeCompanies.length) return out({ error: 'unattended.excludeCompanies is gone: a company to skip is a rule, J rules add --effect exclude_company --value "<exact name>" --aliases "<other names>" --domain <site> --words "<their words>"' }, 2);
       const bad = validateProfile(next);
       if (bad.length) return out({ error: `the profile was not saved: ${bad.join('; ')}` }, 2);
       writeJsonAtomic(profileFile(), next);
@@ -810,7 +808,7 @@ const commands = {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
       if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
       const saved = setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants);
-      return out({ ...saved, ...payAgain() });
+      return out({ ...saved, ...formsAgain() });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
@@ -1016,7 +1014,7 @@ const commands = {
     if (batch.isActive(Date.now(), loadState())) batch.touchBatch();
     const profile = readProfile();
     const overlay = loadOverlay();
-    const ctx = { profile, overlay, mode, all: flags.all === true, workingFolder: workingFolder() };
+    const ctx = { profile, overlay, all: flags.all === true, workingFolder: workingFolder() };
     let res;
     let batchClosed = false;
     let told = null;
@@ -1032,14 +1030,14 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (STOPS.includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         const at = new Date().toISOString();
         h.step = newStep();
         (s.handouts ||= []).push({ key: h.key, step: h.step, at, counted: Boolean(h.submit || h.fillOnly) });
         const file = h.fromFilled && (s.jobs[h.key].fillReady || {}).file; // the filled tab has it already
-        s.jobs[h.key].inFlight = { step: h.step, at, host: h.host, mode: h.mode, submit: h.submit, sheetHash: h.sheetHash, ...(file ? { file } : {}) };
+        s.jobs[h.key].inFlight = { step: h.step, at, host: h.host, submit: h.submit, ...(h.dryRun ? { dryRun: true } : {}), sheetHash: h.sheetHash, ...(file ? { file } : {}) };
         // A send the person is here for gets the line after a send; one in a woken round shows up in the morning message.
         if (h.submit && mode === 'attended') s.jobs[h.key].tellSent = true;
         else delete s.jobs[h.key].tellSent;
@@ -1161,14 +1159,14 @@ const commands = {
       writeJsonAtomic(profileFile(), next);
       if (wanted) addToNote(payLine(wanted));
       const r = updateState((s) => {
-        repickPay(s, next);
+        rereadForms(s, next);
         const job = s.jobs[keys[0]];
         if (!job || !job.questions) throw new Error('no prepared sheet for that job');
         const sheet = buildSheet({ job, questions: job.questions, profile: next, answers: loadAnswers().entries, drafts: job.drafts || {} });
         job.sheet = { ...sheet, passed: false };
         return checkJobSheet(job, null, next);
       });
-      if (wanted) return out({ saved: Object.keys(all), next: PAY_NEXT });
+      if (wanted) return out({ saved: Object.keys(all), next: READ_NEXT });
       if (!r.ok) return out({ error: `the sheet is still not complete: ${r.problems.join('; ')}` }, 4);
       // The facts are saved and the sheet is complete. The approval comes in its own call after them, with the completed sheet:
       // one click never both answers a fact and approves.
@@ -1192,10 +1190,10 @@ const commands = {
     if (flags['fill-only'] !== true) for (const k of list) if (referralHeld(st.jobs[k], readProfile(), loadOverlay(), { submitNow: flags['submit-now'] === true })) return out({ error: heldForReferral(st.jobs[k]), why: 'referral_pending' }, 4);
     if (flags['submit-now'] === true) for (const k of list) if (!st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
     if (flags['submit-now'] === true) for (const k of list) if (st.jobs[k].fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
-    const oldPay = flags['submit-now'] === true ? list.filter((k) => payStale(st.jobs[k], readProfile())) : [];
-    if (oldPay.length) {
-      updateState((s) => repickPay(s, readProfile(), { notSent: oldPay }));
-      return out({ error: `nothing is sent: the note or the posting changed the pay after ${oldPay.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the pay as it is now, and then waits for the person again`, why: 'sheet_changed', next: PAY_NEXT }, 4);
+    const old = flags['submit-now'] === true ? list.filter((k) => formStale(st.jobs[k], readProfile())) : [];
+    if (old.length) {
+      updateState((s) => rereadForms(s, readProfile(), { notSent: old }));
+      return out({ error: `nothing is sent: the note, the posting or the office changed after ${old.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the answers as they are now, and then waits for the person again`, why: 'sheet_changed', next: READ_NEXT }, 4);
     }
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
     if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
@@ -1346,7 +1344,6 @@ const commands = {
       const j = s.jobs[key];
       const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: loadAnswers().entries, drafts: j.drafts || {} });
       j.sheet = { ...sheet, passed: checkSheet(sheet).ok };
-      if (j.parked && j.parked.reasons.includes(NEW_ANSWER_HOLD)) unpark(j);
       return { approved: approved.length, tags: sheet.fields.filter((f) => f.tag === 'new_writing').length, passed: j.sheet.passed };
     }));
   },
@@ -1862,10 +1859,9 @@ const commands = {
     const r = updateState((s) => {
       const place = (s.handouts || []).findLast((h) => h.step === step);
       if (!place) return { ok: false, why: 'step_over', next: STEP_OVER };
-      const mode = batch.batchMode(s) === 'unattended' ? 'unattended' : 'attended';
       const job = s.jobs[place.key];
-      const res = maySubmit(s, readProfile(), loadOverlay(), place.key, hash, batch.isActive(Date.now(), s), { mode, filled });
-      if (res.ok) authorize(job, { by: mode === 'attended' ? 'your yes' : 'sending automatically' }); // the one pass: a second check or a second handout is refused
+      const res = maySubmit(s, readProfile(), loadOverlay(), place.key, hash, batch.isActive(Date.now(), s), { filled });
+      if (res.ok) authorize(job, { by: hasYes(s, job) ? 'your yes' : 'sending automatically' }); // the one pass: a second check or a second handout is refused
       if (res.why === 'step_over') return { ...res, next: STEP_OVER };
       if (res.why === 'sending_paused') return { ...res, next: 'leave the form as it is, do not click submit, and return status "paused"' };
       return res.why === 'required_blank' ? fillAgain(job, res) : res;
@@ -2064,7 +2060,7 @@ const commands = {
   },
   async fill([sub, step], flags) {
     if (sub !== 'done' || !step) return out({ error: `fill done <step> ${READ_BACK}` }, 2);
-    return filledStep(step, flags, (s, job) => markFillReady(s, job.key, Date.now(), { testFill: isTestFill(s, job) }));
+    return filledStep(step, flags, (s, job) => markFillReady(s, job.key));
   },
   // The person says they submitted it.
   async submitted([key], flags) {
@@ -2780,7 +2776,7 @@ const commands = {
     // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
     if (plan[id].work) { const jb = plan[id].jobs[0]; writeJsonAtomic(profileFile(), withWorkNote(readProfile(), loadState().jobs[jb.key] || { company: jb.company }, jb.label, value)); }
     const left = updateState((s) => {
-      repickPay(s, readProfile());
+      rereadForms(s, readProfile());
       refreshSheets(s, readProfile());
       delete s.factPlan[id];
       return r.jobs.map((k) => ({ key: k, missing: ((s.jobs[k] && s.jobs[k].sheet && s.jobs[k].sheet.unanswered) || []).length }));
@@ -3067,12 +3063,13 @@ const commands = {
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
   // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
+  // `--for` is their word about these jobs: send ("apply to this one") or prepare ("get it ready, I want to see it first").
   async keep(keys, flags) {
     const none = flags.none === true;
-    if (Boolean(keys.length) === none) return out({ error: 'keep <key...> | --none' }, 2);
+    if (Boolean(keys.length) === none || (flags.for !== undefined && !['send', 'prepare'].includes(flags.for))) return out({ error: 'keep <key...> [--for send|prepare] | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none });
+      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });

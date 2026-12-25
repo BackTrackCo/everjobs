@@ -44,9 +44,9 @@ export const MODES = {
     back: ({ ownSite }) => `I'll fill each one in, show you, and send it after your yes${ownSite ? OWN_SITE : ''}.`,
     kept: () => "I'll show you each one before I send it.",
   },
-  // auto_no_new. Only a job marked fit inside the rules goes out with no yes, and only when its form needs nothing
-  // the permissions leave to the person (a new answer, a legal term); every other job waits for the person, a picked one too. Before the first
-  // unattended send there is a test form (a dry run). `say()` with no permissions yet is the way as the setup message lists it.
+  // auto_no_new. A job goes out with no yes when the reader answered `send` or the person picked it, and only when its form needs nothing
+  // the permissions leave to the person (a new answer, a legal term); every other form waits for them. Before the first
+  // such send there is a test form (a dry run). `say()` with no permissions yet is the way as the setup message lists it.
   auto: {
     name: 'Send automatically',
     say: (allow) => { if (!allow) return 'send strong fits on my own'; const p = permits(allow); return `send strong fits on my own${p.also}. ${p.rest}`; },

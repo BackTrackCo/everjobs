@@ -159,7 +159,7 @@ test('a LinkedIn link gives a thin profile: the role is confirmed with the guess
   const upload = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
   const history = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }], unanswered: [{ label: 'Work history with job titles', why: 'no fact' }] } });
   const plain = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
-  const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, mode: 'attended', now: Date.now() });
+  const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
   const thin = { resumeSource: 'link', resumeThin: true };
   assert.equal(call(upload, thin), 'needs_resume_file');
   assert.equal(call(history, thin), 'needs_resume_file');
@@ -326,7 +326,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
 
 test('a form that needs a file holds the job when the resume is text only, and not when a file exists', () => {
   const j = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
-  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, mode: 'attended', now: Date.now() });
+  const call = (profile) => ap.jobFailure({ job: j, state: { approvals: { [j.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
   assert.equal(call({ resumeSource: 'text' }), 'needs_resume_file');
   assert.equal(call({ resumeSource: 'link' }), 'needs_resume_file');
   const f = path.join(os.tmpdir(), `cv-${Date.now()}.pdf`);
@@ -335,10 +335,10 @@ test('a form that needs a file holds the job when the resume is text only, and n
 });
 
 test('the middle mode still writes: a draft held for the yes shows in full in the report, and only the submit waits', () => {
-  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'k', reasons: ['new_answer_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
+  const j = mkJob({ status: 'apply_ready', company: 'Initech', title: 'Eng', sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
   reset();
   store.updateState((s) => { s.jobs[j.key] = j; });
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
+  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Ready for your yes[^#]*Because we both like small tools\./);
 });
 
 test('the host is resolved before every hop: a name that resolves inside is refused, and so is a failed lookup', async () => {

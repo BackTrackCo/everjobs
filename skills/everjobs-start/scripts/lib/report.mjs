@@ -4,14 +4,16 @@ import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore, companyTitleKey, passedCheck, warningsOf } from './store.mjs';
+import { awaitsKeep, byMarkThenScore, companyTitleKey, passedCheck, warningsOf } from './store.mjs';
 import { nearHold } from './guards.mjs';
-import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
+import { applyPathOf, hasYes, needsYes, parkReasons, parkedNow, referralHeld, stopTold, unattendedProblems, yesNeeded } from './apply.mjs';
+import { isFillOnly } from './fillonly.mjs';
+import { actionOf, verdictStale, wantsForm, wantsVersion } from './wants.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { applyLinkOf } from './platforms.mjs';
 import { UNKNOWN_WORDS, alreadyApplied, pauseLine, readRecord, sentWords } from './sends.mjs';
 import { jobLine } from './joblines.mjs';
-import { payStale } from './sheet.mjs';
+import { formStale } from './sheet.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
@@ -94,13 +96,12 @@ export function keptState(j, profile = {}) {
 // Companies in words: "Acme", "Acme and Beta", "Acme, Beta and Gamma".
 const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return c.length < 2 ? c.join('') : `${c.slice(0, -1).join(', ')} and ${c[c.length - 1]}`; };
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
-// In an auto mode a kept job the unattended gate holds for a hard reason (apply.mjs unattendedRuleFailure) is named: it waits for the
-// person's yes, so the line promises a send only for the others. When every job the person named has closed, the pick stays open
-// (`open`) and the reply asks for the others.
+// In an auto mode a kept job that waits for the person's yes (apply.mjs needsYes) is named, so the line promises a send only for the others.
+// When every job the person named has closed, the pick stays open (`open`) and the reply asks for the others.
 export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [], lessons: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
   if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
-  const waits = String(profile.applyMode || '').startsWith('auto') && !unattendedProblems(profile).length ? kept.filter((j) => unattendedRuleFailure(j, profile, overlay)) : [];
+  const waits = String(profile.applyMode || '').startsWith('auto') && !unattendedProblems(profile).length ? kept.filter((j) => needsYes(j, profile, overlay)) : [];
   return [
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
     ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),
@@ -125,7 +126,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   return L.join(' ');
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
-const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
+const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
 const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from}${f.notRead ? '; I could not read this box back, so check it if it matters' : ''})`);
@@ -134,14 +135,11 @@ const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 
 // The short report (the default): one count line, the jobs the skill plans to apply to, and only the questions and approvals
 // that need the person now. Everything else is behind `J report --all`.
-// A job a sweep closed is no longer waiting on the person. A yes is needed only when the mode asks for one: in fill-only and the auto
-// modes none is, and in "Find the jobs" (open_only) nothing is submitted.
+// A job a sweep closed is no longer waiting on the person.
 const live = (j) => !graph().terminal.includes(j.status);
-// A job that waits for the person's referral needs no yes yet (referralHeld): it is listed as waiting for the referral.
-export const yesNeeded = (state, profile, j, overlay) => !state.approvals[j.key] && (guardNearMatch(j, overlay || { rules: [] }) ? (profile || {}).applyMode !== 'open_only' : !j.fillOnly && !['fill_only', 'open_only'].includes((profile || {}).applyMode)) && (!String((profile || {}).applyMode || '').startsWith('auto') || unattendedNeedsYes(j, overlay)) && !referralHeld(j, profile || {}, overlay);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
-export const OLD_PAY = 'Its pay is from before your note or the posting changed: change it in the tab before you submit.';
-const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${payStale(j, profile) ? ` ${OLD_PAY}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+export const OLD_ANSWER = 'The pay or an answer about the office is from before your note or the posting changed: check both in the tab before you submit.';
+const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
@@ -162,6 +160,20 @@ const FREELANCE_LINE = 'One question waits for your answer: whether to look for 
 const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;
 // Where the search looked, after its role: the places and the remote choice as setup saves them (" in Berlin, Munich and remote", ", remote").
 const searchedWhere = (profile) => { const places = placesOf(profile).join(', '); const remote = remoteOf(profile) === true; return places ? ` in ${places}${remote ? ' and remote' : ''}` : remote ? ', remote' : ''; };
+// The jobs the person's words ask only to see, each once with its reason and its link. The ones an earlier report named are counted; the full
+// report names them all.
+function toSeeLines(state, profile, since) {
+  const wv = wantsVersion(profile);
+  const applied = importMatcher(state);
+  const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
+  const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
+  const old = all.length - now.length;
+  return [
+    ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}: ${j.fitLine} | ${j.url}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
+    ...(old ? ['', `${old} more from earlier ${old === 1 ? 'is' : 'are'} still in your list. Say "show them" to see them again.`] : []),
+  ];
+}
+
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
@@ -188,7 +200,11 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
   }
-  const stateOf = (j) => (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
+  // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
+  const wv = wantsVersion(profile);
+  const again = (j) => (verdictStale(j, profile, wv) ? 'being read again' : null);
+  const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
+  const stateOf = (j) => (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
     for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${stateOf(j)}`);
@@ -196,14 +212,12 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }
-  const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
-  // Possible jobs wait out of sight in sending automatically: one line says how many, and the person can ask for them.
-  const under = (profile.unattended || {}).minScore === undefined && profile.applyMode === 'auto_no_new' ? jobs.filter((j) => live(j) && j.mark === 'possible' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && underFloor(j, profile)).length : 0;
-  if (under) L.push('', `${under} more job${under === 1 ? '' : 's'} might fit but ${under === 1 ? 'has a doubt, so it doesn\'t go out by itself' : 'have a doubt, so they don\'t go out by themselves'}. Say 'show them' to see them.`);
+  const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  L.push(...toSeeLines(state, profile, since));
   if (readyYes.length) {
     L.push('', `## Need your yes (${readyYes.length})`);
     for (const j of readyYes) {
-      L.push(`- ${j.company}, ${j.title}${j.mark === 'possible' && j.fitLine ? ` (possible: ${j.fitLine})` : ''}${j.awaitingApproval ? `: also needs ${(j.missingFacts || []).map((f) => f.replace(/_/g, ' ')).join(', ')}` : ''}`);
+      L.push(`- ${j.company}, ${j.title}${j.fitLine && j.mark === 'possible' ? ` (possible: ${j.fitLine})` : j.fitLine && actionOf(j) === 'prepare' ? ` (${j.fitLine})` : ''}${j.awaitingApproval ? `: also needs ${(j.missingFacts || []).map((f) => f.replace(/_/g, ' ')).join(', ')}` : ''}`);
       L.push(...yesLines(j));
       { const near = nearHold(j, overlay); if (near) L.push(`  waits: ${near.company} is close to the guarded ${near.guard} (${near.effect})`); }
     }
@@ -211,16 +225,10 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const filled = jobs.filter((j) => j.fillReady && live(j));
   if (filled.length) { L.push('', `## Filled, waiting for your submit (${filled.length})`); for (const j of filled) L.push(filledLine(j, profile || {}, overlay)); }
   // A stored stop counts only with the reasons that still hold (parkReasons), as on the board.
-  const stuck = jobs.filter((j) => parkedNow(j, profile, overlay) && live(j));
+  const stuck = jobs.filter((j) => parkedNow(j, profile, overlay) && live(j) && stopTold(j));
   if (stuck.length) {
     L.push('', '## Waiting on you');
-    for (const j of stuck) {
-      const why = parkReasons(j, profile, overlay);
-      L.push(`- ${j.company}, ${j.title}: ${holdWords(why)}`);
-      if (why.includes(NEW_ANSWER_HOLD)) {
-        for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
-      }
-    }
+    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${holdWords(parkReasons(j, profile, overlay))}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
@@ -262,7 +270,7 @@ export function firstApplicationHosts(state) {
 }
 
 // The report is rendered from state and the overlay, never written by the model.
-export function renderReport(state, overlay, { since = null, now = Date.now(), profile = null, short = false, moneyLines: moneyText = [] } = {}) {
+export function renderReport(state, overlay, { since = null, now = Date.now(), profile = {}, short = false, moneyLines: moneyText = [] } = {}) {
   if (short) return renderShort(state, overlay, { since, now, profile: profile || {}, moneyText });
   const jobs = Object.values(state.jobs);
   const fresh = jobs.filter((j) => j.status === 'new' || j.status === 'reviewed').filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
@@ -320,7 +328,8 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', `## First application on a new site (${firstHosts.length})`);
     for (const h of firstHosts) L.push(`- first application on ${h.host}: ${h.title}, ${h.company}`);
   }
-  const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && wantsForm(j) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  L.push(...toSeeLines(state, profile || {}, null));
   if (readyYes.length) {
     L.push('', `## Ready for your yes (${readyYes.length})`);
     for (const j of readyYes) {
@@ -355,16 +364,10 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const u of state.updateLines.slice(-3)) L.push(`- ${u}`);
   }
   const why = (j) => parkReasons(j, profile || {}, overlay);
-  const stuck = jobs.filter((j) => live(j) && (why(j).length || (j.status === 'apply_ready' && yesNeeded(state, profile, j, overlay))));
+  const stuck = jobs.filter((j) => live(j) && ((why(j).length && stopTold(j)) || readyYes.includes(j)));
   if (stuck.length) {
     L.push('', '## Waiting on you');
-    for (const j of stuck) {
-      L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(why(j)) : 'needs your yes'}`);
-      // a draft held for the person's yes is shown in full: only the submit waits, the answer is already written
-      if (why(j).includes(NEW_ANSWER_HOLD)) {
-        for (const f of ((j.sheet && j.sheet.fields) || []).filter((x) => x.tag === 'new_writing')) L.push(`  - draft for "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`);
-      }
-    }
+    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(why(j)) : 'needs your yes'}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);

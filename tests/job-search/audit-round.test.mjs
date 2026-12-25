@@ -309,7 +309,6 @@ test('other_system comes back when a release takes the host off the deny list, a
   store.updateState((s) => { s.answerV = 9; });
   assert.equal(work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'low_score'), lowA, 'saved answers are in no leave reason\'s hash');
   assert.notEqual(work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, { search: { role: 'chef' } }, 'low_score'), lowA, 'a role change is');
-  assert.notEqual(work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, { unattended: { minScore: 80 } }, 'low_score'), lowA, 'the score floor is');
 });
 const graphObj = (await import(`${S}graph.mjs`)).graph();
 

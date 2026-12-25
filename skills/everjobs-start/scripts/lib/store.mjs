@@ -15,8 +15,8 @@ export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
 // The judge gives a number from 0 to 100 and code makes the mark from it, here and nowhere else: at or over the upper line `fit` (the person would
 // apply), at or over the lower line `possible` (a doubt is left, named in the line), under it null (the job is skipped, with the line as its
-// reason). The lines are in graph.json and nothing else moves them: the person's own `unattended.minScore` only widens or narrows which jobs are asked about (`underFloor`). The number orders jobs
-// inside a mark: every list shows fit jobs, then possible ones.
+// reason). The lines are in graph.json and nothing else moves them. The number orders jobs inside a mark: every list shows fit jobs, then possible
+// ones. It decides nothing about what happens to a job: that is the reader's action.
 export const MARKS = ['fit', 'possible'];
 export const markOf = (number) => { const j = graph().judge; return number >= j.fit ? 'fit' : number >= j.possible ? 'possible' : null; };
 const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
@@ -232,13 +232,10 @@ export function applyOp(state, op, { byReader = false } = {}) {
       job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
-      // The place verdict and the exact place list it was judged against; a new rank replaces both, so an old verdict never outlives it.
-      if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw new Error('rank placeFit must be yes, no or unsure');
-      job.placeFit = op.placeFit || null;
+      if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
-      // Any answer but `send` holds the job for the person's yes, whatever its score.
-      job.readHolds = op.action === 'send' ? [] : addTo([], op.line);
+      job.readHolds = []; // the warnings of this read come in the same hand-in, after its rank
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
       const { again } = job.reviewRead;
@@ -268,14 +265,15 @@ export function applyOp(state, op, { byReader = false } = {}) {
       break;
     case 'warn':
       if (op.hold !== undefined && typeof op.hold !== 'boolean') throw new Error('warn hold must be true or false');
-      // hold: a warning the person sees before any unattended submit
+      // hold: a warning the person sees before the job goes out. A yes they gave before it was no yes to it.
+      if (op.hold === true) delete state.approvals[op.key];
       if (op.hold === true && byReader) { job.readHolds = addTo(job.readHolds, op.warning); break; }
       job.warnings = addTo(job.warnings, op.warning);
       if (op.hold === true) job.holdWarnings = addTo(job.holdWarnings, op.warning);
       break;
     case 'transition': {
       const allowed = g.transitions[job.status] || [];
-      if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (give it a score under ${g.judge.fit} and name the reason in line)'}`);
+      if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (its action says what to do now, its line why)'}`);
       if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
       bump(job);

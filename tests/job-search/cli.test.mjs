@@ -123,9 +123,8 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     [{ search: { place: 'Berlin' } }, /search needs a role/],
     [{ windowDays: 'ten' }, /windowDays/],
     [{ sweepHour: 25 }, /sweepHour/],
-    [{ unattended: { excludeCompanies: 'Acme' } }, /unattended\.excludeCompanies/],
-    [{ unattended: { excludeLevels: 'junior' } }, /unattended\.excludeLevels/],
-    [{ unattended: { hosts: '*' } }, /unattended\.hosts/],
+    [{ unattended: { excludeLevels: ['junior'] } }, /old field.*J prefs set/],
+    [{ emailMinScore: 101 }, /emailMinScore/],
     [{ facts: { first_name: { a: 1 } } }, /facts/],
     [{ eeo: 'yes' }, /eeo/],
   ]) {

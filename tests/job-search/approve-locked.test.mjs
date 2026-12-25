@@ -195,13 +195,11 @@ test('the route stays while a submit that passed its last check has no result ye
   assert.ok(s.approvals[job.key], 'the yes stays with the application that may be going out');
 });
 
-test('a new answer held under "only saved answers" shows in the chat report, and its approval there ends the hold', () => {
+test('a new answer that Send automatically may not send shows in the chat report, and its approval there makes it a saved one', () => {
   const job = setup([], { profile: { applyMode: 'auto_no_new' } });
-  store.updateState((s) => { work.park(s.jobs[job.key], ['new_answer_needs_yes']); });
   assert.match(J('report').stdout, new RegExp(DRAFT['Why do you want to work here?']), 'the chat shows the draft to approve');
   assert.equal(J('writing', 'approve', job.key).code, 0);
   const j = store.loadState().jobs[job.key];
-  assert.equal(j.parked, null, 'nothing holds the job now');
   assert.ok(j.sheet.passed && !j.sheet.fields.some((f) => f.tag === 'new_writing'), 'the answer is a saved one, which this mode sends');
 });
 

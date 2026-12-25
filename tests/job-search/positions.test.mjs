@@ -18,7 +18,7 @@ const { wantsVersion } = await import('../../skills/everjobs-start/scripts/lib/w
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
 const rule = (value) => ({ rules: [{ id: 'r', effect: 'period_max', value, words: 'x', date: '2026-11-23' }], lessons: [] });
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer' } };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], search: { role: 'engineer' } };
 
 // ---- the start questions: four in one call after the resume ------------------
 test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
@@ -110,7 +110,7 @@ test('the period starts at midnight, noon or Monday', () => {
 });
 
 // ---- the count holds the extra jobs for the next period and drops none --------------
-const readyJobs = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${200 + i}`, status: 'apply_ready', fit: 90 - i, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }));
+const readyJobs = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${200 + i}`, status: 'apply_ready', fit: 90 - i, action: 'send', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }));
 const stateOf = (jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
 
 test('attended: only the count of sheets is brought for the yes, best fit first; the rest wait for the next period, none dropped', () => {
@@ -162,7 +162,7 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
   ap.recordConsent(s, auto, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
-  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
+  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, now: NOW, batchOpen: true });
   for (const j of jobs) Object.assign(j, { fit: 90, wantsFor: wantsVersion(auto) });
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
@@ -172,11 +172,11 @@ test('auto: the count limits the applications of one period; the rest wait and n
     s.jobs[r.handout.key].status = 'submitted';
   }
   const third = next(o);
-  assert.equal(third.refused, 'period_max');
+  assert.deepEqual([third.handout, third.queue.map((q) => q.reason)], [null, ['period_max', 'period_max']]);
   assert.equal(Object.values(s.jobs).filter((j) => j.status === 'apply_ready').length, 2, 'the rest are waiting, not dropped');
-  const later = ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
+  const later = ap.applyNext({ state: s, profile: auto, overlay: o, now: NOW + 24 * 3600000, batchOpen: true });
   assert.ok(later.handout, 'the next period');
-  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
+  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, now: NOW, batchOpen: true }).handout, 'no rule, no limit');
 });
 
 test('the positions rule keeps the words and date, and is a number or none', () => {

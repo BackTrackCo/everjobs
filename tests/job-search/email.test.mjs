@@ -160,10 +160,10 @@ test('"pause" holds the intro emails too, with a yes or with the consent, until 
   assert.equal(J('email', 'next', '--unattended').json.handout.via, 'send');
 });
 
-test('unattended sends keep the person\'s rules: an excluded company and a fit floor stop it', () => {
+test('unattended sends keep the person\'s rules: an excluded company and their lowest score for emails stop it', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'reviewed', company: 'Acme5', fit: 40 });
   reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme5.test', cares: 'x', channel: 'email', email: 'pat@acme5.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] }, leads: [lead(1, { employer: 'Blocked Co' })] });
-  J('profile', 'set', JSON.stringify({ unattended: { minScore: 70 } }));
+  J('profile', 'set', JSON.stringify({ emailMinScore: 70 }));
   J('email', 'batch');
   J('consent', 'record', 'email');
   J('rules', 'add', '--effect', 'exclude_company', '--value', 'Blocked Co', '--words', 'never');

@@ -69,20 +69,17 @@ test('the only rule that drops a job is a company the person named, on an exact 
   assert.equal(ap.guardNearMatch(mkJob({ company: 'Acmetron' }), overlay), false);
   // The person excluded "Meta": Meta is never applied to, "Meta Platforms, Inc." waits for a yes in every mode, Metabase is another company.
   const meta = { rules: [{ id: '2', effect: 'exclude_company', value: 'Meta' }], lessons: [] };
-  const rules = { places: ['Berlin'], unattended: { minScore: 50 } };
+  const rules = { places: ['Berlin'] };
   for (const [company, exact, near] of [['Meta', true, false], ['Meta Platforms, Inc.', false, true], ['Metabase', false, false]]) {
-    const job = mkJob({ company, fit: 95, placeFit: 'yes' });
+    const job = mkJob({ company, fit: 95, action: 'send' });
     assert.equal(ov.applyRulesToJob(job, meta).drops.length > 0, exact, `screen: ${company}`);
     assert.equal(ap.companyExcluded(job, {}, meta), exact, `apply: ${company}`);
     assert.equal(ap.guardNearMatch(job, meta), near, `near: ${company}`);
-    assert.equal(ap.unattendedRuleFailure(job, rules, meta), near ? 'guard_near_match' : null, `unattended: ${company}: the excluded company itself is refused before this check (jobFailure, maySubmit)`);
-    assert.equal(ap.unattendedNeedsYes(job, meta), near, `waits for the yes: ${company}`);
+    assert.equal(ap.needsYes(job, rules, meta), near ? 'guard_near_match' : null, `waits for the yes: ${company}; the excluded company itself is refused before this check`);
   }
   // resolved once: the exact name, an alias and the domain are exact, a longer name is not
   const resolved = { rules: [{ id: '3', effect: 'exclude_company', value: { name: 'Meta Platforms', aliases: ['Meta', 'Facebook'], domains: ['meta.com'] } }] };
   for (const [job, exact] of [[mkJob({ company: 'Meta Platforms, Inc.' }), true], [mkJob({ company: 'Facebook' }), true], [mkJob({ company: 'Reality Labs', employerWebsite: 'https://www.meta.com/careers' }), true], [mkJob({ company: 'Metabase', employerWebsite: 'metabase.com' }), false]]) assert.equal(ap.companyExcluded(job, {}, resolved), exact, job.company);
-  // the settings list is not read any more: the rule is the one home
-  assert.equal(ap.companyExcluded(mkJob({ company: 'Meta' }), { unattended: { excludeCompanies: ['Meta'] } }, { rules: [] }), false);
 });
 
 test('J rules add resolves a company rule, returns its facts, and a rule for a name without a company is refused', () => {

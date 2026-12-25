@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
-import { parkedNow, periodLimit, underFloor } from './apply.mjs';
+import { parkedNow, periodLimit } from './apply.mjs';
 import { ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
@@ -9,6 +9,7 @@ import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
+import { actionOf } from './wants.mjs';
 
 // The search state and its plain counts. The parent session plans each search round and sizes it from what the round needs; nothing
 // here plans, repeats or caps a search. Code counts, the model decides. The state lives in `state.search`:
@@ -84,7 +85,7 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 const fitJobs = (state, profile, now, overlay) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !underFloor(j, profile) && !j.left && !parkedNow(j, profile, overlay);
+  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !j.left && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
 };
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;
@@ -114,7 +115,7 @@ export function needOf(state, profile, overlay, now) {
   const jobs = fitJobs(state, profile, now, overlay);
   const waiting = jobs.length;
   const byAction = {};
-  for (const j of jobs) if (j.action) byAction[j.action] = (byAction[j.action] || 0) + 1;
+  for (const a of jobs.map(actionOf).filter(Boolean)) byAction[a] = (byAction[a] || 0) + 1;
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
     return { number: null, sizeFrom: 'all', fitWaiting: waiting, byAction, need: Number.POSITIVE_INFINITY };
   }

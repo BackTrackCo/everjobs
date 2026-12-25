@@ -215,7 +215,7 @@ test('a second J work --groups leaves out the jobs of an open slice, and --retry
   fs.writeFileSync(path.join(stateDir(), 'profile.json'), JSON.stringify({ search: { role: 'Engineer' } }));
   const rank = (keys) => {
     const shown = runJobs(home, ['review', 'show', ...keys]).json.jobs;
-    const r = runJobs(home, ['ops', JSON.stringify(shown.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, placeFit: 'yes', fit: 80, action: 'send', line: 'ok' })))]);
+    const r = runJobs(home, ['ops', JSON.stringify(shown.map((j) => ({ op: 'rank', key: j.key, rev: j.rev, fit: 80, action: 'send', line: 'ok' })))]);
     assert.equal(r.json.ranked, keys.length, r.stdout);
   };
 

@@ -14,13 +14,14 @@ const sets = await import(`${S}sets.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const report = await import(`${S}report.mjs`);
 const { workList } = await import(`${S}work.mjs`);
+const { recordConsent } = await import(`${S}apply.mjs`);
 const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');
 // a person who named no limit (with no rule saved the default applies)
 const empty = { rules: [{ id: 'r0', effect: 'period_max', value: 'none', words: 'no limit', date: '2026-11-23' }], lessons: [] };
 const profile = { applyMode: 'attended' };
-const auto = { applyMode: 'auto_careful', places: ['Berlin'], unattended: { minScore: 70 } };
+const auto = { applyMode: 'auto_no_new', places: ['Berlin'] };
 const reset = () => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
   ov.addRule({ effect: 'period_max', value: 'none', words: 'no limit' }); // a named no limit
@@ -98,11 +99,12 @@ test('attended: a job that waits for a yes keeps its slot until the person was a
   assert.ok(nums(inSet()).includes(9));
 });
 
-test('an auto mode: a job that needs the yes frees its slot at once; a sure fit that does not holds it', async () => {
+test('an auto mode: a job that waits for a yes frees its slot at once; one that goes by itself holds it', async () => {
   reset();
+  store.updateState((s) => { recordConsent(s, auto, NOW); });
   seed(12, auto);
   await run(auto);
-  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status === 'shortlisted') { j.status = 'apply_ready'; j.sheet = { hash: 'h', passed: true, fields: [] }; j.mark = Number(j.key.split('/').pop()) <= 6 ? 'fit' : 'possible'; } });
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status === 'shortlisted') { j.status = 'apply_ready'; j.sheet = { hash: 'h', passed: true, fields: [] }; j.action = Number(j.key.split('/').pop()) <= 6 ? 'send' : 'prepare'; } });
   await run(auto);
   const held = nums(inSet());
   assert.deepEqual(held.filter((n) => n <= 8), [1, 2, 3, 4, 5, 6, 7, 8]);

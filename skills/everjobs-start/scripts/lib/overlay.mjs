@@ -119,7 +119,7 @@ export function addLesson({ effect, subject, evidence = [], now = Date.now() }) 
   });
 }
 export function activeLessons(o, now = Date.now()) {
-  return o.lessons.filter((l) => Date.parse(l.expires) > now);
+  return (o.lessons || []).filter((l) => Date.parse(l.expires) > now);
 }
 
 // Lessons from the graph's triggers, evidence ids only. A bot check makes none: it pauses its site for minutes (apply.mjs `pausedSites`).

@@ -14,6 +14,7 @@ const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
 const ap = await import(`${S}apply.mjs`);
 const work = await import(`${S}work.mjs`);
 const approval = await import(`${S}approval.mjs`);
+const wants = await import(`${S}wants.mjs`);
 const open = await import(`${S}open.mjs`);
 
 const NOW = Date.now();
@@ -108,22 +109,29 @@ test('the approval page sends, changes or skips that one job; J approve --fill-o
   assert.equal(store.loadState().jobs[c.key].fillOnly, true);
 });
 
-test('"Approve all listed" covers only the sheets the report lists: in auto_no_new a fit job with a draft waits for its own yes', () => {
-  const sent = ready(11, { mark: 'fit', fit: 95 });
-  const drafted = ready(12, { mark: 'fit', fit: 95, sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
-  const possible = ready(13, { mark: 'possible', fit: 95 });
-  reset([sent, drafted, possible], { applyMode: 'auto_no_new', unattended: { hosts: ['*'], minScore: 0 }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } });
-  assert.match(J('report').stdout, /Need your yes \(1\)/);
-  assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key), [possible.key]);
+test('"Approve all listed" covers exactly the forms the report asks about: in Send automatically those are the ones held for a yes, each with its reason or its draft', () => {
+  const sent = ready(11, { action: 'send' });
+  const drafted = ready(12, { action: 'send', sheet: { hash: 'h12', passed: true, eeoMissing: false, fields: [{ label: 'Why us?', value: 'I like compilers.', tag: 'new_writing', required: true }] } });
+  const first = ready(13, { action: 'prepare', fitLine: 'agency: you want to look at it first' });
+  const listed = ready(14, { action: 'show', fitLine: 'Hamburg: you only want to see it' });
+  const profile = { applyMode: 'auto_no_new', places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' } };
+  reset([sent, drafted, first, listed], profile);
+  store.updateState((s) => { ap.recordConsent(s, profile); for (const j of Object.values(s.jobs)) j.wantsFor = wants.wantsVersion(JSON.parse(J('profile', 'get').stdout)); });
+  const report = J('report').stdout;
+  assert.match(report, /Need your yes \(2\)/);
+  assert.match(report, /I like compilers\./);
+  assert.match(report, /Co13, Software Engineer \(agency: you want to look at it first\)/);
+  assert.match(report, /For you to look at \(1\)\n- Co14, Software Engineer · Berlin: Hamburg: you only want to see it \| https/);
+  assert.deepEqual(J('ask', 'approve').json.pages.map((p) => p.key).sort(), [drafted.key, first.key].sort());
   assert.equal(J('approve', '--all').code, 0);
-  assert.deepEqual(Object.keys(store.loadState().approvals), [possible.key], 'the jobs the report did not list get no yes: the fit job goes on its own, the draft waits for J writing approve');
+  assert.deepEqual(Object.keys(store.loadState().approvals).sort(), [drafted.key, first.key].sort());
 });
 
 test('the fill-only mode: every job is handed out as fill-only with no per-job yes, and never submits', () => {
   const j = ready(5);
   const s = store.emptyState();
   s.jobs[j.key] = j;
-  const base = { state: s, overlay: empty, mode: 'attended', now: NOW, batchOpen: true };
+  const base = { state: s, overlay: empty, now: NOW, batchOpen: true };
   assert.equal(ap.applyNext({ ...base, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' } }).queue[0].reason, 'no_recorded_yes');
   const h = ap.applyNext({ ...base, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'fill_only' } }).handout;
   assert.deepEqual([h.fillOnly, h.submit], [true, false]);
@@ -154,7 +162,7 @@ test('may-submit answers no after fill-only, a withdraw, a changed sheet, a clos
   const r = J('approve', j.key, '--withdraw');
   assert.equal(r.code, 0);
   assert.equal(store.loadState().approvals[j.key], undefined);
-  assert.equal(may(st()), 'no_yes');
+  assert.equal(may(st()), 'no_recorded_yes');
   assert.equal(J('may-submit', j.key).code, 2);
   assert.equal(J('approve', j.key).code, 0);
   J('fillonly', j.key, 'on');

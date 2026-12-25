@@ -4,7 +4,7 @@ import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, parkReasons, parkedNow, periodLimit, startAtOf, stopTold, hasYes, referralHeld, yesNeeded } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
 import { noteOf } from './prefs.mjs';
@@ -47,7 +47,7 @@ export const GATES = {
   site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the watcher woke it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
   open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; then show each job\'s sheet as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
-  apply_ready: 'Attended: show the sheet, wait for a yes. Never submit without it.',
+  apply_ready: 'One that waits for the person (`waitsForPerson`): show the sheet and wait for a yes. Never submit it without one. Any other: J apply next --all hands it out.',
 };
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 // The printed work list names each item's gate by its id and holds each gate's text once in `gates`: a list of 20 reviews
@@ -109,7 +109,7 @@ export const hasAccount = (profile, job) => {
   return Boolean(host) && String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean).map(hostOf).some((a) => a === host || host.endsWith(`.${a}`) || a.endsWith(`.${host}`));
 };
 // What the choice rested on, per reason: each hash holds only what bears on that reason, so saving a form fact or an answer
-// revives no left job. `low_score` rests on the role, the wants (places, remote, note), the resume and the score floor;
+// revives no left job. `low_score` rests on the role, the wants (places, remote, note) and the resume;
 // `no_match` and `no_careers_page` on the job's data; `sign_in` on whether the person
 // said they have an account at that host; `other_system` on the deny list. Form facts and saved answers are in none of them.
 export function inputsHash(state, job, overlay, profile = {}, reason = null) {
@@ -118,7 +118,7 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   const search = profile.search || {};
   let parts;
   if (reason === 'low_score') {
-    parts = { ...base, role: search.role || '', variants: search.variants || [], wants: wantsVersion(profile), rules: rulesVersion(overlay), floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
+    parts = { ...base, role: search.role || '', variants: search.variants || [], wants: wantsVersion(profile), rules: rulesVersion(overlay), resume: sha(String(profile.resumeText || '')).slice(0, 12) };
   } else if (reason === 'other_system') {
     parts = { ...base, host: signInHost(job), denied: sha(JSON.stringify([...graph().neverHosts].sort())).slice(0, 8) };
   } else if (reason === 'sign_in') {
@@ -206,8 +206,8 @@ export function itemVersion(job) {
   const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, ...rest } = job;
   return sha(canonical(rest)).slice(0, 10);
 }
-// What waits for the person never wakes the model: a sheet that needs their yes (unless they gave it, or the mode is auto),
-// a filled form waiting for their submit. Each keeps its one notification.
+// What waits for the person never wakes the model: a sheet that needs their yes, a filled form waiting for their submit. Each keeps its one
+// notification.
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
   if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
@@ -216,28 +216,25 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
     if (job.noChromeTools) return true; // held on its own reason: nothing for the model to do until Chrome is back
-    const auto = String(profile.applyMode || '').startsWith('auto');
-    if (auto && !consentStatus(state).ok) return true; // an auto mode with no current consent waits for the person
-    if (guardNearMatch(job, overlay)) return !state.approvals[item.key]; // a company that only resembles a guarded one waits for a yes in every mode
-    return !((auto && !unattendedNeedsYes(job, overlay)) || profile.applyMode === 'fill_only' || job.fillOnly || state.approvals[item.key]);
+    return profile.applyMode === 'open_only' || yesNeeded(state, profile, job, overlay);
   }
   return false;
 }
 
 // Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and above the person's score floor when they set one.
+// positions rule (all of them when there is no limit), and only the ones whose form the person's words ask for.
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const above = (j) => !awaitsKeep(state, j) && wantsForm(j) && !underFloor(j, profile);
+  const wanted = (j) => !awaitsKeep(state, j) && wantsForm(j);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  if (limit === null) return above;
+  if (limit === null) return wanted;
   let ranked = null;
-  return (j) => above(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
+  return (j) => wanted(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && wanted(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
 }
 export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
-// The jobs the skill plans to apply to: a link off the deny list that needs no lookup, a form the person's words ask for, above the score floor if set,
+// The jobs the skill plans to apply to: a link off the deny list that needs no lookup, a form the person's words ask for,
 // best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
 // reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
@@ -245,7 +242,7 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j) && !underFloor(j, profile);
+  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j);
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
@@ -286,7 +283,7 @@ export function endPick(state, how, now = Date.now()) {
 // 3", "all but Acme") and passes the keys of the jobs they mean. A job that closed since (or that they applied to themselves) cannot be
 // kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
 // lands nothing.
-export function keepJobs(state, { keys = [], none = false } = {}, now = Date.now()) {
+export function keepJobs(state, { keys = [], none = false, as } = {}, now = Date.now()) {
   const pick = (state.start || {}).pick;
   const missing = keys.find((k) => !state.jobs[k]);
   if (missing !== undefined) return { refused: `There is no job with the key ${missing}.` };
@@ -295,8 +292,8 @@ export function keepJobs(state, { keys = [], none = false } = {}, now = Date.now
   const kept = chosen.filter((j) => passedCheck(j));
   const at = new Date(now).toISOString();
   for (const j of kept) {
-    if (j.kept) continue;
-    j.kept = true;
+    if (j.kept && j.keptFor === as && j.keptOver === j.action) continue;
+    Object.assign(j, { kept: true, keptFor: as, keptOver: j.action });
     j.keptAt = at;
     bump(j); // the person's answer is news about the job: its work comes due
   }
@@ -381,7 +378,9 @@ function jobItems(state, overlay, now, profile) {
     // A page the skill opens for the person: "Find the jobs" (open_only), and the fallback in every stronger mode for a job it must not
     // or cannot fill (a deny-listed host, a login, a bot check). Pages open only in an attended turn.
     const openUrl = openUrlOf(j, profile);
-    if (openUrl && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
+    // Their words no longer ask for its form (they only want to see it now): what is ready stays, and nothing more is done with it.
+    const toApply = wantsForm(j) || hasYes(state, j);
+    if (openUrl && toApply && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
       items.push({ key: j.key, reason: 'open_ready', title: j.title, company: j.company, url: openUrl, gate: GATES.open_ready });
       continue;
     }
@@ -408,13 +407,14 @@ function jobItems(state, overlay, now, profile) {
     // A job the person applies to on a job site: open its page and show the prepared answers, then ask once whether they applied.
     if (!waits && (j.siteLinks || []).length && applyPathOf(j, profile) === 'site' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted'].includes(j.status)) {
       if (j.status === 'submitted') { /* applied: nothing more */ }
-      else if (!j.siteShownAt && (j.sheet || !j.employerPosting)) { add(j, 'site_ready'); continue; }
+      else if (toApply && !j.siteShownAt && (j.sheet || !j.employerPosting)) { add(j, 'site_ready'); continue; }
       else if (j.siteShownAt && j.siteAskedV !== itemVersion(j)) { add(j, 'site_applied'); continue; }
       else if (j.siteShownAt) continue;
     }
     if (j.status === 'new') {
       if (!(j.reviewedHash && j.reviewedHash === j.hash)) { add(j, j.reviewedHash ? 'review_due' : 'new_job'); items[items.length - 1].places = placesOf(profile); }
     }
+    else if (!toApply) continue;
     else if (j.status === 'shortlisted') {
       // Model work only when the sheet needs mapping or new writing, or its questions need the browser first (Lever, Ashby, a failed fetch).
       if (j.needsWriting || (!j.questions && (j.questionsTried || !questionsUrl(j)))) { add(j, 'prepare_due'); const url = applyLinkOf(j); if (url) items[items.length - 1].url = url; }
@@ -562,15 +562,14 @@ export function waitingSetRaw(state) {
   const w = {};
   const profile = readJson(path.join(stateDir(), 'profile.json'), {});
   const overlay = loadOverlay();
-  const mode = profile.applyMode; // a fill needs no yes, and nothing is submitted in fill_only or open_only
   const factGroups = collectFacts(state).flatMap(splitByOptions);
   const inFactGroup = new Set(factGroups.flatMap((g) => g.jobs.map((x) => x.key)));
   if (factGroups.length) w[`facts:${factGroups.length}`] = sha(canonical(factGroups.map((g) => [g.id, g.jobs.map((x) => x.key)]))).slice(0, 10);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
     if (j.fillReady) w[`fill:${j.key}`] = `${j.fillReady.at}|${j.company}`;
-    else if (j.parked && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && inFactGroup.has(j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
-    else if (j.status === 'apply_ready' && !state.approvals[j.key] && j.employerPosting && !j.fillOnly && !['fill_only', 'open_only'].includes(mode) && !String(mode || '').startsWith('auto') && !referralHeld(j, profile, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
+    else if (j.parked && stopTold(j) && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && inFactGroup.has(j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
+    else if (j.status === 'apply_ready' && j.employerPosting && wantsForm(j) && yesNeeded(state, profile, j, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
   }
   { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
   // The pick, once shown (J report), waits for the person: one push, which nothing else rides on.

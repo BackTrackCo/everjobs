@@ -1087,7 +1087,7 @@ test('a budget Job Search set and nobody changed is raised with the month line a
 test('in a woken (unattended) turn a change prints no month line and no ask', () => {
   dailyOwn(['sources']);
   limitStub(1);
-  J('profile', 'set', JSON.stringify({ frequency: 'daily', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer', place: 'Berlin' } }));
+  J('profile', 'set', JSON.stringify({ frequency: 'daily', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', places: ['Berlin'], search: { role: 'engineer', place: 'Berlin' } }));
   const consent = J('consent', 'record', 'unattended');
   testFormSeen(store);
   const open = J('batch', 'open', '--unattended', '--upload', '/r.pdf');

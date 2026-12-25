@@ -69,7 +69,7 @@ store.updateState((s) => { for (const j of all) s.jobs[j.key] = j; s.routed = { 
 const reviewed = [...ids(o.ready), ...ids(o.pay)].map((id) => jobOf[id]);
 if (reviewed.length) {
   const revs = Object.fromEntries(J('review', 'show', ...reviewed.map((j) => j.key)).jobs.map((j) => [j.key, j.rev]));
-  J('ops', file('ops.json', reviewed.map((j) => ({ op: 'rank', key: j.key, rev: revs[j.key], action: 'send', fit: 94, line: 'senior backend in Go and Python, place fits', placeFit: 'yes', placeFitFor: person.places, contactTitles: ['Engineering Manager'] }))));
+  J('ops', file('ops.json', reviewed.map((j) => ({ op: 'rank', key: j.key, rev: revs[j.key], action: 'send', fit: 94, line: 'senior backend in Go and Python, place fits', contactTitles: ['Engineering Manager'] }))));
   // A version where the rank itself moves the job to reviewed refuses a second move.
   const left = reviewed.filter((j) => store.loadState().jobs[j.key].status === 'new');
   if (left.length) J('ops', file('ops.json', left.map((j) => ({ op: 'transition', key: j.key, to: 'reviewed' }))));

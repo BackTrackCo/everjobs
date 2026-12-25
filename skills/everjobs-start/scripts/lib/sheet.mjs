@@ -101,18 +101,20 @@ export function validSource(entry, q) {
     out.option = e.option;
     if (e.by) out.by = e.by;
   }
-  if (e.source === WANTED_PAY) Object.assign(out, e.pay !== undefined ? { pay: e.pay } : {}, e.by ? { by: e.by } : {});
+  if (e.source === WANTED_PAY && e.pay !== undefined) out.pay = e.pay;
+  if ([WANTED_PAY, 'work'].includes(e.source) && e.by) out.by = e.by;
   return out;
 }
-// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice and a pay
-// keep the context they rest on. An entry that does not check out is left out, so its field stays unmapped.
+// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice, a pay and a work
+// field keep the context they rest on. An entry that does not check out is left out, so its field stays unmapped.
 export function normMap(questions, given, ctx) {
   const out = {};
   const mine = byId(given, questions);
-  const { pay, ...found } = ctx || {};
+  const { pay, place, ...found } = ctx || {};
+  const by = { [WANTED_PAY]: pay, work: place };
   for (const q of questions || []) {
     const e = validSource(mine[q.id], q);
-    if (e) out[q.id] = e.option !== undefined ? { ...e, by: found } : e.source === WANTED_PAY ? { ...e, by: pay } : e;
+    if (e) out[q.id] = e.option !== undefined ? { ...e, by: found } : by[e.source] ? { ...e, by: by[e.source] } : e;
   }
   return out;
 }
@@ -124,8 +126,9 @@ export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 const BOUND = ['resume', 'work', WANTED_PAY, OTHER_PAY, 'referral', 'heard_about'];
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
-// The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
-export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
+// The job's place as the writer and the person read it: the office the reader picked for them, else every place the board lists (else the city
+// and region), the country, remote.
+export const placeText = (job) => job.office || [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 
 // Where the skill found the job, from the URLs and the record it keeps (a fact): the answer to "where did you hear about us".
 export function recordedSource(job) {
@@ -144,17 +147,20 @@ export function heardPhrase(job) {
   return sys && sys !== 'employer_site' ? `${sys[0].toUpperCase()}${sys.slice(1).replace(/_/g, ' ')} job board` : 'Company careers page';
 }
 // What the writer's reading of a form rests on. A choice for a "heard about" or referral field: where the job was found and the referrer. A
-// pay field (`pay`): the person's note, the posted pay and the job's place. A reading made from other ones is no reading.
+// pay field (`pay`): the person's note, the posted pay and the job's place. A work field: the place. A reading made from other ones is no reading.
 export function mapContext(job, profile = {}) {
   const rec = recordOf(profile, job.company) || {};
-  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note: noteOf(), pay: job.salary || null, place: placeText(job) })).slice(0, 12) };
+  const place = placeText(job);
+  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, place, pay: sha(canonical({ note: noteOf(), pay: job.salary || null, place })).slice(0, 12) };
 }
-// A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent. A pay the person
-// gave for this job rests on neither.
-export function payStale(job, profile) {
-  const theirs = new Set(((job.sheet || {}).fields || []).filter((f) => f.src !== WANTED_PAY).map((f) => f.id));
-  const reads = (job.questions || []).filter((q) => q.required && !theirs.has(q.id)).map((q) => sourceOf(job, q)).filter((m) => m && m.source === WANTED_PAY);
-  return reads.length > 0 && reads.some((m) => m.by !== mapContext(job, profile).pay);
+// A work field read before the place was kept with it was read for every place of the posting.
+const oldReading = (job, q, m, ctx) => (m.source === WANTED_PAY ? q.required && m.by !== ctx.pay : m.source === 'work' && (m.by ?? placeText({ ...job, office: null })) !== ctx.place);
+// A form with an answer of the writer that rests on a note, a posting or an office that changed since: it goes back to the writer before
+// anything is sent. An answer the person gave for this job rests on none of them.
+export function formStale(job, profile) {
+  const theirs = new Set(((job.sheet || {}).fields || []).filter((f) => f.tag === 'answer').map((f) => f.id));
+  const ctx = mapContext(job, profile);
+  return (job.questions || []).some((q) => { const m = !theirs.has(q.id) && sourceOf(job, q); return Boolean(m) && oldReading(job, q, m, ctx); });
 }
 // A pick rests on where the job was found and on whether a referrer is on file (not on the referrer's name).
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
@@ -227,7 +233,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
-  let payAgain = false;
+  let readAgain = false;
   for (const q of questions) {
     if (unread(q)) {
       if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
@@ -359,7 +365,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         // Optional pay stays blank. A pay picked before the note or the posting changed goes back to the writer. `null`: the note gives none to ask for.
         if (!q.required) continue;
         if (!seenRequired(q)) { unanswered.push(ask('the form read did not show that pay is required, so none is put there unasked', { about: 'I could not see if this form requires it' })); continue; }
-        if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
+        if (oldReading(job, q, m, ctx)) { unmapped.push({ id: q.id, label: q.label }); readAgain = true; continue; }
         const hold = payHold(q, m.pay);
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
@@ -381,6 +387,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       } else if (!m) {
         open = ask('no one said what fills this field');
       } else if (work) {
+        if (oldReading(job, q, m, ctx)) { unmapped.push({ id: q.id, label: q.label }); readAgain = true; continue; }
         // The writer's answer for this job's place, the form's own option when it has options; null when the person's note does not
         // settle it, and then the person answers for this job.
         const d = typeof drafts[q.id] === 'string' ? drafts[q.id] : null;
@@ -425,7 +432,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     }
     fields.push({ ...field, value, ...(m && m.source === 'phone' ? { kind: 'phone' } : {}), ...(from ? { from } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(readAgain ? { readAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }

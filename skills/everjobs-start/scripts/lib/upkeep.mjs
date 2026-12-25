@@ -10,8 +10,6 @@ import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, normLabel, stateFile, updateState } from './store.mjs';
 import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
-import { wantsVersion } from './wants.mjs';
-import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
 import { answersFile, loadAnswers } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
@@ -22,7 +20,6 @@ import { checkJobSheet } from './prepare.mjs';
 import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, remoteOf, validateProfile } from './profile.mjs';
 import { addToNote } from './prefs.mjs';
-import { consentStatus, samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -37,27 +34,21 @@ const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null 
 const DEAD_STATE_FIELDS = ['found', 'removedBoards', 'watchTipShown', 'dropLines', 'uploads', 'signals'];
 // A job record's LinkedIn-only fields, now the job-site fields; code moves them.
 const JOB_MOVES = { linkedinShownAt: 'siteShownAt', linkedinAskedV: 'siteAskedV' };
-// The writing consent is gone: a job held for it waits for the person's yes on the new answer, which `J writing approve` ends.
-const OLD_HOLD = 'writing_needs_yes';
-const oldHold = (j) => ((j.parked && j.parked.reasons) || []).includes(OLD_HOLD);
 const jobsOf = (raw) => Object.values((raw && raw.jobs) || {}).filter((j) => j && typeof j === 'object');
 const excludedInSettings = (p) => (((p || {}).unattended || {}).excludeCompanies || []).map((x) => String(x).trim()).filter(Boolean);
 const normName = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 const unresolvedGuards = (o) => ((o && o.rules) || []).filter((r) => ['exclude_company', 'fill_only'].includes(r.effect) && guardOf(r) && !isResolved(r));
-const unstamped = (j) => (typeof j.fit === 'number' || Boolean(j.mark)) && j.wantsFor === undefined;
-// An old verdict is stamped with the wants as they are now only when that is true: it judged the places that are saved now (its `placeFitFor`,
-// when it has one). Any other stays unstamped, so it is reviewed again.
-const stampable = (j, profile) => unstamped(j) && (!Array.isArray(j.placeFitFor) || samePlaces(j.placeFitFor, placesOf(profile)));
 // A job's due mark of the layoff check and its follow-up question, which are gone: nothing waits for them.
 const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
-const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || oldHold(j) || OLD_STATUSES.includes(j.status));
-// The bot-check lessons are gone (a bot check now pauses its site for minutes, apply.mjs): their saved lessons and the holds they left go.
+const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || OLD_STATUSES.includes(j.status));
+// The bot-check lessons are gone (a bot check now pauses its site for minutes, apply.mjs), and so are these stops, which older versions stored on
+// a job: what they checked is the reader's answer now, or is asked with the form's yes.
 const BOT_LESSONS = ['host_attended', 'host_last'];
-const BOT_HOLD = 'lesson_host_attended';
+const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules'];
 const botLessons = (o) => ((o && o.lessons) || []).filter((l) => BOT_LESSONS.includes(l.effect));
-const botHeld = (j) => ((j.parked && j.parked.reasons) || []).includes(BOT_HOLD);
+const goneHeld = (j) => ((j.parked && j.parked.reasons) || []).some((r) => GONE_HOLDS.includes(r));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -87,6 +78,7 @@ const profileCodeFixes = (p) => {
 // that names each difference (null when there is none).
 const SEARCH_COPY = ['places', 'roles', 'remote'];
 const hasSearchCopy = (p) => Boolean(p && p.unattended) && SEARCH_COPY.some((k) => p.unattended[k] !== undefined);
+const samePlaces = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const copyOffLine = (p, u = p.unattended) => {
   const now = listWords(placesOf(p)) || 'remote jobs';
   const role = String((p.search || {}).role || '');
@@ -139,7 +131,7 @@ function rebuildForm(s, j, profile, answers) {
   if (!j.sheet) return;
   const filled = said(j.sheet);
   j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
-  if (j.status !== 'shortlisted' || j.sheet.payAgain) checkJobSheet(j, null, profile);
+  if (j.status !== 'shortlisted' || j.sheet.readAgain) checkJobSheet(j, null, profile);
   if (said(j.sheet) !== filled) j.fillReady = null;
 }
 
@@ -224,20 +216,20 @@ export const ITEMS = [
     },
   },
   {
-    // A review verdict from before verdicts named the wants they judged. It stays as it is: it is stamped with the wants as they are now, so no
-    // job goes back to review for the upgrade alone.
-    id: 'verdict_wants', kind: 'code',
-    needed: ({ raw, profile }) => jobsOf(raw).some((j) => stampable(j, profile || {})),
+    // The person's own limits for sending automatically become sentences in their note, which the reader reads with each job. A lowest score of 0
+    // and "any site" were written by an older setup for everyone: they say nothing. Intro emails that go out on their own keep the lowest score.
+    id: 'unattended_limits', kind: 'code',
+    needed: ({ profile }) => Boolean(profile.unattended),
     run: () => {
-      const profile = readProfile();
-      const wv = wantsVersion(profile);
-      const overlay = loadOverlay();
-      updateState((s) => {
-        for (const j of jobsOf(s)) { if (stampable(j, profile)) j.wantsFor = wv; }
-        // The hash of a job left as a low score holds the wants now: save it again, so the upgrade alone brings no left job back.
-        for (const j of jobsOf(s)) if (j.left && j.left.reason === 'low_score') j.left = { ...j.left, inputs: inputsHash(s, j, overlay, profile, 'low_score') };
-      });
-      return null;
+      const { unattended: u, ...profile } = readProfile();
+      const said = [
+        u.minScore > 0 && `Go after a job by yourself only at a score of ${u.minScore} or more. Only show me the others.`,
+        (u.excludeLevels || []).length && `Ask me before you apply to a job with ${listWords(u.excludeLevels.map((x) => `"${x}"`), 'or')} in its title.`,
+        (u.hosts || []).length && !u.hosts.includes('*') && `Ask me before you apply on a site other than ${listWords(u.hosts, 'or')}.`,
+      ].filter(Boolean);
+      if (said.length) addToNote(said.join('\n'));
+      writeJsonAtomic(profileFile(), { ...profile, ...(u.minScore > 0 ? { emailMinScore: u.minScore } : {}) });
+      return said.length ? `Your limits for applying on my own are in your note now, in plain words: ${said.join(' ')} Tell me if you want them another way.` : null;
     },
   },
   {
@@ -252,20 +244,19 @@ export const ITEMS = [
           if (j.applyVia === 'linkedin') j.applyVia = 'site';
           for (const k of DEAD_JOB_FIELDS) delete j[k];
           if (OLD_STATUSES.includes(j.status)) j.status = 'submitted';
-          if (oldHold(j)) j.parked.reasons = [...new Set(j.parked.reasons.map((r) => (r === OLD_HOLD ? 'new_answer_needs_yes' : r)))].sort();
         }
       });
       return 'I moved saved job records from an older version to the current fields.';
     },
   },
   {
-    id: 'bot_check_lessons', kind: 'code',
-    needed: ({ overlay, raw }) => botLessons(overlay).length > 0 || jobsOf(raw).some(botHeld),
+    id: 'gone_holds', kind: 'code',
+    needed: ({ overlay, raw }) => botLessons(overlay).length > 0 || jobsOf(raw).some(goneHeld),
     run: () => {
       for (const l of botLessons(loadOverlay())) removeRule(l.id);
       updateState((s) => {
-        for (const j of jobsOf(s).filter(botHeld)) {
-          const rest = j.parked.reasons.filter((r) => r !== BOT_HOLD);
+        for (const j of jobsOf(s).filter(goneHeld)) {
+          const rest = j.parked.reasons.filter((r) => !GONE_HOLDS.includes(r));
           j.parked = rest.length ? { ...j.parked, reasons: rest } : null;
         }
       });

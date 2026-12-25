@@ -190,14 +190,13 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 
 // ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
 // The step's form is filled and checked, and only the person submits it. The tab and the file it got stay known, so "Submit it now" can use
-// the same tab. `testFill` (apply.mjs isTestFill, read before the handout is cleared) keeps that the fill came from a test fill, so a bot
-// check stop after it still makes this form the test form. Without a bot check, a filled fill-only form is not the test form.
-export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
+// the same tab.
+export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
   const { tab, file } = j.inFlight;
   const at = new Date(now).toISOString();
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
-  j.fillReady = { at, tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
+  j.fillReady = { at, tab, ...(file ? { file } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }

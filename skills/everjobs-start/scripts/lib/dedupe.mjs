@@ -104,11 +104,11 @@ export function normalizeUrl(u) {
   return s;
 }
 
-// A review the merge made stale: the posting text changed after the review and the merge dropped its place verdict. It stays stale
-// until a new rank replaces the verdict, also when a later read brings back the old text (`reviewAgain`).
+// A review the merge made stale: the posting text changed after the review. It stays stale until a new rank replaces the verdict, also when a
+// later read brings back the old text (`reviewAgain`).
 export { reviewStale } from './store.mjs';
 
-// The whole place text (`rawLocation`) counts too: a board that drops a second place changes the job, so its old place verdict goes.
+// The whole place text (`rawLocation`) counts too: a board that drops a second place changes the job, so its old verdict is stale.
 // A job with no place text keeps the hash it had before the place text counted.
 export function contentHash(job) {
   return sha([job.title, job.company, job.city, job.region, job.country, job.remote, job.type, job.salary, job.desc, ...(job.rawLocation ? [job.rawLocation] : [])].join('\u0001')).slice(0, 16);
@@ -156,7 +156,6 @@ export function mergeJobs(state, swept, nowIso) {
       Object.assign(existing, { ...j, salary, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, drafts: existing.drafts, statusAt: existing.statusAt, ...kept });
       index(existing);
       if (changed) {
-        delete existing.placeFit;
         if (existing.reviewedHash) existing.reviewAgain = true;
         bump(existing); // new data for this job: a changed posting
       }

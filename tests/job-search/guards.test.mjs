@@ -18,10 +18,10 @@ const J = (...a) => runJobs(home, a);
 const dir = path.join(home, '.tenjin-skills', 'job-search');
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-12-14' }], lessons: [] });
-const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { hosts: ['*'] }, referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
+const profile = (extra = {}) => ({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, ...extra });
 const setProfile = (p) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(p)); store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wantsLib.wantsVersion(p); }); };
 const readProfile = () => JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'));
-const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', placeFit: 'yes', wantsFor: wantsLib.wantsVersion(profile({ applyMode: 'auto_no_new' })), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
+const ready = (over = {}) => mkJob({ status: 'apply_ready', fit: 95, mark: 'fit', action: 'send', wantsFor: wantsLib.wantsVersion(profile({ applyMode: 'auto_no_new' })), sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields: [] }, ...over });
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 
 test('a fill-only rule for "Meta" fills Meta, never Metabase; "Meta Platforms, Inc." waits for the person', () => {
@@ -44,12 +44,13 @@ test('a near match to a fill-only company is not filled with no yes, in an atten
   const s = store.emptyState();
   s.jobs[near.key] = near;
   const o = rule('fill_only', 'Meta');
-  const why = (st, mode = 'attended') => ap.jobFailure({ job: near, state: st, profile: profile({ applyMode: mode === 'attended' ? 'attended' : 'auto_no_new' }), overlay: o, mode, now: NOW });
+  const why = (st, applyMode = 'attended') => { const r = ap.applyNext({ state: st, profile: profile({ applyMode }), overlay: o, now: NOW, batchOpen: true }); return r.handout ? 'goes' : r.queue[0].reason; };
+  ap.recordConsent(s, profile(), NOW);
   assert.equal(why(s), 'no_recorded_yes');
-  assert.equal(why(s, 'unattended'), 'guard_near_match');
+  assert.equal(why(s, 'fill_only'), 'no_recorded_yes');
+  assert.equal(why(s, 'auto_no_new'), 'guard_near_match');
   s.approvals[near.key] = { sheetHash: 'sh1' };
-  assert.notEqual(why(s), 'no_recorded_yes', 'a yes on the exact form lifts it');
-  assert.equal(why(s, 'unattended'), 'guard_near_match', 'an unattended run never takes it');
+  for (const mode of ['attended', 'fill_only', 'auto_no_new']) assert.equal(why(s, mode), 'goes', `${mode}: a yes on the exact form lifts it`);
   assert.equal(ap.guardNearMatch(near, o), true, 'the hold reads no clock: it never expires');
 });
 
@@ -58,10 +59,9 @@ test('"Meta Platforms, Inc." is never applied to without a yes when the person e
   const s = store.emptyState();
   const near = ready({ company: 'Meta Platforms, Inc.' });
   s.jobs[near.key] = near;
-  assert.equal(ap.jobFailure({ job: near, state: s, profile: profile({ applyMode: 'auto_no_new' }), overlay: o, mode: 'unattended', now: NOW }), 'guard_near_match');
-  assert.equal(ap.jobFailure({ job: near, state: s, profile: profile(), overlay: o, mode: 'attended', now: NOW }), 'no_recorded_yes');
+  assert.equal(ap.needsYes(near, profile({ applyMode: 'auto_no_new' }), o, NOW), 'guard_near_match');
   const exact = ready({ company: 'Meta' });
-  assert.equal(ap.jobFailure({ job: exact, state: s, profile: profile(), overlay: o, mode: 'attended', now: NOW }), 'company_excluded', 'no yes lifts an exact exclusion');
+  assert.equal(ap.jobFailure({ job: exact, state: s, profile: profile(), overlay: o, now: NOW }), 'company_excluded', 'no yes lifts an exact exclusion');
   const mail = (employer, unattended) => em.recipientProblem(s, { to: 'a@b.test', employer }, o, profile(), { unattended, now: NOW });
   assert.equal(mail('Meta', false), 'excluded_company');
   assert.equal(mail('Meta Platforms', true), 'near_excluded_company');
@@ -76,7 +76,7 @@ test('upkeep turns each company in the settings into a rule, keeps every name, a
   assert.equal(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()).ok, true);
   const r = J('start', 'status');
   assert.match(JSON.stringify(store.loadState().upkeepSaid || []), /moved the companies you said to skip \(Acme, Meta\)/);
-  assert.equal(readProfile().unattended.excludeCompanies, undefined);
+  assert.equal(readProfile().unattended, undefined);
   const names = ov.loadOverlay().rules.filter((x) => x.effect === 'exclude_company').map((x) => x.value).sort();
   assert.deepEqual(names, ['Acme', 'Meta']);
   assert.deepEqual(ap.consentStatus(store.loadState(), readProfile(), ov.loadOverlay()), { ok: true }, 'automatic sending still runs');
