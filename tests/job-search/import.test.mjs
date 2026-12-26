@@ -65,8 +65,6 @@ test('dedupe: an imported applied job is never applied to again, by link or by c
   assert.equal(may(same).why, 'already_applied');
   assert.equal(may(other).why, 'already_applied');
   assert.notEqual(may(fresh).why, 'already_applied', 'a different title at the same company is a different job');
-  assert.equal(imp.importedBefore(store.loadState(), other), true);
-  assert.equal(imp.importedBefore(store.loadState(), fresh), false);
 });
 
 test('import undo removes exactly that import, and only that', () => {

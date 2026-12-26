@@ -33,7 +33,7 @@ It runs in every apply mode, best jobs first, in sets of 8: a new one starts whe
 
 ## The writer
 
-Give it the printed prompt as it is: no outline, no summary of their voice, no second pass for style. Never draft or shorten a resume. When you show or review a text, check the company, the role, the reason they give for wanting it, and every claim about a result: a feature that reaches many people does not say how many used it. When a personal reason is missing, ask which part of the work they want to do and why.
+Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it names. Let the writer choose the angle and write in one pass. Never draft or shorten a resume. When you show or review a text, check the company, the role, the reason they give for wanting it, and every claim about a result: a feature that reaches many people does not say how many used it. When a personal reason is missing, ask which part of the work they want to do and why.
 
 | Prompt | Its answer goes to |
 | --- | --- |

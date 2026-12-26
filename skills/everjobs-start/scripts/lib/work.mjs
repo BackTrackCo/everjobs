@@ -1,13 +1,11 @@
 import { graph } from './graph.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
-import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
-import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
 import { needOf, roundOfPeriod } from './searchstate.mjs';
@@ -20,8 +18,7 @@ import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
 import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
-import path from 'node:path';
+import { placesOf, readProfile, remoteOf } from './profile.mjs';
 
 export const POST_BATCH = 100;
 // Until the person answers the freelance question, the post reviewer, who reads every post, reports a freelance or contract
@@ -235,11 +232,10 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
   let ranked = null;
   return (j) => above(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
 }
-export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
 // The jobs the skill plans to apply to: a link off the deny list that needs no lookup, above the score floor if set,
-// best fit first, within this period's most (jobs already prepared or waiting for a yes count first; the rest of the room goes to
-// reviewed jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
+// best fit first, within this period's most (the forms begun before take their places first; the rest of the room goes to reviewed
+// jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
@@ -252,7 +248,12 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   if (limit === null) return all;
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);
   const started = all.filter(began);
-  return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - started.length))];
+  // A form an earlier period left with the person takes no place, so it never keeps the next ones from being prepared: a filled one, a parked
+  // one, and, when forms go out on their own, any that waits for the person. One left in this period keeps its place.
+  const start = periodStart(now, frequencyOf(profile));
+  const left = (j) => (profile.applyMode === 'auto_no_new' ? withPerson(state, j, profile, overlay) : Boolean(j.fillReady) || parkedNow(j, profile, overlay));
+  const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
+  return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
 }
 
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
@@ -489,8 +490,9 @@ function workItems(state, overlay, now, profile, opts) {
   return { items, inventory, waits, judgeHint };
 }
 
-// Positions per period (attended): the sheets brought for the person's yes. A sheet already brought stays; new ones
-// come best fit first until the period's count is reached. The rest stay ranked for the next period, none dropped.
+// Positions per period, best fit first; the rest stay ranked for the next period, none dropped. What the person is shown (a sheet for their
+// yes, a page to open) counts when it is brought, and one already brought stays. A form that goes out on its own is not shown, so
+// only what the period may still send limits it.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
 // The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list or an
 // opened page) takes one.
@@ -501,11 +503,12 @@ export function periodRoom(state, profile, overlay, now = Date.now()) {
   return Math.max(0, limit - Object.values(state.jobs).filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= start).length);
 }
 function periodSplit(state, items, profile, overlay, now) {
-  const fresh = items.filter((i) => BRING.includes(i.reason) && !state.jobs[i.key].broughtAt);
-  const room = periodRoom(state, profile, overlay, now);
-  if (room === null) return { bring: fresh.map((i) => i.key), held: [] };
-  const ranked = fresh.sort((a, b) => byMarkThenScore(state.jobs[a.key], state.jobs[b.key])).map((i) => i.key);
-  return { bring: ranked.slice(0, room), held: ranked.slice(room) };
+  const alone = (i) => profile.applyMode === 'auto_no_new' && i.reason === 'apply_ready' && !state.approvals[i.key] && !waitsForPerson(state, profile, i, overlay);
+  const ranked = (list) => list.map((i) => state.jobs[i.key]).sort(byMarkThenScore);
+  const shown = ranked(items.filter((i) => BRING.includes(i.reason) && !alone(i) && !state.jobs[i.key].broughtAt));
+  const own = ranked(items.filter((i) => alone(i) && !inFlight(state.jobs[i.key], now))); // a form that runs has its place already
+  const room = periodRoom(state, profile, overlay, now) ?? Infinity;
+  return { bring: shown.slice(0, room).map((j) => j.key), held: [...shown.slice(room), ...own.slice(sendRoom(state, profile, overlay, now))].map((j) => j.key) };
 }
 
 export function buildWorkList(state, overlay, now = Date.now(), profile = {}, opts = {}) {
@@ -558,7 +561,7 @@ export function markShown(state, keys = null) {
 }
 export function waitingSetRaw(state) {
   const w = {};
-  const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+  const profile = readProfile();
   const overlay = loadOverlay();
   const mode = profile.applyMode; // a fill needs no yes, and nothing is submitted in fill_only or open_only
   const factGroups = collectFacts(state).flatMap(splitByOptions);
@@ -692,7 +695,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
   if ((loadState().contactsPlan || {}).on) updateState((s) => { weeklyContacts(s, overlay, now); });
   let res;
   const compute = (state) => {
-    const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+    const profile = readProfile();
     // The notes of an update, for the person's turn; `J notes seen` marks them seen after the agent says them.
     // `--groups` is the round's own step, also in a woken turn: it prints no update notes and no attended ask.
     const quiet = unattended || groups;

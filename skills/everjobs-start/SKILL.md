@@ -2,7 +2,7 @@
 name: everjobs-start
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads company boards, Hacker News, freelance boards and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job Search
@@ -58,7 +58,7 @@ The person steers by talking. You keep what they want, plan the work and talk to
 
 On a wake or a request, run `J work --commit` (`--unattended` on a wake) and do what the gate of each item says (`gates` holds the text). Say `hint` in one line. `J watch` is always the last call.
 
-- Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Rewrite a refused ingest file, never `sed` it.
+- Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Have the reader assess every stored job before you skip it, even if the title looks wrong. Rewrite a refused ingest file, never `sed` it.
 - **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
 - **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending on your own", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
 - **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages and the pick have no such line.

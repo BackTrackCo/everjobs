@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, tmpHome } from './helpers/env.mjs';
+import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
 // otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
@@ -40,11 +40,31 @@ const result = (j, name = 'round.json') => {
   return file;
 };
 
+// The file breaks long lines, so the two routes are compared on their words.
+const squeeze = (t) => t.replace(/\s+/g, '');
+
+test('the main session gets only the path of the Opus prompt, and the file has every word in lines that the Read tool shows whole', async () => {
+  const j = await fresh('ready', []);
+  const posting = `Build compilers.${' We ship a parser every week and we measure it.'.repeat(200)} Apply by Friday.`;
+  const resume = `Ada built compilers.${' She wrote a register allocator and a linker.'.repeat(200)}`;
+  store.updateState((s) => { s.jobs[j.key].desc = posting; });
+  J('profile', 'set', JSON.stringify({ ...profile, resumeText: resume }));
+  const printed = J('write-prompt', '--round');
+  assert.ok(printed.stdout.length < 1500, `the session reads ${printed.stdout.length} characters`);
+  assert.doesNotMatch(printed.stdout, /register allocator|ship a parser/);
+  const reads = writerReads(printed.json);
+  assert.ok(reads.split('\n').every((l) => l.length < 2000), 'no line that the Read tool cuts');
+  store.updateState((s) => { s.money = { ...s.money, features: ['writing'] }; });
+  const paid = J('write-prompt', '--round').json;
+  assert.equal(paid.writer, 'neon', 'the paid writer\'s tool takes text, so its prompt is printed');
+  assert.equal(squeeze(reads), squeeze(paid.parts[0].prompt));
+});
+
 test('writing off, or Tenjin not ready: J write-prompt --round prints today\'s Opus call, and an unready paid writer says why', async () => {
   const j = await fresh('ready', []);
   const off = J('write-prompt', '--round').json;
   assert.deepEqual([off.writer, off.model, off.description], ['opus', 'opus', 'One writer call for the round']);
-  assert.match(off.prompt, /"map":\[/);
+  assert.match(writerReads(off), /"map": ?\[/);
   assert.equal(off.parts, undefined);
   assert.equal(off.fallback, undefined);
   assert.equal(writing.WRITER_MODEL, 'opus');
@@ -63,7 +83,7 @@ test('writing on and Tenjin ready: writer neon, the same prompt as the Opus call
   const r = J('write-prompt', '--round').json;
   assert.equal(r.writer, 'neon');
   assert.equal(r.parts.length, 1);
-  assert.equal(r.parts[0].prompt, opus.prompt, 'the prompt is the Opus call\'s, so only the writer changes');
+  assert.equal(squeeze(writerReads(opus)), squeeze(r.parts[0].prompt), 'the prompt is the Opus call\'s, so only the writer changes');
   assert.equal(r.parts[0].model, undefined, 'a paid-writer call carries no model field');
   assert.deepEqual(r.parts[0].counts, opus.counts);
   assert.ok(r.parts[0].estimateCents > 0 && r.parts[0].estimateCents <= writing.roundLimitCents());
@@ -94,11 +114,11 @@ test('approved examples and profile facts reach both routes unchanged, and neith
     store.updateState((s) => { s.money.features = []; });
     const opus = J('write-prompt', '--round').json;
     assert.equal(opus.writer, 'opus');
-    assert.equal(opus.prompt, neon.parts[0].prompt);
+    assert.equal(squeeze(writerReads(opus)), squeeze(neon.parts[0].prompt));
     assert.equal(opus.askWritingSample, undefined);
     assert.equal(opus.styleSummaryDue, undefined);
     assert.equal(J('writing', 'sample', 'skip').code, 0);
-    assert.ok(!J('write-prompt', '--round').json.prompt.includes(sample));
+    assert.ok(!writerReads(J('write-prompt', '--round').json).includes(sample));
   } finally { J('writing', 'sample', 'remove'); }
 });
 
@@ -200,7 +220,6 @@ test('a paid writer result goes through J write-result as the Opus result does, 
   const [entry] = s.writing.rounds;
   assert.deepEqual([entry.writer, entry.answers, entry.applications, entry.cents, entry.fallback], ['neon', 1, 1, 24, null]);
   assert.deepEqual(s.paidCalls.map((c) => [c.need, c.cents]), [['writing', 24]], 'the measured month reads it');
-  assert.equal(store.writingWeek(s, Date.now()).neon.cents, 24);
   // the same result as an Opus call goes through the same path
   const j2 = await round(2);
   const o = J('write-result', '--round', '--result', result(j2, 'o.json'), ...partId(home, { prompt: true }));
@@ -262,15 +281,12 @@ test('the scripts only print the paid writer\'s call: nothing under scripts/ mak
   assert.doesNotMatch(jobs, /\bsubagent\(|tools\/call/);
 });
 
-test('the writing ledger keeps the week: who wrote it, what it cost, and Opus rounds that a paid writer would have written', () => {
+test('the writing ledger drops rounds older than 60 days and stays small', () => {
   const s = store.emptyState();
   const NOW = Date.now();
-  store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, NOW - 8 * 86400000);
-  store.recordWriting(s, { writer: 'opus', answers: 4, applications: 2, intros: 2 }, NOW - 2 * 86400000);
-  store.recordWriting(s, { writer: 'neon', answers: 3, applications: 1, intros: 0, cents: 24 }, NOW - 86400000);
-  const w = store.writingWeek(s, NOW);
-  assert.deepEqual(w.opus, { rounds: 1, answers: 4, applications: 2, intros: 2 }, 'a round older than a week is not this week\'s');
-  assert.deepEqual([w.neon.rounds, w.neon.cents], [1, 24]);
+  store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, NOW - 61 * 86400000);
+  store.recordWriting(s, { writer: 'neon', answers: 3, applications: 1, intros: 0, cents: 24 }, NOW);
+  assert.deepEqual(s.writing.rounds.map((r) => r.writer), ['neon']);
   for (let i = 0; i < 400; i++) store.recordWriting(s, { writer: 'opus', answers: 1, applications: 1 }, NOW);
   assert.ok(s.writing.rounds.length <= 300, 'the ledger stays small');
 });

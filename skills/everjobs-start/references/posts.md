@@ -26,4 +26,4 @@ Never make up an employer. When a listing names no client, write the site and th
  "leads":[]}
 ```
 
-`status` must be `fulfilled`, and every post needs an outcome, or the file is refused. Each `job` has its posting. A lead needs no `leads` entry when the batch already shows its handle or email. `salary` is `null` or `{min, max, currency, period}`. When the batch has `freelanceCheck`, do what it says.
+A post without an outcome stays in the queue. The other results are saved. Each `job` has its posting. A lead needs no `leads` entry when the batch already shows its handle or email. `salary` is `null` or `{min, max, currency, period}`. When the batch has `freelanceCheck`, do what it says.

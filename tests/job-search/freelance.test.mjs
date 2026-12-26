@@ -105,7 +105,7 @@ test('ban-risk freelance marketplaces and Reddit stay on neverHosts and never au
   assert.equal(next.queue[0].reason, 'platform_url');
 });
 
-test('HN in the freelance setting reads only the hiring thread: no freelancer thread, a SEEKING WORK comment is dropped, and only mode skips the full-time job stories', async () => {
+test('HN in the freelance setting reads only the hiring thread: no freelancer thread, and only mode skips the full-time job stories', async () => {
   reset();
   const profile = { search: { role: 'software engineer', roleWords: ['engineer', 'react'], place: 'New York', remote: true }, freelance: 'also' };
   const ok = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -125,13 +125,13 @@ test('HN in the freelance setting reads only the hiring thread: no freelancer th
   assert.equal(rAlso.thread, '100');
   assert.equal(rAlso.freelancerThread, undefined);
   assert.deepEqual(queries, ['contract designer', 'contractor go'], 'an entry of two words is one query, with both words');
-  assert.deepEqual(store.loadState().posts.map((p) => p.url).sort(), ['hn:101', 'hn:102'], 'a SEEKING WORK comment is dropped');
+  assert.deepEqual(store.loadState().posts.map((p) => p.url).sort(), ['hn:101', 'hn:102', 'hn:103']);
   assert.equal(hn.cleanWords(Array.from({ length: 14 }, (_, i) => `contract w${i}`)).length, 10, 'the limit on the count of entries holds');
   assert.deepEqual(hn.cleanWords(['contract designer, part-time go']), ['contract designer', 'part-time go']);
 
   reset();
   const rOnly = await hn.runHn({ fetch: f, profile: { ...profile, freelance: 'only' }, state: store.loadState(), now: NOW, words: ['contract designer'] });
-  assert.deepEqual(store.loadState().posts.map((p) => p.url).sort(), ['hn:101', 'hn:102'], 'only mode reads the hiring thread (review judges contract fit)');
+  assert.deepEqual(store.loadState().posts.map((p) => p.url).sort(), ['hn:101', 'hn:102', 'hn:103'], 'only mode reads the hiring thread (review judges contract fit)');
   assert.equal(rOnly.remaining, 0);
   assert.equal(rOnly.done, true);
 });

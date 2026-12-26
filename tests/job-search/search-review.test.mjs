@@ -113,10 +113,8 @@ test('26: screenJob checks only factual missing place (no place named) and leave
   assert.equal(verify.placeMatches, undefined, 'city/country matcher is deleted');
 });
 
-test('27: Hacker News sends every non-empty top-level comment the words matched to review (no word-count prefilter) and keeps the SEEKING WORK fact skip', async () => {
+test('27: Hacker News sends every non-empty top-level comment the words matched to review (no word-count prefilter)', async () => {
   assert.equal(hn.keepPost, undefined, 'content prefilter is deleted');
-  assert.equal(hn.isFreelancerClientPost('SEEKING WORK | Full-stack developer available'), false);
-  assert.equal(hn.isFreelancerClientPost('SEEKING FREELANCER | Senior React dev'), true);
   const fetch = async (url) => {
     if (url.includes('search_by_date')) return { ok: true, status: 200, json: async () => ({ hits: [{ objectID: '555', title: 'Ask HN: Who is hiring?', created_at_i: 1 }] }) };
     return {

@@ -27,7 +27,7 @@ When the person is there, say one line per wave, and show the matches worth thei
 
 Give a finder one or two lines: what to run, and the path of the file you wrote. A limit from the person that every helper must follow goes in `args.rules`.
 
-- **Words for a sweep:** `{"title": [...], "place": [...], "remote": true, "text": [...]}`. `title` is required and ignores hyphens and spaces. With `place`, a job stays when its place has one of the words, or when it is remote and `remote` is true. With only `remote: true`, remote jobs stay. `text` must be in the posting. The index behind a sweep may miss a second location of a job.
+- **Words for a sweep:** `{"title": [...], "place": [...], "remote": true, "text": [...]}`. `title` is required. It matches substrings across spaces and hyphens, so `backend` finds "Back-End" and `sre` also finds "Sales Representative". With `place`, a job stays when its place has one of the words, or when it is remote and `remote` is true. With only `remote: true`, remote jobs stay. `text` must be in the posting. The index behind a sweep may miss a second location of a job.
 - **Companies:** a list of names, or `{"name", "board"}`.
 - **Paid searches:** `[{"tool": "<id from paid.tools>", "input": {"query": "...", "host": "boards", "remote": true, "country": "us", "days": 7}}]`. `host` (a host, a list or `"boards"`) is for `exa-search`, `country` (two letters) for `openwebninja-jsearch`, and `anyapi-upwork-jobs` takes only `query`. Keep queries short: a long JSearch query comes back empty and still costs. A query never names the person: no name, email, phone or handle.
 
