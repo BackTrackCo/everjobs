@@ -120,3 +120,16 @@ test('no_chrome_tools: one reason, one notification, nothing submitted, not coun
   assert.equal(s.held.some((h) => h.reason === 'no_chrome_tools'), false);
   assert.ok(runJobs(home, ['apply', 'next']).json.handout, 'it can be tried again after the person fixes it');
 });
+
+test('a job with a warning is not parked by an unattended round, and goes out after the yes', () => {
+  const j = mkJob({ status: 'apply_ready', fit: 95, placeFit: 'yes', placeFitFor: ['Berlin'], holdWarnings: ['layoff'], sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } });
+  setup([j]);
+  runJobs(home, ['consent', 'record', 'unattended']);
+  testFormSeen(store);
+  open('unattended');
+  assert.equal(runJobs(home, ['apply', 'next', '--unattended']).json.handout, null);
+  runJobs(home, ['ask', 'approval', '--key', j.key]);
+  runJobs(home, ['approve', j.key]);
+  open('attended');
+  assert.equal(runJobs(home, ['apply', 'next']).json.handout?.key, j.key);
+});
