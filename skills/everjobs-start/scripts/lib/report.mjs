@@ -4,7 +4,7 @@ import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore, calledStale, passedCheck } from './store.mjs';
+import { byMarkThenScore, calledStale } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';

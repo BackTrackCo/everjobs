@@ -200,7 +200,6 @@ test('a paid writer result goes through J write-result as the Opus result does, 
   const [entry] = s.writing.rounds;
   assert.deepEqual([entry.writer, entry.answers, entry.applications, entry.cents, entry.fallback], ['neon', 1, 1, 24, null]);
   assert.deepEqual(s.paidCalls.map((c) => [c.need, c.cents]), [['writing', 24]], 'the measured month reads it');
-  assert.equal(store.writingWeek(s, Date.now()).neon.cents, 24);
   // the same result as an Opus call goes through the same path
   const j2 = await round(2);
   const o = J('write-result', '--round', '--result', result(j2, 'o.json'), ...partId(home, { prompt: true }));
@@ -262,15 +261,12 @@ test('the scripts only print the paid writer\'s call: nothing under scripts/ mak
   assert.doesNotMatch(jobs, /\bsubagent\(|tools\/call/);
 });
 
-test('the writing ledger keeps the week: who wrote it, what it cost, and Opus rounds that a paid writer would have written', () => {
+test('the writing ledger drops rounds older than 60 days and stays small', () => {
   const s = store.emptyState();
   const NOW = Date.now();
-  store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, NOW - 8 * 86400000);
-  store.recordWriting(s, { writer: 'opus', answers: 4, applications: 2, intros: 2 }, NOW - 2 * 86400000);
-  store.recordWriting(s, { writer: 'neon', answers: 3, applications: 1, intros: 0, cents: 24 }, NOW - 86400000);
-  const w = store.writingWeek(s, NOW);
-  assert.deepEqual(w.opus, { rounds: 1, answers: 4, applications: 2, intros: 2 }, 'a round older than a week is not this week\'s');
-  assert.deepEqual([w.neon.rounds, w.neon.cents], [1, 24]);
+  store.recordWriting(s, { writer: 'opus', answers: 6, applications: 3, intros: 1 }, NOW - 61 * 86400000);
+  store.recordWriting(s, { writer: 'neon', answers: 3, applications: 1, intros: 0, cents: 24 }, NOW);
+  assert.deepEqual(s.writing.rounds.map((r) => r.writer), ['neon']);
   for (let i = 0; i < 400; i++) store.recordWriting(s, { writer: 'opus', answers: 1, applications: 1 }, NOW);
   assert.ok(s.writing.rounds.length <= 300, 'the ledger stays small');
 });
