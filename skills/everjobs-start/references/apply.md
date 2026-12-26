@@ -35,7 +35,7 @@ The person may answer from their phone and cannot touch Chrome, so every require
 
 ## The browser helper
 
-One Agent `model: "haiku"` per application. Give it gate 8's task with the handout as `J apply next` printed it, never fields from an approval card (the sheet can change after the card). Add no steps: it reads [fill.md](fill.md), and it fills and submits in one pass after the yes. It runs its own `J stop` for what it meets before the click. A page that asks for money or a chat app comes back with its words: when it worries you, record them in a `warn` with `"hold": true` (`J ops`) and wait for the person's yes on that page.
+One Agent `model: "haiku"` per application. Give it gate 8's task with the handout as `J apply next` printed it, never fields from an approval card (the sheet can change after the card). Add no steps: it reads [fill.md](fill.md), and it fills and submits in one pass after the yes. It runs its own `J stop` for what it meets before the click. When the person says yes to a page it did not trust, add their words to the next helper's task.
 
 After the click it only reports. Judge what the page showed, and record it with the `step` of that handout:
 - **It went out:** a clear success state, with or without a receipt number. Run `J ops '[{"op":"transition","key":"<key>","to":"submitted","step":"<step>","confirmation":"<the page's text>"}]'` at once. Say "submitted"; say "confirmed" only on a page or email confirmation. An application recorded as submitted that never passed the last check pauses all sending: say its `say` to the person.

@@ -8,7 +8,7 @@ Your task holds one of these. Pass lists on stdin (`-`).
 
 ## Read the form
 
-Run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even a short one that only reads: to look at one field, use `read_page`. The script lists every field with its `id`, `label`, `required`, `type`, `options` and current `value`. Hand its list in as it is, without the controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups.
+Read the page (`get_page_text`). Then run the whole text of `read-form.js` (next to this file), word for word, with `javascript_tool`. Run no other script on the page, not even one that only reads: to look at one field, use `read_page`. The script lists every field with its `id`, `label`, `required`, `type`, `options` and current `value`. Hand its list in as it is, without controls that are no part of the application, such as the site's search box. Code joins a text in pieces and options in groups.
 
 The script does not see everything. Use `read_page` for a dropdown that loads its options when opened, the parts of a date and a form in a frame from another site, `get_page_text` for a text that is cut or shows `[BLOCKED` or `[TRUNCATED`, and a screenshot for the star beside a label. Never guess: leave out an `id` the page does not have, and leave out `required` when you could not see whether the field is marked. If you cannot read the whole form, stop with `--kind no_apply`.
 
@@ -47,7 +47,7 @@ A handout with `fromFilled` is filled already, in `tab`: do step 1 there, change
 `J stop <key> --step <step> --kind <kind>` (no `--step` on a first read), then return.
 - Gates 3, 6 and 8 name the kinds. A redirect to a host that is not in `hosts` is `no_apply`; Chrome that stops answering is `chrome_disconnected`.
 - **Bot check:** never touch it. Before the fill: `--kind captcha`, with `--url <that page>` when a first read followed a link. Once the form is filled, also at submit: add `--filled` and leave the tab open.
-- **A page that asks for money, or wants to move to WhatsApp or Telegram:** fill and upload nothing, run no stop, and return its words.
+- **A page you do not trust:** fill nothing. `<kind>` is your reason, as `asks_for_money`. Return its words.
 
 After the click record nothing else yourself.
 
