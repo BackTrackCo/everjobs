@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Before a saved job is brought, the model checks whether it is still worth applying to, from what its board says today. A stale job leaves the list and comes back when its posting changes, when its board lists it again, or when you ask. One you picked or said yes to is named in the report with the reason. No age limit removes a job. A form that is being filled, or may be out, is left alone. A closed application page now takes the job out too.
+- A saved job leaves the list when its board no longer lists it or its application page says it is closed. A board that could not be read removes nothing. It comes back when its board lists it again, or when you ask. One you picked or said yes to is named in the report with the reason. A form that is being filled, or may be out, is left alone.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.

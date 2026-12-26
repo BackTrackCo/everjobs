@@ -52,7 +52,7 @@ export const NOTES = [
     'I still apply in sets of 8, best first.',
   ] },
   { id: 12, lines: [
-    'Before I bring you a saved job, I now check whether it is still worth applying to, and I take it out if it is closed or out of date. If you picked it or said yes to it, I tell you why, and it comes back when you ask for it.',
+    'Before I bring you a saved job, I now check that its board still lists it, and I take it out if it is closed. If you picked it or said yes to it, I tell you why, and it comes back when you ask for it.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
