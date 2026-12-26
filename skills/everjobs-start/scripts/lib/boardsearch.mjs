@@ -326,7 +326,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 
 // ---- what a board says about the saved jobs ------------------------------------------------------------------------------------
 // Listed, not listed, or the board could not be read. It changes no status, score or hash. A failed or empty read is `unread`, never
-// `not_listed` (fetchBoard gives both as not ok). work.mjs takeOutUnlisted applies it.
+// `not_listed` (fetchBoard gives both as not ok), and so is a job absent from a `partial` read. work.mjs takeOutUnlisted applies it.
 // Every board link of one posting: the employer's posting, the job's own board, and the other links it was saved under.
 export function boardRefsOf(job) {
   const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
@@ -351,7 +351,7 @@ export function savedOnBoards(state) {
 // "not listed" by one of them.
 function factsOf(b, res, saved) {
   const listed = new Set((res.ok ? res.jobs : []).map((j) => String(j.sourceId).toLowerCase()));
-  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && oneBoard ? 'not_listed' : 'unread' }));
+  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && !res.partial && oneBoard ? 'not_listed' : 'unread' }));
 }
 // `listed` is what the last good read said. A job that was off its board and is on it again is counted in `relisted`: that is news for a
 // job that was taken out (work.mjs inputsHash). It also ends the person's `anyway` (work.mjs comeBack).

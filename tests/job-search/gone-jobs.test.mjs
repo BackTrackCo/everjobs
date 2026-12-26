@@ -11,6 +11,7 @@ const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const prep = await import(`${S}prepare.mjs`);
 const boards = await import(`${S}boardsearch.mjs`);
+const { fetchBoard } = await import(`${S}boards.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 // `J` with the boards served from `map`.
@@ -197,4 +198,21 @@ test('in a new period no job is offered or handed out before the board check; a 
   const card = J('ask', 'approve');
   assert.ok(card.stdout.includes('Co2') && !card.stdout.includes('Co1'), card.stdout);
   assert.equal(J('ask', 'approval', '--key', key(1)).json.why, 'gone');
+});
+
+const odd = () => fakeFetch({ [api()]: { jobs: [null, { title: 'no id' }, ...listing('acme', 2, 3).jobs] } });
+
+test('the search keeps the usable jobs of a board with odd entries', async () => {
+  const r = await fetchBoard({ ats: 'greenhouse', token: 'acme' }, odd());
+  assert.deepEqual([r.ok, r.partial, r.jobs.map((j) => j.sourceId)], [true, true, ['2', '3']]);
+  assert.equal((await fetchBoard({ ats: 'greenhouse', token: 'acme' }, fakeFetch(board(2)))).partial, undefined);
+});
+
+test('a partial read never takes a job out, and still records the one it lists', async () => {
+  const profile = reset([saved(1), saved(2)]);
+  assert.deepEqual(await read(profile, [key(1), key(2)], odd()), []);
+  assert.deepEqual([job(1).boardSays.says, job(1).left, job(2).boardSays.says], ['unread', undefined, 'listed']);
+  await boards.runBoxSweep({ state: store.loadState(), profile, overlay: empty, words: { title: ['Engineer'] }, fetch: odd(), only: [{ name: 'Acme', ats: 'greenhouse', token: 'acme' }], onBatch: (part) => store.updateState((s) => { boards.persistBox(s, part); }) });
+  assert.deepEqual([job(1).boardSays.says, job(2).boardSays.says], ['unread', 'listed']);
+  assert.ok(Object.values(store.loadState().jobs).some((j) => j.sourceId === '3'), 'the search stored the other job of that board');
 });

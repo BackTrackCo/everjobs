@@ -282,7 +282,7 @@ export function normalizeBoard(ats, json, entry) {
   throw new Error(`unsupported ats: ${ats}`);
 }
 
-// Fetch one board. Returns {ok, jobs} or {ok:false, reason}.
+// Fetch one board. Returns {ok, jobs, partial?} or {ok:false, reason}.
 export async function fetchBoard(entry, fetchImpl) {
   let res;
   try {
@@ -298,13 +298,14 @@ export async function fetchBoard(entry, fetchImpl) {
   } catch {
     return { ok: false, reason: 'not json' };
   }
-  // Valid JSON of another shape is no read of the board: every entry of its job list is a job with an id.
-  const list = entry.ats === 'lever' ? json : json?.jobs;
-  if (Array.isArray(list) ? !list.every((j) => j?.id) : list) return { ok: false, reason: 'unexpected shape' };
-  if (!list) return { ok: false, reason: 'no postings returned' };
-  const jobs = normalizeBoard(entry.ats, json, entry);
+  // Valid JSON of another shape is no read of the board. An entry that is no job with an id is left out, and the read says `partial`:
+  // the board may list more jobs than the ones given.
+  const list = (entry.ats === 'lever' ? json : json?.jobs) || [];
+  if (!Array.isArray(list)) return { ok: false, reason: 'unexpected shape' };
+  const usable = list.filter((j) => j?.id);
+  const jobs = normalizeBoard(entry.ats, entry.ats === 'lever' ? usable : { jobs: usable }, entry);
   if (!jobs.length) return { ok: false, reason: 'no postings returned' };
-  return { ok: true, jobs };
+  return { ok: true, jobs, ...(usable.length < list.length ? { partial: true } : {}) };
 }
 
 export { normalizeUrl };
