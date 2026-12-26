@@ -20,6 +20,8 @@
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
 - Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words, says which one it took, and asks only when it is unclear.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
+- When you start the skill, it reads its own guide files without asking you.
+- A form page that the skill does not trust, such as one that asks for money, stops that job, and you are told why.
 
 ## 0.1.0
 
