@@ -390,9 +390,9 @@ test('a form the site refused stays held through an unrelated edit and a rebuild
   J('batch', 'open', '--unattended');
   const [first] = handouts();
   assert.equal(lastCheck(home, a.key, first.sheetHash).json.ok, true);
-  // The page refuses the click and names the location. The stop kind is the one step 6 of the guide gives for that.
-  const step6 = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('6. **Outcome:**')[1];
-  const [, kind] = /`J stop <key> --step <step> --kind (\w+) --not-sent /.exec(step6);
+  // The page refuses the click and names the location. The stop kind is the one the guide gives for that.
+  const refused = fs.readFileSync(new URL('../../skills/everjobs-start/references/apply.md', import.meta.url), 'utf8').split('**It did not go out:**')[1];
+  const [, kind] = /`J stop <key> --step <step> --kind (\w+) --not-sent /.exec(refused);
   J('stop', a.key, '--step', first.step, '--kind', kind, '--not-sent', 'Please choose a location');
   assert.deepEqual([job().mayAt, job().parked.reasons], [null, ['fill_problem']], 'it surely did not go out, so it is no unknown outcome');
   // Too early: the unattended batch is still open, so the corrected list is refused and nothing changes.
