@@ -70,15 +70,6 @@ export function boardTarget(links, hosts = ['greenhouse', 'lever', 'ashby']) {
   return null;
 }
 
-// A careers link the person pastes. Code reads the system and the token.
-// Returns {ats, region, token, jobId} or {needsBoard: true} (a page with only ?gh_jid=) or null.
-export function parseCareersUrl(raw) {
-  const p = parseBoardUrl(raw);
-  if (!p) return null;
-  if (!p.token || !/^[A-Za-z0-9._-]+$/.test(p.token)) return { needsBoard: true, ats: p.ats, jobId: p.jobId };
-  return p;
-}
-
 // Normalizers -----------------------------------------------------------
 // The board text the state keeps: the whole posting, as the source gave it, so the check reads all of it (owner decision). The check
 // reads it from a file (`J review show`), so its length is not bound by what one tool result shows. A job that ends (skipped, closed)

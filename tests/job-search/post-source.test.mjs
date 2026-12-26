@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fakeFetch, tmpHome } from './helpers/env.mjs';
 
-// A job made from a post carries the post's own text, and a person who offers their own services is no job offer.
+// A job made from a post carries the post's own text.
 tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -53,14 +53,11 @@ test('a posting gets the text of its own post only when that post has the outcom
   assert.ok(other && other.desc === 'A short line from the model.', 'a posting that names a post with no job outcome gets none');
 });
 
-test('a post where a person offers their own services is removed before the post review; a client post is kept', async () => {
-  for (const t of ['[FOR HIRE] Freelance 3D Design Generalist Hey! I am a 3D generalist', 'Hire a Golang Developer: Senior Go Engineer. I write Go for the parts of a system', '@jayesh Hi Jayesh, freelance product designer here, 15+ yrs UX/UI', 'I am a freelance software developer and I open my DMs', 'Hi everyone! I am currently looking for new opportunities as a Visual Designer', 'Available for new projects. My portfolio: example.test']) assert.equal(info.isOwnServices(t), true, t);
-  for (const t of ['We are hiring a freelance product designer for 3 months', 'Looking for a freelance Go developer, contract, remote. DM me', 'Our client needs a contractor. [For hire] was in the last post of this thread, and we are hiring', 'Senior backend engineer, contract role, apply at https://jobs.example.test/1']) assert.equal(info.isOwnServices(t), false, t);
+test('code drops no post for its words: the post review reads each one and judges it', async () => {
   reset();
   const out = await run({ need: 'web_search', status: 'fulfilled', query: { role: 'x', place: '', remote: true, since: null }, results: [
     { url: 'https://x.com/jane/status/1', title: '', snippet: 'I\'m a freelance product designer. My portfolio and rates.', author: 'jane' },
-    { url: 'https://x.com/acme/status/2', title: '', snippet: 'We are hiring a contract product designer for a fintech app.', author: 'acme' },
+    { url: 'https://x.com/cara/status/2', title: '', snippet: 'Contract React dev needed, 3 months, remote. My DMs are open.', author: 'cara' },
   ] });
-  assert.equal(out.posts, 1, 'only the client post is queued');
-  assert.equal(store.loadState().posts[0].url, 'https://x.com/acme/status/2');
+  assert.equal(out.posts, 2);
 });
