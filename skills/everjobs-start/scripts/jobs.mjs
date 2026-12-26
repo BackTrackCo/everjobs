@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, comeBack, takeOut, takeOutUnlisted, takenOutLine, untoldTakenOut } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, comeBack, formMayBeOut, takeOut, takeOutUnlisted, takenOutLine, untoldTakenOut } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -2305,7 +2305,9 @@ const commands = {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
-      const due = boardCheckFirst();
+      // A form that is filled or may be out is left alone by the board check, so it is never held for it.
+      const asked = loadState().jobs[flags.key];
+      const due = asked && formMayBeOut(asked) ? null : boardCheckFirst();
       if (due) return out(due, 4);
       const job = loadState().jobs[flags.key];
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);

@@ -216,3 +216,18 @@ test('a partial read never takes a job out, and still records the one it lists',
   assert.deepEqual([job(1).boardSays.says, job(2).boardSays.says], ['unread', 'listed']);
   assert.ok(Object.values(store.loadState().jobs).some((j) => j.sourceId === '3'), 'the search stored the other job of that board');
 });
+
+test('in a new period the board check holds no command for a form that is filled or may be out', async () => {
+  const profile = reset([1, 2, 3].map((n) => saved(n, { firstSeen: new Date().toISOString() })));
+  await prep.prepareInCode({ fetch: null, profile });
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) j.firstSeen = ago(200); handOut(s, key(1)); handOut(s, key(2)); s.jobs[key(2)].mayAt = ago(0); });
+  const stop = (n, kind) => J('stop', key(n), '--kind', kind, '--filled', '--step', job(n).inFlight.step);
+  assert.deepEqual([stop(1, 'captcha').json.fillReady, stop(2, 'email_code').json.parked], ['captcha', 'sent_unknown']);
+  assert.equal(J('ask', 'approval', '--key', key(3)).json.why, 'work_first', 'the third job is not filled');
+  assert.equal(J('ask', 'approval', '--key', key(1)).json.why, 'captcha');
+  assert.equal(J('ask', 'approval', '--key', key(2)).json.why, 'email_code');
+  assert.deepEqual(await read(profile, [1, 2].map((n) => key(n)), fakeFetch(board(9))), [key(3)], 'only the unfilled one leaves');
+  assert.equal(J('submitted', key(1)).code, 0);
+  assert.equal(J('unpark', key(2)).code, 0);
+  assert.deepEqual([job(1).status, job(2).left], ['submitted', undefined]);
+});
