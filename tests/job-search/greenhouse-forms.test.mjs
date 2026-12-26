@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, byLabelSheet, fixture, idOf, mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
+import { FIX, byLabelSheet, fixture, idOf, mkJob, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 
 // Real Greenhouse forms (questions=true, trimmed) through the sheet: what a live form needs the person for, and what it does not.
 const home = tmpHome();
@@ -181,7 +181,7 @@ test('a job whose writer answer never reads is never stopped: it stays due, the 
   const list = work.buildWorkList(st, { rules: [], lessons: [] }, Date.now(), readProfile());
   assert.equal(list.items.find((i) => i.key === j.key).reason, 'prepare_due');
   assert.equal(list.inventory.some((i) => i.key === j.key && i.stopped), false);
-  assert.match(J('write-prompt', '--round').json.prompt, /samsara\/jobs\/3/, 'the next round\'s writer call takes it');
+  assert.match(writerReads(J('write-prompt', '--round').json), /samsara\/jobs\/3/, 'the next round\'s writer call takes it');
   assert.match(report.renderReport(st, { rules: [], lessons: [] }, { profile: readProfile(), short: true }), /Samsara.*\| being prepared: its answers are not written yet/);
 });
 
