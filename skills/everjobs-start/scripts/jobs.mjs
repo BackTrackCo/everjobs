@@ -35,7 +35,7 @@ import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
+import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, placeOf, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -387,6 +387,9 @@ const formsAgain = () => {
   const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && formStale(j, readProfile())).map((j) => j.company);
   return { ...(keys.length ? { readAgain: keys, next: READ_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_ANSWER}` } : {}) };
 };
+
+// The open jobs they picked or said yes to, and what they said: a new note changes none of them.
+const theirPicks = (state) => Object.values(state.jobs).filter((j) => ['prepare', 'send'].includes(j.keptFor) && !graph().terminal.includes(j.status)).map((j) => ({ key: j.key, company: j.company, title: j.title, place: placeOf(j), said: hasYes(state, j) ? 'yes' : j.keptFor }));
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
@@ -800,7 +803,9 @@ const commands = {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
       if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
       const saved = setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants);
-      return out({ ...saved, ...formsAgain() });
+      const again = formsAgain();
+      const picks = saved.wantsChanged ? theirPicks(loadState()) : [];
+      return out({ ...saved, ...again, ...(picks.length ? { theirPicks: picks } : {}) });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
@@ -1094,8 +1099,7 @@ const commands = {
           if (j && (j.status === 'submitted' || inLedger(s, j))) { sent.push(k); continue; }
           (j && (j.inFlight || j.mayAt) ? running : revoked).push(k);
           delete s.approvals[k];
-          if (j) Object.assign(j, { keptFor: wantsForm(j) ? 'prepare' : actionOf(j), saidFor: wantsVersion(profile) });
-          if (j) { j.fillOnly = false; j.inFlight = null; bump(j); }
+          if (j) { j.keptFor = wantsForm(j) ? 'prepare' : actionOf(j); j.fillOnly = false; j.inFlight = null; bump(j); }
         }
         if (skip !== undefined) {
           // the graph has no step from apply_ready to skipped: a ready job goes back to prepared first
@@ -1191,7 +1195,7 @@ const commands = {
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
     if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
     // `changed`: the person changed an answer after the page first showed it. The offer to send on their own counts only yeses with none.
-    const res = applyOps(list.map((key) => ({ op: 'approve', key, saidFor: wantsVersion(readProfile()), sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
+    const res = applyOps(list.map((key) => ({ op: 'approve', key, sheetHash: st.jobs[key].sheet.hash, changed: changedSinceShown(st.jobs[key]) })));
     // "Submit it now" on a filled form: the yes above, for the unchanged sheet hash, lifts fill-only for that job; `J may-submit` checks it and
     // the browser subagent presses submit, filling again first (in one pass) when the tab was closed or the form lost its values.
     if (flags['submit-now'] === true) {
@@ -3031,7 +3035,7 @@ const commands = {
     if (Boolean(keys.length) === none || (flags.for !== undefined && !['send', 'prepare'].includes(flags.for))) return out({ error: 'keep <key...> [--for send|prepare] | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for, profile });
+      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });

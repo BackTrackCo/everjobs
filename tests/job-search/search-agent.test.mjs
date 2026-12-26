@@ -48,14 +48,17 @@ const rule = (value) => ({ rules: [{ id: 'r1', effect: 'period_max', value }], l
 const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); return f; };
 
 // ---- the need of a round ------------------------------------------------------------------------------------------------------
-test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size, 20 and then 5 a day', () => {
+test('the need is the number for the period less the jobs on hand, by the check\'s answer and not its score; with no number it is the recommended size, 20 and then 5 a day', () => {
   reset();
   const st = store.loadState();
   assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, byAction: {}, need: 20 });
   for (let i = 0; i < 5; i++) { const j = job({ mark: 'fit', fit: 80, status: 'reviewed' }); st.jobs[j.key] = j; }
-  const k = job({ mark: 'possible', fit: 60, status: 'reviewed' }); st.jobs[k.key] = k;
+  const n = job({ mark: 'fit', fit: 90, action: 'skip', status: 'reviewed' }); st.jobs[n.key] = n;
   const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, byAction: {}, need: 15 }, 'a possible job and a submitted job do not wait');
+  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, byAction: {}, need: 15 }, 'a job that is not for them and a submitted job do not count');
+  const k = job({ mark: 'possible', fit: 60, action: 'show', status: 'reviewed' }); st.jobs[k.key] = k;
+  assert.equal(ss.needOf(st, profile, rule(20), NOW).need, 14, 'a low score that they want to see counts');
+  delete st.jobs[k.key];
   assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
   // no number: 20 in the first period (no search before it), then 5 for each round
   assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 20, sizeFrom: 'recommended', fitWaiting: 5, byAction: {}, need: 15 });

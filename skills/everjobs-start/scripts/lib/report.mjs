@@ -126,7 +126,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   return L.join(' ');
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
-const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
+export const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
 const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from}${f.notRead ? '; I could not read this box back, so check it if it matters' : ''})`);
@@ -168,9 +168,7 @@ function toSeeLines(state, profile, since) {
   const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !j.fillReady && !j.unknownSend && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
-  const off = Object.values(state.jobs).filter((j) => ['shortlisted', 'prepared', 'apply_ready'].includes(j.status) && actionOf(j) === 'skip' && !(since && Date.parse(j.actionAt) < Date.parse(since)));
   return [
-    ...(off.length ? ['', `No longer applying to: ${off.map((j) => `${j.company}, ${j.title} (${j.fitLine})`).join('; ')}.`] : []),
     ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}: ${j.fitLine} | ${j.url}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
     ...(old ? ['', `${old} more from earlier ${old === 1 ? 'is' : 'are'} still in your list. Say "show them" to see them again.`] : []),
   ];

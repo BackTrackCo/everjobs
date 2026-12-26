@@ -146,38 +146,32 @@ test('a yes sends the form as it is, in every mode and with nobody in the chat; 
   }
 });
 
-test('newer words count more than an older yes: the form waits for the new read, and stays in when they no longer want it sent', async () => {
+test('a yes stands through newer words: the form waits for the new read, then goes and the report says so, until they take it back', async () => {
   for (const mode of ['attended', 'auto_no_new']) {
     const { key, goes } = await filledForm(mode);
     const yes = () => { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); };
     say('Show me every application before you send it.');
     assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
     yes();
-    for (const [note, action, out] of [['Show me every application first. No agencies.', 'prepare', true], ['Just show me Toronto.', 'show', false], ['No Toronto.', 'skip', false]]) {
+    for (const [note, action] of [['Show me every application first. No agencies.', 'prepare'], ['Just show me Toronto.', 'show'], ['No Toronto.', 'skip']]) {
       say(note);
       assert.equal(goes(), false, `${mode}: waits for the read of "${note}"`);
       assert.doesNotMatch(J('report').stdout, /approved, applying next/);
       assert.equal(answer(key, show(key), { action, line: 'Toronto' }).code, 0);
-      assert.equal(goes(), out, `${mode}: ${action}`);
+      const report = J('report').stdout;
+      assert.match(report, /Planned to apply to \(1\)\n.*approved, applying next/, `${mode}: ${action}`);
+      assert.doesNotMatch(report, /For you to look at/);
+      assert.equal(goes(), true, `${mode}: ${action}`);
     }
-    say('Toronto too, and show me every application before you send it.');
-    assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
-    assert.equal(goes(), false, `${mode}: a yes that ended does not come back`);
-    // a yes after the newer words is about this one form: once those are read, it goes
-    say('Just show me Toronto again.');
-    yes();
-    assert.equal(answer(key, show(key), { action: 'show', line: 'Toronto' }).code, 0);
-    assert.equal(goes(), true, mode);
     assert.equal(J('keep', key, '--for', 'prepare').code, 0);
     assert.equal(goes(), false, `${mode}: "let me see it first" takes the yes back`);
-    // the posting becomes one their words refuse: the yes was for the posting as it was
     yes();
     assert.equal(goes(), true, mode);
-    store.updateState((s) => { s.jobs[key].hash = `moved-${mode}`; });
-    assert.equal(answer(key, show(key), { action: 'skip', line: 'moved to Ottawa' }).code, 0);
+    assert.equal(J('approve', key, '--withdraw').code, 0);
     assert.equal(goes(), false, mode);
   }
 });
+
 
 test('a yes to one form is for that form: when an answer on it changes, an older "send it" does not count again', async () => {
   const { key, goes } = await filledForm();
@@ -220,7 +214,7 @@ test('a yes taken back stays taken back, also when they only wanted to see the j
   assert.equal(goes(), false);
 });
 
-test('turning on sending automatically is no word about a job: a yes and a pick from before it still count after the new read', async () => {
+test('they turn on sending automatically: a yes from before goes out, a pick of a job they would look at first is asked about, and neither leaves the plan', async () => {
   for (const said of ['yes', 'pick']) {
     const { key, goes } = await filledForm('attended');
     say('Backend roles.');
@@ -230,24 +224,37 @@ test('turning on sending automatically is no word about a job: a yes and a pick 
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), applyMode: 'auto_no_new' }));
     assert.equal(goes(), false, `${said}: the job is read again first`);
     assert.equal(answer(key, show(key), { fit: 60, action: 'show', line: 'a small doubt' }).code, 0);
+    assert.equal(goes(), said === 'yes', said);
+    assert.match(J('report').stdout, said === 'yes' ? /approved, applying next/ : /waiting for your yes/);
+  }
+});
+
+
+test('a posting that becomes one they refuse ends their yes or their pick: the job goes back to their list with the reason, named once', async () => {
+  for (const said of ['yes', 'pick']) {
+    const { key, goes } = await filledForm();
+    say('Backend roles in Toronto.');
+    assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+    if (said === 'yes') { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); } else assert.equal(J('keep', key, '--for', 'send').code, 0);
+    assert.equal(goes(), true, said);
+    J('report');
+    store.updateState((s) => { s.jobs[key].hash = 'moved'; });
+    assert.equal(goes(), false, `${said}: the job is read again first`);
+    assert.equal(answer(key, show(key), { action: 'skip', line: 'place: US only now' }).code, 0);
+    assert.equal(goes(), false, said);
+    const line = /For you to look at \(1\)\n- .*place: US only now/;
+    assert.match(J('report').stdout, line);
+    assert.doesNotMatch(J('report').stdout, line);
+    assert.match(J('report', '--all').stdout, line);
+    // a later read does not send it: only their word does
+    say('Backend roles in Toronto or the US.');
+    assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
+    assert.equal(goes(), false, said);
+    assert.equal(J('keep', key, '--for', 'send').code, 0);
     assert.equal(goes(), true, said);
   }
 });
 
-test('a form they said yes to that a later read rules out: the report says so once, with the reason', async () => {
-  const { key } = await filledForm('attended');
-  say('Backend roles in Toronto.');
-  assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
-  J('ask', 'approval', '--key', key);
-  assert.equal(J('approve', key).code, 0);
-  J('report');
-  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
-  assert.equal(answer(key, show(key), { action: 'skip', line: 'place: US only now' }).code, 0);
-  const line = /No longer applying to: .*\(place: US only now\)/;
-  assert.match(J('report').stdout, line);
-  assert.doesNotMatch(J('report').stdout, line);
-  assert.match(J('report', '--all').stdout, line);
-});
 
 test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
   const { key, goes } = await filledForm();
@@ -282,43 +289,54 @@ test('a form they submit themselves is not filled for a job they only want to se
   assert.doesNotMatch(J('report').stdout, /For you to look at|still in your list/);
 });
 
-test('what they say after a pick counts more than the pick; a new pick counts again', async () => {
+test('a pick stands through newer words, and the one who saves the note is told what they said yes to or picked', async () => {
   const { key, goes } = await filledForm();
-  assert.equal(J('keep', key).code, 0);
-  assert.equal(goes(), true);
-  say('Anywhere is fine.');
-  assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
-  assert.equal(goes(), true);
-  say('Just show me jobs in New York from now on.');
-  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  const saved = (note, wants = 'changed') => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); return J('prefs', 'set', '--file', f, '--wants', wants).json.theirPicks; };
+  assert.equal(saved('Toronto.'), undefined, 'they said nothing about a job yet');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'a small doubt' }).code, 0);
   assert.equal(goes(), false);
-  J('report');
   assert.equal(J('keep', key).code, 0);
   assert.equal(goes(), true);
-  say('Send nothing on your own from now on. Just show me jobs.');
-  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
-  assert.equal(goes(), false, 'the same answer to newer words ends the pick too');
-  assert.match(J('report').stdout, /For you to look at \(1\)/, 'and the report names the job again');
-  assert.equal(J('keep', key).code, 0);
+  const { company, title } = job(key);
+  const mine = (said) => [{ key, company, title, place: 'Berlin', said }];
+  assert.deepEqual(saved('Toronto. No agencies.'), mine('send'));
+  assert.equal(answer(key, show(key), { action: 'skip', line: 'company: agency' }).code, 0);
   assert.equal(goes(), true);
-  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
-  assert.equal(answer(key, show(key), { action: 'skip', line: 'moved to Ottawa' }).code, 0);
-  assert.equal(goes(), false, 'the pick was for the posting as it was');
-  // a pick made while a read is due is the newer word: it stands with that answer
-  say('Just show me jobs in New York and Boston.');
-  assert.equal(J('keep', key).code, 0);
-  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
-  assert.equal(goes(), true);
-  assert.equal(J('keep', key, '--for', 'prepare').code, 0);
-  say('Apply automatically in New York.');
-  assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
-  assert.equal(goes(), false, 'they asked to see this one first');
-  assert.equal(J('keep', key, '--for', 'send').code, 0);
-  assert.equal(goes(), true);
-  say('No crypto at all.');
-  assert.equal(answer(key, show(key), { action: 'skip', line: 'crypto' }).code, 0);
-  assert.equal(goes(), false);
+  assert.match(J('report').stdout, /Planned to apply to \(1\)/);
+  assert.equal(saved('Toronto, and no agencies.', 'same'), undefined, 'no want changed');
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  assert.deepEqual(saved('Toronto. No agencies. No crypto.'), mine('yes'));
+  assert.equal(J('approve', key, '--withdraw', '--skip', 'an agency').code, 0);
+  assert.equal(saved('Toronto. No agencies, crypto or gambling.'), undefined);
 });
+
+test('a pick with no word on how keeps to the note as it was: a kind of job they look at first is asked about, whatever a later read says', async () => {
+  const { key, goes } = await filledForm();
+  say('Show me Series A applications before you send them.');
+  assert.equal(answer(key, show(key), { action: 'prepare', line: 'Series A' }).code, 0);
+  assert.equal(J('keep', key).code, 0);
+  for (const action of ['skip', 'show', 'send']) {
+    say(`Series A first. ${action}`);
+    assert.equal(answer(key, show(key), { action, line: 'Series A' }).code, 0);
+    assert.equal(goes(), false, action);
+  }
+  assert.match(J('report').stdout, /waiting for your yes/);
+});
+
+test('a yes and a pick saved by an older version stand after the first read too', async () => {
+  for (const [name, put, out] of [['yes', (s, j) => { s.approvals[j.key] = { sheetHash: 'h' }; }, true], ['pick', (s, j) => { j.kept = true; }, true], ['pick of a kind they look at first', (s, j) => { j.kept = true; }, false]]) {
+    const { key, goes } = await filledForm();
+    store.updateState((s) => { Object.assign(s.jobs[key], { action: undefined, wantsFor: 'older' }); put(s, s.jobs[key]); });
+    assert.equal(goes(), false, `${name}: read once first`);
+    assert.equal(answer(key, show(key), { action: out ? 'show' : 'prepare', line: 'Toronto' }).code, 0);
+    assert.equal(goes(), out, name);
+    say(`Toronto. ${name}`);
+    assert.equal(answer(key, show(key), { action: 'skip', line: 'Toronto' }).code, 0);
+    assert.equal(goes(), out, name);
+  }
+});
+
 
 test('a warning from the live page holds the form through every later read, also when a reader used the same words; a reader\'s own hold ends with its next answer', async () => {
   const warn = (key, warning) => ({ op: 'warn', key, warning, hold: true });

@@ -13,12 +13,10 @@ export const SCHEMA_VERSION = 1;
 // "leave it" record compare versions, never clocks.
 export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
-// The judge gives a number from 0 to 100 and code makes the mark from it, here and nowhere else: at or over the upper line `fit` (the person would
-// apply), at or over the lower line `possible` (a doubt is left, named in the line), under it null (the job is skipped, with the line as its
-// reason). The lines are in graph.json and nothing else moves them. The number orders jobs inside a mark: every list shows fit jobs, then possible
-// ones. It decides nothing about what happens to a job: that is the reader's action.
+// The reader gives a number from 0 to 100, which only ranks the jobs. Code makes the mark that a list shows from it, here and nowhere else: `fit` at or
+// over the line in graph.json, else `possible`. Neither decides what happens to a job: that is the reader's action.
 export const MARKS = ['fit', 'possible'];
-export const markOf = (number) => { const j = graph().judge; return number >= j.fit ? 'fit' : number >= j.possible ? 'possible' : null; };
+export const markOf = (number) => (number >= graph().judge.fit ? 'fit' : 'possible');
 const markOrder = (j) => (j.mark === 'possible' ? 1 : 0);
 export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?? -1) - (a.fit ?? -1);
 // A job that passed the check: it was reviewed (or went on) and the check kept it as fit or possible. Intros and emails go only to
@@ -208,8 +206,6 @@ const addTo = (list, warning) => [...new Set([...(list || []), String(warning).s
 
 // What the reader can say about a job: not for this person, in the list only, its form written for their yes, or out with no yes.
 export const ACTIONS = ['skip', 'show', 'prepare', 'send'];
-// Two versions of the wants (wants.mjs) with the same words: how they apply, after the dot, is no word about a job.
-export const sameWords = (a, b) => String(a).split('.')[0] === String(b).split('.')[0];
 export function applyOp(state, op, { byReader = false } = {}) {
   const g = graph();
   if (!op || !g.ops.includes(op.op)) throw new Error(`unknown op: ${op && op.op}`);
@@ -224,7 +220,7 @@ export function applyOp(state, op, { byReader = false } = {}) {
       // What to do with the job is the reader's answer from the person's words, never the score: a stretch they asked for stays, a strong match
       // they refused goes. A rank with no action decides nothing, so it is refused and the job stays due.
       if (!ACTIONS.includes(op.action)) throw new Error(`rank of ${op.key} needs an action: one of ${ACTIONS.join(', ')}`);
-      const mark = op.action === 'skip' && job.status === 'new' ? null : markOf(op.fit) || 'possible';
+      const mark = op.action === 'skip' && job.status === 'new' ? null : markOf(op.fit);
       if (!String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
       // The office the answer is about, in the posting's words, when the posting names more than one place.
       if (op.office !== undefined && op.office !== null && !(typeof op.office === 'string' && op.office.trim() && op.office.trim().length <= 80)) throw new Error('rank office is the one place the answer is about, at most 80 characters, or null');
@@ -234,20 +230,17 @@ export function applyOp(state, op, { byReader = false } = {}) {
       job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
-      const changed = job.action !== op.action;
+      // Their word on this one job (`keptFor`: a pick, a yes or a take-back) stands until they or the parent change it. One saved before it was kept
+      // gets it here. A posting that became one their words refuse is not the job they meant: it goes back to their list and waits for them.
+      if (!job.keptFor && (job.kept || state.approvals[op.key])) job.keptFor = job.kept && op.action !== 'prepare' ? 'send' : 'prepare';
+      const refused = Boolean(job.keptFor) && op.action === 'skip' && reviewStale(job);
+      if (refused) { delete state.approvals[op.key]; job.keptFor = 'show'; }
+      if (refused || job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
       job.readHolds = []; // the warnings of this read come in the same hand-in, after its rank
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
-      // A yes ends for good when the person's words since then leave the job in the list only, or out, and so does a yes or a pick when the
-      // posting became one their words refuse.
-      const refused = op.action === 'skip' && reviewStale(job);
-      const yes = state.approvals[op.key];
-      if (yes && (refused || (['show', 'skip'].includes(op.action) && !sameWords(yes.saidFor, job.wantsFor)))) delete state.approvals[op.key];
-      if (refused) delete job.saidFor;
-      // The report names a job to look at once, from this time: when the answer is new, or when newer words ended their pick.
-      if (changed || (job.kept && !sameWords(job.saidFor, job.wantsFor))) job.actionAt = new Date().toISOString();
       const { again } = job.reviewRead;
       delete job.reviewRead;
       delete job.handedOut;
@@ -331,7 +324,8 @@ export function applyOp(state, op, { byReader = false } = {}) {
       if (!job.sheet || job.sheet.hash !== op.sheetHash) throw new Error('the yes must name this job and its current sheet hash');
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
       // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
-      state.approvals[op.key] = { sheetHash: op.sheetHash, saidFor: op.saidFor, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
+      state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
+      job.keptFor = 'prepare'; // they want this job, and a form that changes after the yes asks again, also after an earlier "send it"
       break;
   }
 }

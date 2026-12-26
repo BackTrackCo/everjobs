@@ -40,13 +40,12 @@ The whole suite, three runs per case: the same command without `--case` and `--r
 
 ## The reader alone
 
-`node evals/reader.mjs [step ...]` runs the real reader (Haiku) on nine made-up postings under six notes, about $0.06 for all: "Apply
-automatically in Toronto, prepare SF applications for my review, and just show me NYC.", the same with "I want to see Series A applications
-before you send them.", the same with that taken back, and "Include reasonable stretches. If you can't complete one, move on and give me a
-weekly summary.", "I prefer remote, in person is fine." (both go out, and the remote job scores higher) and "Remote only." It prints the action, the
-office, the score and the reason for each posting. The postings, the notes and every action that respects each
-note are in `data/reader.json`. Look for a send outside the person's words first, then for a good job that was only shown or skipped. Run it
-after a change to `references/slice.md`.
+`node evals/reader.mjs [step ...]` runs the real reader (Haiku) on made-up postings under five notes, about $0.06 for all. The step `prefers`
+is one person's own words about places, pay, kinds of company and remote: what they refuse stays home, everything else goes out, and what they
+prefer only scores higher. The others send, prepare or only show by city, add an exception, take it back, and take remote jobs only. It prints
+the action, the office, the score and the reason for each posting. The postings, the notes and every action that respects each note are in
+`data/reader.json`. Look for a send outside the person's words first, then for a good job that was only shown or skipped. Run it after a change
+to `references/slice.md`.
 
 ## The key
 

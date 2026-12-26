@@ -11,10 +11,10 @@ const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs'
 const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
 const wantsOf = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
-const { fit: FIT, possible: POSSIBLE } = graph().judge;
+const { fit: FIT } = graph().judge;
 // numbers that are a clear fit, a doubt and a skip under any two lines
 const MID = FIT - 1;
-const LOW = POSSIBLE - 1;
+const LOW = 30;
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
@@ -22,13 +22,7 @@ const prof = () => { try { return JSON.parse(fs.readFileSync(`${home}/.tenjin-sk
 const ops = (list) => runJobs(home, ['ops', JSON.stringify(list.map((o) => (o.op === 'rank' ? { action: 'send', ...o } : o)))]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });
 
-// The mark is made in code from the number (markOf): the lines are in graph.json, and the person's own line takes the place of the upper one.
 const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) { const { hash } = s.jobs[k]; s.jobs[k].reviewRead = { rev: store.readRev(hash, wants), hash, wants, at: '2026-12-01T00:00:00Z' }; } });
-
-test('markOf makes the mark from the number at the two lines, and nothing else moves them', () => {
-  assert.deepEqual([FIT - 1, FIT, POSSIBLE - 1, POSSIBLE, 100, 0].map((n) => store.markOf(n)), ['possible', 'fit', null, 'possible', 'fit', null]);
-  assert.equal(store.markOf.length, 1, 'the person\'s own line is no input: it only widens or narrows what is asked about');
-});
 
 test('rank makes the mark from the number, and a new job moves with its action: skip sets it aside with the line as its reason', () => {
   reset(job(1), job(2), job(3));

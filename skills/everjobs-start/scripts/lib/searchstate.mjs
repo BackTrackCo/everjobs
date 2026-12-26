@@ -80,13 +80,13 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The fit jobs on hand for the person's number (checked, and not yet applied to), also the ones they only want to see: a search found those. A filled form is
+// The jobs on hand for the person's number (checked, for them, and not yet applied to), also the ones they only want to see: a search found those. A filled form is
 // not one: the skill is done with it.
-// A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
+// A job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 const fitJobs = (state, profile, now, overlay) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
+  const onHand = (j) => j.action !== 'skip' && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
 };
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;
@@ -164,7 +164,7 @@ export function searchFacts(state, profile, overlay, now) {
   return {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
-    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait, also the ones they only want to see (`byAction`)' },
+    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the jobs on hand (`byAction`: what the check answered for them)' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },

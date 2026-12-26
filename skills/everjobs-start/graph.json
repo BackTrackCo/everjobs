@@ -200,7 +200,7 @@
     "duplicateDays": 90
   },
   "staleListingDays": 60,
-  "judge": {"fit": 70, "possible": 50},
+  "judge": {"fit": 70},
   "prepare": {"setSize": 8},
   "search": {
     "recommended": {"first": 20, "perRound": 5},

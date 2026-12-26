@@ -97,7 +97,6 @@ const consented = (extra = {}) => {
 };
 
 test('the reader\'s answer decides what goes out with no yes: no score, mark, place, level or pay stops a send, and nothing but a send goes', () => {
-  const now = wants.wantsVersion(profile());
   const cases = [
     ['a strong job', {}, null],
     ['a stretch the person asked for', { fit: 52, mark: 'possible' }, null],
@@ -106,10 +105,8 @@ test('the reader\'s answer decides what goes out with no yes: no score, mark, pl
     ['a strong job they only want in the list', { action: 'show', fit: 99 }, 'not_a_send'],
     ['a strong job they refused', { action: 'skip', fit: 99 }, 'not_a_send'],
     ['no answer yet', { action: undefined, fit: 99 }, 'not_a_send'],
-    ['a pick of a job in the list', { action: 'show', kept: true, saidFor: now }, null],
-    ['a pick from before their words changed', { action: 'show', kept: true, saidFor: 'before' }, 'not_a_send'],
-    ['a pick of a kind of job they look at first', { action: 'prepare', kept: true }, 'not_a_send'],
-    ['"apply to this one"', { action: 'prepare', kept: true, keptFor: 'send', saidFor: now }, null],
+    ['"apply to this one", for a job in the list', { action: 'show', kept: true, keptFor: 'send' }, null],
+    ['"apply to this one", for a kind of job they look at first', { action: 'prepare', kept: true, keptFor: 'send' }, null],
     ['"prepare this one"', { action: 'send', kept: true, keptFor: 'prepare' }, 'not_a_send'],
     ['a company that only resembles an excluded one', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
     ['a company with a lesson', { company: 'Hooli' }, 'lesson_company_attended'],
@@ -128,7 +125,6 @@ test('the reader\'s answer decides what goes out with no yes: no score, mark, pl
     assert.deepEqual([Boolean(r.handout), r.queue.map((q) => q.reason)], expected ? [false, [expected]] : [true, []], name);
     assert.equal(ap.yesNeeded(s, profile(), j, overlay), expected !== null, `${name}: the person is asked exactly when it waits`);
     s.approvals[j.key] = { sheetHash: 'sh1' };
-    j.saidFor = now;
     assert.ok(run(s, { overlay }).handout, `${name}: their yes sends it`);
   }
 });

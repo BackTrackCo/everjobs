@@ -86,7 +86,7 @@ test('a low score that was left comes back when a want changes, and stays left w
 
 test('an answer saved before the reader read the person\'s words for sending is read again before anything goes out or is asked: an update never carries it over', () => {
   // the released version hashed the person block without `applying`, and had no action
-  const { applying, ...person } = wants.reviewPerson(profile());
+  const { applying, location, ...person } = wants.reviewPerson(profile());
   const released = sha(canonical({ note: 0, person })).slice(0, 12);
   const jobs = [released, undefined].map((wantsFor) => ({ ...reviewed({ action: undefined }), wantsFor }));
   reset(...jobs);
@@ -108,7 +108,8 @@ test('the version is the hash of the person block the review is shown: freelance
   assert.equal(stale({ freelance: 'only' }), true, 'J freelance set only');
   assert.equal(stale({ search: { role: 'engineer', roleWords: ['golang'] } }), true, 'role words');
   assert.equal(stale({ resumeText: 'A different resume.' }), true);
-  assert.equal(stale({ freelance: 'off' }), false, 'off is the default');
+  assert.equal(stale({ freelance: 'off' }), true, 'they said no: before, they had said nothing');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), location: 'Halifax, Canada' } }), true, 'where they live');
   assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
   // `J review show` hands out the very block the version hashes
   J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent

@@ -1,9 +1,9 @@
 // Runs the real reader (Haiku, effort medium, references/slice.md) on a few made-up postings under a few notes, and prints the action, the
 // office, the score and the reason it gives each one: node evals/reader.mjs [step ...]. Run by hand, not in CI: about $0.01 a step, on the caller's Claude login.
 // Read the reasons, not only the misses. A step reads the postings that its `want` names, with every action that respects the words, so a close
-// call is not a miss. `first` is the posting that must score above the others.
+// call is not a miss. `above` names pairs of postings: the first must score above the second. `person` is what a step changes about the person.
 // Each step starts from the state the step before it left, as an edited note does in a real install.
-// Exit code: 1 when an action or an office is outside `want`, or another posting scores as high as `first`.
+// Exit code: 1 when an action or an office is outside `want`, or a pair of `above` is the wrong way round.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,6 +53,7 @@ let misses = 0;
 let cost = 0;
 for (const step of steps.filter((s) => !only.length || only.includes(s.id))) {
   const its = postings.filter((p) => step.want[p.id]);
+  if (step.person) J('profile', 'set', JSON.stringify(step.person));
   J('prefs', 'set', '--file', file('note.txt', step.note), '--wants', 'changed');
   const before = jobsNow();
   const slice = file(`slice-${step.id}.json`, JSON.stringify(its.map(urlOf)));
@@ -74,9 +75,8 @@ for (const step of steps.filter((s) => !only.length || only.includes(s.id))) {
     if (!ok) misses++;
     console.log(`  ${ok ? 'ok  ' : 'MISS'} ${p.id}: ${read(p) ? j.action : 'not read'}${j.office ? ` (${j.office})` : ''}, ${j.fit ?? '-'}: ${j.fitLine || ''}${ok ? '' : `  [want ${want.join(' or ')}${p.office ? `, ${p.office}` : ''}]`}`);
   }
-  const top = its.find((p) => p.id === step.first);
-  const level = top ? its.filter((p) => p !== top && jobs[urlOf(p)].fit >= jobs[urlOf(top)].fit) : [];
-  if (level.length) { misses++; console.log(`  MISS ${step.first} must score above ${level.map((p) => p.id).join(', ')}`); }
+  const score = (id) => jobs[urlOf({ id })].fit;
+  for (const [a, b] of step.above || []) if (!(score(a) > score(b))) { misses++; console.log(`  MISS ${a} must score above ${b}`); }
 }
 console.log(`\n${misses} missed, $${cost.toFixed(2)} in all. The state is kept in ${home}`);
 process.exitCode = misses ? 1 : 0;

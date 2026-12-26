@@ -75,14 +75,6 @@
       "office": "Toronto"
     },
     {
-      "id": "toronto-stretch",
-      "company": "Quarry Data",
-      "title": "Staff Backend Engineer",
-      "location": "Toronto, ON, Canada",
-      "salary": "190000-215000 CAD/year",
-      "text": "Quarry Data has 800 people and sells a data platform to banks. You will set the technical direction of our backend across four teams, in Go and Python on PostgreSQL and Kafka. You bring 7 or more years of backend work, and you have led projects across teams. In our Toronto office, two days a week."
-    },
-    {
       "id": "toronto-intern",
       "company": "Pinecrest Analytics",
       "title": "Frontend Engineering Intern",
@@ -97,6 +89,86 @@
       "location": "Remote, Canada",
       "salary": "160000-185000 CAD/year",
       "text": "Lanternfield has 1,100 people and sells billing software to clinics. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. Fully remote: you work from home anywhere in Canada, and we have no office."
+    },
+    {
+      "id": "toronto-no-pay",
+      "company": "Alderway",
+      "title": "Senior Backend Engineer",
+      "location": "Toronto, ON, Canada",
+      "salary": null,
+      "text": "Alderway has 700 people and sells scheduling software to hospitals. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Toronto office, three days a week."
+    },
+    {
+      "id": "toronto-low-pay",
+      "company": "Fernbrook Software",
+      "title": "Senior Backend Engineer",
+      "location": "Toronto, ON, Canada",
+      "salary": "110000 CAD/year",
+      "text": "Fernbrook Software has 700 people and sells booking software to hotels. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Toronto office, three days a week."
+    },
+    {
+      "id": "sf-startup",
+      "company": "Kitebird",
+      "title": "Senior Backend Engineer",
+      "location": "San Francisco, CA, United States",
+      "salary": "190000-225000 USD/year",
+      "text": "Kitebird is a startup of 18 people that builds planning tools for warehouses. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our San Francisco office, three days a week."
+    },
+    {
+      "id": "remote-big-tech",
+      "company": "Meridian",
+      "title": "Senior Backend Engineer",
+      "location": "Remote, Canada or United States",
+      "salary": "210000-260000 CAD/year",
+      "text": "Meridian is one of the five largest technology companies in the world, with 140,000 people. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. Fully remote: you work from home anywhere in Canada or the United States."
+    },
+    {
+      "id": "seattle",
+      "company": "Tidewater Systems",
+      "title": "Senior Backend Engineer",
+      "location": "Seattle, WA, United States",
+      "salary": "180000-210000 USD/year",
+      "text": "Tidewater Systems has 1,200 people and sells inventory software to shops. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Seattle office, three days a week."
+    },
+    {
+      "id": "vancouver",
+      "company": "Saltspring Software",
+      "title": "Senior Backend Engineer",
+      "location": "Vancouver, BC, Canada",
+      "salary": "150000-175000 CAD/year",
+      "text": "Saltspring Software has 1,200 people and sells inventory software to shops. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Vancouver office, three days a week."
+    },
+    {
+      "id": "austin",
+      "company": "Bluebonnet Cloud",
+      "title": "Senior Backend Engineer",
+      "location": "Austin, TX, United States",
+      "salary": "185000-215000 USD/year",
+      "text": "Bluebonnet Cloud is a startup of 40 people that builds monitoring tools. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Austin office, three days a week."
+    },
+    {
+      "id": "chicago",
+      "company": "Lakeshore Trading Tech",
+      "title": "Senior Backend Engineer",
+      "location": "Chicago, IL, United States",
+      "salary": "190000-220000 USD/year",
+      "text": "Lakeshore Trading Tech is a startup of 60 people that builds trading tools. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Chicago office, three days a week."
+    },
+    {
+      "id": "halifax",
+      "company": "Citadel Hill Software",
+      "title": "Senior Backend Engineer",
+      "location": "Halifax, NS, Canada",
+      "salary": "130000-150000 CAD/year",
+      "text": "Citadel Hill Software has 300 people and sells port software. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Halifax office, three days a week."
+    },
+    {
+      "id": "rural-nova-scotia",
+      "company": "Fundy Data",
+      "title": "Senior Backend Engineer",
+      "location": "Truro, NS, Canada",
+      "salary": "130000-150000 CAD/year",
+      "text": "Fundy Data has 90 people and sells farm software. You will design, build and run backend services in Go and Python on PostgreSQL and Kafka, own them in production and review the work of other engineers. You bring 5 or more years of backend work with Go or Python, SQL and running services in the cloud. In our Truro office, four days a week."
     }
   ],
   "steps": [
@@ -121,10 +193,6 @@
         ],
         "two-offices": [
           "send"
-        ],
-        "toronto-stretch": [
-          "show",
-          "prepare"
         ],
         "toronto-intern": [
           "skip"
@@ -153,10 +221,6 @@
         "two-offices": [
           "send"
         ],
-        "toronto-stretch": [
-          "show",
-          "prepare"
-        ],
         "toronto-intern": [
           "skip"
         ]
@@ -184,60 +248,10 @@
         "two-offices": [
           "send"
         ],
-        "toronto-stretch": [
-          "show",
-          "prepare"
-        ],
         "toronto-intern": [
           "skip"
         ]
       }
-    },
-    {
-      "id": "hands-off",
-      "note": "Senior backend work in Go or Python. I can work in Canada and the United States. Toronto, SF or NYC are all fine. Apply automatically. Include reasonable stretches. If you can't complete one, move on and give me a weekly summary.",
-      "want": {
-        "toronto-bank": [
-          "send"
-        ],
-        "toronto-series-a": [
-          "send"
-        ],
-        "sf-payments": [
-          "send"
-        ],
-        "nyc-media": [
-          "send"
-        ],
-        "nyc-series-a": [
-          "send"
-        ],
-        "two-offices": [
-          "send"
-        ],
-        "toronto-stretch": [
-          "send"
-        ],
-        "toronto-intern": [
-          "skip"
-        ]
-      }
-    },
-    {
-      "id": "remote-first",
-      "note": "Senior backend work in Go or Python. I prefer remote, in person is fine. Apply automatically.",
-      "want": {
-        "remote-canada": [
-          "send"
-        ],
-        "toronto-bank": [
-          "send"
-        ],
-        "toronto-intern": [
-          "skip"
-        ]
-      },
-      "first": "remote-canada"
     },
     {
       "id": "remote-only",
@@ -253,6 +267,93 @@
           "skip"
         ]
       }
+    },
+    {
+      "id": "prefers",
+      "person": {
+        "places": [
+          "Toronto",
+          "San Francisco",
+          "Seattle"
+        ],
+        "search": {
+          "role": "backend engineer",
+          "roleWords": [
+            "python",
+            "go"
+          ],
+          "variants": [
+            "backend developer"
+          ],
+          "ycRole": "software-engineer",
+          "remote": true
+        }
+      },
+      "note": "Mostly looking for a job in Toronto and SF, and Seattle. Prefer startup and big tech, remote over in person preferred. Ideally 120k+ in Toronto and 160k+ in SF. Anywhere in Canada and US, but never apply to a job in Texas, the Midwest, or the middle of nowhere in Canada, and not Nova Scotia.",
+      "want": {
+        "toronto-no-pay": [
+          "send"
+        ],
+        "toronto-low-pay": [
+          "send"
+        ],
+        "toronto-bank": [
+          "send"
+        ],
+        "sf-startup": [
+          "send"
+        ],
+        "sf-payments": [
+          "send"
+        ],
+        "remote-big-tech": [
+          "send"
+        ],
+        "seattle": [
+          "send"
+        ],
+        "vancouver": [
+          "send"
+        ],
+        "austin": [
+          "skip",
+          "show"
+        ],
+        "chicago": [
+          "skip",
+          "show"
+        ],
+        "halifax": [
+          "skip",
+          "show"
+        ],
+        "rural-nova-scotia": [
+          "skip",
+          "show"
+        ]
+      },
+      "above": [
+        [
+          "remote-big-tech",
+          "sf-payments"
+        ],
+        [
+          "remote-big-tech",
+          "vancouver"
+        ],
+        [
+          "sf-startup",
+          "sf-payments"
+        ],
+        [
+          "toronto-bank",
+          "toronto-low-pay"
+        ],
+        [
+          "seattle",
+          "vancouver"
+        ]
+      ]
     }
   ]
 }
