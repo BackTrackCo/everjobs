@@ -507,15 +507,14 @@ test('with no place words, remote keeps only remote jobs, whatever their country
   assert.deepEqual([...sel.boards.keys()].sort(), ['ashby:us:linear', 'greenhouse:us:remoteco']);
 });
 
-test('a sweep stores after each batch of boards, and a read that throws keeps the first batch', async () => {
+test('a sweep stores after each batch of boards, and one that dies later keeps the first batch', async () => {
   reset();
   const picks = Array.from({ length: 25 }, (_, i) => ({ name: `Co ${i}`, ats: 'greenhouse', token: `co${i}`, region: 'us', from: 'model', lastRead: null }));
   const boards = Object.fromEntries(picks.map((b) => [`${GH}${b.token}`, gh([1, 'Product Designer', 'Berlin'], { company: b.name })]));
-  boards[`${GH}co15`] = { jobs: [null] };
   const st = store.emptyState();
   st.search.boards = picks;
   const stored = [];
-  await assert.rejects(bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ files: false, lists: false, boards }), now: NOW, batchSize: 10, onBatch: (part) => { stored.push(part.jobs.length); keep(part); } }));
+  await assert.rejects(bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ files: false, lists: false, boards }), now: NOW, batchSize: 10, onBatch: (part) => { if (stored.length) throw new Error('died'); stored.push(part.jobs.length); keep(part); } }), /died/);
   assert.deepEqual(stored, [10]);
   assert.equal(Object.keys(store.loadState().jobs).length, 10);
   assert.equal(bs.STORE_BATCH, 50);

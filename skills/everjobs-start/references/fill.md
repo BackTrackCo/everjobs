@@ -24,7 +24,7 @@ The script never gives these. Before you hand a list in, add them yourself where
 
 ## First read (a `prepare_due` item)
 
-Open `url` in a new tab and check that it is this job and still open. If it sends you to another site to apply, follow that one link when its host is not on the gate 4 list, and check again. Read the form, run `J sheet build <key> --questions - --url <the form's page>` and close the tab. Another job, a closed one or no way to apply: stop with `--kind no_apply`.
+Open `url` in a new tab and check that it is this job and still open. If it sends you to another site to apply, follow that one link when its host is not on the gate 4 list, and check again. Read the form, run `J sheet build <key> --questions - --url <the form's page>` and close the tab. Another job or no way to apply: stop with `--kind no_apply`.
 
 ## Fill
 
@@ -46,6 +46,7 @@ A handout with `fromFilled` is filled already, in `tab`: do step 1 there, change
 
 `J stop <key> --step <step> --kind <kind>` (no `--step` on a first read), then return.
 - Gates 3, 6 and 8 name the kinds. A redirect to a host that is not in `hosts` is `no_apply`; Chrome that stops answering is `chrome_disconnected`.
+- **A closed job:** when the page of this job says it is closed or takes no more applications, stop with `--kind closed`, on a first read or a fill: the job leaves the list.
 - **Bot check, or a code by email or phone:** never touch the check. Never read the code field, treat it as a missing answer or look for the code in messages. Before the fill: `--kind captcha|email_code`, with `--url <that page>` for a bot check when a first read followed a link. Once the form is filled, also at or after submit: add `--filled` and leave the tab open.
 - **A page you do not trust:** fill nothing. `<kind>` is your reason, as `asks_for_money`. Return its words.
 

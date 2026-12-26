@@ -40,8 +40,10 @@ export const pickLapsed = (state, profile = {}, now = Date.now()) => {
   const pick = (state.start || {}).pick || {};
   return pick.status === 'pending' && Boolean(pick.shownAt) && periodStart(now, frequencyOf(profile)) > Date.parse(pick.shownAt);
 };
+// A job that its board no longer lists, or whose page says it is closed, leaves the list of jobs to bring (work.mjs takeOut).
+export const takenOut = (j) => Boolean(j && j.left && j.left.reason === 'gone');
 // The jobs the person kept that are still live: passed the check and not done with (sent, closed or skipped).
-export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !graph().terminal.includes(j.status));
+export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !takenOut(j) && !graph().terminal.includes(j.status));
 export function awaitsKeep(state, job) {
   const pick = (state.start || {}).pick;
   if (!pick || !job || job.kept) return false;

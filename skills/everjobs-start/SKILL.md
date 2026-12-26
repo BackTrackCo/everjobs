@@ -48,7 +48,7 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own. When the person wants a left or taken out job anyway, `J retry <key>`.
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
 

@@ -1,10 +1,11 @@
 import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
-import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
+import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending, takenOut } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
+import { isNeverAutomated } from './platforms.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
@@ -118,6 +119,9 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   let parts;
   if (reason === 'low_score') {
     parts = { ...base, role: search.role || '', variants: search.variants || [], wants: wantsVersion(profile), rules: rulesVersion(overlay), floor: (profile.unattended || {}).minScore ?? null, resume: sha(String(profile.resumeText || '')).slice(0, 12) };
+  } else if (reason === 'gone') {
+    // Back when its board lists it again after it did not. Nothing else brings it back, so the same fact never takes it out twice.
+    parts = { relisted: (job.boardSays || {}).relisted || 0 };
   } else if (reason === 'other_system') {
     parts = { ...base, host: signInHost(job), denied: sha(JSON.stringify([...graph().neverHosts].sort())).slice(0, 8) };
   } else if (reason === 'sign_in') {
@@ -134,7 +138,9 @@ export function leaveRecord(state, job, overlay, reason, profile = {}) {
   if (!LEAVE_REASONS.includes(reason)) throw new Error(`the reason is one of ${LEAVE_REASONS.join(', ')}`);
   return { reason, at: new Date().toISOString(), inputs: inputsHash(state, job, overlay, profile, reason) };
 }
-export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason));
+// A taken out job the person picked or said yes to stays out until they were told why, also when news came about it.
+const untold = (job) => takenOut(job) && Boolean(job.left.picked || job.left.saidYes) && !job.left.told;
+export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && (untold(job) || job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason)));
 
 // Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
@@ -202,7 +208,7 @@ export const unclaimedDue = (state, items, now = Date.now()) => items.filter((i)
 // Every write to an item raises its state version: the version is a hash of the job's own record, apart from the clocks
 // that a re-verify touches without any news.
 export function itemVersion(job) {
-  const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, ...rest } = job;
+  const { handedOut, lastSeen, verifiedAt, firstSeen, statusAt, siteShownAt, siteAskedV, broughtAt, inFlight, openedAt, foundBy, alsoFoundBy, finder, boardSays, ...rest } = job;
   return sha(canonical(rest)).slice(0, 10);
 }
 // What waits for the person never wakes the model: a sheet that needs their yes (unless they gave it, or the mode is auto),
@@ -228,7 +234,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const above = (j) => !awaitsKeep(state, j) && !underFloor(j, profile);
+  const above = (j) => !awaitsKeep(state, j) && !takenOut(j) && !underFloor(j, profile);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return above;
   let ranked = null;
@@ -257,6 +263,56 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
   return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
 }
+
+// ---- a saved job that is gone ----------------------------------------------------------------------------------------------------
+// The rule: "not listed on its board, by a read that worked" and "its page says closed" are facts, and code applies them. No age limit,
+// word list, score or formula removes a job. A job on no known board stays until a helper opens its page.
+// A form that is being filled, is filled, or may be out is never touched, and neither is a page the person was sent to.
+export const formMayBeOut = (job, now = Date.now()) => Boolean(job.fillReady || job.mayAt || job.unknownSend || job.submitNow || job.siteShownAt || job.openedAt || inFlight(job, now));
+// The saved jobs that can be used now, whose boards are read: the top of the list, as many as the round brings, what is planned, and each
+// job in work or waiting for a yes. A job found in this period was just read.
+export function checkSet(state, profile, overlay, now = Date.now()) {
+  const start = periodStart(now, frequencyOf(profile));
+  const applied = importMatcher(state);
+  const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left && !awaitsKeep(state, j) && !underFloor(j, profile) && !applied(j)).sort(byMarkThenScore);
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
+  const reviewed = usable.filter((j) => j.status === 'reviewed');
+  const set = new Set([...usable.filter((j) => j.status !== 'reviewed'), ...(limit === null ? reviewed : reviewed.slice(0, limit)), ...plannedJobs(state, profile, overlay, now)]);
+  return [...set].filter((j) => !formMayBeOut(j, now) && !(Date.parse(j.firstSeen) >= start));
+}
+// Takes a job out of the list. A job in prepare or waiting for a yes goes back to `reviewed`, and its yes goes: nothing is sent for a
+// job the person was told we took out. Returns false, with nothing changed, for a job past the list.
+export function takeOut(state, job, overlay, profile, { why, closedPage = false, now = Date.now() }) {
+  // A closed page is the helper's own read of the form it holds, so only a send with no known result keeps that job as it is.
+  if (!PLAN_STATES.includes(job.status) || (closedPage ? job.unknownSend : formMayBeOut(job, now))) return false;
+  const picked = Boolean(job.kept);
+  const saidYes = Boolean(state.approvals[job.key]);
+  job.status = 'reviewed';
+  delete state.approvals[job.key];
+  if (state.shownApprove && state.shownApprove.sheets) delete state.shownApprove.sheets[job.key];
+  Object.assign(job, { parked: null, awaitingApproval: false, needsWriting: false, inFlight: null, submitNow: null, fillReady: null, approvalShown: null });
+  if (closedPage) { job.sheet = null; job.questions = null; delete job.questionsTried; }
+  job.left = { reason: 'gone', at: new Date(now).toISOString(), inputs: inputsHash(state, job, overlay, profile, 'gone'), why, picked, saidYes };
+  bump(job);
+  return true;
+}
+// The one place where the board fact is applied (`J work --commit`, after the board reads): a job that a read of this period did not
+// find on its board leaves, unless the person asked for it since.
+export function takeOutUnlisted(state, overlay, profile, now = Date.now()) {
+  const since = periodStart(now, frequencyOf(profile));
+  const applied = importMatcher(state);
+  const unlisted = (b) => Boolean(b && b.says === 'not_listed' && !b.anyway && Date.parse(b.at) >= since);
+  return Object.values(state.jobs).filter((j) => !j.left && unlisted(j.boardSays) && !applied(j) && takeOut(state, j, overlay, profile, { why: 'its board no longer lists it', now })).map((j) => j.key);
+}
+// The person's words win: the job is back in the list, and the same "not listed" does not take it out again.
+export function comeBack(job) {
+  if (job.boardSays && job.boardSays.listed === false) job.boardSays.anyway = true;
+  job.left = null;
+  bump(job);
+}
+// The jobs the person picked or said yes to that were taken out and not yet told: one line each, once.
+export const untoldTakenOut = (state) => Object.values(state.jobs).filter(untold);
+export const takenOutLine = (j) => `I took out ${j.title} at ${j.company}, which you ${j.left.picked ? 'picked' : 'said yes to'}: ${j.left.why}. Say "try it anyway" to keep it.`;
 
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
 // The jobs the pick can show: passed the check and reviewed, not left, not one the person already applied to (an import), best first
@@ -298,6 +354,7 @@ export function keepJobs(state, { keys = [], none = false } = {}, now = Date.now
   const kept = chosen.filter((j) => passedCheck(j));
   const at = new Date(now).toISOString();
   for (const j of kept) {
+    if (takenOut(j)) comeBack(j);
     if (j.kept) continue;
     j.kept = true;
     j.keptAt = at;
@@ -372,7 +429,7 @@ function jobItems(state, overlay, now, profile) {
     // A job that matches an import is treated as applied on every path (it is also marked once where it enters the store).
     if (matchesImport(j)) continue;
     if (stillLeft(state, j, overlay, profile)) {
-      inventory.push({ key: j.key, title: j.title, company: j.company, left: j.left.reason });
+      inventory.push({ key: j.key, title: j.title, company: j.company, left: j.left.reason, ...(takenOut(j) ? { why: j.left.why, next: `J retry ${j.key} when the person wants it anyway` } : {}) });
       continue;
     }
     // A job ranked before marks existed has a score and no mark, and a job whose posting text changed after its review lost its place
@@ -595,7 +652,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { closed: 'the page says the job is closed', no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
@@ -675,7 +732,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || graph().contacts.recommended;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
-    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))
+    .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && j.mark === 'fit' && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j) && !takenOut(j))
     .sort(byMarkThenScore).slice(0, n).map((j) => j.key);
   if (!keys.length) return [];
   state.contactsRequested = [...asked, ...keys];
