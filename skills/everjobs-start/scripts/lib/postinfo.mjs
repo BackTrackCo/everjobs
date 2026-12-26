@@ -58,11 +58,3 @@ export function evenGroups(list, max = 20, per = 8) {
 }
 // Lists of at most `per` items, each filled before the next starts.
 export const chunkCalls = (items, per = 8) => Array.from({ length: Math.ceil(items.length / per) }, (_, i) => items.slice(i * per, (i + 1) * per));
-
-// A post or a page where a person offers their own services is no job offer. Code removes the plain cases before the post review reads
-// them: a text with an exact first-person phrase ("[For Hire]", "available for work", "open to work", "I'm a freelance ...", "my
-// services") and no hiring phrase. On the recorded test data (788 results, 643 judged) it finds 38 of the 105 posts that the judge marked
-// as a person's own services and removes no post that the judge marked "yes" or "maybe". The rest are left to the review text.
-const OWN_SERVICES = /\[\s*for hire\s*\]|#forhire|\bfor hire\b|\bhire me\b|\bavailable for (?:new |freelance |contract |hire|work|projects)|\bopen to (?:new )?(?:work|opportunities|freelance)|\bseeking work\b|\bmy dms are open\b|\blooking for (?:my )?(?:next|new) (?:role|opportunit|adventure|chapter|position|job)|\bi(?:'m| am) (?:a |an )?(?:freelance|freelancer|independent)\b|\bfreelance \w+(?: \w+)? here\b|\bhire a (?:golang|go|senior|freelance)|^hire\b|\bmy (?:services|portfolio|rates)\b/i;
-const CLIENT_PHRASE = /\b(?:hiring|we are looking|we're looking|we are seeking|we need|we're seeking|looking for (?:a|an|someone|freelance|contract|senior|experienced|talented|skilled))\b|\bseeking (?:a|an) |\bis hiring\b|\bwanted\b|\bour client\b|\bwe(?:'re| are) (?:a |an )?(?:growing|team|looking)/i;
-export const isOwnServices = (text) => { const t = String(text || '').trim(); return OWN_SERVICES.test(t) && !CLIENT_PHRASE.test(t); };

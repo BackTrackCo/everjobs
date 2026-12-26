@@ -1,4 +1,3 @@
-import { websiteLabel } from './employer.mjs';
 
 // Finding the company before the people search. The employer's website names the right company, since a short name alone matches
 // many. What code already has, in order: a link field in the job record (`record`), the routed posting's employer website field

@@ -1,4 +1,4 @@
-import { eeoTextOf } from './profile.mjs';
+import { eeoTextOf, readProfile } from './profile.mjs';
 import { updateState } from './store.mjs';
 import { unpark } from './work.mjs';
 import { syncReferralState } from './prepare.mjs';
@@ -6,8 +6,9 @@ import { syncReferralState } from './prepare.mjs';
 // A held job goes back in the queue in the next round after its question is answered:
 // needs_facts when every missing fact is now in the profile, eeo_missing when the EEO choice is made,
 // and referral_pending when the referral hold is lifted or changed.
-export function resumeHeld(profile) {
+export function resumeHeld() {
   return updateState((s) => {
+    const profile = readProfile();
     let n = 0;
     for (const j of Object.values(s.jobs)) {
       if (!j.parked) continue;

@@ -20,17 +20,15 @@ import { questionsUrl, siteLinksOf } from './platforms.mjs';
 import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
 import { WANTED_PAY, buildSheet } from './sheet.mjs';
-import { placesOf, remoteOf, validateProfile } from './profile.mjs';
+import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
 import { addToNote } from './prefs.mjs';
-import { consentStatus, samePlaces } from './apply.mjs';
+import { samePlaces } from './apply.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
 import { markTried, oldCopiesDue, restMs } from './oldcopy.mjs';
 import { MANUAL, check as autoUpdateCheck, configDirOf, enableCommand } from './autoupdate.mjs';
 
-const profileFile = () => path.join(stateDir(), 'profile.json');
-const readProfile = () => readJson(profileFile(), {});
 const hasText = (v) => typeof v === 'string' ? v.trim().length > 0 : v !== null && v !== undefined && !(typeof v === 'object' && Object.keys(v).length === 0);
 
 // Fields that older versions wrote to state.json, with no meaning now: code removes them.
@@ -157,17 +155,20 @@ export const ITEMS = [
     id: 'old_profile_fields', kind: 'code',
     needed: ({ profile }) => profileCodeFixes(profile).length > 0,
     run: () => {
-      const profile = readProfile();
-      const fixes = profileCodeFixes(profile);
-      if (!fixes.length) return null;
-      const next = { ...profile };
-      for (const f of fixes) {
-        if (f === 'apply.where') next.apply = { ...next.apply, where: 'site' };
-        else if (f === 'applyMode') Object.assign(next, { applyMode: 'auto_no_new', autoAllow: [...AUTO_ALLOW] });
-        else delete next[f];
-      }
-      writeJsonAtomic(profileFile(), next);
-      const names = watchedNames(profile);
+      let names = [];
+      const saved = saveProfile((profile) => {
+        const fixes = profileCodeFixes(profile);
+        if (!fixes.length) return null;
+        names = watchedNames(profile);
+        const next = { ...profile };
+        for (const f of fixes) {
+          if (f === 'apply.where') next.apply = { ...next.apply, where: 'site' };
+          else if (f === 'applyMode') Object.assign(next, { applyMode: 'auto_no_new', autoAllow: [...AUTO_ALLOW] });
+          else delete next[f];
+        }
+        return next;
+      });
+      if (!saved) return null;
       return `I removed or renamed profile fields that the skill no longer reads.${names.length ? ` I stopped watching ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} for now. Name a company when you want me to search its board.` : ''}`;
     },
   },
@@ -175,12 +176,14 @@ export const ITEMS = [
     id: 'unattended_search_copy', kind: 'code',
     needed: ({ profile }) => hasSearchCopy(profile),
     run: () => {
-      const before = readProfile();
-      const { unattended, ...profile } = before;
-      const off = before.applyMode === 'auto_no_new' ? copyOffLine(before) : null;
-      const kept = Object.fromEntries(Object.entries(unattended).filter(([k]) => !SEARCH_COPY.includes(k)));
-      const next = { ...profile, ...(Object.keys(kept).length ? { unattended: kept } : {}), ...(off ? { applyMode: 'attended' } : {}) };
-      writeJsonAtomic(profileFile(), next);
+      let off = null;
+      saveProfile((before) => {
+        if (!hasSearchCopy(before)) return null;
+        const { unattended, ...profile } = before;
+        off = before.applyMode === 'auto_no_new' ? copyOffLine(before) : null;
+        const kept = Object.fromEntries(Object.entries(unattended).filter(([k]) => !SEARCH_COPY.includes(k)));
+        return { ...profile, ...(Object.keys(kept).length ? { unattended: kept } : {}), ...(off ? { applyMode: 'attended' } : {}) };
+      });
       return off;
     },
   },
@@ -188,11 +191,8 @@ export const ITEMS = [
     id: 'eeo_decline_all', kind: 'code',
     needed: ({ profile }) => declineAll(profile),
     run: () => {
-      const { eeo, ...base } = readProfile();
-      const next = { ...base, eeoText: DECLINE_TEXT };
-      if (validateProfile(next).length) return null;
-      writeJsonAtomic(profileFile(), next);
-      resumeHeld(next);
+      if (!saveProfile((cur) => { const { eeo, ...rest } = cur; return declineAll(cur) ? { ...rest, eeoText: DECLINE_TEXT } : null; })) return null;
+      resumeHeld();
       return 'I kept your choice to decline EEO questions in the current format.';
     },
   },
@@ -200,11 +200,8 @@ export const ITEMS = [
     id: 'eeo_answers', kind: 'code',
     needed: ({ profile }) => Boolean(eeoAnswersText(profile)),
     run: () => {
-      const { eeo, ...base } = readProfile();
-      const next = { ...base, eeoText: eeoAnswersText({ eeo }) };
-      if (validateProfile(next).length) return null;
-      writeJsonAtomic(profileFile(), next);
-      resumeHeld(next);
+      if (!saveProfile((cur) => { const { eeo, ...rest } = cur; const eeoText = eeoAnswersText(cur); return eeoText ? { ...rest, eeoText } : null; })) return null;
+      resumeHeld();
       return 'I kept your saved EEO answers in the current format.';
     },
   },
@@ -214,13 +211,11 @@ export const ITEMS = [
     id: 'exclude_companies', kind: 'code',
     needed: ({ profile }) => excludedInSettings(profile).length > 0,
     run: () => {
-      const profile = readProfile();
-      const names = excludedInSettings(profile);
+      const names = excludedInSettings(readProfile());
       if (!names.length) return null;
       const have = new Set(((loadOverlay().rules) || []).filter((r) => r.effect === 'exclude_company').map((r) => guardOf(r) && normName(guardOf(r).name)));
       for (const n of names) if (!have.has(normName(n))) addRule({ effect: 'exclude_company', value: n, words: `Skip ${n} (from your setup answers)` });
-      const { excludeCompanies, ...rest } = profile.unattended;
-      writeJsonAtomic(profileFile(), { ...profile, unattended: rest });
+      saveProfile((profile) => { const { excludeCompanies, ...rest } = profile.unattended || {}; return { ...profile, unattended: rest }; });
       return `I moved ${names.length === 1 ? 'the company' : 'the companies'} you said to skip (${names.join(', ')}) to your rules.`;
     },
   },
@@ -303,15 +298,14 @@ export const ITEMS = [
     needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)),
     run: () => {
       const { entries } = loadAnswers();
-      const profile = readProfile();
-      const pay = payFact(profile);
+      const pay = payFact(readProfile());
       const gone = pay && oneFormPay(pay, entries);
       if (pay) {
         if (!gone) addToNote(`Pay to ask for on forms: ${pay}, by the year.`);
-        delete profile.facts.salary_expectation;
-        writeJsonAtomic(profileFile(), profile);
+        saveProfile((cur) => { const { salary_expectation, ...facts } = cur.facts || {}; return { ...cur, facts }; });
       }
       const n = updateState((s) => {
+        const profile = readProfile();
         const forms = jobsOf(s).filter(oldForm);
         const yeses = forms.filter((j) => s.approvals[j.key] && !j.mayAt).length;
         for (const j of forms) upgradeForm(s, j, profile, entries);
