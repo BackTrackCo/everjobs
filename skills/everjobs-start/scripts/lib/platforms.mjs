@@ -39,14 +39,6 @@ export const isYc = (url) => {
   const h = hostOf(url);
   return Boolean(h && (/(^|\.)ycombinator\.com$/.test(h) || /(^|\.)workatastartup\.com$/.test(h)));
 };
-export const isLinkedIn = (url) => {
-  const h = hostOf(url);
-  return Boolean(h && /(^|\.)linkedin\.com$/.test(h));
-};
-// The job's own LinkedIn link, from a postings source's apply options or the employer's posting: only ever shown to the
-// person, never opened, fetched or filled.
-export const linkedinOf = (links) => (links || []).map((l) => (typeof l === 'string' ? l : l && l.url)).find((u) => typeof u === 'string' && /^https:\/\//.test(u) && isLinkedIn(u)) || null;
-
 // The job sites: the never-automated sites where a job can be applied to. A job's link on one is shown and opened in the
 // person's own browser for them; the skill does nothing on the page. One link per site, in the order the job's links came
 // (the site it was found on first).

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, noReferrals, oldJob, runJobs, testFormSeen, tmpHome, withFieldIds } from './helpers/env.mjs';
+import { mkJob, noReferrals, runJobs, testFormSeen, tmpHome } from './helpers/env.mjs';
 
 // Each fact about the person is asked once, the writer reads a field before the person is asked, and "write it" gives a draft. Every answer
 // here is invented, and the writer's replies are handed in as its results.

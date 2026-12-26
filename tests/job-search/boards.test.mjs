@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, fakeFetch, fixture } from './helpers/env.mjs';
-import { parseCareersUrl, boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
+import { boardApiUrl, fetchBoard, hostedUrl, normalizeAshby, normalizeGreenhouse, normalizeLever, parseBoardUrl, payOf } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
 import { normalizeUrl } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 import { ALLOWED_HOSTS, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
 
@@ -76,15 +76,10 @@ test('careers URLs: every documented pattern gives the system and the token', ()
     ['https://jobs.ashbyhq.com/Acme/uuid-1/application', 'ashby', 'Acme', 'us'],
   ];
   for (const [url, ats, token, region] of cases) {
-    const p = parseCareersUrl(url);
+    const p = parseBoardUrl(url);
     assert.deepEqual([p.ats, p.token, p.region], [ats, token, region], url);
   }
-  assert.equal(parseCareersUrl('https://www.example.com/careers'), null);
-});
-
-test('a page with only ?gh_jid= has no token and needs the board link', async () => {
-  const p = parseCareersUrl('https://www.acme.test/careers/role?gh_jid=555');
-  assert.deepEqual(p, { needsBoard: true, ats: 'greenhouse', jobId: '555' });
+  assert.equal(parseBoardUrl('https://www.example.com/careers'), null);
 });
 
 test('the EU API hosts are allowed, and the comments say what is known', () => {
