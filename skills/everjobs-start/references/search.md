@@ -7,7 +7,7 @@ Goal: enough good jobs for this round, with no search wasted. You plan, finders 
 1. Judge what already waits (Slices, below).
 2. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
 3. While `need.need` is above 0, run a wave of finders, judge what they stored, and read the facts again.
-4. Stop when the need is met or another wave is unlikely to find new matches. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
+4. Stop when the need is met or the latest wave finds little new. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
 `need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
 
