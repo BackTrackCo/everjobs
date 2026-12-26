@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
-import { SKILL_DIR, ensureDir, readJson, stateDir, writeJsonAtomic, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
+import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
 import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, normLabel, passedCheck, pickPending, recordWriting, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, periodRoom, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -21,7 +21,7 @@ import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
-import { readProfile, runWatcher, tick, watcherCodeHash } from './lib/watcher.mjs';
+import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answ
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isPhoneCountry, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, payStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -44,7 +44,7 @@ import { dollars, WEEKLY_CONTACTS, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
-import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, fundAmount, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
+import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
@@ -52,11 +52,11 @@ import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearc
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
-import { eeoTextOf, oldFieldError, oldFields, placesOf, remoteOf, validateProfile } from './lib/profile.mjs';
+import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
 import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
-import { givenResumeText, personalOf, missingFromResume, takeResumeFacts as personalTake } from './lib/personal.mjs';
+import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
 import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
@@ -65,7 +65,7 @@ import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
-import { fillRulesKey, isFillOnly } from './lib/fillonly.mjs';
+import { fillRulesKey } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
   if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
@@ -162,7 +162,6 @@ const out = (o, code = 0) => {
   process.exitCode = code;
 };
 const readJsonArg = (arg) => JSON.parse(arg === '-' ? fs.readFileSync(0, 'utf8') : fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : arg);
-const profileFile = () => path.join(stateDir(), 'profile.json');
 
 function parseArgs(argv) {
   const pos = [];
@@ -650,24 +649,17 @@ const commands = {
   async profile([sub, arg]) {
     if (sub === 'get') return out(readProfile());
     if (sub === 'set') {
-      ensureDir(stateDir());
       const given = readJsonArg(arg);
       if (!given || typeof given !== 'object' || Array.isArray(given)) return out({ error: 'profile set takes a JSON object, for example {"places": ["Berlin"]}' }, 2);
-      // A field from an older version: upkeep (lib/upkeep.mjs) converts or removes it, and `J profile` refuses a write that saves it again.
-      const prev = readProfile();
-      const next = { ...prev, ...given };
-      for (const o of oldFields(given)) {
-        if (given[o.field] === null) delete next[o.field];
-      }
-      // The refusal stays for a write that would save an old field again.
+      // A field from an older version: upkeep (lib/upkeep.mjs) converts or removes it, and a write that saves it again is refused.
       { const again = oldFields(given).filter((o) => given[o.field] !== null && !o.nested); if (again.length) return out({ error: oldFieldError(again) }, 2); }
       // Companies to skip have one home: the exclude_company rule (`J rules add`), resolved into a name, aliases and a site, and said back.
       if (given.unattended && typeof given.unattended === 'object' && Array.isArray(given.unattended.excludeCompanies) && given.unattended.excludeCompanies.length) return out({ error: 'unattended.excludeCompanies is gone: a company to skip is a rule, J rules add --effect exclude_company --value "<exact name>" --aliases "<other names>" --domain <site> --words "<their words>"' }, 2);
-      const bad = validateProfile(next);
-      if (bad.length) return out({ error: `the profile was not saved: ${bad.join('; ')}` }, 2);
-      writeJsonAtomic(profileFile(), next);
-      if (ackFlip(prev, next)) updateState((s) => refreshSheets(s, next, null, { always: true }));
-      return out({ saved: Object.keys(next), resumed: resumeHeld(next) });
+      const gone = oldFields(given).map((o) => o.field).filter((k) => given[k] === null);
+      let prev;
+      const next = saveProfile((cur) => { prev = cur; return Object.fromEntries(Object.entries({ ...cur, ...given }).filter(([k]) => !gone.includes(k))); });
+      if (ackFlip(prev, next)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
+      return out({ saved: Object.keys(next), resumed: resumeHeld() });
     }
     return out({ error: 'profile get | set <json>' }, 2);
   },
@@ -1150,19 +1142,16 @@ const commands = {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
       const all = readJsonArg(String(flags.facts));
       const { [WANTED_PAY]: wanted, ...given } = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
-      const profile = readProfile();
-      const next = { ...profile, facts: { ...(profile.facts || {}), ...given } };
-      const bad = validateProfile(next);
-      if (bad.length) return out({ error: bad.join('; ') }, 2);
-      writeJsonAtomic(profileFile(), next);
+      saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), ...given } }));
       if (wanted) addToNote(payLine(wanted));
       const r = updateState((s) => {
-        repickPay(s, next);
+        const profile = readProfile();
+        repickPay(s, profile);
         const job = s.jobs[keys[0]];
         if (!job || !job.questions) throw new Error('no prepared sheet for that job');
-        const sheet = buildSheet({ job, questions: job.questions, profile: next, answers: loadAnswers().entries, drafts: job.drafts || {} });
+        const sheet = buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} });
         job.sheet = { ...sheet, passed: false };
-        return checkJobSheet(job, null, next);
+        return checkJobSheet(job, null, profile);
       });
       if (wanted) return out({ saved: Object.keys(all), next: PAY_NEXT });
       if (!r.ok) return out({ error: `the sheet is still not complete: ${r.problems.join('; ')}` }, 4);
@@ -1354,7 +1343,7 @@ const commands = {
     // answer to a work question also goes into the person's note for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
     const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
-    if (work) writeJsonAtomic(profileFile(), withWorkNote(readProfile(), job, q.label, flags.value));
+    if (work) saveProfile((cur) => withWorkNote(cur, job, q.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.
     if (job) updateState((s) => refreshSheets(s, readProfile(), [flags.key], { always: true }));
@@ -1979,14 +1968,8 @@ const commands = {
     if (sub === 'set' || sub === 'add') {
       const text = rest.join(' ').trim();
       if (!text) return out({ error: 'eeo set|add "<the person\'s own words>"' }, 2);
-      const cur = eeoTextOf(profile);
-      const nextText = sub === 'add' && cur ? `${cur}\n${text}` : text;
-      const { eeo, ...base } = profile;
-      const next = { ...base, eeoText: nextText };
-      const bad = validateProfile(next);
-      if (bad.length) return out({ error: bad.join('; ') }, 2);
-      writeJsonAtomic(profileFile(), next);
-      return out({ saved: true, resumed: resumeHeld(next), next: 'match the saved text to each field of the form\'s own options and record each with J eeo answer <key> <field id> <option>; a field it does not answer is asked again as a plain question and added with J eeo add' });
+      saveProfile(({ eeo, ...cur }) => ({ ...cur, eeoText: sub === 'add' && eeoTextOf(cur) ? `${eeoTextOf(cur)}\n${text}` : text }));
+      return out({ saved: true, resumed: resumeHeld(), next: 'match the saved text to each field of the form\'s own options and record each with J eeo answer <key> <field id> <option>; a field it does not answer is asked again as a plain question and added with J eeo add' });
     }
     // A skip of an optional field: it stays empty, and is saved with the person's text so a later form does not ask about it again.
     // A required field is never skipped this way.
@@ -1999,10 +1982,7 @@ const commands = {
       const field = fieldOf(job, label);
       if (!field) return out({ error: `${label} is not a voluntary demographic field of this form` }, 2);
       if (field.required && !(field.requiredUnknown && isEeo(field))) return out({ error: `${label} is required on this form, or may be required (the read saw no mark): it cannot be skipped, answer it in your own words or say decline` }, 4);
-      const next = { ...profile, eeoSkipped: [...new Set([...(profile.eeoSkipped || []), normLabel(field.label)])] };
-      const bad = validateProfile(next);
-      if (bad.length) return out({ error: bad.join('; ') }, 2);
-      writeJsonAtomic(profileFile(), next);
+      saveProfile((cur) => ({ ...cur, eeoSkipped: [...new Set([...(cur.eeoSkipped || []), normLabel(field.label)])] }));
       return out({ skipped: label, next: `rebuild and check the sheet: J sheet build ${key} --questions <file>, then J sheet check ${key} --live <file>` });
     }
     if (sub === 'answer') {
@@ -2176,16 +2156,15 @@ const commands = {
       return out({ missing, tenjin, loop, ...(upkeepNow ? { upkeep: upkeepNow } : {}), ...handed, next: missing[0] === 'resume' ? HELLO : missing.length ? 'Do not stop mid-setup: run J ask plan, say its two messages one at a time, then J start record (references/setup.md).' : `${afterStart}.${planNext}`, ...(missing.length ? { steps: SETUP_STEPS } : {}), ...(planLines ? { plan: planLines } : {}), start: st.start || null });
     }
     if (sub === 'later') {
-      // When to offer sending on their own, in the person's words (setup saves them with --later); `done` once it was offered.
-      const words = rest.join(' ').trim();
-      if (!words) return out({ error: 'start later "<when to offer more, in their words>" | done' }, 2);
-      if (words === 'done' && !(st.start || {}).later) return out({ error: 'no later offer is saved: nothing to mark done' }, 2);
+      // Setup saves when to offer sending on their own (`J start record --later`); this marks it offered.
+      if (rest.join(' ').trim() !== 'done') return out({ error: 'start later done' }, 2);
+      if (!(st.start || {}).later) return out({ error: 'no later offer is saved: nothing to mark done' }, 2);
       return out(updateState((s) => {
-        s.start = { ...(s.start || {}), later: words === 'done' ? { ...s.start.later, doneAt: new Date().toISOString() } : { words, at: new Date().toISOString() } };
+        s.start.later = { ...s.start.later, doneAt: new Date().toISOString() };
         return { later: s.start.later };
       }));
     }
-    if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text] | later "<words>"|done' }, 2);
+    if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text] | later done' }, 2);
     if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
     if (flags.where !== undefined && !['employer', 'site', 'ask'].includes(flags.where)) return out({ error: 'where must be employer, site or ask' }, 2);
     if (!['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, fill_only or open_only' }, 2);
@@ -2235,26 +2214,26 @@ const commands = {
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
-    const nextProfile = { ...profile, applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
+    const chosen = { applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
     const now = new Date().toISOString();
     const overlay = loadOverlay();
     let consent = null;
     updateState((s) => {
       s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
-      recordConsent(s, nextProfile, Date.now());
+      recordConsent(s, profile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
       // 3 applications the person said yes to already went out (as many as the offer to send on their own needs): they have seen how it
       // answers, so these count as the test form. Before that, the first form it fills on its own waits for their yes (J ask dryrun).
       const seen = approvedSent(s).approved >= LATER_FLOOR;
-      if (seen) s.consent.dryRun = { records: [], confirmedAt: now, from: 'approved_sent' };
+      if (seen) s.consent.dryRun = { records: [], confirmedAt: now };
       // the offer to send on their own is answered by this switch
       if (s.start.later && !s.start.later.doneAt) s.start.later = { ...s.start.later, doneAt: now };
       consent = { ok: true, testForm: !seen };
     });
     // The rules are saved only after the consent that covers them is recorded.
-    writeJsonAtomic(profileFile(), nextProfile);
-    if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, nextProfile, null, { always: true }));
+    const nextProfile = saveProfile((cur) => ({ ...cur, ...chosen }));
+    if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
     const auto = mode === 'auto_no_new';
@@ -2452,7 +2431,7 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.addBatchPeek(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
+    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
     if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
@@ -2469,7 +2448,7 @@ const commands = {
   async frequency([sub, ...rest]) {
     const every = sub === 'set' ? parseInterval(rest.join(' ')) : null;
     if (!every) return out({ error: 'frequency set daily|twice_daily|weekly|<an interval from every hour to every 30 days, for example "every 3 hours">' }, 2);
-    writeJsonAtomic(profileFile(), { ...readProfile(), frequency: every, frequencySource: 'person' });
+    saveProfile((cur) => ({ ...cur, frequency: every, frequencySource: 'person' }));
     return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
   // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read`. A run is a search of its own
@@ -2484,8 +2463,7 @@ const commands = {
     }
     if (!sub || sub === 'get') return out({ freelance: readProfile().freelance || 'off' });
     if (sub !== 'set' || !['off', 'also', 'only'].includes(v)) return out({ error: 'freelance get | set off|also|only | read' }, 2);
-    ensureDir(stateDir());
-    writeJsonAtomic(profileFile(), { ...readProfile(), freelance: v });
+    saveProfile((cur) => ({ ...cur, freelance: v }));
     return out({ freelance: v, next: v === 'off' ? 'regular job search only' : 'freelance and contract search enabled (finding only; never auto-applies on freelance marketplaces)' });
   },
   // Events by the companies the person wants to work at. Read-only on the event sites: nothing registers, RSVPs, signs in or fills.
@@ -2495,8 +2473,7 @@ const commands = {
     const place = placesOf(profile)[0] || ''; // events are looked up for one city: the first one the person named
     const save = (items) => updateState((s) => saveEvents(s, items));
     if (sub === 'on' || sub === 'off') {
-      const next = { ...profile, events: sub === 'on' };
-      writeJsonAtomic(profileFile(), next);
+      saveProfile((cur) => ({ ...cur, events: sub === 'on' }));
       return out({ events: sub === 'on', next: sub === 'on' ? 'J events run' : 'no events are searched' });
     }
     if (sub === 'run') {
@@ -2584,17 +2561,11 @@ const commands = {
   async referral([sub, id, ...rest], flags) {
     const profile = readProfile();
     const nowIso = new Date().toISOString();
-    // One state lock holds the batch check, a fresh read of the profile, its write and the sheets it changes: a board click ("Copy
-    // message", "Not yet") and a change in chat run in two processes, and neither may write an older profile over the other.
+    // One state lock holds the batch check, the save and the sheets it changes.
     const save = (fn) => updateState((st) => {
       if (batch.isBatchDenied('referral', sub, batch.batchMode(st), flags) && batch.isActive(Date.now(), st)) throw new Error(`referral ${sub} is refused while a batch is open; close it in an attended session first`);
-      const cur = readProfile();
-      const next = { ...cur, referrals: { ...(cur.referrals || {}) } };
-      const r = fn(next);
-      const bad = validateProfile(next);
-      if (bad.length) throw new Error(bad.join('; '));
-      writeJsonAtomic(profileFile(), next);
-      syncReferralState(st, next);
+      let r;
+      syncReferralState(st, changeProfile((cur) => { const next = { ...cur, referrals: { ...(cur.referrals || {}) } }; r = fn(next); return next; }));
       return r;
     });
     const words = typeof flags.words === 'string' ? flags.words.trim() : '';
@@ -2749,16 +2720,10 @@ const commands = {
       plan[id] = { ...plan[id], jobs: plan[id].jobs.filter((x) => !except.includes(x.key)) };
       updateState((st) => { const m = ((st.factGroups || {}).merges || {})[String(id).split('#')[0]]; if (m) m.except = [...new Set([...(m.except || []), ...except])]; });
     }
-    const profile = readProfile();
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
     if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
-    else if (plan[id].factKey && keep) {
-      const next = { ...profile, facts: { ...(profile.facts || {}), [plan[id].factKey]: keep } };
-      const bad = validateProfile(next);
-      if (bad.length) return out({ error: bad.join('; ') }, 2);
-      writeJsonAtomic(profileFile(), next);
-    }
+    else if (plan[id].factKey && keep) saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), [plan[id].factKey]: keep } }));
     // A field made of several controls (a date): the model gives each part as one of its options, `--parts '[{"name":"Month","value":"March"}]'`.
     let givenParts = null;
     if (flags.parts !== undefined) {
@@ -2767,7 +2732,7 @@ const commands = {
     }
     const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer, givenParts);
     // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
-    if (plan[id].work) { const jb = plan[id].jobs[0]; writeJsonAtomic(profileFile(), withWorkNote(readProfile(), loadState().jobs[jb.key] || { company: jb.company }, jb.label, value)); }
+    if (plan[id].work) { const jb = plan[id].jobs[0]; const job = loadState().jobs[jb.key] || { company: jb.company }; saveProfile((cur) => withWorkNote(cur, job, jb.label, value)); }
     const left = updateState((s) => {
       repickPay(s, readProfile());
       refreshSheets(s, readProfile());
@@ -2779,15 +2744,11 @@ const commands = {
   async fact([sub, name, ...rest]) {
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
-    const profile = readProfile();
     // `account` is a list of hosts where the person has an account: each call adds one.
-    const value = name === 'account' ? [...new Set([...String((profile.facts || {}).account || '').split(/[\s,]+/).filter(Boolean), ...rest.join(' ').split(/[\s,]+/).filter(Boolean)])].join(' ') : rest.join(' ');
-    const next = { ...profile, facts: { ...(profile.facts || {}), [name]: value } };
-    const bad = validateProfile(next);
-    if (bad.length) return out({ error: bad.join('; ') }, 2);
-    writeJsonAtomic(profileFile(), next);
-    const resumed = resumeHeld(next);
-    updateState((s) => refreshSheets(s, next, null, { always: true })); // a form that waits holds the old value
+    const words = (t) => String(t || '').split(/[\s,]+/).filter(Boolean);
+    saveProfile((cur) => { const facts = cur.facts || {}; return { ...cur, facts: { ...facts, [name]: name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ') } }; });
+    const resumed = resumeHeld();
+    updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
     return out({ saved: name, resumed });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
@@ -3015,24 +2976,19 @@ const commands = {
     } else return out({ error: 'resume set --file <path> | --url <link> | --text' }, 2);
     if (r.ask === true) r = { ...r, ask: r.why };
     if (r.ask || r.read === false) return out({ read: false, ...r });
-    ensureDir(stateDir());
-    const next = { ...profile, resumeSource: r.source, resumeText: r.resumeText !== undefined ? r.resumeText : r.keepFile ? profile.resumeText : undefined, resumeNeedsText: Boolean(r.needsText), resumeThin: r.thin === true };
-    // The person's own titles and dates, when the profile read gave them: the warm-path overlap check uses them.
-    if (r.history && r.history.length) next.resumeHistory = r.history;
-    else if (!r.keepFile) delete next.resumeHistory;
-    if (r.resumePath) next.resumePath = r.resumePath;
-    else if (!r.keepFile) delete next.resumePath;
     // The file a form takes: a copy in the uploads folder (a link's PDF is saved there directly); the original is not touched.
-    if (r.resumeUploadPath) next.resumeUploadPath = r.resumeUploadPath;
-    else if (r.source === 'file' && r.resumePath) next.resumeUploadPath = copyToUploads(r.resumePath);
-    else if (!r.keepFile) delete next.resumeUploadPath;
-    if (r.url) next.resumeUrl = r.url;
-    else if (!r.keepFile) delete next.resumeUrl;
-    writeJsonAtomic(profileFile(), next);
+    const upload = r.resumeUploadPath || (r.source === 'file' && r.resumePath ? copyToUploads(r.resumePath) : null);
+    const next = saveProfile((cur) => {
+      const p = { ...cur, resumeSource: r.source, resumeText: r.resumeText !== undefined ? r.resumeText : r.keepFile ? cur.resumeText : undefined, resumeNeedsText: Boolean(r.needsText), resumeThin: r.thin === true };
+      // The person's own titles and dates, when the profile read gave them: the warm-path overlap check uses them.
+      const from = { resumeHistory: r.history && r.history.length ? r.history : null, resumePath: r.resumePath, resumeUploadPath: upload, resumeUrl: r.url };
+      for (const [k, v] of Object.entries(from)) { if (v) p[k] = v; else if (!r.keepFile) delete p[k]; }
+      return p;
+    });
     // A saved paste can change an already approved sheet. Refresh only forms that ask for resume text.
     if (profile.resumeSource === 'text' || next.resumeSource === 'text') updateState((s) => {
       const keys = Object.values(s.jobs).filter((j) => !j.resumeFile && asksForResumeText(j)).map((j) => j.key);
-      if (keys.length) refreshSheets(s, next, keys, { always: true });
+      if (keys.length) refreshSheets(s, readProfile(), keys, { always: true });
     });
     return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read the name, the role and the role words from the resume, then go on with references/setup.md step 3' });
   },
