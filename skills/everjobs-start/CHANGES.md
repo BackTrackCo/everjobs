@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- One file, `jobs.md` in the skill's state folder, shows your jobs: what needs you, what is in progress, what was sent and what is saved for later. It is a view that the report and the work list write again. You do not edit it.
+- One file, `jobs.md` in the skill's state folder, shows your jobs: what needs you, what is in progress, what waits its turn, what was sent and what is saved for later. It is a view that the report and the work list write again. You do not edit it.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.

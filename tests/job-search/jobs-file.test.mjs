@@ -19,6 +19,7 @@ const jobs = [
   job(3, 'Code', { status: 'apply_ready', sheet: sheet(), fillReady: { at, tab: 't', email_code: true } }),
   job(4, 'Submit', { status: 'apply_ready', sheet: sheet({ fields: [{ id: 'f', label: 'Phone', value: 'PRIVATE PHONE' }] }), fillReady: { at, tab: 't' } }),
   job(5, 'Going', { status: 'shortlisted', fit: 99 }),
+  job(11, 'Queued', { fit: 95 }),
   job(6, 'Gone', { status: 'submitted', statusAt: '2026-11-03T10:00:00.000Z' }),
   job(7, 'Later', { fit: 76 }),
   job(8, 'Sooner', { fit: 85 }),
@@ -35,8 +36,8 @@ const sectionOf = (company) => fs.readFileSync(file, 'utf8').split(/^## /m).slic
 
 test('the report writes each job into one section, for the owner only, with no answer of the person', () => {
   setup();
-  // no room for a new form in this period, so reviewed jobs stay saved
-  runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '1', '--words', 'one a day']);
+  // one place is left in this period, for the best reviewed job; the others stay saved
+  runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '4', '--words', 'four a day']);
   assert.equal(runJobs(home, ['report']).code, 0);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   for (const c of ['Asks', 'Yes', 'Code', 'Submit']) assert.deepEqual(sectionOf(c), ['Needs you'], c);
@@ -44,6 +45,7 @@ test('the report writes each job into one section, for the owner only, with no a
   assert.match(section('Needs you'), /verification code/);
   assert.match(section('Needs you'), /Submit it now/);
   assert.deepEqual(sectionOf('Going'), ['In progress']);
+  assert.deepEqual(sectionOf('Queued'), ['Waiting its turn']);
   assert.deepEqual(sectionOf('Gone'), ['Sent']);
   assert.match(section('Sent'), /2026-11-03/);
   assert.deepEqual(sectionOf('Sooner'), ['Saved for later']);
@@ -81,4 +83,17 @@ test('the report says where the file is one time', () => {
   assert.doesNotMatch(runJobs(home, ['report']).stdout, /jobs\.md/);
   assert.doesNotMatch(runJobs(home, ['report', '--all']).stdout, /jobs\.md/);
   assert.deepEqual(fs.readdirSync(home).sort(), ['.claude', '.tenjin-skills'], 'nothing outside the state folder');
+});
+
+test('the header gives the local time of the machine with its offset', async () => {
+  const { jobsView } = await import('../../skills/everjobs-start/scripts/lib/jobsfile.mjs');
+  const zone = process.env.TZ;
+  try {
+    for (const [tz, written] of [['Asia/Kolkata', '2026-01-02 04:30 (UTC+05:30)'], ['America/Toronto', '2026-01-01 18:00 (UTC-05:00)']]) {
+      process.env.TZ = tz;
+      assert.ok(jobsView(store.emptyState(), {}, { rules: [], lessons: [] }, Date.parse('2026-01-01T23:00:00Z')).text.includes(written), tz);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
 });

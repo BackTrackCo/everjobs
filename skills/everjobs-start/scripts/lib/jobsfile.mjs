@@ -12,7 +12,7 @@ import { openUrlOf } from './open.mjs';
 import { collectFacts, splitByOptions } from './facts.mjs';
 import { alreadyApplied, pauseLine, sentWords } from './sends.mjs';
 import { pickList, pickShown, plainReason, plannedJobs } from './work.mjs';
-import { filledWords, holdWords, needsYes, stateOf } from './report.mjs';
+import { WAITING_TURN, filledWords, holdWords, needsYes, stateOf } from './report.mjs';
 
 export const jobsFilePath = () => path.join(stateDir(), 'jobs.md');
 
@@ -47,6 +47,13 @@ function waiting(state, profile, overlay, live) {
   return need;
 }
 
+// The machine's own clock, with its offset from UTC.
+function localTime(now) {
+  const offset = -new Date(now).getTimezoneOffset();
+  const two = (n) => String(Math.floor(n)).padStart(2, '0');
+  return `${new Date(now + offset * 60000).toISOString().slice(0, 16).replace('T', ' ')} (UTC${offset < 0 ? '-' : '+'}${two(Math.abs(offset) / 60)}:${two(Math.abs(offset) % 60)})`;
+}
+
 export function jobsView(state, profile, overlay, now = Date.now()) {
   const applied = importMatcher(state);
   const sent = Object.values(state.jobs).filter((j) => alreadyApplied(state, j));
@@ -55,15 +62,18 @@ export function jobsView(state, profile, overlay, now = Date.now()) {
   const item = (j, rest) => `- **${clean(j.company)}**, ${clean(j.title)}${rest ? `: ${rest.replace(/\.$/, '')}` : ''}.${linkOf(j, profile)}`;
   const planned = plannedJobs(state, profile, overlay, now).filter((j) => live(j) && !need.has(j.key));
   const dayOf = (j) => String(j.send?.at || j.applied?.at || (state.applications || []).find((a) => a.key === j.key)?.at || j.statusAt || '').slice(0, 10);
+  const step = new Map(planned.map((j) => [j, stateOf(state, profile, overlay, j)]));
+  const [queued, working] = [true, false].map((waits) => planned.filter((j) => (step.get(j) === WAITING_TURN) === waits));
   // One job once: the same company and title under a second link is the same job.
   const listed = new Set([...[...need.keys()].map((k) => state.jobs[k]), ...planned, ...sent].map(companyTitleKey));
   const sections = [
     ['Needs you', [...need].map(([k, what]) => item(state.jobs[k], [...what].join('; ')))],
-    ['In progress', planned.map((j) => item(j, stateOf(state, profile, overlay, j)))],
+    ['In progress', working.map((j) => item(j, step.get(j)))],
+    ['Waiting its turn', queued.map((j) => item(j, ''))],
     ['Sent', sent.sort((a, b) => dayOf(b).localeCompare(dayOf(a))).map((j) => item(j, `${sentWords(j)}, ${dayOf(j)}`))],
     ['Saved for later', pickList(state, Infinity).filter((j) => !listed.has(companyTitleKey(j))).map((j) => item(j, ''))],
   ].filter(([, lines]) => lines.length);
-  const L = ['# Your jobs', '', `Written ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')} UTC. This file is a view. Tell me what to change.`];
+  const L = ['# Your jobs', '', `Written ${localTime(now)}. This file is a view. Tell me what to change.`];
   if (state.sendPause) L.push('', clean(pauseLine(state)));
   for (const [title, lines] of sections) L.push('', `## ${title} (${lines.length})`, '', ...lines);
   return { text: `${L.join('\n')}\n`, jobs: sections.reduce((n, [, lines]) => n + lines.length, 0) };

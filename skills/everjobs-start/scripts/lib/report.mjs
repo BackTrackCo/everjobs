@@ -135,8 +135,9 @@ const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []
 const SENT_ALL = 'Under each application sent since your last report are the values I chose or wrote. Ask what an application said, and I show every field.';
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 
+export const WAITING_TURN = 'waiting its turn';
 // Where a planned job stands, in a few words. The report and the jobs file (jobsfile.mjs) both say it.
-export const stateOf = (state, profile, overlay, j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
+export const stateOf = (state, profile, overlay, j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? WAITING_TURN : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
 // The jobs that wait for the person's yes, best first.
 export const needsYes = (state, profile, overlay) => Object.values(state.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
 

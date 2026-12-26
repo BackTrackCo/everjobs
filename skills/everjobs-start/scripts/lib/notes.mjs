@@ -52,7 +52,7 @@ export const NOTES = [
     'I still apply in sets of 8, best first.',
   ] },
   { id: 12, lines: [
-    'I now keep one file with your jobs: what needs you, what is in progress, what was sent and what is saved for later. Ask me where it is. It is a view, so tell me what to change.',
+    'I now keep one file with your jobs: what needs you, what is in progress, what waits its turn, what was sent and what is saved for later. Ask me where it is. It is a view, so tell me what to change.',
   ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
