@@ -127,13 +127,18 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
-const holdWords = (j, reasons) => j.parked?.codePending
+export const holdWords = (j, reasons) => j.parked?.codePending
   ? `${UNKNOWN_WORDS}. ${filledCheck(j).error}`
   : reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
 const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from}${f.notRead ? '; I could not read this box back, so check it if it matters' : ''})`);
 const SENT_ALL = 'Under each application sent since your last report are the values I chose or wrote. Ask what an application said, and I show every field.';
 const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
+
+// Where a planned job stands, in a few words. The report and the jobs file (jobsfile.mjs) both say it.
+export const stateOf = (state, profile, overlay, j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
+// The jobs that wait for the person's yes, best first.
+export const needsYes = (state, profile, overlay) => Object.values(state.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
 
 // The short report (the default): one count line, the jobs the skill plans to apply to, and only the questions and approvals
 // that need the person now. Everything else is behind `J report --all`.
@@ -144,7 +149,8 @@ const live = (j) => !graph().terminal.includes(j.status);
 export const yesNeeded = (state, profile, j, overlay) => !state.approvals[j.key] && !filledCheck(j) && (guardNearMatch(j, overlay || { rules: [] }) ? (profile || {}).applyMode !== 'open_only' : !j.fillOnly && !['fill_only', 'open_only'].includes((profile || {}).applyMode)) && (!String((profile || {}).applyMode || '').startsWith('auto') || unattendedNeedsYes(j, overlay)) && !referralHeld(j, profile || {}, overlay);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
 export const OLD_PAY = 'Its pay is from before your note or the posting changed: change it in the tab before you submit.';
-const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${payStale(j, profile) ? ` ${OLD_PAY}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+export const filledWords = (j, profile, overlay) => `the form is filled in an open tab. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${payStale(j, profile) ? ` ${OLD_PAY}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: ${filledWords(j, profile, overlay)}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
@@ -191,15 +197,14 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
   }
-  const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
-    for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(j)}`);
+    for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${stateOf(state, profile || {}, overlay, j)}`);
     const justSent = (j) => Boolean(j.send && readRecord(j.send.step)) && (!since || Date.parse(j.send.at) >= Date.parse(since));
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }
-  const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  const readyYes = needsYes(state, profile, overlay);
   // Possible jobs wait out of sight in sending automatically: one line says how many, and the person can ask for them.
   const under = (profile.unattended || {}).minScore === undefined && profile.applyMode === 'auto_no_new' ? jobs.filter((j) => live(j) && j.mark === 'possible' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && underFloor(j, profile)).length : 0;
   if (under) L.push('', `${under} more job${under === 1 ? '' : 's'} might fit but ${under === 1 ? 'has a doubt, so it doesn\'t go out by itself' : 'have a doubt, so they don\'t go out by themselves'}. Say 'show them' to see them.`);

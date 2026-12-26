@@ -36,6 +36,7 @@ import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
+import { writeJobsFile } from './lib/jobsfile.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -914,6 +915,7 @@ const commands = {
       if (agents.length) wl.calls = chunkCalls(agents);
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
+    writeJobsFile();
     const printed = gatesOnce(wl);
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
@@ -1652,12 +1654,13 @@ const commands = {
     // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
-      if (!list.length) return out({ say: nothingFits(s) });
+      if (!list.length) { writeJobsFile(); return out({ say: nothingFits(s) }); }
       updateState((st) => {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
       const jobs = pickJobs(s);
+      writeJobsFile();
       return out({ say: pickMessage(s, list, jobs), keys: jobs.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
@@ -1686,6 +1689,12 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
+    // The path of the jobs file is told one time, in a turn the person reads, once the file has a job in it.
+    const jobsFile = writeJobsFile();
+    if (jobsFile?.jobs && forPerson && !s.jobsFileSaid) {
+      process.stdout.write(`\nAll your jobs, with their links, are in one file: ${jobsFile.path}\n`);
+      updateState((st) => { st.jobsFileSaid = true; });
+    }
     // An update's news rides an attended report: the notes with the lines upkeep said. `J notes seen` marks them seen once the person has been told.
     if (notes) process.stdout.write(`\n${notes}\n`);
     // The update question comes after the first report too, in an attended turn (its own words skip a wake and a compaction resume).

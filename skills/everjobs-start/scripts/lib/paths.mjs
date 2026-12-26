@@ -37,9 +37,13 @@ export function readJson(file, fallback) {
   }
 }
 export function writeJsonAtomic(file, value) {
+  writeTextAtomic(file, JSON.stringify(value, null, 2) + '\n');
+}
+// Written in one step, for the owner only: a reader never sees half a file.
+export function writeTextAtomic(file, text) {
   ensureDir(path.dirname(file));
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
