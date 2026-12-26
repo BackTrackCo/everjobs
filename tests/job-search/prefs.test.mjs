@@ -55,20 +55,3 @@ test('a word rule cannot be added: it points to the note, and the other rules st
   }
   assert.equal(runJobs(home, ['rules', 'add', '--effect', 'exclude_company', '--value', 'Acme', '--words', 'never Acme']).code, 0);
 });
-
-test('a job left for a low score comes back when the note changes, and for no other note change', async () => {
-  tmpHome();
-  const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-  const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
-  const { mkJob } = await import('./helpers/env.mjs');
-  const job = mkJob();
-  const hash = (reason) => work.inputsHash({}, job, { rules: [] }, {}, reason);
-  const before = hash('low_score');
-  const other = hash('no_match');
-  prefs.setNote('Go backend only.');
-  assert.notEqual(hash('low_score'), before, 'the person changed what they want');
-  assert.equal(hash('no_match'), other, 'a leave that rests on the posting data does not');
-  const same = hash('low_score');
-  prefs.setNote('Go backend only.');
-  assert.equal(hash('low_score'), same);
-});

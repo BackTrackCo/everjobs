@@ -105,20 +105,20 @@ test('the reader\'s answer decides what goes out with no yes: no score, mark, pl
     ['a strong job they only want in the list', { action: 'show', fit: 99 }, 'not_a_send'],
     ['a strong job they refused', { action: 'skip', fit: 99 }, 'not_a_send'],
     ['no answer yet', { action: undefined, fit: 99 }, 'not_a_send'],
-    ['"apply to this one", for a job in the list', { action: 'show', kept: true, keptFor: 'send' }, null],
-    ['"apply to this one", for a kind of job they look at first', { action: 'prepare', kept: true, keptFor: 'send' }, null],
-    ['"prepare this one"', { action: 'send', kept: true, keptFor: 'prepare' }, 'not_a_send'],
+    ['a pick from the list', { action: 'show', kept: true }, 'not_a_send'],
+    ['a pick of a kind of job they look at first', { action: 'prepare', kept: true }, 'not_a_send'],
+    ['a pick the reader sends', { kept: true }, null],
+    ['"let me see it first"', { action: 'send', kept: true, askFirst: true }, 'not_a_send'],
     ['a company that only resembles an excluded one', { company: 'Evilcorp Holdings Group' }, 'guard_near_match'],
-    ['a company with a lesson', { company: 'Hooli' }, 'lesson_company_attended'],
     ['a warning the reader held', { warnings: ['stealth'], holdWarnings: ['stealth'] }, 'warning_needs_yes'],
-    ['a pick is no yes to that warning', { holdWarnings: ['stealth'], kept: true, keptFor: 'send' }, 'warning_needs_yes'],
+    ['a pick is no yes to that warning', { holdWarnings: ['stealth'], kept: true }, 'warning_needs_yes'],
     ['a warning the reader did not hold', { warnings: ['layoffs announced'] }, null],
     ['a suspected injection', { warnings: ['injection_suspected'] }, 'warning_needs_yes'],
   ];
-  const overlay = { ...guarded(), lessons: [{ effect: 'company_attended', subject: 'Hooli', expires: '2099-01-01T00:00:00.000Z' }] };
+  const overlay = guarded();
   for (const [name, over, expected] of cases) {
     const j = ready(over);
-    assert.equal(ap.needsYes(j, profile(), overlay, NOW), expected, name);
+    assert.equal(ap.needsYes(j, profile(), overlay), expected, name);
     const s = consented();
     s.jobs[j.key] = j;
     const r = run(s, { overlay });
@@ -171,7 +171,7 @@ test('an answer given for other wants sends nothing: the job is read again first
 
 test('an excluded company is refused, with a yes and for a job the person kept too', () => {
   const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [] };
-  for (const over of [{}, { kept: true, keptFor: 'send' }]) {
+  for (const over of [{}, { kept: true }]) {
     const j = ready({ company: 'Globex', ...over });
     const s = consented();
     s.jobs[j.key] = j;

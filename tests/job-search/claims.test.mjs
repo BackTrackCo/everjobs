@@ -179,7 +179,7 @@ test('a claim ends when its result is ingested, when the item is left, and when 
   J('ingest', file);
   assert.ok(!claims().includes(a.key), 'ingest ends the claim');
   // J leave ends it too
-  J('leave', b.key, '--reason', 'low_score');
+  J('leave', b.key, '--reason', 'no_match');
   assert.ok(!claims().includes(b.key), 'leave ends the claim');
   // an item that is no longer due (its outcome ran) is dropped when the claims settle
   store.updateState((s) => { s.jobs[c.key].status = 'skipped'; });

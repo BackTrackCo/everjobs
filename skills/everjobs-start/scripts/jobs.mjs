@@ -6,13 +6,13 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, updateState, view } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
-import { actionOf, reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
+import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
-import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
+import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
@@ -35,7 +35,7 @@ import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
 import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageRequest, buildIntroRequest, buildLeadIntroRequest, buildReferralRequest, buildWritingRequest, companyContextFor, parseIntroResult, parseWritingResult, promptExtraTokens, readWritingRules } from './lib/writing.mjs';
 import { pruneResults } from './lib/router.mjs';
-import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, placeOf, renderReport } from './lib/report.mjs';
+import { OLD_ANSWER, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport } from './lib/report.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -374,22 +374,15 @@ function releaseStage(key) {
   });
 }
 
-// What the main session does about a pay whose currency the writer could not tell.
-const CURRENCY = 'Read the currency from the person\'s words and what you know of them, and put its code beside their words ("$" is many): "80,000 euros (EUR)", or "$150k (USD)" for a person in the US who looks for jobs in the US. Say in your next reply or report which one you took ("I read your $150k as US dollars"). Ask only when it is unclear, as for a person in Canada who applies in the US';
-// Pay has one place, the note. Its line says what they answered, in their words.
-const payLine = (words) => `Pay to ask for on forms: ${String(words).trim()}`;
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
-const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing: ${CURRENCY}. Change it where it stands in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
+const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 // The note changed: the forms with an answer that rests on it go back to the writer.
 const formsAgain = () => {
   const keys = updateState((s) => rereadForms(s, readProfile()));
   const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && formStale(j, readProfile())).map((j) => j.company);
   return { ...(keys.length ? { readAgain: keys, next: READ_NEXT } : {}), ...(tabs.length ? { say: `The form for ${tabs.join(', ')} is already filled in an open tab. ${OLD_ANSWER}` } : {}) };
 };
-
-// The open jobs they picked or said yes to, and what they said: a new note changes none of them.
-const theirPicks = (state) => Object.values(state.jobs).filter((j) => ['prepare', 'send'].includes(j.keptFor) && !graph().terminal.includes(j.status)).map((j) => ({ key: j.key, company: j.company, title: j.title, place: placeOf(j), said: hasYes(state, j) ? 'yes' : j.keptFor }));
 
 const asksForResumeText = (job) => job.questions?.some((q) => q.required && !isFile(q) && sourceOf(job, q)?.source === 'resume');
 
@@ -804,9 +797,7 @@ const commands = {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
       if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
       const saved = setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants);
-      const again = formsAgain();
-      const picks = saved.wantsChanged ? theirPicks(loadState()) : [];
-      return out({ ...saved, ...again, ...(picks.length ? { theirPicks: picks } : {}) });
+      return out({ ...saved, ...formsAgain() });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
@@ -1073,7 +1064,7 @@ const commands = {
     if (flags.withdraw === true) {
       // Sending automatically, a ready form goes out with no yes: taking it back leaves it waiting for one.
       const profile = readProfile();
-      const goes = (j) => Boolean(j) && ['prepared', 'apply_ready'].includes(j.status) && profile.applyMode === 'auto_no_new' && actionOf(j) === 'send';
+      const goes = (j) => Boolean(j) && ['prepared', 'apply_ready'].includes(j.status) && profile.applyMode === 'auto_no_new' && j.action === 'send';
       const gone = flags.all === true ? Object.keys(st.jobs).filter((k) => st.approvals[k] || goes(st.jobs[k])) : keys;
       if (!gone.length) return out({ error: 'approve <key> --withdraw | --withdraw --all' }, 2);
       // `--skip "<reason>"` (the board's "Not for me"): the take-back and the skip in one state lock, so `J may-submit` cannot pass
@@ -1100,7 +1091,7 @@ const commands = {
           if (j && (j.status === 'submitted' || inLedger(s, j))) { sent.push(k); continue; }
           (j && (j.inFlight || j.mayAt) ? running : revoked).push(k);
           delete s.approvals[k];
-          if (j) { j.keptFor = wantsForm(j) ? 'prepare' : actionOf(j); j.fillOnly = false; j.inFlight = null; bump(j); }
+          if (j) { Object.assign(j, { askFirst: true, fillOnly: false, inFlight: null }); bump(j); }
         }
         if (skip !== undefined) {
           // the graph has no step from apply_ready to skipped: a ready job goes back to prepared first
@@ -1152,9 +1143,9 @@ const commands = {
     if (flags.facts !== undefined) {
       if (keys.length !== 1) return out({ error: 'approve <key> --facts <json> takes one job' }, 2);
       const all = readJsonArg(String(flags.facts));
-      const { [WANTED_PAY]: wanted, ...given } = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+      const given = all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+      if (given[WANTED_PAY]) return out({ error: PAY_IN_NOTE }, 2);
       saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), ...given } }));
-      if (wanted) addToNote(payLine(wanted));
       const r = updateState((s) => {
         const profile = readProfile();
         rereadForms(s, profile);
@@ -1164,7 +1155,6 @@ const commands = {
         job.sheet = { ...sheet, passed: false };
         return checkJobSheet(job, null, profile);
       });
-      if (wanted) return out({ saved: Object.keys(all), next: READ_NEXT });
       if (!r.ok) return out({ error: `the sheet is still not complete: ${r.problems.join('; ')}` }, 4);
       // The facts are saved and the sheet is complete. The approval comes in its own call after them, with the completed sheet:
       // one click never both answers a fact and approves.
@@ -2359,8 +2349,8 @@ const commands = {
       const st = loadState();
       const profile = readProfile();
       const rows = readySheets(st, profile);
-      // A job at a company that only resembles a guarded one is never on the list page or in "Send all": it has its own page, which names the guard.
-      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearHold(st.jobs[r.key], loadOverlay()));
+      // A job with a hold, or at a company that only resembles a guarded one, is never on the list page or in "Send all": its own page says why it waits.
+      const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearHold(st.jobs[r.key], loadOverlay()) && !holdsOf(st.jobs[r.key]).length);
       const others = rows.filter((r) => !own.includes(r)).map((r) => ({ key: r.key, company: r.company, ask: `J ask approval --key ${r.key}` }));
       if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : 'nothing waits for a yes' });
       const group = flags.group === undefined ? null : Number(flags.group);
@@ -2726,6 +2716,7 @@ const commands = {
     }
     const value = given;
     if (!value) return out({ error: 'facts answer <id> <value>' }, 2);
+    if (plan[id].factKey === WANTED_PAY) return out({ recorded: 0, next: PAY_IN_NOTE });
     // `--except <company or job key>[,...]`: a grouped question's answer covers all but these jobs. They stay asked, each on its own.
     let except = [];
     if (flags.except !== undefined) {
@@ -2740,8 +2731,7 @@ const commands = {
     }
     // The fact kept for later forms: a likely answer's own words ("In 2 weeks", not one job's date).
     const keep = factValueOf(plan[id], value);
-    if (plan[id].factKey === WANTED_PAY) addToNote(payLine(value));
-    else if (plan[id].factKey && keep) saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), [plan[id].factKey]: keep } }));
+    if (plan[id].factKey && keep) saveProfile((cur) => ({ ...cur, facts: { ...(cur.facts || {}), [plan[id].factKey]: keep } }));
     // A field made of several controls (a date): the model gives each part as one of its options, `--parts '[{"name":"Month","value":"March"}]'`.
     let givenParts = null;
     if (flags.parts !== undefined) {
@@ -2760,7 +2750,8 @@ const commands = {
     return out({ recorded: r.jobs.length, jobs: left, ...(except.length ? { except } : {}), needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
   },
   async fact([sub, name, ...rest]) {
-    if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value>' }, 2);
+    if (sub === 'unset' && name) return out({ removed: name, facts: Object.keys(saveProfile((cur) => { const { [name]: gone, ...facts } = cur.facts || {}; return { ...cur, facts }; }).facts) });
+    if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value> | unset <name>' }, 2);
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
     // `account` is a list of hosts where the person has an account: each call adds one.
     const words = (t) => String(t || '').split(/[\s,]+/).filter(Boolean);
@@ -3030,13 +3021,13 @@ const commands = {
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
   // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
-  // `--for` is their word about these jobs: send ("apply to this one") or prepare ("get it ready, I want to see it first").
+  // `--ask-first`: they want to see these forms before they go out.
   async keep(keys, flags) {
     const none = flags.none === true;
-    if (Boolean(keys.length) === none || (flags.for !== undefined && !['send', 'prepare'].includes(flags.for))) return out({ error: 'keep <key...> [--for send|prepare] | --none' }, 2);
+    if (Boolean(keys.length) === none || ![undefined, true].includes(flags['ask-first'])) return out({ error: 'keep <key...> [--ask-first] | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none, as: flags.for });
+      const res = keepJobs(s, { keys: keys.map(String), none, askFirst: flags['ask-first'] === true });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });

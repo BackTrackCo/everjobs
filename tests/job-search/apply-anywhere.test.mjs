@@ -66,19 +66,17 @@ test('the first application on a host shows once in the full report', () => {
 });
 
 // ---- B1: the inputs hash is per reason ----------------------------------------------------------------
-test('B1: saving a form fact or an answer revives no job left as low_score', () => {
+test('B1: saving a form fact or an answer revives no left job', () => {
   const job = noPosting(7, { unresolved: 'no_board' });
   reset([job]);
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'platform engineer' } })]);
-  assert.equal(runJobs(home, ['leave', job.key, '--reason', 'low_score']).code, 0);
+  assert.equal(runJobs(home, ['leave', job.key, '--reason', 'no_match']).code, 0);
   const due = () => work.workList({ now: NOW, commit: true }).items.map((i) => i.key).filter((k) => k !== 'search');
   assert.deepEqual(due(), []);
   for (const fact of [['citizenship', 'US'], ['visa', 'none'], ['clearance', 'no']]) runJobs(home, ['fact', 'set', ...fact]);
   assert.deepEqual(due(), [], 'the form facts are in no leave reason\'s hash');
   runJobs(home, ['answer', 'add', '--label', 'x', '--value', 'y']);
   assert.deepEqual(due(), []);
-  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'staff engineer' } })]);
-  assert.deepEqual([...new Set(due())], [job.key], 'a changed role does bring it back, and its verdict is reviewed again');
 });
 
 // ---- B2: a push only for what the person was not shown -------------------------------------------------

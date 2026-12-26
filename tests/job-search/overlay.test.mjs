@@ -23,9 +23,8 @@ test('an effect outside the vocabulary is refused, including any that would gran
 
 test('a loosening lesson is refused; tightening ones are written from a template with evidence ids', () => {
   for (const effect of ['add_host', 'unattended_on', 'relax_gate', 'raise_score_floor_down']) assert.throws(() => ov.addLesson({ effect, subject: 'x', evidence: ['e1'] }), /not tighten-only/);
-  for (const effect of ['host_attended', 'host_last']) assert.throws(() => ov.addLesson({ effect, subject: 'greenhouse', evidence: ['k1'] }), /not tighten-only/, 'the bot-check lessons are gone');
-  const l = ov.addLesson({ effect: 'company_attended', subject: 'Globex', evidence: ['k1', 'k2'], now: NOW });
-  assert.match(l.text, /Globex/);
+  for (const effect of ['host_attended', 'host_last', 'company_attended']) assert.throws(() => ov.addLesson({ effect, subject: 'greenhouse', evidence: ['k1'] }), /not tighten-only/, 'no lesson holds a site or a company');
+  const l = ov.addLesson({ effect: 'fewer_queries', subject: 'x', evidence: ['k1', 'k2'], now: NOW });
   assert.match(l.text, /k1, k2/);
 });
 
@@ -44,15 +43,14 @@ test('lessons expire after 14 days and renew for 30, then 60', () => {
   assert.equal(d.days, 60, 'stays at the last step');
 });
 
-test('triggers: a broken form makes a lesson; captcha stops make none (dry queries are shown in report, not auto-dropped)', () => {
+test('a captcha stop and a broken form make no lesson', () => {
   const state = { stops: [
     { key: 'a', kind: 'captcha', host: 'lever', at: new Date(NOW - DAY).toISOString() },
     { key: 'b', kind: 'captcha', host: 'lever', at: new Date(NOW - 2 * DAY).toISOString() },
     { key: 'c', kind: 'captcha', host: 'ashby', at: new Date(NOW - 20 * DAY).toISOString() },
     { key: 'd', kind: 'form_broke', host: 'greenhouse', company: 'Globex', at: new Date(NOW).toISOString() },
   ] };
-  const made = ov.deriveLessons(state, NOW).map((l) => `${l.effect}:${l.subject}`).sort();
-  assert.deepEqual(made, ['company_attended:Globex']);
+  assert.deepEqual(ov.deriveLessons(state, NOW), []);
 });
 
 test('the only rule that drops a job is a company the person named, on an exact match: a near match waits for the person, one matcher everywhere', async () => {

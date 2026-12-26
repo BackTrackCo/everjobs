@@ -9,7 +9,7 @@ import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
-import { actionOf } from './wants.mjs';
+import { notForThem } from './wants.mjs';
 
 // The search state and its plain counts. The parent session plans each search round and sizes it from what the round needs; nothing
 // here plans, repeats or caps a search. Code counts, the model decides. The state lives in `state.search`:
@@ -65,7 +65,7 @@ export function finishSearch(state, id, patch) {
   return e || null;
 }
 
-// What a search found, counted from the jobs that carry its id. Counts only: the check decides fit and possible.
+// What a search found, counted from the jobs that carry its id.
 const unchecked = (j) => j.status === 'new' && !j.parked && !j.left && !(j.reviewedHash && j.reviewedHash === j.hash);
 export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   const n = { fit: 0, possible: 0, waiting: 0, fromPosts: 0 };
@@ -80,13 +80,13 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The jobs on hand for the person's number (checked, for them, and not yet applied to), also the ones they only want to see: a search found those. A filled form is
-// not one: the skill is done with it.
+// The jobs on hand for the person's number (checked, for them, and not yet applied to), also the ones they only want to see. A filled form
+// is not one: the skill is done with it.
 // A job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 const fitJobs = (state, profile, now, overlay) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => j.action !== 'skip' && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
+  const onHand = (j) => !notForThem(j) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
 };
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;
@@ -113,15 +113,12 @@ export function recommendedNumber(state, profile, now) {
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
 export function needOf(state, profile, overlay, now) {
   const set = periodLimit(overlay, { profile, now, noDefault: true });
-  const jobs = fitJobs(state, profile, now, overlay);
-  const waiting = jobs.length;
-  const byAction = {};
-  for (const a of jobs.map(actionOf).filter(Boolean)) byAction[a] = (byAction[a] || 0) + 1;
+  const waiting = fitWaiting(state, profile, now, overlay);
   if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
-    return { number: null, sizeFrom: 'all', fitWaiting: waiting, byAction, need: Number.POSITIVE_INFINITY };
+    return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
   }
   const number = set === null || set === undefined ? recommendedNumber(state, profile, now) : set;
-  return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, byAction, need: Math.max(0, number - waiting) };
+  return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, need: Math.max(0, number - waiting) };
 }
 
 // What the parent reads to plan one round.
@@ -164,7 +161,7 @@ export function searchFacts(state, profile, overlay, now) {
   return {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
-    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the jobs on hand (`byAction`: what the check answered for them)' },
+    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the jobs on hand' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },

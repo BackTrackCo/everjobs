@@ -71,19 +71,6 @@ test('a rank names the wants that J review show read, and one of wants that chan
   assert.equal(wantsFor(), wantsNow());
 });
 
-test('a low score that was left comes back when a want changes, and stays left when only the note was reworded', () => {
-  const j = reviewed({ status: 'reviewed', fit: 40, mark: 'possible' });
-  reset(j);
-  J('prefs', 'set', '--file', noteFile('Backend roles.'), '--wants', 'changed');
-  const leave = () => store.updateState((s) => { s.jobs[j.key].left = work.leaveRecord(s, s.jobs[j.key], empty, 'low_score', profile()); });
-  leave();
-  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), true);
-  J('prefs', 'set', '--file', noteFile('Reworded.'), '--wants', 'same');
-  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), true, 'a rewrite with no want changed');
-  J('prefs', 'set', '--file', noteFile('Reworded. No junior roles.'), '--wants', 'changed');
-  assert.equal(work.stillLeft(store.loadState(), store.loadState().jobs[j.key], empty, profile()), false, 'a changed want brings it back');
-});
-
 test('an answer saved before the reader read the person\'s words for sending is read again before anything goes out or is asked: an update never carries it over', () => {
   // the released version hashed the person block without `applying`, and had no action
   const person = { role: null, roleWords: [], remote: false, freelance: 'off', places: ['Berlin'], resumeStart: null };

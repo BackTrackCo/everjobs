@@ -119,7 +119,7 @@ export async function prepareInCode({ fetch, profile }) {
     const out = { ready: [], needsWriting: [], waiting: [] };
     const answers = loadAnswers().entries;
     rereadForms(s, profile);
-    // A job the skill plans to apply to is prepared with no question, 10 at a time, best first. The count and the shortlist happen in
+    // A job the skill plans to apply to is prepared with no question, a set at a time, best first. The count and the shortlist happen in
     // this one update, under the state lock, so two callers never shortlist past the set.
     for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {

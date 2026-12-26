@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
 import { holdsOf } from './store.mjs';
-import { actionOf, verdictStale, wantsForm } from './wants.mjs';
+import { verdictStale, wantsForm } from './wants.mjs';
 import { isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
@@ -11,9 +11,9 @@ import { parseBoardUrl } from './boards.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
-import { referralHold, referralListHolds } from './referral.mjs';
+import { referralHold } from './referral.mjs';
 import { guardExact, guardNear } from './guards.mjs';
-import { activeLessons, ruleValue } from './overlay.mjs';
+import { ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { placesUsed } from './sends.mjs';
@@ -106,15 +106,12 @@ export const companyExcluded = (job, profile, overlay) => guardExact(job, overla
 export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude_company') || guardNear(job, overlay, 'fill_only');
 
 // ---- what goes out with no yes --------------------------------------------
-// What to do with a job is the reader's answer from the person's words, or their pick of this one job (wants.mjs actionOf). Code never adds a
-// reason to send: below are the few things that hold a `send` for the person's yes. The report, the queue, the handout and the last check
-// before the submit all ask here, so they agree, and none of them asks whether the person is in the chat.
-export function needsYes(job, profile, overlay, now = Date.now()) {
-  // A warning the reader marked hold (a scam sign, a stealth company, a recruiter post): a pick is no yes to a warning they never saw.
+// Only a job the reader answered `send` for goes out with no yes. Below are the few things that hold a `send` for the person's yes. The report,
+// the queue, the handout and the last check before the submit all ask here, so they agree, in the chat and away.
+export function needsYes(job, profile, overlay) {
   if ((job.warnings || []).includes('injection_suspected') || holdsOf(job).length) return 'warning_needs_yes';
-  if (activeLessons(overlay, now).some((l) => l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase())) return 'lesson_company_attended';
   if (guardNearMatch(job, overlay)) return 'guard_near_match';
-  if (actionOf(job) !== 'send') return 'not_a_send';
+  if (job.askFirst || job.action !== 'send') return 'not_a_send'; // `askFirst`: they want to see this one first, took its yes back, or said yes to an earlier form
   // An answer the skill wrote, unless they let Send automatically send those ('answers', on the setup card).
   if (((job.sheet || {}).fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers')) return 'new_answer_needs_yes';
   return null;
@@ -133,8 +130,7 @@ export function yesNeeded(state, profile, job, overlay) {
 export function aloneFailure({ job, state, profile, overlay, now, taken }) {
   if (!sendsAlone(state, profile)) return 'no_recorded_yes';
   if (verdictStale(job, profile)) return 'review_due'; // its posting or their words changed: it is read again first
-  if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
-  const why = needsYes(job, profile, overlay, now);
+  const why = needsYes(job, profile, overlay);
   if (why) return why;
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   return limit !== null && taken >= limit ? 'period_max' : null;
@@ -187,7 +183,7 @@ export function applyNext(ctx) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
     const fillOnly = isFillOnly(job, overlay, profile);
     const alone = !hasYes(state, job) && (!fillOnly || guardNearMatch(job, overlay) || !wantsForm(job)); // a fill sends nothing, so it needs no yes
-    const why = jobFailure({ job, state, profile, overlay, now }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : !fillOnly && verdictStale(job, profile) ? 'review_due' : null);
+    const why = jobFailure({ job, state, profile, overlay, now }) || (alone ? aloneFailure({ job, state, profile, overlay, now, taken }) || (testForm ? 'test_form_waits' : null) : null);
     if (why) {
       queue.push({ key: job.key, reason: why });
       continue;

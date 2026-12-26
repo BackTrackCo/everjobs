@@ -48,17 +48,17 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again.
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
 
 ## Sending automatically (opt-in)
 
-Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). A job goes out on its own, in the chat or away, when the review's answer is `send` or the person picked it, and no warning holds it. Every other form waits for a yes, and so does a new answer, except a clear pay, unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
+Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). A job goes out on its own, in the chat or away, when the review's answer is `send` and no warning holds it. Every other form waits for a yes, and so does a new answer, except a clear pay, unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
 
 ## Report, rules and data
 
-- `J report` gives the short report (`J report --all` for full, with every job they only want to see); while the pick waits it gives only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
+- `J report` gives the short report (`J report --all` for full); while the pick waits it gives only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
 - `J sent [<key>]`: what each employer got. `J sending pause|resume`: the person's "pause" and "go on", at any moment (references/apply.md).
 - `J rules`, `J rules remove <id>`; whether to tick a form box that says the person did not use AI is their own rule, `J rules add --effect ai_use --value always|never --words "<their words>"` (references/apply.md); writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample` in `references/questions.md`); note in `J prefs` (`references/setup.md`).
 - Job Search saves data in `~/.tenjin-skills/`. The router receives LinkedIn links, past employers and candidate profiles. With offers on, Tenjin also receives the current prompt or task and up to six prior messages when routing across Claude Code chats on this computer. Searches send terms, companies and location. Writing sends the resume, profile facts, job and contact data, answers, rules and approved excerpts to the writer model, and your whole note about the search with every form. Applications go to employers. Email sends from your Gmail. Remote Control syncs transcripts.

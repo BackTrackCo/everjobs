@@ -6,9 +6,9 @@ import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, r
 import { watcherStatus } from './lease.mjs';
 import { awaitsKeep, byMarkThenScore, warningsOf } from './store.mjs';
 import { nearHold } from './guards.mjs';
-import { applyPathOf, hasYes, needsYes, parkReasons, parkedNow, referralHeld, stopTold, unattendedProblems, yesNeeded } from './apply.mjs';
+import { applyPathOf, hasYes, needsYes, parkReasons, parkedNow, referralHeld, stopTold, yesNeeded } from './apply.mjs';
 import { isFillOnly } from './fillonly.mjs';
-import { actionOf, verdictStale, wantsForm, wantsVersion } from './wants.mjs';
+import { notForThem, verdictStale, wantsForm, wantsVersion } from './wants.mjs';
 import { importMatcher } from './dedupe.mjs';
 import { applyLinkOf } from './platforms.mjs';
 import { UNKNOWN_WORDS, alreadyApplied, pauseLine, readRecord, sentWords } from './sends.mjs';
@@ -101,7 +101,7 @@ const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return
 export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [], lessons: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
   if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
-  const waits = String(profile.applyMode || '').startsWith('auto') && !unattendedProblems(profile).length ? kept.filter((j) => needsYes(j, profile, overlay)) : [];
+  const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => needsYes(j, profile, overlay)) : [];
   return [
     kept.length === 1 ? "On it. I'm getting this one ready:" : `On it. I'm getting these ${kept.length} ready:`,
     ...kept.map((j) => `${j.company}: ${keptState(j, profile)}`),
@@ -163,9 +163,8 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 // The jobs the person's words ask only to see, each once with its reason and its link. The ones an earlier report named are counted; the full
 // report names them all.
 function toSeeLines(state, profile, since) {
-  const wv = wantsVersion(profile);
   const applied = importMatcher(state);
-  const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !j.fillReady && !j.unknownSend && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
+  const all = Object.values(state.jobs).filter((j) => live(j) && j.action === 'show' && !wantsForm(j) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
@@ -203,7 +202,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
   const wv = wantsVersion(profile);
   const again = (j) => (verdictStale(j, profile, wv) ? 'being read again' : null);
-  const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : again(j) || (hasYes(state, j) ? 'approved, applying next' : 'applying next'));
+  const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
   const stateOf = (j) => (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
@@ -217,7 +216,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (readyYes.length) {
     L.push('', `## Need your yes (${readyYes.length})`);
     for (const j of readyYes) {
-      L.push(`- ${j.company}, ${j.title}${j.fitLine && j.mark === 'possible' ? ` (possible: ${j.fitLine})` : j.fitLine && actionOf(j) === 'prepare' ? ` (${j.fitLine})` : ''}${j.awaitingApproval ? `: also needs ${(j.missingFacts || []).map((f) => f.replace(/_/g, ' ')).join(', ')}` : ''}`);
+      L.push(`- ${j.company}, ${j.title}${j.fitLine && j.mark === 'possible' ? ` (possible: ${j.fitLine})` : j.fitLine && j.action !== 'send' ? ` (${j.fitLine})` : ''}${j.awaitingApproval ? `: also needs ${(j.missingFacts || []).map((f) => f.replace(/_/g, ' ')).join(', ')}` : ''}`);
       L.push(...yesLines(j));
       { const near = nearHold(j, overlay); if (near) L.push(`  waits: ${near.company} is close to the guarded ${near.guard} (${near.effect})`); }
     }
@@ -302,10 +301,10 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
       L.push(`- ${label}: ${(d.reasons || []).join(', ')}${d.url ? ` | ${d.url}` : ''}`);
     }
   }
-  const dropped = jobs.filter((j) => j.status === 'skipped' && j.skipReason && (!since || Date.parse(j.statusAt || 0) >= Date.parse(since)));
+  const dropped = jobs.filter((j) => (j.status === 'skipped' ? j.skipReason : live(j) && notForThem(j)) && (!since || Date.parse((j.status === 'skipped' ? j.statusAt : j.actionAt) || 0) >= Date.parse(since)));
   if (dropped.length) {
     L.push('', `## Dropped in review (${dropped.length})`);
-    for (const j of dropped) L.push(`- ${j.title}, ${j.company}: ${j.skipReason}`);
+    for (const j of dropped) L.push(`- ${j.title}, ${j.company}: ${j.skipReason || j.fitLine}`);
   }
   const leftAlone = jobs.filter((j) => j.left && stillLeft(state, j, overlay, profile || {}) && !['skipped', 'closed'].includes(j.status));
   if (leftAlone.length) {

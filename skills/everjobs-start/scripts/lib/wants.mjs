@@ -12,9 +12,9 @@ export function reviewPerson(profile = {}) {
   return { ...roleOf(profile), remote: remoteOf(profile), freelance: profile.freelance || null, applying: APPLYING[profile.applyMode] || 'ask', places: placesOf(profile), facts: profile.facts || {}, resume: String(profile.resumeText || '').trim() || null };
 }
 // One version of what the review judged a job against: the hash of that person block with the note's `wantsRev` in its place. Of the saved facts
-// only where they live is in it: each form they answer saves more facts, and that must not send every job back to be read again. A verdict saves it (`wantsFor`). Code acts on a verdict to send on its own,
-// and to leave a job as a low score, only while its job text and this version are the ones it judged. Code never reads the words: the model that
-// rewrites the note says whether a want changed (`J prefs set --wants changed|same`), and no word means changed.
+// only where they live is in it: each form they answer saves more facts, and that must not send every job back to be read again. A verdict saves it (`wantsFor`). Code sends
+// on a verdict only while its job text and this version are the ones it judged. Code never reads the words: the model that rewrites the note
+// says whether a want changed (`J prefs set --wants changed|same`), and no word means changed.
 export function wantsVersion(profile = {}) {
   const { facts, ...person } = reviewPerson(profile);
   return sha(canonical({ note: loadPrefs().wantsRev || 0, person: { ...person, location: facts.location || null } })).slice(0, 12);
@@ -22,7 +22,6 @@ export function wantsVersion(profile = {}) {
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;
 export const verdictStale = (job, profile, version = wantsVersion(profile)) => reviewStale(job) || wantsStale(job, version);
-// What to do with a job (store.mjs ACTIONS), read by every later step: their word on this one job, else the reader's answer from the note.
-export const actionOf = (job) => job.keptFor || job.action || null;
-// Whether they want this job's form at all: a job that is only shown or set aside takes no writer.
-export const wantsForm = (job) => !['show', 'skip'].includes(actionOf(job));
+// Whether this job's form is written: they picked the job (`kept`), or the reader's answer (store.mjs ACTIONS) asks for its form.
+export const wantsForm = (job) => job.kept === true || !['show', 'skip'].includes(job.action);
+export const notForThem = (job) => job.action === 'skip' && !job.kept;

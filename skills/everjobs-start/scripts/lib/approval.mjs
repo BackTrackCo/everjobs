@@ -3,7 +3,6 @@ import { aloneFailure, applyPathOf, companyExcluded, dryRunDone, hasYes, referra
 import { inLedger } from './import.mjs';
 import { checkFilled, placesSpent } from './sends.mjs';
 import { formStale } from './sheet.mjs';
-import { verdictStale } from './wants.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
 // only, never personal details. The model never says it is "recording your yes" without this line.
@@ -53,7 +52,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!hasYes(state, job)) {
     const why = aloneFailure({ job, state, profile, overlay, now, taken: placesSpent(state, profile, now) }) || (dryRunDone(state) ? null : 'dry_run_not_confirmed');
     if (why) return { ok: false, why };
-  } else if (verdictStale(job, profile)) return { ok: false, why: 'review_due' };
+  }
   return checkFilled(job, filled, profile);
 }
 

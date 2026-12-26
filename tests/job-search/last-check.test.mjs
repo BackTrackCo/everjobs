@@ -102,7 +102,7 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   J('batch', 'close');
 });
 
-test('words that change while a form with a yes is being filled: it does not go out before the job is read again', async () => {
+test('words that change while a form is being filled: a yes to that exact form stands, and with no yes the job is read again first', async () => {
   const { form, job } = await jobOn(27);
   load([job]);
   J('batch', 'open');
@@ -111,7 +111,7 @@ test('words that change while a form with a yes is being filled: it does not go 
   const note = path.join(home, 'words.txt');
   fs.writeFileSync(note, 'Just show me jobs from now on.');
   assert.equal(J('prefs', 'set', '--file', note, '--wants', 'changed').code, 0);
-  assert.equal(may(h, t).json.why, 'review_due');
+  assert.equal(may(h, t).json.ok, true);
   J('batch', 'close');
   assert.equal(form.received.length, 0);
 });

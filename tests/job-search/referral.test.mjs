@@ -78,48 +78,20 @@ test('the referral question is the Referrals page of the card after the pick, in
   assert.deepEqual(J('ask', 'after-pick').json.cards, [], 'answered: never asked again');
 });
 
-test('with no pick, auto apply waits for the list: no handout, no may-submit, 30 days later too, and one waiting item that never wakes the model', () => {
+test('the open referral question is asked once and holds no job: the form goes out before it is answered', () => {
   const a = job(2, 'Acme Placeholder');
   auto([a]);
-  J('batch', 'open', '--unattended');
-  let r = J('apply', 'next', '--unattended');
-  assert.equal(r.json.handout, null);
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_list_unanswered' }]);
-  assert.equal(store.loadState().jobs[a.key].parked, null, 'a wait, not a stop: the answer lets it go');
-  J('batch', 'close');
-  const later = Date.now() + 30 * 86400000;
   const profile = profileFile();
   assert.equal(ref.referralListAnswered(profile), false);
-  const items = work.buildWorkList(store.loadState(), empty, later, profile).items.filter((i) => i.reason === 'referral_list');
+  const items = work.buildWorkList(store.loadState(), empty, Date.now(), profile).items.filter((i) => i.reason === 'referral_list');
   assert.equal(items.length, 1);
   assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
-  assert.match(items[0].gate, /J referral list set/);
   assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /referral/);
-  J('batch', 'open', '--unattended');
-  store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
-  assert.equal(lastCheck(home, a.key, 'h2').json.why, 'referral_list_unanswered');
+  assert.match(require_report(), /which companies can refer you/);
+  assert.equal(handout().json.handout.key, a.key);
   clean();
-  assert.equal(J('referral', 'list', 'set', '--words', 'none', '--json', '[]').code, 0);
-  r = handout();
-  assert.equal(r.json.handout.key, a.key, 'after the answer the handout goes out');
-});
-
-test('after the pick, the list holds only the jobs at a kept company: with nothing kept nothing waits, and a job found later at another company goes', () => {
-  const a = job(4, 'Acme Placeholder', { kept: true });
-  const b = job(5, 'Beta Placeholder');
-  auto([a, b]);
-  store.updateState((s) => { s.start = { pick: { status: 'done', how: 'picked' } }; });
-  J('batch', 'open', '--unattended');
-  let r = J('apply', 'next', '--unattended', '--all');
-  assert.deepEqual(r.json.handouts.map((h) => h.key), [b.key], 'Beta was never on the Referrals page');
-  assert.deepEqual(r.json.queue, [{ key: a.key, reason: 'referral_list_unanswered' }], 'Acme waits for the answer');
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.filter((i) => i.reason === 'referral_list').length, 1);
-  clean();
-  store.updateState((s) => { s.jobs[a.key].kept = false; s.start.pick.how = 'none'; });
-  r = handout();
-  assert.ok(r.json.handout, '"Keep none": nothing waits for a page that never comes');
-  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.filter((i) => i.reason === 'referral_list').length, 0, 'and nothing asks for it');
-  assert.doesNotMatch(require_report(), /waits for one answer/);
+  store.updateState((s) => { s.start = { pick: { status: 'done', how: 'none' } }; });
+  assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), profileFile()).items.filter((i) => i.reason === 'referral_list').length, 0, 'nothing kept: nothing asks for it');
   clean();
 });
 

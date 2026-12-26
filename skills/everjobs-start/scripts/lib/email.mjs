@@ -1,7 +1,7 @@
 import { sha } from './dedupe.mjs';
 import { canonical } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
-import { actionOf, verdictStale } from './wants.mjs';
+import { notForThem, verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
@@ -23,7 +23,7 @@ export function candidates(state) {
   }
   for (const [jobKey, list] of Object.entries(state.contacts || {})) {
     const job = state.jobs[jobKey];
-    if (!passedCheck(job) || actionOf(job) === 'skip') continue; // the contacts of a job that is new, skipped or not checked get no email
+    if (!passedCheck(job) || notForThem(job)) continue; // the contacts of a job that is new, skipped or not checked get no email
     for (const c of list || []) {
       if (c.channel !== 'email' || !c.email || c.emailFromPost !== true || !c.intro) continue;
       out.push({ ref: `contact:${jobKey}:${c.name}`, to: c.email, subject: c.intro.subject || '', text: c.intro.text, employer: job ? job.company : '', role: job ? job.title : '', job: jobKey });

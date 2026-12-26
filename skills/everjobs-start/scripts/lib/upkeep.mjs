@@ -19,7 +19,6 @@ import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
 import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
-import { addToNote } from './prefs.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -41,11 +40,11 @@ const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || OLD_STATUSES.includes(j.status));
-// The bot-check lessons are gone (a bot check now pauses its site for minutes, apply.mjs), and so are these stops, which older versions stored on
-// a job: what they checked is the reader's answer now, or is asked with the form's yes.
-const BOT_LESSONS = ['host_attended', 'host_last'];
+// Lessons that held a site's or a company's jobs are gone (a bot check pauses its site for minutes, apply.mjs), and so are these stops, which older
+// versions stored on a job: what they checked is the reader's answer now, or is asked with the form's yes.
+const GONE_LESSONS = ['host_attended', 'host_last', 'company_attended'];
 const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules'];
-const botLessons = (o) => ((o && o.lessons) || []).filter((l) => BOT_LESSONS.includes(l.effect));
+const goneLessons = (o) => ((o && o.lessons) || []).filter((l) => GONE_LESSONS.includes(l.effect));
 const goneHeld = (j) => ((j.parked && j.parked.reasons) || []).some((r) => GONE_HOLDS.includes(r));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
@@ -89,8 +88,18 @@ const copyOffLine = (p, u = p.unattended) => {
   return `Sending automatically now follows your search: ${now}. Before, ${before.join(' and ')}${roles ? `. Your search is ${role}` : ''}, so I turned it off. Say "send automatically" to turn it back on for ${now}, or ${places && u.places.length ? `tell me to search only ${listWords(u.places)}` : 'tell me what to change'}.`;
 };
 
-// The pay for forms was a fact, one number for every form. It is a line of the person's note now. Before answers were kept per job, a pay
-// typed on one form was saved as that number too: one that a form's typed answer equals was given for that form, so it goes instead.
+// The person's own limits for sending automatically, as an older setup saved them. A lowest score of 0 and "any site" were written by that setup
+// for everyone: they say nothing.
+const oldLimits = (p) => {
+  const u = (p || {}).unattended || {};
+  return [
+    u.minScore > 0 && `a score under ${u.minScore}`,
+    (u.excludeLevels || []).length && `${listWords(u.excludeLevels.map((x) => `"${x}"`), 'or')} in the title`,
+    (u.hosts || []).length && !u.hosts.includes('*') && `a site other than ${listWords(u.hosts, 'or')}`,
+  ].filter(Boolean);
+};
+
+// The pay for forms was a fact, one number for every form. Before answers were kept per job, a pay typed on one form was saved as that number too.
 const payFact = (profile) => String(((profile || {}).facts || {}).salary_expectation ?? '').trim();
 const PAY_Q = /salary|pay|compensation|remuneration/i;
 const oneFormPay = (pay, answers) => answers.some((e) => e && e.how === 'typed' && !e.perJob && e.source && PAY_Q.test(String(e.q)) && String(e.answer).trim() === pay);
@@ -211,21 +220,18 @@ export const ITEMS = [
     },
   },
   {
-    // The person's own limits for sending automatically become sentences in their note, which the reader reads with each job. A lowest score of 0
-    // and "any site" were written by an older setup for everyone: they say nothing. Intro emails that go out on their own keep the lowest score.
-    id: 'unattended_limits', kind: 'code',
-    needed: ({ profile }) => Boolean(profile.unattended),
+    // Intro emails that go out on their own keep the lowest score. The old settings go once they hold no limit of the person.
+    id: 'unattended_settings', kind: 'code',
+    needed: ({ profile: p }) => Boolean(p.unattended) && (!oldLimits(p).length || (p.unattended.minScore > 0 && p.emailMinScore === undefined)),
     run: () => {
-      const { unattended: u } = readProfile();
-      const said = [
-        u.minScore > 0 && `Go after a job by yourself only at a score of ${u.minScore} or more. Only show me the others.`,
-        (u.excludeLevels || []).length && `Ask me before you apply to a job with ${listWords(u.excludeLevels.map((x) => `"${x}"`), 'or')} in its title.`,
-        (u.hosts || []).length && !u.hosts.includes('*') && `Ask me before you apply on a site other than ${listWords(u.hosts, 'or')}.`,
-      ].filter(Boolean);
-      if (said.length) addToNote(said.join('\n'), { wants: 1 });
-      saveProfile(({ unattended, ...profile }) => ({ ...profile, ...(u.minScore > 0 ? { emailMinScore: u.minScore } : {}) }));
-      return said.length ? `Your limits for applying on my own are in your note now, in plain words: ${said.join(' ')} Tell me if you want them another way.` : null;
+      saveProfile(({ unattended: u, ...p }) => ({ ...p, ...(u.minScore > 0 ? { emailMinScore: u.minScore } : {}), ...(oldLimits({ unattended: u }).length ? { unattended: u } : {}) }));
+      return null;
     },
+  },
+  {
+    id: 'old_limits', kind: 'agent',
+    needed: ({ profile }) => oldLimits(profile).length > 0,
+    words: ({ profile }) => `The person's old limits for sending automatically do nothing now. These waited for their yes: ${oldLimits(profile).join('; ')}. Put them into the note with J prefs set --file <file>, then remove them with J profile set '{"unattended": null}'.`,
   },
   {
     id: 'old_state_fields', kind: 'code',
@@ -246,9 +252,9 @@ export const ITEMS = [
   },
   {
     id: 'gone_holds', kind: 'code',
-    needed: ({ overlay, raw }) => botLessons(overlay).length > 0 || jobsOf(raw).some(goneHeld),
+    needed: ({ overlay, raw }) => goneLessons(overlay).length > 0 || jobsOf(raw).some(goneHeld),
     run: () => {
-      for (const l of botLessons(loadOverlay())) removeRule(l.id);
+      for (const l of goneLessons(loadOverlay())) removeRule(l.id);
       updateState((s) => {
         for (const j of jobsOf(s).filter(goneHeld)) {
           const rest = j.parked.reasons.filter((r) => !GONE_HOLDS.includes(r));
@@ -272,18 +278,17 @@ export const ITEMS = [
     },
   },
   {
-    // Forms from before each field had its own id, and the pay for forms as a fact. Every live form is built again, so an old yes
-    // covers nothing and a half-filled tab is filled again; a form filled and left in its tab waits for the person's word.
+    id: 'old_pay', kind: 'agent',
+    needed: ({ profile }) => Boolean(payFact(profile)),
+    words: ({ profile }) => `The pay for forms is an old saved fact that nothing reads now: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --wants same --file <file>, then remove the fact with J fact unset salary_expectation.`,
+  },
+  {
+    // Forms from before each field had its own id. Every live form is built again, so an old yes covers nothing and a half-filled tab is
+    // filled again; a form filled and left in its tab waits for the person's word.
     id: 'forms', kind: 'code',
-    needed: ({ raw, profile }) => formsFromBefore(raw) || Boolean(payFact(profile)),
+    needed: ({ raw }) => formsFromBefore(raw),
     run: () => {
       const { entries } = loadAnswers();
-      const pay = payFact(readProfile());
-      const gone = pay && oneFormPay(pay, entries);
-      if (pay) {
-        if (!gone) addToNote(`Pay to ask for on forms: ${pay}, by the year.`);
-        saveProfile((cur) => { const { salary_expectation, ...facts } = cur.facts || {}; return { ...cur, facts }; });
-      }
       const n = updateState((s) => {
         const profile = readProfile();
         const forms = jobsOf(s).filter(oldForm);
@@ -292,9 +297,7 @@ export const ITEMS = [
         for (const p of (s.roundParts || {}).issued || []) for (const x of (p.work || {}).sheets || []) for (const k of ['fields', 'map']) x[k] = withIds(x[k], (s.jobs[x.key] || {}).questions || []);
         return yeses;
       });
-      return [gone && `I removed ${pay} as your pay for every job: you gave it for one form. Tell me the pay you want and its currency, or I'll ask once when a form needs it.`,
-        pay && !gone && `Your pay for forms, ${pay}, is a line in your note now, as your target. When the midpoint of a posted range is higher, I ask for that. Tell me if you want it another way.`,
-        n && `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.`].filter(Boolean).join(' ') || null;
+      return n ? `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.` : null;
     },
   },
   {

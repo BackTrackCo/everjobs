@@ -14,8 +14,9 @@ export const AUTO_DEFAULT = ['terms'];
 export const allows = (profile = {}, what) => profile.applyMode === 'auto_no_new' && (profile.autoAllow || []).includes(what);
 // What sending automatically does with pay, whatever they picked: the pay comes from their own instructions, and an unclear one waits.
 export const PAY_SENDS = "I can send a pay answer based on your instructions without asking again. If it's unclear, I'll hold that application and keep going.";
-// Those permissions in words, as every screen says them: what it also does (`also` ends "I send strong fits on my own"), then the pay and what
-// waits for the person (`rest`, whole sentences).
+const ALONE = 'send every job that fits what you told me on my own, also the just okay ones';
+// Those permissions in words, as every screen says them: what it also does (`also` follows ALONE), then the pay and what waits for the
+// person (`rest`, whole sentences).
 export const permits = (allow = []) => {
   const terms = allow.includes('terms');
   const answers = allow.includes('answers');
@@ -44,13 +45,13 @@ export const MODES = {
     back: ({ ownSite }) => `I'll fill each one in, show you, and send it after your yes${ownSite ? OWN_SITE : ''}.`,
     kept: () => "I'll show you each one before I send it.",
   },
-  // auto_no_new. A job goes out with no yes when the reader answered `send` or the person picked it, and only when its form needs nothing
+  // auto_no_new. A job goes out with no yes when the reader answered `send`, and only when its form needs nothing
   // the permissions leave to the person (a new answer, a legal term); every other form waits for them. Before the first
   // such send there is a test form (a dry run). `say()` with no permissions yet is the way as the setup message lists it.
   auto: {
     name: 'Send automatically',
-    say: (allow) => { if (!allow) return 'send strong fits on my own'; const p = permits(allow); return `send strong fits on my own${p.also}. ${p.rest}`; },
-    back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll send the strong fits you keep on my own" : `I'll ${pick === false ? 'skip the pick and ' : ''}send strong fits on my own`}${p.also}. ${p.rest}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
+    say: (allow) => { if (!allow) return ALONE; const p = permits(allow); return `${ALONE}${p.also}. ${p.rest}`; },
+    back: ({ pick, testForm, allow }) => { const p = permits(allow); return `${pick === true ? "After you pick, I'll" : pick === false ? "I'll skip the pick and" : "I'll"} ${pick === true ? ALONE.replace('job', 'job you keep') : ALONE}${p.also}. ${p.rest}${testForm ? " Before the first one goes out, I'll show you one filled form so you can see how I answer." : ''}`; },
     // `waits` names the kept jobs that wait for the person's yes ("Acme and Beta"), `all` is true when every kept job does. The send it
     // promises names what the permissions leave to the person, as `back` does.
     kept: ({ testForm, waits = '', all = false, allow = [] }) => {

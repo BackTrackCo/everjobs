@@ -163,15 +163,6 @@ test('a marketplace row is never a twin of a later job', async () => {
   assert.equal(Object.keys(state.jobs).length, 2);
 });
 
-test('an unnamed client has one form in the reader and in slice.md, so the review hold fires for Upwork projects', async () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
-  const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
-  assert.ok(form, 'slice.md names the form of an unnamed client');
-  const named = (site) => `${site}${form[1]}`;
-  assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
-});
-
 test('a finder that runs the free read owns its projects: they carry its search id and reach a slice file', async () => {
   reset();
   const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));

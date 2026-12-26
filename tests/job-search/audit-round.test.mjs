@@ -305,10 +305,6 @@ test('other_system comes back when a release takes the host off the deny list, a
   const h2 = work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'other_system');
   gr.neverHosts.splice(0, gr.neverHosts.length, ...was);
   assert.notEqual(h1, h2, 'a release that takes the host off the list changes the hash');
-  const lowA = work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'low_score');
-  store.updateState((s) => { s.answerV = 9; });
-  assert.equal(work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'low_score'), lowA, 'saved answers are in no leave reason\'s hash');
-  assert.notEqual(work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, { search: { role: 'chef' } }, 'low_score'), lowA, 'a role change is');
 });
 const graphObj = (await import(`${S}graph.mjs`)).graph();
 
@@ -338,7 +334,7 @@ test('J leave takes every work-list key; search items come back at the next peri
   assert.equal(work.buildWorkList(store.loadState(), empty, T0 + 86400000 * 2, { search: { role: 'e', place: '' } }).items.some((i) => i.key === 'search'), true, 'comes back at the next period');
   assert.equal(runJobs(home, ['leave', `contacts:${c.key}`, '--reason', 'none_found']).code, 0);
   assert.ok(!keys().includes(c.key) || !work.buildWorkList(store.loadState(), empty, T0, {}).items.some((i) => i.reason === 'contacts_requested'));
-  assert.equal(runJobs(home, ['leave', `contacts:${c.key}`, '--reason', 'low_score']).code, 2, 'a reason from another kind is refused');
+  assert.equal(runJobs(home, ['leave', `contacts:${c.key}`, '--reason', 'no_match']).code, 2, 'a reason from another kind is refused');
   const batch = work.buildWorkList(store.loadState(), empty, T0, {}).items.find((i) => i.reason === 'post_review').key;
   const r = runJobs(home, ['leave', batch, '--reason', 'no_match']);
   assert.equal(r.code, 2);

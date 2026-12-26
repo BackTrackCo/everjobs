@@ -78,25 +78,20 @@ test('the numbers stay fixed: a better job checked after the list was shown does
   assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
 });
 
-test('what the person says about one job beats the reader\'s answer: "apply" sends it, "prepare" waits for their yes, a plain pick sends unless their words prepare that kind; a warning still holds it', () => {
-  const kinds = { 1: 'show', 2: 'prepare', 3: 'send', 4: 'prepare', 5: 'show' };
+test('a kept job goes out only when the reader answers send; "let me see it first" and a warning hold it', () => {
+  const kinds = { 1: 'show', 2: 'prepare', 3: 'send', 4: 'send', 5: 'show' };
   fresh(Object.entries(kinds).map(([n, action]) => checked(Number(n), { action })), { profile: { ...PROFILE, applyMode: 'auto_no_new' } });
   J('report');
   const waits = (n) => apply.needsYes(store.loadState().jobs[key(n)], profileNow(), empty);
-  assert.equal(J('keep', key(1), key(2)).code, 0);
-  assert.deepEqual([waits(1), waits(2)], [null, 'not_a_send']);
-  assert.equal(J('keep', key(3), '--for', 'prepare').code, 0);
-  assert.equal(J('keep', key(4), '--for', 'send').code, 0);
-  assert.deepEqual([waits(3), waits(4), waits(5)], ['not_a_send', null, 'not_a_send']);
-  assert.equal(J('keep', key(3), '--for', 'send').code, 0);
-  assert.equal(waits(3), null, 'their last word counts');
-  assert.equal(J('keep', key(3), '--for', 'later').code, 2);
+  assert.equal(J('keep', key(1), key(2), key(3)).code, 0);
+  assert.equal(J('keep', key(4), '--ask-first').code, 0);
+  assert.deepEqual([1, 2, 3, 4, 5].map(waits), ['not_a_send', 'not_a_send', null, 'not_a_send', 'not_a_send']);
   assert.deepEqual(work.plannedJobs(store.loadState(), profileNow(), empty).map((j) => j.key).sort(), [1, 2, 3, 4].map(key), 'the one they only see is not written up');
   const { jobs } = store.loadState();
   assert.equal(report.keptSay([jobs[key(2)]], [], profileNow()), "On it. I'm getting this one ready:\nCo2: reading the form\nI'll show you each one before I send it.", 'when every kept job waits for a yes, no send is promised');
-  assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. .*pay answer.* Other new answers I write wait/, 'the promised send names what the permissions leave to the person');
-  store.applyOps([{ op: 'warn', key: key(1), warning: 'layoffs announced in November', hold: true }]);
-  assert.equal(waits(1), 'warning_needs_yes', 'a warning that lands after the pick holds the job until the person says yes');
+  assert.match(report.keptSay([jobs[key(3)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. .*pay answer.* Other new answers I write wait/, 'the promised send names what the permissions leave to the person');
+  store.applyOps([{ op: 'warn', key: key(3), warning: 'layoffs announced in November', hold: true }]);
+  assert.equal(waits(3), 'warning_needs_yes', 'a warning that lands after the pick holds the job until the person says yes');
 });
 
 test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {

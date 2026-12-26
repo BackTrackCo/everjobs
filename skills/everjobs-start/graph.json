@@ -175,13 +175,9 @@
     "ai_use"
   ],
   "lessonEffects": [
-    "company_attended",
     "fewer_queries"
   ],
   "lessonTriggers": {
-    "form_broke_fill": {
-      "effect": "company_attended"
-    },
     "step_over_time": {
       "effect": "fewer_queries"
     }

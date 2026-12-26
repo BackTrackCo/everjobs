@@ -38,7 +38,7 @@ export function collectFacts(state, { raw = false } = {}) {
       const id = `${u.factKey ? `fact:${u.factKey}` : `q:${questionKey(field)}`}${bound ? `@${job.key}` : ''}`;
       const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), ...(bound && u.about ? { about: u.about } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
-      const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
+      const at = job.office || [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
       g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
       groups.set(id, g);
     }
@@ -267,8 +267,6 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
   const g = plan[id];
   if (!g) throw new Error(`no such question: ${id}; run J ask facts again`);
   const needsMapping = [];
-  // The pay they want is in the note only: each form takes it from there, and no form keeps a copy as its own answer.
-  if (g.factKey === WANTED_PAY) return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
   // A likely answer the page showed is saved as its value (one per job when the jobs differ); anything else as the person said it.
   const mapped = (g.values || {})[given];
   for (const j of g.jobs) {

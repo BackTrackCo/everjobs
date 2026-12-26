@@ -277,7 +277,7 @@ test('the writer says which question is about the pay they want, not a word in i
   assert.deepEqual(on('What number would make you move?', { source: 'wanted_pay' }), []);
 });
 
-test('a pay whose currency is unclear is asked once for every form, and the answer goes into the note', () => {
+test('a pay whose currency is unclear is asked once for every form; code writes nothing into the note, and the note the main session saves fills them all', () => {
   prefs.setNote('Backend roles in Toronto. I want 150k.');
   const jobs = [jobAt(1, '140000-180000 CAD'), jobAt(2, null)];
   put(...jobs, jobAt(3, null, { questions: [{ ...FIELD, required: false }] }));
@@ -286,13 +286,16 @@ test('a pay whose currency is unclear is asked once for every form, and the answ
   const card = J('ask', 'facts').json;
   assert.equal(card.cards ? card.cards.flatMap((c) => c.questions).length : card.questions.length, 1, 'one question, though two forms need it');
   const id = Object.keys(store.loadState().factPlan)[0];
-  assert.equal(J('facts', 'answer', id, '150k CAD base').code, 0);
-  assert.match(prefs.noteOf(), /I want 150k\.\nPay to ask for on forms: 150k CAD base$/);
+  assert.match(J('facts', 'answer', id, '150k CAD base').json.next, /J prefs set/);
+  assert.equal(prefs.noteOf(), 'Backend roles in Toronto. I want 150k.');
+  const file = path.join(home, 'note.txt');
+  fs.writeFileSync(file, 'Backend roles in Toronto. I want 150k CAD base.');
+  assert.equal(J('prefs', 'set', '--file', file, '--wants', 'same').code, 0);
   round(usual);
   assert.deepEqual(jobs.map(paid), ['160000 CAD', '160000 CAD']);
 });
 
-test('the yes card of one job asks the same general question, and its answer goes into the note too', () => {
+test('the yes card of one job asks the same general question; a yes that carries the pay saves nothing until the pay is in the note', () => {
   prefs.setNote('Backend roles in Toronto.');
   const a = jobAt(1, null, { questions: [{ ...FIELD, type: 'multi_value_single_select', options: ['$140,000 - $160,000', '$160,000 - $180,000'] }] });
   put(a);
@@ -300,9 +303,10 @@ test('the yes card of one job asks the same general question, and its answer goe
   const card = J('ask', 'approval', '--key', a.key).json;
   assert.deepEqual(card.plain.map((x) => x.fact), ['wanted_pay']);
   assert.doesNotMatch(card.plain[0].plain, /Acme|\$140,000 - \$160,000/, 'no job and no choice of one form');
-  assert.equal(J('approve', a.key, '--facts', '{"wanted_pay":"150k CAD base"}').code, 0);
-  assert.match(prefs.noteOf(), /150k CAD base/);
-  assert.equal(jobNow(a).needsWriting, true);
+  const r = J('approve', a.key, '--facts', '{"wanted_pay":"150k CAD base"}');
+  assert.deepEqual([r.code, /J prefs set/.test(r.json.error)], [2, true]);
+  assert.equal(prefs.noteOf(), 'Backend roles in Toronto.');
+  assert.equal(store.loadState().approvals[a.key], undefined);
 });
 
 test('what the note does not settle is asked for that job, and the answer stays on that job', () => {

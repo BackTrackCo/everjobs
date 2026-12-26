@@ -99,7 +99,6 @@ export function removeRule(id) {
 }
 
 const TEMPLATES = {
-  company_attended: (l) => `A form at ${l.subject} broke the fill, so its jobs wait for the person. Evidence: ${l.evidence.join(', ')}.`,
   fewer_queries: (l) => `A step ran over its time, so the next run uses fewer queries. Evidence: ${l.evidence.join(', ')}.`,
 };
 
@@ -127,7 +126,6 @@ export function deriveLessons(state, now = Date.now()) {
   const t = graph().lessonTriggers;
   const made = [];
   for (const s of state.stops || []) {
-    if (s.kind === 'form_broke') made.push(addLesson({ effect: t.form_broke_fill.effect, subject: s.company || s.host, evidence: [s.key], now }));
     if (s.kind === 'timeout') made.push(addLesson({ effect: t.step_over_time.effect, subject: 'sweep', evidence: [s.key], now }));
   }
   // Query yield is shown in J report --all so the person decides whether to drop a query; code does not auto-pause queries.

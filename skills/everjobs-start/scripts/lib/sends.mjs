@@ -9,7 +9,6 @@ import { hostOf, systemHostsOf } from './platforms.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
-import { wantsForm } from './wants.mjs';
 import { park, unpark } from './work.mjs';
 
 // One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
@@ -212,16 +211,16 @@ export function markSubmitted(state, key, applyOp, now = Date.now()) {
   const j = state.jobs[key];
   if (j && alreadyApplied(state, j)) return 'already';
   if (j && sendingNow(j)) return 'sending';
-  if (!j || !(j.fillReady || j.openedAt || j.unknownSend || !wantsForm(j))) throw new Error('the job is not filled and waiting, and its page was not opened for you');
+  if (!j) throw new Error(`there is no job with the key ${key}`);
   const at = new Date(now).toISOString();
-  j.inFlight = null;
+  Object.assign(j, { inFlight: null, parked: null });
   if (j.fillReady || j.unknownSend) {
     applyOp(state, { op: 'transition', key, to: 'submitted', at });
     j.fillReady = null;
     markSent(state, j, { by: 'person', now });
     return;
   }
-  // A page the skill opened for the person: applied is recorded on their word, whatever the job's status was.
+  // Applied is recorded on their word, whatever the job's status was.
   j.status = 'submitted';
   j.statusAt = at;
   j.applied = { source: 'person', via: 'open', at };

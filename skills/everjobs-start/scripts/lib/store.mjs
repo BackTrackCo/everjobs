@@ -206,7 +206,7 @@ const addTo = (list, warning) => [...new Set([...(list || []), String(warning).s
 
 // What the reader can say about a job: not for this person, in the list only, its form written for their yes, or out with no yes.
 export const ACTIONS = ['skip', 'show', 'prepare', 'send'];
-export function applyOp(state, op, { byReader = false } = {}) {
+export function applyOp(state, op) {
   const g = graph();
   if (!op || !g.ops.includes(op.op)) throw new Error(`unknown op: ${op && op.op}`);
   const job = op.key ? state.jobs[op.key] : null;
@@ -216,9 +216,8 @@ export function applyOp(state, op, { byReader = false } = {}) {
       if (typeof op.fit !== 'number' || op.fit < 0 || op.fit > 100) throw new Error('rank needs fit 0..100');
       // Only a job that `J review show` showed in full takes a result: a mark an older check sends is ignored, code makes it from the number.
       if (!job.reviewRead) throw new Error(`rank of ${op.key} needs a full read: run J review show with it first`);
-      // A job that is already reviewed or further keeps its place when it no longer fits: it is `possible`, and the person decides.
-      // What to do with the job is the reader's answer from the person's words, never the score: a stretch they asked for stays, a strong match
-      // they refused goes. A rank with no action decides nothing, so it is refused and the job stays due.
+      // What to do with the job is the reader's answer from the person's words, never the score. A rank with no action decides nothing, so it is
+      // refused and the job stays due.
       if (!ACTIONS.includes(op.action)) throw new Error(`rank of ${op.key} needs an action: one of ${ACTIONS.join(', ')}`);
       const mark = op.action === 'skip' && job.status === 'new' ? null : markOf(op.fit);
       if (!String(op.line || '').trim()) throw new Error(`rank of ${op.key} names its doubts or its reason in line`);
@@ -230,15 +229,12 @@ export function applyOp(state, op, { byReader = false } = {}) {
       job.mark = mark;
       job.fitLine = String(op.line || '').slice(0, 200);
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
-      // Their word on this one job (`keptFor`: a pick, a yes or a take-back) stands until they or the parent change it. One saved before it was kept
-      // gets it here. A posting that became one their words refuse is not the job they meant: it goes back to their list and waits for them.
-      if (!job.keptFor && (job.kept || state.approvals[op.key])) job.keptFor = job.kept && op.action !== 'prepare' ? 'send' : 'prepare';
-      const refused = Boolean(job.keptFor) && op.action === 'skip' && reviewStale(job);
-      if (refused) { delete state.approvals[op.key]; job.keptFor = 'show'; }
-      if (refused || job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
+      if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
-      job.readHolds = []; // the warnings of this read come in the same hand-in, after its rank
+      // A hold on a job or a text that had none is news: a yes given before it does not cover it.
+      if ((op.holds || []).length && (!holdsOf(job).length || reviewStale(job))) delete state.approvals[op.key];
+      job.readHolds = (op.holds || []).reduce(addTo, []);
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
       const { again } = job.reviewRead;
@@ -270,7 +266,6 @@ export function applyOp(state, op, { byReader = false } = {}) {
       if (op.hold !== undefined && typeof op.hold !== 'boolean') throw new Error('warn hold must be true or false');
       // hold: a warning the person sees before the job goes out. A yes they gave before it was no yes to it.
       if (op.hold === true) delete state.approvals[op.key];
-      if (op.hold === true && byReader) { job.readHolds = addTo(job.readHolds, op.warning); break; }
       job.warnings = addTo(job.warnings, op.warning);
       if (op.hold === true) job.holdWarnings = addTo(job.holdWarnings, op.warning);
       break;
@@ -325,7 +320,7 @@ export function applyOp(state, op, { byReader = false } = {}) {
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
       // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
       state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
-      job.keptFor = 'prepare'; // they want this job, and a form that changes after the yes asks again, also after an earlier "send it"
+      Object.assign(job, { kept: true, askFirst: true }); // they want this job, and a form that changes after the yes asks again
       break;
   }
 }
@@ -370,14 +365,14 @@ export function applyOps(ops, after = () => {}, check = () => {}) {
       if (drop) (j.status === 'new' && !j.reviewRead ? unread : ignored).push(o.key);
       return !drop;
     });
-    // The holds that come with a rank are the reader's own, and they land after it.
-    const ranked = new Set(ops.filter((o) => o && o.op === 'rank').map((o) => o.key));
-    const byReader = (o) => Boolean(o) && o.op === 'warn' && o.hold === true && ranked.has(o.key);
-    const inOrder = [...live.filter((o) => !byReader(o)), ...live.filter(byReader)];
+    // The holds that come with a rank are part of that answer.
+    const holdOf = (o) => Boolean(o) && o.op === 'warn' && o.hold === true;
+    const ranked = new Set(kept.filter((o) => o && o.op === 'rank').map((o) => o.key));
+    const whole = live.filter((o) => !(holdOf(o) && ranked.has(o.key))).map((o) => (o && o.op === 'rank' ? { ...o, holds: live.filter((w) => holdOf(w) && w.key === o.key).map((w) => w.warning) } : o));
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
-    for (const op of inOrder) { check(copy, op); applyOp(copy, op, { byReader: byReader(op) }); }
-    for (const op of inOrder) { applyOp(state, op, { byReader: byReader(op) }); after(state, op); }
+    for (const op of whole) { check(copy, op); applyOp(copy, op); }
+    for (const op of whole) { applyOp(state, op); after(state, op); }
     return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
 }

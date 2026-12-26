@@ -139,7 +139,7 @@ export function mergeJobs(state, swept, nowIso) {
     }
     if (existing) {
       // A read with no place text keeps the stored one. Pay is best effort: a read with pay sets it, a read with none keeps the saved
-      // pay (one posting read two ways keeps its hash, its place verdict and its review). Saved pay can go stale. A hash stored before
+      // pay (one posting read two ways keeps its hash and its review). Saved pay can go stale. A hash stored before
       // the place text counted still matches while the place text is the same (or was not kept then), so an unchanged job keeps its
       // hash and its review after the upgrade.
       const loc = j.rawLocation !== undefined ? j.rawLocation : existing.rawLocation;
