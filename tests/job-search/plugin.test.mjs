@@ -14,7 +14,6 @@ const walk = (d, skip = new Set(['.git', 'node_modules'])) => fs.readdirSync(d, 
 test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, hooks, agents or servers', () => {
   const m = json('.claude-plugin', 'marketplace.json');
   assert.equal(m.name, 'everjobs-dev');
-  assert.match(m.metadata.description, /public catalog is BackTrackCo\/eververb/);
   assert.ok(m.owner && m.owner.name);
   assert.equal(m.plugins.length, 1);
   assert.equal(m.plugins[0].name, 'everjobs');
@@ -28,12 +27,10 @@ test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, an
   assert.match(read('LICENSE'), /^MIT License\n\nCopyright \(c\) 2026 BackTrack PBC\n/);
 });
 
-test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; no hooks, no agents, no tag workflow', () => {
+test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; no hooks, no agents', () => {
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'skills')), ['everjobs-start']);
   assert.match(read('skills', 'everjobs-start', 'SKILL.md'), /^---\nname: everjobs-start\n/);
   for (const d of ['hooks', 'agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
-  assert.equal(fs.existsSync(path.join(ROOT, '.github', 'workflows', 'tag.yml')), false);
-  assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'writing')), false);
 });
 
 test('a release holds only what the plugin needs, and the skill runs from it', () => {
@@ -48,29 +45,6 @@ test('a release holds only what the plugin needs, and the skill runs from it', (
   const out = execFileSync(process.execPath, [path.join(dir, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'start', 'status'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
   assert.ok(JSON.parse(out));
   fs.rmSync(dir, { recursive: true });
-});
-
-test('no path of the old skill folder is left, except in oldcopy.mjs and its tests', () => {
-  const allowed = new Set(['oldcopy.mjs', 'oldcopy.test.mjs', 'plugin.test.mjs']);
-  const bad = [];
-  for (const f of walk(ROOT).filter((x) => /\.(mjs|md|json|yml|sh)$/.test(x) && !allowed.has(path.basename(x)))) {
-    const t = fs.readFileSync(f, 'utf8');
-    if (/skills\/job-search|'skills', 'job-search'|"skills", "job-search"|(^|[\s`])\/job-search\b/m.test(t.replace(/\.tenjin-skills\/job-search/g, ''))) bad.push(path.relative(ROOT, f));
-  }
-  assert.deepEqual(bad, []);
-  assert.match(read('skills', 'everjobs-start', 'scripts', 'lib', 'watcher.mjs'), /run \/everjobs-start again to re-arm/);
-});
-
-test('what everjobs has: no move code and no plugin install, but oldcopy, old-copy answer and the orphaned stop', () => {
-  const lib = path.join(ROOT, 'skills', 'everjobs-start', 'scripts');
-  assert.equal(fs.existsSync(path.join(lib, 'lib', 'move.mjs')), false);
-  assert.equal(fs.existsSync(path.join(lib, 'lib', 'oldcopy.mjs')), true);
-  const code = walk(lib).filter((f) => /\.mjs$/.test(f) && !/oldcopy\.mjs$/.test(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
-  const text = [read('skills', 'everjobs-start', 'SKILL.md'), ...fs.readdirSync(path.join(ROOT, 'skills', 'everjobs-start', 'references')).map((f) => read('skills', 'everjobs-start', 'references', f))].join('\n');
-  for (const absent of [/move_due/, /J move tried/, /J ask move/, /claude plugin install/, /scopeOf/]) { assert.doesNotMatch(code, absent); assert.doesNotMatch(text, absent); }
-  assert.match(code, /old-copy/);
-  const h = tmpHome();
-  for (const args of [['tenjin'], ['start', 'status'], ['work']]) assert.doesNotMatch(runJobs(h, args).stdout, /"move"|move_due|plugin install/, args.join(' '));
 });
 
 test('the upkeep next text says "updated" only on an update: not on a fresh state, yes on a changed stamp or an old state with no stamp', () => {

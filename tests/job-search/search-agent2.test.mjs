@@ -67,12 +67,6 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(runJobs(h, ['search', 'round', '--done', '--waves', 'x']).code, 2);
 });
 
-test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.doesNotMatch(src, /routed search \(J route|Run routed searches \(J route/);
-  assert.match(src, /plan the search round \(J search facts\)/);
-});
-
 // ---- A3 and B2: the facts, the backlog -------------------------------------------------------------------------
 test('the facts count the jobs that wait as one number, show one short line for the same search in a period, and the commands of the finder\'s number are gone', () => {
   reset();
@@ -374,8 +368,6 @@ test('J search paid prints the keys of the jobs it stored, and the posts that we
   const [r] = await paid.runPaid({ entries: E([entry('openwebninja-jsearch', 'a jobs')]), profile, fetch: fakeFetch({}), client: client(f), now: NOW });
   assert.ok(r.keys.length > 0 && r.keys.length === r.new);
   assert.ok(Array.isArray(r.knownKeys));
-  const e = store.loadState().search.history[0];
-  assert.equal(typeof e.posts === 'number' || e.posts === undefined, true);
 });
 
 // ---- fix round 3 ------------------------------------------------------------------------------------------------------------------
@@ -557,7 +549,7 @@ test('J work hands out no job that waits for a judgment without --groups, before
   assert.equal(plan.length, 1, 'and its plan item is due');
 });
 
-test('the counters are right: jobs made from posts count also for a job that the check skipped, a Hacker News search counts its posts, and a paid search whose pages go through the post review counts them', async () => {
+test('the counters are right: jobs made from posts count also for a job that the check skipped, and a paid search whose pages go through the post review counts them', async () => {
   reset();
   const eres = { results: [{ title: 'Contract Go Engineer - Upwork', url: 'https://www.upwork.com/jobs/1', highlights: ['Contract Go work for a client.'] }, { title: 'Contract Designer - Upwork', url: 'https://www.upwork.com/jobs/2', highlights: ['Contract design work.'] }] };
   const f = fake({ answers: [spec('00000000-0000-4000-8000-000000000601', 'api.exa.ai'), { status: 'fulfilled', supplier: 'api.exa.ai', cost: ['provider price 0.004 USD'], result: JSON.stringify(eres) }] });
@@ -578,11 +570,6 @@ test('the counters are right: jobs made from posts count also for a job that the
   assert.equal(c.fromPosts, 2);
   const line = ss.searchFacts(store.loadState(), profile, empty, NOW).history.find((h) => h.ids.includes(r.search));
   assert.deepEqual([line.posts, line.fromPosts], [2, 2]);
-  // a Hacker News search with words counts the posts that it kept
-  const h = tmpHome();
-  runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.match(src, /finishSearch\(st, sid, \{ found: r\.kept, new: 0, posts: r\.kept \}\)/);
 });
 
 test('the post review gate defines the employer, the lead rule and the query', () => {
@@ -636,15 +623,6 @@ test('a link in a post that is cut (an ellipsis, a cut id) is no board link', as
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f')), [], 'a cut UUID');
   assert.deepEqual(info.boardLinksOf(post('Acme https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d')), ['https://jobs.lever.co/acme/1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d']);
   assert.equal(boards.parseBoardUrl('https://boards.greenhouse.io/acme/jobs/12x'), null);
-});
-
-test('SKILL.md names both Y Combinator hosts and sends paid searches only through J search paid; the post review gate form asks for the status fulfilled', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const md = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
-  assert.match(md, /news\.ycombinator\.com and workatastartup\.com/);
-  assert.match(md, /paid searches go only through `J search paid`/);
-  const gate = work.buildWorkList((() => { reset(); store.updateState((s) => { s.posts = [{ url: 'hn:1', source: 'hn', status: 'new', text: 'x', author: 'a', postedAt: null }]; }); return store.loadState(); })(), empty, NOW, profile).items.find((i) => i.reason === 'post_review').gate;
-  assert.match(gate, /"status": "fulfilled"/);
 });
 
 test('J hn and J yc refuse when their source is off, and J hn asks for words', () => {

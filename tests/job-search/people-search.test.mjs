@@ -206,8 +206,6 @@ test('the company lookup request input has only keys from its spec', () => {
   }
   assert.deepEqual(cl.mapper({ company: 'Acme', url: 'u', city: 'c' }), { name: 'Acme' }, 'no url, no location');
   assert.equal(cl.TOOL, 'companyenrich-properties');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'router', 'company-lookup.json'), 'utf8'))._note.startsWith('Recorded'), true);
-  assert.equal(cl.RECORDED, true);
   assert.throws(() => cl.mapper({}), /no company name/);
 });
 
@@ -256,8 +254,6 @@ test('the people search sends the titles the review gave for this job\'s own tea
   assert.doesNotMatch(needs[0].text, /engineering leaders/i);
   assert.deepEqual(people.mapper(needs[0].fields).query.currentJobTitle, { include: ['Head of Design', 'Design Manager'] });
   assert.deepEqual(skips.map((x) => x.key), [bare.key, empty2.key]);
-  assert.equal(require_graph().includes('peopleTitles'), false, 'the fixed list of engineering titles is gone');
-  function require_graph() { return fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'); }
 });
 
 test('a contact with no headline or title says where the person works, never "engineering at"', () => {

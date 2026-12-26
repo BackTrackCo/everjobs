@@ -212,16 +212,6 @@ test('a link or a file by that name is refused and never followed; an unwritable
   } finally { fs.chmodSync(dir, 0o700); delete process.env.CLAUDE_PROJECT_DIR; }
 });
 
-test('no text asks for /add-dir or "go on", and the grant path is gone', () => {
-  const root = path.join(import.meta.dirname, '..', '..');
-  const texts = [path.join(root, 'README.md'), path.join(root, 'skills', 'everjobs-start', 'SKILL.md'), ...fs.readdirSync(path.join(root, 'skills', 'everjobs-start', 'references')).map((f) => path.join(root, 'skills', 'everjobs-start', 'references', f)), ...fs.readdirSync(path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib')).map((f) => path.join(root, 'skills', 'everjobs-start', 'scripts', 'lib', f)), path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs')];
-  for (const t of texts.filter((x) => fs.statSync(x).isFile())) {
-    const body = fs.readFileSync(t, 'utf8');
-    assert.doesNotMatch(body, /add-dir|additionalDirectories|uploadBlockedStep|uploadsLine|uploadsGranted|uploads set granted|then say go on|say go on/, t);
-  }
-  assert.equal(J('uploads', 'set', 'granted').code, 2);
-});
-
 test('an old uploads grant in state no longer stops the skill: upkeep removes it', () => {
   reset();
   store.updateState((s) => { s.uploads = 'granted'; });

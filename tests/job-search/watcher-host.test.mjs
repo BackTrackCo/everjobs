@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { JOBS, SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { JOBS, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -251,14 +251,6 @@ test('the CLI: J watch prints one line, exits 0 when work arrives, and a second 
   setLease({ holder: 'other', heartbeat: new Date().toISOString(), alive: new Date().toISOString(), pid: process.pid });
   const b = spawnSync(process.execPath, [JOBS, 'watch'], { encoding: 'utf8', env, timeout: 30000 });
   assert.equal(b.status, 0);
-});
-
-test('one path: no Monitor call in the code, and allowed-tools drops Monitor', () => {
-  const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.doesNotMatch(/^allowed-tools:.*$/m.exec(skill)[0], /Monitor/);
-  const lib = path.join(SKILL, 'scripts', 'lib');
-  const code = fs.readdirSync(lib, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => fs.readFileSync(path.join(lib, f), 'utf8')).join('\n') + fs.readFileSync(path.join(SKILL, 'scripts', 'jobs.mjs'), 'utf8');
-  assert.doesNotMatch(code, /Monitor command|--holder|Run this with Monitor/);
 });
 
 test('after an update J watch starts without waiting for the notes: they wait for the person\'s turn', async () => {

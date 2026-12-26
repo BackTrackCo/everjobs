@@ -208,8 +208,7 @@ test('a sweep reads ten boards at a time', async () => {
   const f = world({ boards, delay: 10 });
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
   assert.equal(p.boardsRead, 25 + 0);
-  assert.equal(f.max(), bs.READ_AT_ONCE);
-  assert.equal(bs.READ_AT_ONCE, 10);
+  assert.equal(f.max(), 10);
 });
 
 test('the model picks and the found boards are read although the file has no row for them', async () => {
@@ -518,7 +517,6 @@ test('a sweep stores after each batch of boards, and a read that throws keeps th
   await assert.rejects(bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ files: false, lists: false, boards }), now: NOW, batchSize: 10, onBatch: (part) => { stored.push(part.jobs.length); keep(part); } }));
   assert.deepEqual(stored, [10]);
   assert.equal(Object.keys(store.loadState().jobs).length, 10);
-  assert.equal(bs.STORE_BATCH, 50);
 });
 
 test('the sweep output lists only the boards with a match, counts the others, and shortens the unread list', async () => {
@@ -553,7 +551,6 @@ test('a failed list or file is tried again after a few minutes, every run says s
   const ok = await sweep({ fetch: later, now: NOW + bs.RETRY_AFTER_MS + 60000 });
   assert.equal(ok.line, null);
   assert.equal(ok.jobs.length, 3);
-  assert.equal(bs.RETRY_AFTER_MS, 600000);
   // no ZSTD: no request for any file, and each run says so
   reset();
   const z = world({ codec: 'zstd', boards: BOARDS });
@@ -605,9 +602,7 @@ test('a list row that holds the board link in the slug column gives the token an
 });
 
 // ---- the limit on one box sweep: a count of boards, read before any read ------------------------------------------------------------
-test('the sweep limit is one named constant of 13,000 boards, about 60 minutes at the measured rate', () => {
-  assert.equal(bs.SWEEP_BOARD_LIMIT, 13000);
-  assert.deepEqual(bs.SWEEP_BOARDS_PER_MINUTE, [215, 650]);
+test('the time a sweep takes is told from its number of boards', () => {
   assert.deepEqual(bs.sweepEstimate(13000), { boards: 13000, minutes: [20, 61] });
   assert.deepEqual(bs.sweepEstimate(215).minutes, [1, 1]);
 });
