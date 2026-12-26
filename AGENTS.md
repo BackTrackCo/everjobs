@@ -6,11 +6,11 @@ People steer their job search and applications by talking to the agent.
 
 > “Apply automatically in Toronto.” Later, “Let me review Series A applications first.”
 
-The note now says both. Series A applications are prepared for review, other Toronto jobs still go out, and the exception goes away if withdrawn.
+The notes now say both: prepare Series A applications for review, still send other Toronto jobs. A withdrawn exception is removed.
 
 Check current behavior against this design.
 
-- **The reader** uses the note and posting to choose skip, show, prepare or send, with the office and reason. Scores can rank jobs but never override the action or grant permission.
+- **The reader** uses the notes it needs and the posting to choose skip, show, prepare or send, with the office and reason. Scores can rank jobs but never override the action or grant permission.
 - **The writer** answers the form for that office. Include the whole search note in a batch with forms. Use it only to answer required pay questions. Leave it out of requests without forms.
 - **Code** runs the loop, batches work and enforces limits. It can stop a send, never authorize one by itself.
 
@@ -24,7 +24,7 @@ Check every idea, PR and review fix against each point.
 2. **No spoon feeding.** Give goals and room to adapt, not step by step rules, phrase to flag lists, score cutoffs or made-up number ranges. Exact steps or wording are only for hard limits, `J` contracts and fixed legal, money or setup text.
 3. **No bloat.** Each agent loads only what its task needs, above all the main one. Delete before you add. Follow the [skill guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices).
 4. **One part, one job.** The parts are main (talks to the person, runs the others), search, sorting (the reader), writing, filling, storage and loop (wakes main). Each rule and each decision has one home. Each part can be changed and measured alone.
-5. **The person's own words.** Preferences live in one note, rewritten when they change. When unclear, the model asks.
+5. **The person's own words.** The main model writes and rewrites a few notes. Each part reads the ones it needs. When unclear, the model asks.
 6. **Not everyone applies automatically.** Some people only want the list, or stop at a filled form. Without permission to send, our job ends when the form is filled.
 7. **One purpose for each PR.** The same thing changes in one PR only. A small fix joins a PR that is already open. In a review, fix only what is real.
 
