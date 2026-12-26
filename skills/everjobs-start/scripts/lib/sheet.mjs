@@ -336,6 +336,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'referral';
+      } else if (elsewhere) {
+        unanswered.push(ask('you answered this for another office of this job', { perJob: true }));
+        continue;
       } else if (kind === 'resume' && own?.how !== 'typed') {
         if (!q.required) continue;
         // Only a direct paste is the applicant's exact text. File transcriptions and profile reads can differ.
@@ -350,8 +353,6 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = own.answer;
         tag = 'answer';
         earlier = own;
-      } else if (elsewhere) {
-        open = ask('you answered this for another office of this job');
       } else if (kind === 'heard_about' && !options.length) {
         value = ctx.heard;
         tag = 'record';

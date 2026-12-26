@@ -271,13 +271,17 @@ test('the reader picks another office: the form starts over, what the person ans
   // the same for a pay and a work answer they typed for that office
   for (const [label, value] of [[FIELD.label, '210000 USD'], [work.label, 'Yes']]) assert.equal(J('answer', 'add', '--key', a.key, '--label', label, '--value', value).code, 0);
   assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' });
-  // code does not judge if two texts are one office: in other words the form starts over, and what they typed is asked again, never replaced
+  // code does not judge if two texts are one office: in other words the form starts over, and what they typed for this job is asked again once
+  store.updateState((s) => { s.jobs[a.key].questions.push({ id: 'years', label: 'How many years of Go do you have?', required: false, type: 'input_text' }); });
+  assert.equal(J('answer', 'add', '--key', a.key, '--label', 'years', '--value', '4').code, 0);
   answer('New York, NY');
   assert.deepEqual([values(), jobNow(a).needsWriting], [{}, true]);
   write({ value: '200000 USD', reason: 'the posted pay for New York' }, 'No');
-  assert.deepEqual([values(), jobNow(a).sheet.unanswered.map((u) => u.id)], [{ why: 'May' }, ['pay', 'work']]);
-  for (const [label, value] of [[FIELD.label, '210000 USD'], [work.label, 'Yes']]) assert.equal(J('answer', 'add', '--key', a.key, '--label', label, '--value', value).code, 0);
-  assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' });
+  assert.deepEqual([values(), jobNow(a).sheet.unanswered.map((u) => u.id)], [{ why: 'May' }, ['pay', 'work', 'years']]);
+  const said = { pay: '215000 USD', work: 'Yes', years: '5' };
+  for (const { ids } of J('ask', 'facts').json.cards) for (const id of ids) assert.equal(J('facts', 'answer', id, said[/salary/i.test(id) ? 'pay' : /years/i.test(id) ? 'years' : 'work']).code, 0, id);
+  J('work');
+  assert.deepEqual([values(), jobNow(a).sheet.unanswered], [{ ...said, why: 'May' }, []]);
 });
 
 test('another office: no answer about the old one stays on the form, the person\'s or the writer\'s, also when the form is filled in an open tab', () => {
@@ -292,7 +296,7 @@ test('another office: no answer about the old one stays on the form, the person\
     assert.equal(J('sheet', 'build', a.key, '--questions', save('q.json', [range, why])).code, 0);
     pick('Toronto');
     assert.equal(J('answer', 'add', '--key', a.key, '--label', range.label, '--value', 'Yes').code, 0);
-    pick('toronto ');
+    pick('Toronto ');
     assert.deepEqual([values(), Boolean(jobNow(a).needsWriting)], [['Yes', 'I live in Toronto.'], false], 'the same text');
     if (inTab) store.updateState((s) => { s.jobs[a.key].fillReady = { at: new Date().toISOString() }; });
     pick('New York');

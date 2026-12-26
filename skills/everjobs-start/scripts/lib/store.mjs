@@ -233,10 +233,9 @@ export function applyOp(state, op) {
       job.contactTitles = op.contactTitles && op.contactTitles.length ? [...new Set(op.contactTitles.map((x) => x.trim()))] : null;
       if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
-      if (normLabel(op.office || '') !== normLabel(job.office || '')) {
-        job.oldOffice ||= job.office; // what is on the form was written for it (sheet.mjs)
-        job.office = op.office ? op.office.trim() : null;
-      }
+      const office = op.office ? op.office.trim() : null;
+      if (office !== job.office) job.oldOffice ||= job.office; // what is on the form was written for it (sheet.mjs)
+      job.office = office;
       if (state.approvals[op.key]) job.kept = true; // a yes from before `kept` was saved with it
       if (newHold(job, op.holds || [])) delete state.approvals[op.key];
       job.readHolds = (op.holds || []).reduce(addTo, []);
