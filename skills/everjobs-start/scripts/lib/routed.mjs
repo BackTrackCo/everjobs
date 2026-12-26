@@ -23,7 +23,7 @@ const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, 
 // it. The reader runs this before it adds the hold warning, so the warning is not a condition.
 const readDue = (j) => ['new', 'reviewed'].includes(j.status) && Boolean(j.reviewRead) && !(j.routedTried || {}).posting_read;
 // A job the employer_page item (work.mjs) would list: not finished, not left, not parked, and a reviewed one when the browser stopped at nothing.
-const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.status) && j.status !== 'stopped' && !stillLeft(state, j, overlay, profile) && !parkedNow(j, profile, overlay) && Boolean(j.lookup || j.status === 'reviewed');
+const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.status) && j.status !== 'stopped' && !stillLeft(j, profile) && !parkedNow(j, profile, overlay) && Boolean(j.lookup || j.status === 'reviewed');
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 
@@ -67,9 +67,8 @@ export async function routeRead({ key, profile, fetch, client = new RouterClient
   if (!r.ok) return { spent: paid, why: 'the paid read gave no posting text' };
   const before = loadState().jobs[key].hash;
   await ingest({ obj: r.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now: Date.now() });
-  // The reader judges from the text this prints, so its score for a job handed out by `J review show` belongs to the new text: the old and
-  // the new hash are kept on that hand-out, and `J ops` takes the rev of the old one as long as the hash is still the new one.
-  updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.hash !== before) k.reviewRead.readFrom = { from: before, to: k.hash }; });
+  // The reader judges from the text this prints, so its answer for a job handed out by `J review show` belongs to the new text.
+  updateState((s) => { const k = s.jobs[key]; if (k && k.reviewRead && k.reviewRead.hash === before) k.reviewRead.hash = k.hash; });
   return { spent: true, text: loadState().jobs[key].desc };
 }
 

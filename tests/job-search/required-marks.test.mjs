@@ -66,7 +66,7 @@ test('the terms setting never ticks a box whose mark nobody saw: it is asked', (
 test('the pay goes only where a mark was seen: with none, the pay is asked for this job', () => {
   const PAY = 'Expected salary';
   const j = job();
-  store.updateState((s) => { const x = s.jobs[j.key]; x.fieldMap = { pay: { source: 'wanted_pay', pay: { value: '150000 USD', reason: 'your target' }, by: mapContext(x).pay } }; });
+  store.updateState((s) => { const x = s.jobs[j.key]; x.fieldMap = { pay: { source: 'wanted_pay', pay: { value: '150000 USD', reason: 'your target' }, by: mapContext(x).wanted_pay } }; });
   J('sheet', 'build', j.key, '--questions', file([F(PAY, { id: 'pay' })]));
   assert.deepEqual(open(j), [PAY]);
   assert.equal(saved(j).sheet.fields.length, 0);

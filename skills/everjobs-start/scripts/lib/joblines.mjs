@@ -17,7 +17,7 @@ export function payShort(text) {
 
 // Where the job is, in a few words: the city (else the region or the country), and remote when the job is remote.
 const placeShort = (j) => {
-  const at = String(j.city || j.region || j.country || '').trim();
+  const at = String(j.office || j.city || j.region || j.country || '').trim();
   if (!j.remote || /\bremote\b/i.test(at)) return at;
   return at ? `${at} or remote` : 'Remote';
 };

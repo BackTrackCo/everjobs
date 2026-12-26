@@ -1,7 +1,7 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
 import { filledCheck } from './fillonly.mjs';
-import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, payStale, sourceOf } from './sheet.mjs';
+import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
@@ -25,14 +25,14 @@ const liftSheetHolds = (job) => {
   else if (kept.length < job.parked.reasons.length) park(job, kept);
 };
 export function checkJobSheet(job, live = null, profile = {}) {
-  // A pay worked out from a note or a posting that changed since: the form goes back to the writer, who reads that field again. A helper that is
+  // An answer that rests on something that changed since: the form goes back to the writer, who reads that field again. A helper that is
   // filling one is refused at its last check.
-  if (job.sheet.payAgain) {
+  if (job.sheet.readAgain) {
     job.sheet.passed = false;
     Object.assign(job, { needsWriting: true, awaitingApproval: false, inFlight: null, fillReady: null, submitNow: null, approvalShown: null });
     if (job.status !== 'shortlisted') { job.status = 'shortlisted'; bump(job); }
     liftSheetHolds(job);
-    return { ok: false, problems: ['the pay for this form is worked out again from the note and the posting'] };
+    return { ok: false, problems: ['an answer on this form is worked out again: what it rests on changed'] };
   }
   const { unclear, ...r } = checkSheet(job.sheet, live);
   if (profile.resumeThin && [...(job.sheet.fields || []), ...(job.sheet.unanswered || [])].some((f) => NEEDS_HISTORY.test(f.label))) {
@@ -57,7 +57,7 @@ export function checkJobSheet(job, live = null, profile = {}) {
     job.missingFacts = [...new Set(facts)];
     // Attended ("Fill and send after your yes"): a missing fact is asked inside the approval itself, so the job is not parked: it waits
     // prepared, and `J approve <key> --facts` saves the answers, completes the sheet and records the yes. An auto mode holds
-    // the job as needs_facts, as before.
+    // the job as needs_facts.
     const attended = !profile.applyMode || ['attended', 'fill_only', 'open_only'].includes(profile.applyMode);
     if (attended && !unclear.length && facts.length && facts.length === job.sheet.unanswered.length && !job.sheet.eeoMissing && !job.sheet.forbidden.length && !(job.sheet.aiUseNever || []).length) {
       job.awaitingApproval = true;
@@ -71,20 +71,21 @@ export function checkJobSheet(job, live = null, profile = {}) {
 }
 
 // The person may already have submitted the open form. A sheet refresh must not reclaim a verification handoff.
-export const tabStays = (job, sheet) => Boolean(filledCheck(job) || (job.fillReady && sheet.payAgain));
+const tabStays = (job, sheet) => Boolean(filledCheck(job) || (job.fillReady && sheet.readAgain));
 
-// The person changed their note, or a posting its pay: each form whose pay rests on it goes back to the writer. The yes stays, and counts only if
+// Each form with an answer that rests on something changed since (sheet.mjs formStale) goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
 // open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
-export function repickPay(state, profile, { notSent = [] } = {}) {
+export function rereadForms(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];
   for (const j of Object.values(state.jobs)) {
-    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !payStale(j, profile)) continue;
+    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !j.questions) continue;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+    if (!sheet.readAgain) continue;
     j.sheet = { ...sheet, passed: false };
     checkJobSheet(j, null, profile);
-    if (sheet.payAgain) again.push(j.key);
+    again.push(j.key);
   }
   return again;
 }
@@ -119,8 +120,8 @@ export async function prepareInCode({ fetch, profile }) {
   return updateState((s) => {
     const out = { ready: [], needsWriting: [], waiting: [] };
     const answers = loadAnswers().entries;
-    repickPay(s, profile);
-    // A job the skill plans to apply to is prepared with no question, 10 at a time, best first. The count and the shortlist happen in
+    rereadForms(s, profile);
+    // A job the skill plans to apply to is prepared with no question, a set at a time, best first. The count and the shortlist happen in
     // this one update, under the state lock, so two callers never shortlist past the set.
     for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {
@@ -163,8 +164,9 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
     const j = state.jobs[key];
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
+    if (saw[key]?.office && saw[key].office === j.office) j.oldOffice = null;
     if (before.unmapped.length) {
-      for (const u of before.unmapped) delete (j.fieldMap || {})[u.id]; // a reading the writer leaves out is asked of the person, never read again and again
+      for (const u of before.unmapped) { delete (j.fieldMap || {})[u.id]; delete (j.drafts || {})[u.id]; } // a reading the writer leaves out is asked of the person, never read again and again
       j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], saw[key]) };
       j.mappedAt = new Date(now).toISOString();
       res.mapped++;
@@ -192,7 +194,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts });
     j.sheet = { ...sheet, passed: false };
     res.written++;
-    if (sheet.payAgain) { j.needsWriting = true; continue; } // the note changed while the writer worked
+    if (sheet.readAgain) { j.needsWriting = true; continue; } // what it rests on changed while the writer worked
     applyOp(state, { op: 'transition', key, to: 'prepared' });
     checkJobSheet(j, null, profile);
     dropOldYes(state, j);

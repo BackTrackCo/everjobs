@@ -74,7 +74,7 @@ test('claims and may-submit work per job; a stop on one job leaves the others ha
 test('an unattended round closes only when nothing is handed out and nothing is still running', () => {
   const a = job(31, 'jobs.one.test');
   reset([a]);
-  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'], unattended: { minScore: 70 } }));
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'] }));
   store.updateState((s) => { s.batch = { mode: 'unattended', uploadPath: null, denied: [], openedAt: new Date().toISOString(), touchedAt: new Date().toISOString() }; s.jobs[a.key].inFlight = { at: new Date().toISOString(), host: 'jobs.one.test' }; });
   const r = J('apply', 'next', '--all', '--unattended');
   assert.equal(r.json.batchClosed, false, 'a job still running keeps the round open');
@@ -215,14 +215,15 @@ test('a code on the first test fill keeps that form for review without offering 
   reset([]);
   J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'] }));
   noReferrals();
-  const a = job(93, 'jobs.acme.test', { kept: true });
+  const a = job(93, 'jobs.acme.test', { action: 'send' }); const b = job(95, 'jobs.globex.test', { action: 'send' });
   store.updateState((s) => { s.jobs[a.key] = a; });
   J('consent', 'record', 'unattended');
   J('batch', 'open', '--unattended');
   const { handout } = J('apply', 'next', '--all', '--unattended').json;
   assert.equal(handout.dryRun, true);
   assert.equal(J('stop', a.key, '--step', handout.step, '--kind', 'email_code', '--filled').json.fillReady, 'email_code');
-  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits');
+  store.updateState((s) => { s.jobs[b.key] = b; });
+  assert.deepEqual(J('apply', 'next', '--all', '--unattended').json.queue, [{ key: b.key, reason: 'test_form_waits' }]);
   J('batch', 'close');
   const card = J('ask', 'dryrun').json;
   assert.equal(card.key, a.key);
@@ -238,5 +239,5 @@ test('a code on the first read parks the application without claiming a filled t
   reset([a]);
   assert.equal(J('stop', a.key, '--kind', 'email_code', '--filled').json.parked, 'email_code');
   assert.equal(store.loadState().jobs[a.key].fillReady, null);
-  assert.notEqual(J('submitted', a.key).code, 0);
+  assert.deepEqual(work(a.key), [], 'no filled form waits for a submit');
 });

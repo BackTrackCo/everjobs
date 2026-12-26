@@ -14,6 +14,7 @@ const report = await import(`${S}report.mjs`);
 const net = await import(`${S}net.mjs`);
 const plat = await import(`${S}platforms.mjs`);
 const ing = await import(`${S}ingest.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const NOW = Date.parse('2026-11-25T10:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -160,10 +161,10 @@ test('"pause" holds the intro emails too, with a yes or with the consent, until 
   assert.equal(J('email', 'next', '--unattended').json.handout.via, 'send');
 });
 
-test('unattended sends keep the person\'s rules: an excluded company and a fit floor stop it', () => {
+test('unattended sends keep the person\'s rules: an excluded company and their lowest score for emails stop it', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'reviewed', company: 'Acme5', fit: 40 });
   reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme5.test', cares: 'x', channel: 'email', email: 'pat@acme5.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] }, leads: [lead(1, { employer: 'Blocked Co' })] });
-  J('profile', 'set', JSON.stringify({ unattended: { minScore: 70 } }));
+  J('profile', 'set', JSON.stringify({ emailMinScore: 70 }));
   J('email', 'batch');
   J('consent', 'record', 'email');
   J('rules', 'add', '--effect', 'exclude_company', '--value', 'Blocked Co', '--words', 'never');
@@ -171,6 +172,28 @@ test('unattended sends keep the person\'s rules: an excluded company and a fit f
   const r = J('email', 'next', '--unattended').json;
   assert.equal(r.handout, null);
   assert.deepEqual(r.queue.map((q) => q.reason).sort(), ['below_score_floor', 'excluded_company']);
+});
+
+test('the email consent sends no intro for a job held back more than their way of applying does, and the report does not promise one', () => {
+  const sent = (over, { yes, applyMode = 'auto_no_new', connector = 'send' } = {}) => {
+    const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/6', status: 'reviewed', company: 'Acme6', fit: 90, ...over });
+    reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme6.test', cares: 'x', channel: 'email', email: 'pat@acme6.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] } });
+    J('profile', 'set', JSON.stringify({ applyMode }));
+    store.updateState((s) => { s.jobs[job.key].wantsFor = wantsVersion(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'))); });
+    J('email', 'connector', connector);
+    J('consent', 'record', 'email');
+    J('email', 'batch');
+    if (yes) J('email', 'approve', ids()[0]);
+    const promised = /intro email draft/.test(J('report').stdout);
+    const goes = Boolean(J('email', 'next', '--unattended').json.handout);
+    assert.equal(promised, goes, JSON.stringify(over));
+    return goes;
+  };
+  assert.deepEqual(['send', 'prepare', 'show'].map((action) => sent({ action })), [true, false, false]);
+  assert.deepEqual([sent({ action: 'show', kept: true }), sent({ action: 'show' }, { yes: true })], [true, true], 'they picked the job, or said yes to the email');
+  assert.equal(sent({ action: 'show' }, { connector: 'drafts' }), true, 'only a draft in their own Gmail');
+  const by = (applyMode) => ['prepare', 'show'].map((action) => sent({ action }, { applyMode }));
+  assert.deepEqual([by('attended'), by('open_only')], [[true, false], [true, true]], 'the usual answer for their way of applying holds no email');
 });
 
 test('a connector that only makes drafts: the unattended run makes drafts with no consent and sends nothing; no connector: a mailto link', () => {

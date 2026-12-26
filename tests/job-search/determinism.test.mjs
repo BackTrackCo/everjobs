@@ -41,15 +41,15 @@ test('a release line goes to the report and the notify set, never a wake of its 
   assert.ok(lines.every((l) => !/Updated Job Search/.test(l)), 'the release line is not the wake');
 });
 
-test('employer_page only for the jobs this period can use: best fit within the positions rule, above the score floor', () => {
+test('employer_page only for the jobs this period can use: best fit within the positions rule, whose form the person wants', () => {
   const jobs = [noPosting(1, 90), noPosting(2, 80), noPosting(3, 70), noPosting(4, 20)];
   reset(jobs);
   const items = (o, profile = {}) => work.buildWorkList(store.loadState(), o, NOW, profile).items.filter((i) => i.reason === 'employer_page').map((i) => i.company).sort();
-  assert.deepEqual(items(empty), ['Co1', 'Co2', 'Co3', 'Co4'], 'no limit and no floor: all');
+  assert.deepEqual(items(empty), ['Co1', 'Co2', 'Co3', 'Co4'], 'no limit: all');
   assert.deepEqual(items(rule('period_max', 2)), ['Co1', 'Co2'], 'within the positions rule, best fit first');
-  assert.deepEqual(items(empty, { unattended: { minScore: 75 } }), ['Co1', 'Co2'], 'above the floor');
-  assert.deepEqual(items(rule('period_max', 1), { unattended: { minScore: 75 } }), ['Co1']);
   assert.deepEqual(items(rule('period_max', 'none')), ['Co1', 'Co2', 'Co3', 'Co4']);
+  store.updateState((s) => { s.jobs[jobs[0].key].action = 'show'; s.jobs[jobs[1].key].action = 'skip'; s.jobs[jobs[2].key].action = 'prepare'; });
+  assert.deepEqual(items(rule('period_max', 2)), ['Co3', 'Co4'], 'a job they only want to see gets no page looked up and takes no room');
 });
 
 test('a job submitted long ago raises no follow-up work and no question, and the follow-up commands are gone', async () => {

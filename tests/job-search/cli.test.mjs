@@ -61,15 +61,13 @@ test('consent is refused until the search has a place, and needs no EEO text', (
   assert.ok(r.json.at);
 });
 
-test('stop parks the job and records the stop; two captcha stops on a host make no lesson; one notification', () => {
+test('stop parks the job and records the stop; one notification for two stops', () => {
   const a = mkJob({ company: 'Initech', ats: 'lever' });
   const b = mkJob({ company: 'Hooli', ats: 'lever' });
   store.updateState((s) => { s.jobs = { [a.key]: a, [b.key]: b }; s.notified = {}; s.held = []; });
   runJobs(home, ['stop', a.key, '--kind', 'captcha']);
   runJobs(home, ['stop', b.key, '--kind', 'captcha']);
   assert.equal(store.loadState().jobs[a.key].parked.reasons[0], 'captcha');
-  const les = runJobs(home, ['lessons', 'derive']);
-  assert.deepEqual(les.json, [], 'a bot check pauses its site for minutes, never for days');
   const w1 = runJobs(home, ['work', '--commit']);
   assert.match(w1.json.notify, /2 stops need you/);
   assert.equal(w1.code, 0);
@@ -123,9 +121,8 @@ test('profile set refuses a bad shape with the reason, and saves nothing', () =>
     [{ search: { place: 'Berlin' } }, /search needs a role/],
     [{ windowDays: 'ten' }, /windowDays/],
     [{ sweepHour: 25 }, /sweepHour/],
-    [{ unattended: { excludeCompanies: 'Acme' } }, /unattended\.excludeCompanies/],
-    [{ unattended: { excludeLevels: 'junior' } }, /unattended\.excludeLevels/],
-    [{ unattended: { hosts: '*' } }, /unattended\.hosts/],
+    [{ unattended: { excludeLevels: ['junior'] } }, /old field.*J prefs set/],
+    [{ emailMinScore: 101 }, /emailMinScore/],
     [{ facts: { first_name: { a: 1 } } }, /facts/],
     [{ eeo: 'yes' }, /eeo/],
   ]) {

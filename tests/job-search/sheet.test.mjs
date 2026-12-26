@@ -105,7 +105,8 @@ test('a saved answer is reused for the same question; an answer to a work questi
   const newYork = mkJobM({ key: 'new-york', status: 'prepared', city: 'New York', country: 'US' });
   const said = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: 'toronto', perJob: true }];
   const q = [{ label: SPONSOR, required: true, type: 'input_text' }];
-  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: said }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
+  const theirs = { ...profile, facts: { ...profile.facts, work_answers: `${SPONSOR} (${toronto.company}, Toronto, CA): No` } };
+  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile: theirs, answers: said }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
   const ny = s.buildSheet({ job: newYork, questions: q, profile, answers: said });
   assert.deepEqual(ny.fields, []);
   assert.deepEqual(ny.unanswered.map((u) => [u.label, u.ask]), [[SPONSOR, true]], 'asked of the person for this job');
@@ -114,7 +115,7 @@ test('a saved answer is reused for the same question; an answer to a work questi
   const approved = { ...toronto, questions: q, sheet: { fields: [{ label: SPONSOR, value: 'No', tag: 'new_writing' }] } };
   approveWriting(approved, profile);
   const kept = loadAnswers().entries;
-  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: kept }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
+  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile: theirs, answers: kept }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
   const fresh = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: kept });
   assert.deepEqual([fresh.fields, fresh.unmapped.map((u) => u.label)], [[], [SPONSOR]]);
   // an answer saved for every job (an import, or `J answer add` with no job) waits for the writer's map too: it never fills a work field

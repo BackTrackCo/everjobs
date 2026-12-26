@@ -35,7 +35,7 @@ async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
   open.push(form);
   const questions = fields.map((f) => ({ required: false, type: f.options ? 'multi_value_single_select' : 'input_text', options: [], ...f }));
-  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
+  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', action: 'send', verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
   job.employerPosting = { url: form.url, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
   const typed = fields.filter((f) => answers[f.id]).map((f) => ({ q: questionKey(f), field: f.id, how: 'typed', ...(answers[f.id].answer ? answers[f.id] : { answer: answers[f.id] }), type: f.options ? 'multi_value_single_select' : 'input_text', source: job.key, perJob: true }));
   job.sheet = sheets.buildSheet({ job, questions, profile: { facts }, answers: typed });
@@ -100,6 +100,20 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   assert.deepEqual(sent.fields.map((f) => [f.label, f.value, f.from]), [['Email', 'pat@example.test', 'your profile'], ['Phone', '(416) 555-0123', 'your profile'], ['Expected signing bonus', '$150,000', 'your answer']]);
   assert.deepEqual(sent.fields.map((f) => f.approved), [undefined, '+1 416 555 0123', '150000']);
   J('batch', 'close');
+});
+
+test('words that change while a form is being filled: a yes to that exact form stands', async () => {
+  const { form, job } = await jobOn(27);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  const note = path.join(home, 'words.txt');
+  fs.writeFileSync(note, 'Just show me jobs from now on.');
+  assert.equal(J('prefs', 'set', '--file', note, '--wants', 'changed').code, 0);
+  assert.equal(may(h, t).json.ok, true);
+  J('batch', 'close');
+  assert.equal(form.received.length, 0);
 });
 
 test('an optional answer that nobody could read back goes out, and the report says that it was not read', async () => {
@@ -286,7 +300,7 @@ const together = (list) => Promise.all(list.map(({ args, input }) => new Promise
   p.on('close', (code) => done({ code, json: JSON.parse(text) }));
   p.stdin.end(input);
 })));
-const AUTO = { applyMode: 'auto_no_new', unattended: { minScore: 50 } };
+const AUTO = { applyMode: 'auto_no_new' };
 
 test('one place, and two helpers at their last check together (a slow one, and the one whose job got its place after 20 minutes): one application goes out', async () => {
   const [slow, better] = [await jobOn(5), await jobOn(6)];
@@ -574,7 +588,7 @@ test('no result after the last check: it is told as unknown, keeps its place, is
   J('batch', 'close');
   J('batch', 'open', '--unattended');
   const r = J('apply', 'next', '--all', '--unattended').json;
-  assert.deepEqual([r.handouts, r.refused], [[], 'period_max'], 'it may have gone out, so it counts');
+  assert.deepEqual([r.handouts, r.queue.filter((q) => q.key === b.job.key)], [[], [{ key: b.job.key, reason: 'period_max' }]], 'it may have gone out, so it counts');
   assert.deepEqual(jobNow(a.job).parked.reasons, ['sent_unknown']);
   assert.match(J('report').stdout, /Co12, Software Engineer: I can't tell if this application went out/);
   assert.equal(J('sent', a.job.key).json.outcome, 'unknown');
@@ -637,7 +651,7 @@ test('a failure before the submit gives the place back; one after it keeps it un
   J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--unattended');
   assert.deepEqual(store.loadState().jobs[h3.key].parked.reasons, ['sent_unknown']);
   J('unpark', h1.key);
-  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'period_max', 'an unknown one stays counted');
+  assert.deepEqual(J('apply', 'next', '--all', '--unattended').json.handouts, [], 'an unknown one stays counted');
   J('batch', 'close');
   // the person entered the code on the page, and it went out
   assert.equal(J('submitted', h3.key).code, 0);

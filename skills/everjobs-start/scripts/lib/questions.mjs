@@ -16,6 +16,7 @@ import { ASKS, aboutLine } from './facts.mjs';
 import { AUTO_DEFAULT, MODES, MODE_ORDER, RECORD_MODE, modeKey, modeOf, permits } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hostOf } from './platforms.mjs';
+import { warningsOf } from './store.mjs';
 const q = (header, question, options, multiSelect = false) => ({ header, question, multiSelect, options });
 
 // Options that need Claude in Chrome get a note when it is off in this session (`J chrome set off`), and the question says so
@@ -405,7 +406,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   const sheet = job.sheet || { fields: [], unanswered: [] };
   const application = [
     ...(sheet.fields || []).map((f) => `${askedAs(f)}: ${f.tag === 'upload' ? 'your resume' : f.value} (${f.from || f.tag.replace('_', ' ')})`),
-    ...(job.warnings || []).map((w) => `warning: ${w}`),
+    ...warningsOf(job).map((w) => `warning: ${w}`),
     ...(near ? [`warning: ${nearFacts(near)}`] : []),
     ...(referral && referral.status === 'pending' ? [`referral pending at ${job.company}${referral.referrer ? `: ${referral.referrer}` : ''}`] : []),
   ];
@@ -443,7 +444,7 @@ export function approvalQuestions(job, path = 'employer', { chromeOff = false, r
   }
   return path === 'ask'
     ? { application, questions: asks, plain: [], next: 'show the application, then ask this one call; record with J approve <key> --via employer|site or J approve <key> --fill-only; say the state line it prints as given' }
-    : { application, questions: asks, plain: [], record: pageRecord(job.key), next: `${PAGE_NEXT} The page holds what goes out in their name: show nothing else first (\`application\` is the whole form, for a person who asks to see it).` };
+    : { application, questions: asks, plain: [], record: pageRecord(job.key), next: `${PAGE_NEXT} \`application\` is the whole form, for a person who asks to see it.` };
 }
 
 // The job site a job was found on first, by name.
@@ -492,10 +493,14 @@ export function approvalLines(job) {
   const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
   return { said, wrote, drafted };
 }
+// The reader's reason, for a job it did not answer `send` for.
+const reasonOf = (job) => (job.action !== 'send' && job.fitLine ? [`About this job: ${job.fitLine}`] : []);
 export function approvalPage(job, { chromeOff = false, header = null, intro = '', ask = 'Send it?', options = PAGE_OPTIONS } = {}) {
   const { said, wrote } = approvalLines(job);
   const body = [
     ...(intro ? [intro, ''] : []),
+    ...warningsOf(job).map((w) => `Warning: ${w}`),
+    ...reasonOf(job),
     `${job.company} · ${job.title}${job.employerPosting && hostOf(job.employerPosting.url) ? ` · on ${hostOf(job.employerPosting.url)}` : ''}`,
     ...said,
     ...(wrote.length ? ['', 'I wrote this, check it:', ...wrote] : []),
@@ -517,7 +522,7 @@ function listPage(jobs, chromeOff) {
   const shared = all[0].said.filter((l) => all.every((x) => x.said.includes(l) && !x.drafted.includes(l)));
   const entry = ({ j, said, drafted, wrote }) => {
     const mine = [...drafted, ...wrote];
-    return [`- ${j.company} · ${j.title}`, ...said.filter((l) => !shared.includes(l) && !drafted.includes(l)).map((l) => `  ${l}`), ...(mine.length ? ['  I wrote this, check it:', ...mine.map((l) => `  ${l}`)] : [])];
+    return [`- ${j.company} · ${j.title}`, ...reasonOf(j).map((l) => `  ${l}`), ...said.filter((l) => !shared.includes(l) && !drafted.includes(l)).map((l) => `  ${l}`), ...(mine.length ? ['  I wrote this, check it:', ...mine.map((l) => `  ${l}`)] : [])];
   };
   const written = all.filter((x) => x.drafted.length || x.wrote.length);
   const okayed = all.filter((x) => !written.includes(x));

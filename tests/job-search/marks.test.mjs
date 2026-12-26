@@ -11,26 +11,20 @@ const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs'
 const prefs = await import('../../skills/everjobs-start/scripts/lib/prefs.mjs');
 const wantsOf = await import('../../skills/everjobs-start/scripts/lib/wants.mjs');
 const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
-const { fit: FIT, possible: POSSIBLE } = graph().judge;
+const { fit: FIT } = graph().judge;
 // numbers that are a clear fit, a doubt and a skip under any two lines
 const MID = FIT - 1;
-const LOW = POSSIBLE - 1;
+const LOW = 30;
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
 const prof = () => { try { return JSON.parse(fs.readFileSync(`${home}/.tenjin-skills/job-search/profile.json`, 'utf8')); } catch { return {}; } };
-const ops = (list) => runJobs(home, ['ops', JSON.stringify(list)]);
+const ops = (list) => runJobs(home, ['ops', JSON.stringify(list.map((o) => (o.op === 'rank' ? { action: 'send', ...o } : o)))]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });
 
-// The mark is made in code from the number (markOf): the lines are in graph.json, and the person's own line takes the place of the upper one.
-const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) s.jobs[k].reviewRead = { wants, at: '2026-12-01T00:00:00Z' }; });
+const read = (...keys) => store.updateState((s) => { const wants = wantsOf.wantsVersion(prof()); for (const k of keys) { const { hash } = s.jobs[k]; s.jobs[k].reviewRead = { rev: store.readRev(hash, wants), hash, wants, at: '2026-12-01T00:00:00Z' }; } });
 
-test('markOf makes the mark from the number at the two lines, and nothing else moves them', () => {
-  assert.deepEqual([FIT - 1, FIT, POSSIBLE - 1, POSSIBLE, 100, 0].map((n) => store.markOf(n)), ['possible', 'fit', null, 'possible', 'fit', null]);
-  assert.equal(store.markOf.length, 1, 'the person\'s own line is no input: it only widens or narrows what is asked about');
-});
-
-test('rank makes the mark and the move from the number: fit and possible are reviewed, under 50 is skipped with the line as its reason', () => {
+test('rank makes the mark from the number, and a new job moves with its action: skip sets it aside with the line as its reason', () => {
   reset(job(1), job(2), job(3));
   const [a, b, c] = Object.keys(store.loadState().jobs);
   const unread = ops([{ op: 'rank', key: a, fit: 100, line: 'ok' }]);
@@ -38,7 +32,7 @@ test('rank makes the mark and the move from the number: fit and possible are rev
   assert.throws(() => store.applyOp(store.loadState(), { op: 'rank', key: a, fit: 100, line: 'ok' }), /needs a full read/, 'the guard in the rank itself stays');
   read(a, b, c);
   assert.match(ops([{ op: 'rank', key: b, fit: FIT - 1, line: '  ' }]).json.error, /names its doubts/);
-  assert.equal(ops([{ op: 'rank', key: a, fit: 100, work: 'same', level: 'same' }, { op: 'rank', key: b, fit: MID, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: LOW, line: 'level: intern role, the person asks for senior' }]).code, 0, 'a fit job needs no line');
+  assert.equal(ops([{ op: 'rank', key: a, fit: 100, work: 'same', level: 'same', line: 'ok' }, { op: 'rank', key: b, fit: MID, line: 'pay range crosses the floor' }, { op: 'rank', key: c, fit: LOW, action: 'skip', line: 'level: intern role, the person asks for senior' }]).code, 0);
   const s = store.loadState();
   assert.deepEqual([s.jobs[a].mark, s.jobs[a].fit, s.jobs[a].status], ['fit', 100, 'reviewed']);
   assert.deepEqual([s.jobs[b].mark, s.jobs[b].fit, s.jobs[b].fitLine, s.jobs[b].status], ['possible', MID, 'pay range crosses the floor', 'reviewed']);
@@ -47,7 +41,7 @@ test('rank makes the mark and the move from the number: fit and possible are rev
   assert.equal(s.jobs[a].work === undefined && s.jobs[a].level === undefined, true, 'the work and level a slice writes are not stored: code does not read them');
 });
 
-test('a mark that an older check sends is ignored, the person own line moves no mark, and a job that was not read in full takes no result', () => {
+test('a mark that an older check sends is ignored, and a job that was not read in full takes no result', () => {
   reset(job(5), job(6));
   const [a, b] = Object.keys(store.loadState().jobs);
   read(a);
@@ -56,17 +50,6 @@ test('a mark that an older check sends is ignored, the person own line moves no 
   const lone = ops([{ op: 'rank', key: b, fit: 100, mark: 'fit', line: 'ok' }]);
   assert.deepEqual([lone.code, lone.json.applied, lone.json.needsFullRead], [0, 0, [b]], 'a job that J review show did not show takes nothing and is named');
   assert.deepEqual([store.loadState().jobs[b].mark, store.loadState().jobs[b].status], [undefined, 'new']);
-  // the person's own line (`unattended.minScore`) never moves the mark, below or above the fit line, whatever the rank says
-  for (const floor of [0, 60, 85]) {
-    runJobs(home, ['profile', 'set', JSON.stringify({ unattended: { minScore: floor } })]);
-    reset(job(7), job(8), job(9));
-    const [x, y, z] = Object.keys(store.loadState().jobs);
-    read(x, y, z);
-    assert.equal(ops([{ op: 'rank', key: x, fit: LOW, floor: 0, line: 'level: intern role' }, { op: 'rank', key: y, fit: MID, floor: 0, line: 'a doubt' }, { op: 'rank', key: z, fit: 100, floor: 0, line: 'ok' }]).code, 0);
-    const s2 = store.loadState().jobs;
-    assert.deepEqual([s2[x].mark, s2[x].status, s2[y].mark, s2[z].mark], [null, 'skipped', 'possible', 'fit'], `floor ${floor}`);
-  }
-  runJobs(home, ['profile', 'set', JSON.stringify({ unattended: {} })]);
 });
 
 test('a no is a transition to skipped with its reason, from new or reviewed', () => {
@@ -133,7 +116,8 @@ test('review show prints each job\'s text, place, pay, open state and warnings, 
   assert.deepEqual(r.json.jobs.map((j) => j.key), [a.key, b.key, c.key], 'the output lists the jobs; the file holds them');
   assert.equal(f.note, 'Go backend only. Never fintech.');
   assert.deepEqual([f.person.role, f.person.places, f.person.remote, f.person.roleWords], ['backend engineer', ['Toronto'], true, ['platform engineer']]);
-  assert.ok(f.person.resumeStart.length <= 1500 && f.person.resumeStart.startsWith('Ten years of Go'));
+  assert.equal(f.person.resume.join(' '), 'Ten years of Go and Kubernetes. '.repeat(100).trim(), 'the whole resume, in short lines');
+  assert.ok(f.person.resume.every((l) => l.length <= 160));
   const [x, y, z] = f.jobs;
   assert.deepEqual([x.title, x.company, x.place, x.remote, x.pay, x.posted, x.open, x.warnings, x.text.join(' ')], ['Backend Engineer', 'Acme', 'Toronto, ON, CA', false, '$190K - $240K', '2026-11-28T00:00:00Z', 'yes', ['layoffs in october'], 'START ... END of the stored text']);
   assert.deepEqual([y.place, y.remote, y.pay, y.open, y.text], [null, true, null, 'unknown', []]);
@@ -154,20 +138,21 @@ test('review show refuses an unknown key (naming it), no key, and more than 20 k
   assert.equal(runJobs(home, ['review']).code, 2);
 });
 
-// ---- an auto mode asks for the yes of a job that the unattended gate will not take --------------------------------------
-test('in an auto mode two possible jobs need the person\'s yes: the report asks, the gate does not park, the attended path applies it', async () => {
+// ---- Send automatically asks for the yes of each job it does not send by itself --------------------------------------
+test('jobs the person\'s words prepare only wait for their yes at any score: the report asks, nothing parks them, and the yes sends them', async () => {
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const ready = (n, over) => job(n, { status: 'apply_ready', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: `sh${n}`, passed: true, eeoMissing: false, fields: [] }, ...over });
-  const poss = ready(70, { mark: 'possible', fit: 95, fitLine: 'doubt' });
-  const low = ready(71, { mark: 'possible', fit: 79, fitLine: 'doubt' });
-  const good = ready(72, { mark: 'fit', fit: 76 });
+  const settings = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'] };
+  runJobs(home, ['profile', 'set', JSON.stringify(settings)]);
+  const profile = runJobs(home, ['profile', 'get']).json;
+  const ready = (n, over) => job(n, { status: 'apply_ready', action: 'send', openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: `sh${n}`, passed: true, eeoMissing: false, fields: [] }, ...over });
+  const poss = ready(70, { action: 'prepare', mark: 'fit', fit: 95, fitLine: 'agency' });
+  const low = ready(71, { action: 'prepare', mark: 'possible', fit: 60, fitLine: 'agency' });
+  const good = ready(72, { mark: 'possible', fit: 60 });
   reset(poss, low, good);
   store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
-  // the report asks for a yes for the two, and not for the job that the gate takes
+  // the report asks for a yes for the two, and not for the job that goes by itself
   const text = report.renderReport(store.loadState(), ov.loadOverlay(), { now: Date.now(), profile, short: true });
   const need = text.split('## Need your yes')[1] || '';
   assert.match(need, /Co70/); assert.match(need, /Co71/); assert.doesNotMatch(need, /Co72/);
@@ -176,19 +161,18 @@ test('in an auto mode two possible jobs need the person\'s yes: the report asks,
   // the work list waits for the person for those two
   const items = work.buildWorkList(store.loadState(), { rules: [], lessons: [] }, Date.now(), profile).items.filter((i) => i.reason === 'apply_ready');
   assert.deepEqual(items.map((i) => [i.key.split('/').pop(), i.waitsForPerson]).sort(), [['70', true], ['71', true], ['72', false]]);
-  // the unattended gate refuses them and does not park them
   batch.openBatch({ mode: 'unattended', uploadPath: null });
   const un = runJobs(home, ['apply', 'next', '--unattended', '--all']);
   const reasons = Object.fromEntries(un.json.queue.map((q) => [q.key.split('/').pop(), q.reason]));
-  assert.deepEqual([reasons['70'], reasons['71']], ['possible_job', 'possible_job']);
+  assert.deepEqual([reasons['70'], reasons['71']], ['not_a_send', 'not_a_send']);
   assert.deepEqual(un.json.handouts.map((h) => h.key.split('/').pop()), ['72']);
   assert.deepEqual([poss, low].map((j) => store.loadState().jobs[j.key].parked), [null, null], 'not parked');
   batch.closeBatch();
-  // after the person's yes the same jobs go through the attended path
+  // after the person's yes the same jobs go
   store.updateState((s) => { delete s.jobs[good.key]; for (const j of [poss, low]) s.approvals[j.key] = { sheetHash: s.jobs[j.key].sheet.hash, at: new Date().toISOString() }; });
   batch.openBatch({ mode: 'attended', uploadPath: null });
   const att = runJobs(home, ['apply', 'next']);
-  assert.equal(att.json.handout.key, poss.key, 'the job with the person\'s yes is handed out by the attended path, not parked');
+  assert.equal(att.json.handout.key, poss.key, 'the job with the person\'s yes is handed out');
   assert.equal(store.loadState().jobs[low.key].parked, null);
   batch.closeBatch();
 });
@@ -209,13 +193,13 @@ test('a reviewed job with a score and no mark gets one more check, and the rank 
 });
 
 test('a job past review whose posting text changed is reviewed again, and an unchanged refresh asks nothing', () => {
-  const base = job(95, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], desc: 'Build the editor. Long legal text.' });
+  const base = job(95, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', action: 'send', desc: 'Build the editor. Long legal text.' });
   base.hash = base.reviewedHash = dedupe.contentHash(base);
   reset(base);
   const due = () => work.buildWorkList(store.loadState(), empty, NOW, prof(), { groups: true }).items.filter((i) => i.reason === 'review_due').map((i) => i.key);
   const refresh = (desc) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, desc }], new Date(NOW).toISOString()); });
   refresh(base.desc);
-  assert.deepEqual(due(), [], 'the same text keeps the review and its place verdict');
+  assert.deepEqual(due(), [], 'the same text keeps the review');
   // a hiring post's pay range on the record, then a board sweep that reads no pay: the same posting, no new review
   store.updateState((s) => { s.jobs[base.key].salary = '$180,000 - $210,000'; s.jobs[base.key].hash = s.jobs[base.key].reviewedHash = dedupe.contentHash(s.jobs[base.key]); });
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, salary: null }], new Date(NOW).toISOString()); });
@@ -224,27 +208,26 @@ test('a job past review whose posting text changed is reviewed again, and an unc
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...structuredClone(s.jobs[base.key]), url: base.key, salary: 'CA$180,000 - CA$210,000' }], new Date(NOW).toISOString()); });
   assert.deepEqual(due(), [base.key]);
   store.updateState((s) => { s.jobs[base.key] = structuredClone(base); });
-  assert.equal(store.loadState().jobs[base.key].placeFit, 'yes');
   // a longer cut now keeps the pay line from the middle of the posting: the text the review read changed
   refresh('Build the editor. Pay: $180,000 - $210,000. Long legal text.');
-  assert.equal(store.loadState().jobs[base.key].placeFit, undefined, 'the merge drops the old place verdict');
-  assert.deepEqual(due(), [base.key], 'so the job is reviewed again, not left without a verdict');
-  // a later read that brings back the old text (one posting read two ways) does not end the due review: the verdict is still gone
+  assert.deepEqual(due(), [base.key]);
+  // a later read that brings back the old text (one posting read two ways) does not end the due review
   refresh(base.desc);
-  assert.deepEqual([due(), store.loadState().jobs[base.key].placeFit], [[base.key], undefined]);
-  read(base.key);
-  assert.equal(ops([{ op: 'rank', key: base.key, rev: store.loadState().jobs[base.key].hash, fit: 100, line: 'pay shown and above the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
+  assert.deepEqual(due(), [base.key]);
+  const { rev } = runJobs(home, ['review', 'show', base.key]).json.jobs[0];
+  assert.equal(ops([{ op: 'rank', key: base.key, rev, fit: 100, line: 'pay shown and above the floor' }]).code, 0);
   assert.deepEqual(due(), [], 'one rank closes it');
-  assert.deepEqual([store.loadState().jobs[base.key].status, store.loadState().jobs[base.key].placeFit], ['apply_ready', 'yes']);
+  assert.equal(store.loadState().jobs[base.key].status, 'apply_ready');
 });
 
 test('an automatic round never hands out or holds a job whose posting changed after its review: it waits for the review, then goes', async () => {
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const j = job(96, { status: 'apply_ready', fit: 95, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh96', passed: true, eeoMissing: false, fields: [] }, desc: 'Build the editor.' });
+  const settings = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'] };
+  runJobs(home, ['profile', 'set', JSON.stringify(settings)]);
+  const profile = runJobs(home, ['profile', 'get']).json;
+  const j = job(96, { status: 'apply_ready', fit: 95, mark: 'fit', fitLine: 'ok', action: 'send', openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh96', passed: true, eeoMissing: false, fields: [] }, desc: 'Build the editor.' });
   j.reviewedHash = j.hash = dedupe.contentHash(j);
   reset(j);
   store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
@@ -253,7 +236,7 @@ test('an automatic round never hands out or holds a job whose posting changed af
   const before = runJobs(home, ['apply', 'next', '--unattended']);
   assert.deepEqual([before.json.handout, before.json.queue.map((q) => q.reason)], [null, ['review_due']]);
   assert.equal(store.loadState().jobs[j.key].parked || null, null, 'no hold that would outlive the review');
-  assert.equal(ops([{ op: 'rank', key: j.key, rev: runJobs(home, ['review', 'show', j.key]).json.jobs[0].rev, fit: 100, line: 'pay shown', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
+  assert.equal(ops([{ op: 'rank', key: j.key, rev: runJobs(home, ['review', 'show', j.key]).json.jobs[0].rev, fit: 100, line: 'pay shown' }]).code, 0);
   // nothing went out, so the round closed its batch; the next round opens a new one
   assert.equal(before.json.batchClosed, true);
   batch.openBatch({ mode: 'unattended', uploadPath: null });
@@ -263,22 +246,22 @@ test('an automatic round never hands out or holds a job whose posting changed af
   store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[j.key], url: j.key, desc: 'Build the editor. Pay: $120,000 - $140,000.' }], new Date().toISOString()); });
   const may = lastCheck(home, j.key, 'sh96');
   assert.deepEqual([may.code, may.json.why], [4, 'review_due']);
-  // the new review finds a doubt before the submit: the last check reads the new mark, as the handout would
+  // the new read no longer says send: the last check reads the new answer, as the handout would
   const rev = runJobs(home, ['review', 'show', j.key]).json.jobs[0].rev;
-  assert.equal(ops([{ op: 'rank', key: j.key, rev, fit: FIT - 1, line: 'pay now under the floor', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
-  assert.deepEqual(lastCheck(home, j.key, 'sh96').json.why, 'possible_job');
+  assert.equal(ops([{ op: 'rank', key: j.key, rev, fit: FIT - 1, action: 'prepare', line: 'pay now under the floor' }]).code, 0);
+  assert.deepEqual(lastCheck(home, j.key, 'sh96').json.why, 'not_a_send');
   batch.closeBatch();
 });
 
 test('a rank counts for the text it read (its rev): a review of older text is dropped whole, and a newer review stays', () => {
-  const base = job(97, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'], desc: 'Build the editor.' });
+  const base = job(97, { status: 'apply_ready', fit: 88, mark: 'fit', fitLine: 'ok', action: 'send', desc: 'Build the editor.' });
   base.hash = base.reviewedHash = dedupe.contentHash(base);
   reset(base);
   const refresh = (desc) => store.updateState((s) => { dedupe.mergeJobs(s, [{ ...s.jobs[base.key], url: base.key, desc }], new Date(NOW).toISOString()); });
-  const hand = (rev, fit, more = []) => { read(base.key, ...Object.keys(store.loadState().jobs).filter((k) => k !== base.key)); return ops([{ op: 'rank', key: base.key, ...(rev === undefined ? {} : { rev }), fit, line: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'] }, ...more]); };
+  const hand = (rev, fit, more = []) => { read(base.key, ...Object.keys(store.loadState().jobs).filter((k) => k !== base.key)); return ops([{ op: 'rank', key: base.key, ...(rev === undefined ? {} : { rev }), fit, line: 'ok' }, ...more]); };
   const layoff = [{ op: 'warn', key: base.key, warning: 'layoff in October', hold: true }];
   const shown = () => runJobs(home, ['review', 'show', base.key]).json.jobs[0].rev;
-  const now = () => { const j = store.loadState().jobs[base.key]; return [j.fit, dedupe.reviewStale(j), (j.holdWarnings || []).length]; };
+  const now = () => { const j = store.loadState().jobs[base.key]; return [j.fit, dedupe.reviewStale(j), store.holdsOf(j).length]; };
   refresh('Build the editor. Pay: $180,000.');
   const first = shown();
   refresh('Build the editor. Pay: $120,000.');
@@ -289,7 +272,7 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   const other = job(98, { status: 'new', desc: 'Build the sync engine.' });
   other.hash = dedupe.contentHash(other);
   store.updateState((s) => { s.jobs[other.key] = other; });
-  const late = hand(first, 99, [...layoff, { op: 'titles', key: base.key, contactTitles: ['Old Title'] }, { op: 'transition', key: base.key, to: 'skipped', reason: 'pay: old text' }, { op: 'rank', key: other.key, rev: other.hash, fit: 100, line: 'ok', placeFit: 'yes', placeFitFor: ['Berlin'] }]);
+  const late = hand(first, 99, [...layoff, { op: 'titles', key: base.key, contactTitles: ['Old Title'] }, { op: 'transition', key: base.key, to: 'skipped', reason: 'pay: old text' }, { op: 'rank', key: other.key, rev: runJobs(home, ['review', 'show', other.key]).json.jobs[0].rev, fit: 100, line: 'ok' }]);
   assert.deepEqual([late.code, late.json.superseded, late.json.applied], [0, [base.key], 1]);
   assert.deepEqual(now(), [88, true, 0], 'the job is still due, with no hold from the old review');
   assert.deepEqual([store.loadState().jobs[base.key].status, (store.loadState().jobs[base.key].contactTitles || []).includes('Old Title')], ['apply_ready', false]);
@@ -297,7 +280,7 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   assert.deepEqual(hand(first, 99, layoff).json.superseded, [base.key]);
   // a due job takes no rank without its rev, and the contact lookup's titles leave the review due
   assert.match(hand(undefined, 100).json.error, /needs the rev that J review show gave/);
-  assert.match(hand('', 100).json.error, /rank rev must be the rev that J review show gave/);
+  assert.deepEqual(hand('', 100).json.superseded, [base.key]);
   assert.equal(ops([{ op: 'titles', key: base.key, contactTitles: ['Head of Design'] }]).code, 0);
   assert.deepEqual([now()[1], store.loadState().jobs[base.key].contactTitles], [true, ['Head of Design']]);
   // the second reviewer read the current text: its rank closes the review; the first one's hand-in, coming later, changes nothing
@@ -307,13 +290,14 @@ test('a rank counts for the text it read (its rev): a review of older text is dr
   assert.deepEqual(now(), [100, false, 0], 'the newer review stays');
 });
 
-test('a review_due job at apply_ready that no longer fits is marked possible with a rank op alone: it stays, asks for the yes, and unattended apply refuses it', async () => {
+test('a review_due job at apply_ready whose new answer is prepare stays, asks for the yes, and does not go by itself', async () => {
   const apply = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
   const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const profile = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 50 } };
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
-  const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, placeFit: 'yes', placeFitFor: ['Berlin'], openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });
+  const settings = { applyMode: 'auto_no_new', eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'] };
+  runJobs(home, ['profile', 'set', JSON.stringify(settings)]);
+  const profile = runJobs(home, ['profile', 'get']).json;
+  const old = job(90, { status: 'apply_ready', fit: 88, fitLine: 'old line', mark: undefined, contactTitles: undefined, action: 'send', openConfirmed: true, verifiedAt: new Date().toISOString(), sheet: { hash: 'sh90', passed: true, eeoMissing: false, fields: [] } });
   reset(old);
   store.updateState((s) => { apply.recordConsent(s, profile, Date.now()); s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date().toISOString() }; });
   const due = work.buildWorkList(store.loadState(), empty, Date.now(), profile, { groups: true }).items.filter((i) => i.reason === 'review_due');
@@ -323,7 +307,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   assert.equal(bad.code, 2);
   // the rank op alone is accepted
   read(old.key);
-  assert.equal(ops([{ op: 'rank', key: old.key, fit: MID, line: 'level is one step above the person', placeFit: 'yes', placeFitFor: ['Berlin'] }]).code, 0);
+  assert.equal(ops([{ op: 'rank', key: old.key, fit: MID, action: 'prepare', line: 'level is one step above the person' }]).code, 0);
   const j = store.loadState().jobs[old.key];
   assert.deepEqual([j.status, j.mark, j.fitLine], ['apply_ready', 'possible', 'level is one step above the person']);
   assert.equal(work.buildWorkList(store.loadState(), empty, Date.now(), prof(), { groups: true }).items.some((i) => i.reason === 'review_due'), false);
@@ -333,7 +317,7 @@ test('a review_due job at apply_ready that no longer fits is marked possible wit
   assert.match(need, /level is one step above the person/, 'the report shows the doubt');
   batch.openBatch({ mode: 'unattended', uploadPath: null });
   const un = runJobs(home, ['apply', 'next', '--unattended']);
-  assert.deepEqual(un.json.queue.map((q) => q.reason), ['possible_job']);
+  assert.deepEqual(un.json.queue.map((q) => q.reason), ['not_a_send']);
   assert.equal(un.json.handout, null);
   batch.closeBatch();
 });

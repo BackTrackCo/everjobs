@@ -13,10 +13,10 @@ const overlay = await import('../../skills/everjobs-start/scripts/lib/overlay.mj
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const reset = (jobs = []) => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'run'), { recursive: true, force: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; }); noReferrals(); };
 
-test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
+test('the work-list has items, held, inventory, rules; an empty one says so and still exits 0', () => {
   reset();
   const empty = work.workList({ now: NOW });
-  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'lessons', 'notify', 'notifyQuiet', 'rules']);
+  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'notify', 'notifyQuiet', 'rules']);
   assert.equal(empty.empty, true);
   const r = runJobs(home, ['work']);
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');

@@ -190,14 +190,13 @@ export function markSent(state, job, { confirmation = null, by = 'skill', now = 
 
 // ---- a filled form that the person submits -----------------------------------------------------------------------------------------------
 // The step's form is filled and checked, and only the person submits it. The tab and the file it got stay known, so "Submit it now" can use
-// the same tab. `testFill` (apply.mjs isTestFill, read before the handout is cleared) keeps that the fill came from a test fill, so a bot
-// check stop after it still makes this form the test form. Without a bot check, a filled fill-only form is not the test form.
-export function markFillReady(state, key, now = Date.now(), { testFill = false } = {}) {
+// the same tab.
+export function markFillReady(state, key, now = Date.now()) {
   const j = state.jobs[key];
   const { tab, file } = j.inFlight;
   const at = new Date(now).toISOString();
   record(j, { by: 'you submit it yourself', at, outcome: 'filled' });
-  j.fillReady = { at, tab, ...(file ? { file } : {}), ...(testFill ? { testFill: true } : {}) };
+  j.fillReady = { at, tab, ...(file ? { file } : {}) };
   j.inFlight = null;
   return j.fillReady;
 }
@@ -212,16 +211,16 @@ export function markSubmitted(state, key, applyOp, now = Date.now()) {
   const j = state.jobs[key];
   if (j && alreadyApplied(state, j)) return 'already';
   if (j && sendingNow(j)) return 'sending';
-  if (!j || !(j.fillReady || j.openedAt || j.unknownSend)) throw new Error('the job is not filled and waiting, and its page was not opened for you');
+  if (!j) throw new Error(`there is no job with the key ${key}`);
   const at = new Date(now).toISOString();
-  j.inFlight = null;
+  Object.assign(j, { inFlight: null, parked: null });
   if (j.fillReady || j.unknownSend) {
     applyOp(state, { op: 'transition', key, to: 'submitted', at });
     j.fillReady = null;
     markSent(state, j, { by: 'person', now });
     return;
   }
-  // A page the skill opened for the person: applied is recorded on their word, whatever the job's status was.
+  // Applied is recorded on their word, whatever the job's status was.
   j.status = 'submitted';
   j.statusAt = at;
   j.applied = { source: 'person', via: 'open', at };

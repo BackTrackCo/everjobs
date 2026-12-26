@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links, and no form is written unless you pick a job.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
+- Correct what you said about your work permit, and every form that is not sent yet gets the new answer first.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
@@ -18,7 +20,7 @@
 - Read every filled form back in its own tab before it is sent. A required field that is still blank stops the send, and so does a page that is not this job's own posting.
 - Keep a record of each application that went out: every field with its source, the file, the letter and the employer's confirmation. An application with an unknown outcome is said as unknown and never sent again on its own. "Pause" stops all sending, intro emails too.
 - Take your yes only for forms that were on a card: "send all" covers the cards shown so far, not the rest.
-- Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words, says which one it took, and asks only when it is unclear.
+- Pick the pay for each form that requires one from your note and the posting, and show it with the reason. When you send automatically, a clear pay goes out without your yes, and an unclear one waits. The pay saved for all forms moves into your note. The agent reads its currency from your words and asks only when it is unclear.
 - Estimate paid calls using the current instructions, approved excerpts and contact posting text.
 - When you start the skill, it reads its own guide files without asking you.
 - A form page that the skill does not trust, such as one that asks for money, stops that job, and you are told why.

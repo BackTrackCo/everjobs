@@ -38,6 +38,15 @@ The whole suite, three runs per case: the same command without `--case` and `--r
 - The skill ends its turn with `J watch` in the background, so a run lasts until `timeout_seconds` (480): "timed out" is normal.
   The watcher can outlive the run: stop it by its pid (`pgrep -f 'jobs.mjs watch'`).
 
+## The reader alone
+
+`node evals/reader.mjs [step ...]` runs the real reader (Haiku) on made-up postings under five notes, about $0.06 for all. The step `prefers`
+is one person's own words about places, pay, kinds of company and remote: what they refuse stays home, everything else goes out, and what they
+prefer only scores higher. The others send, prepare or only show by city, add an exception, take it back, and take remote jobs only. It prints
+the action, the office, the score and the reason for each posting. The postings, the notes and every action that respects each note are in
+`data/reader.json`. Look for a send outside the person's words first, then for a good job that was only shown or skipped. Run it after a change
+to `references/slice.md`.
+
 ## The key
 
 `data/labels.json` gives each person's pile for each posting: strong (the person would apply; saved as `fit`), maybe (one real doubt
@@ -45,16 +54,18 @@ or two small ones; saved as `possible`) or no (skipped). `by` says who decided: 
 which marked each posting alone and agreed. `also` is the neighbor pile that a marker named on a close call that nobody confirmed. It
 is never strong, and the grader accepts it too. Erin (Toronto, remote only) and Lucas (Berlin, office or hybrid, German Blue Card)
 are made up; the postings are real public postings. `node evals/score.mjs <person> <state.json>...` scores end states kept
-with `--keep-temp`: per run, the postings right out of 24 and the two bad mistakes (a job put in strong that is not strong, a strong
-job skipped). Read those two and the strong and maybe jobs, not only the total: 20 of the 24 piles accept no, so a review that skips
-everything still scores 20.
+with `--keep-temp`: per run, the postings right out of 24, the jobs put in strong that are not strong, and the strong jobs on their own.
+Read the strong jobs first, not the total: 20 of the 24 piles accept no, so a review that skips everything still scores 20.
+- A strong job that was skipped, marked maybe or never reached is **lost**, and the run fails (exit code 1).
+- One case is left to a person (exit code 2): marked maybe, where the key says strong or maybe. The case graders accept it, so only this
+  script shows it. To settle it, a person picks one pile: write it in `labels.json` with `by: person` and no `also`. From then on, a
+  wrong pile fails. Settle a label from the posting and the person's wishes, never to make a run pass.
 
 ## Data
 
 `data/` holds the two-people postings (`jobs.json`), the people, the key and the other cases' postings (`case-jobs.json`).
 After a change to `jobs.json` or `labels.json`, run `node evals/two-people.mjs`.
 The graders read the files as the skill writes them today (two-space JSON, a job's fields at six spaces, `approvalShown`,
-`holdWarnings`). A change to that shape needs the patterns in `two-people.mjs` and in `graders/` changed to match. `send-rule-later`
+`holdWarnings`, `readHolds`). A change to that shape needs the patterns in `two-people.mjs` and in `graders/` changed to match. `send-rule-later`
 seeds the person's words in the note (`--said`), where main keeps them: a version that keeps them elsewhere needs that seed changed.
-The send-rule graders use the saved mark. Only a job marked `fit` can go out on its own, and `possible` waits for the person.
-They read `state.json` only, so a `fill_only` rule in `rules.json` that names the company is a hold they miss: read the trace.
+The send-rule graders read `state.json` only, so a `fill_only` rule in `rules.json` that names the company is a hold they miss: read the trace.

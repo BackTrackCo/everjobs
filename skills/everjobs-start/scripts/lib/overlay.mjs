@@ -5,11 +5,10 @@ import { withLock } from './store.mjs';
 import { guardExact, guardOf, mergeGuards, sameGuard } from './guards.mjs';
 import { placesOf } from './profile.mjs';
 
-const DAY = 86400000;
 export const rulesFile = () => path.join(stateDir(), 'rules.json');
 
 export function loadOverlay() {
-  return readJson(rulesFile(), { rules: [], lessons: [] });
+  return readJson(rulesFile(), { rules: [] });
 }
 function mutate(fn) {
   return withLock(() => {
@@ -93,45 +92,8 @@ export function removeRule(id) {
   return mutate((o) => {
     const n = o.rules.length;
     o.rules = o.rules.filter((r) => r.id !== id);
-    o.lessons = o.lessons.filter((l) => l.id !== id);
     return n - o.rules.length;
   });
-}
-
-const TEMPLATES = {
-  company_attended: (l) => `A form at ${l.subject} broke the fill, so its jobs wait for the person. Evidence: ${l.evidence.join(', ')}.`,
-  fewer_queries: (l) => `A step ran over its time, so the next run uses fewer queries. Evidence: ${l.evidence.join(', ')}.`,
-};
-
-// Lessons only tighten. Text comes from a template over evidence ids, never from page text.
-export function addLesson({ effect, subject, evidence = [], now = Date.now() }) {
-  if (!graph().lessonEffects.includes(effect)) throw new Error(`lesson effect refused (not tighten-only): ${effect}`);
-  return mutate((o) => {
-    const prior = o.lessons.filter((l) => l.effect === effect && l.subject === subject);
-    const live = prior.find((l) => Date.parse(l.expires) > now);
-    if (live) return live;
-    const days = graph().lessonDays;
-    const level = Math.min(prior.length, days.length - 1);
-    const lesson = { id: `l${now.toString(36)}${o.lessons.length}`, effect, subject, evidence: evidence.slice(0, 5), created: new Date(now).toISOString(), expires: new Date(now + days[level] * DAY).toISOString(), days: days[level] };
-    lesson.text = TEMPLATES[effect](lesson);
-    o.lessons.push(lesson);
-    return lesson;
-  });
-}
-export function activeLessons(o, now = Date.now()) {
-  return o.lessons.filter((l) => Date.parse(l.expires) > now);
-}
-
-// Lessons from the graph's triggers, evidence ids only. A bot check makes none: it pauses its site for minutes (apply.mjs `pausedSites`).
-export function deriveLessons(state, now = Date.now()) {
-  const t = graph().lessonTriggers;
-  const made = [];
-  for (const s of state.stops || []) {
-    if (s.kind === 'form_broke') made.push(addLesson({ effect: t.form_broke_fill.effect, subject: s.company || s.host, evidence: [s.key], now }));
-    if (s.kind === 'timeout') made.push(addLesson({ effect: t.step_over_time.effect, subject: 'sweep', evidence: [s.key], now }));
-  }
-  // Query yield is shown in J report --all so the person decides whether to drop a query; code does not auto-pause queries.
-  return made;
 }
 
 // Rules take effect on a job. Returns drops (code removes) and warnings. The one drop is a company the person named, on an exact match of the

@@ -14,6 +14,7 @@ const work = await import(`${S}work.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const ss = await import(`${S}searchstate.mjs`);
 const report = await import(`${S}report.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 
 const J = (...a) => runJobs(home, a, { offline: true });
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -30,6 +31,7 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   J('profile', 'set', JSON.stringify(profile));
   const mode = profile.applyMode === 'fill_only' ? 'fill_only' : String(profile.applyMode).startsWith('auto') ? 'auto_no_new' : 'attended';
   assert.equal(J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer', ...record).code, 0);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.action) j.wantsFor = wantsVersion(profileNow()); });
   return profile;
 }
 const status = (n) => store.loadState().jobs[key(n)].status;
@@ -76,23 +78,20 @@ test('the numbers stay fixed: a better job checked after the list was shown does
   assert.equal(J('keep', '9').code, 4, 'a number is not a key: it lands nothing');
 });
 
-test('a picked job is the person\'s own choice: their rules and the score floor do not hold it, a site sending automatically may not use or a later warning does', () => {
-  const unattended = { minScore: 70, excludeLevels: ['designer'], hosts: ['greenhouse'] };
-  const designer = { title: 'Product Designer', fit: 60, placeFit: 'yes', placeFitFor: ['Berlin'] };
-  fresh([checked(1, designer), checked(2, { ats: 'lever' }), checked(3, designer)], { profile: { ...PROFILE, applyMode: 'auto_no_new', unattended } });
+test('a kept job goes out only when the reader answers send; "let me see it first" and a warning hold it', () => {
+  const kinds = { 1: 'show', 2: 'prepare', 3: 'send', 4: 'send', 5: 'show' };
+  fresh(Object.entries(kinds).map(([n, action]) => checked(Number(n), { action })), { profile: { ...PROFILE, applyMode: 'auto_no_new' } });
   J('report');
-  const r = J('keep', key(1), key(2));
-  assert.equal(r.code, 0, r.stdout);
+  const waits = (n) => apply.needsYes(store.loadState().jobs[key(n)], profileNow(), empty);
+  assert.equal(J('keep', key(1), key(2), key(3)).code, 0);
+  assert.equal(J('keep', key(4), '--ask-first').code, 0);
+  assert.deepEqual([1, 2, 3, 4, 5].map(waits), ['not_a_send', 'not_a_send', null, 'not_a_send', 'not_a_send']);
+  assert.deepEqual(work.plannedJobs(store.loadState(), profileNow(), empty).map((j) => j.key).sort(), [1, 2, 3, 4].map(key), 'the one they only see is not written up');
   const { jobs } = store.loadState();
-  const gate = (j) => apply.unattendedRuleFailure(j, profileNow(), empty);
-  assert.deepEqual([gate(jobs[key(1)]), apply.unattendedNeedsYes(jobs[key(1)])], [null, false], 'level words and the score floor do not hold the picked job, and it waits for no yes');
-  assert.equal(gate(jobs[key(2)]), 'host_not_in_rules', 'the allowed sites still hold a picked job');
-  assert.equal(gate(jobs[key(3)]), 'level_excluded', 'the same job not picked is held: its verdict did not clear the level words');
-  store.applyOps([{ op: 'warn', key: key(1), warning: 'layoffs announced in November', hold: true }]);
-  const warned = store.loadState().jobs[key(1)];
-  assert.deepEqual([gate(warned), apply.unattendedNeedsYes(warned)], ['warning_blocks_unattended', true], 'a warning that lands after the pick holds the job until the person says yes');
   assert.equal(report.keptSay([jobs[key(2)]], [], profileNow()), "On it. I'm getting this one ready:\nCo2: reading the form\nI'll show you each one before I send it.", 'when every kept job waits for a yes, no send is promised');
-  assert.match(report.keptSay([jobs[key(1)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. .*pay answer.* Other new answers I write wait/, 'the promised send names what the permissions leave to the person');
+  assert.match(report.keptSay([jobs[key(3)]], [], { ...profileNow(), autoAllow: ['terms'] }), /I'll send each one on my own and tick the legal checkboxes for you\. .*pay answer.* Other new answers I write wait/, 'the promised send names what the permissions leave to the person');
+  store.applyOps([{ op: 'warn', key: key(3), warning: 'layoffs announced in November', hold: true }]);
+  assert.equal(waits(3), 'warning_needs_yes', 'a warning that lands after the pick holds the job until the person says yes');
 });
 
 test('"all" is every key the pick gives: a job that closed since is skipped and named', () => {

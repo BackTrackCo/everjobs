@@ -5,7 +5,7 @@ import { eeoTextOf } from './profile.mjs';
 import { sha } from './dedupe.mjs';
 import { recordOf } from './referral.mjs';
 import { byId, fieldsOf, keepField, labelKey, matchField, unclearLabels, wholeFields, withIds } from './fields.mjs';
-import { matchAnswer } from './answers.mjs';
+import { loadAnswers, matchAnswer } from './answers.mjs';
 import { checkParts, hasParts } from './parts.mjs';
 import { checkDraft } from './message.mjs';
 import { normLabel } from './store.mjs';
@@ -101,18 +101,19 @@ export function validSource(entry, q) {
     out.option = e.option;
     if (e.by) out.by = e.by;
   }
-  if (e.source === WANTED_PAY) Object.assign(out, e.pay !== undefined ? { pay: e.pay } : {}, e.by ? { by: e.by } : {});
+  if (e.source === WANTED_PAY && e.pay !== undefined) out.pay = e.pay;
+  if ([WANTED_PAY, 'work'].includes(e.source) && e.by) out.by = e.by;
   return out;
 }
-// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice and a pay
-// keep the context they rest on. An entry that does not check out is left out, so its field stays unmapped.
+// The writer's map for one job, checked field by field against the form's own questions and keyed by the field's id; a choice, a pay and a work
+// field keep the context they rest on. An entry that does not check out is left out, so its field stays unmapped.
 export function normMap(questions, given, ctx) {
   const out = {};
   const mine = byId(given, questions);
-  const { pay, ...found } = ctx || {};
+  const { heard, referrer, ...by } = ctx || {};
   for (const q of questions || []) {
     const e = validSource(mine[q.id], q);
-    if (e) out[q.id] = e.option !== undefined ? { ...e, by: found } : e.source === WANTED_PAY ? { ...e, by: pay } : e;
+    if (e) out[q.id] = e.option !== undefined ? { ...e, by: { heard, referrer } } : by[e.source] ? { ...e, by: by[e.source] } : e;
   }
   return out;
 }
@@ -124,8 +125,9 @@ export const isWork = (job, q) => (sourceOf(job, q) || {}).source === 'work';
 const BOUND = ['resume', 'work', WANTED_PAY, OTHER_PAY, 'referral', 'heard_about'];
 export const isBound = (job, q) => BOUND.includes((sourceOf(job, q) || {}).source);
 
-// The job's place as the writer and the person read it: every place the board lists (else the city and region), the country, remote.
-export const placeText = (job) => [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
+// The job's place as the writer and the person read it: the office the reader picked for them, else every place the board lists (else the city
+// and region), the country, remote.
+export const placeText = (job) => job.office || [job.rawLocation || [job.city, job.region].filter(Boolean).join(', '), job.country, job.remote ? 'remote' : null].filter(Boolean).join(', ');
 
 // Where the skill found the job, from the URLs and the record it keeps (a fact): the answer to "where did you hear about us".
 export function recordedSource(job) {
@@ -144,18 +146,16 @@ export function heardPhrase(job) {
   return sys && sys !== 'employer_site' ? `${sys[0].toUpperCase()}${sys.slice(1).replace(/_/g, ' ')} job board` : 'Company careers page';
 }
 // What the writer's reading of a form rests on. A choice for a "heard about" or referral field: where the job was found and the referrer. A
-// pay field (`pay`): the person's note, the posted pay and the job's place. A reading made from other ones is no reading.
+// pay field: the person's note, the posted pay and the job's place. A work field: what they said about their right to work, and the job's
+// place. A reading made from other ones is no reading.
 export function mapContext(job, profile = {}) {
   const rec = recordOf(profile, job.company) || {};
-  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, pay: sha(canonical({ note: noteOf(), pay: job.salary || null, place: placeText(job) })).slice(0, 12) };
+  const from = (said) => sha(canonical({ ...said, place: placeText(job) })).slice(0, 12);
+  return { office: job.office || null, heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, [WANTED_PAY]: from({ note: noteOf(), pay: job.salary || null }), work: from({ said: (profile.facts || {}).work_status || null }) };
 }
-// A form with a pay that rests on a note or a posting that changed since: it goes back to the writer before anything is sent. A pay the person
-// gave for this job rests on neither.
-export function payStale(job, profile) {
-  const theirs = new Set(((job.sheet || {}).fields || []).filter((f) => f.src !== WANTED_PAY).map((f) => f.id));
-  const reads = (job.questions || []).filter((q) => q.required && !theirs.has(q.id)).map((q) => sourceOf(job, q)).filter((m) => m && m.source === WANTED_PAY);
-  return reads.length > 0 && reads.some((m) => m.by !== mapContext(job, profile).pay);
-}
+// A form with an answer that rests on something the person, the posting or the review has changed since: it goes back to the writer before
+// anything is sent.
+export const formStale = (job, profile) => Boolean(buildSheet({ job, questions: job.questions, profile, answers: loadAnswers().entries, drafts: job.drafts || {} }).readAgain);
 // A pick rests on where the job was found and on whether a referrer is on file (not on the referrer's name).
 const sameContext = (a, b) => Boolean(a && b) && a.heard === b.heard && Boolean(a.referrer) === Boolean(b.referrer);
 
@@ -216,6 +216,9 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 // one is asked of the person and an optional one stays empty.
 export function buildSheet({ job, questions: read, profile, answers = [], drafts = {}, overlay = loadOverlay() }) {
   const questions = withIds(read);
+  // A form is written for one office: when the reader picks another one, it starts over.
+  const startOver = Boolean(job.oldOffice && job.office && job.oldOffice !== job.office);
+  if (startOver) [job, drafts] = [{ ...job, fieldMap: {}, mappedAt: null, status: 'shortlisted' }, {}];
   // A contact fact the profile lacks and the saved resume holds exactly once is used as saved (the same value `J fact set` would store).
   const facts = { ...(profile.facts || {}), ...missingFromResume(profile) }; // a saved fact is never in missingFromResume, so it wins
   const fields = [];
@@ -227,7 +230,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
-  let payAgain = false;
+  let readAgain = false;
   for (const q of questions) {
     if (unread(q)) {
       if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
@@ -320,7 +323,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
+      const { own, shared, typedHere, elsewhere } = matchAnswer(q, answers, job.key, isBound(job, q), job.office);
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
@@ -333,6 +336,9 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'referral';
+      } else if (elsewhere) {
+        unanswered.push(ask('you answered this for another office of this job', { perJob: true }));
+        continue;
       } else if (kind === 'resume' && own?.how !== 'typed') {
         if (!q.required) continue;
         // Only a direct paste is the applicant's exact text. File transcriptions and profile reads can differ.
@@ -355,11 +361,14 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'heard_about';
+      } else if (ctx[kind] && m.by !== ctx[kind] && (work || seenRequired(q))) {
+        unmapped.push({ id: q.id, label: q.label }); // read before something it rests on changed: it goes back to the writer
+        readAgain = true;
+        continue;
       } else if (kind === WANTED_PAY) {
-        // Optional pay stays blank. A pay picked before the note or the posting changed goes back to the writer. `null`: the note gives none to ask for.
+        // Optional pay stays blank. `null`: the note gives none to ask for.
         if (!q.required) continue;
         if (!seenRequired(q)) { unanswered.push(ask('the form read did not show that pay is required, so none is put there unasked', { about: 'I could not see if this form requires it' })); continue; }
-        if (m.by !== ctx.pay) { unmapped.push({ id: q.id, label: q.label }); payAgain = true; continue; }
         const hold = payHold(q, m.pay);
         if (m.pay === null) open = { id: q.id, label: q.label, why: 'the note gives no pay', factKey: WANTED_PAY };
         else if (hold) open = ask('the note does not settle the pay for this form', { about: hold });
@@ -425,7 +434,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     }
     fields.push({ ...field, value, ...(m && m.source === 'phone' ? { kind: 'phone' } : {}), ...(from ? { from } : {}) });
   }
-  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(payAgain ? { payAgain } : {}) };
+  if (startOver && unmapped.length) readAgain = true; // with standard fields only there is nothing to write again
+  const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(readAgain ? { readAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;
 }

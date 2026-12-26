@@ -1,10 +1,8 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, startAtOf, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
+import { aloneFailure, applyPathOf, companyExcluded, dryRunDone, hasYes, referralHeld } from './apply.mjs';
 import { inLedger } from './import.mjs';
-import { referralListHolds } from './referral.mjs';
-import { verdictStale } from './wants.mjs';
 import { checkFilled, placesSpent } from './sends.mjs';
-import { payStale } from './sheet.mjs';
+import { formStale } from './sheet.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
 // only, never personal details. The model never says it is "recording your yes" without this line.
@@ -26,15 +24,14 @@ export function stateLine(state, profile, overlay, keys) {
 // closed, a stop recorded, the job already submitted or already past this check, a company since excluded, or the job site chosen as
 // the place to apply. Then the filled form itself: `filled` is the read-back of this step's own tab ({step, tab, url, read}), and
 // with none, or with a required field left blank (sends.mjs checkFilled), the answer is no.
-// In an unattended batch there is no yes on file; the job must have been handed out for a submit, and the consent, its rules
-// hash, the dry run, the period limit and the apply mode must all still hold, and the job must still pass the
-// unattended rules that its handout passed (a board refresh after the handout can clear its place verdict).
-export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended', filled = {} } = {}) {
+// A form with no yes on file goes out only while sending automatically still lets this job go, by the same check as its handout: the reader's
+// answer, a hold, the consent or the number for the period can have changed while the form was filled.
+export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), filled = {} } = {}) {
   const job = state.jobs[key];
   if (!job) return { ok: false, why: 'unknown_job' };
   if (!batchActive) return { ok: false, why: 'batch_closed' };
   if (state.sendPause) return { ok: false, why: 'sending_paused' };
-  if (job.status === 'shortlisted') return { ok: false, why: 'sheet_changed' }; // back with the writer: the note or the posting changed the pay
+  if (job.status === 'shortlisted') return { ok: false, why: 'sheet_changed' }; // back with the writer: what an answer rests on changed
   if (!['prepared', 'apply_ready'].includes(job.status) || inLedger(state, job)) return { ok: false, why: 'already_applied' };
   if (profile.applyMode === 'open_only') return { ok: false, why: 'open_only_mode' };
   // Only the employer's own form is submitted: not a job the person chose to apply to on a job site, nor one waiting for that choice.
@@ -44,32 +41,17 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   if (!job.sheet || job.sheet.hash !== sheetHash) return { ok: false, why: 'sheet_changed' };
   if (job.sheet.passed !== true) return { ok: false, why: 'sheet_not_passed' };
   if (job.mayAt) return { ok: false, why: 'already_checked' };
-  if (payStale(job, profile)) return { ok: false, why: 'sheet_changed' };
+  if (formStale(job, profile)) return { ok: false, why: 'sheet_changed' };
   if (companyExcluded(job, profile, overlay)) return { ok: false, why: 'company_excluded' };
   if (referralHeld(job, profile, overlay)) return { ok: false, why: 'referral_pending' };
   const h = job.inFlight;
   if (!h) return { ok: false, why: 'not_handed_out' };
   if (!h.step || h.step !== filled.step) return { ok: false, why: 'step_over' };
   if (h.sheetHash !== sheetHash) return { ok: false, why: 'sheet_changed' };
-  if (mode === 'unattended') {
-    if (h.mode !== 'unattended' || h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
-    // A posting that changed after its review (also while the form was filled) is reviewed again before any automatic submit.
-    if (verdictStale(job, profile)) return { ok: false, why: 'review_due' };
-    if (profile.applyMode !== 'auto_no_new') return { ok: false, why: 'not_auto_mode' }; // a profile with no mode is attended
-    if (referralListHolds(state, profile, job)) return { ok: false, why: 'referral_list_unanswered' };
-    const cs = consentStatus(state);
-    if (!cs.ok) return { ok: false, why: cs.reason };
-    if (!dryRunDone(state)) return { ok: false, why: 'dry_run_not_confirmed' };
-    // A new review during the fill (a possible mark, a lower score, a warning with a hold) is read here too: the same rules as the handout.
-    const rule = unattendedRuleFailure(job, profile, overlay, now);
-    if (rule) return { ok: false, why: rule };
-    const held = writingHold(job, profile);
-    if (held) return { ok: false, why: held };
-    const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-    if (limit !== null && placesSpent(state, profile, now) >= limit) return { ok: false, why: 'period_max' };
-  } else {
-    const a = state.approvals[key];
-    if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };
+  if (h.submit !== true) return { ok: false, why: 'not_handed_out_for_submit' };
+  if (!hasYes(state, job)) {
+    const why = aloneFailure({ job, state, profile, overlay, now, taken: placesSpent(state, profile, now) }) || (dryRunDone(state) ? null : 'dry_run_not_confirmed');
+    if (why) return { ok: false, why };
   }
   return checkFilled(job, filled, profile);
 }

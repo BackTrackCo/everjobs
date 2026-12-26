@@ -3,7 +3,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 
 // The person's note: what they want and what they refuse, in a few plain sentences. The check reads it with each job (`J review
-// show`), so a want or a refusal changes the marks with no new code rule. Code stores it with dated old versions and refuses a
+// show`), so a want or a refusal changes its answers with no new code rule. Code stores it with dated old versions and refuses a
 // note that is too long; it never reads the words.
 export const NOTE_WORD_CAP = 200;
 const KEEP_VERSIONS = 50;
@@ -34,17 +34,6 @@ export function setNote(text, now = Date.now(), wants) {
     const wantsRev = (prev.wantsRev || 0) + (wants === 'same' && prev.note ? 0 : 1);
     writeJsonAtomic(prefsFile(), { note, updatedAt: at, history, wantsRev });
     return { saved: true, words, versions: history.length + 1, wantsChanged: wantsRev !== (prev.wantsRev || 0) };
-  });
-}
-
-// One line the person gave to a question of the skill (the pay they want), added to the note as they said it. It is no change of a want, and the
-// word cap is for the rewrite: an answer is never refused for the length of the note.
-export function addToNote(line, now = Date.now()) {
-  return withLock(() => {
-    const prev = loadPrefs();
-    const at = new Date(now).toISOString();
-    const history = prev.note ? [...prev.history, { note: prev.note, at: prev.updatedAt, replacedAt: at }].slice(-KEEP_VERSIONS) : prev.history;
-    writeJsonAtomic(prefsFile(), { ...prev, note: [prev.note, line].filter(Boolean).join('\n'), updatedAt: at, history });
   });
 }
 

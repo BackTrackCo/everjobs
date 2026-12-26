@@ -174,23 +174,6 @@
     "events_window_days",
     "ai_use"
   ],
-  "lessonEffects": [
-    "company_attended",
-    "fewer_queries"
-  ],
-  "lessonTriggers": {
-    "form_broke_fill": {
-      "effect": "company_attended"
-    },
-    "step_over_time": {
-      "effect": "fewer_queries"
-    }
-  },
-  "lessonDays": [
-    14,
-    30,
-    60
-  ],
   "captchaPauseMinutes": 30,
   "sweep": {
     "maxCatchUpDays": 14,
@@ -200,7 +183,7 @@
     "duplicateDays": 90
   },
   "staleListingDays": 60,
-  "judge": {"fit": 70, "possible": 50},
+  "judge": {"fit": 70},
   "prepare": {"setSize": 8},
   "contacts": {"recommended": 5, "larger": 10},
   "search": {
