@@ -1,11 +1,12 @@
 import zlib from 'node:zlib';
 import { guardedFetch } from './net.mjs';
+import { SYSTEM_NAMES } from './systems/index.mjs';
 
 // The daily job file is an index, never the source of a job. This module is the only code that reads it, and it has one entry
 // function, `readJobIndex`, so a different reader can replace it. It asks for the few columns that the search box needs, by HTTP
 // range, and never the posting text (the `description` column is about 85% of the bytes).
 export const INDEX_BASE = 'https://storage.stapply.ai/jobs/v1';
-export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever'];
+export const INDEX_HOSTS = ['greenhouse', 'ashby', 'lever', ...SYSTEM_NAMES];
 // The first read of the footer. A footer that is longer is read again, exactly.
 export const FOOTER_FETCH = 65536;
 export const INDEX_COLUMNS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];

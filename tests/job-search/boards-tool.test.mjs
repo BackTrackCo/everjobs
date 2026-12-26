@@ -14,6 +14,7 @@ const boardsLib = await import('../../skills/everjobs-start/scripts/lib/boards.m
 const { normalizeUrl } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const { stateDir } = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
 const { screenJob } = await import('../../skills/everjobs-start/scripts/lib/verify.mjs');
+const { SYSTEM_NAMES } = await import('../../skills/everjobs-start/scripts/lib/systems/index.mjs');
 
 const IDX = path.join(FIX, 'boards-index');
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -32,7 +33,9 @@ function world({ codec = 'uncompressed', boards = {}, files = true, lists = true
     calls.push({ url, method: opts.method || 'GET' });
     const u = new URL(url);
     if (u.hostname === 'storage.stapply.ai') {
-      const host = u.pathname.split('/')[3];
+      // The systems of lib/systems/ have no fixture of their own: they get the Lever file, whose rows name no board of theirs.
+      const name = u.pathname.split('/')[3];
+      const host = SYSTEM_NAMES.includes(name) ? 'lever' : name;
       const file = path.join(IDX, `${host}.${codec}.parquet`);
       if (!files || !fs.existsSync(file)) return res(404, '');
       const buf = fs.readFileSync(file);
@@ -47,6 +50,7 @@ function world({ codec = 'uncompressed', boards = {}, files = true, lists = true
     }
     if (u.hostname === 'raw.githubusercontent.com') {
       const host = path.basename(u.pathname, '.csv');
+      if (lists && SYSTEM_NAMES.includes(host)) return res(200, 'name,slug,url\nNobody,nobody,https://nobody.example\n');
       const file = path.join(IDX, 'lists', `${host}.csv`);
       return lists && fs.existsSync(file) ? res(200, fs.readFileSync(file, 'utf8')) : res(404, '');
     }
@@ -131,7 +135,7 @@ test('the reader decodes ZSTD pages with node:zlib where it exists, and says so 
 
 test('the reader never throws: a missing file, a server with no range reads and a changed shape are reasons', async () => {
   assert.match((await readJobIndex('ashby', { fetch: world({ files: false }) })).reason, /ashby file could not be read/);
-  assert.match((await readJobIndex('workable', { fetch: world() })).reason, /no index/);
+  assert.match((await readJobIndex('nosuchsystem', { fetch: world() })).reason, /no index/);
   const noRange = async (url, o = {}) => { const w = world(); const r = await w(url, { ...o, headers: {} }); return r; };
   assert.match((await readJobIndex('ashby', { fetch: noRange })).reason, /range read|could not be read/);
 });

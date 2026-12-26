@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { bump, companyTitleKey, normLabel } from './store.mjs';
-import { parseBoardUrl } from './boards.mjs';
+import { ALL_SYSTEMS, parseBoardUrl } from './boards.mjs';
 
 // gh_jid is kept: on an employer's own page it names the job.
 const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
@@ -172,7 +172,7 @@ export function mergeJobs(state, swept, nowIso) {
       twin.lastSeen = nowIso;
       continue;
     }
-    state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ['greenhouse', 'lever', 'ashby'].includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };
+    state.jobs[key] = { ...j, v: 1, key, hash: contentHash(j), employerPosting: j.employerPosting !== undefined ? j.employerPosting : derivePosting(j, nowIso), openConfirmed: j.openConfirmed !== undefined ? j.openConfirmed : Boolean(j.sourceId && j.board && ALL_SYSTEMS.includes(j.ats)), status: 'new', firstSeen: nowIso, lastSeen: nowIso, warnings: j.warnings || [], parked: null };
     index(state.jobs[key]);
     added.push(key);
   }
@@ -180,9 +180,9 @@ export function mergeJobs(state, swept, nowIso) {
   return added;
 }
 
-// A job read from a Greenhouse, Lever or Ashby board is the employer's own posting.
+// A job read from a company's board on a hiring system is the employer's own posting.
 function derivePosting(j, nowIso) {
-  if (!j.sourceId || !j.board || !['greenhouse', 'lever', 'ashby'].includes(j.ats)) return null;
+  if (!j.sourceId || !j.board || !ALL_SYSTEMS.includes(j.ats)) return null;
   return { url: j.url, system: j.ats, token: j.board.split(':')[1], jobId: j.sourceId, source: 'apply_link', checkedAt: nowIso };
 }
 
