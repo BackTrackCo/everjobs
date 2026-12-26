@@ -204,7 +204,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   }
   // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
   const wv = wantsVersion(profile);
-  const again = (j) => (profile.unattended || verdictStale(j, profile, wv) ? 'being read again' : null);
+  const again = (j) => ((profile.applyMode === 'auto_no_new' && profile.unattended) || verdictStale(j, profile, wv) ? 'being read again' : null);
   const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
   const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
@@ -236,7 +236,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
   const held = state.held.filter((h) => PERSON_HELD.includes(h.reason));
   if (held.length) { L.push('', '## Needs you'); for (const h of held) L.push(`- ${h.reason.replace(/_/g, ' ')}${h.detail ? `: ${h.detail}` : ''}`); }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, profile || {});
   if (mail.length) L.push('', mailLine(state, mail.length));
   const warm = Object.values(state.alsoWorked || {}).filter((x) => x.hints && x.hints.length);
   if (warm.length) {
@@ -373,7 +373,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', `## People hiring (${leads.length})`);
     for (const l of leads) L.push(`- ${l.author || l.handle || l.email}${l.employer ? `, ${l.employer}` : ''}${l.role ? `, ${l.role}` : ''}: ${l.url}${l.intro ? `. ${introNote(l.intro, l.channel === 'x' ? l.handle : null, l.channel === 'email' ? l.email : null, l.emailFromPost)}${l.channel === 'email' && l.source === 'x' && l.handle ? ` DM link, if you prefer to write there: ${dmLink(l.handle, '').profile}` : ''}` : ''}`);
   }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, profile || {});
   if (mail.length) L.push('', mailLine(state, mail.length));
   const warm = Object.values(state.alsoWorked || {}).filter((x) => x.hints && x.hints.length);
   if (warm.length) {

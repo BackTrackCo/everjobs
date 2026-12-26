@@ -164,6 +164,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
     const j = state.jobs[key];
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
+    if (saw[key]?.office && saw[key].office === j.office) j.oldOffice = null;
     if (before.unmapped.length) {
       for (const u of before.unmapped) { delete (j.fieldMap || {})[u.id]; delete (j.drafts || {})[u.id]; } // a reading the writer leaves out is asked of the person, never read again and again
       j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], saw[key]) };

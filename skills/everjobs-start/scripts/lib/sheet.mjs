@@ -151,7 +151,7 @@ export function heardPhrase(job) {
 export function mapContext(job, profile = {}) {
   const rec = recordOf(profile, job.company) || {};
   const from = (said) => sha(canonical({ ...said, place: placeText(job) })).slice(0, 12);
-  return { heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, [WANTED_PAY]: from({ note: noteOf(), pay: job.salary || null }), work: from({ said: (profile.facts || {}).work_status || null }) };
+  return { office: job.office || null, heard: heardPhrase(job), referrer: rec.referrer && ['pending', 'in'].includes(rec.status) ? rec.referrer : null, [WANTED_PAY]: from({ note: noteOf(), pay: job.salary || null }), work: from({ said: (profile.facts || {}).work_status || null }) };
 }
 // A form with an answer that rests on something the person, the posting or the review has changed since: it goes back to the writer before
 // anything is sent.
@@ -216,6 +216,9 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 // one is asked of the person and an optional one stays empty.
 export function buildSheet({ job, questions: read, profile, answers = [], drafts = {}, overlay = loadOverlay() }) {
   const questions = withIds(read);
+  // A form is written for one office: when the reader picks another one, it starts over.
+  const startOver = Boolean(job.oldOffice && job.office && job.oldOffice !== job.office);
+  if (startOver) [job, drafts] = [{ ...job, fieldMap: {}, mappedAt: null, status: 'shortlisted' }, {}];
   // A contact fact the profile lacks and the saved resume holds exactly once is used as saved (the same value `J fact set` would store).
   const facts = { ...(profile.facts || {}), ...missingFromResume(profile) }; // a saved fact is never in missingFromResume, so it wins
   const fields = [];
@@ -227,7 +230,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
-  let readAgain = false;
+  let readAgain = startOver;
   for (const q of questions) {
     if (unread(q)) {
       if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
@@ -320,7 +323,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q), work || [WANTED_PAY, OTHER_PAY].includes(kind) ? job.office || null : undefined);
+      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q), job.office);
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });

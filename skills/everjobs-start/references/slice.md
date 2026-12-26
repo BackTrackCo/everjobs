@@ -15,7 +15,7 @@ The person's words decide both parts of it:
 - **The action** is what they want done with this job. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs). Only something they refuse, or want to see first, changes that.
 - **The score** (`fit`, 0 to 100) ranks the jobs. What they prefer, or call ideal, moves the score and never the action.
 
-- **`send`:** the job is for them, also when it is only so-so, unless their words say otherwise. The form is filled in and sent.
+- **`send`:** the job is for them, also when it is only so-so. The form is filled in and sent.
 - **`prepare`:** they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
 - **`show`:** they asked only to see this kind of job. It goes in their list, and no form is written.
 - **`skip`:** the job is not for them.

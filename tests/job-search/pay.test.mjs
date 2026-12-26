@@ -239,7 +239,7 @@ test('sending automatically hands out a form with a clear pay and no yes, also b
   assert.deepEqual(jobNow(askFirst).parked.reasons, ['needs_facts']);
 });
 
-test('the reader picks another office: the pay and every answer about that office go back to the writer, what the person answered stays, and an old yes sends neither', () => {
+test('the reader picks another office: the form starts over, what the person answered for every form stays, and an old yes does not count', () => {
   const work = { id: 'work', label: 'Are you authorized to work in the office\'s country?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
   const own = { id: 'why', label: 'When can you start?', required: true, type: 'input_text' };
   const a = jobAt(1, 'Toronto 150000 CAD, New York 200000 USD', { city: 'Toronto, New York', office: 'Toronto', questions: [{ ...FIELD }, work, own] });
@@ -264,16 +264,44 @@ test('the reader picks another office: the pay and every answer about that offic
   assert.equal(Boolean(jobNow(a).needsWriting), false, 'the same office changes nothing');
   answer('New York');
   assert.equal(jobNow(a).needsWriting, true);
-  assert.deepEqual(values(), { why: 'May' });
+  assert.deepEqual(values(), {}, 'the form starts over');
   assert.match(write({ value: '200000 USD', reason: 'the posted pay for New York' }, 'No'), /"place": ?"New York"/);
   assert.deepEqual(values(), { pay: '200000 USD', work: 'No', why: 'May' });
   assert.equal(store.loadState().approvals[a.key], undefined);
   // the same for a pay and a work answer they typed for that office
   for (const [label, value] of [[FIELD.label, '210000 USD'], [work.label, 'Yes']]) assert.equal(J('answer', 'add', '--key', a.key, '--label', label, '--value', value).code, 0);
   assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' });
+  answer('New York, NY');
+  assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' }, 'the same office in other words');
   answer('Toronto');
   assert.equal(jobNow(a).needsWriting, true);
-  assert.deepEqual(values(), { why: 'May' });
+  write(says(150000), 'Yes');
+  assert.deepEqual(values(), { pay: '150000 CAD', work: 'Yes', why: 'May' });
+});
+
+test('another office: no answer about the old one stays on the form, the person\'s or the writer\'s, also when the form is filled in an open tab', () => {
+  const range = { id: 'range', label: 'Does the posted range for this office work for you?', required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] };
+  const why = { id: 'why', label: 'Why this office?', required: true, type: 'textarea' };
+  for (const inTab of [false, true]) {
+    const a = jobAt(1, null, { city: 'Toronto, New York', office: undefined, status: 'prepared', mappedAt: new Date().toISOString(), fieldMap: { range: { source: 'other_pay' }, why: { source: 'none' } }, drafts: { why: 'I live in Toronto.' } });
+    put(a);
+    let edits = 0;
+    const pick = (office) => { J('profile', 'set', JSON.stringify({ search: { role: 'engineer', roleWords: [`word ${edits++}`] } })); const { rev } = J('review', 'show', a.key).json.jobs[0]; assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: a.key, rev, fit: 90, action: 'send', office, line: 'fits' }])).code, 0); J('work'); };
+    const values = () => jobNow(a).sheet.fields.map((f) => f.value);
+    assert.equal(J('sheet', 'build', a.key, '--questions', save('q.json', [range, why])).code, 0);
+    pick('Toronto, ON');
+    assert.equal(J('answer', 'add', '--key', a.key, '--label', range.label, '--value', 'Yes').code, 0);
+    pick('Toronto');
+    assert.deepEqual([values(), Boolean(jobNow(a).needsWriting)], [['Yes', 'I live in Toronto.'], false], 'the same office in other words');
+    if (inTab) store.updateState((s) => { s.jobs[a.key].fillReady = { at: new Date().toISOString() }; });
+    pick('New York');
+    if (inTab) {
+      assert.match(J('report').stdout, /may be out of date/);
+      J('ask', 'approval', '--key', a.key);
+      assert.equal(J('approve', a.key, '--submit-now').code, 4);
+    }
+    assert.deepEqual([values(), jobNow(a).needsWriting], [[], true], `in a tab: ${inTab}`);
+  }
 });
 
 test('the writer says which question is about the pay they want, not a word in it: an answer to any other one holds for the next form too', () => {

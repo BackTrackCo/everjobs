@@ -76,6 +76,17 @@ const round = (says) => {
 const yes = (j) => { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); };
 const now = (j) => { const x = store.loadState().jobs[j.key]; return [(x.sheet.fields.find((f) => f.id === 'work') || {}).value, x.status, Boolean(store.loadState().approvals[j.key])]; };
 
+test('a form that waits in Chrome with a bot check or a code is not filled again when a fact changes: they may have submitted it', () => {
+  for (const reason of ['captcha', 'email_code']) {
+    reset({});
+    const j = prepared(1, 'Maple Placeholder', TORONTO);
+    J('answer', 'add', '--key', j.key, '--label', SPONSOR, '--value', 'No');
+    store.updateState((s) => { s.jobs[j.key].fillReady = { at: new Date().toISOString(), [reason]: true }; });
+    assert.equal(J('fact', 'set', 'email', 'pat.new@example.test').code, 0);
+    assert.equal(store.loadState().jobs[j.key].fillReady?.[reason], true);
+  }
+});
+
 test('an answer they gave for one office of a job is not sent for another', () => {
   reset({ places: ['Toronto', 'New York'] });
   const j = prepared(1, 'Maple Placeholder', { rawLocation: 'Toronto, ON | New York, NY', office: 'Toronto, ON' });
@@ -83,6 +94,7 @@ test('an answer they gave for one office of a job is not sent for another', () =
   store.updateState((s) => { s.jobs[j.key].office = 'New York, NY'; }); // read again while the question was open
   assert.equal(J('facts', 'answer', q.id, 'No').code, 0);
   assert.equal(field(j), undefined);
+  assert.match(profileFacts().work_answers, /Toronto, ON\): No/, 'the writer reads which office it was for');
   store.updateState((s) => { s.jobs[j.key].office = 'Toronto, ON'; });
   J('sheet', 'check', j.key);
   J('work');

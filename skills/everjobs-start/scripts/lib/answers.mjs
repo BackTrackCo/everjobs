@@ -36,14 +36,14 @@ export function addAnswer(a) {
   });
 }
 // The match rule: the same question, the same field type, a select answer still among the form's options,
-// and text that fits the length limit. Anything else is new writing. `own` is this job's own answer (`job`: its key; `office`: only one given for that office): one given for it
+// and text that fits the length limit. Anything else is new writing. `own` is this job's own answer (`job`: its key; `office`: not one given for another office): one given for it
 // alone (for this very field when the entry names one), or, for a field whose answer depends on its job (`bound`), any answer given on it. `shared` is an answer that holds for every
 // form, never for a bound field.
-export function matchAnswer(field, entries, job = null, bound = false, office = undefined) {
+export function matchAnswer(field, entries, job = null, bound = false, office = null) {
   const q = questionKey(field);
   const fits = (e) => Boolean(e) && !(Array.isArray(field.options) && field.options.length && !field.options.includes(e.answer)) && !(field.maxLength && e.answer.length > field.maxLength);
   const same = entries.filter((x) => x.q === q && x.type === (field.type || 'input_text'));
-  const own = same.findLast((x) => job !== null && x.source === job && (office === undefined || (x.office || null) === office) && (bound || forOneJob(x)) && (!x.field || x.field === field.id));
+  const own = same.findLast((x) => job !== null && x.source === job && (!x.office || !office || x.office === office) && (bound || forOneJob(x)) && (!x.field || x.field === field.id));
   const shared = bound ? null : same.findLast((x) => !forOneJob(x));
   // A typed override can rule out a default even when it no longer fits the field.
   return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null, typedHere: own?.how === 'typed' };

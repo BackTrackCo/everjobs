@@ -86,6 +86,8 @@ test('a new "never" or "only fill" beats an earlier yes to a company with a simi
     J('batch', 'close');
     yes();
     assert.equal(ap.hasYes(store.loadState(), near), true);
+    never();
+    assert.equal(ap.hasYes(store.loadState(), near), true, 'upkeep saves the same rule again with its site: they said nothing new');
     J('rules', 'cover', '--company', near.company, '--answer', 'other');
     never();
     assert.deepEqual(approved().sort(), [other.key, near.key].sort(), effect);

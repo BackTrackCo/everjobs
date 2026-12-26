@@ -409,7 +409,7 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
     const sheet = buildSheet({ job, questions: job.questions, profile, answers, drafts: job.drafts || {} });
-    if (sheet.readAgain) continue; // the writer has it (rereadForms), or it is filled in an open tab
+    if (filledCheck(job) || sheet.readAgain) continue; // the person may have submitted it in the open tab, or the writer has it (rereadForms)
     job.sheet = { ...sheet, passed: false };
     checkJobSheet(job, null, profile);
     // A yes covers the sheet the person saw: a changed sheet asks again, never parks with an old yes. A tab filled from the old sheet
@@ -745,7 +745,7 @@ const commands = {
       }
       const added = addRule({ effect: flags.effect, value, words });
       // Newer words than an earlier yes: a form whose company only resembles the one they named asks again.
-      if (['exclude_company', 'fill_only'].includes(flags.effect)) updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status !== 'submitted' && guardNear(j, { rules: [added] }, flags.effect)) delete s.approvals[j.key]; });
+      if (['exclude_company', 'fill_only'].includes(flags.effect) && added.history?.at(-1)?.words !== added.words) updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status !== 'submitted' && guardNear(j, { rules: [added] }, flags.effect)) delete s.approvals[j.key]; });
       // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
       // it tick is ticked.
       if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
@@ -2762,7 +2762,7 @@ const commands = {
     }
     const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer, givenParts);
     // An answer to a work question is kept, with its job and place, for the writer's next jobs.
-    if (plan[id].work) { const jb = plan[id].jobs[0]; const job = loadState().jobs[jb.key] || { company: jb.company }; saveProfile((cur) => withWorkNote(cur, job, jb.label, value)); }
+    if (plan[id].work) { const jb = plan[id].jobs[0]; const job = loadState().jobs[jb.key] || { company: jb.company }; saveProfile((cur) => withWorkNote(cur, { ...job, office: jb.office }, jb.label, value)); }
     const left = updateState((s) => {
       rereadForms(s, readProfile());
       refreshSheets(s, readProfile());

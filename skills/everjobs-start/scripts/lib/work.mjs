@@ -133,7 +133,7 @@ export const stillLeft = (job, profile = {}) => Boolean(job.left && job.left.inp
 // Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
 export const itemInputs = (state, key, profile, now) => {
-  if (itemKind(key) === 'email') return sha(canonical(pendingEmails(state).map((c) => c.id))).slice(0, 16);
+  if (itemKind(key) === 'email') return sha(canonical(pendingEmails(state, profile).map((c) => c.id))).slice(0, 16);
   if (itemKind(key) === 'contacts') {
     const job = state.jobs[key.slice(9)];
     return sha(canonical({ v: job ? itemVersion(job) : null, answers: state.answerV || 0 })).slice(0, 16);
@@ -468,7 +468,7 @@ function workItems(state, overlay, now, profile, opts) {
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
     if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, profile);
   if (mail.length && !itemStillLeft(state, 'email', profile, now)) items.push({ key: 'email', reason: 'email_due', title: `${mail.length} email draft${mail.length > 1 ? 's' : ''} to handle`, company: '', gate: GATES.email_due, count: mail.length });
   for (const key of lookupKeys(state)) {
     const cj = state.jobs[key];
@@ -511,7 +511,7 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
   const { items, inventory, waits, judgeHint } = workItems(state, overlay, now, profile, opts);
   for (const i of items) {
     const job = state.jobs[i.key];
-    i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
+    i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state, profile).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
     { const ep = (state.claimEpochs || {})[ckey(i)]; if (ep) i.v = `${i.v}~${ep}`; } // a timed-out claim on a still-open item: one more wake
     i.waitsForPerson = waitsForPerson(state, profile, i, overlay);
   }
@@ -574,7 +574,7 @@ export function waitingSetRaw(state) {
   // A post review found a freelance or contract offer and the person has not said yet: in an unattended round nobody can answer `J work`.
   if (state.freelanceOfferAt && profile.freelance === undefined && !pickPending(state)) w['ask:freelance'] = state.freelanceOfferAt;
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, profile);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
   if (state.sendPause && state.sendPause.why === 'unchecked_send') w['sending'] = state.sendPause.at;
   for (const h of state.held) if (PERSON_HELD.includes(h.reason)) w[`held:${h.reason}:${h.detail || ''}`] = h.reason;

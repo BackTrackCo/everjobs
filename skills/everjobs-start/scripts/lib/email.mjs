@@ -2,7 +2,7 @@ import { sha } from './dedupe.mjs';
 import { canonical } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
 import { notForThem, verdictStale } from './wants.mjs';
-import { passedCheck } from './store.mjs';
+import { ACTIONS, passedCheck } from './store.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
 // goes only to an address the poster published in the post itself, kept only when it appeared word for word in that post
@@ -40,11 +40,20 @@ export function pending(state) {
   const e = emailState(state);
   return candidates(state).filter((c) => !FINAL.includes((e.drafts[c.id] || {}).status));
 }
+// The email consent is for the jobs that go out. When the reader holds a job back more than their way of applying does (one they only
+// want to see, or to see first), its email goes once they pick the job, or say yes to the email.
+const USUAL = { auto_no_new: 'send', open_only: 'show' };
+function withJob(state, c, profile) {
+  const job = state.jobs[c.job];
+  const e = emailState(state);
+  return Boolean(job && !job.kept && emailConsentCurrent(state) && e.connector !== 'drafts' && (e.drafts[c.id] || {}).status !== 'approved'
+    && ACTIONS.indexOf(job.action) < ACTIONS.indexOf(USUAL[profile.applyMode] || 'prepare'));
+}
 // The drafts that are work or a wait for the person: one to an address already approached within 90 days can never be sent, so it
 // is not an item that comes back (the handout queue still names it).
-export function due(state, now = Date.now()) {
+export function due(state, profile, now = Date.now()) {
   const e = emailState(state);
-  return pending(state).filter((c) => !(e.sent[lower(c.to)] && now - Date.parse(e.sent[lower(c.to)]) < REPEAT_DAYS * DAY));
+  return pending(state).filter((c) => !withJob(state, c, profile) && !(e.sent[lower(c.to)] && now - Date.parse(e.sent[lower(c.to)]) < REPEAT_DAYS * DAY));
 }
 
 export function addBatch(state, now = Date.now()) {
@@ -74,8 +83,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
     // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.
     if (job && verdictStale(job, profile)) return 'review_due';
-    // The email consent is for the jobs that go out: one they only want to see, or to see first, waits for their yes.
-    if (job && !job.kept && job.action !== 'send' && (e.drafts[c.id] || {}).status !== 'approved') return 'not_approved';
+    if (withJob(state, c, profile)) return 'waits_for_job';
   }
   return null;
 }

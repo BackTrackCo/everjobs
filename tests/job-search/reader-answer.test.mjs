@@ -274,6 +274,10 @@ test('they turn on sending automatically: a yes from before goes out, a pick of 
     assert.equal(answer(key, show(key), { fit: 60, action: 'show', line: 'a small doubt' }).code, 0);
     assert.equal(goes(), said === 'yes', said);
     assert.match(J('report').stdout, said === 'yes' ? /approved, applying next/ : /waiting for your yes/);
+    store.updateState((s) => { if (said === 'yes') delete s.jobs[key].kept; });
+    say('Backend roles, remote first.');
+    assert.equal(J('ops', JSON.stringify([{ op: 'warn', key, warning: 'asks for a fee', hold: true }, { op: 'rank', key, rev: show(key), fit: 60, line: 'a fee', action: 'skip' }])).code, 0);
+    assert.match(J('report').stdout, /asks for a fee.*waiting for your yes/, 'a new hold asks again, and the job stays in the plan');
   }
 });
 
