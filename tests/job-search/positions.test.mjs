@@ -186,6 +186,89 @@ test('auto: the count limits the applications of one period; the rest wait and n
   assert.ok(next(rule('none')).handout, 'a named no limit, no limit');
 });
 
+const autoState = (jobs) => {
+  const s = stateOf(jobs);
+  const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
+  ap.recordConsent(s, auto, NOW);
+  s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
+  return { s, auto };
+};
+const at = (ms) => new Date(ms).toISOString();
+const DAY = 24 * 3600000;
+const waiting = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/beta/jobs/${300 + i}`, status: 'reviewed', fit: 80 - i }));
+
+test('auto: forms an earlier round left with the person do not stop the next round from preparing', () => {
+  const stuck = readyJobs(4);
+  stuck[0].parked = { reasons: ['captcha'] };
+  stuck[1].parked = { reasons: ['needs_facts'] };
+  stuck[2].fillReady = { captcha: true };
+  stuck[3].holdWarnings = ['stealth company']; // waits for their yes
+  const { s, auto } = autoState([...stuck, ...waiting(6)]);
+  const begun = (now) => work.plannedJobs(s, auto, rule(4), now).filter((j) => j.status === 'reviewed').length;
+  for (const j of stuck) j.statusAt = at(NOW);
+  assert.equal(begun(NOW), 0, 'the round that prepared them has used its places');
+  ran(s, NOW + DAY); // the search of the next period comes first
+  assert.equal(begun(NOW + DAY), 4, 'the next round has all of its own');
+  s.jobs[stuck[0].key].parked = null;
+  assert.equal(begun(NOW + DAY), 3, 'a form the person freed is work again');
+});
+
+test('attended: a stopped form gives its place to the next round; one that waits for the yes keeps it', () => {
+  const jobs = readyJobs(3);
+  for (const j of jobs) j.statusAt = at(NOW);
+  jobs[0].parked = { reasons: ['login'] };
+  const s = ran(stateOf([...jobs, ...waiting(6)]), NOW + DAY);
+  assert.equal(work.plannedJobs(s, profile, rule(3), NOW + DAY).filter((j) => j.status === 'reviewed').length, 1);
+});
+
+test('a filled form stops counting in the next round, with or without a bot check: the skill is done with it', () => {
+  for (const applyMode of ['fill_only', 'attended', 'auto_no_new']) for (const captcha of [true, false]) {
+    const filled = readyJobs(5);
+    for (const j of filled) Object.assign(j, { mark: 'fit', statusAt: at(NOW), fillReady: { at: at(NOW), captcha } });
+    const s = stateOf([...filled, ...waiting(6)]);
+    ran(s, NOW + DAY);
+    const begun = (now) => work.plannedJobs(s, { ...profile, applyMode }, rule(5), now).filter((j) => j.status === 'reviewed').length;
+    assert.deepEqual([begun(NOW), begun(NOW + DAY)], [0, 5], `${applyMode}, bot check: ${captcha}`);
+    assert.equal(work.searchPending(stateOf(filled), profile, NOW + DAY), true, 'the next period searches again');
+  }
+});
+
+test('auto: the forms that go out on their own are limited by what was sent, not by what was brought', () => {
+  const { s, auto } = autoState(readyJobs(6));
+  const due = (now = NOW) => work.buildWorkList(s, rule(3), now, auto).items.filter((i) => i.reason === 'apply_ready').map((i) => i.key.slice(-3));
+  const first = work.buildWorkList(s, rule(3), NOW, auto);
+  assert.deepEqual([due(), first.heldForPeriod], [['200', '201', '202'], 3]);
+  // two of the three stop on something only the person can do: their places go to the next best ones
+  const job = (n) => s.jobs[`https://boards.greenhouse.io/acme/jobs/${n}`];
+  for (const n of [200, 201]) job(n).parked = { reasons: ['captcha'] };
+  assert.deepEqual(due(), ['202', '203', '204']);
+  // the round sent its three: nothing is due until the next period
+  for (const n of [202, 203, 204]) { job(n).status = 'submitted'; s.handouts.push({ key: job(n).key, at: at(NOW), counted: true }); }
+  assert.deepEqual(due(), []);
+  ran(s, NOW + DAY);
+  assert.deepEqual(due(NOW + DAY), ['205']);
+});
+
+test('auto: a form that goes out on its own is not brought, so one that then stops gives its place to the next best', () => {
+  const { s, auto } = autoState(readyJobs(6));
+  const list = () => work.buildWorkList(s, rule(3), NOW, auto);
+  const due = () => list().items.filter((i) => i.reason === 'apply_ready').map((i) => i.key.slice(-3));
+  // \`J work --commit\` marks what is brought
+  for (const k of list().bring) s.jobs[k].broughtAt = at(NOW);
+  assert.deepEqual(Object.values(s.jobs).filter((j) => j.broughtAt), []);
+  for (const j of Object.values(s.jobs).slice(0, 2)) Object.assign(j, { parked: { reasons: ['captcha'] }, statusAt: at(NOW) });
+  assert.deepEqual(due(), ['202', '203', '204']);
+});
+
+test('auto: a form that runs stays on the list while it holds the last place, and one the person said yes to is not held', () => {
+  const { s, auto } = autoState(readyJobs(3));
+  const [a, b, c] = Object.values(s.jobs);
+  a.inFlight = { step: 'x', at: at(NOW), mode: 'unattended', submit: true };
+  s.handouts.push({ key: a.key, step: 'x', at: at(NOW), counted: true });
+  s.approvals[c.key] = { sheetHash: 'h', at: at(NOW) };
+  assert.deepEqual(work.buildWorkList(s, rule(1), NOW, auto).items.filter((i) => i.reason === 'apply_ready').map((i) => i.key), [a.key, c.key]);
+});
+
 test('the positions rule keeps the words and date, and is a number or none', () => {
   assert.throws(() => ov.addRule({ effect: 'period_max', value: 'lots', words: 'x' }), /whole number/);
   assert.throws(() => ov.addRule({ effect: 'period_max', value: 0, words: 'x' }), /whole number/);

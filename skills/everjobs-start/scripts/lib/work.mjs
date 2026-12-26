@@ -4,7 +4,7 @@ import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, inFlight, noteHeld, parkReasons, parkedNow, periodLimit, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, inFlight, noteHeld, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
@@ -303,7 +303,9 @@ const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 //   theirs: forms from an earlier period that only the person can move on. They take no place and are never moved.
 //   listed: what a list or a question may show: members, theirs and, while the search runs, the forms already brought.
 //   round: the keys that hold a place of this round. strong: the saved strong jobs the round did not bring, best first.
-export function roundList(state, profile = {}, overlay = { rules: [] }, now = Date.now()) {
+// `preparing` is for what is newly prepared: a form that went to the person in this period keeps its place there. It takes none from what
+// may be sent, which is limited by what was sent (apply.mjs sendRoom).
+export function roundList(state, profile = {}, overlay = { rules: [] }, now = Date.now(), { preparing = false } = {}) {
   const since = broughtSince(state, profile, now);
   const pending = searchPending(state, profile, now);
   const applied = importMatcher(state);
@@ -315,6 +317,10 @@ export function roundList(state, profile = {}, overlay = { rules: [] }, now = Da
   const withThem = (j) => formMayBeOut(j, now) || withPerson(state, j, profile, overlay);
   const usable = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && !j.left);
   const round = new Set(Object.values(state.jobs).filter((j) => broughtNow(j) && !saidBefore(j) && !beforeNote(j)).map((j) => j.key));
+  if (preparing) {
+    const start = periodStart(now, frequencyOf(profile));
+    for (const j of usable) if (!chosen(state, j) && !beforeNote(j) && withThem(j) && (j.status !== 'reviewed' || j.siteShownAt) && Date.parse(j.statusAt) >= start) round.add(j.key);
+  }
   const members = new Set();
   const theirs = new Set();
   const rest = [];
@@ -344,7 +350,7 @@ export function roundList(state, profile = {}, overlay = { rules: [] }, now = Da
 // list that needs no lookup, or a job-site page. A job already in work counts first. These are prepared with no question and no
 // shortlist step.
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
-  const { members, theirs } = roundList(state, profile, overlay, now);
+  const { members, theirs } = roundList(state, profile, overlay, now, { preparing: true });
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => (members.has(j.key) || theirs.has(j.key)) && hasRoute(j, profile) && !underFloor(j, profile) && !applied(j)).sort(byMarkThenScore);
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);
@@ -672,14 +678,18 @@ function workItems(state, overlay, now, profile, opts) {
   return { items, inventory, waits, judgeHint };
 }
 
-// Only the round's list is prepared and brought (roundList). A job brought again in a later period takes a place in that period too.
+// Only the round's list is prepared and brought (roundList). A job brought again in a later period takes a place in that period too. A form
+// that goes out on its own is not shown to the person, so it is never brought: only what the period may still send limits it.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
 function periodSplit(state, items, profile, overlay, now) {
   const list = roundList(state, profile, overlay, now);
   const since = broughtSince(state, profile, now);
+  const alone = (i) => profile.applyMode === 'auto_no_new' && i.reason === 'apply_ready' && !state.approvals[i.key] && !waitsForPerson(state, profile, i, overlay);
   const outside = items.filter((i) => (i.reason === 'prepare_due' && !list.members.has(i.key)) || (BRING.includes(i.reason) && !list.listed.has(i.key)));
-  const bring = items.filter((i) => BRING.includes(i.reason) && list.members.has(i.key) && !(Date.parse(state.jobs[i.key].broughtAt) >= since)).map((i) => i.key);
-  return { bring, outside, pending: list.pending };
+  const bring = items.filter((i) => BRING.includes(i.reason) && !alone(i) && list.members.has(i.key) && !(Date.parse(state.jobs[i.key].broughtAt) >= since)).map((i) => i.key);
+  // a form that runs has its place already
+  const own = items.filter((i) => alone(i) && list.members.has(i.key) && !inFlight(state.jobs[i.key], now)).sort((a, b) => byMarkThenScore(state.jobs[a.key], state.jobs[b.key]));
+  return { bring, outside, over: own.slice(sendRoom(state, profile, overlay, now)), pending: list.pending };
 }
 
 export function buildWorkList(state, overlay, now = Date.now(), profile = {}, opts = {}) {
@@ -697,15 +707,16 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
       if (a) { i.ask = a; delete i.gate; }
     }
   }
-  const { bring, outside, pending } = periodSplit(state, items, profile, overlay, now);
+  const { bring, outside, over, pending } = periodSplit(state, items, profile, overlay, now);
   for (const i of outside) {
     items.splice(items.indexOf(i), 1);
     // a form that lost its place keeps its answers and stays saved
     if (i.reason === 'apply_ready') inventory.push({ key: i.key, title: i.title, company: i.company, waits: pending ? 'search_first' : 'not_in_round', next: `J ask approval --key ${i.key} when the person asks for it` });
   }
+  for (const i of over) items.splice(items.indexOf(i), 1); // the period has sent its number
   return {
     bring,
-    heldForPeriod: outside.filter((i) => BRING.includes(i.reason) && !state.jobs[i.key].broughtAt).length,
+    heldForPeriod: over.length + outside.filter((i) => BRING.includes(i.reason) && !state.jobs[i.key].broughtAt).length,
     ...(waits ? { judgeWaits: waits } : {}),
     ...(judgeHint ? { judgeHint } : {}),
     items,
