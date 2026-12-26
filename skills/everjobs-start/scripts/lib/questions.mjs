@@ -6,7 +6,7 @@
 // usually hold the answer: a typed answer (a place, a phone, pay, an address, a name) is a plain question, `{plain}`, with the
 // guess in its text. Never in an unattended turn: nobody can answer there.
 import { graph } from './graph.mjs';
-import { fmt, WEEKLY_CONTACTS } from './prices.mjs';
+import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
@@ -57,6 +57,8 @@ export function rcReminder({ rc = 'unknown', pushSent = false, settings = {} } =
 export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSentence({ input: settings.input ?? null, agent: false }) : reason === 'none' ? `${RC_FIRST} ${configSentence({ input: settings.input ?? null, agent: false })}` : null);
 
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
+  const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
+  const sized = (n) => `${n.first} now, ${n.perRound} each round`;
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
@@ -67,9 +69,9 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: '20 now, 5 each round', description: 'Up to twenty jobs from the last two weeks on the first round, then up to five new jobs in each round after.' },
-        { label: '40 now, 10 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to ten new jobs in each round after.' },
-        { label: '80 now, 20 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty new jobs in each round after.' },
+        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks on the first round, then up to ${usual.perRound} new jobs in each round after.` },
+        { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks on the first round, then up to ${more.perRound} new jobs in each round after.` },
+        { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks on the first round, then up to ${most.perRound} new jobs in each round after.` },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
@@ -244,8 +246,8 @@ export function resumeChoiceQuestion({ header, question, guess, next, source = '
 export function contactsCountQuestion() {
   const cost = `The free ways are a Haiku step; the router\'s people search runs in code at the router\'s price for each job the free ways left without a contact, plus a company lookup (about ${fmt(graph().prices.needs.company_lookup.estimateCents)}) for a job whose website is not known.`;
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
-    { label: `${WEEKLY_CONTACTS} jobs (Recommended)`, description: `The ${WEEKLY_CONTACTS} best-fitting jobs each week. ${cost}` },
-    { label: '10 jobs', description: `The 10 best-fitting jobs each week, about twice the work and router price. ${cost}` },
+    { label: `${graph().contacts.recommended} jobs (Recommended)`, description: `The ${graph().contacts.recommended} best-fitting jobs each week. ${cost}` },
+    { label: `${graph().contacts.larger} jobs`, description: `The ${graph().contacts.larger} best-fitting jobs each week, about twice the work and router price. ${cost}` },
     { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
   ])] };
 }
@@ -576,11 +578,11 @@ export function sentLine(companies) {
 
 // Once, right after the first application goes out, and only when finding people runs with no new payment (paid extras are on and
 // Tenjin is ready): the offer to find someone to write to at the best jobs each week, and the company events.
-export const CONTACTS_YES = `Yes, for my ${WEEKLY_CONTACTS} best jobs each week`;
+export const CONTACTS_YES = `Yes, for my ${graph().contacts.recommended} best jobs each week`;
 export function contactsOfferQuestion() {
   return {
     questions: [q('Contacts', 'Want me to find someone to write to at your best jobs, such as a hiring manager or team lead? I draft each message, and you send it. I can also look for events these companies host.', [
-      { label: CONTACTS_YES, description: `Each week, people to write to at your ${WEEKLY_CONTACTS} best jobs, and their companies' events.` },
+      { label: CONTACTS_YES, description: `Each week, people to write to at your ${graph().contacts.recommended} best jobs, and their companies' events.` },
       { label: 'Not now', description: 'Ask me anytime.' },
     ])],
     record: { [CONTACTS_YES]: 'J contacts on, then J events on', 'Not now': 'nothing to run' },

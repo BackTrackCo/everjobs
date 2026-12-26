@@ -11,6 +11,7 @@ const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const report = await import(`${S}report.mjs`);
 const qs = await import(`${S}questions.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
 
 const empty = { rules: [], lessons: [] };
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -180,9 +181,9 @@ test('the default report is short: a count line, the planned jobs, what needs th
   assert.equal(profile.facts.first_name, 'Ada');
 });
 
-test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has 5 first', () => {
+test('the report makes no contacts offer (it comes once, after the first send); asked for, the count question has the default count first', () => {
   reset([planned(7)]);
   assert.doesNotMatch(J('report').stdout, /^Contacts:/m, 'planned jobs, and still no offer in the report');
   assert.doesNotMatch(J('report', '--all').stdout, /^Contacts:/m);
-  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, '5 jobs (Recommended)');
+  assert.equal(J('ask', 'contacts').json.questions[0].options[0].label, `${graph().contacts.recommended} jobs (Recommended)`);
 });

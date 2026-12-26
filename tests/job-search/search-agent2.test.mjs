@@ -17,6 +17,8 @@ const ing = await import(`${S}ingest.mjs`);
 const bs = await import(`${S}boardsearch.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
 const report = await import(`${S}report.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
+const rec = graph().search.recommended;
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;
@@ -58,7 +60,7 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(item().title, 'Plan the search round');
   runJobs(h, ['yc', '--budget', '1'], { offline: true });
   runJobs(h, ['hn', '--words', 'go'], { offline: true });
-  assert.equal(item().need, 20, 'single searches leave the item due and the need as it was');
+  assert.equal(item().need, rec.first, 'single searches leave the item due and the need as it was');
   assert.equal(runJobs(h, ['search', 'round']).code, 2, 'the end of a round needs --done');
   const r = runJobs(h, ['search', 'round', '--done', '--waves', '3']);
   assert.equal(r.code, 0, r.stdout);
@@ -332,9 +334,9 @@ test('the first period of the recommended size is the period of the start; a rou
   reset();
   const st = store.loadState();
   st.start = { positionsAt: new Date(NOW - 5 * DAY).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5, 'five days after the start, with no round record at all');
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound, 'five days after the start, with no round record at all');
   st.start = { positionsAt: new Date(NOW - 3600000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first);
   const day = Date.parse('2026-12-01T22:00:00');
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(day).toISOString(), found: 0, new: 0 });
   st.search.planClaimAt = new Date(day - 3600000).toISOString(); // the plan item was claimed on the evening of 1 December
@@ -395,7 +397,7 @@ test('a later J start record does not start a new first period', () => {
   reset();
   const st = store.loadState();
   st.start = { firstAt: new Date(NOW - 10 * DAY).toISOString(), positionsAt: new Date(NOW - 1000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);

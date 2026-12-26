@@ -5,7 +5,7 @@ import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, stopTold, referralHeld, withPerson, yesNeeded } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
-import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
+import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { notForThem, verdictStale, wantsForm, wantsStale, wantsVersion } from './wants.mjs';
 import { needOf, roundOfPeriod } from './searchstate.mjs';
@@ -648,7 +648,7 @@ export function weeklyContacts(state, overlay, now = Date.now()) {
   if (!runningFeatures(state).includes('contacts')) return []; // nothing paid runs before the person picks it, whatever the weekly plan says
   if (plan.lastAt && now - Date.parse(plan.lastAt) < WEEK) return [];
   const rule = (overlay.rules || []).filter((r) => r.effect === 'contact_count').pop();
-  const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || WEEKLY_CONTACTS;
+  const n = rule?.value === 'all' ? Infinity : Number(rule?.value) || graph().contacts.recommended;
   const asked = new Set(state.contactsRequested || []);
   const keys = Object.values(state.jobs)
     .filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !notForThem(j) && !asked.has(j.key) && !j.contactsSearched && !(state.contacts[j.key] || []).length && !awaitsKeep(state, j))
