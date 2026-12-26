@@ -227,7 +227,6 @@ test('an imported application skips the same posting on every path: no open page
   s.jobs[j.key] = j; s.jobs[other.key] = other;
   assert.equal(work.buildWorkList(s, empty, NOW, { applyMode: 'open_only', search: { role: 'engineer' } }).items.some((i) => i.key === j.key), true, 'control: before the import the job has its page to open');
   imp.importApplied(s, [{ company: 'Acme', title: 'Software Engineer', url: 'https://boards.greenhouse.io/acme/jobs/77' }], { now: Date.now() });
-  assert.equal(imp.appliedBefore(s, j), true);
   for (const applyMode of ['attended', 'open_only', 'fill_only']) {
     const list = work.buildWorkList(s, empty, NOW, { applyMode, search: { role: 'engineer' } }).items;
     assert.equal(list.some((i) => i.key === j.key), false, `${applyMode}: the imported job has no work item`);

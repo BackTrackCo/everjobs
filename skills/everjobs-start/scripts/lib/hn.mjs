@@ -30,10 +30,6 @@ export async function latestHiringThread(fetchImpl) {
   return hit && /who is hiring/i.test(hit.title || '') ? { id: String(hit.objectID), title: hit.title, createdAt: hit.created_at_i } : null;
 }
 
-// Skip a "SEEKING WORK" comment (a person who offers their own services) unless it also seeks a freelancer. The Freelancer thread of the
-// whoishiring account ended in October 2025, so this only filters the comments of the hiring thread.
-export const isFreelancerClientPost = (body) => !(/\bseeking work\b/i.test(body) && !/\bseeking freelancer\b/i.test(body));
-
 // The words the thread is searched by: the caller's (the model writes them from the person's note and role). A search word is one to
 // four plain words; Algolia matches a comment that holds all of them.
 export const MAX_WORDS = 10;
@@ -48,7 +44,7 @@ export function cleanWords(list) {
 // Thread comments by word: one Algolia search for each word in the month's thread, from its start, top-level comments only,
 // deduped. Only a comment that matches a word is kept, so the thread is never read whole and review reads only matches. Nothing is
 // fetched per comment. Whether the role and the place fit is still the check's call.
-async function readThreadBy({ fetch, words, threadOf, kind, keep = () => true, foundBy = 'hn' }) {
+async function readThreadBy({ fetch, words, threadOf, kind, foundBy = 'hn' }) {
   const thread = await threadOf(fetch);
   if (!thread || !words.length) return { thread: thread ? thread.id : null, title: thread ? thread.title : null, createdAt: thread ? thread.createdAt : null, kept: [] };
   const byId = new Map();
@@ -59,14 +55,14 @@ async function readThreadBy({ fetch, words, threadOf, kind, keep = () => true, f
   const kept = [];
   for (const h of byId.values()) {
     const body = text(h.comment_text);
-    if (!body || !keep(body)) continue;
+    if (!body) continue;
     kept.push({ url: `hn:${h.objectID}`, author: h.author || '', postedAt: h.created_at_i ? new Date(h.created_at_i * 1000).toISOString() : null, text: body.slice(0, 1000), ...(body.length > 1000 ? { body } : {}), ...withLinks(h.comment_text), status: 'new', source: 'hn', kind, foundBy });
   }
   return { thread: thread.id, title: thread.title, createdAt: thread.createdAt, kept };
 }
 // Why J hn reads nothing for this person, or undefined.
 export const hnOff = (profile) => (profile.hn === false ? 'Hacker News is off for this person' : undefined);
-export const readThread = ({ fetch, words = [], foundBy = 'hn' }) => readThreadBy({ foundBy, fetch, words, threadOf: latestHiringThread, kind: 'comment', keep: isFreelancerClientPost });
+export const readThread = ({ fetch, words = [], foundBy = 'hn' }) => readThreadBy({ foundBy, fetch, words, threadOf: latestHiringThread, kind: 'comment' });
 
 // Job stories: new ids only, one request at a time, saved every 20 items and at the time budget.
 export async function readJobStories({ fetch, seen = [], profile, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), gapMs = 1000, budgetMs = DEFAULT_BUDGET_MS, clock = Date.now, save = null, foundBy = 'hn' }) {

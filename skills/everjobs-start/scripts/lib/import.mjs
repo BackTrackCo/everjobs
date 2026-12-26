@@ -64,9 +64,6 @@ export function undoImport(state, id) {
 
 export const listImports = (state) => Object.entries(state.imports || {}).map(([id, r]) => ({ id, ...r }));
 
-// Company-and-title match of any age against what was imported, for a job that arrives under another link.
-// Only the person's imported applications count here: the skill's own submitted jobs keep their follow-up.
-export const appliedBefore = (state, job) => importedMatch(state, job) !== null;
-export const importedBefore = (state, job) => importedMatch(state, job) !== null;
-// In the ledger by the skill's own submit (by key), or imported as applied before (by the rule above).
+// In the ledger by the skill's own submit (by key), or imported as applied before: a company-and-title match of any age, for a job that
+// arrives under another link.
 export const inLedger = (state, job) => (state.applications || []).some((a) => a.source !== 'import' && a.key === job.key) || importedMatch(state, job) !== null;

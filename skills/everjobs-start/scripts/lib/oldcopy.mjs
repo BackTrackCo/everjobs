@@ -68,11 +68,6 @@ export function findOldCopies({ home, configDir, xdg, cwd, moveRoot }) {
   return found;
 }
 
-// The time of the last real try: `move.json` (the move's try, written by the branch copy) or `old-copy.json` (the plugin's try), in the state folder.
-export function lastTry(stateDir) {
-  const times = ['move.json', 'old-copy.json'].map((f) => Date.parse((readJsonFile(path.join(stateDir, f)) || {}).triedAt)).filter(Number.isFinite);
-  return times.length ? Math.max(...times) : null;
-}
 export const moveRoot = (stateDir) => { const m = readJsonFile(path.join(stateDir, 'move.json')); return m && typeof m.root === 'string' ? m.root : null; };
 
 // The rest after a try that did not finish the step: 1 hour after the first try, 1 day after the second, 7 days after the third and later. A try

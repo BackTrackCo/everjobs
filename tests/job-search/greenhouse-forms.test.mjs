@@ -106,7 +106,7 @@ test('at the live check an optional field the sheet leaves empty, or an optional
 });
 
 // The writer returns null for a required field that needs a fact the profile lacks. The person is asked; the job does not stop.
-const { readProfile } = await import(`${S}watcher.mjs`);
+const { readProfile } = await import(`${S}profile.mjs`);
 const ZIP = 'What is the zip code of your primary residence?';
 function zipJob() {
   reset();

@@ -1,5 +1,5 @@
 import { sha } from './dedupe.mjs';
-import { canonical, ruleValue } from './overlay.mjs';
+import { canonical } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
 import { verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
@@ -141,6 +141,3 @@ export function approve(state, ids, { skipRest = false, now = Date.now() } = {})
 // paste is the fallback; whether X's DM link can carry the text is not verified, so none is built.
 export const handleIn = (how) => (/@([A-Za-z0-9_]{1,15})/.exec(String(how || '')) || [])[1] || null;
 export const dmLink = (handle, text) => ({ profile: `https://x.com/${handle}`, text, prefill: false, how: 'open the profile, press Message, paste the text, press Send yourself' });
-
-// What `J ask email` shows: the pending drafts, read without recording anything.
-export const addBatchPeek = (state) => pending(state);

@@ -259,9 +259,6 @@ export function splitShowable(pages, validate) {
   return { shown, setAside };
 }
 
-// How many questions wait, for the push: no mutation, the sheets as they are.
-export const waitingFactCount = (state) => collectFacts(state).flatMap(splitByOptions).length;
-
 // Records one answer for the merged question: the profile fact (when it is one) and each job's own question as an earlier answer (for
 // that job only, when its answer depends on the job), then the sheets are rebuilt. A form whose own options do not hold the answer is named: its
 // browser step maps it, it is never guessed.
