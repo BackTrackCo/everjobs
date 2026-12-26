@@ -2917,7 +2917,11 @@ const commands = {
         const e = em.emailState(s);
         return { drafts: list.map((c) => ({ id: c.id, to: c.to, subject: c.subject, text: c.text, employer: c.employer, role: c.role })), mode: em.emailConsentCurrent(s) ? 'auto' : 'ask', askMode: !e.modeAsked && !em.emailConsentCurrent(s), connector: e.connector };
       });
-      return out({ ...r, next: r.drafts.length ? (r.askMode ? 'J ask email-mode first ("Ask me each batch": J email mode ask; "Send without asking": J consent record email), then J ask email, then J email approve <ids>' : r.mode === 'auto' ? 'J email next --unattended' : 'J ask email, then J email approve <ids> --skip-rest') : 'no drafts' });
+      const review = 'J ask email. Wait for all answers (J ask email --group 0, 1, ... if grouped). Record the whole batch once: J email approve <selected ids> --skip-rest, or J email approve --skip-rest for an explicit "none".';
+      const next = r.askMode
+        ? `J ask email-mode first. ${review} After recording the selection, run J email mode ask for "Ask me each batch" or J consent record email for "Send without asking".`
+        : r.mode === 'auto' ? 'J email next --unattended' : review;
+      return out({ ...r, next: r.drafts.length ? next : 'no drafts' });
     }
     if (sub === 'mode') {
       if (rest[0] !== 'ask') return out({ error: 'email mode ask (the person picked "Ask me each batch"); "send without asking" is J consent record email' }, 2);
@@ -2928,8 +2932,9 @@ const commands = {
       return out(updateState((s) => { em.emailState(s).connector = rest[0]; return { connector: rest[0] }; }));
     }
     if (sub === 'approve') {
-      if (!rest.length) return out({ error: 'email approve <id...> [--skip-rest]' }, 2);
-      return out(updateState((s) => em.approve(s, rest, { skipRest: flags['skip-rest'] === true })));
+      const skipRest = flags['skip-rest'] === true;
+      if (!rest.length && !skipRest) return out({ error: 'email approve <id...> [--skip-rest] | email approve --skip-rest' }, 2);
+      return out(updateState((s) => em.approve(s, rest, { skipRest })));
     }
     if (sub === 'next') {
       const unattended = flags.unattended === true;
@@ -2942,7 +2947,7 @@ const commands = {
       const how = flags.drafted === true ? 'drafted' : flags.shown === true ? 'shown' : 'sent';
       return out(updateState((s) => { logRun(s, 'email', 1); return em.markSent(s, id, { messageId: messageId || null, how }); }));
     }
-    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> | next [--unattended] | sent <id> [message id]' }, 2);
+    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> [--skip-rest] | approve --skip-rest | next [--unattended] | sent <id> [message id]' }, 2);
   },
 
   // The resume, in any form: a file, a link or the text. Read once; a link is not read again unless a new one is given.

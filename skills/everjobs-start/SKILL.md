@@ -9,7 +9,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 `J` = `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (write it out in full, never a variable). Every `J` command prints JSON. Never read or edit `~/.tenjin-skills/` directly. Write temp JSON/reply files to OS temp dir, never the repo.
 
-A `J` output also says what comes next. Do its `next`, `then` or `record`, and say a `say` as printed. The guides do not repeat those steps: they give the goal, the calls that are yours, and the limits.
+Use the person's current preferences to find jobs and act only within their permission. Follow `next`, `then` and `record` from `J` within the limits below. A suggested command never grants permission. Relay `say` verbatim.
 
 <!-- gates:start -->
 ## Gates (hard, first)
@@ -37,26 +37,26 @@ A `J` output also says what comes next. Do its `next`, `then` or `record`, and s
 
 ## Who does what
 
-The person steers by talking. You keep what they want, plan the work and talk to them. Helpers read, judge and fill. Code keeps the state, the counts and the limits. Read a guide when its part comes up, not before.
+Keep preferences and consent in the main conversation. Plan the work and delegate searches, job reviews, writing and form fills. Read each guide only when its task comes up.
 
 | When | Guide |
 | --- | --- |
 | `J start status` lists something `missing`, the first pick waits, or the card after it is due | [setup](references/setup.md) |
-| They have job skills or notes of their own to bring | [import](references/import.md) |
-| They say what they want, at setup or any time later | [preferences](references/preferences.md) |
+| They want to import job skills or notes | [import](references/import.md) |
+| They set or change a preference | [preferences](references/preferences.md) |
 | An output has `ask: "money"` or `moneyAsk`, or they ask about paid extras | [money](references/money.md) |
 | `search_plan`, `search_due`, `review_due`, `judgeWaits`, `post_review`, `employer_page`, or they paste a job link | [search](references/search.md) |
 | `prepare_due`, a form needs an answer, or a writing sample comes up | [prepare](references/prepare.md) |
-| A job is ready to approve, fill, open or send, or they want you to send on your own | [apply](references/apply.md) |
+| Opening, reviewing, filling or sending applications, including automatic submission | [apply](references/apply.md) |
 | A referral comes up | [referrals](references/referrals.md) |
-| They want people to write to, or an intro email is due | [contacts](references/contacts.md) |
+| Finding contacts or sending intro emails | [contacts](references/contacts.md) |
 | `events_due` | [events](references/events.md) |
 
 `find.md`, `slice.md`, `posts.md` and `page.md` are the helpers' own guides.
 
 ## The round
 
-On a wake or a request, run `J work --commit` (`--unattended` on a wake) and do what the gate of each item says (`gates` holds the text). Say `hint` in one line. `J watch` is always the last call.
+On a request or a wake, run `J work --commit`. Add `--unattended` on a wake. Follow each item's instructions in `gates`. Summarize `hint` in one line. Finish with `J watch`.
 
 - Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Have the reader assess every stored job before you skip it, even if the title looks wrong. Rewrite a refused ingest file, never `sed` it.
 - **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
@@ -66,10 +66,10 @@ On a wake or a request, run `J work --commit` (`--unattended` on a wake) and do 
 
 ## Asking
 
-- A choice goes through AskUserQuestion with exactly what `J ask <kind>` prints, never a list in prose. You build only two yourself, in the same shape: the offer to bring their setup, and a question about a rule. That is 1 to 4 questions for one moment, each with 2 to 4 short options and a line under each, your default first with "(Recommended)", and no option that names the tool's own free text.
-- A name, a number, a place, pay and demographic answers are plain questions, with your guess in the text when you have one.
-- A form fact and an approval never share a call.
-- Never in an unattended turn: hold the job, notify, and ask when they are back.
+- For choices, pass the questions from `J ask <kind>` unchanged to AskUserQuestion. Only the import offer and rule clarifications need custom questions. Group 1 to 4 related questions, each with 2 to 4 short options and a description per option. Put the default first with "(Recommended)". The tool provides free text.
+- Ask for names, numbers, locations and pay in plain text. For demographics, follow [prepare](references/prepare.md).
+- Ask for missing facts separately from approval.
+- In unattended runs, hold the job, notify the person and ask when they return.
 
 ## Data
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When you review intro emails, you can choose none. Drafts you leave unchecked stay skipped even if you turn on automatic sending later.
 - Say what you want in your own words, at any time. When your words can be read two ways, everjobs asks. When it cannot do what you want, it says so and names the closest thing it can do.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.

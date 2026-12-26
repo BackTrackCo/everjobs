@@ -7,7 +7,7 @@ Goal: enough good jobs for this round, with no search wasted. You plan, finders 
 1. Judge what already waits (Slices, below).
 2. Read `J search facts`: the note, the person, `need`, `history`, the paid tools with prices, what the free sources still hold. In `history`, `new` counts jobs, `posts` counts posts that went to the post review, and `fromPosts` the jobs made from them.
 3. While `need.need` is above 0, run a wave of finders, judge what they stored, and read the facts again.
-4. Stop at a need of 0, or when a wave finds little that is new (say, less than half of the wave before). End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
+4. Stop when the need is met or another wave is unlikely to find new matches. End with `J search round --done [--waves <n>]`: until then the round counts as open, and the next wake goes on from `history`.
 
 `need.need` is their number for the round (`need.sizeFrom` says where it comes from) less the good jobs that already wait. With `sizeFrom: "all"` there is no number: plan wide, and stop when searches find nothing new.
 
@@ -35,11 +35,11 @@ Give a finder one or two lines: what to run, and the path of the file you wrote.
 
 One finder runs `J freelance read`, which covers We Work Remotely and Himalayas, so never pay to search those. With `only`, skip board sweeps and searches for permanent roles, and stop on a low yield even with a need left.
 
-- **JSearch:** 2 or 3 role words and one contract word; the place goes in `"jobs in <city>"`, `remote` or `country`.
+- **JSearch:** keep the role and contract terms short; the place goes in `"jobs in <city>"`, `remote` or `country`.
 - **Exa:** name the hosts that hold open contract work in their field, or no host for smaller sites. Leave out the three board hosts, Reddit and `upwork.com`.
-- **Upwork:** one or two searches a round, 2 or 3 skill words.
-- **X:** one or two a round, better for design and product than for backend: `"looking for" (freelance OR contractor) "product designer"`. A query such as `hiring <skill> contractor` finds little, and so do LinkedIn posts.
-- **Hacker News:** one entry of two words, `"contract designer"`.
+- **Upwork:** the cost estimate assumes one or two searches per round. Search by skill.
+- **X:** keep to one or two searches per round. Use a client request such as `"looking for" (freelance OR contractor) "product designer"`. A query such as `hiring <skill> contractor` finds little, and so do LinkedIn posts.
+- **Hacker News:** combine the role and contract term in one query, such as `"contract designer"`.
 
 ## Helpers
 

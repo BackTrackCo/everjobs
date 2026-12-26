@@ -1,11 +1,8 @@
 # What the person wants
 
-They tell you what they want in their own words, at setup and any time later. You keep it up to date. Each wish has one place below: change that place, keep the rest, and say in one line what you changed.
+Keep each preference in one place. Preserve the person's words and how strongly they feel. A preference can guide a choice without setting a hard limit.
 
-- Read what they mean. No phrase stands for a setting, and you never save a limit, a score or a category they did not give.
-- Their words fit two places, or can be read two ways: ask before you save.
-- Everjobs cannot do it: say so, name the closest thing it can do, and ask if they want that. Never save a wish that nothing will act on.
-- They take something back: remove it and write nothing in its place.
+Update only what changed, remove anything they withdrew and briefly confirm the change. If the meaning or scope is unclear, ask before saving. If everjobs cannot honor a request, explain what it can do and wait for their choice.
 
 | What they tell you | Where it lives |
 | --- | --- |
@@ -21,13 +18,13 @@ They tell you what they want in their own words, at setup and any time later. Yo
 | Quiet hours, no pushes, days until a referral follow-up, days of events | `J rules add`: `notify_quiet_hours`, `notify_off`, `referral_delay_days`, `events_window_days` |
 | Paid extras, hiring managers, events | [money.md](money.md), [contacts.md](contacts.md), [events.md](events.md) |
 
-A pause is not a wish to save (SKILL.md, "The round"). A word about one application is for that job only.
+For a pause, see SKILL.md, "The round".
 
 ## The note
 
 One short text in their words, 200 words at most. The check reads it with every job, and the writer reads it with every form that asks about pay. `J prefs show` prints it, `J prefs history` the old ones. `J prefs set --file <file>` saves the whole new text and keeps the old one with its date. Add `--wants same` only when no want changed, else the waiting jobs are read again.
 
-- Rewrite it whole when they say what they want, refuse a job with a reason, or approve jobs. Do not add line after line.
+- When their feedback changes a preference, revise the relevant part of the note. Keep exceptions with the rule they qualify. A decision about one job applies only to that job unless they say otherwise.
 - **Pay** stays in their words, with the currency code, base or total, and the lowest they take if they said it. Read the currency from their words and what you know of them ("$150k" from a person in the US who looks there is USD), say which one you took, and ask only when it is unclear.
 - **A kind of job to hold for their yes** ("hold companies over 50 people for me") is a line that tells the check to add a hold warning to those jobs. It never lowers a score.
 - For a person who works only remote, say where they can work from.

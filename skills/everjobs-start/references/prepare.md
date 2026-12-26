@@ -19,7 +19,7 @@ It runs in every apply mode, best jobs first, in sets of 8: a new one starts whe
 - **Pay they want** lives in the note and nowhere else. The writer reads the whole note with the posting and gives the answer for this form with its reason; the yes card shows both. An optional pay field stays blank. When the note gives no pay to ask for, or only a minimum, they are asked once for all forms. On `payAgain`, the note or the posting changed: do what it says.
 - **What they earn or earned,** and any other question about pay, is asked for each job. Never work it out from what they want.
 - **"Referred by"** comes only from this company's referral, and **"how did you hear about us"** from where the job was found.
-- **Demographic questions** take only their own words, in one plain question: `J eeo question --key <job>`. With `saved: true`, first match the saved words to this form's options (`J eeo answer`), and ask only for what they do not cover (`J eeo add`). An optional one can stay empty (`J eeo skip`).
+- **Demographics** require the person's own words. Never suggest or infer an answer. Ask in plain text with `J eeo question --key <job>`. With `saved: true`, first match the saved words to this form's options (`J eeo answer`), and ask only for what they do not cover (`J eeo add`). An optional one can stay empty (`J eeo skip`).
 
 ## Asking for form answers
 
