@@ -1,4 +1,5 @@
 import { graph } from './graph.mjs';
+import { filledCheck } from './fillonly.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
@@ -32,6 +33,7 @@ export const GATES = {
   email_due: 'Intro emails to addresses the poster published. Attended: follow references/contacts.md, "Intros and email" (the mode, the batch rule and the approval for each mode). Then `J email next` (add --unattended under the email consent) and send only what it hands out; `J email sent <id>` after each.',
   fill_ready: 'Filled and waiting. Do not submit unless the person picks "Submit it now" in `J ask approval --key <key>`; then run `J approve <key> --submit-now` and follow its `next`. "I\'ll submit in Chrome": the person checks the open tab, presses submit and says so; then `J submitted <key>`. "Not this one": `J approve <key> --withdraw --skip "<reason>"` (one call; while the form is being sent it refuses, so skip it after the result is in).',
   fill_ready_captcha: 'Filled and waiting: a bot check stopped it after the fill, so the skill does not submit it (`J ask approval` and `J approve --submit-now` refuse). Tell the person in plain words that the form is filled in an open tab in Chrome, and that they finish the check there and press submit. When they say they submitted it: `J submitted <key>`. If the tab is gone: `J stop <key> --kind captcha`, then its page opens for them (`J open <key>`). Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
+  fill_ready_email_code: 'Only the person can finish this application. Ask them to enter the verification code in the open Chrome tab and submit there only if still needed. Never ask for the code or submit it yourself. When they confirm it went through, run `J submitted <key>`. If the tab is gone and they confirm it did not go through, run `J stop <key> --kind email_code`.',
   fill_ready_referral: 'Filled and waiting, and the person waits for a referral at this company, so the skill does not submit it: `J ask approval` and `J approve --submit-now` refuse. Give the person two choices. Submit it themselves: they check the open tab, press submit and say so; then `J submitted <key>`. Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
   employer_page: 'The browser stopped at this job\'s own link, or it has none off the deny list. One Haiku subagent for each 5 of these items: find a page where this same job, still open, can be applied to with no sign-in or account, never on a deny-listed site. A posting on a hiring system is itself the place to apply. If you find no such page, run `J route --page <key>` once: when paid sources are on it prints links from a paid search. Check those links the same way. Write {need:"careers_page", jobKey, status:"fulfilled", applyUrl, reason} (applyUrl null when you found none), then `J ingest <file>`. Use only web search and web fetch, never a browser tool.',
   search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again only while the need is above 0. Then run `J search round --done`.',
@@ -352,7 +354,8 @@ const PARK_NEXT = {
   fill_problem: 'look at the filled form with the person, then J unpark <key> or skip it',
   sent_unknown: 'it passed its last check and no result came back, so nobody knows if it went out. Ask the person to look for the employer\'s confirmation email or the tab in Chrome. It went out: J submitted <key>. It did not: J unpark <key>, and it can be sent again',
 };
-export const parkNext = (reasons, key) => {
+export const parkNext = (reasons, key, codePending = false) => {
+  if (codePending) return `The application may have gone through. Ask the person to enter the verification code in the open Chrome tab and submit there only if still needed. Never ask for the code or submit it yourself. On confirmation run J submitted ${key}. Only if they confirm it did not go through, run J unpark ${key}.`;
   const steps = [...new Set(reasons.map((r) => PARK_NEXT[r] || `tell the person what stopped it (${plainReason(r)}), then J unpark <key> once it is resolved`))];
   return `${steps.join('; ')}; ${SKIP_STEP}`.replaceAll('<key>', key);
 };
@@ -387,7 +390,7 @@ function jobItems(state, overlay, now, profile) {
       continue;
     }
     if (parkedNow(j, profile, overlay)) {
-      inventory.push({ key: j.key, title: j.title, company: j.company, parked: j.parked.reasons, next: parkNext(parkReasons(j, profile, overlay), j.key) });
+      inventory.push({ key: j.key, title: j.title, company: j.company, parked: j.parked.reasons, next: parkNext(parkReasons(j, profile, overlay), j.key, j.parked.codePending) });
       continue;
     }
     // A job the writer stopped waits for the person's word: `J retry` writes it again.
@@ -397,8 +400,8 @@ function jobItems(state, overlay, now, profile) {
     }
     if (j.fillReady) {
       add(j, 'fill_ready');
-      // After a bot check, or while the referral is pending, the skill does not submit it, so the item names only the person's own choices.
-      if (j.fillReady.captcha) items[items.length - 1].gate = GATES.fill_ready_captcha;
+      const check = filledCheck(j);
+      if (check) items[items.length - 1].gate = GATES[`fill_ready_${check.why}`];
       else if (referralHeld(j, profile, overlay, { submitNow: true })) items[items.length - 1].gate = GATES.fill_ready_referral;
       continue;
     }
@@ -569,7 +572,8 @@ export function waitingSetRaw(state) {
   if (factGroups.length) w[`facts:${factGroups.length}`] = sha(canonical(factGroups.map((g) => [g.id, g.jobs.map((x) => x.key)]))).slice(0, 10);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
-    if (j.fillReady) w[`fill:${j.key}`] = `${j.fillReady.at}|${j.company}`;
+    if (j.parked?.codePending) w[`park:${j.key}`] = `${j.unknownSend}|email_code|${j.company}`;
+    else if (j.fillReady) w[`fill:${j.key}`] = `${j.fillReady.at}|${j.company}`;
     else if (j.parked && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && inFactGroup.has(j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
     else if (j.status === 'apply_ready' && !state.approvals[j.key] && j.employerPosting && !j.fillOnly && !['fill_only', 'open_only'].includes(mode) && !String(mode || '').startsWith('auto') && !referralHeld(j, profile, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
   }
@@ -591,7 +595,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'a verification code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
@@ -611,11 +615,21 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const pickKey = fresh.find((k) => k.startsWith('pick:'));
   if (pickKey) return { line: pickPush(Number(pickKey.slice(5))), next: { ...state.notified, [pickKey]: w[pickKey] } };
   const yes = fresh.filter((k) => k.startsWith('yes:')).length;
-  const fills = fresh.filter((k) => k.startsWith('fill:'));
-  const checks = fills.filter((k) => ((state.jobs[k.slice(5)] || {}).fillReady || {}).captcha).length;
-  const filled = fills.length - checks;
+  // Verification can interrupt a fill or follow a possible send. Give the person one prompt either way.
+  const codes = [];
+  const stops = [];
+  let filled = 0;
+  let checks = 0;
+  for (const k of fresh) {
+    if (!k.startsWith('fill:') && !k.startsWith('park:')) continue;
+    const job = state.jobs[k.slice(5)];
+    const check = filledCheck(job);
+    if (check?.why === 'email_code') codes.push(job.company);
+    else if (check) checks++;
+    else if (job.fillReady) filled++;
+    else stops.push(k);
+  }
   const mails = fresh.filter((k) => k.startsWith('email:'));
-  const stops = fresh.filter((k) => k.startsWith('park:'));
   const held = fresh.filter((k) => k.startsWith('held:')).map((k) => { const [, r, ...d] = k.split(':'); return plainHeld(r, d.join(':')); });
   const questions = fresh.filter((k) => k.startsWith('facts:'));
   const referrals = fresh.filter((k) => k.startsWith('referral:'));
@@ -624,6 +638,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const updates = fresh.filter((k) => k.startsWith('update:'));
   const parts = [];
   if (fresh.includes('sending')) parts.push(`sending is paused: the application to ${state.sendPause.company} went out and I can't tell what was in it`);
+  if (codes.length) parts.push(codes.length === 1 ? `Enter the verification code for ${codes[0]} in the open Chrome tab and tell me the outcome` : `Finish verification for ${codes.length} applications in their open Chrome tabs and tell me the outcomes`);
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
   if (checks) parts.push(`${checks} filled, then stopped by a bot check: finish it in Chrome and press submit`);
   if (yes) parts.push(`${yes} application${yes > 1 ? 's wait' : ' waits'} for your yes`);
