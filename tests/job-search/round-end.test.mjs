@@ -73,9 +73,9 @@ test('batch close works in both modes', () => {
 test('a stale batch (two hours with no activity) counts as closed, and the next work call cleans it up', () => {
   setup();
   open('unattended');
-  ago(b.STALE_MS - 60000);
+  ago(2 * 3600000 - 60000);
   assert.equal(b.isActive(), true);
-  ago(b.STALE_MS + 60000);
+  ago(2 * 3600000 + 60000);
   assert.equal(b.isActive(), false);
   assert.equal(b.isStale(), true);
   assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0, 'a stale batch no longer blocks a limit change');

@@ -85,11 +85,11 @@ test('the frequency sets when search_due comes up', () => {
     s.routed.lastSearchAt = at(hoursAgo);
     return work.buildWorkList(s, empty, NOW, { ...profile, frequency: freq, sweepHour: 0 }).items.some((i) => i.reason === 'search_due');
   };
-  assert.equal(due('daily', 10), false);
+  assert.equal(due('daily', 19), false);
   assert.equal(due('daily', 21), true);
-  assert.equal(due('twice_daily', 6), false);
+  assert.equal(due('twice_daily', 9), false);
   assert.equal(due('twice_daily', 10.5), true);
-  assert.equal(due('weekly', 30), false);
+  assert.equal(due('weekly', 24 * 5.5), false);
   assert.equal(due('weekly', 24 * 6.9), true);
   assert.equal(due(undefined, 21), true, 'daily by default');
   assert.equal(runJobs(home, ['frequency', 'set', 'banana']).code, 2);
