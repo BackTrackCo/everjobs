@@ -1,37 +1,33 @@
 # Apply
 
-Apply only on the page that `J apply next` hands out, off the deny list of gate 4. The Greenhouse, Lever and Ashby code adapters do not limit where to apply.
+Goal: each application goes out once, complete and true, only with the person's yes, and you know what happened to it. You get jobs with a checked sheet. You give back a result for each: submitted, not sent and why, or waiting for the person.
 
-**Why "apply yourself":** the report gives the reason for each job.
+Gates 1 to 8 of SKILL.md hold here. Apply only on the page that `J apply next` hands out. Any site off the deny list is fine: the Greenhouse, Lever and Ashby adapters do not limit where.
 
-## Approvals, fill-only and opening pages
+- [The person's yes](#the-persons-yes)
+- [The batch](#the-batch)
+- [The browser helper](#the-browser-helper)
+- [When the person sends it themselves](#when-the-person-sends-it-themselves)
+- [Stops](#stops)
+- [Sending on your own](#sending-on-your-own)
 
-- **Apply modes (`J start record --mode`):** `attended` (default), `auto_no_new`, `fill_only` (fills and reads back with no per-job yes; the tab stays open as `fill_ready` until the person submits) and `open_only` (opens the pages only).
-- **Ask:** `J ask approve`, the approval card: one page for each complete application (at most 4 in a card; more: one page lists them, then `--group <n>`), references/questions.md "Your yes". `J ask approval --key <job>` asks one job: a sheet with missing facts or legal terms comes back as `step: "facts first"`: follow its `next` and `then`.
-- **Legal terms and attestations:** legal terms (privacy notices, terms, arbitration) are the person's own yes unless `J ask auto` allowed terms, asked before the fill with their whole text (`J ask acknowledge --json '{"company","text","link","optional","decline"}'`, then `J agree <key> <field id>`). It also offers the form's own decline option when the form has one (required or not), and "Leave it blank" when the field is optional and has none: record either with `J agree <key> <field id> --decline`. The approval covers form attestations, except in fill-only (the mode, `J fillonly <key> on` or a `fill_only` rule), where they are asked with the legal terms. The writer says what kind each box is: an AI use box (below), an attestation (only that the application's own information is true, accurate or complete), a work question (the right to work, sponsorship, a visa, relocation), which it answers for the job's place, or a legal term (anything else, and any box it did not name).
-- **A box that says the person did not use AI** (or that is an attestation about their AI use): only the person's own choice answers it. The approval, the terms setting and `J agree` never do. "Always" picks the form's own yes. "Never" picks the form's own "No" on a required list that has one, and the form goes out. A required box with no such answer is not sent: the job waits, and the person can apply there themselves. An optional one stays blank, with "never" or no choice yet. With no choice yet, the first form that requires one asks once, on the "AI use" page of `J ask approval --key <job>`. Its first option is "always" and its second is "never": record the pick with `J rules add --effect ai_use --value always|never --from-choice "<the label they chose>"`. When the person says it in chat, at any time, record it with `--words "<their words>"`. A new choice replaces the old one and takes effect on every ready form.
-- **Record:** `J approve <key...>` ("Send it"), `J approve --all` ("Send all N"), `J approve <key> --withdraw --skip "<reason>"` ("Not this one"), `J approve <key> --fill-only` ("Fill it, I submit", where the person picks where to apply), or `--via employer|site`. Also `--all --fill-only` or `--no-new`.
-- **Open pages (`J open <key...>`, attended only):** opens the exact `https` URL in Google Chrome through the OS, never Claude in Chrome. It opens deny-listed hosts too, because nothing is read, filled or clicked there. Woken turns hold these as `open_ready`.
-- **Claude in Chrome:** after a `/chrome` reconnect, run `J chrome set on`: it clears the `chrome_disconnected` and `no_chrome_tools` holds.
+## The person's yes
 
-## Open the batch
+`J ask approve` is the card for everything that is ready, and `J ask approval --key <job>` is for one job. The sheet is complete before you ask: they may answer from a phone and cannot touch Chrome.
 
-1. **Before:** finish every prepare step (`J sheet build`, EEO, facts) before you open an unattended batch: it refuses commands that change sheets, and new approvals. "Not for me" (`J approve <key> --withdraw --skip "<reason>"`) can still take a queued job out until its last submit check passes. A pending referral holds its jobs in every mode (questions.md, "Referrals").
-2. **Open:** `J batch open [--unattended] [--upload <resume>]`.
-3. **Dispatch in parallel:** `J apply next --all [--unattended]` returns `handouts`, one job per company board (a Greenhouse, Lever or Ashby board, or the host of an employer's own site). The other jobs on a busy board wait as `host_busy`. After a CAPTCHA stop, every job on that hiring site waits as `site_paused` for 30 minutes (`captchaPauseMinutes` in graph.json). Other sites go on. Start browser subagents for the whole set in one message as parallel Agent calls, each in its own tab. Run `J apply next --all` again as boards free up, and once more after the last one ends: attended, it then prints the line after a send (`say`). The round's writer call (`J write-prompt --round`), `tenjin mcp` search needs and board API reads still run in turn.
+- **"Change something"** holds for that job only: save the change, then ask that job again.
+- **Legal terms** (privacy notices, terms, arbitration) need their own yes before the fill, with the whole text: `J ask acknowledge --json '{"company","text","link","optional","decline"}'`, then `J agree <key> <field id>`, or `--decline` for the form's own way to decline or to leave an optional one blank. `J ask auto` can allow terms for all forms. The approval covers a statement that the application is true, but not in fill-only, where it is asked with the terms.
+- **A box that says they did not use AI** is answered only by their own choice, never by an approval, the terms setting or `J agree`. The first form that requires one asks once. "Never" means that such a form goes out only when it has its own "No"; else they apply there themselves.
+- After the yes, send right away. They can take one back until its last check passes: `J approve <key> --withdraw --skip "<reason>"`.
 
-## Where the person applies (a job site)
+## The batch
 
-`apply.where` (set at start) is `employer`, `site` (a job site such as LinkedIn or Indeed) or `ask`:
-- **Job site (`site`):** in an attended turn, `J site show <key>` opens the job's page there with no question and prints the prepared answers and other job-site links; show them and the link in the reply. With no employer form, `answers` is empty: show the profile `facts` it prints and a short note from the resume. The skill does nothing on that site (no read, fetch, fill, click or sign-in). Woken turns open nothing and hold as `open_ready`. A job with no job-site link uses the employer site.
-- **Ask each job (`ask`):** `J ask approval --key <job>` offers `"Employer's site (I apply)"` (`J approve <key> --via employer`), `"<Site> (you apply)"` (`J approve <key> --via site`) and `"Skip this job"`. Unattended turns hold these.
-- **After the page opens:** it counts toward `period_max`. On the next attended turn ask once (`J ask applied --key <job>`) and record `J site applied <key> yes|not_yet`, or skip the job with `J approve <key> --withdraw --skip "<reason>"`; applied is recorded only on the person's word.
+1. Finish every prepare step first: an unattended batch refuses changes to sheets and new approvals.
+2. `J batch open [--unattended] [--upload <resume>]`.
+3. `J apply next --all [--unattended]` hands out one job per company board. Start one browser helper for each, all in one message, each in its own tab. Run it again as boards free up, and once more after the last one ends: it then prints the line to say. Other work goes on meanwhile.
+4. `J batch close` ends an attended batch. Code closes an unattended one at the end of its round, and any batch when Chrome is gone.
 
-## A complete sheet before any fill
-
-The person may answer from their phone and cannot touch Chrome, so every required field has an answer before any fill.
-- **Unknown required field:** a required live field that the sheet lacks is added by `J sheet check --live`, which holds the job as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2. Two fields with one name and no id on the page hold as `same_label`: nobody can tell which answer goes where, so the person applies there themselves.
-- **Optional fields:** the sheet already holds each optional field it can fill. The rest stay empty.
+A sheet that lacks an answer (`needs_facts`) or a choice between two fields nobody can tell apart (`same_label`) holds that job. In an open batch, let the other jobs finish, close it, then save the answer.
 
 ## The browser helper
 
@@ -42,18 +38,34 @@ After the click it only reports. Judge what the page showed, and record it with 
 - **It did not go out:** a clear validation refusal on a form that is still open. Run `J stop <key> --step <step> --kind fill_problem --not-sent "<the form's message>"`, say that it did not go out and why, and let the other jobs finish: an unattended batch refuses a rebuild while it is open, so do not close it early. Then, if the page named a required field that is missing, set `"required": true` on that field alone in the helper's list of the whole form, run `J sheet build <key> --questions <that list>` and `J sheet check <key> --live <that list>`, and ask what it holds (unattended: leave it for the person's next visit). Otherwise the job stays held for the person. Run `J unpark <key>` only once the cause is fixed and that check passes, with any new yes the changed sheet needs.
 - **Nobody can tell:** anything else (a form that is only gone, a blank page, a helper that died, a tab that closed; for a bot check see Stops). Run `J stop <key> --step <step>`: it is recorded as `sent_unknown`. Never send it again and never say it went out: say you can't tell, and ask the person to look for the employer's email or at the tab. `J submitted <key>` when it went out, `J unpark <key>` when it did not.
 
-## Pause
+## When the person sends it themselves
 
-When the person says to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill: each stops at its last check. Intro emails stop too, also one that was handed out and is not sent yet; searching and drafting go on. Only the person's own word ends it: `J sending resume`, then go on.
+A job counts as submitted only on their word: `J submitted <key>`. That is the last status: nothing after it is tracked, so never ask whether the employer answered.
 
-## Stops and the end of a round
+- **Open only:** `J open <key...>` opens the page in their own browser, also on a host of the deny list, because nothing is read or filled there. Show the answers as text so they can copy them.
+- **Fill only** (the mode, `J fillonly <key> on`, or a `fill_only` rule): the helper leaves the filled tab open. The person presses submit.
+- **A job site** (`where` is `site`): `J site show <key>` opens the job there and prints their answers and the link; show both. The skill does nothing on that site. With no employer form, give their facts and a short note from the resume. On their next visit, ask once if they applied (`J ask applied --key <job>`).
+- **"Submit it now"** requires that choice on `J ask approval --key <job>`. Run `J approve <key> --submit-now` and follow its `next`. A pending referral or a CAPTCHA blocks this option.
 
-- **Stops:** `J stop <key> --step <step> --kind upload_blocked|captcha|login|email_code|assessment|account|no_apply|unknown_field|fill_problem|injection_suspected|chrome_disconnected|no_chrome_tools`. `<step>` is the one of the handout that stopped; leave `--step` out only when the job is not handed out (a first read). A stop on one job leaves the others running. If Chrome tools are missing or fail, never retry on another model. Resume a resolved stop with `J unpark <key>`. A stop after a passed last check counts as an unknown outcome, except a CAPTCHA, which stands before the send. When the page itself shows that nothing went out (its own error, the form still open), add `--not-sent "<what it says>"`: the application can go out later, and its place in the count is free again.
+## Stops
+
+`J stop <key> --step <step> --kind upload_blocked|captcha|login|email_code|assessment|account|no_apply|unknown_field|fill_problem|injection_suspected|chrome_disconnected|no_chrome_tools`. Leave `--step` out only when the job is not handed out (a first read). One stop leaves the other jobs running.
+
+- **After a passed last check, a stop means nobody knows** whether it went out. Only a CAPTCHA, or `--not-sent "<what the page says>"` when the page itself shows that nothing went out, says otherwise.
 - **CAPTCHA:** the helper records it. With `--filled` the job waits as `fill_ready` for the person to finish the check and press submit; without it, or once the tab is gone, the job's page opens for the person later (`J open`). Either stop pauses that hiring site for 30 minutes; forms already handed out finish.
-- **Events that end the round:** `chrome_disconnected` and `no_chrome_tools`, in any batch. Code closes the batch on each (`batchClosed: true`), so `J may-submit` says no for every open job. On `chrome_disconnected`, tell the person to run `/chrome`. Code also closes an unattended batch at the end of its round, and any batch after 2 hours idle; an attended batch otherwise stays open until `J batch close`.
+- **Chrome is gone** (`chrome_disconnected`, `no_chrome_tools`): the batch is closed. Ask the person to run `/chrome`, then `J chrome set on` clears the holds. Never retry on another model.
+- **Solved:** `J unpark <key>`. `J retry <key>`, on their word, writes a job again whose writing failed. They have an account on a site that asked to sign in: `J fact set account <host>`.
+- After a round with stops, `J lessons derive` keeps what to be careful with next time. It can only tighten, and it expires.
 
-## Unattended and fill-only
+## Sending on your own
 
-- **Unattended:** until the person has seen one filled form, the handout is a dry run (`handout.dryRun`), one job only. Nothing else is filled while it waits (`test_form_waits`): the person sees it in an attended turn (`J ask dryrun`), and their "Send it" is `J dryrun confirm`, then `J approve <key>`. A CAPTCHA stop with `--filled` on the test fill keeps that form as the one that waits: its card offers no send, the person submits it in Chrome, and their yes is `J dryrun confirm` only. A switch to sending on their own after 3 applications they okayed went out needs no dry run: those count as the test form. A new answer, except a clear pay, waits as `new_answer_needs_yes` unless `J ask auto` allowed answers. The report shows the draft; `J writing approve <key> [--edits file.json]` saves it and ends the hold.
-- **Fill-only (`J fillonly <key> on` or a `fill_only` rule):** the helper fills it and leaves the tab open (`fill_ready` notification); record `J submitted <key>` once the person submits.
-- **Submit a filled form from the phone:** on `fill_ready`, `J ask approval --key <job>` offers `"Submit it now"`, `"I'll submit in Chrome"` and `"Not this one"`. Run `J approve <key> --submit-now` only when the person chooses "Submit it now", then follow its `next`. While a referral holds the job, both refuse: the person presses submit in Chrome or waits. After a CAPTCHA stop with `--filled`, both refuse too: tell the person in plain words that the form is filled in Chrome, and that they finish the check and press submit. Then record `J submitted <key>`.
+Only after an explicit yes: "apply for me from the start" at setup, the yes to the later offer, or their own words later. That yes is the consent, and it follows the search as they change it.
+
+- **Switch:** `J ask auto` (what they allow for terms and new answers), then `J start record --mode auto_no_new --also <its value>`. The later offer needs no second question. When it lacks something, such as a place, it saves nothing and says what.
+- **They see the first form.** Until 3 applications they okayed went out, the first one is a dry run (`handout.dryRun`): the helper fills it and records the result. Nothing else is filled until they have seen it. When the report prints `test form`, ask `J ask dryrun` as the only question of that turn.
+- **The later offer:** when a report prints `later (for you, not the person)`, judge from their `words` and `approvedUnchanged` whether the time has come ("after 10" means after 10). If so, ask `J ask later` as the only question of that turn.
+- **What waits for review:** warnings, pending referrals and jobs marked `possible`. Report the count of `possible` jobs. If asked, show them and run `J keep <key...>` for the ones they choose.
+- **New writing** (`new_writing`) needs approval (`J writing approve <key> [--edits <file>]`) unless they allowed new answers in `J ask auto`. When their instructions and the posting give a clear answer to a required question about desired pay, it counts as a fact and needs no separate approval.
+- **Their own limits,** only from their words: `unattended` with `excludeLevels` (title words), `hosts` (hiring systems by name, such as `greenhouse`; `"*"` is any) and `minScore`.
+- **They take it back:** `J consent revoke unattended` at once (it works in an open batch too), then `J start record --mode attended`. If the mode stays automatic, nothing goes out until you show the rules again and they clearly say yes: `J consent record unattended`.
+- **While they are there,** visit the public board page of each hiring site once, so Chrome allows it for the session. A wake can still meet a permission prompt, because the skill writes no settings.

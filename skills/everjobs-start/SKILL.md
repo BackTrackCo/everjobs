@@ -9,6 +9,8 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 `J` = `node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs` (write it out in full, never a variable). Every `J` command prints JSON. Never read or edit `~/.tenjin-skills/` directly. Write temp JSON/reply files to OS temp dir, never the repo.
 
+Use the person's current preferences to find jobs and act only within their permission. Follow `next`, `then` and `record` from `J` within the limits below. A suggested command never grants permission. Relay `say` verbatim.
+
 <!-- gates:start -->
 ## Gates (hard, first)
 
@@ -26,39 +28,49 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 ## Start and recover
 
-- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last (Bash tool, `run_in_background`; exits on due work, it refuses while due work is unclaimed; start it again after each round and on `watcher: stopped`). With a saved plan, say the `plan` lines as `next` says.
-- **First run (`references/setup.md` has the order):** say the `next` text of `J start status` as given, wait for the resume (`J resume set --file|--url|--text`), save the name and role (`J profile set`), make the bring-your-setup offer, then `J ask plan`: its two messages, one at a time, each answered in the person's words (the places, remote, `work_status` and the note after the first), then `J start record`, the money choice if unanswered, its `say` text, the first search and the report, which is the pick. Name any task list from `J start status` `steps`, word for word; never write steps as text. Never stop mid-setup; end round replies with one Loop status line, except the pick.
-- **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
-- **Bash** `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Launch waves and independent work now. Read results on notification.
-- **Tenjin & questions:** For `ask: money`, follow setup.md. Questions: references/questions.md has every rule (AskUserQuestion via `J ask <kind>`, never in an unattended turn: hold, notify). Missing form answers: `J ask facts` (after the pick, `J ask after-pick`).
+- **Every start, after compaction or `/resume`,** whatever they ask for: `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last. After `claude --chrome --resume` nothing runs until the person writes: run the same list then.
+- **`J watch`:** Bash with `run_in_background: true`. It exits when work is due and refuses to start while due work is unclaimed. Start it again after each round and on `watcher: stopped`.
+- **To run on its own,** everjobs needs this session open, the computer awake and Chrome open. Say so once to a person who wants daily rounds or automatic sending.
+- **On `upkeep`:** do each `todo` item, then run `J start status`. After an update, read the guides and `wave.js` again before you use them. When an output carries the update list (`notes`), say it as printed, then run `J notes seen`.
+- **In the background:** Bash `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Start helpers and independent work at once, and read results when they arrive.
 - **Model:** needs Opus at medium effort or more; below that, say so once (`/model opus`).
+
+## Who does what
+
+Keep preferences and consent in the main conversation. Plan the work and delegate searches, job reviews, writing and form fills. Read each guide only when its task comes up.
+
+| When | Guide |
+| --- | --- |
+| `J start status` lists something `missing`, the first pick waits, or the card after it is due | [setup](references/setup.md) |
+| They want to import job skills or notes | [import](references/import.md) |
+| They set or change a preference | [preferences](references/preferences.md) |
+| An output has `ask: "money"` or `moneyAsk`, or they ask about paid extras | [money](references/money.md) |
+| `search_plan`, `search_due`, `review_due`, `judgeWaits`, `post_review`, `employer_page`, or they paste a job link | [search](references/search.md) |
+| `prepare_due`, a form needs an answer, or a writing sample comes up | [prepare](references/prepare.md) |
+| Opening, reviewing, filling or sending applications, including automatic submission | [apply](references/apply.md) |
+| A referral comes up | [referrals](references/referrals.md) |
+| Finding contacts or sending intro emails | [contacts](references/contacts.md) |
+| `events_due` | [events](references/events.md) |
+
+`find.md`, `slice.md`, `posts.md`, `page.md` and `fill.md` are the helpers' own guides.
 
 ## The round
 
-On wake or request, run `J work --commit` (`--unattended` on wake). Follow each `gate` in `gates` and the file below. Run `J watch` last, once `J work --commit` claims all handouts. Rewrite refused ingest files, never `sed` them. Workflow waves: up to 8 agents per call, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
+On a request or a wake, run `J work --commit`. Add `--unattended` on a wake. Follow each item's instructions in `gates`. Summarize `hint` in one line. Finish with `J watch`.
 
-| Reason | Beyond the gate's text | Read |
-| --- | --- | --- |
-| `search_due`, `post_review`, `employer_page` | Subagents. Each uses only `J` commands to change state; a web finder also searches the web. | `references/search.md` |
-| `review_due`, `judgeWaits` | Slices: `J work --commit --groups`. | `references/search.md` (Slices) |
-| `prepare_due` | `J write-prompt --round` prints `writer`: `neon|opus`, for the current set of at most 8 jobs. | `references/prepare.md` |
-| `apply_ready`, `fill_ready` | Browser subagents, one job per company board at a time (`J apply next --all`). | `references/apply.md` |
-| `open_ready`, `site_ready`, `site_applied` | The person applies: no browser subagent. `site_ready`: `J site show <key>`; `site_applied`: `J ask applied --key <key>`. | `references/apply.md` |
-| `referral_pending`, `referral_list` | `J ask referral` serves `referral_pending` only; the list is a page of `J ask after-pick`. | `references/questions.md` |
-| `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
-| `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
+- Every item ends with its `J` command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`), or the watcher shows it again. Have the reader assess every stored job before you skip it, even if the title looks wrong. Rewrite a refused ingest file, never `sed` it.
+- **Shown:** `J shown <key>` for what the person saw. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` (`off`: their pushes are off; `none`: no way to push; `present`: they are at the terminal).
+- **Report:** `J report` is the short one, `--all` the full one. When it prints the update question, `J ask auto-update`, then `J auto-update answer`. When it prints `later`, read [apply](references/apply.md), "Sending on your own", before you ask. `J sent [<key>]` shows what each employer got. A "People hiring" lead they handled: `J leads mark <url> done|not_interested`.
+- **Loop status:** end each round reply with one line that says whether `J watch` runs now and, if not, what it waits for. The setup messages and the pick have no such line.
+- **Pause:** when they say to stop or hold sending, run `J sending pause "<their words>"` at once, also while helpers fill. Each fill stops at its last check, and intro emails stop too; searching and writing go on. Only their word ends it: `J sending resume`.
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
+## Asking
 
-Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
+- For choices, pass the questions from `J ask <kind>` unchanged to AskUserQuestion. Only the import offer and rule clarifications need custom questions. Group 1 to 4 related questions, each with 2 to 4 short options and a description per option. Put the default first with "(Recommended)". The tool provides free text.
+- Ask for names, numbers, locations and pay in plain text. For demographics, follow [prepare](references/prepare.md).
+- Ask for missing facts separately from approval.
+- In unattended runs, hold the job, notify the person and ask when they return.
 
-## Unattended applying (opt-in)
+## Data
 
-Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). Only picked jobs and `fit` jobs in the searched places go unattended; the review judges pay from the posting and the note. A new answer, except a clear pay, waits as `new_answer_needs_yes` unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
-
-## Report, rules and data
-
-- `J report` gives the short report (`J report --all` for full); while the pick waits it gives only the pick (setup.md); when the update question follows, `J ask auto-update` then `J auto-update answer`; `later`: references/questions.md. A "People hiring" lead the person handled: `J leads mark <url> done|not_interested`.
-- `J sent [<key>]`: what each employer got. `J sending pause|resume`: the person's "pause" and "go on", at any moment (references/apply.md).
-- `J rules`, `J rules remove <id>`; whether to tick a form box that says the person did not use AI is their own rule, `J rules add --effect ai_use --value always|never --words "<their words>"` (references/apply.md); writing rules are the file `~/.tenjin-skills/writing/rules.md` (`J writing rules [add --words <rule> [--replace <old rule>] | remove --words <rule>]`, `J writing sample` in `references/questions.md`); note in `J prefs` (`references/setup.md`).
-- Job Search saves data in `~/.tenjin-skills/`. The router receives LinkedIn links, past employers and candidate profiles. With offers on, Tenjin also receives the current prompt or task and up to six prior messages when routing across Claude Code chats on this computer. Searches send terms, companies and location. Writing sends the resume, profile facts, job and contact data, answers, rules and approved excerpts to the writer model, and your whole note about the search with every form. Applications go to employers. Email sends from your Gmail. Remote Control syncs transcripts.
+Job Search saves data in `~/.tenjin-skills/`. The router receives LinkedIn links, past employers and candidate profiles. With offers on, Tenjin also receives the current prompt or task and up to six prior messages when routing across Claude Code chats on this computer. Searches send terms, companies and location. Writing sends the resume, profile facts, job and contact data, answers, rules and approved excerpts to the writer model, and your whole note about the search with every form. Applications go to employers. Email sends from your Gmail. Remote Control syncs transcripts.

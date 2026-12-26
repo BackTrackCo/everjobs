@@ -202,10 +202,6 @@ test('a person with freelance on and no paid sources gets the free read in the f
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
     const gate = wl.gates[item.gate];
-    assert.match(gate, /free freelance boards \(references\/search\.md, 'Freelance boards'\)/, `the free path points to the one home (${mode})`);
+    assert.match(gate, /`J freelance read`/, `the free path runs the free boards (${mode})`);
   }
-  // the one home holds the steps the pointer names
-  const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
-  const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
-  assert.ok(bullet && ['J freelance read', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });

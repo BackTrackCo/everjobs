@@ -891,7 +891,7 @@ const commands = {
       const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
     }
-    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
+    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file (with the freelance check, until the person answers it), and the item names the file:
     // the output stays small enough to be read whole, and the Agent prompt of a post review subagent is one line.
     if (wl.items.some((i) => i.reason === 'post_review')) {
       if (!dir) dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-posts-'));
@@ -901,7 +901,7 @@ const commands = {
         const { posts, freelanceCheck, ...rest } = it;
         const file = path.join(dir, `post-review-${++n}.json`);
         // in lines, each post's text too, so that a large batch can be read in parts (the Read tool splits a file by lines)
-        const body = JSON.stringify({ read: POSTS_READ, gate: it.gate, person: roleOf(readProfile()), ...(freelanceCheck ? { freelanceCheck } : {}), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
+        const body = JSON.stringify({ read: POSTS_READ, person: roleOf(readProfile()), ...(freelanceCheck ? { freelanceCheck } : {}), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
         fs.writeFileSync(file, body);
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
@@ -1689,7 +1689,7 @@ const commands = {
     const testForm = attendedTurn(flags) && readProfile().applyMode === 'auto_no_new' ? testFormWaiting(s) : null;
     if (testForm) process.stdout.write(`\ntest form (for you, not the person): ${testForm.company} is filled and waits for a first look. Ask J ask dryrun after this reply's report, as its only question.\n`);
     // The offer to send on their own, when the person's setup words left room for it: the agent judges from their words and the counts
-    // whether the time has come (references/questions.md), until J start later done. Never before 3 applications in a row went out after
+    // whether the time has come (references/apply.md, "Sending on your own"), until J start later done. Never before 3 applications in a row went out after
     // a yes with nothing changed, never in a woken turn, and never in a turn that asks anything else: the update question, a money line,
     // an application or a fact waiting for the person, a referral follow-up, the pick or the card after it (asked in this turn, or still
     // to come in this turn), the first form, or the contacts offer just made.
@@ -2200,7 +2200,7 @@ const commands = {
     // a switch, which then saves nothing.
     const switching = mode === 'auto_no_new' && profile.applyMode !== 'auto_no_new';
     const needs = switching ? unattendedProblems(profile) : [];
-    if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/setup.md step 4), then record again.' }, 4);
+    if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/preferences.md), then record again.' }, 4);
     const frequency = parsedEvery || profile.frequency || 'daily';
     // No answer to the count saves nothing (the default is read from graph.json). A catch-up and the number for each round are one rule.
     let positions = 'skip';
@@ -2259,7 +2259,7 @@ const commands = {
     const testForm = auto && !dryRunDone(stAfter);
     const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
-    const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
+    const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes, then J consent record unattended (references/apply.md, "Sending on your own"): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
@@ -2917,7 +2917,11 @@ const commands = {
         const e = em.emailState(s);
         return { drafts: list.map((c) => ({ id: c.id, to: c.to, subject: c.subject, text: c.text, employer: c.employer, role: c.role })), mode: em.emailConsentCurrent(s) ? 'auto' : 'ask', askMode: !e.modeAsked && !em.emailConsentCurrent(s), connector: e.connector };
       });
-      return out({ ...r, next: r.drafts.length ? (r.askMode ? 'J ask email-mode first ("Ask me each batch": J email mode ask; "Send without asking": J consent record email), then J ask email, then J email approve <ids>' : r.mode === 'auto' ? 'J email next --unattended' : 'J ask email, then J email approve <ids> --skip-rest') : 'no drafts' });
+      const review = 'J ask email. Wait for all answers (J ask email --group 0, 1, ... if grouped). Record the whole batch once: J email approve <selected ids> --skip-rest, or J email approve --skip-rest for an explicit "none".';
+      const next = r.askMode
+        ? `J ask email-mode first. ${review} After recording the selection, run J email mode ask for "Ask me each batch" or J consent record email for "Send without asking".`
+        : r.mode === 'auto' ? 'J email next --unattended' : review;
+      return out({ ...r, next: r.drafts.length ? next : 'no drafts' });
     }
     if (sub === 'mode') {
       if (rest[0] !== 'ask') return out({ error: 'email mode ask (the person picked "Ask me each batch"); "send without asking" is J consent record email' }, 2);
@@ -2928,8 +2932,9 @@ const commands = {
       return out(updateState((s) => { em.emailState(s).connector = rest[0]; return { connector: rest[0] }; }));
     }
     if (sub === 'approve') {
-      if (!rest.length) return out({ error: 'email approve <id...> [--skip-rest]' }, 2);
-      return out(updateState((s) => em.approve(s, rest, { skipRest: flags['skip-rest'] === true })));
+      const skipRest = flags['skip-rest'] === true;
+      if (!rest.length && !skipRest) return out({ error: 'email approve <id...> [--skip-rest] | email approve --skip-rest' }, 2);
+      return out(updateState((s) => em.approve(s, rest, { skipRest })));
     }
     if (sub === 'next') {
       const unattended = flags.unattended === true;
@@ -2942,7 +2947,7 @@ const commands = {
       const how = flags.drafted === true ? 'drafted' : flags.shown === true ? 'shown' : 'sent';
       return out(updateState((s) => { logRun(s, 'email', 1); return em.markSent(s, id, { messageId: messageId || null, how }); }));
     }
-    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> | next [--unattended] | sent <id> [message id]' }, 2);
+    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> [--skip-rest] | approve --skip-rest | next [--unattended] | sent <id> [message id]' }, 2);
   },
 
   // The resume, in any form: a file, a link or the text. Read once; a link is not read again unless a new one is given.

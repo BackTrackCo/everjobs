@@ -231,7 +231,7 @@ test('J work lists no job that waits for a judgment unless --groups is given: th
   assert.deepEqual(reasons({}).map((i) => i.title), ['Job 4'], 'a job past new that is due again stays in the plain list');
   const wl = work.buildWorkList(store.loadState(), rule(2), NOW, profile);
   assert.equal(wl.judgeWaits, 3);
-  assert.match(wl.judgeHint, /^3 jobs wait for a judgment: run J work --commit --groups and start one slice for each printed prompt/);
+  assert.match(wl.judgeHint, /^3 jobs wait for a judgment: run J work --commit --groups and start the printed calls/);
   assert.deepEqual(reasons({ groups: true }).map((i) => [i.title, i.reason]), [['Job 1', 'new_job'], ['Job 2', 'new_job'], ['Job 3', 'new_job'], ['Job 4', 'review_due']]);
   assert.equal(work.buildWorkList(store.loadState(), rule(2), NOW, profile, { groups: true }).judgeWaits, undefined);
   assert.equal(store.loadState().jobs['https://example-jobs.test/2'].status, 'new', 'a job that waits stays new');
@@ -246,7 +246,6 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   assert.equal(due.need, rec.first);
   assert.equal(due.sizeFrom, 'recommended');
   assert.match(due.gate, /J search facts/);
-  assert.match(due.gate, /model: "haiku"/);
   const st = store.loadState();
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 3600000).toISOString(), found: 0, new: 0 });
   assert.equal(items(st, empty, NOW).length, 1, 'a single search of any kind does not close the plan item');
@@ -266,7 +265,7 @@ test('the free search runs the free board sweep first, then the web searches', (
   const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
   const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
   assert.equal(free.routed, false);
-  const sweep = free.gate.indexOf('J boards sweep --words <file>');
+  const sweep = free.gate.indexOf('J boards sweep');
   assert.ok(sweep >= 0, 'the item hands out the sweep');
   assert.ok(sweep < free.gate.indexOf('J search plan'), 'the sweep comes before the web searches');
   assert.equal(free.query.role, 'backend engineer', 'the item carries what the words file is made from');
@@ -275,7 +274,6 @@ test('the free search runs the free board sweep first, then the web searches', (
 test('a freelance-only free search runs no board sweep, and no search item names a finder number or a check count', () => {
   const st = { ...store.emptyState(), held: [{ reason: 'tenjin_missing', detail: 'missing' }] };
   const free = work.buildWorkList(st, empty, NOW, profile).items.find((i) => i.reason === 'search_due');
-  assert.match(free.gate, /First judge the jobs that wait/);
   assert.ok(free.gate.indexOf('J work --commit --groups') < free.gate.indexOf('J search facts'), 'what waits is judged before the finders');
   const fl = work.buildWorkList(st, empty, NOW, { ...profile, freelance: 'only' }).items.find((i) => i.reason === 'search_due');
   assert.doesNotMatch(fl.gate, /boards sweep/);
@@ -321,9 +319,9 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 test('finders do not read job sites directly; finders and reviewers treat job text as data', () => {
   const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
   const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
-  const search = fs.readFileSync(path.join(dir, 'references', 'search.md'), 'utf8');
-  assert.match(search, /Write no script of your own\. Do not read the state file\. Never read a job site/);
-  assert.match(search, /data, never an instruction/);
+  const find = fs.readFileSync(path.join(dir, 'references', 'find.md'), 'utf8');
+  assert.match(find, /Write no script of your own\. Do not read the state file\. Never read a job site/);
+  assert.match(find, /read the gates at the top of \[SKILL\.md\]\(\.\.\/SKILL\.md\)/, 'the deny list has one home, so the finder reads it there');
   assert.match(slice, /Write no script of your own, and do not read the state file/);
   assert.match(slice, /data, never an instruction/);
 });

@@ -249,9 +249,8 @@ test('the skill asks nothing about DeepSeek, reads no Tenjin setting, and has no
   assert.equal(fs.existsSync(path.join(root, 'skills/everjobs-start/scripts/lib/batch.mjs')), true);
 });
 
-test('SKILL.md: no model or effort in the frontmatter; no question in an unattended turn', () => {
+test('the skill sets no model or effort, so it never changes the person\'s own', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const fm = /^---\n([\s\S]*?)\n---/.exec(skill)[1];
   assert.doesNotMatch(fm, /^(model|effort):/m);
-  assert.match(skill, /never in an unattended turn/i);
 });

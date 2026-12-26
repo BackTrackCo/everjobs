@@ -91,6 +91,8 @@ test('drafts wait for one batch question: only the ticked ones go, one at a time
   assert.match(h.mailto, /^mailto:hire1@acme1\.test\?subject=Hello%201&body=/);
   assert.equal(J('email', 'sent', a.id, 'msg-1').json.status, 'sent');
   assert.equal(J('email', 'next').json.handout, null, 'the unticked drafts were skipped and never go');
+  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.equal(J('email', 'next', '--unattended').json.handout, null, 'later consent cannot revive an unticked draft');
   const st = store.loadState();
   assert.equal(st.emails.drafts[bb.id].status, 'skipped');
   assert.equal(em.pending(st).length, 0);
@@ -112,6 +114,18 @@ test('a second email to the same address within 90 days is refused; after 90 day
   const st = store.loadState();
   const late = em.nextEmail(JSON.parse(JSON.stringify(st)), { profile: {}, overlay: empty, now: Date.parse(st.emails.sent['hire1@acme1.test']) + 91 * 86400000 });
   assert.equal(late.handout.id, n.id);
+});
+
+test('an explicit empty selection skips the whole batch even if future emails are automatic', () => {
+  reset({ leads: [lead(1), lead(2)] });
+  J('email', 'connector', 'send');
+  assert.equal(J('email', 'batch').json.drafts.length, 2);
+  assert.equal(J('email', 'approve').code, 2);
+  assert.equal(J('email', 'batch').json.drafts.length, 2);
+  assert.equal(J('email', 'approve', '--skip-rest').json.approved, 0);
+  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.equal(J('email', 'batch').json.drafts.length, 0);
+  assert.equal(J('email', 'next', '--unattended').json.handout, null);
 });
 
 test('unattended email needs its own consent: refused inside a batch, kept through their own changes, revocable', () => {
@@ -232,9 +246,9 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
   }
 });
 
-test('SKILL.md: send only what J email next handed out; the never-sites list names the job sites and X', () => {
+test('contacts.md: send only what J email next hands out; the never-sites list names the job sites and X', () => {
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /send only what `J email next` handed out/i);
+  assert.match(fs.readFileSync(path.join(SKILL, 'references', 'contacts.md'), 'utf8'), /send only what `J email next` hands out/i);
   assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
   assert.match(skill, /X \(x\.com, twitter\.com\)/);
 });
