@@ -210,10 +210,6 @@ export function applyNext(ctx) {
   const handouts = [];
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
-    if (ctx.held && ctx.held.has(job.key)) {
-      queue.push({ key: job.key, reason: 'stale_check' }); // waits for its stale check (work.mjs staleWaiting); never parked
-      continue;
-    }
     const why = jobFailure({ job, state, profile, overlay, mode, now });
     if (why) {
       queue.push({ key: job.key, reason: why });

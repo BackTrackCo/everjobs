@@ -1,10 +1,10 @@
-import { notifyLine, plannedJobs, staleHeld, staleLine, stillLeft, untoldStale } from './work.mjs';
+import { notifyLine, plannedJobs, stillLeft, takenOutLine, untoldTakenOut } from './work.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
 import { watcherStatus } from './lease.mjs';
-import { byMarkThenScore, calledStale } from './store.mjs';
+import { byMarkThenScore, takenOut } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
 import { importMatcher } from './dedupe.mjs';
@@ -52,7 +52,7 @@ export function ruleText(r) {
   return `${r.effect} ${typeof v === 'object' ? JSON.stringify(v) : v}`;
 }
 // What the wake log counts: items handled, in words ("13 new jobs"), apart from the number of wakes.
-const REASON_WORDS = { stale_due: 'saved job check', employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',email_due: 'email batch' };
+const REASON_WORDS = { employer_page: 'employer page', search_due: 'search', post_review: 'post review', review_due: 'review', prepare_due: 'prepare', apply_ready: 'application', contacts_requested: 'contacts request',email_due: 'email batch' };
 export const itemWords = (reason, n) => { const w = REASON_WORDS[reason] || reason.replace(/_due$/, '').replace(/_/g, ' '); return `${n} ${w}${n > 1 ? (/(s|ch|sh|x)$/.test(w) ? 'es' : 's') : ''}`; };
 
 // ---- the first-run pick and the messages after it ----------------------------------------------------------------------------------
@@ -171,13 +171,13 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
     L.push(`Searched for ${sr.role}${searchedWhere(profile)}${fl}.`, '');
   }
-  const fresh = jobs.filter((j) => (j.status === 'new' || j.status === 'reviewed') && !calledStale(j)).filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
+  const fresh = jobs.filter((j) => (j.status === 'new' || j.status === 'reviewed') && !takenOut(j)).filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   const planned = plannedJobs(state, profile, overlay, now);
   const done = jobs.filter((j) => j.status === 'submitted');
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
-  const mine = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && live(j) && j.status !== 'skipped' && !calledStale(j) && !alreadyApplied(state, j) && !applied(j));
+  const mine = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && live(j) && j.status !== 'skipped' && !takenOut(j) && !alreadyApplied(state, j) && !applied(j));
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
@@ -196,9 +196,8 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     for (const j of done) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company} | ${sentWords(j)}`, ...(justSent(j) ? mineLines(j) : []));
     if (done.some(justSent)) L.push('', SENT_ALL);
   }
-  for (const j of untoldStale(state)) L.push('', staleLine(j));
-  const unchecked = staleHeld(state, profile || {}, overlay, now);
-  const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !unchecked.has(j.key) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  for (const j of untoldTakenOut(state)) L.push('', takenOutLine(j));
+  const readyYes = jobs.filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval)) && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   // Possible jobs wait out of sight in sending automatically: one line says how many, and the person can ask for them.
   const under = (profile.unattended || {}).minScore === undefined && profile.applyMode === 'auto_no_new' ? jobs.filter((j) => live(j) && j.mark === 'possible' && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && underFloor(j, profile)).length : 0;
   if (under) L.push('', `${under} more job${under === 1 ? '' : 's'} might fit but ${under === 1 ? 'has a doubt, so it doesn\'t go out by itself' : 'have a doubt, so they don\'t go out by themselves'}. Say 'show them' to see them.`);
@@ -267,7 +266,7 @@ export function firstApplicationHosts(state) {
 export function renderReport(state, overlay, { since = null, now = Date.now(), profile = null, short = false, moneyLines: moneyText = [] } = {}) {
   if (short) return renderShort(state, overlay, { since, now, profile: profile || {}, moneyText });
   const jobs = Object.values(state.jobs);
-  const fresh = jobs.filter((j) => (j.status === 'new' || j.status === 'reviewed') && !calledStale(j)).filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
+  const fresh = jobs.filter((j) => (j.status === 'new' || j.status === 'reviewed') && !takenOut(j)).filter((j) => !since || Date.parse(j.firstSeen) >= Date.parse(since));
   fresh.sort(byMarkThenScore);
   const L = [];
   L.push(`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`);
@@ -285,7 +284,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   for (const j of fresh.slice(0, 20)) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}, ${[j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '')}${j.salary ? ` | pay: ${j.salary}` : ''}${j.fitLine ? ` | ${j.fitLine}` : ''}${(j.warnings || []).length ? ` | warnings: ${j.warnings.join('; ')}` : ''} | ${j.url}`);
   if (fresh.length > 20) L.push(`- and ${fresh.length - 20} more`);
   const okEp = (j) => Boolean(j.employerPosting);
-  const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !calledStale(j) && okEp(j));
+  const ready = jobs.filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !takenOut(j) && okEp(j));
   const waiting = jobs.filter((j) => j.status === 'new');
   L.push('', `${ready.length} reviewed job${ready.length === 1 ? ' has' : 's have'} an apply page ready (${[...new Set(ready.map((j) => j.board).filter(Boolean))].join(', ') || 'no board yet'}); ${waiting.length} new job${waiting.length === 1 ? ' still waits' : 's still wait'} for review.`);
   const codeDrops = state.lastIngestDrops || [];
@@ -304,14 +303,14 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const leftAlone = jobs.filter((j) => j.left && stillLeft(state, j, overlay, profile || {}) && !['skipped', 'closed'].includes(j.status));
   if (leftAlone.length) {
     L.push('', `## Left alone (${leftAlone.length}): not due work until there is news about the job, an answer from you, or a rule that affects it`);
-    for (const j of leftAlone.slice(-40)) L.push(`- ${j.title}, ${j.company}: ${j.left.reason}${calledStale(j) ? ` (${j.left.why})` : ''}`);
+    for (const j of leftAlone.slice(-40)) L.push(`- ${j.title}, ${j.company}: ${j.left.reason}${takenOut(j) ? ` (${j.left.why})` : ''}`);
   }
   const leftItems = Object.entries(state.leftItems || {});
   if (leftItems.length) L.push('', `Left until the next period or news (${leftItems.length}): ${leftItems.map(([k, v]) => `${k} (${v.reason})`).join(', ')}`);
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
   L.push('', `## Apply pages found (${found.length})`);
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
-  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !['skipped', 'closed'].includes(j.status) && !calledStale(j));
+  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !['skipped', 'closed'].includes(j.status) && !takenOut(j));
   L.push('', `## Apply yourself (${ay.length})`);
   for (const j of ay.slice(-20)) {
     const links = (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
@@ -322,9 +321,8 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', `## First application on a new site (${firstHosts.length})`);
     for (const h of firstHosts) L.push(`- first application on ${h.host}: ${h.title}, ${h.company}`);
   }
-  for (const j of untoldStale(state)) L.push('', staleLine(j));
-  const unchecked = staleHeld(state, profile || {}, overlay, now);
-  const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && !unchecked.has(j.key) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
+  for (const j of untoldTakenOut(state)) L.push('', takenOutLine(j));
+  const readyYes = jobs.filter((j) => j.status === 'apply_ready' && j.sheet && j.employerPosting && live(j) && !underFloor(j, profile) && yesNeeded(state, profile, j, overlay)).sort(byMarkThenScore);
   if (readyYes.length) {
     L.push('', `## Ready for your yes (${readyYes.length})`);
     for (const j of readyYes) {

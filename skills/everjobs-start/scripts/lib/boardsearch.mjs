@@ -325,48 +325,46 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
 }
 
 // ---- what a board says about the saved jobs ------------------------------------------------------------------------------------
-// Facts only, for the stale check (work.mjs): listed today, not listed, or the board could not be read, and today's text when it differs
-// from the saved one. It changes no status, score or hash. A failed or empty read is `unread`, never `not_listed` (fetchBoard gives
-// both as not ok).
-export function boardRefOf(job) {
+// Listed, not listed, or the board could not be read. It changes no status, score or hash. A failed or empty read is `unread`, never
+// `not_listed` (fetchBoard gives both as not ok). work.mjs takeOutUnlisted applies it.
+// Every board link of one posting: the employer's posting, the job's own board, and the other links it was saved under.
+export function boardRefsOf(job) {
   const ref = (ats, token, jobId, url) => (graph().hosts.includes(ats) && token && jobId && SLUG.test(token) ? { ats, token, jobId: String(jobId), region: apiRegion(ats, (parseBoardUrl(url || '') || {}).region) } : null);
-  const ep = job.employerPosting;
+  const link = (url) => { const p = parseBoardUrl(String(url || '')); return p && ref(p.ats, p.token, p.jobId, url); };
+  const ep = job.employerPosting || {};
   const [ats, token] = String(job.board || '').split(':');
-  return (ep && ref(ep.system, ep.token, ep.jobId, ep.url)) || ref(ats, token, job.sourceId, job.url);
+  return [ref(ep.system, ep.token, ep.jobId, ep.url), ref(ats, token, job.sourceId, job.url), ...[ep.url, job.url, ...(job.applyLinks || []), ...(job.alsoAt || [])].map(link)].filter(Boolean);
 }
 const boardKey = (b) => boardId(b).toLowerCase();
-// The saved jobs that are still live, by board.
+// The saved jobs that are still live, by board, with every id each has there.
 export function savedOnBoards(state) {
   const by = new Map();
   for (const j of Object.values(state.jobs || {})) {
-    const r = graph().terminal.includes(j.status) ? null : boardRefOf(j);
-    if (r) by.set(boardKey(r), [...(by.get(boardKey(r)) || []), { key: j.key, jobId: r.jobId }]);
+    const mine = new Map();
+    for (const r of graph().terminal.includes(j.status) ? [] : boardRefsOf(j)) mine.set(boardKey(r), [...(mine.get(boardKey(r)) || []), r.jobId.toLowerCase()]);
+    for (const [board, ids] of mine) by.set(board, [...(by.get(board) || []), { key: j.key, ids, oneBoard: mine.size === 1 }]);
   }
   return by;
 }
 // One read of one board as facts for the saved jobs on it. Only the jobs known before the read get a fact, so a job stored while the
-// board was read is never called "not listed".
+// board was read is never called "not listed". One link still listed keeps the job, so a job with links on two boards is never called
+// "not listed" by one of them.
 function factsOf(b, res, saved) {
-  const listed = new Map((res.ok ? res.jobs : []).map((j) => [String(j.sourceId).toLowerCase(), j.desc || '']));
-  return (saved.get(boardKey(b)) || []).map(({ key, jobId }) => {
-    const id = jobId.toLowerCase();
-    return { key, says: !res.ok ? 'unread' : listed.has(id) ? 'listed' : 'not_listed', ...(listed.get(id) ? { text: listed.get(id) } : {}) };
-  });
+  const listed = new Set((res.ok ? res.jobs : []).map((j) => String(j.sourceId).toLowerCase()));
+  return (saved.get(boardKey(b)) || []).map(({ key, ids, oneBoard }) => ({ key, says: res.ok && ids.some((id) => listed.has(id)) ? 'listed' : res.ok && oneBoard ? 'not_listed' : 'unread' }));
 }
 // `listed` is what the last good read said. A job that was off its board and is on it again is counted in `relisted`: that is news for a
-// job that was called stale (work.mjs inputsHash).
+// job that was taken out (work.mjs inputsHash). It also ends the person's `anyway` (work.mjs comeBack).
 export function recordBoardFacts(state, facts, at) {
   for (const f of facts || []) {
     const job = state.jobs[f.key];
     if (!job) continue;
-    const { text, ...was } = job.boardSays || {};
-    const now = { ...was, at, says: f.says };
-    if (f.says !== 'unread') {
-      if (f.says === 'listed' && was.listed === false) now.relisted = (was.relisted || 0) + 1;
-      now.listed = f.says === 'listed';
-      if (now.listed) now.listedAt = at;
-      if (f.text && f.text !== job.desc) now.text = f.text;
+    const now = { ...job.boardSays, at, says: f.says };
+    if (f.says === 'listed') {
+      if (now.listed === false) now.relisted = (now.relisted || 0) + 1;
+      delete now.anyway;
     }
+    if (f.says !== 'unread') now.listed = f.says === 'listed';
     job.boardSays = now;
   }
 }
@@ -376,8 +374,8 @@ export async function readBoardFacts({ keys, fetch, since, load, update, now = D
   const boards = new Map();
   for (const k of keys) {
     const job = state.jobs[k];
-    const r = job && boardRefOf(job);
-    if (r && !(Date.parse((job.boardSays || {}).at) >= since)) boards.set(boardKey(r), r);
+    if (!job || Date.parse((job.boardSays || {}).at) >= since) continue;
+    for (const r of boardRefsOf(job)) boards.set(boardKey(r), r);
   }
   if (!boards.size) return 0;
   const saved = savedOnBoards(state);

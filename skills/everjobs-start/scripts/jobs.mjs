@@ -6,14 +6,14 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
-import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, calledStale, compactState, companyTitleKey, loadState, normLabel, passedCheck, pickPending, recordWriting, updateState, view } from './lib/store.mjs';
+import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, loadState, normLabel, passedCheck, pickPending, recordWriting, takenOut, updateState, view } from './lib/store.mjs';
 
 import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, answerStale, comeBack, leaveStale, markStaleCheck, staleHeld, staleLine, staleView, staleWaiting, untoldStale } from './lib/work.mjs';
+import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady, checkSet, comeBack, takeOut, takeOutUnlisted, takenOutLine, untoldTakenOut } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -89,10 +89,8 @@ const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runnin
 
 // The sheets waiting for the person's yes, best fit first: the report lists them one line each, by the same test (yesNeeded), so
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
-// A job that waits for its stale check is not shown. A yes to one already shown is still taken (`held`), and the send waits for the check.
-export function readySheets(st, profile = readProfile(), overlay = loadOverlay(), { held = false } = {}) {
-  const unchecked = held ? new Set() : staleHeld(st, profile, overlay);
-  return Object.values(st.jobs).filter((j) => !unchecked.has(j.key) && ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
+export function readySheets(st, profile = readProfile(), overlay = loadOverlay()) {
+  return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
@@ -105,7 +103,6 @@ const REVIEW_MAX = 20;
 // characters, because a file reader can cut a long line. The output names the file and lists the jobs.
 const REVIEW_LINE = 160;
 const POSTS_READ = 'Read this whole file: each post\'s `text` is its lines in order. If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines` in J work).';
-const STALE_READ = 'Read this whole file before you answer: today, the person\'s note, then each job with its posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`).';
 const REVIEW_READ = 'Read this whole file before you mark any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
 const wrapText = (t) => {
   const out = [];
@@ -244,8 +241,7 @@ function writerFlags(flags) {
 // The work a round asks of its writer: the sheets that need writing (their free-text fields and unmapped fields), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
-  const unchecked = staleHeld(st, profile, loadOverlay()); // nothing is written for a job before its stale check
-  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && !unchecked.has(j.key)).map((j) => {
+  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions).map((j) => {
     const want = new Set(writableFields(j.sheet).map((u) => u.id));
     const unmapped = new Set((j.sheet.unmapped || []).map((u) => u.id));
     return { job: j, fields: j.questions.filter((q) => want.has(q.id)), map: j.questions.filter((q) => unmapped.has(q.id)), mapContext: mapContext(j, profile), context: companyContextFor(st, j) };
@@ -844,7 +840,6 @@ const commands = {
       rc: 'rc set on|unknown: whether Remote Control is on',
       arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
       work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
-      stale: 'stale show --file <file> | stale answer --file <file> --answers <list or file or ->: the saved jobs a helper checks (references/stale.md)',
       watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
     };
     return out(name && use[name] ? { [name]: use[name] } : { usage: use });
@@ -858,14 +853,21 @@ const commands = {
         pruneResults(after, now);
       } catch {}
     }
+    // Before anything is prepared, the boards of the saved jobs that can be used now are read, and a job its board no longer lists leaves.
+    // One that leaves makes room for the next, so this goes on until no board is left to read.
+    if (flags.commit === true && flags.reason === undefined) {
+      const profile = readProfile();
+      const overlay = loadOverlay();
+      const since = periodStart(now, frequencyOf(profile));
+      let read;
+      do {
+        read = await readBoardFacts({ keys: checkSet(loadState(), profile, overlay, now).map((j) => j.key), fetch: globalThis.fetch, since, load: loadState, update: updateState, now });
+        for (const k of updateState((s) => takeOutUnlisted(s, overlay, profile, now))) releaseStage(k);
+      } while (read);
+    }
     await prepareInCode({ fetch: globalThis.fetch, profile: readProfile() });
     if (flags.reason !== undefined && (flags.reason === true || !String(flags.reason).trim())) return out({ error: 'work --reason <reason>[,<reason>...]: the item reasons to print' }, 2);
     if (flags.reason !== undefined && flags.commit === true) return out({ error: 'work --reason cannot be used with --commit: a filter must never change what gets claimed; run J work --reason <r> first, then J work --commit' }, 2);
-    // The boards of the saved jobs that a helper is about to check, read before their files are written.
-    if (flags.commit === true && flags.groups !== undefined) {
-      const profile = readProfile();
-      await readBoardFacts({ keys: staleWaiting(loadState(), profile, loadOverlay(), now).map((j) => j.key), fetch: globalThis.fetch, since: periodStart(now, frequencyOf(profile)), load: loadState, update: updateState, now });
-    }
     const wl = workList({ commit: flags.commit === true, unattended: flags.unattended === true, groups: flags.groups !== undefined });
     const counts = {};
     for (const i of wl.items) counts[i.reason] = (counts[i.reason] || 0) + 1;
@@ -900,22 +902,6 @@ const commands = {
       // the grouped jobs are in the files: printing them one by one again made a large wave of slices too long to read whole
       const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
-      // The saved jobs that wait for the stale check go into their own files, with their own prompt (references/stale.md). A job in an
-      // open file goes into no second one, as with the slices.
-      const staleItem = wl.items.find((i) => i.reason === 'stale_due');
-      if (staleItem) {
-        const due = staleItem.keys.filter((k) => flags.retry === true || !((curState.jobs[k] || {}).staleCheck || {}).askedAt);
-        if (flags.commit === true && due.length) updateState((s) => markStaleCheck(s, due, readProfile(), { asked: true, now }));
-        wl.stale = evenGroups(due, REVIEW_MAX).flatMap((g) => packGroups(g, size, REVIEW_MAX)).map((c, n) => {
-          const file = path.join(dir, `stale-${n + 1}.json`);
-          fs.writeFileSync(file, JSON.stringify(c));
-          return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'stale.md')} and follow it. Run exactly: J stale show --file ${file}` };
-        });
-        wl.wave = graph().search.harness.subagentsAtOnce;
-        wl.items = wl.items.filter((i) => i !== staleItem);
-        const open = staleItem.keys.length - due.length;
-        if (open) wl.staleNext = `${open} saved job${open === 1 ? ' has' : 's have'} no answer yet and ${open === 1 ? 'is' : 'are'} in no new file. When the helpers are back, run \`J work --commit --groups --retry\` once, then go on with the rest.`;
-      }
     }
     // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
     // the output stays small enough to be read whole, and the Agent prompt of a post review subagent is one line.
@@ -933,7 +919,7 @@ const commands = {
       });
     }
     { // every agent of the wave that this call prepared, as Workflow call lists of at most 8 (an item of `args.agents`)
-      const agents = [...(wl.groups || []).map((g) => ({ kind: 'slice', file: g.path })), ...(wl.stale || []).map((g) => ({ kind: 'stale', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
+      const agents = [...(wl.groups || []).map((g) => ({ kind: 'slice', file: g.path })), ...wl.items.filter((i) => i.reason === 'post_review' && i.file).map((i) => ({ kind: 'post', file: i.file }))];
       if (flags.commit === true) {
         const pages = wl.items.filter((i) => i.reason === 'employer_page' && i.gate)
           .map(({ key, title, company, place, website, stoppedAs }) => ({ key, title, company, place, website, stoppedAs }));
@@ -944,31 +930,6 @@ const commands = {
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
     const printed = gatesOnce(wl);
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
-  },
-
-  // The check of saved jobs: `show` writes what each job of a file says today, `answer` applies the helper's yes or stale. Only the jobs
-  // of the file it was given can be answered.
-  async stale([sub], flags) {
-    if (!['show', 'answer'].includes(sub) || !flags.file || flags.file === true) return out({ error: 'stale show --file <file> | stale answer --file <file> --answers <list or file or ->' }, 2);
-    const listed = readJsonArg(flags.file);
-    if (!Array.isArray(listed)) return out({ error: 'the --file is the JSON list of job keys that J work --groups wrote' }, 2);
-    if (sub === 'show') {
-      const st = loadState();
-      const jobs = listed.filter((k) => Object.hasOwn(st.jobs, k)).map((k) => { const v = staleView(st, st.jobs[k], readProfile()); return { ...v, text: wrapText(v.text.slice(0, READ_POST_MAX)) }; });
-      const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-stale-')), 'stale.json');
-      const body = JSON.stringify({ read: STALE_READ, today: new Date().toISOString().slice(0, 10), note: loadPrefs().note, jobs }, null, 2);
-      fs.writeFileSync(file, body);
-      return out({ file, lines: body.split('\n').length, read: STALE_READ, jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company })) });
-    }
-    if (!flags.answers || flags.answers === true) return out({ error: 'stale answer needs --answers: [{"key", "stale": false}, {"key", "stale": true, "why": "<a few words>"}]' }, 2);
-    let answers;
-    try { answers = readJsonArg(flags.answers); } catch (e) { return out({ error: `the answers could not be read (${e.message})` }, 2); }
-    if (!Array.isArray(answers)) return out({ error: 'the answers are a JSON list' }, 2);
-    const profile = readProfile();
-    const overlay = loadOverlay();
-    const r = updateState((s) => answerStale(s, answers, listed, overlay, profile));
-    for (const k of r.stale) releaseStage(k);
-    return out(r, r.refused.length && !r.stale.length && !r.kept.length ? 4 : 0);
   },
 
   async sheet([sub, key], flags) {
@@ -1079,7 +1040,7 @@ const commands = {
       // Planned under the same lock that records the handouts: a job skipped a moment before ("Not for me" runs during a round) is
       // never handed out from an older read of the state.
       // The batch is read under the lock too: a batch the person closed a moment before hands out nothing.
-      res = applyNext({ ...ctx, batchOpen: batch.isActive(Date.now(), s), state: s, held: staleHeld(s, profile, overlay) });
+      res = applyNext({ ...ctx, batchOpen: batch.isActive(Date.now(), s), state: s });
       // A stored referral hold ends once the job's current route lets it go on (fill-only, a page opened for the person).
       for (const j of Object.values(s.jobs)) {
         if (!j.parked || !(j.parked.reasons || []).includes('referral_pending') || referralHeld(j, profile, overlay)) continue;
@@ -1087,7 +1048,7 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered', 'stale_check'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         const at = new Date().toISOString();
@@ -1231,7 +1192,7 @@ const commands = {
       // "All" means the forms that were just shown. With none shown, nothing is approved: the person sees the forms first.
       const shown = st.shownApprove ? st.shownApprove.sheets : null;
       if (!shown) return out({ error: `the person has not seen what these forms would send. ${SHOW_FIRST} J ask approve`, why: 'nothing_shown' }, 4);
-      list = readySheets(st, undefined, undefined, { held: true }).filter((r) => !r.missingFacts.length && (flags.all === true || !r.newAnswers.length) && r.key in shown && st.jobs[r.key].sheet.hash === shown[r.key]).map((r) => r.key);
+      list = readySheets(st).filter((r) => !r.missingFacts.length && (flags.all === true || !r.newAnswers.length) && r.key in shown && st.jobs[r.key].sheet.hash === shown[r.key]).map((r) => r.key);
     }
     if (!list.length) return out({ error: 'approve <key...> | --all | --no-new (nothing to approve)' }, 2);
     for (const k of list) if (st.jobs[k] && applyPathOf(st.jobs[k], readProfile()) === 'ask') {
@@ -1443,8 +1404,8 @@ const commands = {
       const known = kind === 'captcha' || typeof flags['not-sent'] === 'string';
       const unknown = Boolean(job.mayAt) && !known;
       if (known) markNotSent(job);
-      // The helper read on the page that the job is closed: it leaves the list as stale, with no lookup of another page.
-      if (kind === 'closed' && !unknown && leaveStale(s, job, loadOverlay(), readProfile(), { why: 'its application page says it is closed', board: 'page_closed', closedPage: true })) return { left: 'stale', next: 'the job left the list: nothing more to do with it' };
+      // The helper read on the page that the job is closed: it leaves the list, with no lookup of another page.
+      if (kind === 'closed' && !unknown && takeOut(s, job, loadOverlay(), readProfile(), { why: 'its application page says it is closed', closedPage: true })) return { left: 'gone', next: 'the job left the list: nothing more to do with it' };
       if (kind === 'captcha' && flags.filled === true) leaveFilled(job); // the person submits it
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
@@ -1532,7 +1493,7 @@ const commands = {
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
       const n = cur.value === 'all' ? Infinity : Number(cur.value) || WEEKLY_CONTACTS;
       const st = loadState(); // a job the first-run pick has not kept gets no contact search
-      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j) && !calledStale(j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
+      keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j) && !takenOut(j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
     return out(updateState((s) => {
       s.contactsRequested = [...new Set([...(s.contactsRequested || []), ...keys])];
@@ -1728,7 +1689,7 @@ const commands = {
       markWritingLines(st, text);
       for (const c of st.consentLog || []) c.acked = true;
       // the line about a taken out job the person picked or said yes to is said once, to the person
-      if (forPerson) for (const j of untoldStale(st)) if (text.includes(staleLine(j))) j.left.told = true;
+      if (forPerson) for (const j of untoldTakenOut(st)) if (text.includes(takenOutLine(j))) j.left.told = true;
       markShown(st); // the person is shown the waiting items now: no push repeats them
       (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];
       // the short report does not list the update lines, so they stay unshown for the full report and the push
@@ -2415,8 +2376,7 @@ const commands = {
       // A job at a company that only resembles a guarded one is never on the list page or in "Send all": it has its own page, which names the guard.
       const own = rows.filter((r) => !r.missingFacts.length && applyPathOf(st.jobs[r.key], profile) !== 'ask' && !nearHold(st.jobs[r.key], loadOverlay()));
       const others = rows.filter((r) => !own.includes(r)).map((r) => ({ key: r.key, company: r.company, ask: `J ask approval --key ${r.key}` }));
-      const unchecked = !own.length && !others.length && readySheets(st, profile, undefined, { held: true }).length;
-      if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : unchecked ? 'saved jobs are checked before they are asked about: run J work --commit --groups, then ask again' : 'nothing waits for a yes' });
+      if (!own.length) return out({ asked: false, others, next: others.length ? 'ask each one with its own J ask approval --key <job>' : 'nothing waits for a yes' });
       const group = flags.group === undefined ? null : Number(flags.group);
       if (group !== null && (!Number.isInteger(group) || group < 0 || group * 4 >= own.length)) return out({ error: `ask approve --group takes 0 to ${Math.ceil(own.length / 4) - 1}` }, 2);
       const card = qs.approveCard(own.map((r) => st.jobs[r.key]), { chromeOff: st.chrome === 'off', group });
@@ -2929,17 +2889,15 @@ const commands = {
     const profile = readProfile();
     return out(updateState((s) => {
       for (const k of jobs) if (!s.jobs[k]) throw new Error(`unknown job: ${k}`);
-      const asItWas = [];
       for (const k of keys) {
         if (itemKind(k) === 'job') {
           if (!LEAVE_REASONS.includes(flags.reason)) throw new Error(`the reason for a job is one of ${LEAVE_REASONS.join(', ')}`);
-          if (flags.reason !== 'stale') s.jobs[k].left = leaveRecord(s, s.jobs[k], overlay, flags.reason, profile);
-          else if (!leaveStale(s, s.jobs[k], overlay, profile, { why: flags.why === true ? '' : flags.why })) asItWas.push(k);
+          s.jobs[k].left = leaveRecord(s, s.jobs[k], overlay, flags.reason, profile);
         } else leaveItem(s, k, flags.reason, profile);
       }
       // only the claim for what was left: a job's contacts item, not the job's other items
       releaseClaims(s, (key, reason) => keys.includes(key) || (reason === 'contacts_requested' && keys.includes(`contacts:${key}`)));
-      return { left: keys.length - asItWas.length, reason: flags.reason, ...(asItWas.length ? { asItWas, why: 'its form is being filled, is filled or may be out, or it is past the list' } : {}) };
+      return { left: keys.length, reason: flags.reason };
     }));
   },
   // The person said "try again" about a job: it is due work again.
@@ -2949,7 +2907,7 @@ const commands = {
       const unknown = [];
       for (const k of keys) {
         const job = s.jobs[k];
-        if (calledStale(job)) comeBack(s, job, readProfile());
+        if (takenOut(job)) comeBack(job);
         else if (job) job.left = null;
         else if (itemKind(k) === 'job' && !(s.leftItems && s.leftItems[k])) unknown.push(k);
         if (s.leftItems && s.leftItems[k]) delete s.leftItems[k];
@@ -3092,7 +3050,7 @@ const commands = {
     if (Boolean(keys.length) === none) return out({ error: 'keep <key...> | --none' }, 2);
     const profile = readProfile();
     const r = updateState((s) => {
-      const res = keepJobs(s, { keys: keys.map(String), none, profile });
+      const res = keepJobs(s, { keys: keys.map(String), none });
       if (res.refused) return res;
       return { ...res, kept: res.kept.map((k) => s.jobs[k.key]) };
     });
