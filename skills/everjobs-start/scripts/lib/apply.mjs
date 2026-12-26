@@ -47,6 +47,11 @@ export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCat
   if (each === 'none' || each === undefined || each === null) return null;
   return Number(each);
 }
+// How many more applications may go out on their own in this period: the person's number less the places taken (sends.mjs).
+export function sendRoom(state, profile, overlay, now = Date.now()) {
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
+  return limit === null ? Infinity : Math.max(0, limit - placesUsed(state, profile, now));
+}
 
 // Sending automatically reads the search as the person last set it (placesOf, remoteOf): the review judges each job's place against it, so
 // it needs a place, or remote for a person who works only remote (no city, and the review judges each remote job by where they live).
@@ -197,13 +202,8 @@ export function applyNext(ctx) {
   }
   // Positions per period: how many applications an unattended run makes in one period. The rest stay ranked in the
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
-  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  let room = Infinity;
-  if (mode === 'unattended' && limit !== null) {
-    const done = placesUsed(state, profile, now);
-    if (done >= limit) return out({ refused: 'period_max', limit, done });
-    room = limit - done;
-  }
+  const room = mode === 'unattended' ? sendRoom(state, profile, overlay, now) : Infinity;
+  if (!room) return out({ refused: 'period_max' });
   const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow));
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
   const paused = pausedSites(state, now);
@@ -264,6 +264,12 @@ export const referralHeld = (job, profile = {}, overlay = { rules: [] }, { submi
 // that still count; the work list, the board and the report read them.
 export const parkReasons = (job, profile = {}, overlay = { rules: [] }) => ((job.parked && job.parked.reasons) || []).filter((r) => r !== 'referral_pending' || referralHeld(job, profile, overlay));
 export const parkedNow = (job, profile = {}, overlay = { rules: [] }) => parkReasons(job, profile, overlay).length > 0;
+// A form that only the person can move on: parked on a hold, held for a referral, opened for them (a job-site page or open only), filled and
+// waiting for their submit, or (in an auto mode) in need of their yes. The sets (sets.mjs) and the period's places (work.mjs) read it.
+export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
+  if (parkedNow(job, profile, overlay) || referralHeld(job, profile, overlay) || job.openedAt || job.siteShownAt || job.fillReady) return true;
+  return job.status !== 'shortlisted' && String(profile.applyMode || '').startsWith('auto') && !state.approvals[job.key] && unattendedNeedsYes(job, overlay);
+}
 
 export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
