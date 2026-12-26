@@ -65,7 +65,7 @@ import { instructionsOf, passCall } from './lib/updates.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
-import { fillRulesKey } from './lib/fillonly.mjs';
+import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   const ws = watcherStatus(st, now);
   if (ws.running) return { running: true, state: 'running', pid: ws.pid, detail: 'Loop is running in the background (J watch).' };
@@ -93,8 +93,6 @@ export function readySheets(st, profile = readProfile(), overlay = loadOverlay()
   return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
-// A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
-const BOT_CHECK_FILLED = 'A bot check stopped this form after it was filled. It is open in Chrome: finish the check there and press submit, then tell me.';
 // One job as the check reads it: the board's own facts, how sure we are that it is open, and the text the state keeps.
 const REVIEW_MAX = 20;
 // The person's role as the job check file and the post review batch file state it: one helper, so both files say it alike.
@@ -1175,8 +1173,11 @@ const commands = {
     for (const k of list) if (!st.jobs[k] || !st.jobs[k].sheet || !st.jobs[k].sheet.passed) return out({ error: `${k} has no complete sheet yet: answer its missing facts (J ask approval <key>)` }, 4);
     // "Fill it, I submit" is the person's own submit, which a pending referral never holds.
     if (flags['fill-only'] !== true) for (const k of list) if (referralHeld(st.jobs[k], readProfile(), loadOverlay(), { submitNow: flags['submit-now'] === true })) return out({ error: heldForReferral(st.jobs[k]), why: 'referral_pending' }, 4);
-    if (flags['submit-now'] === true) for (const k of list) if (!st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
-    if (flags['submit-now'] === true) for (const k of list) if (st.jobs[k].fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
+    for (const k of list) {
+      const check = filledCheck(st.jobs[k]);
+      if (check) return out(check, 4);
+      if (flags['submit-now'] === true && !st.jobs[k].fillReady) return out({ error: `${k} is not filled and waiting` }, 4);
+    }
     const oldPay = flags['submit-now'] === true ? list.filter((k) => payStale(st.jobs[k], readProfile())) : [];
     if (oldPay.length) {
       updateState((s) => repickPay(s, readProfile(), { notSent: oldPay }));
@@ -1369,26 +1370,26 @@ const commands = {
       // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
       // else the job's own link (its form page, or the first-read link when no form page is stored yet).
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
-      // A test fill that a bot check stopped after the fill is the one filled form the person sees first: nothing else is filled while it waits.
-      if (kind === 'captcha' && flags.filled === true) keepTestFill(s, key);
-      // After the last check the click may have sent it. A bot check stands before the send, and `--not-sent` is what the page itself shows (its
-      // own error on a form still open). Anything else: nobody knows, so it is never sent again on its own.
-      const known = kind === 'captcha' || typeof flags['not-sent'] === 'string';
+      // A bot check stands before the send. A code can come after it, so an open tab alone never gives back a passed last check.
+      const check = kind === 'captcha' || kind === 'email_code';
+      const known = kind === 'captcha' || (typeof flags['not-sent'] === 'string' && flags['not-sent'].trim().length > 0);
       const unknown = Boolean(job.mayAt) && !known;
+      const openForm = check && flags.filled === true && Boolean(kind === 'captcha' || step || job.fillReady);
+      const filled = openForm && !unknown;
       if (known) markNotSent(job);
-      if (kind === 'captcha' && flags.filled === true) leaveFilled(job); // the person submits it
+      if (filled) {
+        keepTestFill(s, key);
+        leaveFilled(job);
+        job.fillReady = { at: new Date().toISOString(), [kind]: true };
+        job.submitNow = null;
+      }
       job.inFlight = null; // a stop on one job frees its host and leaves the others handed out
       if (kind === 'chrome_disconnected') s.held.push({ reason: 'chrome_disconnected', detail: job.company });
       else if (kind === 'no_chrome_tools') {
         // The browser result reported no Chrome tools. One reason, one notification, nothing submitted, not applied.
         job.noChromeTools = true;
         if (!s.held.some((h) => h.reason === 'no_chrome_tools' && h.detail === job.company)) s.held.push({ reason: 'no_chrome_tools', detail: job.company });
-      } else if (unknown) { /* recorded below */
-      } else if (kind === 'captcha' && flags.filled === true) {
-        // A bot check after the fill: the tab stays open, and the filled form waits for the person to finish the check and press submit,
-        // as a fill-only form waits (`J submitted <key>` records it). The skill never submits it. The stop still pauses its site.
-        job.fillReady = { at: new Date().toISOString(), captcha: true };
-        job.submitNow = null;
+      } else if (unknown || filled) { /* the person settles this application */
       } else if (['login', 'account', 'no_apply'].includes(kind) && !job.lookup) {
         // A first stop at the job's own link does not park it: it waits for the lookup of another page (`employer_page`), and the sheet goes.
         job.lookup = { kind, at: new Date().toISOString() };
@@ -1399,8 +1400,8 @@ const commands = {
         bump(job);
       } else {
         if (kind === 'injection_suspected') job.warnings = [...new Set([...(job.warnings || []), 'injection_suspected'])];
-        if (kind === 'captcha') {
-          job.fillReady = null; // a filled tab that is gone: its page opens for the person (`J open`)
+        if (check) {
+          job.fillReady = null; // the filled tab is gone
           // A test form with no tab no longer waits: the person's first look is only at a form they can still see. The next round fills another.
           if (!dryRunDone(s)) s.consent.dryRun.records = s.consent.dryRun.records.filter((x) => x.key !== key);
         }
@@ -1412,8 +1413,13 @@ const commands = {
         closed = true;
       }
       if (kind === 'upload_blocked') { const line = `${job.company}: the resume could not be attached; attach it in the form or try again later`; (s.uploadLines ||= []); if (!s.uploadLines.includes(line)) s.uploadLines.push(line); }
-      if (unknown) { markUnknown(job); return { parked: 'sent_unknown', next: 'nothing is sent again: tell the person you can\'t tell if it went out. ' + parkNext(['sent_unknown'], key) }; }
-      return kind === 'captcha' && flags.filled === true ? { fillReady: kind } : { parked: kind };
+      if (unknown) {
+        markUnknown(job);
+        if (openForm) job.parked.codePending = true;
+        else delete job.parked.codePending;
+        return { parked: 'sent_unknown', next: parkNext(['sent_unknown'], key, openForm) };
+      }
+      return filled ? { fillReady: kind } : { parked: kind };
     });
     if (r.ok === false) return out(r, 4);
     releaseStage(key);
@@ -2257,7 +2263,8 @@ const commands = {
       const job = loadState().jobs[flags.key];
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);
       if (referralHeld(job, readProfile(), loadOverlay(), { submitNow: Boolean(job.fillReady) })) return out({ error: heldForReferral(job), why: 'referral_pending' }, 4); // a filled form offers "Submit it now"
-      if (job.fillReady && job.fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
+      const check = filledCheck(job);
+      if (check) return out(check, 4);
       updateState((st) => { markShown(st, [`yes:${flags.key}`]); st.jobs[flags.key].approvalShown = shownNow(st.jobs[flags.key], new Date().toISOString()); }); // the application is shown with this call: no push repeats it
       {
         const prof = readProfile();

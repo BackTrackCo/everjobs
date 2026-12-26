@@ -1,4 +1,12 @@
 import { guardExact } from './guards.mjs';
+// A check on a filled form leaves this application with the person, even if they approved automatic sending.
+export function filledCheck(job) {
+  if (job.parked?.codePending) return { why: 'email_code', error: 'The application may have gone through. Finish verification in the open Chrome tab and tell me the outcome. Do not submit again.' };
+  if (job.fillReady?.captcha) return { why: 'captcha', error: 'Finish the bot check in Chrome, press submit and tell me when it goes through.' };
+  if (job.fillReady?.email_code) return { why: 'email_code', error: 'Enter the verification code in the open Chrome tab. Submit only if still needed, then tell me whether it went through.' };
+  return null;
+}
+
 // Fill-only mode: fill the form, read it back, never submit, leave the tab open for the person.
 // Kept as a small separate path, so it is easy to remove. The person chooses it per job (`fillonly <key> on`)
 // or with a `fill_only` rule: value true for every job, or a company name.
