@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, noReferrals, runJobs, testFormSeen, tmpHome } from './helpers/env.mjs';
+import { mkJob, noReferrals, runJobs, testFormSeen, tmpHome, writerReads } from './helpers/env.mjs';
 
 // Each fact about the person is asked once, the writer reads a field before the person is asked, and "write it" gives a draft. Every answer
 // here is invented, and the writer's replies are handed in as its results.
@@ -48,7 +48,7 @@ const write = (answers = [], map = []) => {
   const by = (list) => Object.fromEntries(list.map(([job, value]) => [job.key, value]));
   const r = J('write-result', '--round', '--result', save({ map: by(map), answers: by(answers) }), '--part-id', p.id);
   assert.equal(r.code, 0, r.stdout);
-  return p.prompt;
+  return writerReads(p);
 };
 const work = (ask) => ({ source: 'work', ...(ask ? { ask } : {}) });
 const pages = () => (J('ask', 'facts').json.cards || []).flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question, options: q.options.map((o) => o.label) })));
