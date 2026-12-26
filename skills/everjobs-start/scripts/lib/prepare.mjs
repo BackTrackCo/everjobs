@@ -1,6 +1,6 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
-import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, formStale, sourceOf } from './sheet.mjs';
+import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
@@ -24,14 +24,14 @@ const liftSheetHolds = (job) => {
   else if (kept.length < job.parked.reasons.length) park(job, kept);
 };
 export function checkJobSheet(job, live = null, profile = {}) {
-  // An answer that rests on a note, a posting or an office that changed since: the form goes back to the writer, who reads that field again. A helper that is
+  // An answer that rests on something that changed since: the form goes back to the writer, who reads that field again. A helper that is
   // filling one is refused at its last check.
   if (job.sheet.readAgain) {
     job.sheet.passed = false;
     Object.assign(job, { needsWriting: true, awaitingApproval: false, inFlight: null, fillReady: null, submitNow: null, approvalShown: null });
     if (job.status !== 'shortlisted') { job.status = 'shortlisted'; bump(job); }
     liftSheetHolds(job);
-    return { ok: false, problems: ['an answer on this form is worked out again: the note, the posting or the office changed'] };
+    return { ok: false, problems: ['an answer on this form is worked out again: what it rests on changed'] };
   }
   const { unclear, ...r } = checkSheet(job.sheet, live);
   if (profile.resumeThin && [...(job.sheet.fields || []), ...(job.sheet.unanswered || [])].some((f) => NEEDS_HISTORY.test(f.label))) {
@@ -70,20 +70,21 @@ export function checkJobSheet(job, live = null, profile = {}) {
 }
 
 // A form filled in an open tab may be out already, by the person's own click. An answer that would send it back to the writer leaves it as it is.
-export const tabStays = (job, sheet) => Boolean(job.fillReady && sheet.readAgain);
+const tabStays = (job, sheet) => Boolean(job.fillReady && sheet.readAgain);
 
-// The person changed their note, a posting its pay, or the reader its office: each form with an answer that rests on it goes back to the writer. The yes stays, and counts only if
+// Each form with an answer that rests on something changed since (sheet.mjs formStale) goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an
 // open tab, which the person may have submitted. Their "Submit it now" (`notSent`) says that they did not.
 export function rereadForms(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];
   for (const j of Object.values(state.jobs)) {
-    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !formStale(j, profile)) continue;
+    if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !j.questions) continue;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
+    if (!sheet.readAgain) continue;
     j.sheet = { ...sheet, passed: false };
     checkJobSheet(j, null, profile);
-    if (sheet.readAgain) again.push(j.key);
+    again.push(j.key);
   }
   return again;
 }

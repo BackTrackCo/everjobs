@@ -22,7 +22,7 @@ const says = (amount, over = {}) => ({ value: `${amount} CAD`, reason: 'your num
 
 test('the pay the writer picked goes on the form as it is, or as one of the form\'s own choices; when the writer asks, the person is asked', () => {
   const on = (pay, q = {}) => {
-    const job = mkJob({ key: 'k', status: 'prepared', fieldMap: { pay: { source: 'wanted_pay', pay, by: sheets.mapContext(mkJob({ key: 'k' })).pay } } });
+    const job = mkJob({ key: 'k', status: 'prepared', fieldMap: { pay: { source: 'wanted_pay', pay, by: sheets.mapContext(mkJob({ key: 'k' })).wanted_pay } } });
     const { fields: [f], unanswered: [u] } = sheets.buildSheet({ job, questions: [{ ...FIELD, ...q }], profile: {}, answers: [] });
     return f ? f.value : [u.ask, u.about];
   };

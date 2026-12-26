@@ -138,7 +138,7 @@ const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 // A job a sweep closed is no longer waiting on the person.
 const live = (j) => !graph().terminal.includes(j.status);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
-export const OLD_ANSWER = 'The pay or an answer about the office is from before your note or the posting changed: check both in the tab before you submit.';
+export const OLD_ANSWER = 'The pay, or an answer about the office or your right to work, is from before that changed: check them in the tab before you submit.';
 const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`

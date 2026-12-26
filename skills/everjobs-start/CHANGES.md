@@ -4,6 +4,7 @@
 
 - Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links, and no form is written unless you pick a job.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
+- Correct what you said about your work permit, and every form that is not sent yet gets the new answer first.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.

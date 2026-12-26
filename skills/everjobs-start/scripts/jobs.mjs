@@ -14,7 +14,7 @@ import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './l
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
-import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
+import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, writableFields } from './lib/prepare.mjs';
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
@@ -393,7 +393,7 @@ function releaseStage(key) {
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --wants <changed|same> --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
-// The note changed: the forms with an answer that rests on it go back to the writer.
+// The person said something new: the forms with an answer that rests on it go back to the writer.
 const formsAgain = () => {
   const keys = updateState((s) => rereadForms(s, readProfile()));
   const tabs = Object.values(loadState().jobs).filter((j) => j.fillReady && formStale(j, readProfile())).map((j) => j.company);
@@ -411,7 +411,7 @@ function refreshSheets(state, profile, keys = null, { always = false } = {}) {
     if ((keys && !keys.includes(job.key)) || job.mayAt || !['shortlisted', 'prepared', 'apply_ready'].includes(job.status) || !job.sheet || !job.questions || !(always || (job.sheet.unanswered || []).length)) continue;
     const before = job.sheet.hash;
     const sheet = buildSheet({ job, questions: job.questions, profile, answers, drafts: job.drafts || {} });
-    if (tabStays(job, sheet)) continue;
+    if (sheet.readAgain) continue; // the writer has it (rereadForms), or it is filled in an open tab
     job.sheet = { ...sheet, passed: false };
     checkJobSheet(job, null, profile);
     // A yes covers the sheet the person saw: a changed sheet asks again, never parks with an old yes. A tab filled from the old sheet
@@ -1193,7 +1193,7 @@ const commands = {
     const old = flags['submit-now'] === true ? list.filter((k) => formStale(st.jobs[k], readProfile())) : [];
     if (old.length) {
       updateState((s) => rereadForms(s, readProfile(), { notSent: old }));
-      return out({ error: `nothing is sent: the note, the posting or the office changed after ${old.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the answers as they are now, and then waits for the person again`, why: 'sheet_changed', next: READ_NEXT }, 4);
+      return out({ error: `nothing is sent: what an answer rests on changed after ${old.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the answers as they are now, and then waits for the person again`, why: 'sheet_changed', next: READ_NEXT }, 4);
     }
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
     if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
@@ -1339,6 +1339,7 @@ const commands = {
     const job = loadState().jobs[key];
     if (!job || !job.sheet) throw new Error('build the sheet first');
     const approved = approveWriting(job, profile, flags.edits ? readJsonArg(flags.edits) : {});
+    for (const a of approved) { const q = fieldOf(job, a.field); if (isWork(job, q)) saveProfile((cur) => withWorkNote(cur, job, q.label, a.answer)); }
     return out(updateState((s) => {
       (s.consentLog ||= []).push({ at: new Date().toISOString(), what: `writing approved for ${job.company} (${approved.length} answer${approved.length === 1 ? '' : 's'})` });
       const j = s.jobs[key];
@@ -1352,7 +1353,7 @@ const commands = {
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
-    // answer to a work question also goes into the person's note for the writer's next jobs.
+    // answer to a work question is also kept for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
     const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
     if (work) saveProfile((cur) => withWorkNote(cur, job, q.label, flags.value));
@@ -2751,7 +2752,7 @@ const commands = {
       if (!Array.isArray(givenParts)) return out({ error: '--parts is a JSON list: [{"name": "<the part>", "value": "<one of its options>"}]' }, 2);
     }
     const r = applyFactAnswer(loadState(), readProfile(), plan, id, value, addAnswer, givenParts);
-    // An answer to a work question goes into the person's note, with its job and place, for the writer's next jobs.
+    // An answer to a work question is kept, with its job and place, for the writer's next jobs.
     if (plan[id].work) { const jb = plan[id].jobs[0]; const job = loadState().jobs[jb.key] || { company: jb.company }; saveProfile((cur) => withWorkNote(cur, job, jb.label, value)); }
     const left = updateState((s) => {
       rereadForms(s, readProfile());
@@ -2767,10 +2768,17 @@ const commands = {
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
     // `account` is a list of hosts where the person has an account: each call adds one.
     const words = (t) => String(t || '').split(/[\s,]+/).filter(Boolean);
-    saveProfile((cur) => { const facts = cur.facts || {}; return { ...cur, facts: { ...facts, [name]: name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ') } }; });
+    let replaced; // what they answered on forms before these words
+    saveProfile((cur) => {
+      const facts = { ...cur.facts };
+      if (name === 'work_status') { replaced = facts.work_answers; delete facts.work_answers; }
+      facts[name] = name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ');
+      return { ...cur, facts };
+    });
+    const again = formsAgain();
     const resumed = resumeHeld();
     updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
-    return out({ saved: name, resumed });
+    return out({ saved: name, ...(replaced ? { replaced } : {}), resumed, ...again });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {

@@ -64,10 +64,10 @@ export function approveWriting(job, profile, edits = {}, now = Date.now()) {
   return list.map((a) => addAnswer(a));
 }
 
-// The person's own answer to a work question goes into their note (the work_status fact) with the job's company and place, so the writer
-// can answer the same question for the next job in that place.
+// The person's own answer to a work question is kept with the job's company and place (the work_answers fact), so the writer can answer the same
+// question for the next job in that place. New words from them (`J fact set work_status`) replace these answers.
 export function withWorkNote(profile, job, label, answer) {
   const line = `${label} (${[job.company, placeText(job)].filter(Boolean).join(', ')}): ${answer}`;
-  const note = (profile.facts || {}).work_status;
-  return { ...profile, facts: { ...(profile.facts || {}), work_status: note ? `${note}\n${line}` : line } };
+  const said = (profile.facts || {}).work_answers;
+  return { ...profile, facts: { ...(profile.facts || {}), work_answers: said ? `${said}\n${line}` : line } };
 }
