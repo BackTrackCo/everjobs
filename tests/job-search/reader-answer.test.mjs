@@ -208,6 +208,47 @@ test('taking it back stops a form that would go out on its own, one or all, also
   }
 });
 
+test('a yes taken back stays taken back, also when they only wanted to see the job and a later read of the posting says send', async () => {
+  const { key, goes } = await filledForm();
+  say('Just show me jobs in New York.');
+  assert.equal(answer(key, show(key), { action: 'show', line: 'New York' }).code, 0);
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  assert.equal(J('approve', key, '--withdraw').code, 0);
+  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
+  assert.equal(answer(key, show(key), { action: 'send', line: 'now in Toronto' }).code, 0);
+  assert.equal(goes(), false);
+});
+
+test('turning on sending automatically is no word about a job: a yes and a pick from before it still count after the new read', async () => {
+  for (const said of ['yes', 'pick']) {
+    const { key, goes } = await filledForm('attended');
+    say('Backend roles.');
+    assert.equal(answer(key, show(key), { fit: 60, action: 'prepare' }).code, 0);
+    if (said === 'yes') { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); } else assert.equal(J('keep', key).code, 0);
+    const file = path.join(dir, 'profile.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), applyMode: 'auto_no_new' }));
+    assert.equal(goes(), false, `${said}: the job is read again first`);
+    assert.equal(answer(key, show(key), { fit: 60, action: 'show', line: 'a small doubt' }).code, 0);
+    assert.equal(goes(), true, said);
+  }
+});
+
+test('a form they said yes to that a later read rules out: the report says so once, with the reason', async () => {
+  const { key } = await filledForm('attended');
+  say('Backend roles in Toronto.');
+  assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  J('report');
+  store.updateState((s) => { s.jobs[key].hash = 'moved'; });
+  assert.equal(answer(key, show(key), { action: 'skip', line: 'place: US only now' }).code, 0);
+  const line = /No longer applying to: .*\(place: US only now\)/;
+  assert.match(J('report').stdout, line);
+  assert.doesNotMatch(J('report').stdout, line);
+  assert.match(J('report', '--all').stdout, line);
+});
+
 test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
   const { key, goes } = await filledForm();
   say('Just show me jobs in New York.');

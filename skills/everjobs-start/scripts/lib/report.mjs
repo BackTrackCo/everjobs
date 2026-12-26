@@ -168,7 +168,9 @@ function toSeeLines(state, profile, since) {
   const all = Object.values(state.jobs).filter((j) => live(j) && actionOf(j) === 'show' && !j.fillReady && !j.unknownSend && !verdictStale(j, profile, wv) && !awaitsKeep(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
+  const off = Object.values(state.jobs).filter((j) => ['shortlisted', 'prepared', 'apply_ready'].includes(j.status) && actionOf(j) === 'skip' && !(since && Date.parse(j.actionAt) < Date.parse(since)));
   return [
+    ...(off.length ? ['', `No longer applying to: ${off.map((j) => `${j.company}, ${j.title} (${j.fitLine})`).join('; ')}.`] : []),
     ...(now.length ? ['', `## For you to look at (${now.length})`, ...now.map((j) => `- ${jobLine(j)}: ${j.fitLine} | ${j.url}`), '', `I leave these to you.${profile.applyMode === 'open_only' ? '' : ' Tell me which ones I should go after.'}`] : []),
     ...(old ? ['', `${old} more from earlier ${old === 1 ? 'is' : 'are'} still in your list. Say "show them" to see them again.`] : []),
   ];

@@ -13,8 +13,8 @@ You judge the jobs of one slice, each one once, from its whole posting: what the
 
 Read what they want and how much they care about it. Pick `skip`, `show`, `prepare` or `send`. Then score it: higher means they'd want it more.
 
-- **75 or more:** they'd be happy to apply.
-- **50 to 74:** they'd want to look first.
+- **70 or more:** they'd be happy to apply.
+- **50 to 69:** they'd want to look first.
 - **Under 50:** not for them.
 
 The score is about the job, not the action: a great job that they asked you to only show still scores high. You give no mark: code reads the number.

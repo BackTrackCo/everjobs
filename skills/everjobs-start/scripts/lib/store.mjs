@@ -208,6 +208,8 @@ const addTo = (list, warning) => [...new Set([...(list || []), String(warning).s
 
 // What the reader can say about a job: not for this person, in the list only, its form written for their yes, or out with no yes.
 export const ACTIONS = ['skip', 'show', 'prepare', 'send'];
+// Two versions of the wants (wants.mjs) with the same words: how they apply, after the dot, is no word about a job.
+export const sameWords = (a, b) => String(a).split('.')[0] === String(b).split('.')[0];
 export function applyOp(state, op, { byReader = false } = {}) {
   const g = graph();
   if (!op || !g.ops.includes(op.op)) throw new Error(`unknown op: ${op && op.op}`);
@@ -242,10 +244,10 @@ export function applyOp(state, op, { byReader = false } = {}) {
       // posting became one their words refuse.
       const refused = op.action === 'skip' && reviewStale(job);
       const yes = state.approvals[op.key];
-      if (yes && (refused || (['show', 'skip'].includes(op.action) && yes.saidFor !== job.wantsFor))) delete state.approvals[op.key];
+      if (yes && (refused || (['show', 'skip'].includes(op.action) && !sameWords(yes.saidFor, job.wantsFor)))) delete state.approvals[op.key];
       if (refused) delete job.saidFor;
       // The report names a job to look at once, from this time: when the answer is new, or when newer words ended their pick.
-      if (changed || (job.kept && job.saidFor !== job.wantsFor)) job.actionAt = new Date().toISOString();
+      if (changed || (job.kept && !sameWords(job.saidFor, job.wantsFor))) job.actionAt = new Date().toISOString();
       const { again } = job.reviewRead;
       delete job.reviewRead;
       delete job.handedOut;

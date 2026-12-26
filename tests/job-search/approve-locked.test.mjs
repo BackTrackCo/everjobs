@@ -156,9 +156,9 @@ test('"Not for me" after Chrome got the job stops it at its first step: no live 
   J('batch', 'close');
 });
 
-test('"Not for me" in an unattended round stops a job Chrome has not checked yet, and waits for one that passed its last check', () => {
-  const [queued, checked] = [readyJob(71), readyJob(72)];
-  store.updateState((s) => { Object.assign(s, stateOf([queued, checked])); handOut(s, queued.key); handOut(s, checked.key); s.jobs[checked.key].mayAt = ago(0); });
+test('"Not for me" and a take-back in an unattended round stop a job Chrome has not checked yet; "Not for me" waits for one that passed its last check', () => {
+  const [queued, checked, held] = [readyJob(71), readyJob(72), readyJob(73)];
+  store.updateState((s) => { Object.assign(s, stateOf([queued, checked, held])); for (const j of [queued, checked, held]) handOut(s, j.key); s.jobs[checked.key].mayAt = ago(0); });
   assert.equal(J('batch', 'open', '--unattended').code, 0);
   const r = J('approve', queued.key, '--withdraw', '--skip', 'pay');
   assert.equal(r.code, 0, r.stdout);
@@ -168,7 +168,8 @@ test('"Not for me" in an unattended round stops a job Chrome has not checked yet
   const busy = J('approve', checked.key, '--withdraw', '--skip', 'pay');
   assert.deepEqual([busy.code, busy.json.why], [4, 'sending']);
   assert.equal(store.loadState().jobs[checked.key].status, 'apply_ready', 'the result can still be recorded');
-  assert.equal(J('approve', queued.key, '--withdraw').code, 4, 'a plain take-back still waits for the round');
+  assert.equal(J('approve', held.key, '--withdraw').code, 0);
+  assert.notEqual(lastCheck(home, held.key, 'h73').code, 0, 'a take-back holds the form: its last check says no');
   J('batch', 'close');
 });
 

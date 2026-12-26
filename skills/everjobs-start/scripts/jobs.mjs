@@ -1094,7 +1094,7 @@ const commands = {
           if (j && (j.status === 'submitted' || inLedger(s, j))) { sent.push(k); continue; }
           (j && (j.inFlight || j.mayAt) ? running : revoked).push(k);
           delete s.approvals[k];
-          if (j && wantsForm(j)) Object.assign(j, { keptFor: 'prepare', saidFor: wantsVersion(profile) });
+          if (j) Object.assign(j, { keptFor: wantsForm(j) ? 'prepare' : actionOf(j), saidFor: wantsVersion(profile) });
           if (j) { j.fillOnly = false; j.inFlight = null; bump(j); }
         }
         if (skip !== undefined) {

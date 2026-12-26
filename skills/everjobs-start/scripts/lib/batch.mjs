@@ -28,9 +28,9 @@ export const UNATTENDED_DENIED = [
   ['approve', null], ['ask', 'approval'], ['writing', 'sample'], ['facts', null], ['referral', null], ['fillonly', null], ['unpark', null], ['chrome', 'set'],
   ['import', null], ['resume', 'job'], ['sheet', 'build'], ['eeo', 'set'], ['eeo', 'add'], ['eeo', 'skip'], ['eeo', 'answer'], ['agree', null], ['resume', 'set'], ['sending', 'resume'],
 ];
-// "Not for me" (`approve <key> --withdraw --skip`) only takes a job out: it records no yes, and its own state lock refuses a job past its
-// last submit check (`mayAt`). An unattended round lets it through, so the person can stop a queued job before Chrome gets it.
-const takesJobOut = (cmd, flags) => cmd === 'approve' && flags.withdraw === true && typeof flags.skip === 'string';
+// A take-back (`approve --withdraw`, also with `--skip`) only holds a job or takes it out: it records no yes. An unattended round lets it
+// through, so the person can stop a form until its last submit check.
+const takesJobOut = (cmd, flags) => cmd === 'approve' && flags.withdraw === true;
 // "Copy message" and "Not yet" on a referral only set the follow-up clock, and `referral message` only reads: none releases a job.
 const referralClock = (cmd, sub) => cmd === 'referral' && ['asked', 'notyet', 'message'].includes(sub);
 export const isBatchDenied = (cmd, sub, mode = null, flags = {}) => BATCH_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)) || (mode === 'unattended' && !takesJobOut(cmd, flags) && !referralClock(cmd, sub) && UNATTENDED_DENIED.some(([c, s]) => c === cmd && (s === null || s === sub)));
