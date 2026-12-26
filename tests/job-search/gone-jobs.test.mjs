@@ -164,3 +164,12 @@ test('a helper that reads "closed" on the application page takes the job out, wi
   assert.deepEqual([job(1).status, job(1).left.reason, job(1).sheet, job(1).lookup], ['reviewed', 'gone', null, undefined]);
   assert.ok(J('report').stdout.includes('which you picked: its application page says it is closed.'));
 });
+
+test('a job on no known board leaves too, when a helper reads "closed" on its page', () => {
+  const url = 'https://careers.example.test/jobs/1';
+  reset([mkJob({ key: url, ats: null, board: null, status: 'reviewed', fit: 90, kept: true, firstSeen: ago(30) })]);
+  const r = J('stop', url, '--kind', 'closed');
+  assert.equal(r.json.left, 'gone', r.stdout);
+  assert.equal(store.loadState().jobs[url].left.why, 'its application page says it is closed');
+  assert.ok(J('report').stdout.includes('which you picked: its application page says it is closed.'));
+});
