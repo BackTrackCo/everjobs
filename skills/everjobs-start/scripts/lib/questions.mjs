@@ -56,7 +56,8 @@ export function rcReminder({ rc = 'unknown', pushSent = false, settings = {} } =
 export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSentence({ input: settings.input ?? null, agent: false }) : reason === 'none' ? `${RC_FIRST} ${configSentence({ input: settings.input ?? null, agent: false })}` : null);
 
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
-  const [usual, more, most] = [graph().search.recommended, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each round`); // the descriptions below spell these numbers in words: change both together
+  const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
+  const sized = (n) => `${n.first} now, ${n.perRound} each round`;
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
@@ -67,9 +68,9 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
       q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: usual, description: 'Up to twenty jobs from the last two weeks on the first round, then up to five new jobs in each round after.' },
-        { label: more, description: 'Up to forty jobs from the last two weeks on the first round, then up to ten new jobs in each round after.' },
-        { label: most, description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty new jobs in each round after.' },
+        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks on the first round, then up to ${usual.perRound} new jobs in each round after.` },
+        { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks on the first round, then up to ${more.perRound} new jobs in each round after.` },
+        { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks on the first round, then up to ${most.perRound} new jobs in each round after.` },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [

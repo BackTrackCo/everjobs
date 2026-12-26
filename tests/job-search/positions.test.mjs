@@ -259,15 +259,13 @@ test('the positions rule keeps the words and date, and is a number or none', () 
   assert.deepEqual([r.words, r.date], ['seven a period', '2026-11-23']);
 });
 
-test('the positions question has four options, each with its numbers in words; As many as possible records period_max none', () => {
+test('the positions question has four options, each with its numbers; As many as possible records period_max none', () => {
   const opts = q.startQuestions().questions[2].options;
   assert.equal(opts.length, 4);
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  assert.match(opts[0].description, /twenty jobs.*five new jobs in each round/);
-  assert.match(opts[1].description, /forty jobs.*ten new jobs in each round/);
-  assert.match(opts[2].description, /eighty jobs.*twenty new jobs in each round/);
+  [rec, ...graph().search.larger].forEach((n, i) => assert.match(opts[i].description, new RegExp(`\\b${n.first} jobs.*\\b${n.perRound} new jobs in each round`)));
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -280,4 +278,14 @@ test('the positions question has four options, each with its numbers in words; A
   assert.equal(big.json.recorded.positions, '100 now, 20 each round');
   const older = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-day', '20']);
   assert.equal(older.json.recorded.positions, '100 now, 20 each round', '--per-day is the older name of the same number');
+});
+
+test('a count changed in graph.json moves the numbers in the positions descriptions', () => {
+  const sizes3 = [graph().search.recommended, ...graph().search.larger]; // the same cached objects that the library reads
+  const was = structuredClone(sizes3);
+  sizes3.forEach((n, i) => Object.assign(n, { first: 61 + i, perRound: 11 + i }));
+  try {
+    const opts = q.startQuestions().questions[2].options;
+    sizes3.forEach((n, i) => assert.deepEqual(opts[i].description.match(/\d+/g), [String(n.first), String(n.perRound)]));
+  } finally { sizes3.forEach((n, i) => Object.assign(n, was[i])); }
 });
