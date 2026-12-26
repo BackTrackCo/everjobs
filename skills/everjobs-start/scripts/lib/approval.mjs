@@ -57,7 +57,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
 }
 
 // An application the skill sent after the person's yes: not one they submitted themselves from a filled tab or a page it opened.
-const sentAfterYes = (state, key) => { const j = state.jobs[key]; return Boolean(j) && j.status === 'submitted' && !j.fillOnly && !j.openedAt; };
+const sentAfterYes = (state, key) => { const j = state.jobs[key]; return Boolean(j) && j.status === 'submitted' && !j.fillOnly && !j.openedAt && !j.send?.kept; };
 // The applications the person said yes to that went out, and, newest yes first, how many in a row went out with nothing changed between the
 // first time their page showed and the yes (a yes records `changed` when the sheet it covers is not the one first shown). The offer to send
 // on their own reads it: never before 3 in a row.

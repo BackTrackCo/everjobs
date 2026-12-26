@@ -1,4 +1,5 @@
 import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
+import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
@@ -127,7 +128,9 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
 const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
-const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
+const holdWords = (j, reasons) => j.parked?.codePending
+  ? `${UNKNOWN_WORDS}. ${filledCheck(j).error}`
+  : reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
 const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from}${f.notRead ? '; I could not read this box back, so check it if it matters' : ''})`);
 const SENT_ALL = 'Under each application sent since your last report are the values I chose or wrote. Ask what an application said, and I show every field.';
@@ -139,7 +142,7 @@ const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 const live = (j) => !graph().terminal.includes(j.status);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
 export const OLD_ANSWER = 'The pay, or an answer about the office or your right to work, is from before that changed: check them in the tab before you submit.';
-const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${j.fillReady.captcha ? 'A bot check stopped it: finish the check in Chrome, press submit and tell me.' : `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
+const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
@@ -203,7 +206,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const wv = wantsVersion(profile);
   const again = (j) => (verdictStale(j, profile, wv) ? 'being read again' : null);
   const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
-  const stateOf = (j) => (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
+  const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
     L.push('', `## Planned to apply to (${planned.length + done.length})`);
     for (const j of planned) L.push(`- ${scoreOf(j)} | ${j.title}, ${j.company}${placeOf(j) ? `, ${placeOf(j)}` : ''}${j.salary ? ` | pay: ${j.salary}` : ''}${warningsOf(j).length ? ` | warnings: ${warningsOf(j).join('; ')}` : ''} | ${stateOf(j)}`);
@@ -227,7 +230,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const stuck = jobs.filter((j) => parkedNow(j, profile, overlay) && live(j) && stopTold(j));
   if (stuck.length) {
     L.push('', '## Waiting on you');
-    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${holdWords(parkReasons(j, profile, overlay))}`);
+    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${holdWords(j, parkReasons(j, profile, overlay))}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);
@@ -361,7 +364,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const stuck = jobs.filter((j) => live(j) && ((why(j).length && stopTold(j)) || readyYes.includes(j)));
   if (stuck.length) {
     L.push('', '## Waiting on you');
-    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(why(j)) : 'needs your yes'}`);
+    for (const j of stuck) L.push(`- ${j.company}, ${j.title}: ${why(j).length ? holdWords(j, why(j)) : 'needs your yes'}`);
   }
   if (referralListWaiting(state, profile)) L.push('', REFERRAL_LIST_LINE);
   if (freelanceWaits(state, profile)) L.push('', FREELANCE_LINE);

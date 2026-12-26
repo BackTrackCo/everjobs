@@ -601,6 +601,35 @@ test('no result after the last check: it is told as unknown, keeps its place, is
   J('batch', 'close');
 });
 
+test('a code in the open tab after the last check keeps the uncertain send counted until the person confirms it', async () => {
+  const { job, form } = await jobOn(46);
+  load([job]);
+  J('batch', 'open');
+  const h = nextHandout();
+  const t = await fillIn(h);
+  assert.equal(may(h, t).code, 0);
+  await t.submit();
+  const stop = J('stop', job.key, '--step', h.step, '--kind', 'email_code', '--filled').json;
+  assert.equal(stop.parked, 'sent_unknown');
+  const current = jobNow(job);
+  assert.ok(current.mayAt && current.parked.codePending);
+  assert.equal(current.fillReady, null);
+  assert.equal(J('sent', job.key).json.outcome, 'unknown');
+  assert.equal(placesUsed(store.loadState(), {}), 1);
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
+  J('batch', 'close');
+  const work = runJobs(home, ['work', '--commit'], { offline: true }).json;
+  assert.equal(work.inventory.find((i) => i.key === job.key).next, stop.next);
+  assert.ok(work.notify.includes(job.company));
+  assert.equal(runJobs(home, ['work'], { offline: true }).json.notify, null);
+  assert.equal(J('ask', 'approval', '--key', job.key).json.why, 'email_code');
+  assert.equal(J('approve', job.key, '--submit-now').json.why, 'email_code');
+  assert.equal(J('submitted', job.key).code, 0);
+  assert.equal(jobNow(job).parked, null);
+  assert.equal(J('sent', job.key).json.outcome, 'sent');
+  assert.equal(form.received.length, 1);
+});
+
 test('a failure before the submit gives the place back; one after it keeps it unless the page showed that nothing went out', async () => {
   const jobs = [await jobOn(14), await jobOn(15), await jobOn(16)];
   load(jobs.map((x) => x.job), { auto: true, profile: AUTO });

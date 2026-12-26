@@ -1,5 +1,6 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
+import { filledCheck } from './fillonly.mjs';
 import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
@@ -69,8 +70,8 @@ export function checkJobSheet(job, live = null, profile = {}) {
   return r;
 }
 
-// A form filled in an open tab may be out already, by the person's own click. An answer that would send it back to the writer leaves it as it is.
-const tabStays = (job, sheet) => Boolean(job.fillReady && sheet.readAgain);
+// The person may already have submitted the open form. A sheet refresh must not reclaim a verification handoff.
+const tabStays = (job, sheet) => Boolean(filledCheck(job) || (job.fillReady && sheet.readAgain));
 
 // Each form with an answer that rests on something changed since (sheet.mjs formStale) goes back to the writer. The yes stays, and counts only if
 // the form comes back the same (dropOldYes). A form that may be out already stays as it is: one past its last check, and one filled in an

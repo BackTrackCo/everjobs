@@ -3,7 +3,7 @@ import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
 import { holdsOf } from './store.mjs';
 import { verdictStale, wantsForm } from './wants.mjs';
-import { isFillOnly } from './fillonly.mjs';
+import { filledCheck, isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { applySystemOf, hostOf, isNeverAutomated, systemHostsOf } from './platforms.mjs';
@@ -122,7 +122,7 @@ const sendsAlone = (state, profile) => (profile || {}).applyMode === 'auto_no_ne
 export const hasYes = (state, job) => Boolean(job.sheet) && (state.approvals[job.key] || {}).sheetHash === job.sheet.hash;
 // Whether the person is asked for this form's yes. A form that is only filled needs none, unless its company only resembles a guarded one.
 export function yesNeeded(state, profile, job, overlay) {
-  if (hasYes(state, job) || (profile || {}).applyMode === 'open_only' || referralHeld(job, profile, overlay)) return false;
+  if (hasYes(state, job) || filledCheck(job) || (profile || {}).applyMode === 'open_only' || referralHeld(job, profile, overlay)) return false;
   if (isFillOnly(job, overlay, profile)) return guardNearMatch(job, overlay);
   return !sendsAlone(state, profile) || (!verdictStale(job, profile) && needsYes(job, profile, overlay) !== null);
 }
@@ -176,7 +176,7 @@ export function applyNext(ctx) {
   let testForm = dry && Boolean(testFormWaiting(state) || Object.values(state.jobs).some((j) => isTestFill(state, j) && inFlight(j, now)));
   // Positions per period: how many applications go out with no yes in one period. The rest stay ranked for the next one, and none is dropped.
   let taken = placesUsed(state, profile, now);
-  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow));
+  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || (j.submitNow && !filledCheck(j))));
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
   const paused = pausedSites(state, now);
   const handouts = [];
