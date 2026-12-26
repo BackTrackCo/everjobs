@@ -298,11 +298,11 @@ test('other_system comes back when a release takes the host off the deny list, a
   reset([j]);
   runJobs(home, ['leave', j.key, '--reason', 'other_system']);
   assert.deepEqual(due(), []);
-  const h1 = work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'other_system');
+  const h1 = work.inputsHash(store.loadState().jobs[j.key], {}, 'other_system');
   const gr = graphObj;
   const was = [...gr.neverHosts];
   gr.neverHosts.splice(gr.neverHosts.indexOf('linkedin.com'), 1);
-  const h2 = work.inputsHash(store.loadState(), store.loadState().jobs[j.key], empty, {}, 'other_system');
+  const h2 = work.inputsHash(store.loadState().jobs[j.key], {}, 'other_system');
   gr.neverHosts.splice(0, gr.neverHosts.length, ...was);
   assert.notEqual(h1, h2, 'a release that takes the host off the list changes the hash');
 });

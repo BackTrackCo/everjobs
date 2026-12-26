@@ -257,13 +257,12 @@ test('unattended refuses to start without an open batch', () => {
   assert.equal(run(s, { batchOpen: false }).refused, 'no_batch');
 });
 
-test('consent needs a place in the search, and no EEO text or rules of its own; no rule or lesson can record it', () => {
+test('consent needs a place in the search, and no EEO text or rules of its own; no rule can record it', () => {
   const s = stateWith();
   assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).' }), /no place/);
   assert.equal(s.consent.unattended, null);
   assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'the unattended consent needs no EEO text and no unattended rules');
   for (const effect of ['unattended_consent', 'consent']) assert.throws(() => ov.addRule({ effect, value: true, words: 'yes do it' }), /vocabulary/);
-  assert.throws(() => ov.addLesson({ effect: 'unattended_consent', subject: 'x' }), /tighten-only/);
 });
 
 test('a person who works only remote records consent with no city; an empty place list without remote is still refused', () => {

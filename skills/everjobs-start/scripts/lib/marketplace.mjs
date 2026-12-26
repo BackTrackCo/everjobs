@@ -7,16 +7,13 @@ export const plainText = plain;
 export const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 // One marketplace project as an ingest posting. `salary` is {min, max, currency, period} or null.
-// The one form of an unnamed client.
-export const unnamedClient = (site) => `${site}, client not named`;
-
 export function marketplacePosting({ site, title, url, postedAt = null, description = '', salary = null, employmentType = '', note = '' }) {
   const t = str(title).replace(/\s+/g, ' ');
   const link = str(url);
   if (!t || !/^https:\/\//.test(link)) return null;
   return {
     title: t,
-    employer: unnamedClient(site),
+    employer: `${site}, client not named`,
     marketplace: site,
     city: '',
     region: '',

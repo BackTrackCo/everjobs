@@ -174,19 +174,6 @@
     "events_window_days",
     "ai_use"
   ],
-  "lessonEffects": [
-    "fewer_queries"
-  ],
-  "lessonTriggers": {
-    "step_over_time": {
-      "effect": "fewer_queries"
-    }
-  },
-  "lessonDays": [
-    14,
-    30,
-    60
-  ],
   "captchaPauseMinutes": 30,
   "sweep": {
     "maxCatchUpDays": 14,

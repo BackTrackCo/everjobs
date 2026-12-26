@@ -52,7 +52,7 @@ export const NOTES = [
     'I still apply in sets of 8, best first.',
   ] },
   { id: 12, lines: [
-    'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply to a job I saved earlier, I read it again with your words.',
+    'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply on my own to a job I saved earlier, I read it again with your words.',
     'If I send automatically for you, I now do it while we talk too, not only when you are away. Say "pause" to stop, or "show me every one first" to go back to a yes for each.',
     'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',
   ] },

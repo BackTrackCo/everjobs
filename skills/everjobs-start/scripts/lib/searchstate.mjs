@@ -84,12 +84,11 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
 // is not one: the skill is done with it.
 // A job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
-const fitJobs = (state, profile, now, overlay) => {
+export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
   const onHand = (j) => !notForThem(j) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
-  return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
+  return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
 };
-export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
 export const awaitingCheck = (state) => jobsAwaiting(state) + (state.posts || []).filter((p) => p.status === 'new').length;
@@ -107,7 +106,7 @@ export function recommendedNumber(state, profile, now) {
   return rec.perRound; // for each round, whatever the interval
 }
 
-// The need of a round: the person's number for the period (or the recommended size when there is none), less the fit jobs that wait.
+// The need of a round: the person's number for the period (or the recommended size when there is none), less the jobs on hand.
 // "As many as possible" (an explicit period_max of 'none', or a catch-up with no number for each round once the catch-up period is over) has no
 // number: `sizeFrom: 'all'`, `number: null`, and the need is every job the sources have, so the search stops on the rule of
 // references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.

@@ -102,7 +102,7 @@ test('no read-back, a part of one, an old one, one of another tab or another pag
   J('batch', 'close');
 });
 
-test('words that change while a form is being filled: a yes to that exact form stands, and with no yes the job is read again first', async () => {
+test('words that change while a form is being filled: a yes to that exact form stands', async () => {
   const { form, job } = await jobOn(27);
   load([job]);
   J('batch', 'open');

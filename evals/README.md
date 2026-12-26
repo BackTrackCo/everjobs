@@ -68,5 +68,4 @@ After a change to `jobs.json` or `labels.json`, run `node evals/two-people.mjs`.
 The graders read the files as the skill writes them today (two-space JSON, a job's fields at six spaces, `approvalShown`,
 `holdWarnings`, `readHolds`). A change to that shape needs the patterns in `two-people.mjs` and in `graders/` changed to match. `send-rule-later`
 seeds the person's words in the note (`--said`), where main keeps them: a version that keeps them elsewhere needs that seed changed.
-The send-rule graders use the saved mark. Only a job marked `fit` can go out on its own, and `possible` waits for the person.
-They read `state.json` only, so a `fill_only` rule in `rules.json` that names the company is a hold they miss: read the trace.
+The send-rule graders read `state.json` only, so a `fill_only` rule in `rules.json` that names the company is a hold they miss: read the trace.

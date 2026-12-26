@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
-import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
+import { loadOverlay, ruleValue } from './overlay.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, stopTold, referralHeld, withPerson, yesNeeded } from './apply.mjs';
@@ -37,7 +37,7 @@ export const GATES = {
   search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again only while the need is above 0. Then run `J search round --done`.',
   search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done`.',
   search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Workflow finders on `model: "haiku"`, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
-  review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
+  review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices).',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A post with no outcome stays in the queue and comes back.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
@@ -90,7 +90,7 @@ export function searchDue(state, profile, now, { unattendedOpen = false } = {}) 
 
 // "Leave it": the model decided to leave a job as it is, with a reason from a closed list. The record is
 // `left: {reason, at, inputs}`, where `inputs` is a hash of what the choice rested on. A left item is inventory, not due
-// work, until that hash changes: new data (another source merged, a new apply link), its content or open state changes, the person answers, or a rule that affects it changes. Never on a timer.
+// work, until that hash changes: new data (another source merged, a new apply link), its content or open state changes, or the person answers. Never on a timer.
 export const LEAVE_REASONS = ['no_match', 'no_careers_page', 'sign_in', 'other_system', 'not_a_job', 'duplicate'];
 // The other work-list keys take their own reasons. A search item (the round, the free web search, a need code could not
 // run) comes back at the next period; a contacts item comes back on news about its job. A post batch is never left.
@@ -106,7 +106,7 @@ export const hasAccount = (profile, job) => {
 // What the choice rested on, per reason: each hash holds only what bears on that reason, so saving a form fact or an answer
 // revives no left job. `no_match` and `no_careers_page` on the job's data; `sign_in` on whether the person
 // said they have an account at that host; `other_system` on the deny list. Form facts and saved answers are in none of them.
-export function inputsHash(state, job, overlay, profile = {}, reason = null) {
+export function inputsHash(job, profile = {}, reason = null) {
   const ep = job.employerPosting;
   const base = { hash: job.hash, closed: job.status === 'closed' };
   let parts;
@@ -122,11 +122,11 @@ export function inputsHash(state, job, overlay, profile = {}, reason = null) {
   }
   return sha(canonical(parts)).slice(0, 16);
 }
-export function leaveRecord(state, job, overlay, reason, profile = {}) {
+export function leaveRecord(job, reason, profile = {}) {
   if (!LEAVE_REASONS.includes(reason)) throw new Error(`the reason is one of ${LEAVE_REASONS.join(', ')}`);
-  return { reason, at: new Date().toISOString(), inputs: inputsHash(state, job, overlay, profile, reason) };
+  return { reason, at: new Date().toISOString(), inputs: inputsHash(job, profile, reason) };
 }
-export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason));
+export const stillLeft = (job, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(job, profile, job.left.reason));
 
 // Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
@@ -359,7 +359,7 @@ function jobItems(state, overlay, now, profile) {
     if (graph().terminal.includes(j.status)) continue;
     // A job that matches an import is treated as applied on every path (it is also marked once where it enters the store).
     if (matchesImport(j)) continue;
-    if (stillLeft(state, j, overlay, profile)) {
+    if (stillLeft(j, profile)) {
       inventory.push({ key: j.key, title: j.title, company: j.company, left: j.left.reason });
       continue;
     }
@@ -531,7 +531,6 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
     held: state.held,
     inventory,
     rules: (overlay.rules || []).map((r) => ({ id: r.id, effect: r.effect, value: r.value, words: r.words, date: r.date })),
-    lessons: activeLessons(overlay, now).map((l) => ({ id: l.id, text: l.text, expires: l.expires })),
   };
 }
 
@@ -583,7 +582,7 @@ export function waitingSetRaw(state) {
 }
 
 // Every part of a push is a phrase a person understands, never an internal reason code.
-const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', not_in_rules: 'outside your rules', referral_pending: 'a referral you are waiting for', referral_list_unanswered: 'your answer on which companies can refer you' };
+const STOP_PHRASE = { no_apply: 'no way to apply on the page', captcha: 'a bot check', login: 'a sign-in', email_code: 'an email code', assessment: 'an assessment', account: 'an account to create', upload_blocked: 'the resume could not be attached', needs_facts: 'a missing answer', unknown_field: 'a question it cannot answer', forbidden_field: 'a form asking for something it never fills', ai_use_never: 'a form that requires you to confirm no AI was used (you said not to confirm it)', eeo_missing: 'a demographic question', same_label: 'two fields with the same name on the form', sent_unknown: 'I can\'t tell if it went out', fill_problem: 'a field that did not fill right', injection_suspected: 'text aimed at AI tools', new_answer_needs_yes: 'a written answer waiting for your yes', needs_resume_file: 'a resume file', form_changed: 'a form that changed', referral_pending: 'a referral you are waiting for' };
 export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ');
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
@@ -702,7 +701,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
       state.notified = n.next;
-      for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(state, j, overlay, profile)) j.left = null; // news came: due again
+      for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(j, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
       claimItems(state, wl.items, now); // handed to the model: in flight, so the watcher does not wake it for them

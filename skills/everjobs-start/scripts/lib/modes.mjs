@@ -14,7 +14,7 @@ export const AUTO_DEFAULT = ['terms'];
 export const allows = (profile = {}, what) => profile.applyMode === 'auto_no_new' && (profile.autoAllow || []).includes(what);
 // What sending automatically does with pay, whatever they picked: the pay comes from their own instructions, and an unclear one waits.
 export const PAY_SENDS = "I can send a pay answer based on your instructions without asking again. If it's unclear, I'll hold that application and keep going.";
-const ALONE = 'send every job that fits what you told me on my own, also the just okay ones';
+const ALONE = 'send every job that fits what you told me on my own';
 // Those permissions in words, as every screen says them: what it also does (`also` follows ALONE), then the pay and what waits for the
 // person (`rest`, whole sentences).
 export const permits = (allow = []) => {

@@ -98,7 +98,7 @@ const names = (xs) => { const c = [...new Set(xs.map((j) => j.company))]; return
 // The reply to the pick: one line per kept job with its state, any job that could not be kept, and what happens next in this mode.
 // In an auto mode a kept job that waits for the person's yes (apply.mjs needsYes) is named, so the line promises a send only for the others.
 // When every job the person named has closed, the pick stays open (`open`) and the reply asks for the others.
-export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [], lessons: [] } } = {}) {
+export function keptSay(kept, gone, profile = {}, { testForm = false, open = false, overlay = { rules: [] } } = {}) {
   const goneLines = gone.map((j) => `${j.company} has ${j.why === 'closed' ? 'closed' : 'been taken off the list'}${kept.length ? ', so I skipped it' : ''}.`);
   if (!kept.length) return gone.length ? [...goneLines, ...(open ? ['Want any of the others?'] : [])].join(' ') : "Got it. I won't go after any of these. I'll keep looking and show you new ones.";
   const waits = String(profile.applyMode || '').startsWith('auto') ? kept.filter((j) => needsYes(j, profile, overlay)) : [];
@@ -126,7 +126,7 @@ export function afterCardSay(profile, overlay, jobs, waitingFacts = new Set()) {
   return L.join(' ');
 }
 export const ALL_LINE = 'That is the short report. `J report --all`, or ask for the full report, shows everything else.';
-export const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
+const placeOf = (j) => j.office || [j.city, j.region].filter(Boolean).join(', ') || (j.remote ? 'remote' : '');
 const holdWords = (reasons) => reasons.map((r) => (r === 'sent_unknown' ? UNKNOWN_WORDS : r)).join(', ');
 // Under a form that went out since the last report: the values the skill chose or wrote. `J sent <key>` has every field.
 const mineLines = (j) => ((readRecord(j.send && j.send.step) || {}).fields || []).filter((f) => f.mine && f.value).map((f) => `  - "${f.label}": ${String(f.value).replace(/\s+/g, ' ')} (${f.from}${f.notRead ? '; I could not read this box back, so check it if it matters' : ''})`);
@@ -188,7 +188,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   // A job the person applies to themselves: none that went out already or that they applied to before (an import), so one job never shows
   // both here and among the submitted ones.
   const applied = importMatcher(state);
-  const mine = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && live(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
+  const mine = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && live(j) && !notForThem(j) && j.status !== 'skipped' && !alreadyApplied(state, j) && !applied(j));
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
@@ -306,9 +306,9 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     L.push('', `## Dropped in review (${dropped.length})`);
     for (const j of dropped) L.push(`- ${j.title}, ${j.company}: ${j.skipReason || j.fitLine}`);
   }
-  const leftAlone = jobs.filter((j) => j.left && stillLeft(state, j, overlay, profile || {}) && !['skipped', 'closed'].includes(j.status));
+  const leftAlone = jobs.filter((j) => j.left && stillLeft(j, profile || {}) && !['skipped', 'closed'].includes(j.status));
   if (leftAlone.length) {
-    L.push('', `## Left alone (${leftAlone.length}): not due work until there is news about the job, an answer from you, or a rule that affects it`);
+    L.push('', `## Left alone (${leftAlone.length}): not due work until there is news about the job or an answer from you`);
     for (const j of leftAlone.slice(-40)) L.push(`- ${j.title}, ${j.company}: ${j.left.reason}`);
   }
   const leftItems = Object.entries(state.leftItems || {});
@@ -316,7 +316,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
   L.push('', `## Apply pages found (${found.length})`);
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);
-  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !['skipped', 'closed'].includes(j.status));
+  const ay = jobs.filter((j) => !j.employerPosting && (j.marketplace || (j.lookup && j.lookup.done === 'none')) && !notForThem(j) && !['skipped', 'closed'].includes(j.status));
   L.push('', `## Apply yourself (${ay.length})`);
   for (const j of ay.slice(-20)) {
     const links = (j.applyLinks || [j.url]).filter((u) => typeof u === 'string');
@@ -352,11 +352,6 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   if (newRules.length) {
     L.push('', '## Rules (your words)');
     for (const r of newRules) L.push(`- ${r.date}: "${r.words}" (${ruleText(r)}) id ${r.id}`);
-  }
-  const lessons = (overlay.lessons || []).filter((l) => Date.parse(l.expires) > now);
-  if (lessons.length) {
-    L.push('', '## Lessons the skill learned (they only make it more careful)');
-    for (const l of lessons) L.push(`- ${l.text} Expires ${l.expires.slice(0, 10)}. id ${l.id}`);
   }
   if (state.updateLines && state.updateLines.length) {
     L.push('', '## Updates');

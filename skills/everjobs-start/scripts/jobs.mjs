@@ -8,7 +8,7 @@ import { graph } from './lib/graph.mjs';
 import { SKILL_DIR, ensureDir, stateDir, writingRulesPath, writingSamplesPath, writingStylePath } from './lib/paths.mjs';
 import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, companyTitleKey, holdsOf, loadState, normLabel, passedCheck, pickPending, readRev, recordWriting, updateState, view } from './lib/store.mjs';
 
-import { addRule, deriveLessons, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
+import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
@@ -103,7 +103,7 @@ const REVIEW_MAX = 20;
 // characters, because a file reader can cut a long line. The output names the file and lists the jobs.
 const REVIEW_LINE = 160;
 const POSTS_READ = 'Read this whole file: each post\'s `text` is its lines in order. If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines` in J work).';
-const REVIEW_READ = 'Read this whole file before you mark any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
+const REVIEW_READ = 'Read this whole file before you judge any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
 const wrapText = (t) => {
   const out = [];
   let line = '';
@@ -390,7 +390,7 @@ function releaseStage(key) {
   });
 }
 
-const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
+const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --wants <changed|same> --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 // The note changed: the forms with an answer that rests on it go back to the writer.
@@ -816,10 +816,6 @@ const commands = {
       return out({ ...saved, ...formsAgain() });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
-  },
-  async lessons([sub, ...rest], flags) {
-    if (sub === 'derive') return out(deriveLessons(loadState()));
-    return out(loadOverlay().lessons);
   },
 
   // Arm: say what to start (`J watch` reclaims a stale lease). The watcher itself is `J watch`, started with the Bash tool's
@@ -2267,7 +2263,7 @@ const commands = {
     const testForm = auto && !dryRunDone(stAfter);
     const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? !noPick : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
-    const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
+    const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
@@ -2872,8 +2868,8 @@ const commands = {
     return out({ error: 'route --page <key> | --read <key>' }, 2);
   },
 
-  // "Leave it": the item stays in the report but is not due work until there is news about the job, an answer from the
-  // person, or a rule that affects it. Every handled item ends with its J outcome command, or the watcher shows it again.
+  // "Leave it": the item stays in the report but is not due work until there is news about the job or an answer from
+  // the person. Every handled item ends with its J outcome command, or the watcher shows it again.
   async leave(keys, flags) {
     const jobs = keys.filter((k) => itemKind(k) === 'job');
     const allowed = [...LEAVE_REASONS, ...Object.values(ITEM_LEAVE_REASONS).flat()];
@@ -2885,7 +2881,7 @@ const commands = {
       for (const k of keys) {
         if (itemKind(k) === 'job') {
           if (!LEAVE_REASONS.includes(flags.reason)) throw new Error(`the reason for a job is one of ${LEAVE_REASONS.join(', ')}`);
-          s.jobs[k].left = leaveRecord(s, s.jobs[k], overlay, flags.reason, profile);
+          s.jobs[k].left = leaveRecord(s.jobs[k], flags.reason, profile);
         } else leaveItem(s, k, flags.reason, profile);
       }
       // only the claim for what was left: a job's contacts item, not the job's other items

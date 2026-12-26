@@ -40,11 +40,8 @@ const DEAD_JOB_FIELDS = ['layoffDue', 'followUpAsked'];
 // The statuses after `submitted`, which are gone: a job in one of them is applied, so it is `submitted`.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
 const staleJobFields = (raw) => jobsOf(raw).some((j) => DEAD_JOB_FIELDS.some((k) => j[k] !== undefined) || j.linkedinUrl !== undefined || Object.keys(JOB_MOVES).some((k) => j[k] !== undefined) || j.applyVia === 'linkedin' || OLD_STATUSES.includes(j.status));
-// Lessons that held a site's or a company's jobs are gone (a bot check pauses its site for minutes, apply.mjs), and so are these stops, which older
-// versions stored on a job: what they checked is the reader's answer now, or is asked with the form's yes.
-const GONE_LESSONS = ['host_attended', 'host_last', 'company_attended'];
+// Stops that older versions stored on a job: what they checked is the reader's answer now, or is asked with the form's yes.
 const GONE_HOLDS = ['lesson_host_attended', 'writing_needs_yes', 'new_answer_needs_yes', 'sheet_changed_needs_new_yes', 'guard_near_match', 'lesson_company_attended', 'place_not_in_rules', 'level_excluded', 'score_below_rule', 'host_not_in_rules'];
-const goneLessons = (o) => ((o && o.lessons) || []).filter((l) => GONE_LESSONS.includes(l.effect));
 const goneHeld = (j) => ((j.parked && j.parked.reasons) || []).some((r) => GONE_HOLDS.includes(r));
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
@@ -231,7 +228,7 @@ export const ITEMS = [
   {
     id: 'old_limits', kind: 'agent',
     needed: ({ profile }) => oldLimits(profile).length > 0,
-    words: ({ profile }) => `The person's old limits for sending automatically do nothing now. These waited for their yes: ${oldLimits(profile).join('; ')}. Put them into the note with J prefs set --file <file>, then remove them with J profile set '{"unattended": null}'.`,
+    words: ({ profile }) => `Sending automatically no longer uses the person's old limits. These waited for their yes: ${oldLimits(profile).join('; ')}. Put them into the note with J prefs set --file <file>, then remove them with J profile set '{"unattended": null}'.`,
   },
   {
     id: 'old_state_fields', kind: 'code',
@@ -252,9 +249,8 @@ export const ITEMS = [
   },
   {
     id: 'gone_holds', kind: 'code',
-    needed: ({ overlay, raw }) => goneLessons(overlay).length > 0 || jobsOf(raw).some(goneHeld),
+    needed: ({ raw }) => jobsOf(raw).some(goneHeld),
     run: () => {
-      for (const l of goneLessons(loadOverlay())) removeRule(l.id);
       updateState((s) => {
         for (const j of jobsOf(s).filter(goneHeld)) {
           const rest = j.parked.reasons.filter((r) => !GONE_HOLDS.includes(r));
@@ -280,7 +276,7 @@ export const ITEMS = [
   {
     id: 'old_pay', kind: 'agent',
     needed: ({ profile }) => Boolean(payFact(profile)),
-    words: ({ profile }) => `The pay for forms is an old saved fact that nothing reads now: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --wants same --file <file>, then remove the fact with J fact unset salary_expectation.`,
+    words: ({ profile }) => `The pay for forms is an old saved fact: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --wants same --file <file>, then remove the fact with J fact unset salary_expectation.`,
   },
   {
     // Forms from before each field had its own id. Every live form is built again, so an old yes covers nothing and a half-filled tab is

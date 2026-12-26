@@ -3,7 +3,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 
 // The person's note: what they want and what they refuse, in a few plain sentences. The check reads it with each job (`J review
-// show`), so a want or a refusal changes the marks with no new code rule. Code stores it with dated old versions and refuses a
+// show`), so a want or a refusal changes its answers with no new code rule. Code stores it with dated old versions and refuses a
 // note that is too long; it never reads the words.
 export const NOTE_WORD_CAP = 200;
 const KEEP_VERSIONS = 50;

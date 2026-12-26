@@ -7,8 +7,6 @@ import { SKILL, mkJob, tmpHome } from './helpers/env.mjs';
 tmpHome();
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const { runJobs } = await import('./helpers/env.mjs');
-const DAY = 864e5;
-const NOW = Date.parse('2026-11-23T12:00:00Z');
 
 test('a rule keeps the words and the date', () => {
   const r = ov.addRule({ effect: 'exclude_company', value: 'Acme', words: 'never apply to Acme', date: '2026-11-23' });
@@ -19,38 +17,6 @@ test('a rule keeps the words and the date', () => {
 
 test('an effect outside the vocabulary is refused, including any that would grant consent', () => {
   for (const effect of ['unattended', 'unattended_consent', 'grant_consent', 'disable_batch_rules', 'host_add']) assert.throws(() => ov.addRule({ effect, value: true, words: 'sure' }), /vocabulary/);
-});
-
-test('a loosening lesson is refused; tightening ones are written from a template with evidence ids', () => {
-  for (const effect of ['add_host', 'unattended_on', 'relax_gate', 'raise_score_floor_down']) assert.throws(() => ov.addLesson({ effect, subject: 'x', evidence: ['e1'] }), /not tighten-only/);
-  for (const effect of ['host_attended', 'host_last', 'company_attended']) assert.throws(() => ov.addLesson({ effect, subject: 'greenhouse', evidence: ['k1'] }), /not tighten-only/, 'no lesson holds a site or a company');
-  const l = ov.addLesson({ effect: 'fewer_queries', subject: 'x', evidence: ['k1', 'k2'], now: NOW });
-  assert.match(l.text, /k1, k2/);
-});
-
-test('lessons expire after 14 days and renew for 30, then 60', () => {
-  const t0 = NOW;
-  const a = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t0 });
-  assert.equal(a.days, 14);
-  assert.equal(ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t0 + DAY }).id, a.id, 'a live lesson is not duplicated');
-  const t1 = t0 + 15 * DAY;
-  assert.equal(ov.activeLessons(ov.loadOverlay(), t1).some((l) => l.id === a.id), false);
-  const b = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 });
-  assert.equal(b.days, 30);
-  const c = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 + 31 * DAY });
-  assert.equal(c.days, 60);
-  const d = ov.addLesson({ effect: 'fewer_queries', subject: 'sweep', evidence: ['e'], now: t1 + 31 * DAY + 61 * DAY });
-  assert.equal(d.days, 60, 'stays at the last step');
-});
-
-test('a captcha stop and a broken form make no lesson', () => {
-  const state = { stops: [
-    { key: 'a', kind: 'captcha', host: 'lever', at: new Date(NOW - DAY).toISOString() },
-    { key: 'b', kind: 'captcha', host: 'lever', at: new Date(NOW - 2 * DAY).toISOString() },
-    { key: 'c', kind: 'captcha', host: 'ashby', at: new Date(NOW - 20 * DAY).toISOString() },
-    { key: 'd', kind: 'form_broke', host: 'greenhouse', company: 'Globex', at: new Date(NOW).toISOString() },
-  ] };
-  assert.deepEqual(ov.deriveLessons(state, NOW), []);
 });
 
 test('the only rule that drops a job is a company the person named, on an exact match: a near match waits for the person, one matcher everywhere', async () => {

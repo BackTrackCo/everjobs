@@ -23,7 +23,7 @@ const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, 
 // it. The reader runs this before it adds the hold warning, so the warning is not a condition.
 const readDue = (j) => ['new', 'reviewed'].includes(j.status) && Boolean(j.reviewRead) && !(j.routedTried || {}).posting_read;
 // A job the employer_page item (work.mjs) would list: not finished, not left, not parked, and a reviewed one when the browser stopped at nothing.
-const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.status) && j.status !== 'stopped' && !stillLeft(state, j, overlay, profile) && !parkedNow(j, profile, overlay) && Boolean(j.lookup || j.status === 'reviewed');
+const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.status) && j.status !== 'stopped' && !stillLeft(j, profile) && !parkedNow(j, profile, overlay) && Boolean(j.lookup || j.status === 'reviewed');
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 

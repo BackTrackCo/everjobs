@@ -59,7 +59,7 @@ If a required question needs information you haven’t provided, everjobs asks y
 | **Fill and send after your yes** (default) | Review each application with new answers highlighted. Approve it to let everjobs submit. |
 | **Find the jobs** | everjobs lists each job with its link and the reason it fits. If you pick one, it opens the page with answers ready to copy. You apply yourself. |
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
-| **Send automatically** | After you opt in, everjobs applies to jobs you pick and strong matches on its own, while you chat and while you are away. Tell it in your own words which jobs to send, prepare for your review or only show you. |
+| **Send automatically** | After you opt in, everjobs applies on its own to the jobs that fit what you told it, while you chat and while you are away. Tell it in your own words which jobs to send, prepare for your review or only show you. |
 
 Before the first automatic submission, you review a filled form unless you’ve already approved three applications in a row without edits. **Automatic mode accepts required legal terms by default.** It can also send a pay answer based on your instructions without asking again. If that answer is unclear, it holds the application and keeps going with the others. Other new answers it writes wait for your approval. You can change each permission. everjobs only checks a box saying you didn’t use AI if you explicitly tell it to.
 

@@ -48,7 +48,7 @@ test('each of those commands refuses while a batch is open, changes nothing, and
     assert.equal(r.code, 4, c.join(' '));
   }
   assert.equal(fs.readFileSync(file, 'utf8'), before);
-  assert.deepEqual(ov.loadOverlay(), { rules: [], lessons: [] });
+  assert.deepEqual(ov.loadOverlay(), { rules: [] });
   assert.deepEqual(ans.loadAnswers(), { entries: [] });
   assert.equal(store.loadState().consent.unattended, null);
   b.closeBatch();

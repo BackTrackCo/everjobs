@@ -77,4 +77,3 @@ People who built job skills and sessions by hand in Claude Code keep what those 
 
 - **Unattended permissions & Chrome:** the skill writes no settings allow rules, so woken turns can hit a permission prompt. Visit each allowed host's public board page once with the person present so Chrome allows it for the session; keep Chrome open, computer awake and session open. After `claude --chrome --resume` nothing runs by itself: when the person messages, run the every-start sequence (SKILL.md).
 - **Push failures:** for `J notify result not_sent --reason <r>`, `off` is a push setting that is off, `none` is no way to push (no Remote Control), and `present` is the person at the terminal.
-- **Lessons:** After stops, `J lessons derive` records tighten-only expiring lessons (`J lessons`, `J rules remove <id>`). Query yield appears in `J report --all` so the person decides whether to drop a query.
