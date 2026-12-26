@@ -11,7 +11,7 @@ import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
-import { guardExact, guardNear, guardOf } from './guards.mjs';
+import { guardExact, guardNear } from './guards.mjs';
 import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';

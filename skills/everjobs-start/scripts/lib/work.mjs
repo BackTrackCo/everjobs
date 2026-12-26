@@ -1,14 +1,12 @@
 import { graph } from './graph.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, calledStale, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
-import { readJson, stateDir } from './paths.mjs';
 import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
 import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine, WEEKLY_CONTACTS } from './prices.mjs';
-import { noteOf } from './prefs.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
 import { needOf, roundOfPeriod } from './searchstate.mjs';
@@ -21,8 +19,7 @@ import { collectFacts, splitByOptions } from './facts.mjs';
 import { referralListWaiting, referralWaiting } from './referral.mjs';
 import { candidateEvents, eventsDue, pendingEventPages, unseenEvents } from './events.mjs';
 import { NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
-import { placesOf, remoteOf } from './profile.mjs';
-import path from 'node:path';
+import { placesOf, readProfile, remoteOf } from './profile.mjs';
 
 export const POST_BATCH = 100;
 // Until the person answers the freelance question, the post reviewer, who reads every post, reports a freelance or contract
@@ -43,7 +40,7 @@ export const GATES = {
   search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done`.',
   search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Workflow finders on `model: "haiku"`, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
   review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
-  post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A file with a post that has no outcome is refused.',
+  post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A post with no outcome stays in the queue and comes back.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
   site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the watcher woke it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
@@ -242,7 +239,6 @@ export function periodSetOf(state, profile, overlay, now = Date.now()) {
   let ranked = null;
   return (j) => above(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
 }
-export const inPeriodSet = (state, job, profile, overlay, now = Date.now()) => periodSetOf(state, profile, overlay, now)(job);
 
 // The jobs the skill plans to apply to: a link off the deny list that needs no lookup, above the score floor if set,
 // best fit first, within this period's most (the forms begun before take their places first; the rest of the room goes to reviewed
@@ -688,7 +684,7 @@ export function markShown(state, keys = null) {
 }
 export function waitingSetRaw(state) {
   const w = {};
-  const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+  const profile = readProfile();
   const overlay = loadOverlay();
   const mode = profile.applyMode; // a fill needs no yes, and nothing is submitted in fill_only or open_only
   const factGroups = collectFacts(state).flatMap(splitByOptions);
@@ -822,7 +818,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
   if ((loadState().contactsPlan || {}).on) updateState((s) => { weeklyContacts(s, overlay, now); });
   let res;
   const compute = (state) => {
-    const profile = readJson(path.join(stateDir(), 'profile.json'), {});
+    const profile = readProfile();
     // The notes of an update, for the person's turn; `J notes seen` marks them seen after the agent says them.
     // `--groups` is the round's own step, also in a woken turn: it prints no update notes and no attended ask.
     const quiet = unattended || groups;
