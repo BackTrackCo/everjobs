@@ -15,7 +15,7 @@ Planned jobs (the review answered `send` or `prepare`, or the person picked them
 
 ## Writing for this job
 
-Give the selected writer the printed prompt directly. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice or run an extra style pass. Use the saved resume. Code stages the file for uploads and reuses the person's own pasted text verbatim when a required field can take it. Never draft or shorten a resume.
+Give the selected writer the printed `prompt` as it is. For Opus it only names a file, which the writer reads and you do not. It chooses the angle and writes the final text in one pass. Do not prewrite an outline, summarize the applicant's voice or run an extra style pass. Use the saved resume. Code stages the file for uploads and reuses the person's own pasted text verbatim when a required field can take it. Never draft or shorten a resume.
 
 Keep claims within the supplied evidence. A feature reaching a product's audience does not establish how many people used it. Two facts about a project do not establish a causal link. Check the company, role, personal motivation and any claims about results during review. For a missing personal reason, ask the person what part of the work they want to do and why.
 

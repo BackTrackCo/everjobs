@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet, writerReads } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -389,17 +389,17 @@ test('R3 #10: write-prompt passes company context without raw event quotes', () 
   fs.writeFileSync(qFile, JSON.stringify(qs));
   const single = J('write-prompt', j.key, '--questions', qFile);
   assert.equal(single.code, 0, single.stdout);
-  assert.match(single.json.prompt, /<company_context>/);
-  assert.match(single.json.prompt, /low-latency telemetry/);
-  assert.match(single.json.prompt, /Acme Telemetry Meetup/);
-  assert.match(single.json.prompt, /acmerobotics\.test/);
-  assert.doesNotMatch(single.json.prompt, /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
+  assert.match(writerReads(single.json), /<company_context>/);
+  assert.match(writerReads(single.json), /low-latency telemetry/);
+  assert.match(writerReads(single.json), /Acme Telemetry Meetup/);
+  assert.match(writerReads(single.json), /acmerobotics\.test/);
+  assert.doesNotMatch(writerReads(single.json), /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
 
   const round = J('write-prompt', '--round');
   assert.equal(round.code, 0, round.stdout);
-  assert.match(round.json.prompt, /"companyContext":/);
-  assert.match(round.json.prompt, /low-latency telemetry/);
-  assert.doesNotMatch(round.json.prompt, /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
+  assert.match(writerReads(round.json), /"companyContext": ?/);
+  assert.match(writerReads(round.json), /low-latency telemetry/);
+  assert.doesNotMatch(writerReads(round.json), /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
 
   // A drafted answer that passes the draft checks lands; how specific it is stays the writer's job (no code flag).
   const text = 'I am passionate about building high quality products and collaborating with talented teams to deliver great impact across the organization every day.';
