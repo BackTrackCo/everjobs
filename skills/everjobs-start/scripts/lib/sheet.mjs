@@ -230,7 +230,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
   const eeoFields = [];
   const preparing = !job.mappedAt && ['new', 'reviewed', 'shortlisted'].includes(job.status);
   const ctx = mapContext(job, profile);
-  let readAgain = startOver;
+  let readAgain = false;
   for (const q of questions) {
     if (unread(q)) {
       if (q.required && !forbidden.includes(UNREAD)) forbidden.push(UNREAD);
@@ -323,7 +323,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q), job.office);
+      const { own, shared, typedHere, elsewhere } = matchAnswer(q, answers, job.key, isBound(job, q), job.office);
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
@@ -350,6 +350,8 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = own.answer;
         tag = 'answer';
         earlier = own;
+      } else if (elsewhere) {
+        open = ask('you answered this for another office of this job');
       } else if (kind === 'heard_about' && !options.length) {
         value = ctx.heard;
         tag = 'record';
@@ -431,6 +433,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
     }
     fields.push({ ...field, value, ...(m && m.source === 'phone' ? { kind: 'phone' } : {}), ...(from ? { from } : {}) });
   }
+  if (startOver && unmapped.length) readAgain = true; // with standard fields only there is nothing to write again
   const sheet = { job: job.key, fields, unanswered, forbidden, aiUseNever, unmapped, eeoMissing, eeoFields, unclear: unclearLabels(questions), ...(readAgain ? { readAgain } : {}) };
   sheet.hash = sheetHash(job, sheet);
   return sheet;

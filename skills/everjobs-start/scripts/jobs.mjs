@@ -745,7 +745,7 @@ const commands = {
       }
       const added = addRule({ effect: flags.effect, value, words });
       // Newer words than an earlier yes: a form whose company only resembles the one they named asks again.
-      if (['exclude_company', 'fill_only'].includes(flags.effect) && added.history?.at(-1)?.words !== added.words) updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status !== 'submitted' && guardNear(j, { rules: [added] }, flags.effect)) delete s.approvals[j.key]; });
+      if (['exclude_company', 'fill_only'].includes(flags.effect)) updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status !== 'submitted' && guardNear(j, { rules: [added] }, flags.effect)) delete s.approvals[j.key]; });
       // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
       // it tick is ticked.
       if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
@@ -1339,7 +1339,8 @@ const commands = {
     }
     if (sub !== 'approve') return out({ error: 'writing approve <key> [--edits file.json] | writing rules [add --words "<rule>"] | writing sample add|preview|approve|skip|show|remove | writing on|off' }, 2);
     const profile = readProfile();
-    const job = loadState().jobs[key];
+    const saved = loadState().jobs[key];
+    const job = saved?.oldOffice ? { ...saved, office: saved.oldOffice } : saved; // what they read was written for that office
     if (!job || !job.sheet) throw new Error('build the sheet first');
     const approved = approveWriting(job, profile, flags.edits ? readJsonArg(flags.edits) : {});
     for (const a of approved) { const q = fieldOf(job, a.field); if (isWork(job, q)) saveProfile((cur) => withWorkNote(cur, job, q.label, a.answer)); }

@@ -43,10 +43,11 @@ export function matchAnswer(field, entries, job = null, bound = false, office = 
   const q = questionKey(field);
   const fits = (e) => Boolean(e) && !(Array.isArray(field.options) && field.options.length && !field.options.includes(e.answer)) && !(field.maxLength && e.answer.length > field.maxLength);
   const same = entries.filter((x) => x.q === q && x.type === (field.type || 'input_text'));
-  const own = same.findLast((x) => job !== null && x.source === job && (!x.office || !office || x.office === office) && (bound || forOneJob(x)) && (!x.field || x.field === field.id));
+  const mine = same.filter((x) => job !== null && x.source === job && (bound || forOneJob(x)) && (!x.field || x.field === field.id));
+  const own = mine.findLast((x) => !x.office || !office || x.office === office);
   const shared = bound ? null : same.findLast((x) => !forOneJob(x));
   // A typed override can rule out a default even when it no longer fits the field.
-  return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null, typedHere: own?.how === 'typed' };
+  return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null, typedHere: own?.how === 'typed', elsewhere: !own && mine.some((x) => x.how === 'typed') };
 }
 
 // The person approved the drafts, as they are or edited: each new-writing field becomes an earlier answer. Every draft is checked

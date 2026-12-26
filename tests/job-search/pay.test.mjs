@@ -271,12 +271,13 @@ test('the reader picks another office: the form starts over, what the person ans
   // the same for a pay and a work answer they typed for that office
   for (const [label, value] of [[FIELD.label, '210000 USD'], [work.label, 'Yes']]) assert.equal(J('answer', 'add', '--key', a.key, '--label', label, '--value', value).code, 0);
   assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' });
+  // code does not judge if two texts are one office: in other words the form starts over, and what they typed is asked again, never replaced
   answer('New York, NY');
-  assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' }, 'the same office in other words');
-  answer('Toronto');
-  assert.equal(jobNow(a).needsWriting, true);
-  write(says(150000), 'Yes');
-  assert.deepEqual(values(), { pay: '150000 CAD', work: 'Yes', why: 'May' });
+  assert.deepEqual([values(), jobNow(a).needsWriting], [{}, true]);
+  write({ value: '200000 USD', reason: 'the posted pay for New York' }, 'No');
+  assert.deepEqual([values(), jobNow(a).sheet.unanswered.map((u) => u.id)], [{ why: 'May' }, ['pay', 'work']]);
+  for (const [label, value] of [[FIELD.label, '210000 USD'], [work.label, 'Yes']]) assert.equal(J('answer', 'add', '--key', a.key, '--label', label, '--value', value).code, 0);
+  assert.deepEqual(values(), { pay: '210000 USD', work: 'Yes', why: 'May' });
 });
 
 test('another office: no answer about the old one stays on the form, the person\'s or the writer\'s, also when the form is filled in an open tab', () => {
@@ -289,10 +290,10 @@ test('another office: no answer about the old one stays on the form, the person\
     const pick = (office) => { J('profile', 'set', JSON.stringify({ search: { role: 'engineer', roleWords: [`word ${edits++}`] } })); const { rev } = J('review', 'show', a.key).json.jobs[0]; assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: a.key, rev, fit: 90, action: 'send', office, line: 'fits' }])).code, 0); J('work'); };
     const values = () => jobNow(a).sheet.fields.map((f) => f.value);
     assert.equal(J('sheet', 'build', a.key, '--questions', save('q.json', [range, why])).code, 0);
-    pick('Toronto, ON');
-    assert.equal(J('answer', 'add', '--key', a.key, '--label', range.label, '--value', 'Yes').code, 0);
     pick('Toronto');
-    assert.deepEqual([values(), Boolean(jobNow(a).needsWriting)], [['Yes', 'I live in Toronto.'], false], 'the same office in other words');
+    assert.equal(J('answer', 'add', '--key', a.key, '--label', range.label, '--value', 'Yes').code, 0);
+    pick('toronto ');
+    assert.deepEqual([values(), Boolean(jobNow(a).needsWriting)], [['Yes', 'I live in Toronto.'], false], 'the same text');
     if (inTab) store.updateState((s) => { s.jobs[a.key].fillReady = { at: new Date().toISOString() }; });
     pick('New York');
     if (inTab) {
@@ -302,6 +303,30 @@ test('another office: no answer about the old one stays on the form, the person\
     }
     assert.deepEqual([values(), jobNow(a).needsWriting], [[], true], `in a tab: ${inTab}`);
   }
+});
+
+test('another office: a form with standard fields only has nothing to write again and still goes out, and a text approved for the old office is not used', () => {
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', autoAllow: ['answers'], places: ['Toronto'], facts: { first_name: 'Sam' } }));
+  J('consent', 'record', 'unattended');
+  testFormSeen(store);
+  const name = { id: 'first_name', label: 'First Name', required: true, type: 'input_text', ghField: 'first_name' };
+  const why = { id: 'why', label: 'Why this office?', required: true, type: 'textarea' };
+  const plain = jobAt(1, null, { office: 'Toronto' });
+  const essay = jobAt(2, null, { office: 'Toronto', status: 'prepared', mappedAt: new Date().toISOString(), fieldMap: { why: { source: 'none' } }, drafts: { why: 'I live in Toronto.' } });
+  put(plain, essay);
+  for (const [j, q] of [[plain, name], [essay, why]]) assert.equal(J('sheet', 'build', j.key, '--questions', save('q.json', [q])).code, 0);
+  J('profile', 'set', JSON.stringify({ search: { role: 'engineer', roleWords: ['golang'] } }));
+  const read = J('review', 'show', plain.key, essay.key).json.jobs;
+  assert.equal(J('ops', JSON.stringify(read.map(({ key, rev }) => ({ op: 'rank', key, rev, fit: 90, action: 'send', office: 'New York', line: 'fits' })))).code, 0);
+  assert.equal(J('writing', 'approve', essay.key).json.approved, 1);
+  J('work');
+  assert.deepEqual([plain, essay].map((j) => Boolean(jobNow(j).needsWriting)), [false, true]);
+  J('batch', 'open', '--unattended');
+  assert.deepEqual((J('apply', 'next', '--all', '--unattended').json.handouts || []).map((h) => h.key), [plain.key]);
+  J('batch', 'close');
+  writerReads(J('write-prompt', '--round').json);
+  assert.equal(J('write-result', '--round', '--result', save('round.json', { map: { [essay.key]: { why: 'none' } }, answers: { [essay.key]: { why: 'I want to work in New York.' } } }), ...partId(home)).code, 0);
+  assert.deepEqual(jobNow(essay).sheet.fields.map((f) => f.value), ['I want to work in New York.']);
 });
 
 test('the writer says which question is about the pay they want, not a word in it: an answer to any other one holds for the next form too', () => {
