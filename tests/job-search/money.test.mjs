@@ -18,7 +18,7 @@ const report = await import(`${S}report.mjs`);
 const tenjinLib = await import(`${S}tenjin.mjs`);
 const ovl = await import(`${S}overlay.mjs`);
 const ing = await import(`${S}ingest.mjs`);
-const { readProfile } = await import(`${S}watcher.mjs`);
+const { readProfile } = await import(`${S}profile.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const { graph } = await import(`${S}graph.mjs`);
 
