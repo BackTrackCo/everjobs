@@ -355,7 +355,7 @@ const PARK_NEXT = {
   sent_unknown: 'it passed its last check and no result came back, so nobody knows if it went out. Ask the person to look for the employer\'s confirmation email or the tab in Chrome. It went out: J submitted <key>. It did not: J unpark <key>, and it can be sent again',
 };
 export const parkNext = (reasons, key, codePending = false) => {
-  if (codePending) return `The application may have gone through. Ask the person to finish verification in the open Chrome tab. Never ask for the code or submit again. On confirmation run J submitted ${key}. Only if they confirm it did not go through, run J unpark ${key}.`;
+  if (codePending) return `The application may have gone through. Ask the person to enter the verification code in the open Chrome tab and submit there only if still needed. Never ask for the code or submit it yourself. On confirmation run J submitted ${key}. Only if they confirm it did not go through, run J unpark ${key}.`;
   const steps = [...new Set(reasons.map((r) => PARK_NEXT[r] || `tell the person what stopped it (${plainReason(r)}), then J unpark <key> once it is resolved`))];
   return `${steps.join('; ')}; ${SKIP_STEP}`.replaceAll('<key>', key);
 };
