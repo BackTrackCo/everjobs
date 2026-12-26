@@ -7,7 +7,7 @@ metadata:
 
 # Review an everjobs PR, or answer a review
 
-Check every PR, and every fix you suggest or accept, against each point of “Checklist” in `AGENTS.md`. “Who decides” there is the design, and “Making a change” has the rule for tests. In a finding, name the point it breaks.
+Check every PR, and every fix you suggest or accept, against `AGENTS.md`, above all each point of its checklist. In a finding, name the point it breaks.
 
 ## Reviewing
 
