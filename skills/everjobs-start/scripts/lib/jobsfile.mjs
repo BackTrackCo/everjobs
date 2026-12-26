@@ -48,7 +48,7 @@ function waiting(state, profile, overlay, live) {
 }
 
 // The machine's own clock, with its offset from UTC.
-function localTime(now) {
+export function localTime(now) {
   const offset = -new Date(now).getTimezoneOffset();
   const two = (n) => String(Math.floor(n)).padStart(2, '0');
   return `${new Date(now + offset * 60000).toISOString().slice(0, 16).replace('T', ' ')} (UTC${offset < 0 ? '-' : '+'}${two(Math.abs(offset) / 60)}:${two(Math.abs(offset) % 60)})`;

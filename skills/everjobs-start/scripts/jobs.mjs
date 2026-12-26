@@ -37,6 +37,7 @@ import { DEFAULT_RULES, activeDefaults, removeDefault, buildContactMessageReques
 import { pruneResults } from './lib/router.mjs';
 import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pickMessage, renderReport, yesNeeded } from './lib/report.mjs';
 import { writeJobsFile } from './lib/jobsfile.mjs';
+import { writeSettingsFile } from './lib/settingsfile.mjs';
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
@@ -915,7 +916,7 @@ const commands = {
       if (agents.length) wl.calls = chunkCalls(agents);
     }
     if (flags.reason !== undefined) { const want = new Set(String(flags.reason).split(',').map((r) => r.trim()).filter(Boolean)); wl.items = wl.items.filter((i) => want.has(i.reason)); }
-    writeJobsFile();
+    writeViews();
     const printed = gatesOnce(wl);
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
@@ -1654,13 +1655,13 @@ const commands = {
     // numbers stay fixed. Nothing that passed the check: say so and suggest one change. `J report --all` still gives the full report.
     if (!all && pickPending(s)) {
       const list = pickShown(s);
-      if (!list.length) { writeJobsFile(); return out({ say: nothingFits(s) }); }
+      if (!list.length) { writeViews(); return out({ say: nothingFits(s) }); }
       updateState((st) => {
         const pick = st.start.pick;
         if (!pick.shown) Object.assign(pick, { shown: list.map((j) => j.key), shownAt: new Date().toISOString() });
       });
       const jobs = pickJobs(s);
-      writeJobsFile();
+      writeViews();
       return out({ say: pickMessage(s, list, jobs), keys: jobs.map((j) => j.key) });
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
@@ -1689,10 +1690,10 @@ const commands = {
       if (!all) for (const k of Object.keys(st.shown || {})) if (k.startsWith('update:')) delete st.shown[k];
     });
     process.stdout.write(text + '\n');
-    // The path of the jobs file is told one time, in a turn the person reads, once the file has a job in it.
-    const jobsFile = writeJobsFile();
+    // The folder of the two view files is told one time, in a turn the person reads, once the file has a job in it.
+    const jobsFile = writeViews();
     if (jobsFile?.jobs && forPerson && !s.jobsFileSaid) {
-      process.stdout.write(`\nAll your jobs, with their links, are in one file: ${jobsFile.path}\n`);
+      process.stdout.write(`\nYour jobs (jobs.md) and your settings (settings.md) are in this folder: ${path.dirname(jobsFile.path)}\n`);
       updateState((st) => { st.jobsFileSaid = true; });
     }
     // An update's news rides an attended report: the notes with the lines upkeep said. `J notes seen` marks them seen once the person has been told.
@@ -3135,6 +3136,10 @@ function coerce(v) {
 
 // An older version's `J` passes the call to the version that took over, unless a batch of applications is open: the old version finishes
 // the batch first. An unreadable state counts as open. The new version asks for the same commands and prints its own output.
+// The report and the work list write both view files. A command that can change a setting writes the settings file at once.
+const writeViews = () => { writeSettingsFile(); return writeJobsFile(); };
+const SETTING_COMMANDS = ['answer', 'chrome', 'consent', 'contacts', 'eeo', 'events', 'fact', 'facts', 'freelance', 'frequency', 'money', 'prefs', 'profile', 'referral', 'resume', 'rules', 'sending', 'sources', 'start', 'tenjin', 'writing'];
+
 async function handedOver() {
   if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
   try {
@@ -3162,6 +3167,7 @@ async function main() {
   if (!['watch', 'arm'].includes(cmd)) costStart = costBefore(st);
   try {
     await commands[cmd](pos, flags);
+    if (SETTING_COMMANDS.includes(cmd) && !process.exitCode) writeSettingsFile();
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
     if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.

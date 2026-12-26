@@ -79,7 +79,7 @@ test('the pick that waits is under Needs you, and its path is not said yet', () 
 test('the report says where the file is one time', () => {
   setup();
   assert.doesNotMatch(runJobs(home, ['report', '--unattended']).stdout, /jobs\.md/, 'nobody reads an unattended report');
-  assert.ok(runJobs(home, ['report']).stdout.includes(file));
+  assert.ok(runJobs(home, ["report"]).stdout.includes(path.dirname(file)));
   assert.doesNotMatch(runJobs(home, ['report']).stdout, /jobs\.md/);
   assert.doesNotMatch(runJobs(home, ['report', '--all']).stdout, /jobs\.md/);
   assert.deepEqual(fs.readdirSync(home).sort(), ['.claude', '.tenjin-skills'], 'nothing outside the state folder');
