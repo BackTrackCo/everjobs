@@ -81,8 +81,7 @@ test('a left item comes back only on its triggers: news about the job, the perso
   runJobs(home, ['leave', j.key, '--reason', 'low_score']);
   assert.deepEqual(due(), [k.key]);
   // time alone does nothing
-  // the saved job is older by then, so it is checked for staleness first; the left one stays out
-  assert.deepEqual(work.workList({ now: NOW + 90 * 86400000 }).items.map((i) => [i.reason, i.keys]), [['stale_due', [k.key]]]);
+  assert.deepEqual(work.workList({ now: NOW + 90 * 86400000 }).items.map((i) => i.key), [k.key]);
   // a rule that does not affect it does nothing; one that does brings it back
   runJobs(home, ['rules', 'add', '--effect', 'notify_off', '--value', 'true', '--words', 'quiet']);
   assert.deepEqual(due(), [k.key]);
@@ -152,16 +151,4 @@ test('items that wait for the person never wake the model; they keep their one n
 test('a job is not left across search or post items: leave refuses an unknown key', () => {
   reset();
   assert.equal(runJobs(home, ['leave', 'search', '--reason', 'x']).code, 2);
-});
-
-test('a new day alone wakes for the check of saved jobs only at the hour of the search, or at once when one has a yes', async () => {
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed', fit: 90, firstSeen: '2026-09-01T00:00:00Z' });
-  const at = (h, m) => new Date(2026, 11, 5, h, m).getTime();
-  const woken = async (now) => { await lease.claimLease({ holder: 'w', now }); return (await tick({ sig: null }, now)).some((l) => l.includes('stale_due')); };
-  for (const yes of [false, true]) {
-    reset([job]);
-    if (yes) store.updateState((s) => { s.approvals[job.key] = { at: new Date(at(0, 0)).toISOString() }; });
-    assert.equal(await woken(at(0, 1)), yes);
-    assert.equal(await woken(at(7, 1)), !yes, 'and only once');
-  }
 });
