@@ -20,7 +20,7 @@ Reuse one decision across the queue, report and final check. If the posting or p
 
 Check every idea, PR and review fix against each point.
 
-1. **No duct tape, nothing for show.** The model judges. Code does only what a model can't guarantee, for a case people really hit. Fix the first failure: if the reader missed a preference, check what it saw.
+1. **No duct tape, nothing for show.** Trust the model to judge. Code does only what a model can't guarantee. Before fixing an edge case, walk through it as the person, doing one thing at a time. If it can't happen and no guard is at stake, drop it. If it can, remove the cause: usually code decided for the model, or one decision is kept in two places. When a fix needs a condition around an earlier fix, simplify the earlier one. When the model got it wrong, check what it saw.
 2. **No spoon feeding.** Give goals and room to adapt, not step by step rules, phrase to flag lists, score cutoffs or made-up number ranges. Exact steps or wording are only for hard limits, `J` contracts and fixed legal, money or setup text.
 3. **No bloat.** Each agent loads only what its task needs, above all the main one. Delete before you add. Follow the [skill guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices).
 4. **One part, one job.** The parts are main (talks to the person, runs the others), search, sorting (the reader), writing, filling, storage and loop (wakes main). Each rule and each decision has one home. Each part can be changed and measured alone.

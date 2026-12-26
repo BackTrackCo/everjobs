@@ -19,7 +19,7 @@ git -C <clone> fetch origin "pull/<N>/head" && git -C <clone> worktree add --det
 ```
 Clean up with `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. In Claude Code, use Read on a source file in the checkout before the diff and after compaction to load local instructions. Review there. Record the SHA. Check the PR body, CI at that commit, prior discussion and relevant overlapping work.
 
-**Design first.** What’s the simplest way to deliver the outcome the person wants? Check the history of the behavior being changed (`git log -p`). When fixes pile up, trace what keeps failing. If the mechanism itself causes the failure, explain how to remove or replace it.
+**Design first.** What’s the simplest way to deliver the outcome the person wants? Check the history of the behavior being changed (`git log -p`) for earlier fixes it builds on.
 
 **Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. Check that guards fail closed. Hold the decision fixed and change an independent fact like a pause or the selected option. Flag missing coverage for a guard by naming the unsafe behavior existing tests would miss.
 
