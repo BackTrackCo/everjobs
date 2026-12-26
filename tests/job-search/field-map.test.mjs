@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { byLabelSheet, fakeFetch, fixture, mkJob, noReferrals, partId, runJobs, tmpHome, withFieldIds, searched } from './helpers/env.mjs';
+import { byLabelSheet, fakeFetch, fixture, mkJob, noReferrals, partId, runJobs, tmpHome, withFieldIds, searched, writerReads } from './helpers/env.mjs';
 
 // What a form field means is the writer's call; code fills only the exact stored value for the key the writer named.
 const home = tmpHome();
@@ -92,10 +92,10 @@ test('prepare: a sheet with unmapped fields waits for the round\'s writer, which
   J('sheet', 'check', j.key);
   assert.equal(store.loadState().jobs[j.key].parked, null);
   assert.equal(store.loadState().jobs[j.key].needsWriting, true);
-  const req = J('write-prompt', '--round').json;
-  assert.match(req.prompt, /"map":\[/);
-  assert.match(req.prompt, /"heardFrom":"Greenhouse job board"/);
-  assert.match(req.prompt, /about the person themselves/);
+  const reads = writerReads(J('write-prompt', '--round').json);
+  assert.match(reads, /"map": ?\[/);
+  assert.match(reads, /"heardFrom": ?"Greenhouse job board"/);
+  assert.match(reads, /about the person themselves/);
   const result = path.join(home, 'round.json');
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { 'Referrer\'s email': 'none', 'Why this team?': 'none', 'How did you find us?': { source: 'heard_about', option: 'Job board' } } }, answers: { [j.key]: { 'Referrer\'s email': null, 'Why this team?': 'I like compilers.' } } }));
   const out = J('write-result', '--round', '--result', result, ...partId(home));
@@ -120,9 +120,9 @@ test('round: the writer answers a work question for the job\'s place from the pe
   J('profile', 'set', JSON.stringify({ ...profile, applyMode: 'auto_no_new', facts: { ...profile.facts, work_status: 'Canadian citizen. Fine in Canada; needs sponsorship for the US.' } }));
   await prep.prepareInCode({ fetch: null, profile });
   assert.deepEqual(store.loadState().jobs[j.key].sheet.unmapped.map((u) => u.label).sort(), [SPONSOR, TERMS, TRUE].sort(), 'the boxes wait for the writer\'s word too');
-  const req = J('write-prompt', '--round').json;
-  assert.match(req.prompt, /"place":"Toronto, ON, CA"/, 'the writer sees the job\'s place');
-  assert.match(req.prompt, /Canadian citizen\. Fine in Canada/, 'and the person\'s own note');
+  const reads = writerReads(J('write-prompt', '--round').json);
+  assert.match(reads, /"place": ?"Toronto, ON, CA"/, 'the writer sees the job\'s place');
+  assert.match(reads, /Canadian citizen\. Fine in Canada/, 'and the person\'s own note');
   const result = path.join(home, 'round-work.json');
   fs.writeFileSync(result, JSON.stringify({ map: { [j.key]: { [SPONSOR]: 'work', [TRUE]: 'attest', [TERMS]: 'legal' } }, answers: { [j.key]: { [SPONSOR]: 'Yes' } } }));
   assert.equal(J('write-result', '--round', '--result', result, ...partId(home)).code, 0);

@@ -679,6 +679,11 @@ test('a title word matches with hyphens and spaces left out on both sides, in th
   assert.equal(bs.rowMatches(row('Front-end Developer'), bs.parseWords({ title: ['backend'] })), false);
 });
 
+test('a title word also matches inside a longer word of the title, so no job is lost to how the title is written', () => {
+  const has = (word, title) => bs.jobMatches({ title, remote: false }, bs.parseWords({ title: [word] }));
+  for (const [word, title] of [['sec', 'Cybersecurity Engineer'], ['se', 'Systems Engineer'], ['ops', 'Devops Engineer'], ['specialist', 'Especialista'], ['backend', 'Back-End Engineer']]) assert.equal(has(word, title), true, `${word} finds ${title}`);
+});
+
 test('every board job keeps every place its board lists, the review reads them all, and a hybrid Ashby job is not remote', () => {
   const box = bs.parseWords({ title: ['engineer'], remote: true });
   // a list of places: the review sees "Remote, US", not only the first place
