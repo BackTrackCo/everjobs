@@ -1,5 +1,27 @@
+import path from 'node:path';
 import { isFrequency } from './schedule.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
+import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
+import { withLock } from './store.mjs';
+
+const profileFile = () => path.join(stateDir(), 'profile.json');
+export const readProfile = () => readJson(profileFile(), {});
+// The one way the profile is saved. `change` gets the profile as it is now and returns the new one, or null to save nothing. It is read, changed
+// and written under the state lock, so of two commands that save at the same moment neither undoes the other. A change that breaks the shape
+// throws and saves nothing; what was wrong before it stays upkeep's to repair.
+export const saveProfile = (change) => withLock(() => changeProfile(change));
+// The same save for a caller that holds the state lock already (`updateState`).
+export function changeProfile(change) {
+  const was = readProfile();
+  const next = change(was);
+  if (!next) return null;
+  const old = validateProfile(was);
+  const bad = validateProfile(next).filter((b) => !old.includes(b));
+  if (bad.length) throw new Error(`the profile was not saved: ${bad.join('; ')}`);
+  writeJsonAtomic(profileFile(), next);
+  return next;
+}
+
 // The shape of profile.json, checked when it is set, so a bad shape never reaches the sweep.
 // YC's role pages, by their own slugs: `search.ycRole` names the one the model judged fits the role, or none.
 export const YC_ROLES = ['software-engineer', 'science', 'designer', 'product-manager', 'recruiting-hr', 'sales-manager', 'marketing', 'support', 'operations'];

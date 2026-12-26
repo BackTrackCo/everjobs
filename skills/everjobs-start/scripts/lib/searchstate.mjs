@@ -80,12 +80,13 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The fit jobs on hand for the person's number (checked, and not yet applied to), also the ones they only want to see: a search found those.
+// The fit jobs on hand for the person's number (checked, and not yet applied to), also the ones they only want to see: a search found those. A filled form is
+// not one: the skill is done with it.
 // A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 const fitJobs = (state, profile, now, overlay) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !j.left && !parkedNow(j, profile, overlay);
+  const onHand = (j) => j.mark === 'fit' && j.action !== 'skip' && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j)));
 };
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => fitJobs(state, profile, now, overlay).length;

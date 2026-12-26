@@ -14,7 +14,7 @@ import { catchUpDays } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { updateState } from './store.mjs';
 import { flattenRaw } from './websearch.mjs';
-import { emailsIn, handleOf, isOwnServices, postTextOf } from './postinfo.mjs';
+import { emailsIn, handleOf, postTextOf } from './postinfo.mjs';
 
 // The request tool's envelope status, copied exactly. Only a fulfilled result is clean. Every other word
 // (unverified, running, needs_approval, needs_input, unpaid, failed, native) holds the source for this run.
@@ -94,8 +94,6 @@ export function validateIngest(o) {
       if (seen.has(x.url)) return `post ${x.url} has two outcomes`;
       seen.add(x.url);
     }
-    const missing = o.batch.filter((u) => !seen.has(u));
-    if (missing.length) return `no outcome for ${missing.length} post${missing.length > 1 ? 's' : ''} (${missing[0]}${missing.length > 1 ? ', ...' : ''}); the posts stay in the queue`;
     if (o.leads !== undefined && !Array.isArray(o.leads)) return 'leads must be a list';
     if (o.freelanceOffer !== undefined && typeof o.freelanceOffer !== 'boolean') return 'freelanceOffer must be true or false';
   }
@@ -204,6 +202,13 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
     const w = await webPostings(obj.results, state, foundBy);
     postings = w.postings;
     plan.posts.push(...w.posts);
+  }
+  if (Array.isArray(obj.batch)) {
+    // A posting waits when its post has no outcome here: without one, the job would not get the text of the post.
+    const waiting = new Set(obj.batch);
+    for (const o of obj.outcomes) waiting.delete(o.url);
+    for (const p of postings) if (waiting.has(p.sourceUrl)) plan.refused.push({ title: p.title || '', company: p.employer || '', url: p.sourceUrl, why: 'its post has no outcome in this file, so both wait for the next review' });
+    postings = postings.filter((p) => !waiting.has(p.sourceUrl));
   }
   // The postings are read at the same time, 10 at a time, as the box sweep reads boards (each posting's board probes stay in order).
   const slots = postings.map(() => []);
@@ -351,7 +356,7 @@ export function leadKey(url) {
 // A web search result becomes a posting, a post for review, or nothing. A result with no company goes to the post review, a board link included.
 // A platform result is used only from the result itself.
 async function webPostings(results, state, foundBy = null) {
-  const out = { postings: [], posts: [], ownServices: 0 };
+  const out = { postings: [], posts: [] };
   const known = new Set((state.posts || []).map((p) => p.url));
   // A post goes to the post review. The review reads the whole post (`body`, or `text` when the post is short). `text`, the first 1,000
   // characters, is only the key of the duplicate check and of the seen-post hash. The whole text stays on the post, and code puts it on
@@ -359,7 +364,6 @@ async function webPostings(results, state, foundBy = null) {
   const queue = (r, source) => {
     const full = source === 'web' ? [r.title, r.snippet].filter(Boolean).join('\n') : String(r.snippet || r.title || '');
     const text = full.slice(0, 1000);
-    if (isOwnServices(full)) { out.ownServices++; return; } // a person who offers their own services: no job offer
     if (known.has(r.url) || postSeen(state, { url: r.url, text })) return;
     known.add(r.url);
     out.posts.push({ url: r.url, author: r.author || '', postedAt: r.postedAt || null, text, ...(full.length > text.length ? { body: full } : {}), ...(Array.isArray(r.links) && r.links.length ? { links: r.links } : {}), status: 'new', source, ...(foundBy ? { foundBy } : {}) });

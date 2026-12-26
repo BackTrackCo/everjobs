@@ -12,7 +12,7 @@ import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
 import { inLedger } from './import.mjs';
 import { NEEDS_HISTORY } from './sheet.mjs';
 import { referralHold, referralListHolds } from './referral.mjs';
-import { guardExact, guardNear, guardOf } from './guards.mjs';
+import { guardExact, guardNear } from './guards.mjs';
 import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
@@ -41,6 +41,11 @@ export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCat
   const each = obj.perRound !== undefined ? obj.perRound : obj.perDay;
   if (each === 'none' || each === undefined || each === null) return null;
   return Number(each);
+}
+// How many more applications may go out on their own in this period: the person's number less the places taken (sends.mjs).
+export function sendRoom(state, profile, overlay, now = Date.now()) {
+  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
+  return limit === null ? Infinity : Math.max(0, limit - placesUsed(state, profile, now));
 }
 
 // Sending automatically reads the search as the person last set it (placesOf, remoteOf): the review judges each job's place against it, so
@@ -236,6 +241,12 @@ export const parkReasons = (job, profile = {}, overlay = { rules: [] }) => ((job
 export const parkedNow = (job, profile = {}, overlay = { rules: [] }) => parkReasons(job, profile, overlay).length > 0;
 // A stop the person is told about: not one on a form they no longer want, unless that form may be out.
 export const stopTold = (job) => wantsForm(job) || Boolean(job.unknownSend);
+// A form that only the person can move on: parked on a hold, held for a referral, opened for them (a job-site page or open only), filled and
+// waiting for their submit, or (in an auto mode) in need of their yes. The sets (sets.mjs) and the period's places (work.mjs) read it.
+export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
+  if (parkedNow(job, profile, overlay) || referralHeld(job, profile, overlay) || job.openedAt || job.siteShownAt || job.fillReady) return true;
+  return job.status !== 'shortlisted' && profile.applyMode === 'auto_no_new' && yesNeeded(state, profile, job, overlay);
+}
 
 // What stops a job in every case, its yes or their permission aside.
 export function jobFailure({ job, state, profile, overlay, now }) {
