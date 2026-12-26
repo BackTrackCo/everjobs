@@ -149,29 +149,33 @@ test('a yes sends the form as it is, in every mode and with nobody in the chat; 
   }
 });
 
-test('a new scam sign in a read stops the yes; the same one read again after a note change does not', async () => {
+test('a new scam sign in a read stops the yes, also on a job that had another warning; the same one read again after a note change does not', async () => {
   const { key, goes } = await filledForm();
-  const scam = { op: 'warn', key, warning: 'asks for a fee', hold: true };
-  const read = () => assert.equal(J('ops', JSON.stringify([{ op: 'rank', key, rev: show(key), fit: 88, line: 'matches', action: 'send' }, scam])).code, 0);
-  const yes = () => { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); };
-  yes();
-  say('Toronto.');
-  read();
+  const read = (note, ...warnings) => { say(note); assert.equal(J('ops', JSON.stringify([{ op: 'rank', key, rev: show(key), fit: 88, line: 'matches', action: 'send' }, ...warnings.map((warning) => ({ op: 'warn', key, warning, hold: true }))])).code, 0); };
+  const yes = () => { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); assert.equal(goes(), true); };
+  read('Toronto.', 'posting not read');
   assert.equal(goes(), false);
   yes();
+  read('Toronto and Ottawa.', 'posting not read');
   assert.equal(goes(), true);
-  say('Toronto and Ottawa.');
-  read();
-  assert.equal(goes(), true);
+  read('Toronto, Ottawa and Montreal.', 'asks for a fee');
+  assert.equal(goes(), false);
+  yes();
 });
 
-test('a warning that comes with a rank that is dropped lands no more than the rank does', async () => {
+test('a scam sign that comes with a second answer of one read still stops the form, until the next answer', async () => {
   const { key, goes } = await filledForm();
+  const rank = (rev, over = {}) => ({ op: 'rank', key, rev, fit: 88, line: 'matches', action: 'send', ...over });
+  const scam = { op: 'warn', key, warning: 'asks for a fee', hold: true };
   say('Toronto.');
-  const rank = { op: 'rank', key, rev: show(key), fit: 88, line: 'matches', action: 'send' };
-  assert.equal(J('ops', JSON.stringify([rank])).code, 0);
-  const late = J('ops', JSON.stringify([rank, { op: 'warn', key, warning: 'asks for a fee', hold: true }])).json;
-  assert.deepEqual([late.ignored, store.holdsOf(job(key)), goes()], [[key], [], true]);
+  const rev = show(key);
+  assert.equal(J('ops', JSON.stringify([rank(rev)])).code, 0);
+  assert.equal(goes(), true);
+  assert.deepEqual(J('ops', JSON.stringify([rank(rev, { action: 'skip' }), scam])).json.ignored, [key]);
+  assert.equal(goes(), false);
+  say('Toronto and Ottawa.');
+  assert.equal(J('ops', JSON.stringify([rank(show(key))])).code, 0);
+  assert.equal(goes(), true, 'the next answer has no such sign');
 });
 
 test('a job with a warning is never in "Send all": it has its own page', async () => {
@@ -211,7 +215,7 @@ test('a yes stands through newer words, whatever the next read says and with no 
   }
 });
 
-test('a yes to one form is for that form: when an answer on it changes they are asked again, also when the newest answer is send', async () => {
+test('a yes is for the form as it was: once an answer on it changes, the newest answer decides again', async () => {
   const { key, goes } = await filledForm();
   say('Show me every application before you send it.');
   assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
@@ -222,16 +226,19 @@ test('a yes to one form is for that form: when an answer on it changes they are 
   assert.equal(goes(), false);
   say('Apply automatically.');
   assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
-  assert.equal(goes(), false);
+  assert.equal(goes(), true);
 });
 
-test('taking it back stops a form that would go out on its own, one or all, also when it is read again; a new yes sends it', async () => {
-  for (const which of ['one', 'all']) {
+test('taking it back stops a form that would go out on its own, one or all, also one still being written and when it is read again; a new yes sends it', async () => {
+  for (const which of ['one', 'all', 'all while it is written']) {
     const { key, goes } = await filledForm();
     say('Apply automatically in Toronto.');
     assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
     assert.equal(goes(), true);
+    const status = (to) => store.updateState((s) => { s.jobs[key].status = to; });
+    if (which.endsWith('written')) status('shortlisted');
     assert.equal(J('approve', which === 'one' ? key : '--all', '--withdraw').code, 0);
+    status('apply_ready');
     assert.equal(goes(), false, which);
     say('Apply automatically in Toronto and Ottawa.');
     assert.equal(answer(key, show(key), { action: 'send' }).code, 0);

@@ -203,6 +203,8 @@ export const reviewStale = (j) => j.reviewAgain === true || (Boolean(j.reviewedH
 export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
 export const warningsOf = (j) => [...new Set([...(j.warnings || []), ...(j.readHolds || [])])];
 const addTo = (list, warning) => [...new Set([...(list || []), String(warning).slice(0, 120)])];
+// A hold the person has not seen on this job: a yes given before it does not cover it.
+const newHold = (job, holds) => holds.reduce(addTo, holdsOf(job)).length > holdsOf(job).length;
 
 // What the reader can say about a job: not for this person, in the list only, its form written for their yes, or out with no yes.
 export const ACTIONS = ['skip', 'show', 'prepare', 'send'];
@@ -232,8 +234,7 @@ export function applyOp(state, op) {
       if (job.action !== op.action) job.actionAt = new Date().toISOString(); // the report names a job to look at once, from this time
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
-      // A hold on a job or a text that had none is news: a yes given before it does not cover it.
-      if ((op.holds || []).length && (!holdsOf(job).length || reviewStale(job))) delete state.approvals[op.key];
+      if (newHold(job, op.holds || [])) delete state.approvals[op.key];
       job.readHolds = (op.holds || []).reduce(addTo, []);
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;
@@ -264,6 +265,12 @@ export function applyOp(state, op) {
       break;
     case 'warn':
       if (op.hold !== undefined && typeof op.hold !== 'boolean') throw new Error('warn hold must be true or false');
+      // `ofRead`: it came with a second answer of one read, which does not count (applyOps). It holds the job until the next answer.
+      if (op.ofRead) {
+        if (newHold(job, [op.warning])) delete state.approvals[op.key];
+        job.readHolds = addTo(job.readHolds, op.warning);
+        break;
+      }
       // hold: a warning the person sees before the job goes out. A yes they gave before it was no yes to it.
       if (op.hold === true) delete state.approvals[op.key];
       job.warnings = addTo(job.warnings, op.warning);
@@ -320,7 +327,7 @@ export function applyOp(state, op) {
       if (job.sheet.passed !== true) throw new Error('the yes needs a complete sheet that passed its check');
       // `changed`: the person changed something after the page first showed it (the offer to send on their own counts only yeses with none).
       state.approvals[op.key] = { sheetHash: op.sheetHash, at: op.at || new Date().toISOString(), ...(op.changed === true ? { changed: true } : {}) };
-      Object.assign(job, { kept: true, askFirst: true }); // they want this job, and a form that changes after the yes asks again
+      job.kept = true; // they want this job
       break;
   }
 }
@@ -365,10 +372,12 @@ export function applyOps(ops, after = () => {}, check = () => {}) {
       if (drop) (j.status === 'new' && !j.reviewRead ? unread : ignored).push(o.key);
       return !drop;
     });
-    // The holds that come with a rank are part of that answer.
+    // The holds that come with a rank are part of that answer. When the rank does not count, a scam sign in it still does.
     const holdOf = (o) => Boolean(o) && o.op === 'warn' && o.hold === true;
-    const ranked = new Set(kept.filter((o) => o && o.op === 'rank').map((o) => o.key));
-    const whole = live.filter((o) => !(holdOf(o) && ranked.has(o.key))).map((o) => (o && o.op === 'rank' ? { ...o, holds: live.filter((w) => holdOf(w) && w.key === o.key).map((w) => w.warning) } : o));
+    const keysOf = (list) => new Set(list.filter((o) => o && o.op === 'rank').map((o) => o.key));
+    const ranked = keysOf(kept);
+    const counted = keysOf(live);
+    const whole = live.filter((o) => !(holdOf(o) && counted.has(o.key))).map((o) => (o && o.op === 'rank' ? { ...o, holds: live.filter((w) => holdOf(w) && w.key === o.key).map((w) => w.warning) } : holdOf(o) && ranked.has(o.key) ? { ...o, ofRead: true } : o));
     // validate the whole batch on a copy first, so a bad op lands nothing
     const copy = JSON.parse(JSON.stringify(state));
     for (const op of whole) { check(copy, op); applyOp(copy, op); }

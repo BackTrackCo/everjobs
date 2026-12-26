@@ -1074,9 +1074,9 @@ const commands = {
     let list = keys;
     // Withdraw: the first step whenever the person says stop or don't apply. The yes goes back to waiting for its approval.
     if (flags.withdraw === true) {
-      // Sending automatically, a ready form goes out with no yes: taking it back leaves it waiting for one.
+      // Sending automatically, a form goes out with no yes, also one that is still being written: taking it back leaves it waiting for one.
       const profile = readProfile();
-      const goes = (j) => Boolean(j) && ['prepared', 'apply_ready'].includes(j.status) && profile.applyMode === 'auto_no_new' && j.action === 'send';
+      const goes = (j) => Boolean(j) && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status) && profile.applyMode === 'auto_no_new' && j.action === 'send';
       const gone = flags.all === true ? Object.keys(st.jobs).filter((k) => st.approvals[k] || goes(st.jobs[k])) : keys;
       if (!gone.length) return out({ error: 'approve <key> --withdraw | --withdraw --all' }, 2);
       // `--skip "<reason>"` (the board's "Not for me"): the take-back and the skip in one state lock, so `J may-submit` cannot pass

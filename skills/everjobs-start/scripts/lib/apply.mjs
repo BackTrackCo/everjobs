@@ -111,7 +111,7 @@ export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude
 export function needsYes(job, profile, overlay) {
   if ((job.warnings || []).includes('injection_suspected') || holdsOf(job).length) return 'warning_needs_yes';
   if (guardNearMatch(job, overlay)) return 'guard_near_match';
-  if (job.askFirst || job.action !== 'send') return 'not_a_send'; // `askFirst`: they want to see this one first, took its yes back, or said yes to an earlier form
+  if (job.askFirst || job.action !== 'send') return 'not_a_send'; // `askFirst`: they want to see this one first, or took its yes back
   // An answer the skill wrote, unless they let Send automatically send those ('answers', on the setup card).
   if (((job.sheet || {}).fields || []).some((f) => f.tag === 'new_writing') && !allows(profile, 'answers')) return 'new_answer_needs_yes';
   return null;
