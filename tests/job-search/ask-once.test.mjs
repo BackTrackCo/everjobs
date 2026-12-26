@@ -266,3 +266,16 @@ test('with nobody there, an open work question holds the job, and another fact d
   assert.equal(J('fact', 'set', 'office', 'Anywhere in Toronto.').code, 0);
   assert.equal(now(j).needsWriting, true, 'the writer reads it again with the new words');
 });
+
+test('a form that waits for the person after a check in Chrome and a form that goes back to the writer do not hold each other', () => {
+  reset({ facts: { ...BASE.facts, work_status: 'Green card holder.' } });
+  const [a, b] = ['Tango', 'Victor'].map((name, i) => form(30 + i, `${name} Placeholder`, NEW_YORK, [choice('s', 'Do you need sponsorship?')], { status: 'prepared' }));
+  write([a, b].map((j) => [j, { s: 'No' }]), [a, b].map((j) => [j, { s: work() }]));
+  store.updateState((s) => { s.jobs[b.key].fillReady = { at: new Date().toISOString(), email_code: true }; });
+  assert.equal(J('fact', 'set', 'work_status', 'My status lapsed.').code, 0);
+  assert.deepEqual([now(a).needsWriting, now(b).status, now(b).needsWriting, Boolean(now(b).fillReady)], [true, 'apply_ready', false, true]);
+  write([[a, { s: 'Yes' }]], [[a, { s: work() }]]);
+  assert.equal(filled(a, 's'), 'Yes');
+  assert.equal(J('approve', b.key, '--submit-now').json.why, 'email_code');
+  assert.equal(J('submitted', b.key).code, 0);
+});

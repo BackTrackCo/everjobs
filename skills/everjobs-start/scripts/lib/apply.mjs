@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { graph } from './graph.mjs';
 import { duplicateWithin } from './dedupe.mjs';
 import { verdictStale } from './wants.mjs';
-import { isFillOnly } from './fillonly.mjs';
+import { filledCheck, isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 import { applySystemOf, hostOf, isNeverAutomated, systemHostsOf } from './platforms.mjs';
@@ -205,7 +205,7 @@ export function applyNext(ctx) {
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
   const room = mode === 'unattended' ? sendRoom(state, profile, overlay, now) : Infinity;
   if (!room) return out({ refused: 'period_max' });
-  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow));
+  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || (j.submitNow && !filledCheck(j))));
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
   const paused = pausedSites(state, now);
   const handouts = [];
