@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, endFill, lastCheck, stepOf } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, endFill, lastCheck, noReferrals, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -8,6 +8,7 @@ const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const approval = await import(`${S}approval.mjs`);
 const { graph } = await import(`${S}graph.mjs`);
+const { SEND_IT } = await import(`${S}questions.mjs`);
 const J = (...a) => runJobs(home, a);
 const empty = { rules: [], lessons: [] };
 const ep = (host, n) => ({ url: `https://${host}/acme/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' });
@@ -185,4 +186,57 @@ test('a bot check after the fill keeps the filled form for the person: it waits 
   J('stop', c.key, '--kind', 'captcha');
   assert.equal(store.loadState().jobs[c.key].fillReady, null);
   assert.deepEqual(work(c.key), ['open_ready']);
+});
+
+test('a code before the last check leaves the filled form with the person and frees the same board immediately', () => {
+  const a = gh(91, 'acme'); const b = gh(92, 'acme');
+  reset([a, b]);
+  J('batch', 'open');
+  const { handout } = J('apply', 'next', '--all').json;
+  assert.equal(handout.key, a.key);
+  const stop = J('stop', a.key, '--step', handout.step, '--kind', 'email_code', '--filled').json;
+  assert.deepEqual([stop.fillReady, stop.batchClosed], ['email_code', false]);
+  const list = runJobs(home, ['work'], { offline: true }).json;
+  const item = list.items.find((i) => i.key === a.key);
+  assert.ok(list.notify.includes(a.company));
+  assert.deepEqual([item.reason, item.gate], ['fill_ready', 'fill_ready_email_code']);
+  assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'email_code');
+  assert.equal(J('approve', a.key, '--submit-now').json.why, 'email_code');
+  assert.equal(lastCheck(home, a.key, a.sheet.hash).code, 4);
+  store.updateState((s) => { s.jobs[a.key].submitNow = { sheetHash: a.sheet.hash }; }); // a stale approval cannot reclaim the tab
+  assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [b.key]);
+  assert.equal(J('submitted', a.key).code, 0);
+  assert.equal(store.loadState().jobs[a.key].status, 'submitted');
+  assert.equal(approval.approvedSent(store.loadState()).approved, 0);
+  J('batch', 'close');
+});
+
+test('a code on the first test fill keeps that form for review without offering to send it', () => {
+  reset([]);
+  J('profile', 'set', JSON.stringify({ applyMode: 'auto_no_new', places: ['Berlin'] }));
+  noReferrals();
+  const a = job(93, 'jobs.acme.test', { kept: true });
+  store.updateState((s) => { s.jobs[a.key] = a; });
+  J('consent', 'record', 'unattended');
+  J('batch', 'open', '--unattended');
+  const { handout } = J('apply', 'next', '--all', '--unattended').json;
+  assert.equal(handout.dryRun, true);
+  assert.equal(J('stop', a.key, '--step', handout.step, '--kind', 'email_code', '--filled').json.fillReady, 'email_code');
+  assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'test_form_waits');
+  J('batch', 'close');
+  const card = J('ask', 'dryrun').json;
+  assert.equal(card.key, a.key);
+  assert.equal(card.record[SEND_IT], undefined);
+  assert.ok(!card.questions[0].options.some((o) => o.label === SEND_IT));
+  assert.equal(J('stop', a.key, '--kind', 'email_code').json.parked, 'email_code');
+  assert.equal(store.loadState().jobs[a.key].fillReady, null);
+  assert.equal(J('ask', 'dryrun').json.asked, false);
+});
+
+test('a code on the first read parks the application without claiming a filled tab', () => {
+  const a = gh(94, 'acme');
+  reset([a]);
+  assert.equal(J('stop', a.key, '--kind', 'email_code', '--filled').json.parked, 'email_code');
+  assert.equal(store.loadState().jobs[a.key].fillReady, null);
+  assert.notEqual(J('submitted', a.key).code, 0);
 });
