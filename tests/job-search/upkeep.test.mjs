@@ -184,6 +184,8 @@ test('old limits for sending automatically stay saved, and the main session is t
   assert.match(own.todo.do, /score under 85[^]*intern[^]*junior[^]*other than greenhouse or lever/);
   assert.deepEqual([own.kept.minScore, own.emails], [85, 85]);
   assert.equal(goes(), 'review_due', 'nothing goes out on its own before the limits are in the note');
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { status: 'apply_ready', sheet: { hash: 'h', passed: true, fields: [] } }); });
+  assert.match(J('report').stdout, /being read again/, 'and the report does not say it goes next');
   assert.equal(J('profile', 'set', '{"unattended": null}').code, 0);
   assert.equal(goes(), null);
   patchState((s) => { delete s.upkeepStamp; });

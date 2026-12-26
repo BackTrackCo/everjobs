@@ -15,9 +15,9 @@ The person's words decide both parts of it:
 - **The action** is what they want done with this job. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs). Only something they refuse, or want to see first, changes that.
 - **The score** (`fit`, 0 to 100) ranks the jobs. What they prefer, or call ideal, moves the score and never the action.
 
-- **`send`:** fill in the form and send it.
-- **`prepare`:** fill in the form and wait for the person's yes.
-- **`show`:** put the job in their list. No form is written.
+- **`send`:** the job is for them, also when it is only so-so, unless their words say otherwise. The form is filled in and sent.
+- **`prepare`:** they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
+- **`show`:** they asked only to see this kind of job. It goes in their list, and no form is written.
 - **`skip`:** the job is not for them.
 
 ## Warnings
@@ -28,7 +28,7 @@ The person's words decide both parts of it:
 
 ## Output
 
-Return JSON ops only: one `rank` for every job, with its `rev` from `J review show`, and no `transition`. Add `warn` ops as needed.
+Hand in your answers with `J ops`: one `rank` for every job you were shown, with its `rev` from `J review show`, and no `transition`. Add `warn` ops as needed.
 
 - **`line`:** always there. The person reads it as the reason.
 - **`office`:** only when the posting names more than one place: the one your answer is about, in the posting's words. The form is filled in for it.

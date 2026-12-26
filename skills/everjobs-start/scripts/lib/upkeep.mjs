@@ -228,7 +228,7 @@ export const ITEMS = [
   {
     id: 'old_limits', kind: 'agent',
     needed: ({ profile }) => oldLimits(profile).length > 0,
-    words: ({ profile }) => `Sending automatically no longer uses the person's old limits. These waited for their yes: ${oldLimits(profile).join('; ')}. Put them into the note with J prefs set --file <file>, then remove them with J profile set '{"unattended": null}'.`,
+    words: ({ profile }) => `Sending automatically no longer uses the person's old limits: ${oldLimits(profile).join('; ')}. Put them into the note with J prefs set --file <file>, then remove them with J profile set '{"unattended": null}'.`,
   },
   {
     id: 'old_state_fields', kind: 'code',

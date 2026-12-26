@@ -39,7 +39,7 @@ export function collectFacts(state, { raw = false } = {}) {
       const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), ...(bound && u.about ? { about: u.about } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = job.office || [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
+      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, office: job.office, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
       groups.set(id, g);
     }
   }
@@ -278,14 +278,14 @@ export function applyFactAnswer(state, profile, plan, id, given, addAnswer, give
       const pv = checkParts(j.parts, givenParts);
       if (!pv) { needsMapping.push(j.key); continue; }
       // the parts are this form's own spelling of the answer: they fill this form only
-      addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, type: j.type, options: null, parts: pv, perJob: true });
+      addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: pv.map((p) => p.value).join(' '), how: 'typed', source: j.key, office: j.office, type: j.type, options: null, parts: pv, perJob: true });
       continue;
     }
     const mine = j.options.length ? j.options.find((o) => o === value) || j.options.find((o) => norm(o) === norm(value)) : value;
     if (!mine) { needsMapping.push(j.key); continue; }
     // The saved fact fills this field. A second copy as this job's own answer would stay when the person changes the fact.
     if (g.factKey && !j.options.length && !hasParts(j) && mine === factValueOf(g, given)) continue;
-    addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
+    addAnswer({ question: j.label, parent: j.parent, field: j.field, answer: mine, how: 'typed', source: j.key, office: j.office, type: j.type, options: j.options.length ? j.options : null, perJob: Boolean(j.perJob) || typeof mapped === 'object' });
   }
   return { jobs: g.jobs.map((j) => j.key), needsMapping, factKey: g.factKey };
 }

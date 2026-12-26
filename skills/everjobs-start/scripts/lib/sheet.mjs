@@ -320,7 +320,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q));
+      const { own, shared, typedHere } = matchAnswer(q, answers, job.key, isBound(job, q), work || [WANTED_PAY, OTHER_PAY].includes(kind) ? job.office || null : undefined);
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });

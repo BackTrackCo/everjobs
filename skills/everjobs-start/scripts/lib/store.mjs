@@ -235,6 +235,7 @@ export function applyOp(state, op) {
       job.action = op.action;
       job.office = op.office ? op.office.trim() : null;
       if (newHold(job, op.holds || [])) delete state.approvals[op.key];
+      if (state.approvals[op.key]) job.kept = true; // a yes from before `kept` was saved with it
       job.readHolds = (op.holds || []).reduce(addTo, []);
       // The wants the read judged (`J review show` saved their version on the job): the verdict names them.
       job.wantsFor = job.reviewRead.wants || null;

@@ -141,7 +141,7 @@ const PERSON_HELD = ['chrome_disconnected', 'no_chrome_tools', 'stopped'];
 // A job a sweep closed is no longer waiting on the person.
 const live = (j) => !graph().terminal.includes(j.status);
 // A filled form waits for the person's submit. "Submit it now" is the skill's submit, so a pending referral takes that offer away.
-export const OLD_ANSWER = 'The pay, or an answer about the office or your right to work, is from before that changed: check them in the tab before you submit.';
+export const OLD_ANSWER = 'The pay, or an answer about the office or your right to work, may be out of date: check them in the tab before you submit.';
 const filledLine = (j, profile, overlay) => `- ${j.title}, ${j.company}: the form is filled in an open tab. ${filledCheck(j)?.error || `Press submit in Chrome and tell me${referralHeld(j, profile, overlay, { submitNow: true }) ? '.' : ', or say "Submit it now" and I submit it.'}`}${formStale(j, profile) ? ` ${OLD_ANSWER}` : ''}${referralNote(profile, j) ? ` (${referralNote(profile, j)})` : ''}`;
 const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
@@ -204,7 +204,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   }
   // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
   const wv = wantsVersion(profile);
-  const again = (j) => (verdictStale(j, profile, wv) ? 'being read again' : null);
+  const again = (j) => (profile.unattended || verdictStale(j, profile, wv) ? 'being read again' : null);
   const readyState = (j) => (referralHeld(j, profile, overlay) ? 'waiting for your referral' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : profile.applyMode === 'open_only' || isFillOnly(j, overlay, profile) ? 'to be filled, not submitted' : hasYes(state, j) ? 'approved, applying next' : again(j) || 'applying next');
   const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? readyState(j) : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? again(j) || 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {

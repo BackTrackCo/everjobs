@@ -9,7 +9,7 @@ import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
-import { notForThem } from './wants.mjs';
+import { wantsForm } from './wants.mjs';
 
 // The search state and its plain counts. The parent session plans each search round and sizes it from what the round needs; nothing
 // here plans, repeats or caps a search. Code counts, the model decides. The state lives in `state.search`:
@@ -80,13 +80,13 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The jobs on hand for the person's number (checked, for them, and not yet applied to), also the ones they only want to see. A filled form
-// is not one: the skill is done with it.
+// The jobs on hand for the person's number (checked, for them, and not yet applied to), the ones they only want to see in the
+// period that found them. A filled form is not one: the skill is done with it.
 // A job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => !notForThem(j) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
+  const onHand = (j) => (wantsForm(j) || (j.action === 'show' && Date.parse(j.firstSeen) >= periodStart(now, frequencyOf(profile)))) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.

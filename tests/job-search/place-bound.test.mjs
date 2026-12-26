@@ -76,6 +76,20 @@ const round = (says) => {
 const yes = (j) => { J('ask', 'approval', '--key', j.key); assert.equal(J('approve', j.key).code, 0); };
 const now = (j) => { const x = store.loadState().jobs[j.key]; return [(x.sheet.fields.find((f) => f.id === 'work') || {}).value, x.status, Boolean(store.loadState().approvals[j.key])]; };
 
+test('an answer they gave for one office of a job is not sent for another', () => {
+  reset({ places: ['Toronto', 'New York'] });
+  const j = prepared(1, 'Maple Placeholder', { rawLocation: 'Toronto, ON | New York, NY', office: 'Toronto, ON' });
+  const q = asked(J('ask', 'facts')).find((x) => /Toronto, ON/.test(x.text));
+  store.updateState((s) => { s.jobs[j.key].office = 'New York, NY'; }); // read again while the question was open
+  assert.equal(J('facts', 'answer', q.id, 'No').code, 0);
+  assert.equal(field(j), undefined);
+  store.updateState((s) => { s.jobs[j.key].office = 'Toronto, ON'; });
+  J('sheet', 'check', j.key);
+  J('work');
+  assert.equal(J('answer', 'add', '--key', j.key, '--label', SPONSOR, '--value', 'No').code, 0);
+  assert.equal(field(j).value, 'No');
+});
+
 test('they correct what they said about sponsorship: every form not sent yet goes back to the writer, and a yes counts only where the answer stays the same', () => {
   reset({ facts: { work_status: 'I need no sponsorship.' } });
   const [a, b, tab] = [asking(90, 'Acme'), asking(91, 'Globex', 'Can you start without a work permit check?'), asking(92, 'Initech')];

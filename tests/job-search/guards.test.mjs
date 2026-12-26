@@ -69,6 +69,29 @@ test('"Meta Platforms, Inc." is never applied to without a yes when the person e
   assert.equal(mail('Metabase', true), null);
 });
 
+test('a new "never" or "only fill" beats an earlier yes to a company with a similar name; a yes after it counts, and so does "another company"', () => {
+  for (const effect of ['exclude_company', 'fill_only']) {
+    const near = ready({ key: 'https://boards.greenhouse.io/meta/jobs/1', company: 'Meta Platforms, Inc.' });
+    const other = ready({ key: 'https://boards.greenhouse.io/acme/jobs/2', company: 'Acme' });
+    const yes = () => store.updateState((s) => { for (const j of [near, other]) { s.jobs[j.key] ||= j; s.approvals[j.key] = { sheetHash: 'sh1', at: new Date().toISOString() }; } });
+    const approved = () => Object.keys(store.loadState().approvals);
+    const never = () => assert.equal(J('rules', 'add', '--effect', effect, '--value', 'Meta', '--words', 'not Meta').code, 0);
+    reset();
+    setProfile(profile({ applyMode: 'attended' }));
+    yes();
+    never();
+    assert.deepEqual(approved(), [other.key], effect);
+    J('batch', 'open');
+    assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [other.key], effect);
+    J('batch', 'close');
+    yes();
+    assert.equal(ap.hasYes(store.loadState(), near), true);
+    J('rules', 'cover', '--company', near.company, '--answer', 'other');
+    never();
+    assert.deepEqual(approved().sort(), [other.key, near.key].sort(), effect);
+  }
+});
+
 test('upkeep turns each company in the settings into a rule, keeps every name, and the consent stays valid', () => {
   reset();
   setProfile(profile({ unattended: { hosts: ['*'], excludeCompanies: ['Acme', 'Meta'] } }));

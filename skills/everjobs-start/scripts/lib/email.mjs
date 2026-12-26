@@ -74,6 +74,8 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
     if (typeof floor === 'number' && !(job && typeof job.fit === 'number' && job.fit >= floor)) return 'below_score_floor';
     // A verdict that judged other wants, or an older text of the job, is not one to send on: the job is reviewed again first.
     if (job && verdictStale(job, profile)) return 'review_due';
+    // The email consent is for the jobs that go out: one they only want to see, or to see first, waits for their yes.
+    if (job && !job.kept && job.action !== 'send' && (e.drafts[c.id] || {}).status !== 'approved') return 'not_approved';
   }
   return null;
 }

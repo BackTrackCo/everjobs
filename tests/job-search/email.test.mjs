@@ -173,6 +173,20 @@ test('unattended sends keep the person\'s rules: an excluded company and their l
   assert.deepEqual(r.queue.map((q) => q.reason).sort(), ['below_score_floor', 'excluded_company']);
 });
 
+test('the email consent sends an intro only for a job that goes out: one they want to see, or to see first, waits for their yes', () => {
+  const sent = (over, yes) => {
+    const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/6', status: 'reviewed', company: 'Acme6', fit: 90, ...over });
+    reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme6.test', cares: 'x', channel: 'email', email: 'pat@acme6.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] } });
+    J('email', 'connector', 'send');
+    J('consent', 'record', 'email');
+    J('email', 'batch');
+    if (yes) J('email', 'approve', ids()[0]);
+    return Boolean(J('email', 'next', '--unattended').json.handout);
+  };
+  assert.deepEqual(['send', 'prepare', 'show'].map((action) => sent({ action })), [true, false, false]);
+  assert.deepEqual([sent({ action: 'show', kept: true }), sent({ action: 'show' }, true)], [true, true], 'they picked the job, or said yes to the email');
+});
+
 test('a connector that only makes drafts: the unattended run makes drafts with no consent and sends nothing; no connector: a mailto link', () => {
   reset({ leads: [lead(1), lead(2)] });
   J('email', 'batch');

@@ -11,7 +11,7 @@ import { applyOp, applyOps, awaitsKeep, bump, byMarkThenScore, compactState, com
 import { addRule, isOldRule, liveRules, loadOverlay, oldRulesNotice, removeRule } from './lib/overlay.mjs';
 import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinfo.mjs';
 import { reviewPerson, roleOf, verdictStale, wantsForm, wantsVersion } from './lib/wants.mjs';
-import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
+import { guardHits, guardNear, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
 import { markShown, roundOpen, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms, syncReferralState, writableFields } from './lib/prepare.mjs';
@@ -744,6 +744,8 @@ const commands = {
         if (picked !== value) return out({ error: picked === 'skip' ? '"Skip this job" saves no choice: it skips only this job' : picked ? `"${words}" is --value ${picked}` : `no open AI use card offers "${words}": for the person's own words, use --words` }, 2);
       }
       const added = addRule({ effect: flags.effect, value, words });
+      // Newer words than an earlier yes: a form whose company only resembles the one they named asks again.
+      if (['exclude_company', 'fill_only'].includes(flags.effect)) updateState((s) => { for (const j of Object.values(s.jobs)) if (j.status !== 'submitted' && guardNear(j, { rules: [added] }, flags.effect)) delete s.approvals[j.key]; });
       // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
       // it tick is ticked.
       if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
@@ -1194,7 +1196,7 @@ const commands = {
     const old = flags['submit-now'] === true ? list.filter((k) => formStale(st.jobs[k], readProfile())) : [];
     if (old.length) {
       updateState((s) => rereadForms(s, readProfile(), { notSent: old }));
-      return out({ error: `nothing is sent: what an answer rests on changed after ${old.map((k) => st.jobs[k].company).join(', ')} was filled. The form is filled again with the answers as they are now, and then waits for the person again`, why: 'sheet_changed', next: READ_NEXT }, 4);
+      return out({ error: `nothing is sent: an answer on the form for ${old.map((k) => st.jobs[k].company).join(', ')} may be out of date. The form is filled again with the answers as they are now, and then waits for the person again`, why: 'sheet_changed', next: READ_NEXT }, 4);
     }
     // A yes that sends is for the sheet a card showed: one that no card showed, or that changed since, needs its question first. "Fill it, I submit" sends nothing.
     if (flags['fill-only'] !== true) for (const k of list) if (!cardShown(st, k)) return out({ error: `${k}: ${st.jobs[k].approvalShown ? 'the form changed after it was shown' : 'the person has not seen what this form would send'}. ${SHOW_FIRST} J ask approval --key ${k}`, why: 'not_shown' }, 4);
@@ -1356,7 +1358,7 @@ const commands = {
     // An answer given for one job ("Change something" on its page) holds for that job only; with no job it holds for every form. An
     // answer to a work question is also kept for the writer's next jobs.
     const work = Boolean(job) && isWork(job, q);
-    const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, answer: flags.value, how: 'typed', source: flags.key || null, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
+    const entry = addAnswer({ question: q.label, parent: q.parent, field: q.id, answer: flags.value, how: 'typed', source: flags.key || null, office: job?.office, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: Boolean(job) });
     if (work) saveProfile((cur) => withWorkNote(cur, job, q.label, flags.value));
     // The job's sheet is built and checked again with the answer, a complete sheet too (a correction), so the next approval shows it
     // and a yes given to the old sheet no longer counts.

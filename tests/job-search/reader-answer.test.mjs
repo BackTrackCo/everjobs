@@ -266,7 +266,8 @@ test('they turn on sending automatically: a yes from before goes out, a pick of 
     const { key, goes } = await filledForm('attended');
     say('Backend roles.');
     assert.equal(answer(key, show(key), { fit: 60, action: 'prepare' }).code, 0);
-    if (said === 'yes') { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); } else assert.equal(J('keep', key).code, 0);
+    // the yes as an older version saved it: with no `kept`
+    if (said === 'yes') { J('ask', 'approval', '--key', key); assert.equal(J('approve', key).code, 0); store.updateState((s) => { delete s.jobs[key].kept; }); } else assert.equal(J('keep', key).code, 0);
     const file = path.join(dir, 'profile.json');
     fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), applyMode: 'auto_no_new' }));
     assert.equal(goes(), said === 'yes', `${said}: not read again yet`);
@@ -403,10 +404,12 @@ test('a hold ends with the words it was for: a fresh read replaces the holds of 
   for (const w of ['not confirmed open', 'the page asks for a fee', 'recruiter post']) assert.deepEqual([times(J('report').stdout, w), application.filter((l) => l.includes(w)).length], [1, 1], w);
 });
 
-test('the jobs on hand for the number they asked for: one to see counts; one that is stopped, left alone or not for them does not', async () => {
+test('the jobs on hand for the number they asked for: one to see counts in the period that found it; one that is stopped, left alone or not for them does not', async () => {
   const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
   const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
   for (const action of ['send', 'prepare', 'show']) assert.equal(onHand({ action }), 1, action);
+  const before = { firstSeen: new Date(Date.now() - 40 * 86400000).toISOString() }; // found in an earlier period
+  assert.deepEqual(['send', 'prepare', 'show'].map((action) => onHand({ action, ...before })), [1, 1, 0]);
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
 });
 
