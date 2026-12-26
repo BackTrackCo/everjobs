@@ -167,3 +167,10 @@ export async function reader() {
   const read = (kind, result, fields = {}) => { const r = readResult(kind, result, fields); if (!r.ok) throw new Error(r.reason); return r.ingest; };
   return { read, readResult };
 }
+
+// This period's search already ran, so the round's jobs may be prepared, brought and sent (work.mjs searchPending).
+const { periodStart } = await import('../../../skills/everjobs-start/scripts/lib/schedule.mjs');
+export function searched(state, frequency = 'daily', at = Date.now()) {
+  const se = (state.search ||= {});
+  (se.rounds ||= []).push({ at: new Date(at).toISOString(), period: new Date(periodStart(at, frequency)).toISOString() });
+}

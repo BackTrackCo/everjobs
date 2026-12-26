@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
+import { JOBS, idOf, mkJob, noReferrals, partId, runJobs, searched, tmpHome, writerReads } from './helpers/env.mjs';
 
 // Better writing: with the feature on and Tenjin ready, the round's writer call goes through the Tenjin subagent tool's paid-writer door;
 // otherwise, and on any failure, Opus writes it. The parent makes the calls; code prints them, takes the results and keeps the ledger.
@@ -23,13 +23,13 @@ const QS = [text('First name'), text('Why this team?', { type: 'textarea', maxLe
 
 // A round with one sheet that needs writing: the writer maps and writes in one call.
 async function round(i = 1, over = {}) {
-  const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${700 + i}`, status: 'shortlisted', questions: QS, fieldMap: { 'first name': { source: 'first_name' } }, ...over });
+  const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${700 + i}`, status: 'shortlisted', fit: 90, questions: QS, fieldMap: { 'first name': { source: 'first_name' } }, ...over });
   store.updateState((s) => { s.jobs[j.key] = j; });
   await prep.prepareInCode({ fetch: null, profile });
   return j;
 }
 const fresh = async (status, features, overrides = {}) => {
-  store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing', 'roundParts']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status, balanceCents: 500 }, ...(features ? { money: { answer: 'pick', features } } : {}) }); });
+  store.updateState((s) => { for (const k of ['money', 'contactsPlan', 'writing', 'roundParts']) delete s[k]; Object.assign(s, store.emptyState(), { tenjin: { status, balanceCents: 500 }, ...(features ? { money: { answer: 'pick', features } } : {}) }); searched(s); });
   noReferrals();
   J('profile', 'set', JSON.stringify(profile));
   return round(1, overrides);
@@ -472,7 +472,7 @@ test('with no paid feature on there is no runway, no top-up ask and no runway li
   // with a paid feature on, the same balance asks
   const on = { ...none, money: { ...none.money, features: ['sources'] } };
   assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).kind, 'runway');
-  assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).amount, 5);
+  assert.equal(money.runwayAsk(on, p, e, Date.now(), { attended: true }).amount, 7);
   // the projected spend follows the features that run
   assert.ok(money.monthCents({ ...on, money: { ...on.money, features: ['writing'] } }, p, e, Date.now()).cents > money.monthCents(on, p, e, Date.now()).cents);
 });

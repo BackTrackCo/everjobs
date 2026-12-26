@@ -16,6 +16,8 @@ import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { placesUsed } from './sends.mjs';
+import { byMarkThenScore, fromOldPick } from './store.mjs';
+import { OLD_PICK_NOTE } from './notes.mjs';
 
 // The hold on a new answer that waits for the person's yes. `J writing approve` saves the answer, which ends it.
 export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
@@ -111,8 +113,8 @@ export const companyExcluded = (job, profile, overlay) => guardExact(job, overla
 export const guardNearMatch = (job, overlay) => guardNear(job, overlay, 'exclude_company') || guardNear(job, overlay, 'fill_only');
 
 // ---- the unattended rules against one job ---------------------------------
-// A job the person picked at the pick is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
-// companies or score floor, or the fit mark and bar. A pick is not a yes to a warning they never saw, so the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
+// A job the person named is their own choice, so no "which jobs" limit holds it: not their place, level words, excluded
+// companies or score floor, or the fit mark and bar. Naming a job is not a yes to a warning they never saw, so the review's holds keep it, as do the hard limits: the sites sending automatically may use, a suspected injection, a lesson, and outside
 // this function the deny list, the consent, the test form, the yes tied to its form and the legal and new-answer permissions. The gate and the yes the person is asked
 // for read this one rule, so they agree.
 const ownChoice = (job) => job.kept === true;
@@ -142,7 +144,7 @@ export function unattendedRuleFailure(job, profile, overlay, now = Date.now()) {
   for (const l of activeLessons(overlay, now)) {
     if (l.effect === 'company_attended' && String(job.company).toLowerCase() === String(l.subject).toLowerCase()) return 'lesson_company_attended';
   }
-  // A company that only resembles a guarded one waits for the person's yes, also a job they picked: the pick did not name that company.
+  // A company that only resembles a guarded one waits for the person's yes, also a job they named: that did not name that company.
   if (guardNearMatch(job, overlay)) return 'guard_near_match';
   if (ownChoice(job)) return null;
   // Fail closed: only a review verdict of "yes" counts, for a remote job too (a "Remote - US only" job is not a yes for a person in Canada).
@@ -189,6 +191,8 @@ export function applyNext(ctx) {
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
   if (state.sendPause) return out({ refused: 'sending_paused' });
+  // A batch hands out nothing more once a new period starts: its open forms finish, it closes, and the search of the period comes first.
+  if (mode === 'unattended' && state.batch && Date.parse(state.batch.openedAt) < periodStart(now, frequencyOf(profile))) return out({ refused: 'new_period' });
   let dry = false;
   if (mode === 'unattended') {
     // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
@@ -204,7 +208,8 @@ export function applyNext(ctx) {
   // queue for the next period and none is dropped. No rule, or "none", means no limit.
   const room = mode === 'unattended' ? sendRoom(state, profile, overlay, now) : Infinity;
   if (!room) return out({ refused: 'period_max' });
-  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow));
+  // best first: the number of the round goes to the best of them, the jobs the person named included
+  const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || j.submitNow)).sort(byMarkThenScore);
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
   const paused = pausedSites(state, now);
   const handouts = [];
@@ -217,6 +222,11 @@ export function applyNext(ctx) {
     const why = jobFailure({ job, state, profile, overlay, mode, now });
     if (why) {
       queue.push({ key: job.key, reason: why });
+      continue;
+    }
+    // Only the round's list is handed out (work.mjs roundList). A job the person chose is always in it. Never parked.
+    if (ctx.round && !ctx.round.members.has(job.key)) {
+      queue.push({ key: job.key, reason: ctx.round.pending ? 'search_first' : 'not_in_round' });
       continue;
     }
     if (paused.has(siteOf(job.employerPosting.url))) {
@@ -271,6 +281,8 @@ export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
   return job.status !== 'shortlisted' && String(profile.applyMode || '').startsWith('auto') && !state.approvals[job.key] && unattendedNeedsYes(job, overlay);
 }
 
+export const noteHeld = (state, job) => (state.notesSeen || 0) < OLD_PICK_NOTE && !state.approvals[job.key] && fromOldPick(state, job);
+
 export function jobFailure({ job, state, profile, overlay, mode, now }) {
   if (profile.applyMode === 'open_only') return 'open_only_mode'; // the page is opened for the person, never filled or submitted
   const path = applyPathOf(job, profile);
@@ -303,6 +315,8 @@ export function jobFailure({ job, state, profile, overlay, mode, now }) {
   // A posting whose text changed after its review waits for the new review (`J work` lists it as review_due, or `--groups` hands it to a slice): the merge dropped its
   // place verdict, and a place hold set now would outlive that review. It is never parked.
   if (verdictStale(job, profile)) return 'review_due';
+  // A job an old first-run pick held back goes out on its own only after the person was told that it now can (notes.mjs).
+  if (noteHeld(state, job)) return 'update_note';
   // A job at a company the unanswered Referrals page asks about waits for that answer (referral.mjs referralListHolds).
   if (referralListHolds(state, profile, job)) return 'referral_list_unanswered';
   const rule = unattendedRuleFailure(job, profile, overlay, now);

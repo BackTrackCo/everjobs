@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkJob, runJobs, tmpHome, lastCheck } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck, searched } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -17,7 +17,7 @@ const MID = FIT - 1;
 const LOW = POSSIBLE - 1;
 const empty = { rules: [], lessons: [] };
 const NOW = Date.parse('2026-12-01T10:00:00Z');
-const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
+const reset = (...jobs) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; searched(s); });
 const prof = () => { try { return JSON.parse(fs.readFileSync(`${home}/.tenjin-skills/job-search/profile.json`, 'utf8')); } catch { return {}; } };
 const ops = (list) => runJobs(home, ['ops', JSON.stringify(list)]);
 const job = (n, over = {}) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, company: `Co${n}`, title: `Engineer ${n}`, status: 'new', hash: `h${n}`, ...over });

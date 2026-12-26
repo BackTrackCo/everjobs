@@ -188,5 +188,5 @@ export async function runYc({ fetch, profile, state = loadState(), sleep = sleep
   await flush();
   const remaining = fresh.length - consumed;
   save({ lastAt: new Date(now).toISOString(), remaining });
-  return { fetched: consumed, kept, remaining, lines, requests, done: remaining === 0 };
+  return { fetched: consumed, kept, remaining, lines, requests, done: remaining === 0, answered: true };
 }

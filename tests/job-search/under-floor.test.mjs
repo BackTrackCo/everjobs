@@ -10,12 +10,11 @@ const tmpHome0 = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ap = await import(`${S}apply.mjs`);
-const ss = await import(`${S}searchstate.mjs`);
 const report = await import(`${S}report.mjs`);
 const profileLib = await import(`${S}profile.mjs`);
 const up = await import(`${S}upkeep.mjs`);
 const ov = await import(`${S}overlay.mjs`);
-const { workList } = await import(`${S}work.mjs`);
+const { workList, plannedJobs } = await import(`${S}work.mjs`);
 
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 const five = { rules: [{ id: 'p', effect: 'period_max', value: 5, words: 'five a round', date: '2026-12-01' }], lessons: [] };
@@ -35,11 +34,9 @@ test('the default floor is the fit mark in sending automatically with none said,
   assert.equal(ap.underFloor(job(4, 60), auto({ minScore: 70 })), true);
 });
 
-test('5 not kept possible jobs: the need is 5, none is planned, and the report has the one count line that counts only what is hidden', () => {
+test('5 not kept possible jobs: none is planned, and the report has the one count line that counts only what is hidden', () => {
   const jobs = [91, 85, 70, 65, 60].map((f, i) => job(i + 1, f, { mark: 'possible' }));
   const s = stateOf(jobs);
-  assert.equal(ss.fitWaiting(s, auto(), NOW), 0, 'they do not count');
-  assert.equal(ss.needOf(s, auto(), five, NOW).need, 5);
   assert.equal(workList({ now: NOW, state: s, profile: auto(), overlay: five }).items.filter((i) => i.reason === 'prepare').length, 0);
   const text = report.renderReport(s, five, { now: NOW, profile: auto(), short: true });
   assert.match(text, /5 more jobs might fit but have a doubt, so they don't go out by themselves\. Say 'show them' to see them\./);
@@ -52,8 +49,7 @@ test('5 not kept possible jobs: the need is 5, none is planned, and the report h
 test('a floor of the person: a job at or above it counts and is asked about, a job under it does not', () => {
   const p = auto({ minScore: 70 });
   const s = stateOf([job(1, 75), job(2, 65)]);
-  assert.equal(ss.fitWaiting(s, p, NOW), 1);
-  assert.equal(ss.needOf(s, p, five, NOW).fitWaiting, 1);
+  assert.deepEqual(plannedJobs(s, p, five, NOW).map((j) => j.company), ['Co1']);
   const waiting = (fit) => { const j = job(3, fit, { mark: 'possible', status: 'apply_ready', employerPosting: { url: 'https://x.test/j', confidence: 'exact', source: 'careers_page' }, sheet: { hash: 'h', passed: true, fields: [] }, verifiedAt: new Date(NOW).toISOString() }); return report.renderReport(stateOf([j]), five, { now: NOW, profile: p, short: true }); };
   assert.match(waiting(75), /Need your yes \(1\)/);
   assert.doesNotMatch(waiting(65), /Need your yes/, 'a job under the floor leaves the ask list with no state change');

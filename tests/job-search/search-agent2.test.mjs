@@ -10,6 +10,7 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
+const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const ss = await import(`${S}searchstate.mjs`);
 const paid = await import(`${S}paid.mjs`);
 const router = await import(`${S}router.mjs`);
@@ -50,7 +51,7 @@ const posting = (n, over = {}) => ({ title: `Backend Engineer ${n}`, employer: `
 const doc = (postings, over = {}) => ({ need: 'job_postings', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, postings, ...over });
 
 // ---- A1: the end of a round is a record the parent writes ---------------------------------------------------------------
-test('J yc and J hn --words do not close the plan item; J search round --done does, and the first period reads that record', () => {
+test('J yc and J hn --words do not close the plan item; J search round --done does, once a source answered', () => {
   const h = tmpHome();
   store.updateState((s) => { s.money = { answer: 'pick', features: ['sources'] }; });
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, yc: false })]);
@@ -58,7 +59,14 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(item().title, 'Plan the search round');
   runJobs(h, ['yc', '--budget', '1'], { offline: true });
   runJobs(h, ['hn', '--words', 'go'], { offline: true });
-  assert.equal(item().need, 20, 'single searches leave the item due and the need as it was');
+  assert.equal(item().title, 'Plan the search round', 'single searches leave the item due');
+  const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
+  const st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete st.search.answeredAt;
+  fs.writeFileSync(file, JSON.stringify(st));
+  assert.equal(runJobs(h, ['search', 'round', '--done']).code, 4, 'no source answered: the round stays open');
+  ss.sourceAnswered(st);
+  fs.writeFileSync(file, JSON.stringify(st));
   assert.equal(runJobs(h, ['search', 'round']).code, 2, 'the end of a round needs --done');
   const r = runJobs(h, ['search', 'round', '--done', '--waves', '3']);
   assert.equal(r.code, 0, r.stdout);
@@ -125,7 +133,7 @@ test('a paid 404 holds the rest of that kind as not run, with nothing paid, and 
   assert.equal(f.calls().filter((c) => c.id).length, 1, 'one run was sent');
   const h = store.loadState().search.history;
   assert.deepEqual(h.map((e) => e.paid), [true, false, false]);
-  assert.equal(ss.searchFacts(store.loadState(), profile, empty, NOW).paid.spentThisPeriod.searches, 1);
+  assert.equal(ss.searchFacts(store.loadState(), profile, NOW).paid.spentThisPeriod.searches, 1);
 });
 
 test('a held paid search stays in the report after a good run of another search of the same kind, and a good run of the same search clears it', async () => {
@@ -306,7 +314,7 @@ test('two sweeps with the same titles for different places are two lines, and ea
   store.updateState((s) => {
     for (const [id, input] of [['s1', w('toronto')], ['s2', w('ottawa')], ['s3', w('toronto', ['Figma'])], ['s4', w('toronto', ['Ramp'])], ['s5', w('toronto')]]) s.search.history.push({ id, kind: 'sweep', input, at: new Date(NOW).toISOString(), found: 1, new: 1, posts: id === 's2' ? 3 : 0 });
   });
-  const h = ss.searchFacts(store.loadState(), profile, empty, NOW).history;
+  const h = ss.searchFacts(store.loadState(), profile, NOW).history;
   assert.equal(h.length, 4);
   const toronto = h.find((x) => x.runs === 2);
   assert.deepEqual(toronto.ids, ['s1', 's5']);
@@ -328,13 +336,9 @@ test('a sweep with only does not skip a board that an earlier sweep with the sam
   assert.ok(jobs.length > 0 && jobs.every((j) => j.foundBy === 's1'), 'a box sweep stores its jobs with the id of its search');
 });
 
-test('the first period of the recommended size is the period of the start; a round that ends after midnight keeps the period of its first search', () => {
+test('a round that ends after midnight keeps the period of its first search', () => {
   reset();
   const st = store.loadState();
-  st.start = { positionsAt: new Date(NOW - 5 * DAY).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5, 'five days after the start, with no round record at all');
-  st.start = { positionsAt: new Date(NOW - 3600000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20);
   const day = Date.parse('2026-12-01T22:00:00');
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(day).toISOString(), found: 0, new: 0 });
   st.search.planClaimAt = new Date(day - 3600000).toISOString(); // the plan item was claimed on the evening of 1 December
@@ -395,7 +399,7 @@ test('a later J start record does not start a new first period', () => {
   reset();
   const st = store.loadState();
   st.start = { firstAt: new Date(NOW - 10 * DAY).toISOString(), positionsAt: new Date(NOW - 1000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
+  assert.equal(ap.startAtOf(st), NOW - 10 * DAY);
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
@@ -576,7 +580,7 @@ test('the counters are right: jobs made from posts count also for a job that the
   store.updateState((s) => { const [, b] = Object.values(s.jobs); b.status = 'skipped'; });
   const c = ss.countsBy(store.loadState(), r.search);
   assert.equal(c.fromPosts, 2);
-  const line = ss.searchFacts(store.loadState(), profile, empty, NOW).history.find((h) => h.ids.includes(r.search));
+  const line = ss.searchFacts(store.loadState(), profile, NOW).history.find((h) => h.ids.includes(r.search));
   assert.deepEqual([line.posts, line.fromPosts], [2, 2]);
   // a Hacker News search with words counts the posts that it kept
   const h = tmpHome();

@@ -1,3 +1,3 @@
 #!/bin/bash
 set -euo pipefail
-node "$(dirname "$0")/../seed.mjs" cam --jobs case-jobs.json --pick --new crypto-coinvault,harbor-backend
+node "$(dirname "$0")/../seed.mjs" cam --jobs case-jobs.json --new crypto-coinvault,harbor-backend

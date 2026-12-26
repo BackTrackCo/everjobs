@@ -1,6 +1,7 @@
 import { employerName, employerWords } from './employer.mjs';
 import { ruleValue } from './overlay.mjs';
-import { byMarkThenScore, keptLive } from './store.mjs';
+import { graph } from './graph.mjs';
+import { byMarkThenScore, calledStale, passedCheck } from './store.mjs';
 
 // Referrals: the person lists once, at the start, the companies where they can get a referral (a plain question, never a choice). A job
 // at a listed company is not sent, in any apply mode, before the person has had the chance to get it; a company not on the list is never
@@ -47,14 +48,24 @@ export const DEFAULT_DELAY_DAYS = 7;
 export const delayDays = (overlay) => { const v = Number(ruleValue(overlay || { rules: [] }, 'referral_delay_days')); return Number.isFinite(v) && v > 0 ? v : DEFAULT_DELAY_DAYS; };
 
 export const referralListAnswered = (profile) => Boolean(profile && profile.referralList && profile.referralList.answeredAt);
-// The question is the Referrals page of the card after the pick (J ask after-pick, facts.mjs referralPages). It asks about the companies
-// of the jobs being got ready: the kept ones once the pick is answered; with no pick (`--no-pick`, or a person from before the pick),
-// every planned one. In an auto mode a job waits for the answer, with no time limit, only while the page asks about its company, so
-// with nothing kept nothing waits, and a job found after the pick waits only at a kept company. The other modes never wait on it.
+// The question is the Referrals page of the card after the first jobs (J ask ready-card, facts.mjs referralPages). It asks about the
+// companies of the planned jobs. In an auto mode a job waits for the answer, with no time limit, only while the question asks about its
+// company: before the question was asked every job waits. The other modes never wait on it.
 const unanswered = (profile) => String((profile && profile.applyMode) || '').startsWith('auto') && !referralListAnswered(profile);
-const pickAnswered = (state) => ((state.start || {}).pick || {}).status === 'done';
-export const referralListHolds = (state, profile, job) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).some((k) => referralCompanyMayMatch(k.company, job.company)));
-export const referralListWaiting = (state, profile) => unanswered(profile) && (!pickAnswered(state) || keptLive(state).length > 0);
+// The companies the open question asks about, or null when it was not asked yet. An answered first-run pick of an older version asked about
+// the companies of the kept jobs only.
+export function referralAsked(state) {
+  const start = state.start || {};
+  if (start.referralAsked) return start.referralAsked;
+  if ((start.pick || {}).status !== 'done') return null;
+  return Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !calledStale(j) && !graph().terminal.includes(j.status)).map((j) => j.company);
+}
+export const referralListHolds = (state, profile, job) => {
+  if (!unanswered(profile)) return false;
+  const asked = referralAsked(state);
+  return !asked || asked.some((c) => referralCompanyMayMatch(c, job.company));
+};
+export const referralListWaiting = (state, profile) => unanswered(profile) && (referralAsked(state) || [true]).length > 0;
 export const REFERRAL_LIST_LINE = 'Sending automatically waits for one answer: which companies can refer you, or none?';
 
 // The list the model read from the person's own words: [{company, referrer}] with the referrer's name only when they gave one, and []

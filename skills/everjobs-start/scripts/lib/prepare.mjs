@@ -4,7 +4,7 @@ import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGr
 import { loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
-import { park, plannedJobs, staleHeld, unpark } from './work.mjs';
+import { park, plannedJobs, roundList, staleHeld, unpark } from './work.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
@@ -106,7 +106,8 @@ export async function prepareInCode({ fetch, profile }) {
   const cur = loadState();
   // A saved job that waits for its stale check is not prepared before the answer.
   const toPrepare = (state, held) => plannedJobs(state, profile, loadOverlay()).filter((j) => !held.has(j.key));
-  const planned = new Set(nextSet(cur, toPrepare(cur, staleHeld(cur, profile, loadOverlay())), profile, loadOverlay()).map((j) => j.key));
+  const inRound = (state) => roundList(state, profile, loadOverlay()).members;
+  const planned = new Set(nextSet(cur, toPrepare(cur, staleHeld(cur, profile, loadOverlay())), profile, loadOverlay(), inRound(cur)).map((j) => j.key));
   for (const j of Object.values(cur.jobs)) {
     if (!(j.status === 'shortlisted' || planned.has(j.key)) || j.questions || j.questionsTried || !fetch) continue;
     const url = questionsUrl(j);
@@ -124,7 +125,7 @@ export async function prepareInCode({ fetch, profile }) {
     // A job the skill plans to apply to is prepared with no question, 10 at a time, best first. The count and the shortlist happen in
     // this one update, under the state lock, so two callers never shortlist past the set.
     const held = staleHeld(s, profile, loadOverlay());
-    for (const j of nextSet(s, toPrepare(s, held), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
+    for (const j of nextSet(s, toPrepare(s, held), profile, loadOverlay(), inRound(s))) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'shortlisted' || held.has(j.key)) continue;
       if (!j.questions && fetched[j.key]) j.questions = fetched[j.key];

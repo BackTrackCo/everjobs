@@ -61,14 +61,14 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
-        { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
-        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of new jobs. Without Tenjin, about twice the Haiku usage of a daily search.' },
+        { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of jobs, so a shorter interval costs more Claude usage and more paid searches.' },
+        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of jobs. Without EverVerb, about twice the Haiku usage of a daily search.' },
         { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
-      q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: '20 now, 5 each round', description: 'Up to twenty jobs from the last two weeks on the first round, then up to five new jobs in each round after.' },
-        { label: '40 now, 10 each round', description: 'Up to forty jobs from the last two weeks on the first round, then up to ten new jobs in each round after.' },
-        { label: '80 now, 20 each round', description: 'A big push: up to eighty jobs from the last two weeks on the first round, then up to twenty new jobs in each round after.' },
+      q('Positions', 'How many jobs should I make ready in each round?', [
+        { label: '5 each round', description: 'Up to five jobs in each round, the first one too.' },
+        { label: '40 now, 10 each round', description: 'Up to forty jobs on the first round, then up to ten in each round after.' },
+        { label: '80 now, 20 each round', description: 'A big push: up to eighty jobs on the first round, then up to twenty in each round after.' },
         { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
@@ -103,7 +103,7 @@ const positionsWords = (rule) => {
   if (v === 'none') return 'as many as possible, with no number set';
   if (v && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay; // the same fallback as the code that runs the rule (apply.mjs)
-    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
+    return `${Number.isInteger(v.catchUp) && v.catchUp !== each ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
   }
   return `up to ${v} in each round`;
 };
@@ -119,8 +119,8 @@ export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = f
   const each = frequency === 'daily' ? 'a day' : 'each time';
   const per = typeof v === 'object' ? (v.perRound !== undefined ? v.perRound : v.perDay) : v; // the same fallback as apply.mjs
   const open = per === 'none' || per === null || per === undefined;
-  if (typeof v === 'object' && Number.isInteger(v.catchUp)) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every new one that fits' : `up to ${per} new ones ${each}`}`;
-  return open ? 'every new job that fits' : `up to ${per} new jobs ${each}`;
+  if (typeof v === 'object' && Number.isInteger(v.catchUp) && v.catchUp !== per) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every one that fits' : `up to ${per} ${each}`}`;
+  return open ? 'every job that fits' : `up to ${per} jobs ${each}`;
 }
 export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
   const rule = positionsRuleOf(overlay);
@@ -129,7 +129,6 @@ export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
 By default:
-- For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
 - I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
 
 Please let me know what you prefer and if you like to change any default behavior`;
@@ -137,7 +136,7 @@ Please let me know what you prefer and if you like to change any default behavio
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--later "<when to offer more, in their words>"] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
@@ -158,18 +157,17 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
+    `How many: ${positionsWords(rule || { value: { catchUp: rec.first, perRound: rec.perRound } })}`,
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
-// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
-// false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
+// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
 export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
-export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
+export function planSay({ profile = {}, overlay = { rules: [] }, testForm = false, first = false, reminder = null } = {}) {
   const s = profile.search || {};
   const frequency = profile.frequency || PLAN_DEFAULTS.frequency;
   const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
@@ -180,7 +178,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const when = everyWords(frequency);
   const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
-  const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
+  const how = MODES[mode].back({ ownSite: where === 'employer', testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
@@ -626,7 +624,7 @@ export function testFormQuestion(job, { chromeOff = false } = {}) {
 export const NAMES_OTHER = /\b(under|through|via|in|use|choose|pick|select|type|write|enter)\s+(?:\w+\s+){0,3}["']?Other["']?\b|\bOther:|\bor\s+["']?Other["']?\s*[.?]|\bOther\s+(?:option|field)\b/i;
 // A question whose answer only the person knows (a fact, the terms, a referral), and Positions, whose first option is the default, mark no option.
 const NO_MARKER = new Set(['Missing fact', 'Terms', 'AI use', 'Referral', 'Positions', 'Excerpts']);
-// `marker: false` for a card of the person's own answers (the card after the pick, missing form answers): the likely answer comes first
+// `marker: false` for a card of the person's own answers (the card after the first jobs, missing form answers): the likely answer comes first
 // with no marker, because only the person knows the answer.
 export function validateAsk(p, { marker = true, own = true } = {}) {
   const bad = [];

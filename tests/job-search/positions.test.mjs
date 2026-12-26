@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, searched } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -13,7 +13,6 @@ const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
-const { needOf } = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -29,10 +28,10 @@ test('the start: the resume is a plain question, then one call with four questio
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^20 now, 5 each round$/ : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? /^5 each round$/ : /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
   assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['20 now, 5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
+  assert.deepEqual(p.questions[2].options.map((o) => o.label), ['5 each round', '40 now, 10 each round', '80 now, 20 each round', 'As many as possible']);
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
@@ -77,22 +76,24 @@ test('start record: the mode, the frequency and the count are kept; no answer to
 });
 
 // ---- frequency sets when the search is due ---------------------------------------
-test('the frequency sets when search_due comes up', () => {
+// A search round that ran at `at`, recorded as `J search round --done` records it.
+const ran = (s, at, frequency = 'daily') => { ((s.search ||= {}).rounds ||= []).push({ at: new Date(at).toISOString(), period: new Date(sched.periodStart(at, frequency)).toISOString() }); return s; };
+
+test('the frequency sets when search_due comes up: once in each period', () => {
   const H = 3600000;
-  const at = (h) => new Date(NOW - h * H).toISOString();
   const due = (freq, hoursAgo) => {
     const s = store.emptyState();
     s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); // the free search is the one that follows the frequency
-    s.routed.lastSearchAt = at(hoursAgo);
+    ran(s, NOW - hoursAgo * H, freq || 'daily');
     return work.buildWorkList(s, empty, NOW, { ...profile, frequency: freq, sweepHour: 0 }).items.some((i) => i.reason === 'search_due');
   };
-  assert.equal(due('daily', 10), false);
-  assert.equal(due('daily', 21), true);
-  assert.equal(due('twice_daily', 6), false);
-  assert.equal(due('twice_daily', 10.5), true);
-  assert.equal(due('weekly', 30), false);
-  assert.equal(due('weekly', 24 * 6.9), true);
-  assert.equal(due(undefined, 21), true, 'daily by default');
+  assert.equal(due('daily', 10), false, 'earlier today');
+  assert.equal(due('daily', 13), true, 'yesterday, 23:00');
+  assert.equal(due('twice_daily', 0), false);
+  assert.equal(due('twice_daily', 1), true, 'before noon is the period before');
+  assert.equal(due('weekly', 6), false, 'this week');
+  assert.equal(due('weekly', 30), true, 'last week');
+  assert.equal(due(undefined, 13), true, 'daily by default');
   assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H });
   assert.equal(runJobs(home, ['frequency', 'set', 'banana']).code, 2);
   assert.equal(runJobs(home, ['frequency', 'set', 'every 40 days']).code, 2, 'longer than 30 days');
@@ -111,7 +112,7 @@ test('the period starts at midnight, noon or Monday', () => {
 
 // ---- the count holds the extra jobs for the next period and drops none --------------
 const readyJobs = (n) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${200 + i}`, status: 'apply_ready', fit: 90 - i, placeFit: 'yes', placeFitFor: ['Berlin'], sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] } }));
-const stateOf = (jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return s; };
+const stateOf = (jobs) => { const s = store.emptyState(); for (const j of jobs) s.jobs[j.key] = j; return ran(s, NOW); };
 
 test('attended: only the count of sheets is brought for the yes, best fit first; the rest wait for the next period, none dropped', () => {
   const s = stateOf(readyJobs(7));
@@ -125,30 +126,32 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
   assert.equal(again.heldForPeriod, 4);
   // the next day the person said yes to two; three more are brought, none of the seven is gone
   for (const k of ['200', '201']) s.jobs[`https://boards.greenhouse.io/acme/jobs/${k}`].status = 'submitted';
+  ran(s, NOW + 24 * 3600000);
   const next = work.buildWorkList(s, rule(3), NOW + 24 * 3600000, profile);
-  assert.deepEqual(next.items.filter((i) => i.reason === 'apply_ready').map((i) => i.key.slice(-3)), ['202', '203', '204', '205']);
-  assert.equal(next.heldForPeriod, 1);
+  // the one that waits still has the best score, so it keeps one of the three places
+  assert.deepEqual(next.items.filter((i) => i.reason === 'apply_ready').map((i) => i.key.slice(-3)), ['202', '203', '204']);
+  assert.equal(next.heldForPeriod, 2);
   assert.equal(Object.keys(s.jobs).length, 7);
   assert.ok(Object.values(s.jobs).every((j) => j.status !== 'skipped'));
 });
 
-test('a named no limit lifts the limit; no rule is the default of 20 now and 5 a round', () => {
+test('a named no limit lifts the limit; no rule is the default of 5 in each round, the first one too', () => {
   const s = stateOf(readyJobs(25));
   s.start = { firstAt: new Date(NOW).toISOString() };
-  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 20);
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, 5);
   for (const o of [rule('none')]) {
-    const wl = work.buildWorkList(s, o, NOW, profile);
+    const wl = work.buildWorkList(s, o, NOW, { ...profile, unattended: {} });
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
     assert.equal(wl.heldForPeriod, 0);
   }
-  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 20);
+  assert.equal(ap.periodLimit(empty, { now: NOW, startAt: NOW }), 5);
   assert.equal(ap.periodLimit(rule('none')), null);
   assert.equal(ap.periodLimit(rule(10)), 10);
 });
 
 test('the work-list commit marks the sheets as brought, once', () => {
-  store.updateState((st) => { Object.assign(st, store.emptyState()); for (const j of readyJobs(4)) st.jobs[j.key] = j; });
-  runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
+  store.updateState((st) => { Object.assign(st, store.emptyState()); for (const j of readyJobs(4)) st.jobs[j.key] = j; searched(st); });
+  runJobs(home, ['profile', 'set', JSON.stringify({ ...profile, frequency: 'daily' })]); // an earlier test left it weekly
   runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two per period']);
   const w = runJobs(home, ['work', '--commit']).json;
   assert.equal(w.items.filter((i) => i.reason === 'apply_ready').length, 2);
@@ -162,7 +165,7 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const auto = { ...profile, applyMode: 'auto_no_new', frequency: 'daily' };
   ap.recordConsent(s, auto, NOW);
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
-  const next = (o) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW, batchOpen: true });
+  const next = (o, now = NOW) => ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now, batchOpen: true, round: work.roundList(s, auto, o, now) });
   for (const j of jobs) j.fit = 90;
   const o = rule(2);
   for (let i = 0; i < 2; i++) {
@@ -174,9 +177,13 @@ test('auto: the count limits the applications of one period; the rest wait and n
   const third = next(o);
   assert.equal(third.refused, 'period_max');
   assert.equal(Object.values(s.jobs).filter((j) => j.status === 'apply_ready').length, 2, 'the rest are waiting, not dropped');
-  const later = ap.applyNext({ state: s, profile: auto, overlay: o, mode: 'unattended', now: NOW + 24 * 3600000, batchOpen: true });
-  assert.ok(later.handout, 'the next period');
-  assert.ok(ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true }).handout, 'no rule, no limit');
+  const day2 = NOW + 24 * 3600000;
+  const early = next(o, day2);
+  assert.equal(early.handout, null, 'the next period sends after its search');
+  assert.deepEqual([...new Set(early.queue.map((x) => x.reason))], ['search_first']);
+  ran(s, day2);
+  assert.ok(next(o, day2).handout, 'the next period');
+  assert.ok(next(rule('none')).handout, 'a named no limit, no limit');
 });
 
 const autoState = (jobs) => {
@@ -200,6 +207,7 @@ test('auto: forms an earlier round left with the person do not stop the next rou
   const begun = (now) => work.plannedJobs(s, auto, rule(4), now).filter((j) => j.status === 'reviewed').length;
   for (const j of stuck) j.statusAt = at(NOW);
   assert.equal(begun(NOW), 0, 'the round that prepared them has used its places');
+  ran(s, NOW + DAY); // the search of the next period comes first
   assert.equal(begun(NOW + DAY), 4, 'the next round has all of its own');
   s.jobs[stuck[0].key].parked = null;
   assert.equal(begun(NOW + DAY), 3, 'a form the person freed is work again');
@@ -209,7 +217,7 @@ test('attended: a stopped form gives its place to the next round; one that waits
   const jobs = readyJobs(3);
   for (const j of jobs) j.statusAt = at(NOW);
   jobs[0].parked = { reasons: ['login'] };
-  const s = stateOf([...jobs, ...waiting(6)]);
+  const s = ran(stateOf([...jobs, ...waiting(6)]), NOW + DAY);
   assert.equal(work.plannedJobs(s, profile, rule(3), NOW + DAY).filter((j) => j.status === 'reviewed').length, 1);
 });
 
@@ -218,9 +226,10 @@ test('a filled form stops counting in the next round, with or without a bot chec
     const filled = readyJobs(5);
     for (const j of filled) Object.assign(j, { mark: 'fit', statusAt: at(NOW), fillReady: { at: at(NOW), captcha } });
     const s = stateOf([...filled, ...waiting(6)]);
+    ran(s, NOW + DAY);
     const begun = (now) => work.plannedJobs(s, { ...profile, applyMode }, rule(5), now).filter((j) => j.status === 'reviewed').length;
     assert.deepEqual([begun(NOW), begun(NOW + DAY)], [0, 5], `${applyMode}, bot check: ${captcha}`);
-    assert.equal(needOf(stateOf(filled), profile, rule(5), NOW + DAY).need, 5, 'the search looks for the whole number again');
+    assert.equal(work.searchPending(stateOf(filled), profile, NOW + DAY), true, 'the next period searches again');
   }
 });
 
@@ -236,7 +245,19 @@ test('auto: the forms that go out on their own are limited by what was sent, not
   // the round sent its three: nothing is due until the next period
   for (const n of [202, 203, 204]) { job(n).status = 'submitted'; s.handouts.push({ key: job(n).key, at: at(NOW), counted: true }); }
   assert.deepEqual(due(), []);
+  ran(s, NOW + DAY);
   assert.deepEqual(due(NOW + DAY), ['205']);
+});
+
+test('auto: a form that goes out on its own is not brought, so one that then stops gives its place to the next best', () => {
+  const { s, auto } = autoState(readyJobs(6));
+  const list = () => work.buildWorkList(s, rule(3), NOW, auto);
+  const due = () => list().items.filter((i) => i.reason === 'apply_ready').map((i) => i.key.slice(-3));
+  // \`J work --commit\` marks what is brought
+  for (const k of list().bring) s.jobs[k].broughtAt = at(NOW);
+  assert.deepEqual(Object.values(s.jobs).filter((j) => j.broughtAt), []);
+  for (const j of Object.values(s.jobs).slice(0, 2)) Object.assign(j, { parked: { reasons: ['captcha'] }, statusAt: at(NOW) });
+  assert.deepEqual(due(), ['202', '203', '204']);
 });
 
 test('auto: a form that runs stays on the list while it holds the last place, and one the person said yes to is not held', () => {
@@ -262,9 +283,9 @@ test('the positions question has four options, each with its numbers in words; A
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  assert.match(opts[0].description, /twenty jobs.*five new jobs in each round/);
-  assert.match(opts[1].description, /forty jobs.*ten new jobs in each round/);
-  assert.match(opts[2].description, /eighty jobs.*twenty new jobs in each round/);
+  assert.match(opts[0].description, /five jobs in each round, the first one too/);
+  assert.match(opts[1].description, /forty jobs.*ten in each round after/);
+  assert.match(opts[2].description, /eighty jobs.*twenty in each round after/);
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });

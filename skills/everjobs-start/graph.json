@@ -203,7 +203,7 @@
   "judge": {"fit": 70, "possible": 50},
   "prepare": {"setSize": 8},
   "search": {
-    "recommended": {"first": 20, "perRound": 5},
+    "recommended": {"first": 5, "perRound": 5},
     "harness": {"subagentsAtOnce": 20, "note": "a limit of the harness for all subagents of the session together, not a target"}
   },
   "rows": {
@@ -303,10 +303,8 @@
       "source": "The 2026-12-01 Job Search runs on tenjin-skills#2: a first round of about 50 fit jobs used 9 to 17 paid searches (US$0.024 to US$0.051), and a later-day round with a need of 10 used 9 (US$0.030). The shares and counts marked assumed below are not measured; the measured 30-day figure replaces the estimate after 7 days of use.",
       "daysInMonth": 30,
       "paidSearches": {
-        "perJob": 0.24,
-        "minPerRound": 9,
         "allPerRound": 20,
-        "basis": "measured: 12 searches for a need of 50 and 9 for a need of 10"
+        "basis": "assumed: every round plans from what the sources hold, so the number of jobs does not size it; measured before: 12 searches for a need of 50 and 9 for a need of 10"
       },
       "applicationPageShare": {
         "value": 0.3,

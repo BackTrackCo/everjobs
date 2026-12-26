@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+- A search runs in every period, whatever already waits, and ends only when new searches find little. Saved and new jobs compete for the places of the round by fit, so searching more often costs more usage. A stronger new job can take the place of a form that waits for your yes. The form stays saved.
+- There is no pick on the first run. With no saved number each round brings up to 5 jobs, the first one too (not 20 and then 5). A saved number stays. Name jobs in your own words at any time.
+- When more strong jobs are saved than a round brought, one line says how many. Jobs you passed over are not dropped: the model reads what you said and decides whether to show one again.
+- With sending on your own, only the round's jobs go out, best first, after that period's search. A round with no source answering stays open and a later wake tries again.
 - Before a saved job is brought, the model checks whether it is still worth applying to, from what its board says today. A stale job leaves the list and comes back when its posting changes, when its board lists it again, or when you ask. One you picked or said yes to is named in the report with the reason. No age limit removes a job. A form that is being filled, or may be out, is left alone. A closed application page now takes the job out too.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
-- With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
+- With no saved number, each round takes up to 5 jobs (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
 - The watcher no longer wakes your session every 20 minutes for the same unchanged work.

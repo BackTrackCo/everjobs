@@ -156,7 +156,7 @@ test('a free daily search that never finishes wakes again in each later period',
 
 test('a finished free search does not wake again in the same period', async () => {
   freeSearch();
-  const finish = (at) => store.updateState((s) => { s.routed.lastSearchAt = new Date(at).toISOString(); });
+  const finish = (at) => store.updateState((s) => { s.routed.lastSearchAt = new Date(at).toISOString(); ((s.search ||= {}).rounds ||= []).push({ at: new Date(at).toISOString(), period: new Date(new Date(at).setHours(0, 0, 0, 0)).toISOString() }); }); // the round is closed
   assert.equal((await wakesByPeriod('search_due', 1, finish))[0], 1);
 });
 

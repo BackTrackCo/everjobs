@@ -143,6 +143,7 @@ test('the install command that the pick prints runs with the computed amount and
   for (const f of ['sources', 'sources,writing']) {
     reset({ ...eligible, tenjin: { status: 'missing' } });
     plain();
+    assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '40', '--words', 'forty a round').code, 0);
     const { install, amount } = J('money', 'pick', f).json;
     picks.push({ install, amount });
     const r = spawnSync('/bin/sh', ['-c', install.command], { env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
@@ -231,7 +232,7 @@ test('the runway ask: under 14 days, once while low, in an attended turn only, a
   const ask = (state, attended = true) => money.runwayAsk(state, profile, empty, NOW, { attended });
   const a = ask(s);
   assert.equal(a.kind, 'runway');
-  assert.match(a.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
+  assert.match(a.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$7 once/);
   assert.equal(ask(s, false), null, 'never in a woken turn');
   s.money = money.recordAnswer(s, 'no', NOW, 'runway');
   assert.equal(ask(s), null, 'once');
@@ -505,8 +506,8 @@ test('the runway ask rides on J tenjin when Tenjin is ready and the balance runs
   const r = J('tenjin');
   assert.equal(r.json.status, 'ready');
   assert.equal(r.json.kind, 'runway');
-  assert.match(r.json.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
-  assert.equal(r.json.install.command, 'tenjin fund 5');
+  assert.match(r.json.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$7 once/);
+  assert.equal(r.json.install.command, 'tenjin fund 7');
   stubTenjin(50);
   assert.equal(J('tenjin').json.kind, undefined, 'a long runway asks nothing');
   fs.rmSync(path.join(home, '.local', 'bin', 'tenjin'), { force: true });
@@ -730,8 +731,8 @@ test('fundAmount: 3 months of the picked features rounded up to a whole dollar, 
   const want = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + months(list)[f], 0) * 3 * 10) / 10 / 100));
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
-  // Sources and hiring managers each fit under the floor. Writing includes the current brief.
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 21, 5, 24, 23, 27]);
+  // Every round plans the same number of searches, so sources alone are above the floor. Writing includes the current brief.
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 7, 5, 21, 8, 27, 23, 29]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
@@ -755,7 +756,9 @@ test('budgetFor sizes the daily budget from the picked features only: none sets 
   assert.equal(money.budgetFor(p, empty, [], NOW), null, 'a pick of none sets nothing');
   const b = (list) => money.budgetFor(p, empty, list, NOW);
   assert.ok(b(['sources']) >= 1);
-  assert.ok(b(['sources', 'writing']) > b(['sources']), 'a pick with writing spends more on its busiest day');
+  const forty = { rules: [{ id: 'p', effect: 'period_max', value: 40, words: 'forty', date: '2026-12-01' }] };
+  assert.ok(money.budgetFor(p, forty, ['sources', 'writing'], NOW) > money.budgetFor(p, forty, ['sources'], NOW), 'a pick with writing spends more on its busiest day');
+  assert.ok(b(['sources', 'writing']) >= b(['sources']));
   assert.ok(b(FEATURE_LIST) >= b(['sources', 'writing']));
   const days = prices.featureDays(p, empty, NOW);
   assert.equal(b(['writing']), Math.max(1, Math.ceil((2 * days.writing) / 100)), 'about 2 times the busiest day, whole dollars');
@@ -1247,21 +1250,21 @@ test('a ready person who picks features gets no install, the limit ask when the 
   assert.equal(store.loadState().money.budget, undefined, 'no budget of its own for a ready Tenjin');
 });
 
-test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $0.75 left', () => {
-  dailyOwn(['sources'], { balance: 75 });
-  limitStub(500, 1, 0.75);
+test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $1.50 left', () => {
+  dailyOwn(['sources'], { balance: 150 });
+  limitStub(500, 1, 1.5);
   const on = J('contacts', 'on').json;
   assert.ok(on.cost.to > on.cost.from, 'weekly contacts add their month');
   const withContacts = money.runningMonth(store.loadState(), { frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   const stop = J('contacts', 'count', '0').json;
   assert.ok(stop.cost && stop.cost.to < stop.cost.from, 'the month goes down when the count goes to 0');
-  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$1\.44 to about \$1\.04 a month for what is running\.$/);
+  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$2\.41 to about \$2\.01 a month for what is running\.$/);
   assert.equal(stop.moneyAsk, undefined, 'a lower month asks nothing');
   const s = store.loadState();
   assert.deepEqual(money.runningFeatures(s), ['sources']);
-  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 104);
+  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 201);
   assert.ok(withContacts > money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now()));
-  assert.equal(money.runwayAsk(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now(), { attended: true }), null, 'no $5 top-up');
+  assert.equal(money.runwayAsk(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now(), { attended: true }), null, 'no top-up');
   assert.equal(J('tenjin').json.kind, undefined);
   assert.ok((ovl.loadOverlay().rules || []).some((r) => r.effect === 'contact_count'), 'the saved count stays for manual lookups');
   dropStub();
@@ -1359,7 +1362,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   assert.match(full.amountLine, /^Your Tenjin balance is \$9\.00\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about /);
   assert.equal(a.amount, 0, 'a covered balance adds nothing');
   assert.equal(info('ready', 900, []).amountLine, 'Your Tenjin balance is $9.00.', 'with no picked feature there is no month to say');
-  for (const cents of [0, 100]) { const r = info('ready', cents); assert.equal(r.amount, 5); assert.equal(r.command, 'tenjin fund 5'); }
+  for (const cents of [0, 100]) { const r = info('ready', cents); const { add } = money.topUp(target, cents); assert.equal(r.amount, add); assert.equal(r.command, `tenjin fund ${add}`); }
 });
 
 test('the runway ask names the balance and asks for the difference', () => {

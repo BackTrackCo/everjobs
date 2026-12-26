@@ -51,7 +51,7 @@ test('J start status asks for the resume itself, as a file or the text, never "t
   const r = J('start', 'status').json;
   assert.match(r.next, /resume.*file.*text/);
   assert.doesNotMatch(JSON.stringify(r), /path|waiting for your resume|step 1/i);
-  assert.equal(r.steps.length, 4, 'the task list comes from code, so every agent names the same steps');
+  assert.equal(r.steps.length, 3, 'the task list comes from code, so every agent names the same steps');
 });
 
 test('a file is read in place (text) or kept by path (PDF); a missing file or a placeholder reads nothing; text is saved 0600', () => {
@@ -279,7 +279,7 @@ test('catch-up: the first round takes the catch-up, then the number counts for e
   assert.equal(lim({ catchUp: 50, perDay: 7, at }, { frequency: 'weekly' }, new Date(2026, 11, 3)), 7, 'a rule saved with the older key reads as the number for each round');
   assert.equal(lim({ catchUp: 50, perRound: 'none', at }, {}, new Date(2026, 10, 26, 9)), null, 'no number for each round means no limit after the catch-up');
   assert.equal(lim({ catchUp: null, perRound: 10, at }, {}, new Date(2026, 10, 25, 14)), 10, '"10 each round" has no catch-up');
-  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), 20, 'no answer uses the default for the first round');
+  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), 5, 'no answer uses the default, the first round too');
   assert.equal(ap.periodLimit(rule('none')), null, 'a named no limit is no limit');
   assert.equal(ap.periodLimit(rule(7), { profile: { frequency: 'twice_daily' } }), 7, 'the older numeric rule is a number per period');
 });
@@ -309,6 +309,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
   assert.deepEqual(qs.validateAsk(ask), []);
   // more than 4 ready: one page lists them all, with the yes for each listed sheet, or 4 pages a card
   store.updateState((s) => { for (const n of [4, 5, 6]) { const j = sheet(n, 50 - n, false); s.jobs[j.key] = j; } });
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'all of them').code, 0);
   const list = J('ask', 'approve').json;
   assert.equal(list.questions.length, 1);
   assert.equal(list.keys.length, 6);

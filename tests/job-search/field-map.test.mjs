@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { byLabelSheet, fakeFetch, fixture, mkJob, noReferrals, partId, runJobs, tmpHome, withFieldIds, writerReads } from './helpers/env.mjs';
+import { byLabelSheet, fakeFetch, fixture, mkJob, noReferrals, partId, runJobs, tmpHome, withFieldIds, searched, writerReads } from './helpers/env.mjs';
 
 // What a form field means is the writer's call; code fills only the exact stored value for the key the writer named.
 const home = tmpHome();
@@ -114,8 +114,8 @@ test('round: the writer answers a work question for the job\'s place from the pe
   const TRUE = 'I certify the information in this application is true and complete';
   const TERMS = 'I confirm I have read the candidate privacy notice';
   const qs = [text('First name'), { label: SPONSOR, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] }, { label: TRUE, required: true, type: 'checkbox' }, { label: TERMS, required: true, type: 'checkbox' }];
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/93', status: 'shortlisted', city: 'Toronto', region: 'ON', country: 'CA', questions: qs, fieldMap: { 'first name': { source: 'first_name' } } });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/93', status: 'shortlisted', fit: 90, city: 'Toronto', region: 'ON', country: 'CA', questions: qs, fieldMap: { 'first name': { source: 'first_name' } } });
+  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; searched(s); });
   noReferrals();
   J('profile', 'set', JSON.stringify({ ...profile, applyMode: 'auto_no_new', facts: { ...profile.facts, work_status: 'Canadian citizen. Fine in Canada; needs sponsorship for the US.' } }));
   await prep.prepareInCode({ fetch: null, profile });

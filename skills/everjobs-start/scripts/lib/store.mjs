@@ -5,7 +5,6 @@ import { isYc } from './platforms.mjs';
 import { ensureDir, readJson, stateDir, stateFile, writeJsonAtomic } from './paths.mjs';
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
 
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the
@@ -27,28 +26,14 @@ export const byMarkThenScore = (a, b) => markOrder(a) - markOrder(b) || (b.fit ?
 // filled, waiting for a yes) are not statuses: those jobs stay shortlisted, prepared or apply_ready.
 const CHECKED_STATUSES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready', 'submitted', 'stopped'];
 export const passedCheck = (j) => Boolean(j) && CHECKED_STATUSES.includes(j.status) && MARKS.includes(j.mark);
-// The first-run pick (`state.start.pick`, set by the first `J start record` only, never with `--no-pick`): the first search stops at the
-// list, and only the jobs the person keeps (`J keep`) are worked on. While the pick is pending every job waits for it. After it, a job
-// the person could see in it (checked by the time the list was shown, `shownAt`, else `doneAt`) and did not keep stays out; a job checked
-// later follows the normal rules.
-// With no pick (an existing person, or `--no-pick`) nothing waits. One predicate for every gate: the planned jobs, the shortlist, the
-// page and contact work.
-export const pickPending = (state) => ((state.start || {}).pick || {}).status === 'pending';
-// A pending pick the person saw (`shownAt`) and did not answer before a new period began: the next committed round ends it with no
-// answer (`J work --commit`), and until then the search counts its jobs as left out, so that round's search is due.
-export const pickLapsed = (state, profile = {}, now = Date.now()) => {
-  const pick = (state.start || {}).pick || {};
-  return pick.status === 'pending' && Boolean(pick.shownAt) && periodStart(now, frequencyOf(profile)) > Date.parse(pick.shownAt);
-};
 // A job the model called stale (`J stale answer`, `J leave --reason stale`, a `closed` stop) leaves the list of jobs to bring.
 export const calledStale = (j) => Boolean(j && j.left && j.left.reason === 'stale');
-// The jobs the person kept that are still live: passed the check and not done with (sent, closed or skipped).
-export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !calledStale(j) && !graph().terminal.includes(j.status));
-export function awaitsKeep(state, job) {
+// A job that a first-run pick of an older version held back: it was in the list the person saw, or the pick is still open, and they did
+// not name it. It is in the list like any job. It only goes out on its own after the update note about it was shown (apply.mjs).
+export function fromOldPick(state, job) {
   const pick = (state.start || {}).pick;
   if (!pick || !job || job.kept) return false;
   if (pick.status === 'pending') return true;
-  // The list the person saw was saved when it was shown (`shownAt`): a job checked after that was never in it, nor in its counts.
   const checked = Date.parse(job.checkedAt || '');
   return Number.isFinite(checked) && checked <= Date.parse(pick.shownAt || pick.doneAt);
 }
@@ -240,8 +225,8 @@ export function applyOp(state, op) {
         job.statusAt = new Date().toISOString();
         if (!mark) job.skipReason = job.fitLine.slice(0, 160);
       }
-      // The time of the first check, kept through any later review: the first-run pick reads it to tell a job the person could see in
-      // the pick from one a later search found.
+      // The time of the first check, kept through any later review: fromOldPick reads it to tell a job the person could see in an
+      // older version's pick from one a later search found.
       job.checkedAt ||= new Date().toISOString();
       break;
     }
@@ -259,7 +244,6 @@ export function applyOp(state, op) {
     case 'transition': {
       const allowed = g.transitions[job.status] || [];
       if (!g.statuses.includes(op.to) || !allowed.includes(op.to)) throw new Error(`illegal transition ${job.status} -> ${op.to} for ${op.key}${job.status === 'new' ? '' : ': a job that is already reviewed or further gets a rank op and any warn op it needs, never a transition (give it a score under ${g.judge.fit} and name the reason in line)'}`);
-      if (op.to === 'shortlisted' && awaitsKeep(state, job)) throw new Error(`${job.company}, ${job.title} waits for the person to keep it (J keep ${op.key}); nothing is prepared before that`);
       job.status = op.to;
       bump(job);
       job.statusAt = op.at || new Date().toISOString();
