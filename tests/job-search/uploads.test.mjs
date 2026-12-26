@@ -60,7 +60,7 @@ test('there is no migration: a saved resume file outside the uploads folder is n
   fs.mkdirSync(stateDir(), { recursive: true });
   fs.writeFileSync(old, '%PDF-1.4 saved before');
   fs.writeFileSync(path.join(stateDir(), 'profile.json'), JSON.stringify({ resumeSource: 'link', resumePath: old }));
-  assert.equal(J('arm').code, 0);
+  assert.equal(J('work').code, 0);
   assert.equal(fs.existsSync(path.join(stateDir(), 'uploads')), false, 'nothing is copied on read');
   assert.equal(J('profile', 'get').json.resumeUploadPath, undefined);
   assert.equal(up.migrateResume, undefined);

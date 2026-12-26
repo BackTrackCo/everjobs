@@ -43,7 +43,7 @@ export const eeoTextOf = (p) => (p && typeof p === 'object' && typeof p.eeoText 
 const OLD_FIELDS = {
   eeo: 'the voluntary demographic answers are the person\'s own text now (eeoText); set it with J eeo set',
   careerOps: 'that compatibility feature no longer exists',
-  watch: 'watched companies are not read by the watcher now: name a company in a search instead',
+  watch: 'watched companies are not read now: name a company in a search instead',
 };
 export function oldFields(p) {
   if (!p || typeof p !== 'object') return [];

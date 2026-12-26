@@ -4,7 +4,6 @@ import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, em
 import { graph } from './graph.mjs';
 import { confirmedEvents } from './events.mjs';
 import { REFERRAL_LIST_LINE, mayBeRecordOf, referralHold, referralListWaiting, referralNote } from './referral.mjs';
-import { watcherStatus } from './lease.mjs';
 import { byMarkThenScore } from './store.mjs';
 import { nearHold } from './guards.mjs';
 import { NEW_ANSWER_HOLD, applyPathOf, guardNearMatch, parkReasons, parkedNow, referralHeld, underFloor, unattendedNeedsYes, unattendedProblems, unattendedRuleFailure } from './apply.mjs';
@@ -18,7 +17,7 @@ import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
 import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
+import { alarmSet, frequencyOf, periodStart } from './schedule.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
@@ -149,10 +148,9 @@ const mailLine = (state, n) => (emailConsentCurrent(state)
   ? `${n} intro email draft${n > 1 ? 's' : ''} will be sent to the addresses the posters published (you gave consent for that).`
   : `${n} intro email draft${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for your yes (addresses the posters published; none goes without it).`);
 const loopLine = (state, profile, now) => {
-  const ws = watcherStatus(state, now);
-  if (ws.running) return 'Loop: running in the background (J watch).';
+  if (alarmSet(state.wake, now)) return state.wake.next === 'none' ? `Loop: no next check is planned (${state.wake.why}).` : `Loop: next check ${state.wake.next.replace('T', ' ')}, while this session is open.`;
   if (!(state.start && state.start.modeAt) && !(profile && profile.applyMode)) return 'Loop: not running yet (setup is not complete; run J ask plan and J start record).';
-  return 'Loop: not running (no background watcher active; start J watch in Claude Code, or run manual rounds / set up a schedule).';
+  return 'Loop: no alarm is set (end the round with J wake, or run manual rounds / set up a schedule).';
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is

@@ -58,7 +58,6 @@ test('no path of the old skill folder is left, except in oldcopy.mjs and its tes
     if (/skills\/job-search|'skills', 'job-search'|"skills", "job-search"|(^|[\s`])\/job-search\b/m.test(t.replace(/\.tenjin-skills\/job-search/g, ''))) bad.push(path.relative(ROOT, f));
   }
   assert.deepEqual(bad, []);
-  assert.match(read('skills', 'everjobs-start', 'scripts', 'lib', 'watcher.mjs'), /run \/everjobs-start again to re-arm/);
 });
 
 test('what everjobs has: no move code and no plugin install, but oldcopy, old-copy answer and the orphaned stop', () => {
@@ -103,29 +102,6 @@ test('note 5 says where Job Search lives, once, with no command, and a new state
   assert.equal((runJobs(h, ['start', 'status']).json.upkeep || {}).notes, undefined);
   const fresh = tmpHome();
   assert.equal((runJobs(fresh, ['start', 'status']).json.upkeep || {}).notes, undefined);
-});
-
-test('the watcher stops with its restart line when its plugin folder holds .orphaned_at', async () => {
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-  tmpHome();
-  const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
-  const now = Date.parse('2026-12-11T10:00:00Z');
-  await lease.claimLease({ holder: 'w', now });
-  const plugin = fs.mkdtempSync(path.join(os.tmpdir(), 'orphan-'));
-  const skillDir = path.join(plugin, 'skills', 'everjobs-start');
-  fs.mkdirSync(skillDir, { recursive: true });
-  assert.equal(watcher.orphaned(skillDir), false);
-  const live = await watcher.tick({ holder: 'w', now: now + 1000, seen: { sig: null }, skillDir });
-  assert.notEqual(live.stop, true, 'a live plugin folder does not stop it');
-  fs.writeFileSync(path.join(plugin, '.orphaned_at'), String(now));
-  fs.mkdirSync(path.join(os.homedir(), '.claude', 'plugins'), { recursive: true });
-  fs.writeFileSync(path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: {} })); // nothing is installed: removed
-  assert.equal(watcher.orphaned(skillDir), true);
-  const stopped = await watcher.tick({ holder: 'w', now: now + 2000, seen: { sig: null }, skillDir });
-  assert.deepEqual(stopped, { lines: [watcher.ORPHANED_LINE], stop: true });
-  // the lease-lost line names the plugin's command
-  const lost = await watcher.tick({ holder: 'other', now: now + 3000, seen: { sig: null }, skillDir: path.join(plugin, 'none') });
-  assert.deepEqual(lost, { lines: ['lease lost: run /everjobs-start again to re-arm'], stop: true });
 });
 
 test('writing rules: remove and replace one saved rule by its words; a rule that is not there changes nothing and exits 2; --default still works', () => {

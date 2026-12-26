@@ -135,7 +135,7 @@ test('the first form that requires it asks once, in the form\'s own answers; the
   assert.equal(J('rules', 'add', '--effect', 'ai_use', '--value', 'yes', '--words', 'yes').code, 2);
 });
 
-test('the live check asks the AI use question in the person\'s turn, and holds the job with no question in a turn the watcher woke', () => {
+test('the live check asks the AI use question in the person\'s turn, and holds the job with no question in a turn the alarm started', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/airbnb/jobs/8485054', company: 'Airbnb', status: 'prepared', questions: [], fieldMap: fieldMapOf() });
   const seed = () => store.updateState((st) => { Object.assign(st, store.emptyState()); st.jobs[job.key] = { ...job, sheet: { ...s.buildSheet({ job, questions: [], profile: attended, overlay: NONE }), passed: false } }; });
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify(attended));
@@ -260,7 +260,7 @@ test('with "never", a required box with no decline holds the live check before a
   // the same form read again names the box once
   assert.equal(J('sheet', 'check', key, '--live', live).json.held, 'ai_use_never');
   assert.deepEqual(store.loadState().jobs[key].sheet.aiUseNever, [AIRBNB]);
-  // a turn the watcher woke holds it too, and is not told to skip the job or change the person's choice
+  // a turn the alarm started holds it too, and is not told to skip the job or change the person's choice
   const woken = J('sheet', 'check', key, '--live', live, '--unattended');
   assert.deepEqual([woken.json.held, woken.json.ask], ['ai_use_never', undefined], woken.stdout);
   assert.doesNotMatch(woken.json.next, /--skip|rules add/);

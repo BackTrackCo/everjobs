@@ -126,12 +126,16 @@ export function referralWaiting(state, profile, overlay, now = Date.now()) {
     groups.set(k, g);
   }
   const due = [];
+  const later = [];
   for (const g of groups.values()) {
     const r = (profile.referrals || {})[g.id] || mayBeRecordOf(profile, g.company);
     const from = r.pendingAt ? Date.parse(r.pendingAt) : g.since;
-    if (Number.isFinite(from) && now - from >= delayDays(overlay) * 86400000) due.push({ id: g.id, company: g.company, jobs: g.jobs });
+    const at = from + delayDays(overlay) * 86400000;
+    if (!Number.isFinite(from)) continue;
+    if (now >= at) due.push({ id: g.id, company: g.company, jobs: g.jobs });
+    else later.push(at);
   }
-  return { due };
+  return { due, later };
 }
 
 export const followUpQuestion = (company) => ({ questions: [{ header: 'Referral', question: `Is your referral at ${company} in?`, multiSelect: false, options: [

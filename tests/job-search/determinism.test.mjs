@@ -7,8 +7,7 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
-const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
+const wake = await import('../../skills/everjobs-start/scripts/lib/wake.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 
@@ -21,24 +20,20 @@ const reset = (jobs = []) => {
 };
 const noPosting = (i, fit) => mkJob({ key: `https://www.linkedin.com/jobs/view/${i}`, status: 'reviewed', employerPosting: null, openConfirmed: false, unresolved: 'no_board', company: `Co${i}`, fit, employerWebsite: `co${i}.test`, v: 1 });
 
-test('reverify_due is not an item and never wakes: the watcher\'s sweep re-verifies', async () => {
+test('reverify_due is not an item and sets no alarm: a sweep re-verifies', () => {
   const j = mkJob({ status: 'reviewed', verifiedAt: new Date(NOW - 3 * 86400000).toISOString() });
   reset([j]);
   const wl = work.workList({ now: NOW });
   assert.equal(wl.items.some((i) => i.reason === 'reverify_due'), false);
-  await lease.claimLease({ holder: 'w', now: NOW });
-  assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines, []);
+  assert.equal(wake.earliestDue(store.loadState(), {}, empty, NOW), null);
 });
 
-test('a release line goes to the report and the notify set, never a wake of its own', async () => {
+test('a release line goes to the report and the notify set, never an alarm of its own', () => {
   reset();
   store.updateState((s) => { s.updateLines = ['Updated Job Search to v0.1.1: a fix.']; });
   const n = work.notifyLine(store.loadState(), empty, NOW);
   assert.match(n.line, /1 update for the report/);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Updated Job Search to v0\.1\.1/);
-  await lease.claimLease({ holder: 'w', now: NOW });
-  const lines = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;
-  assert.ok(lines.every((l) => !/Updated Job Search/.test(l)), 'the release line is not the wake');
 });
 
 test('employer_page only for the jobs this period can use: best fit within the positions rule, above the score floor', () => {
@@ -56,23 +51,20 @@ test('a job submitted long ago raises no follow-up work and no question, and the
   const j = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Initech', v: 1 });
   reset([j]);
   assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === j.key), false, 'nothing is due for it');
-  await lease.claimLease({ holder: 'w', now: NOW });
-  const first = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;
-  assert.equal(first.length, 0, 'no wake for it');
+  assert.equal(wake.earliestDue(store.loadState(), {}, empty, NOW), null, 'no alarm for it');
   assert.equal(runJobs(home, ['ask', 'follow_up', '--json', JSON.stringify({ company: 'Initech', title: 'Engineer' })]).code, 2);
   assert.equal(runJobs(home, ['outcome', j.key, '--status', 'interview']).code, 2);
   assert.equal(q.followUpQuestion, undefined);
 });
 
-test('the watcher logs each wake with its reason counts, and the report shows the day\'s wakes', async () => {
+test('a round that an alarm started is logged with its reason counts, and the report shows the day\'s wakes', () => {
   reset([noPosting(1, 90), noPosting(2, 80)]);
-  await lease.claimLease({ holder: 'w', now: NOW });
-  const lines = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;
-  assert.equal(lines.length, 1);
+  store.updateState((s) => { s.wake = { next: '2026-01-01T09:04', why: 'w', taskId: 't' }; });
+  assert.equal(runJobs(home, ['work', '--commit', '--unattended']).code, 0);
   assert.deepEqual(store.loadState().wakes.map((w) => w.counts), [{ employer_page: 2 }]);
-  assert.deepEqual((await watcher.tick({ holder: 'w', now: NOW + 2000, seen: { sig: null } })).lines, []);
-  assert.equal(store.loadState().wakes.length, 1, 'no wake, no log entry');
-  assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW + 3 * 86400000 }), /Model wakes in the last day/);
+  assert.equal(runJobs(home, ['work', '--commit', '--unattended']).code, 0);
+  assert.equal(store.loadState().wakes.length, 1, 'no new alarm, no log entry');
+  assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: Date.now() + 3 * 86400000 }), /Model wakes in the last day/);
 });
 
 test('no script starts claude but the update check, and no model step is a headless process', () => {

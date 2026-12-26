@@ -179,7 +179,7 @@ test('no old copy is listed under --unattended, from a subagent, for another sou
   assert.equal(oldCopy(runJobs(home, ['start', 'status'])), undefined, 'nothing old is left');
 });
 
-test('a project old copy is found from the current folder, and the item never holds the update stamp nor reaches the watcher\'s check', async () => {
+test('a project old copy is found from the current folder, and the item never holds the update stamp nor reaches the loop\'s check', async () => {
   reset();
   const root = tmp('oc-proj-');
   put(oc.projectLockPath(root), lockOf({ 'job-search': ENTRY }));
@@ -191,7 +191,7 @@ test('a project old copy is found from the current folder, and the item never ho
   const cwd = process.cwd();
   process.chdir(root);
   try {
-    assert.equal(upkeep.upkeep(), null, 'the watcher\'s check lists no old copy');
+    assert.equal(upkeep.upkeep(), null, 'upkeep lists no old copy');
     assert.equal(upkeep.upkeep({ attended: true }).todo[0].id, 'old_copy');
   } finally { process.chdir(cwd); }
 });

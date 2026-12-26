@@ -2,7 +2,7 @@
 name: everjobs-start
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads company boards, Hacker News, freelance boards and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Workflow CronCreate CronList CronDelete TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job Search
@@ -26,7 +26,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 ## Start and recover
 
-- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, `J arm`, then `J work --commit`, then `J watch` last (Bash tool, `run_in_background`; exits on due work, it refuses while due work is unclaimed; start it again after each round and on `watcher: stopped`). With a saved plan, say the `plan` lines as `next` says.
+- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, then `J work --commit`, and end with the alarm (below). With a saved plan, say the `plan` lines as `next` says.
 - **First run (`references/setup.md` has the order):** say the `next` text of `J start status` as given, wait for the resume (`J resume set --file|--url|--text`), save the name and role (`J profile set`), make the bring-your-setup offer, then `J ask plan`: its two messages, one at a time, each answered in the person's words (the places, remote, `work_status` and the note after the first), then `J start record`, the money choice if unanswered, its `say` text, the first search and the report, which is the pick. Name any task list from `J start status` `steps`, word for word; never write steps as text. Never stop mid-setup; end round replies with one Loop status line, except the pick.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **Bash** `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Launch waves and independent work now. Read results on notification.
@@ -35,7 +35,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 ## The round
 
-On wake or request, run `J work --commit` (`--unattended` on wake). Follow each `gate` in `gates` and the file below. Run `J watch` last, once `J work --commit` claims all handouts. Rewrite refused ingest files, never `sed` them. Workflow waves: up to 8 agents per call, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
+On an alarm or a request, run `J work --commit` (`--unattended` on an alarm). Follow each `gate` in `gates` and the file below. Rewrite refused ingest files, never `sed` them. Workflow waves: up to 8 agents per call, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
 
 | Reason | Beyond the gate's text | Read |
 | --- | --- | --- |
@@ -48,9 +48,19 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or it comes back. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
+
+## The alarm
+
+Nothing runs between your turns but one scheduled task. End each round, and each turn in which you changed a job or a setting, like this. It runs only while this session is open: say so when you give the person a time.
+
+1. When everything handed out is done or with a subagent, run `J work --commit`. With nothing new to hand out it prints `wake`: `next` (a local time or `none`), `why` and `cron`.
+2. Delete an older everjobs alarm (`CronList`, `CronDelete`). Unless `next` is `none`, call `CronCreate` with `recurring: false`, `cron` as printed and this prompt, word for word: `everjobs alarm. The person did not write this. Use the everjobs-start skill: run J work --commit --unattended, handle what is due, then set the next alarm.`
+3. `J wake --next <next> --why "<one line>" --task <the task id>` (no `--task` with `none`).
+
+Do the same when any `J` output says `alarm: none`. With `missed`, tell the person in one line that you planned to check at that time and check now. If there is no `CronCreate`, say that you check only when they write.
 
 ## Unattended applying (opt-in)
 

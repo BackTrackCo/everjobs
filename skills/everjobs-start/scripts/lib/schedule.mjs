@@ -87,6 +87,18 @@ export function searchIsDue({ lastAt, now, frequency = 'daily', hour = 7 }) {
   return frequency === 'daily' ? new Date(now).getHours() >= hour : true;
 }
 
+// The alarm's time, as `J work` prints it and `J wake` takes it: a local time with no zone, to the minute.
+const two = (n) => String(n).padStart(2, '0');
+export const localTime = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+export function timeOfLocal(text) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(String(text));
+  if (!m) return null;
+  const t = new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTime();
+  return localTime(t) === text ? t : null;
+}
+// Is a saved check still ahead, or did the person's session say that none is wanted?
+export const alarmSet = (wake, now = Date.now()) => Boolean(wake && (wake.next === 'none' || timeOfLocal(wake.next) > now));
+
 // The start of the current period, in local time: midnight (daily), midnight or noon (twice a day), Monday midnight (weekly). Any other
 // interval is cut from local midnight: an interval of a day or less that divides the day starts its windows there; a longer one counts
 // whole local days from a Monday.

@@ -219,7 +219,7 @@ test('forms with different option lists: one list is shown, a form that does not
   assert.deepEqual(parts[1].shown, ['Agree', 'Disagree']);
 });
 
-test('nothing is asked in a turn the watcher woke: the jobs hold and the push says how many questions wait', () => {
+test('nothing is asked in a turn the alarm started: the jobs hold and the push says how many questions wait', () => {
   reset();
   prepared(30, 'Acme Placeholder', [q('Current company')]);
   prepared(31, 'Beta Placeholder', [sel('Pick option number 1?', ['Alpha', 'Beta'])]);

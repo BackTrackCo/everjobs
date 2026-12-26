@@ -12,8 +12,6 @@ const work = await import(`${S}work.mjs`);
 const em = await import(`${S}email.mjs`);
 const report = await import(`${S}report.mjs`);
 const ing = await import(`${S}ingest.mjs`);
-const watcher = await import(`${S}watcher.mjs`);
-const lease = await import(`${S}lease.mjs`);
 
 const NOW = Date.parse('2026-11-25T10:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -111,28 +109,22 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
   const night = new Date(NOW); night.setHours(23, 30, 0, 0);
   const morning = new Date(night.getTime() + 9 * 3600000);
   const ov = { rules: [{ effect: 'notify_quiet_hours', value: '22-7' }] };
-  lease.claimLease({ holder: 'w', now: night.getTime() });
   const w1 = work.workList({ now: night.getTime() });
   assert.equal(w1.notify, null);
   assert.equal(w1.notifyQuiet, true);
-  const lines = (await watcher.tick({ holder: 'w', now: night.getTime(), seen: { sig: null } })).lines;
-  assert.deepEqual(lines, [], 'nothing at night');
-  const st = store.loadState();
-  assert.equal(Boolean((st.watcher || {}).waiting && Object.keys(st.watcher.waiting).length), false, 'the stop is not saved as seen');
+  work.workList({ now: night.getTime(), commit: true });
   const later = work.workList({ now: morning.getTime() });
   assert.match(later.notify, /stop/);
   void ov;
 });
 
 // ---- 41 -----------------------------------------------------------------------------------------------------------
-test('41: an update line never wakes the session on its own, and the same line is kept once', () => {
+test('41: the same update line is kept once', () => {
   reset({ updateLines: ['Update check failed: offline'] });
   const w = work.waitingSet(store.loadState());
   assert.deepEqual(Object.keys(w).filter((k) => k.startsWith('update:')).length, 1);
   store.updateState((s) => { s.updateLines.push('Update check failed: offline'); });
   assert.equal(Object.keys(work.waitingSet(store.loadState())).filter((k) => k.startsWith('update:')).length, 1, 'a repeated line is one key');
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'watcher.mjs'), 'utf8');
-  assert.match(src, /!k\.startsWith\('update:'\)/);
 });
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------
@@ -168,16 +160,16 @@ test('44: a job a sweep closed is no longer listed as waiting on the person', ()
 });
 
 // ---- 45 -----------------------------------------------------------------------------------------------------------
-test('45: no "watcher: stopped" line while a round is open, so a restart is not asked for mid-round', () => {
+test('45: no `alarm: none` line while a round is open, so the alarm is not asked for mid-round', () => {
   const j = ready(8, { status: 'new' });
-  reset({ jobs: { [j.key]: j }, watcherEver: true });
+  reset({ jobs: { [j.key]: j }, roundRan: true });
   const before = J('work');
-  assert.equal(before.json.watcher, 'stopped');
+  assert.equal(before.json.alarm, 'none');
   J('work', '--commit', '--groups');
   const during = J('profile', 'get');
-  assert.equal(during.json.watcher, undefined, 'a round is open: start the watcher last');
+  assert.equal(during.json.alarm, undefined, 'a round is open: the alarm comes last');
   store.updateState((s) => { s.claims = {}; });
-  assert.equal(J('profile', 'get').json.watcher, 'stopped');
+  assert.equal(J('profile', 'get').json.alarm, 'none');
 });
 
 // ---- 60 -----------------------------------------------------------------------------------------------------------

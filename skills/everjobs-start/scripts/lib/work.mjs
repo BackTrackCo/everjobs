@@ -43,7 +43,7 @@ export const GATES = {
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A post with no outcome stays in the queue and comes back.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
-  site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the watcher woke it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
+  site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the alarm started it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
   open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; then show each job\'s sheet as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
   apply_ready: 'Attended: show the sheet, wait for a yes. Never submit without it.',
@@ -155,11 +155,11 @@ export function leaveItem(state, key, reason, profile, now = Date.now()) {
 }
 export const itemStillLeft = (state, key, profile, now) => Boolean(state.leftItems && state.leftItems[key] && state.leftItems[key].inputs === itemInputs(state, key, profile, now));
 // Work already handed to the model is claimed in code, with a time, so it never wakes the model again: `J work --commit`
-// claims the items it prints. The watcher's wake set leaves claimed items out. A claim ends when the item's result is
+// claims the items it prints. A turn the alarm started leaves claimed items out (`GUARDED`), and the next alarm counts them out. A claim ends when the item's result is
 // ingested, when it is left, when the item is no longer due, or at the time limit. The limit is 20 minutes: a little longer
 // than the slowest claimed step, one browser application (a few minutes, up to about a quarter of an hour with slow pages),
 // so a step that is still running keeps its claim, while an agent that died holds its item for at most 20 minutes. An item
-// still open when its claim times out gets a version change, so it wakes the model once. An apply loop refreshes its claims.
+// still open when its claim times out gets a version change, so one alarm comes for it. An apply loop refreshes its claims.
 export const CLAIM_MS = 20 * 60000;
 const ckey = (i) => `${i.key}|${i.reason}`;
 export const claimActive = (state, item, now = Date.now()) => {
@@ -179,8 +179,8 @@ export function settleClaims(state, items, now = Date.now()) {
     if (!due.has(k)) { delete state.claims[k]; delete (state.claimBase || {})[k]; }
     else if (now - Date.parse(c.at) >= CLAIM_MS) {
       delete state.claims[k];
-      // An item still open wakes the model once when its claim times out. Timing out again with nothing new about the item wakes
-      // nobody: an item the model cannot progress does not come back every twenty minutes.
+      // An item still open is due once more when its claim times out. Timing out again with nothing new about the item counts for
+      // nothing: an item the model cannot progress does not come back every twenty minutes.
       if ((state.claimBase || {})[k] !== base[k]) {
         (state.claimEpochs ||= {})[k] = (state.claimEpochs[k] || 0) + 1;
         (state.claimBase ||= {})[k] = base[k];
@@ -188,13 +188,34 @@ export function settleClaims(state, items, now = Date.now()) {
     }
   }
 }
-// A round is open while any claimed item has not been handled: the session starts the watcher last, after it.
+// A round is open while any claimed item has not been handled: the session sets the alarm last, after it.
 export const roundOpen = (state, now = Date.now()) => Object.values(state.claims || {}).some((c) => now - Date.parse(c.at) < CLAIM_MS);
 export function releaseClaims(state, match) {
   for (const k of Object.keys(state.claims || {})) if (match(k.split('|')[0], k.split('|')[1])) delete state.claims[k];
 }
 export function refreshClaims(state, reason, now = Date.now()) {
   for (const [k, c] of Object.entries(state.claims || {})) if (k.endsWith(`|${reason}`)) c.at = new Date(now).toISOString();
+}
+// Jobs waiting for a slice have their own mark (`handedOut`) and `J apply next` hands out no form twice (`inFlight`). Every other
+// item has only its claim, so a turn the alarm started does not list a claimed one: another session, or this one, has it.
+const GUARDED = new Set(['new_job', 'review_due', 'apply_ready']);
+// The claims that ran out end here, and the claims of items that are due no longer go, before the list is read again.
+export function settleDue(now = Date.now()) {
+  // A claim that ran out is first settled as of the time it ran out, so its item is read as it was then: nothing looks between two
+  // turns, and a later period's item is a new version with its own one retry.
+  const endOf = (c) => Date.parse(c.at) + CLAIM_MS;
+  for (const t of [...new Set(Object.values(loadState().claims || {}).map(endOf))].filter((t) => t < now).sort((a, b) => a - b)) {
+    const items = buildWorkList(loadState(), loadOverlay(), t, readProfile()).items;
+    const listed = new Set(items.map(ckey));
+    updateState((s) => {
+      const ran = Object.fromEntries(Object.entries(s.claims || {}).filter(([k, c]) => endOf(c) === t && listed.has(k)));
+      const gone = Object.keys(ran);
+      settleClaims({ claims: ran, claimBase: (s.claimBase ||= {}), claimEpochs: (s.claimEpochs ||= {}) }, items, t);
+      for (const k of gone) delete s.claims[k];
+    });
+  }
+  const { items } = workList({ now, groups: true });
+  updateState((s) => settleClaims(s, items, now));
 }
 // The due items the model could act on now that nobody has been handed.
 export const unclaimedDue = (state, items, now = Date.now()) => items.filter((i) => !i.waitsForPerson && !claimActive(state, i, now));
@@ -317,7 +338,7 @@ export function gettingReady(state, profile, overlay, now = Date.now()) {
 // The one Tenjin line left: an outdated Tenjin stops the paid features the person picked, so it says so once. A person without Tenjin gets
 // no line about it (the paid extras card is the only time money comes up).
 // The line is recorded in `state.money.hints` when a command prints it (`out` in jobs.mjs), so it shows once; within one command it is
-// returned once. Only the J command line records (`hintLedger.on`); a library call from a test or the watcher reads the ledger and records nothing.
+// returned once. Only the J command line records (`hintLedger.on`); a library call from a test reads the ledger and records nothing.
 export const hintLedger = { on: false };
 const pendingHints = new Map(); // kind -> its line, claimed by this command
 export const takeHints = () => { const l = [...pendingHints]; pendingHints.clear(); return l; };
@@ -475,7 +496,7 @@ function workItems(state, overlay, now, profile, opts) {
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
     if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, now);
   if (mail.length && !itemStillLeft(state, 'email', profile, now)) items.push({ key: 'email', reason: 'email_due', title: `${mail.length} email draft${mail.length > 1 ? 's' : ''} to handle`, company: '', gate: GATES.email_due, count: mail.length });
   for (const key of lookupKeys(state)) {
     const cj = state.jobs[key];
@@ -518,7 +539,7 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
   const { items, inventory, waits, judgeHint } = workItems(state, overlay, now, profile, opts);
   for (const i of items) {
     const job = state.jobs[i.key];
-    i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
+    i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state, now).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
     { const ep = (state.claimEpochs || {})[ckey(i)]; if (ep) i.v = `${i.v}~${ep}`; } // a timed-out claim on a still-open item: one more wake
     i.waitsForPerson = waitsForPerson(state, profile, i, overlay);
   }
@@ -548,8 +569,8 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
 // What waits on the person, as key -> signature. A parked item that did not change keeps the same signature.
 // An item shown to the person in an attended turn (the report, an approval question, a reply) is marked with its signature,
 // and leaves the notify set until the item changes: a push never repeats what the person was just shown.
-export function waitingSet(state) {
-  const raw = waitingSetRaw(state);
+export function waitingSet(state, now = Date.now()) {
+  const raw = waitingSetRaw(state, now);
   const w = {};
   for (const [k, v] of Object.entries(raw)) if ((state.shown || {})[k] !== v) w[k] = v;
   return w;
@@ -562,7 +583,7 @@ export function markShown(state, keys = null) {
   state.shown = next;
   return Object.keys(next).length;
 }
-export function waitingSetRaw(state) {
+export function waitingSetRaw(state, now = Date.now()) {
   const w = {};
   const profile = readProfile();
   const overlay = loadOverlay();
@@ -577,13 +598,13 @@ export function waitingSetRaw(state) {
     else if (j.parked && !(j.parked.reasons.length === 1 && j.parked.reasons[0] === 'needs_facts' && inFactGroup.has(j.key))) w[`park:${j.key}`] = `${j.parked.key}|${j.parked.reasons.join(',')}|${j.company}`;
     else if (j.status === 'apply_ready' && !state.approvals[j.key] && j.employerPosting && !j.fillOnly && !['fill_only', 'open_only'].includes(mode) && !String(mode || '').startsWith('auto') && !referralHeld(j, profile, overlay)) w[`yes:${j.key}`] = `${j.hash}|${j.sheet && j.sheet.hash}|${j.company}`; // a corrected sheet needs a new yes: a new push
   }
-  { const rw = referralWaiting(state, profile, overlay, Date.now()); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
+  { const rw = referralWaiting(state, profile, overlay, now); if (rw.due.length) w[`referral:due:${rw.due.length}`] = sha(canonical(rw.due.map((g) => g.id))).slice(0, 10); if (referralListWaiting(state, profile) && !pickPending(state)) w['referral:list'] = 'list'; }
   // The pick, once shown (J report), waits for the person: one push, which nothing else rides on.
   { const pick = (state.start || {}).pick; if (pickPending(state) && pick.shown && pick.shown.length) w[`pick:${pick.shown.length}`] = pick.shownAt; }
   // A post review found a freelance or contract offer and the person has not said yet: in an unattended round nobody can answer `J work`.
   if (state.freelanceOfferAt && profile.freelance === undefined && !pickPending(state)) w['ask:freelance'] = state.freelanceOfferAt;
   { const n = unseenEvents(state).length; if (n) w[`events:${n}`] = sha(canonical(unseenEvents(state).map((x) => x.event.id).sort())).slice(0, 10); }
-  const mail = pendingEmails(state);
+  const mail = pendingEmails(state, now);
   if (mail.length) w[`email:${mail.length}`] = sha(canonical(mail.map((c) => c.id))).slice(0, 10);
   if (state.sendPause && state.sendPause.why === 'unchecked_send') w['sending'] = state.sendPause.at;
   for (const h of state.held) if (PERSON_HELD.includes(h.reason)) w[`held:${h.reason}:${h.detail || ''}`] = h.reason;
@@ -600,7 +621,7 @@ export const plainReason = (r) => STOP_PHRASE[r] || String(r).replace(/_/g, ' ')
 const HELD_PHRASE = { chrome_disconnected: 'Claude in Chrome lost its connection', no_chrome_tools: 'Claude in Chrome is not available in this session', stopped: 'a job stopped' };
 export const plainHeld = (reason, detail = '') => `${HELD_PHRASE[reason] || String(reason).replace(/_/g, ' ')}${detail ? ` (${String(detail).replace(/_/g, ' ')})` : ''}`;
 export function notifyLine(state, overlay, now = Date.now()) {
-  const w = waitingSet(state);
+  const w = waitingSet(state, now);
   const fresh = Object.keys(w).filter((k) => state.notified[k] !== w[k]);
   if (!fresh.length) return { line: null, next: w };
   if (ruleValue(overlay, 'notify_off') !== undefined) return { line: null, next: w };
@@ -728,7 +749,13 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
       for (const j of Object.values(state.jobs)) if (j.left && !stillLeft(state, j, overlay, profile)) j.left = null; // news came: due again
       for (const k of Object.keys(state.leftItems || {})) if (!itemStillLeft(state, k, profile, now)) delete state.leftItems[k];
       for (const k of wl.bring) state.jobs[k].broughtAt = new Date(now).toISOString(); // brought for the person's yes
-      claimItems(state, wl.items, now); // handed to the model: in flight, so the watcher does not wake it for them
+      if (unattended) {
+        const mine = wl.items.filter((i) => GUARDED.has(i.reason) || !claimActive(state, i, now));
+        if (mine.length < wl.items.length) wl.stillOut = wl.items.length - mine.length;
+        wl.items = mine;
+      }
+      wl.handedNow = unclaimedDue(state, wl.items, now).length;
+      claimItems(state, wl.items, now); // handed to the model: in flight
       // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
       // kept, and the jobs this search finds go on as for anyone.
       if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);

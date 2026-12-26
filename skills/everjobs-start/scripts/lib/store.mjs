@@ -8,7 +8,7 @@ import { checkMessage, recordOf } from './message.mjs';
 import { frequencyOf, periodStart } from './schedule.mjs';
 
 export const SCHEMA_VERSION = 1;
-// A job's version changes only on real news about it: new data, a re-verify result, a status change. The watcher and the
+// A job's version changes only on real news about it: new data, a re-verify result, a status change. The work list and the
 // "leave it" record compare versions, never clocks.
 export const bump = (job) => { job.v = (job.v || 0) + 1; };
 const CHANNELS = ['x', 'linkedin', 'email', 'other'];
@@ -81,7 +81,6 @@ export function emptyState() {
     stops: [],
     sendPause: null,
     answerV: 0,
-    watcher: { sent: [], fingerprint: null, notify: null },
     yc: { done: [], sites: {}, lastAt: null, remaining: 0 },
     wakes: [],
     updateLines: [],
@@ -98,7 +97,8 @@ export function emptyState() {
     hn: { seen: [], lastAt: null, remaining: 0 },
     search: { boards: [], history: [], seq: 0 },
     emails: null,
-    watcherEver: false,
+    wake: null,
+    roundRan: false,
     tenjinSetup: null,
     claims: {},
     claimEpochs: {},
@@ -122,15 +122,15 @@ function pidAlive(pid) {
 
 // A wave of helpers queues its writes on this lock, and each write of a large state holds it for a moment, so a wait of 15 s lost their
 // work. A minute stays under the Bash tool's two-minute default timeout (a call that still cannot get the lock fails with its own error,
-// not killed half-way) and under the watcher's STALE_MS (lib/lease.mjs), so one wait here does not make the watcher look stopped.
+// not killed half-way).
 const LOCK_WAIT_MS = 60_000;
 // Between tries a waiter sleeps a random time between half and all of a pause that doubles from 5 ms to 100 ms: many waiters do not poll
 // the lock file in a tight loop, and they do not wake all at once.
 const RETRY_FIRST_MS = 5;
 const RETRY_MAX_MS = 100;
 
-// `lockFile` names another lock of the same kind: the watcher's lease has its own (lib/lease.mjs).
-export function withLock(fn, { timeoutMs = LOCK_WAIT_MS, lockFile = path.join(stateDir(), 'state.lock') } = {}) {
+export function withLock(fn, { timeoutMs = LOCK_WAIT_MS } = {}) {
+  const lockFile = path.join(stateDir(), 'state.lock');
   ensureDir(path.dirname(lockFile));
   const start = Date.now();
   let pause = RETRY_FIRST_MS;

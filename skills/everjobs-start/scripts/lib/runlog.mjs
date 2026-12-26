@@ -1,4 +1,4 @@
-// A day's record of what ran: wakes (the watcher) and subagent runs (each model step, logged where its result is recorded).
+// A day's record of what ran: wakes (turns the alarm started) and subagent runs (each model step, logged where its result is recorded).
 const KEEP = 300;
 export function logRun(state, kind, items = 1, now = Date.now()) {
   (state.runs ||= []).push({ at: new Date(now).toISOString(), kind, items });

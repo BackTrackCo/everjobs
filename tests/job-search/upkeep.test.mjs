@@ -109,7 +109,6 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
 test('a woken round that reads the update first turns sending automatically off but leaves the line for the person\'s turn', async () => {
   const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
   const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   reset();
   const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
   writeProfile(p);
@@ -120,8 +119,6 @@ test('a woken round that reads the update first turns sending automatically off 
   assert.equal((woken.json.upkeep || {}).notes, undefined, 'nobody reads a woken turn');
   assert.equal(readProfile().applyMode, 'attended');
   J('batch', 'close');
-  const w = await watcher.runWatcher({ holder: 'h1', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.notEqual(w.reason, 'notes_unseen');
   assert.equal(J('work').json.notes, `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.`, 'the person\'s next turn says it');
   J('notes', 'seen');
   assert.equal(J('work').json.notes, undefined);
@@ -335,7 +332,7 @@ test('an update (a changed stamp) puts the unseen notes and the needed items in 
   assert.ok(r.json.upkeep.todo.some((t) => t.id === 'name'));
 });
 
-test('the update stamp is the watcher code hash, and a finished upkeep saves it so a quiet command prints none', () => {
+test('the update stamp is the code hash, and a finished upkeep saves it so a quiet command prints none', () => {
   reset();
   writeProfile({ resumeText: 'x', facts: { first_name: 'Ana', last_name: 'Rivera' } });
   const { codeHash } = awaitPaths;
@@ -343,11 +340,6 @@ test('the update stamp is the watcher code hash, and a finished upkeep saves it 
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).upkeepStamp, codeHash());
 });
 const awaitPaths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
-const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-test('one hash: the watcher and upkeep share it', () => {
-  assert.equal(watcher.watcherCodeHash(), awaitPaths.codeHash());
-});
-
 test('note 4 says what #28 changed in plain statements, and note 1 no longer asks the person to start a repair', async () => {
   const { NOTES } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
   assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
@@ -384,12 +376,10 @@ const seedReleased = () => {
 const validStatuses = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).statuses;
 
 test('a state saved by the released code with a job in each status after submitted loads, passes the first commands and holds only valid statuses, and the note stops after J notes seen', async () => {
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const first = {
     'J start status': () => J('start', 'status'),
     'J work': () => J('work'),
     'J report': () => J('report'),
-    'one watcher tick': () => watcher.runWatcher({ holder: 'hs', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
   };
   for (const [name, run] of Object.entries(first)) {
     const jobs = seedReleased();
@@ -452,7 +442,6 @@ test('a job that was in one of the five statuses still counts as applied after u
 test('before upkeep maps the old statuses, no command that reads or writes jobs turns an applied job into a skipped one or drops its ledger entry', async () => {
   const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
   const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const rowsFor = (jobs) => jobs.map((j, i) => ({ company: `Elsewhere ${i}`, title: `Role ${i}`, url: j.key }));
   const importFile = (jobs) => { const f = path.join(dir, 'applied.json'); fs.writeFileSync(f, JSON.stringify(rowsFor(jobs))); return f; };
   const paths = {
@@ -466,7 +455,6 @@ test('before upkeep maps the old statuses, no command that reads or writes jobs 
     'J work': () => assert.equal(J('work').code, 0),
     'J work --commit': () => assert.equal(J('work', '--commit').code, 0),
     'J start status': () => assert.equal(J('start', 'status').code, 0),
-    'one watcher tick': () => watcher.runWatcher({ holder: 'hw', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) }),
   };
   for (const [name, run] of Object.entries(paths)) {
     const jobs = seedReleased();
@@ -508,16 +496,10 @@ const leftOf = (jobs) => jobs.map((j) => store.loadState().jobs[j.key].left);
 const noEmployerPageItem = (r) => assert.deepEqual(((r.json && r.json.items) || []).filter((i) => i.reason === 'employer_page'), []);
 
 test('a job left under the released hash stays left on the first command after the update, on each path, with no upkeep step', async () => {
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
   const paths = {
     'J work': () => { const r = J('work'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
     'J work --commit': () => { const r = J('work', '--commit'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); noEmployerPageItem(r); },
     'J report': () => { const r = J('report'); assert.equal(r.code, 0, r.stdout.slice(0, 200)); },
-    'one watcher tick': async () => {
-      const lines = [];
-      const r = await watcher.runWatcher({ holder: 'hl', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
-      assert.deepEqual(r.open || [], ['search'], `only the search is due: ${JSON.stringify({ r, lines })}`);
-    },
   };
   for (const [name, run] of Object.entries(paths)) {
     reset();

@@ -67,7 +67,7 @@ test('J site show opens the first site\'s page with J open, no question, prints 
   } finally { delete process.env.JOB_SEARCH_OPEN_BIN; }
 });
 
-test('a turn the watcher wakes opens nothing: the job holds as open_ready and the link is still in the reply', () => {
+test('a turn the alarm started opens nothing: the job holds as open_ready and the link is still in the reply', () => {
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {

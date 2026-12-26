@@ -51,6 +51,9 @@ export const NOTES = [
     'Hiring managers start at your 5 best jobs each week. If you saw 8 before, that default is 5 again. A weekly number that is already saved stays, also an 8 I saved for you as the default. Tell me the number you want to change it.',
     'I still apply in sets of 8, best first.',
   ] },
+  { id: 12, lines: [
+    'I no longer keep a watcher running in the background. After each round I set one scheduled task in Claude Code for the next time something is due, and I tell you when that is. It runs only while this session is open, and you can ask me to list or cancel it.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

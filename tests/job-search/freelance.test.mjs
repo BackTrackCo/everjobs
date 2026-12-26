@@ -210,10 +210,10 @@ test('the freelance question comes only after the post reviewer reports an offer
   await reviewPosts([urls[0]], false);
   assert.equal(J('work', '--unattended').json.askFreelance, undefined, 'no offer reported: not asked');
   const pushed = () => String(work.notifyLine(store.loadState(), { rules: [] }, NOW).line);
-  assert.doesNotMatch(pushed(), /freelance/, 'no offer reported: the watcher has nothing to ask');
+  assert.doesNotMatch(pushed(), /freelance/, 'no offer reported: there is nothing to ask');
   store.updateState((s) => { s.posts = [{ url: urls[1], status: 'new', source: 'hn', text: 'Independent consultant, six-month engagement, 1099 only' }]; });
   await reviewPosts([urls[1]], true);
   assert.equal(J('work', '--unattended').json.askFreelance.question, 'J ask freelance', 'an offer the reviewer reports asks, with no keyword in the post');
-  assert.match(pushed(), /freelance and contract work/, 'the watcher tells the person too, so an unattended round never leaves the question unseen');
+  assert.match(pushed(), /freelance and contract work/, 'the push tells the person too, so an unattended round never leaves the question unseen');
   assert.match(J('report').stdout, /One question waits for your answer: whether to look for freelance and contract work too/, 'the report shows it, as it marks it shown');
 });

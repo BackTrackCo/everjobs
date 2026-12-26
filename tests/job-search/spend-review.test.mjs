@@ -16,7 +16,6 @@ const work = await import(`${S}work.mjs`);
 const prices = await import(`${S}prices.mjs`);
 const paid = await import(`${S}paid.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
-const lease = await import(`${S}lease.mjs`);
 
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -83,14 +82,11 @@ test('34: close waits for tenjin mcp to exit after stdin closes, and kills only 
 });
 
 // ---- 35 -----------------------------------------------------------------------------------------------------------
-test('35: a recorded Stay free is honoured, a new lease is not a new session, and the contacts route runs only with a ready Tenjin', () => {
+test('35: a recorded Stay free is honoured, another call is not a new session, and the contacts route runs only with a ready Tenjin', () => {
   reset();
   store.updateState((s) => { delete s.money; s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; });
-  lease.claimLease({ holder: 'a' });
   assert.ok(work.askFirst(store.loadState(), 'daily_search'));
   assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
-  lease.releaseLease('a');
-  lease.claimLease({ holder: 'b' });
   assert.equal(work.askFirst(store.loadState(), 'daily_search'), null);
   // J contacts route does nothing without a ready Tenjin
   runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'e', place: 'x' } })]);

@@ -172,7 +172,7 @@ const slotOf = (ep) => {
   return board && board.token ? `${board.ats}:${board.token}` : hostOf(ep.url);
 };
 // The site a bot check pauses: the hiring system with all its hosts (graph.json applyHostNames), else the host.
-const siteOf = (url) => applySystemOf(url) || hostOf(url);
+export const siteOf = (url) => applySystemOf(url) || hostOf(url);
 // After a bot check (a captcha stop), its whole site gets no new handout for `captchaPauseMinutes` (graph.json); other sites go on, and forms
 // already handed out finish. The stop keeps the page the check showed on (`url`, J stop), also on a first read with no form page stored yet.
 export function pausedSites(state, now = Date.now()) {

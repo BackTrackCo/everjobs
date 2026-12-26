@@ -11,7 +11,6 @@ const store = await import(`${S}store.mjs`);
 const money = await import(`${S}money.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const report = await import(`${S}report.mjs`);
-const watcher = await import(`${S}watcher.mjs`);
 const qs = await import(`${S}questions.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const paths = await import(`${S}paths.mjs`);
@@ -76,13 +75,11 @@ test('a balance of 0 gets the plain amount line', () => {
 });
 
 // ---- 4: the lines of upkeep wait in the update notes for the person's turn ----------------------------------------------------------
-test('after an update, J watch runs upkeep and starts, and the lines of upkeep wait in the notes for the person\'s turn', async () => {
+test('after an update, a woken round runs upkeep, and the lines of upkeep wait in the notes for the person\'s turn', async () => {
   reset();
   writeProfile({ resumeText: 'Ada Lovelace\nada@example.com\n', facts: { first_name: 'Ada', last_name: 'Lovelace' } });
   store.updateState((s) => { s.upkeepStamp = 'older'; s.notesSeen = 4; });
-  const lines = [];
-  const r = await watcher.runWatcher({ holder: 'h1', write: (l) => lines.push(l), maxTicks: 1, sleep: async () => {} });
-  assert.notEqual(r.reason, 'notes_unseen');
+  assert.equal(J('work', '--commit', '--unattended').code, 0);
   assert.match(J('work').json.notes, /- I use the email from your resume: ada@example\.com\./);
   assert.equal(readProfile().facts.email, 'ada@example.com');
   assert.equal(store.loadState().upkeepStamp, paths.codeHash(), 'the stamp is saved: the next start goes on');

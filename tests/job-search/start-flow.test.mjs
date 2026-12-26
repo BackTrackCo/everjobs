@@ -10,7 +10,6 @@ const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -46,16 +45,13 @@ test('the search item runs free until a pick with Tenjin ready; it carries the s
 test('the money choice is asked once for a new install, never in an unattended run, and a recorded answer ends it', () => {
   reset();
   store.updateState((s) => { s.tenjin.status = 'missing'; s.start = { moneyEligible: true }; });
-  lease.claimLease({ holder: 'sess1' });
   const due = (o, st = store.loadState()) => work.askFirst(st, 'daily_search', o) !== null;
   assert.equal(due({}), true);
   assert.equal(due({ unattended: true }), false, 'nobody can answer in an unattended run');
   assert.equal(runJobs(home, ['money', 'pick', 'none']).code, 0);
   assert.equal(due({}), false, 'no second setup choice after an answer');
   assert.match(store.loadState().money.noDay, /^\d{4}-\d{2}-\d{2}$/);
-  lease.releaseLease('sess1');
-  lease.claimLease({ holder: 'sess2' });
-  assert.equal(due({}), false, 'a new watcher lease is not a new session');
+  assert.equal(due({}), false, 'another call is not a new session');
   assert.equal(due({}, { tenjin: { status: 'ready' }, start: { moneyEligible: true } }), true, 'a ready Tenjin is asked too');
   assert.equal(due({}, { tenjin: { status: 'missing' }, start: {} }), true, 'an older state with no pick is asked');
 });
