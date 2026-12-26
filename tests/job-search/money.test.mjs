@@ -427,17 +427,6 @@ test('a person without Tenjin gets no money line and no Tenjin line in any repor
   assert.match(ready, /Tenjin balance is \$4\.00, .* for Job Search alone/);
 });
 
-test('no text served at a start points to the removed ask command or says to ask outside the ledger', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const files = fs.readdirSync(root, { recursive: true }).filter((f) => /\.(md|mjs)$/.test(f) && f !== 'CHANGES.md').map((f) => path.join(root, f));
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /J ask tenjin|ask: tenjin|on `askTenjin`/, f);
-  reset({ ...eligible, tenjin: { status: 'missing' } });
-  const t = J('tenjin');
-  assert.doesNotMatch(JSON.stringify(t.json), /J ask tenjin|ask via J search plan/);
-  assert.equal(J('ask', 'bogus').code, 2);
-  assert.doesNotMatch(J('ask', 'bogus').stdout, /tenjin --json/);
-});
-
 test('after Stay free nothing at any moment asks for money: the application-page lookup, the search plan and a left contacts item run free', () => {
   const threeDaysAgo = new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10);
   reset({ tenjin: { status: 'missing' }, start: { moneyEligible: true }, money: { answer: 'free', features: [], noDay: threeDaysAgo } });
@@ -621,16 +610,6 @@ test('the paid-call log keeps the whole report window: 600 calls on one day cost
   money.recordPaidCall(s, 'people_search', NOW - 40 * DAY);
   money.recordPaidCall(s, 'people_search', NOW);
   assert.ok(s.paidCalls.every((c) => Date.parse(c.at) >= NOW - 31 * DAY));
-});
-
-test('the install procedure lives once, in the printed steps; hard gate 9 names the parent as the only one who runs the printed commands', () => {
-  const read = (...p) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', ...p), 'utf8');
-  const skill = read('SKILL.md');
-  const gate = skill.split('\n').find((l) => l.startsWith('9. '));
-  assert.match(gate, /Only the parent, in an attended turn,.*subagents never change Tenjin settings/);
-  // the one place the sequence is told
-  const steps = money.installInfo({ profile: {}, overlay: { rules: [] }, status: 'missing', now: NOW, platform: 'darwin' }).steps;
-  assert.match(steps, /Run no separate installer and no second `eververb install` or `tenjin install`/);
 });
 
 test('the missing steps tell the agent not to ask the funding question again and to run the funding step\'s command, and keep the Terms line, the fee sentence and the no-limits rule', () => {

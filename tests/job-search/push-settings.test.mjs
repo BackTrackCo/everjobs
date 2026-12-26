@@ -61,8 +61,6 @@ test('the reader returns only the two keys, never writes or copies a file, and n
   assert.equal(logs.join('').includes(secret), false, 'nothing is printed');
   assert.deepEqual(fs.readdirSync(d).map((f) => [f, fs.statSync(path.join(d, f)).mtimeMs, fs.readFileSync(path.join(d, f), 'utf8')]), before, 'no file was written');
   assert.equal(fs.readdirSync(d).length, 2, 'no copy was made');
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'pushsettings.mjs'), 'utf8');
-  assert.doesNotMatch(src, /writeFile|copyFile|appendFile|console\./, 'the module has no write, copy or log call');
 });
 
 test('the reminder names only the settings that are off or unknown', () => {

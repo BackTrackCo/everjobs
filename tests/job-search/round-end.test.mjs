@@ -73,7 +73,6 @@ test('batch close works in both modes', () => {
 test('a stale batch (two hours with no activity) counts as closed, and the next work call cleans it up', () => {
   setup();
   open('unattended');
-  assert.equal(b.STALE_MS, 2 * 3600 * 1000);
   ago(b.STALE_MS - 60000);
   assert.equal(b.isActive(), true);
   ago(b.STALE_MS + 60000);

@@ -154,7 +154,6 @@ function awaitBatch() {
 }
 
 // ---- no board is added by itself ------------------------
-const watchSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'store.mjs'), 'utf8');
 const profileOf = () => JSON.parse(fs.readFileSync(path.join(process.env.HOME, '.tenjin-skills', 'job-search', 'profile.json'), 'utf8'));
 
 test('a job passing review with an exact or confirmed posting adds no board', () => {
@@ -164,7 +163,6 @@ test('a job passing review with an exact or confirmed posting adds no board', ()
   store.applyOps([{ op: 'transition', key: ok.key, to: 'reviewed' }]);
   const s = store.loadState();
   assert.equal(s.found, undefined);
-  assert.doesNotMatch(watchSrc, /addFoundBoard/);
 });
 
 test('old automatic state is cleaned by upkeep and the skill runs; no tip, no question asks for watched companies', () => {
@@ -237,21 +235,8 @@ test('every consent change and writing approval gets a notification and a report
 });
 
 // ---- no DeepSeek, no guard, no model switch ------------------------------------
-test('the skill asks nothing about DeepSeek, reads no Tenjin setting, and has no hook', () => {
-  const root = path.join(import.meta.dirname, '..', '..');
-  const files = ['README.md', 'skills/everjobs-start/SKILL.md', ...fs.readdirSync(path.join(root, 'skills/everjobs-start/references')).map((f) => `skills/everjobs-start/references/${f}`), ...fs.readdirSync(path.join(root, 'skills/everjobs-start/scripts/lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => `skills/everjobs-start/scripts/lib/${f}`), 'skills/everjobs-start/scripts/jobs.mjs'];
-  for (const f of files) {
-    const t = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.doesNotMatch(t, /deepseek_on|subagents off|config subagents|DeepSeek subagents/i, f);
-    assert.doesNotMatch(t, /guard_missing|guard install|guard selftest|guard uninstall|settings hook|PreToolUse/i, f.endsWith('CHANGES.md') ? '' : f);
-  }
-  assert.equal(fs.existsSync(path.join(root, 'skills/everjobs-start/scripts/lib/guard.mjs')), false);
-  assert.equal(fs.existsSync(path.join(root, 'skills/everjobs-start/scripts/lib/batch.mjs')), true);
-});
-
-test('SKILL.md: no model or effort in the frontmatter; no question in an unattended turn', () => {
+test('the skill sets no model or effort, so it never changes the person\'s own', () => {
   const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const fm = /^---\n([\s\S]*?)\n---/.exec(skill)[1];
   assert.doesNotMatch(fm, /^(model|effort):/m);
-  assert.match(skill, /never in an unattended turn/i);
 });

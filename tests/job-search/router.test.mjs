@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fixture, tmpHome } from './helpers/env.mjs';
 
-const home = tmpHome();
+tmpHome();
 const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -142,7 +142,6 @@ test('router.mjs is the only file that spawns tenjin mcp', () => {
   const files = [path.join(dir, 'jobs.mjs'), ...fs.readdirSync(path.join(dir, 'lib'), { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(dir, 'lib', f))];
   const spawners = files.filter((f) => /\bmcp\b/.test(fs.readFileSync(f, 'utf8')) && /spawn/.test(fs.readFileSync(f, 'utf8')));
   assert.deepEqual(spawners.map((f) => path.basename(f)), ['router.mjs']);
-  assert.equal(home.length > 0, true);
 });
 
 test('concurrent runRound calls serialize on router.lock, reclaim stale dead-PID locks, and retry step-1 unpaid contention', async () => {

@@ -6,14 +6,13 @@ import { SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const src = fs.readFileSync(path.join(SKILL, 'workflows', 'wave.js'), 'utf8');
 
-test('wave.js is a workflow: a pure literal meta with name and description, no clock or random, reads args.agents', () => {
+test('wave.js is a workflow: a pure literal meta with name and description, no clock or random', () => {
   const m = /^export const meta = (\{.*\})$/m.exec(src);
   assert.ok(m, 'meta is one literal line');
   const meta = Function(`"use strict"; return (${m[1]})`)();
   assert.ok(meta.name && meta.description);
   assert.doesNotMatch(m[1], /[`$]|\.\.\.|\(/, 'no template, spread or call in meta');
   assert.doesNotMatch(src, /Date\.now|Math\.random|new Date\(\)/);
-  assert.match(src, /args\.agents/);
 });
 
 const SD = '/real/skill';

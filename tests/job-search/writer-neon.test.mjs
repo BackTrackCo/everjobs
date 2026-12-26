@@ -175,15 +175,7 @@ test('a round that is too large splits by job into parts that each fit the limit
   }
 });
 
-test('graph.json carries the paid writer\'s price rule, its tokens and what is assumed', () => {
-  const w = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).prices.writing;
-  assert.deepEqual([w.inPerMillionUsd, w.outPerMillionUsd, w.tool], [3.15, 15.75, 'x402inference-gemini-4-neon']);
-  assert.deepEqual([w.job.inTokens, w.job.reasoningTokens], [17714, 7319]);
-  assert.deepEqual([w.application.inTokens, w.application.outTokens], [1800, 600]);
-  assert.equal(w.newWritingShare.value, 0.3);
-  assert.match(w.newWritingShare.basis, /^assumed/);
-  assert.match(w.priceCheckedAt, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(w.job.reasoningPerItem, 784, 'reasoning grows with each text, fitted through two round shapes');
+test('the paid writer costs a fixed part for each job and about 2.8 cents for each application', () => {
   assert.equal(prices.writerJobCents({}), 17.1, 'the fixed part of a job, fitted to two live shapes on the shipped prompt');
   assert.equal(Math.round((prices.writerJobCents({ applications: 1 }) - 17.1) * 10) / 10, 2.8, 'about 2.8 cents for each application, its reasoning included');
 });
@@ -253,12 +245,6 @@ test('J write-result rejects what it cannot place: an unknown writer or cause, a
   assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'neon', '--fallback', 'parse').code, 2);
   assert.equal(J('write-result', '--round', '--result', f, ...partId(home, { prompt: true }), '--writer', 'neon', '--spent', 'lots').code, 2);
   assert.equal(store.loadState().jobs[j.key].needsWriting, true, 'nothing was applied');
-});
-
-test('the scripts only print the paid writer\'s call: nothing under scripts/ makes it', () => {
-  const root = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts');
-  const jobs = fs.readFileSync(path.join(root, 'jobs.mjs'), 'utf8');
-  assert.doesNotMatch(jobs, /\bsubagent\(|tools\/call/);
 });
 
 test('the writing ledger drops rounds older than 60 days and stays small', () => {

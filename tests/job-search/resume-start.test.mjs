@@ -123,7 +123,6 @@ test('with Tenjin a LinkedIn link is the linkedin_profile need and never goes to
   const url = 'https://www.linkedin.com/in/person-l/';
   assert.deepEqual(li.mapper({ url }), { url: 'https://www.linkedin.com/in/person-l' });
   assert.throws(() => li.mapper({ url: 'https://www.linkedin.com/company/x' }), /not a linkedin\.com\/in/);
-  assert.equal(li.RECORDED, true, 'recorded 2026-11-25');
   const a = rd.read('linkedin_profile', LI.step2.envelope.result);
   assert.deepEqual(a.employers.map((e) => [e.name, e.start]), [['Example Software Co', '2014-02'], ['Example University', '2018']], 'a string and a number start date are both normalized');
   assert.deepEqual(a.schools.map((e) => e.name), ['Example School of Business'], 'only schools are education, not the board seats');
@@ -212,10 +211,6 @@ test('the board search: one recorded mapper for the catalog tool, no seller name
   assert.equal('includeDomains' in ws.exa.mapper({ query: 'designer remote' }), false, 'no host filter when the row has none');
   assert.deepEqual(ws.exa.mapper({ query: 'a', hosts: ['boards', 'jobs.lever.co', 'myworkdayjobs.com'] }).includeDomains, ['jobs.ashbyhq.com', 'job-boards.greenhouse.io', 'boards.greenhouse.io', 'jobs.lever.co', 'myworkdayjobs.com'], 'a list of hosts, the board hosts once');
   assert.throws(() => ws.exa.mapper({ query: '  ' }), /no query/);
-  assert.deepEqual([ws.exa.RECORDED, ws.exa.TOOL, ws.exa.HOST], [true, 'exa-search', 'api.exa.ai']);
-  assert.equal(ws.agentsearch, undefined, 'the {query} route\'s mappers are gone');
-  assert.equal(ws.brave, undefined);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).needTemplates.web_search, undefined, 'no routed {query} need text for the board search');
   const r = rd.read('web_search', WS.step2.envelope.result);
   assert.equal(r.results.length, 5);
   assert.ok(r.results.every((x) => /greenhouse\.io|ashbyhq\.com|lever\.co/.test(x.url)));

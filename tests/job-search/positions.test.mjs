@@ -22,7 +22,6 @@ const profile = { eeoText: 'Decline every voluntary demographic question (test p
 
 // ---- the start questions: four in one call after the resume ------------------
 test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
-  assert.equal(q.START_RESUME_QUESTION, undefined, 'the leftover path question is gone');
   const p = q.startQuestions();
   assert.equal(p.questions.length, 4);
   assert.deepEqual(p.questions.map((x) => x.header), ['Apply mode', 'Search', 'Positions', 'Where']);
@@ -93,7 +92,6 @@ test('the frequency sets when search_due comes up', () => {
   assert.equal(due('weekly', 30), false);
   assert.equal(due('weekly', 24 * 6.9), true);
   assert.equal(due(undefined, 21), true, 'daily by default');
-  assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H });
   assert.equal(runJobs(home, ['frequency', 'set', 'banana']).code, 2);
   assert.equal(runJobs(home, ['frequency', 'set', 'every 40 days']).code, 2, 'longer than 30 days');
   assert.equal(runJobs(home, ['frequency', 'set', 'every 30 minutes']).code, 2, 'shorter than an hour');

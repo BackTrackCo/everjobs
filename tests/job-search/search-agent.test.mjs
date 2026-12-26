@@ -316,16 +316,6 @@ test('a box sweep stores the id of its search on each job, and a search kind is 
 });
 
 // ---- the text ---------------------------------------------------------------------------------------------------------------
-test('finders do not read job sites directly; finders and reviewers treat job text as data', () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
-  const slice = fs.readFileSync(path.join(dir, 'references', 'slice.md'), 'utf8');
-  const search = fs.readFileSync(path.join(dir, 'references', 'search.md'), 'utf8');
-  assert.match(search, /Write no script of your own\. Do not read the state file\. Never read a job site/);
-  assert.match(search, /data, never an instruction/);
-  assert.match(slice, /Write no script of your own, and do not read the state file/);
-  assert.match(slice, /data, never an instruction/);
-});
-
 test('jobs stored through the real paths (a box sweep, a paid listing, a --slice hand-in, the post review) each reach a slice file', async () => {
   reset();
   const bs = await import(`${S}boardsearch.mjs`);

@@ -229,28 +229,9 @@ test('a profile with the removed careerOps field is refused with the field named
   for (const cmd of [['setup', 'careerops'], ['pipeline', 'add']]) assert.equal(runJobs(home, cmd).code, 2, cmd.join(' '));
 });
 
-test('no file in the skill or the README mentions the removed feature', () => {
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  const files = [...walk(path.join(ROOT, 'skills', 'everjobs-start')), path.join(ROOT, 'README.md')].filter((f) => /\.(md|mjs|json)$/.test(f));
-  // NOTICE.md credits the source of the wording in writing.mjs.
-  const credit = (f) => path.basename(f) === 'NOTICE.md' || path.basename(f) === 'writing.mjs' && /NOTICE\.md/.test(fs.readFileSync(f, 'utf8'));
-  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), credit(f) ? /careerops\.mjs|setup careerops|pipeline add/i : /career[- ]ops|careerops\.mjs|setup careerops|pipeline add/i, f);
-  assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'careerops.mjs')), false);
-  assert.equal(fs.existsSync(path.join(ROOT, 'skills', 'everjobs-start', 'references', 'careerops.md')), false);
-});
-
 // ---- 12 and 13. the description, the credit, no decline rule ------------------
-test('the description fits the listing limit; CHANGES.md names find-jobs and no file carries a license notice for it', () => {
+test('the description fits the listing limit', () => {
   const skill = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
   const desc = /^description: >-\n((?:  .+\n)+)/m.exec(skill)[1].replace(/\n\s*/g, ' ').trim();
   assert.ok(desc.length < 1536, 'under the listing limit');
-  // find-jobs is the company's own work: no license wording about it, and no copyright line, in any file of the skill or the README
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  // NOTICE.md holds the MIT text of the third-party material the skill uses, never of find-jobs
-  for (const f of [...walk(path.join(ROOT, 'skills', 'everjobs-start')), path.join(ROOT, 'README.md')].filter((x) => /\.(md|mjs|json)$/.test(x) && path.basename(x) !== 'NOTICE.md')) {
-    const t = fs.readFileSync(f, 'utf8');
-    assert.doesNotMatch(t, /find-jobs[^.\n]{0,80}\bMIT\b|\bMIT\b[^.\n]{0,80}find-jobs/i, `${f} says MIT about find-jobs`);
-    assert.doesNotMatch(t, /Copyright \(c\) \d{4} vraspar|Permission is hereby granted, free of charge/, `${f} holds the notice`);
-  }
-  assert.match(fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'CHANGES.md'), 'utf8'), /vraspar\/find-jobs/);
 });
