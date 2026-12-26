@@ -2,7 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { handOut, lastCheck, mkJob, noReferrals, partId, runJobs, testFormSeen, tmpHome, wantsNow } from './helpers/env.mjs';
+import { handOut, lastCheck, mkJob, noReferrals, partId, runJobs, testFormSeen, tmpHome, wantsNow, writerReads } from './helpers/env.mjs';
 
 // The pay on a form: the writer picks it from the person's note and the posting. Code compares it only with what the writer did not write.
 const home = tmpHome();
@@ -52,7 +52,7 @@ const round = (read) => {
   const map = Object.fromEntries(waiting.map((j) => [j.key, { pay: { source: 'wanted_pay', pay: read(j) } }]));
   const r = J('write-result', '--round', '--result', save('round.json', { map, answers: {} }), ...partId(home));
   assert.equal(r.code, 0, r.stdout);
-  return { prompt: asked.prompt, waiting: waiting.map((j) => j.key), next: r.json.next };
+  return { prompt: writerReads(asked), waiting: waiting.map((j) => j.key), next: r.json.next };
 };
 const usual = () => says(160000);
 beforeEach(() => {
@@ -112,7 +112,7 @@ for (const [when, order] of [['the older answer comes first', 'AB'], ['the newer
   J('work');
   const answers = { A: says(150000), B: says(190000) };
   const ids = {};
-  const ask = (name, shows) => { const p = J('write-prompt', '--round').json; assert.match(p.prompt, shows); ids[name] = /--part-id (\S+)/.exec(p.next)[1]; };
+  const ask = (name, shows) => { const p = J('write-prompt', '--round').json; assert.match(writerReads(p), shows); ids[name] = /--part-id (\S+)/.exec(p.next)[1]; };
   ask('A', /150k CAD/);
   J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'Backend roles in Toronto. I want 190k CAD base.'));
   J('work');
@@ -203,7 +203,7 @@ test('every form takes the whole note to the writer, once, whatever it asks; onl
     put(j);
     J('sheet', 'build', j.key, '--questions', save('q.json', [{ ...FIELD, label, required }]));
     J('work');
-    assert.match(J('write-prompt', '--round').json.prompt, /laid off at Globex/, label);
+    assert.match(writerReads(J('write-prompt', '--round').json), /laid off at Globex/, label);
     const r = J('write-result', '--round', '--result', save('round.json', { map: { [j.key]: { pay: read } }, answers: { [j.key]: { pay: 'Yes.' } } }), ...partId(home));
     assert.equal(r.code, 0, r.stdout);
     assert.equal(Boolean(jobNow(j).needsWriting), false, `${label}: one trip`);
