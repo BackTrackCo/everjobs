@@ -177,3 +177,24 @@ test('a job on no known board leaves too, when a helper reads "closed" on its pa
   assert.equal(store.loadState().jobs[url].left.why, 'its application page says it is closed');
   assert.ok(J('report').stdout.includes('which you picked: its application page says it is closed.'));
 });
+
+test('in a new period no job is offered or handed out before the board check; a fact already read is applied there', async () => {
+  const profile = reset([saved(1, { firstSeen: new Date().toISOString() }), saved(2, { firstSeen: new Date().toISOString() })]);
+  await prep.prepareInCode({ fetch: null, profile });
+  assert.equal(J('ask', 'approve').code, 0);
+  assert.equal(J('approve', key(1)).code, 0);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) j.firstSeen = ago(200); });
+  J('batch', 'open');
+  for (const args of [['ask', 'approve'], ['ask', 'approval', '--key', key(2)], ['apply', 'next']]) {
+    const r = J(...args);
+    assert.deepEqual([r.code, r.json.why], [4, 'work_first'], args.join(' '));
+  }
+  assert.equal(job(1).inFlight, undefined);
+  // A sweep of this period read the board and nothing has applied it yet.
+  await boards.readBoardFacts({ keys: [key(1), key(2)], fetch: fakeFetch(board(2)), since: Date.now(), load: store.loadState, update: store.updateState });
+  assert.deepEqual(J('apply', 'next').json.handouts, []);
+  assert.deepEqual([job(1).left.reason, store.loadState().approvals[key(1)]], ['gone', undefined]);
+  const card = J('ask', 'approve');
+  assert.ok(card.stdout.includes('Co2') && !card.stdout.includes('Co1'), card.stdout);
+  assert.equal(J('ask', 'approval', '--key', key(1)).json.why, 'gone');
+});

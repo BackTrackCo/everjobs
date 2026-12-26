@@ -48,7 +48,7 @@ import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMo
 import * as qs from './lib/questions.mjs';
 import { frequencyOf, intervalWords, parseInterval, periodStart } from './lib/schedule.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
-import { addAndStore, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
+import { addAndStore, boardRefsOf, boardsOf, persistBox, readBoardFacts, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
 import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
@@ -91,6 +91,17 @@ const contactsOfferFits = (st) => (st.tenjin || {}).status === 'ready' && runnin
 // "Approve all listed" covers only what the report showed. A job that waits for the person's referral is not one of them.
 export function readySheets(st, profile = readProfile(), overlay = loadOverlay()) {
   return Object.values(st.jobs).filter((j) => ((j.status === 'apply_ready' && j.sheet) || (j.status === 'prepared' && j.awaitingApproval && j.sheet)) && j.employerPosting && !underFloor(j, profile) && yesNeeded(st, profile, j, overlay)).sort(byMarkThenScore).map((j) => ({ key: j.key, company: j.company, title: j.title, mark: j.mark || null, fitLine: j.fitLine || '', missingFacts: j.awaitingApproval ? j.missingFacts || [] : [], newAnswers: (j.sheet.fields || []).filter((f) => f.tag === 'new_writing').map((f) => ({ label: f.label, value: f.value })) }));
+}
+// No job is offered for a yes or handed to the browser before this period's board facts are applied to it. Facts already read are applied
+// here; with none yet, `J work --commit` reads the boards first. Nothing is read from a board here.
+function boardCheckFirst(now = Date.now()) {
+  const profile = readProfile();
+  const overlay = loadOverlay();
+  const since = periodStart(now, frequencyOf(profile));
+  const unread = checkSet(loadState(), profile, overlay, now).some((j) => ['prepared', 'apply_ready'].includes(j.status) && boardRefsOf(j).length && !(Date.parse((j.boardSays || {}).at) >= since));
+  if (unread) return { error: 'the boards of the saved jobs are not read yet in this period: the work list comes first', why: 'work_first', next: 'run J work --commit, then this command again' };
+  for (const k of updateState((s) => takeOutUnlisted(s, overlay, profile, now))) releaseStage(k);
+  return null;
 }
 const heldForReferral = (j) => `${j.company}: the referral is pending, so this job waits; it gets no approval until J referral in <company> or J referral without <company>`;
 // A form filled before a bot check stopped it (`J stop <key> --kind captcha --filled`): the person finishes it, never the skill.
@@ -1030,6 +1041,8 @@ const commands = {
     // A batch idle past its window stays closed: it is cleaned up here, never revived by this call.
     batch.cleanupStale();
     if (batch.isActive(Date.now(), loadState())) batch.touchBatch();
+    const due = boardCheckFirst();
+    if (due) return out(due, 4);
     const profile = readProfile();
     const overlay = loadOverlay();
     const ctx = { profile, overlay, mode, all: flags.all === true, workingFolder: workingFolder() };
@@ -2286,8 +2299,11 @@ const commands = {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
+      const due = boardCheckFirst();
+      if (due) return out(due, 4);
       const job = loadState().jobs[flags.key];
       if (!job || !job.sheet) return out({ error: 'ask approval --key <job>: prepare its sheet first' }, 2);
+      if (job.left && job.left.reason === 'gone') return out({ error: `${job.company}: this job was taken out, ${job.left.why}. J retry ${job.key} keeps it`, why: 'gone' }, 4);
       if (referralHeld(job, readProfile(), loadOverlay(), { submitNow: Boolean(job.fillReady) })) return out({ error: heldForReferral(job), why: 'referral_pending' }, 4); // a filled form offers "Submit it now"
       if (job.fillReady && job.fillReady.captcha) return out({ error: BOT_CHECK_FILLED, why: 'captcha' }, 4);
       updateState((st) => { markShown(st, [`yes:${flags.key}`]); st.jobs[flags.key].approvalShown = shownNow(st.jobs[flags.key], new Date().toISOString()); }); // the application is shown with this call: no push repeats it
@@ -2370,6 +2386,8 @@ const commands = {
     // one that waits for where to apply, gets its own `J ask approval --key`.
     if (kind === 'approve') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the jobs wait for the person' }, 4);
+      const due = boardCheckFirst();
+      if (due) return out(due, 4);
       const st = loadState();
       const profile = readProfile();
       const rows = readySheets(st, profile);
