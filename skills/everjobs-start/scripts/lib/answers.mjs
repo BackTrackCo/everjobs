@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { checkDraft, placeText } from './sheet.mjs';
+import { checkDraft, isWork, placeText } from './sheet.mjs';
 import { fieldOf, labelKey } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
@@ -65,9 +65,15 @@ export function approveWriting(job, profile, edits = {}, now = Date.now()) {
 }
 
 // The person's own answer to a work question is kept with the job's company and place (the work_answers fact), so the writer can answer the same
-// question for the next job in that place. New words from them (`J fact set work_status`) replace these answers.
+// question for the next job in that place. New words from them (`J fact set work_status`) replace these answers, on the forms too (dropWorkAnswers).
 export function withWorkNote(profile, job, label, answer) {
   const line = `${label} (${[job.company, placeText(job)].filter(Boolean).join(', ')}): ${answer}`;
   const said = (profile.facts || {}).work_answers;
   return { ...profile, facts: { ...(profile.facts || {}), work_answers: said ? `${said}\n${line}` : line } };
 }
+export const dropWorkAnswers = (jobs) => withLock(() => {
+  const work = new Set(Object.values(jobs).flatMap((j) => (j.questions || []).filter((q) => isWork(j, q)).map((q) => `${j.key} ${questionKey(q)}`)));
+  const store = loadAnswers();
+  const mapped = (e) => (((jobs[e.source] || {}).fieldMap || {})[e.field] || {}).source === 'work'; // a form whose page is gone has no questions
+  writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !work.has(`${e.source} ${e.q}`) && !mapped(e)) });
+});

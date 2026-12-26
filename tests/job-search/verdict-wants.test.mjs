@@ -97,7 +97,8 @@ test('a change of what they want, where they live or the resume sends the jobs b
   assert.equal(stale({ resumeText: 'A different resume.' }), true);
   assert.equal(stale({ freelance: 'off' }), true, 'they said no: before, they had said nothing');
   assert.equal(stale({ facts: { ...(profile().facts || {}), location: 'Halifax, Canada' } }), true, 'where they live');
-  assert.equal(stale({ facts: { ...(profile().facts || {}), phone: '+1 416 555 0100', work_status: 'Do you need a visa? (Acme, Toronto): No' } }), false, 'what a form asked them');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), work_status: 'I need sponsorship.' } }), true, 'their right to work');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), phone: '+1 416 555 0100', work_answers: 'Do you need a visa? (Acme, Toronto): No' } }), false, 'what a form asked them');
   assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
   // `J review show` hands out that block, the facts as they are saved
   J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent

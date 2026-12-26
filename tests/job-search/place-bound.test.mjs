@@ -8,6 +8,7 @@ import { mkJob, partId, runJobs, tmpHome, writerReads } from './helpers/env.mjs'
 // answers the next job from the person's note.
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
+const { loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const J = (...a) => runJobs(home, a);
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const SPONSOR = 'Will you now or in the future require sponsorship?'; // the test writer's map: work
@@ -97,10 +98,20 @@ test('they gave the old answer on the form itself: it stands while other forms a
   round({ Acme: null, Globex: 'No' });
   assert.equal(J('answer', 'add', '--key', a.key, '--label', 'work', '--value', 'No').code, 0);
   assert.deepEqual([a, b].map(now), [['No', 'apply_ready', false], ['No', 'apply_ready', false]], 'an answer on one form sends no other form back');
+  J('fact', 'set', 'work_status', 'Permit for Canada.');
+  assert.deepEqual(now(a), ['No', 'apply_ready', false], 'the same words again change nothing');
+  const gone = asking(96, 'Initrode');
+  store.updateState((s) => { s.jobs[gone.key].fieldMap = { work: { source: 'work' } }; });
+  assert.equal(J('answer', 'add', '--key', gone.key, '--label', 'work', '--value', 'No').code, 0);
+  assert.equal(J('stop', gone.key, '--kind', 'login').code, 0);
   const r = J('fact', 'set', 'work_status', 'My permit ends. I need sponsorship.').json;
-  assert.deepEqual([r.readAgain, r.replaced], [[a.key, b.key], `${SPONSOR} (Acme, Toronto, ON): No`]);
+  assert.equal(loadAnswers().entries.some((e) => e.source === gone.key), false, 'also on a form whose page asked for a login');
+  assert.deepEqual([r.readAgain, r.replaced.split('\n')[0]], [[a.key, b.key], `${SPONSOR} (Acme, Toronto, ON): No`]);
+  const other = asking(95, 'Acme');
   round({ Acme: 'Yes', Globex: 'Yes' });
-  assert.deepEqual([a, b].map(now), [['Yes', 'apply_ready', false], ['Yes', 'apply_ready', false]]);
+  assert.equal(J('answer', 'add', '--key', other.key, '--label', 'work', '--value', 'Yes').code, 0);
+  J('fact', 'set', 'phone', '+1 416 555 0100');
+  assert.deepEqual([a, b, other].map(now), [['Yes', 'apply_ready', false], ['Yes', 'apply_ready', false], ['Yes', 'apply_ready', false]], 'an answer on another form of the same company does not bring the old one back');
 });
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {

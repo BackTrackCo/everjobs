@@ -12,12 +12,12 @@ export function reviewPerson(profile = {}) {
   return { ...roleOf(profile), remote: remoteOf(profile), freelance: profile.freelance || null, applying: APPLYING[profile.applyMode] || 'ask', places: placesOf(profile), facts: profile.facts || {}, resume: String(profile.resumeText || '').trim() || null };
 }
 // One version of what the review judged a job against: the hash of that person block with the note's `wantsRev` in its place. Of the saved facts
-// only where they live is in it: each form they answer saves more facts, and that must not send every job back to be read again. A verdict saves it (`wantsFor`). Code sends
+// only where they live and their words on the right to work are in it: each form they answer saves more facts, and that must not send every job back to be read again. A verdict saves it (`wantsFor`). Code sends
 // on a verdict only while its job text and this version are the ones it judged. Code never reads the words: the model that rewrites the note
 // says whether a want changed (`J prefs set --wants changed|same`), and no word means changed.
 export function wantsVersion(profile = {}) {
   const { facts, ...person } = reviewPerson(profile);
-  return sha(canonical({ note: loadPrefs().wantsRev || 0, person: { ...person, location: facts.location || null } })).slice(0, 12);
+  return sha(canonical({ note: loadPrefs().wantsRev || 0, person: { ...person, location: facts.location || null, work: facts.work_status || null } })).slice(0, 12);
 }
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;

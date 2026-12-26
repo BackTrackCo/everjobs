@@ -276,7 +276,7 @@ export const ITEMS = [
   {
     id: 'old_pay', kind: 'agent',
     needed: ({ profile }) => Boolean(payFact(profile)),
-    words: ({ profile }) => `The pay for forms is an old saved fact: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --wants same --file <file>, then remove the fact with J fact unset salary_expectation.`,
+    words: ({ profile }) => `The pay for forms is an old saved fact: ${payFact(profile)}, by the year${oneFormPay(payFact(profile), loadAnswers().entries) ? ', typed on one form' : ''}. Put the pay they want into the note with J prefs set --file <file>, then remove the fact with J fact unset salary_expectation.`,
   },
   {
     // Forms from before each field had its own id. Every live form is built again, so an old yes covers nothing and a half-filled tab is

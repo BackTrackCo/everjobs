@@ -166,7 +166,8 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
 });
 
 test('old limits for sending automatically stay saved, and the main session is told to put them in the note; what an older setup wrote for everyone says nothing; the lowest score stays for emails', async () => {
-  const { recordConsent, consentStatus, dryRunDone } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const { aloneFailure, recordConsent, consentStatus, dryRunDone } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
+  const goes = () => { const profile = readProfile(); return aloneFailure({ job: mkJob({ status: 'apply_ready', fit: 80, mark: 'fit', action: 'send', wantsFor: wantsVersion(profile) }), state: store.loadState(), profile, overlay: { rules: [] }, now: Date.now(), taken: 0 }); };
   const update = (unattended, note = 'Backend roles.') => {
     reset();
     const p = { applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ana' }, unattended };
@@ -182,7 +183,9 @@ test('old limits for sending automatically stay saved, and the main session is t
   const own = update({ minScore: 85, excludeLevels: ['intern', 'junior'], hosts: ['greenhouse', 'lever'] });
   assert.match(own.todo.do, /score under 85[^]*intern[^]*junior[^]*other than greenhouse or lever/);
   assert.deepEqual([own.kept.minScore, own.emails], [85, 85]);
+  assert.equal(goes(), 'review_due', 'nothing goes out on its own before the limits are in the note');
   assert.equal(J('profile', 'set', '{"unattended": null}').code, 0);
+  assert.equal(goes(), null);
   patchState((s) => { delete s.upkeepStamp; });
   assert.equal(((J('start', 'status').json.upkeep || {}).todo || []).some((t) => t.id === 'old_limits'), false, 'removed: not asked again');
   assert.deepEqual(update({ minScore: 0, hosts: ['*'], excludeLevels: [] }), { todo: undefined, kept: undefined, emails: undefined, readAgain: false });

@@ -25,7 +25,7 @@ import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
-import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answers.mjs';
+import { addAnswer, approveWriting, dropWorkAnswers, loadAnswers, withWorkNote } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
@@ -2768,17 +2768,19 @@ const commands = {
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
     // `account` is a list of hosts where the person has an account: each call adds one.
     const words = (t) => String(t || '').split(/[\s,]+/).filter(Boolean);
+    const newWork = name === 'work_status' && rest.join(' ') !== (readProfile().facts || {}).work_status;
     let replaced; // what they answered on forms before these words
     saveProfile((cur) => {
       const facts = { ...cur.facts };
-      if (name === 'work_status') { replaced = facts.work_answers; delete facts.work_answers; }
+      if (newWork) { replaced = facts.work_answers; delete facts.work_answers; }
       facts[name] = name === 'account' ? [...new Set([...words(facts.account), ...words(rest.join(' '))])].join(' ') : rest.join(' ');
       return { ...cur, facts };
     });
+    if (newWork) dropWorkAnswers(loadState().jobs);
     const again = formsAgain();
     const resumed = resumeHeld();
     updateState((s) => refreshSheets(s, readProfile(), null, { always: true })); // a form that waits holds the old value
-    return out({ saved: name, ...(replaced ? { replaced } : {}), resumed, ...again });
+    return out({ saved: name, ...(replaced ? { replaced, replacedNext: 'These earlier answers are gone from the forms. Save work_status again with the ones that still hold in it.' } : {}), resumed, ...again });
   },
   // The watcher: a background command that exits when work is due. It takes no word.
   async watch([sub]) {

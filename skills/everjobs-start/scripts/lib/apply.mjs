@@ -129,7 +129,8 @@ export function yesNeeded(state, profile, job, overlay) {
 // Why a form with no yes does not go out on its own now, or null. `taken`: the places of this period's number that are used.
 export function aloneFailure({ job, state, profile, overlay, now, taken }) {
   if (!sendsAlone(state, profile)) return 'no_recorded_yes';
-  if (verdictStale(job, profile)) return 'review_due'; // its posting or their words changed: it is read again first
+  // Its posting or their words changed, or their old limits are not in the note yet (upkeep.mjs `old_limits`): it is read again first.
+  if (profile.unattended || verdictStale(job, profile)) return 'review_due';
   const why = needsYes(job, profile, overlay);
   if (why) return why;
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
