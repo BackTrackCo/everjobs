@@ -223,6 +223,10 @@ const sellerOf = (spec) => ((/Request:\s*[A-Z]+\s+https?:\/\/([^/\s{]+)/.exec(St
 // nothing was paid, so asking again cannot double-pay. An answer that shows a payment, or one that may have left, is never that.
 const isUnpaidContention = (spec) => spec && spec.status === 'native' && !spec.receipt && !spec.settlement && !paymentSent(spec) && /another routing payment was in progress|channel_busy|could not pay the routing fee in time/i.test(String(spec.reason || '')) && /nothing was routed and no (provider|service) was paid/i.test(String(spec.reason || ''));
 
+// The CLI says that a routing top-up may still be on its way: no service was paid, so the search is left for the next round. The top-up
+// itself may have been sent (`routingPaymentSent`). Not sent again in this round.
+const topUpHold = (env) => (env.topUpPending === true ? { busy: true, unpaid: true } : {});
+
 // Runs one need. Returns {ok, status, ingest, cost, reason}. Never sends a paid run twice; step 2 is sent again only after an
 // isUnpaidContention answer.
 // `prePay` is true on a held result when no request that can run was sent: nothing was paid, so the need may run again at once.
@@ -258,7 +262,7 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
   // A CLI that offers operations may run one by itself from the query: that answer is a run, paid like any other.
   const ran = !need.tool && Boolean(spec.receipt || spec.routingPaymentSent);
   const offered = !ran && spec.status === 'offer';
-  if (!ran && !offered && spec.status !== 'spec') return { ...held(need, spec.status || 'no_spec', spec.reason || `the router answered ${spec.status || 'nothing'} to the need`, spec), ...(isUnpaidContention(spec) ? { busy: true } : {}), ...(spec.status === 'needs_approval' ? { needsApproval: true } : {}) };
+  if (!ran && !offered && spec.status !== 'spec') return { ...held(need, spec.status || 'no_spec', spec.reason || `the router answered ${spec.status || 'nothing'} to the need`, spec), ...(isUnpaidContention(spec) ? { busy: true } : {}), ...topUpHold(spec), ...(spec.status === 'needs_approval' ? { needsApproval: true } : {}) };
   let seller = ran ? spec.service || 'the service' : null;
   if (ran) {
     sent.yes = true;
@@ -361,7 +365,7 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
     const text = JSON.stringify(env);
     if (/\b404\b/.test(text) && /provider_rejected_request/.test(text) && /not found/i.test(text)) return emptyAnswer();
   }
-  if (env.status !== 'fulfilled') return { ...H(need, env.status || 'failed', env.reason ? `the router answered ${env.status}: ${env.reason}` : `the router answered ${env.status}`, env), unpaid: isUnpaid(env), ...(isUnpaidContention(env) ? { busy: true } : {}), ...(env.status === 'needs_approval' ? { needsApproval: true } : {}) };
+  if (env.status !== 'fulfilled') return { ...H(need, env.status || 'failed', env.reason ? `the router answered ${env.status}: ${env.reason}` : `the router answered ${env.status}`, env), unpaid: isUnpaid(env), ...(isUnpaidContention(env) ? { busy: true } : {}), ...topUpHold(env), ...(env.status === 'needs_approval' ? { needsApproval: true } : {}) };
   if (sup && !sup.any && String(env.supplier || '').toLowerCase() !== sup.host) return H(need, 'supplier_mismatch', 'the envelope names a different supplier than the spec');
   let result;
   try {

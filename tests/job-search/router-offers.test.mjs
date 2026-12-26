@@ -281,3 +281,36 @@ test('an event search that paid nothing because the CLI stayed busy is not marke
   await events(byArgs());
   assert.ok(store.loadState().events.lastRouteAt);
 });
+
+// A routing top-up that has not landed: the CLI marks its answer `topUpPending`, and the top-up may itself have been sent.
+const PENDING = { status: 'native', reason: 'a routing top-up is not in yet', topUpPending: true };
+const PENDING_SENT = { ...PENDING, routingPaymentSent: true };
+
+test('a search held for a pending top-up leaves the job for the next round, with no second try', async () => {
+  // The answer can come to the query or to the run.
+  for (const [first, asked] of [[[PENDING], 1], [[PENDING_SENT], 1], [[PEOPLE_OFFER, PEOPLE_READ, PENDING], 3], [[PEOPLE_OFFER, PEOPLE_READ, PENDING_SENT], 3]]) {
+    reset({ contactTitles: ['Engineering Manager'] });
+    store.updateState((s) => { s.contactsRequested = ['j1']; });
+    const round = async (answers) => {
+      const f = fake(answers);
+      const client = new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300, contentionRetry: 5 } });
+      await routeContacts({ keys: ['j1'], profile: {}, client, fetch: noPage });
+      return { calls: f.calls().length, contacts: (store.loadState().contacts.j1 || []).map((c) => c.name) };
+    };
+    assert.deepEqual(await round(first), { calls: asked, contacts: [] });
+    assert.deepEqual(await round([PEOPLE_OFFER, PEOPLE_READ, ran('icypeas-find-people', LEADS)]), { calls: 3, contacts: ['Ana Example'] });
+  }
+});
+
+test('an event search held for a pending top-up is not marked done', async () => {
+  const events = (client) => routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client, fetch: noPage, sleep: async () => {} });
+  for (const answer of [PENDING, PENDING_SENT]) {
+    reset();
+    const client = byArgs();
+    const request = client.request.bind(client);
+    await events({ ...client, async request(args) { const a = await request(args); return args.input ? answer : a; } });
+    assert.equal(store.loadState().events?.lastRouteAt, undefined);
+    await events(byArgs());
+    assert.ok(store.loadState().events.lastRouteAt);
+  }
+});
