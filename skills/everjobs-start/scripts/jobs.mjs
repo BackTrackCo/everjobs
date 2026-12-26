@@ -40,7 +40,7 @@ import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
 import { pushSettings } from './lib/pushsettings.mjs';
-import { dollars, WEEKLY_CONTACTS, writerJobCents } from './lib/prices.mjs';
+import { dollars, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
@@ -442,7 +442,7 @@ function withEventsQuestion(p, profile) {
 // `state.money.features` holds the picked features and `featuresAt` the day each one last changed. The picked features are what runs.
 function featureOn(list, { replace = false } = {}) {
   const iso = new Date().toISOString();
-  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: WEEKLY_CONTACTS, words: `the default: hiring managers for the ${WEEKLY_CONTACTS} best jobs each week` });
+  if (list.includes('contacts') && !loadOverlay().rules.some((r) => r.effect === 'contact_count')) addRule({ effect: 'contact_count', value: graph().contacts.recommended, words: `the default: hiring managers for the ${graph().contacts.recommended} best jobs each week` });
   return updateState((s) => {
     const m = moneyOf(s);
     const cur = runningFeatures(s);
@@ -1474,10 +1474,10 @@ const commands = {
     if (sub !== 'request') return out({ error: 'contacts request [key...] | count <n|all|0> | route [key...]' }, 2);
     if (!keys.length) {
       const rule = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: `J ask contacts, then J contacts count <n|all>; no answer means ${WEEKLY_CONTACTS}`, default: WEEKLY_CONTACTS }, 4);
-      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? WEEKLY_CONTACTS : Number(flags.count), words: String(flags.words || (flags.count === 'default' ? `the default: contacts for ${WEEKLY_CONTACTS} jobs` : `contacts for ${flags.count} jobs`)) });
+      if (!rule && flags.count === undefined) return out({ ask: 'contacts', next: `J ask contacts, then J contacts count <n|all>; no answer means ${graph().contacts.recommended}`, default: graph().contacts.recommended }, 4);
+      if (!rule) addRule({ effect: 'contact_count', value: flags.count === 'default' ? graph().contacts.recommended : Number(flags.count), words: String(flags.words || (flags.count === 'default' ? `the default: contacts for ${graph().contacts.recommended} jobs` : `contacts for ${flags.count} jobs`)) });
       const cur = loadOverlay().rules.filter((r) => r.effect === 'contact_count').pop();
-      const n = cur.value === 'all' ? Infinity : Number(cur.value) || WEEKLY_CONTACTS;
+      const n = cur.value === 'all' ? Infinity : Number(cur.value) || graph().contacts.recommended;
       const st = loadState(); // a job the first-run pick has not kept gets no contact search
       keys = Object.values(st.jobs).filter((j) => ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !awaitsKeep(st, j)).sort(byMarkThenScore).slice(0, n).map((j) => j.key);
     }
