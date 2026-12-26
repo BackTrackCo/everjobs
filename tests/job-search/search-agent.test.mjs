@@ -17,6 +17,8 @@ const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const personal = await import(`${S}personal.mjs`);
+const { graph } = await import(`${S}graph.mjs`);
+const rec = graph().search.recommended;
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;
@@ -48,7 +50,7 @@ const rule = (value) => ({ rules: [{ id: 'r1', effect: 'period_max', value }], l
 const fileOf = (name, data) => { const f = path.join(home, name); fs.writeFileSync(f, typeof data === 'string' ? data : JSON.stringify(data)); return f; };
 
 // ---- the need of a round ------------------------------------------------------------------------------------------------------
-test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size, 20 and then 5 a day', () => {
+test('the need is the number for the period less the fit jobs that wait; with no number it is the recommended size', () => {
   reset();
   const st = store.loadState();
   assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 0, need: 20 });
@@ -57,15 +59,15 @@ test('the need is the number for the period less the fit jobs that wait; with no
   const s = job({ mark: 'fit', fit: 95, status: 'submitted' }); st.jobs[s.key] = s;
   assert.deepEqual(ss.needOf(st, profile, rule(20), NOW), { number: 20, sizeFrom: 'number', fitWaiting: 5, need: 15 }, 'a possible job and a submitted job do not wait');
   assert.equal(ss.needOf(st, profile, rule(3), NOW).need, 0, 'never below zero');
-  // no number: 20 in the first period (no search before it), then 5 for each round
-  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: 20, sizeFrom: 'recommended', fitWaiting: 5, need: 15 });
+  // no number: the first size in the first period (no search before it), then the size of each round
+  assert.deepEqual(ss.needOf(st, profile, empty, NOW), { number: rec.first, sizeFrom: 'recommended', fitWaiting: 5, need: rec.first - 5 });
   st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(NOW - 2 * 3600000).toISOString(), found: 1, new: 1 });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 20, 'a search in the history does not end the first period: only the end of a round does');
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first, 'a search in the history does not end the first period: only the end of a round does');
   ss.endRound(st, { waves: 2, now: NOW - 2 * DAY });
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, 5);
-  // the number counts for each round: an hourly, a daily and a weekly interval all get 5, and the 20 of the first round stays 20
-  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, 5, `${f}: 5 for each round`);
-  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, 5);
+  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
+  // the number counts for each round: an hourly, a daily and a weekly interval all get the same, and the first size stays the first size
+  for (const f of ['every_60m', 'daily', 'weekly']) assert.equal(ss.needOf(st, { ...profile, frequency: f }, empty, NOW).number, rec.perRound, `${f}: the size of each round`);
+  assert.equal(ss.needOf(st, { ...profile, frequency: 'twice_daily' }, empty, Date.parse('2026-12-01T08:00:00')).number, rec.perRound);
 });
 
 test('J search facts: the note, the need, the paid tools, the history with its counts, and the harness limit as a fact', () => {
@@ -75,7 +77,7 @@ test('J search facts: the note, the need, the paid tools, the history with its c
   const r = runJobs(h, ['search', 'facts']);
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.need.sizeFrom, 'recommended');
-  assert.equal(r.json.need.number, 20);
+  assert.equal(r.json.need.number, rec.first);
   assert.deepEqual(r.json.paid.tools.map((t) => t.id).sort(), ['anyapi-linkedin-search-posts', 'anyapi-upwork-jobs', 'anyapi-x-search', 'exa-search', 'openwebninja-jsearch']);
   assert.equal(r.json.harness.subagentsAtOnce, 20);
   assert.deepEqual(r.json.history, []);
@@ -241,7 +243,7 @@ test('search_due with Tenjin is the plan of the round: due when the need is abov
   const [due] = items(store.loadState(), empty, NOW);
   assert.equal(due.title, 'Plan the search round');
   assert.equal(due.routed, true);
-  assert.equal(due.need, 20);
+  assert.equal(due.need, rec.first);
   assert.equal(due.sizeFrom, 'recommended');
   assert.match(due.gate, /J search facts/);
   assert.match(due.gate, /model: "haiku"/);
