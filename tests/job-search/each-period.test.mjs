@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, searched } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, searched, writerReads } from './helpers/env.mjs';
 
 // Saved and new jobs compete for the places of each round, by score. The model decides about a job the person passed over.
 const home = tmpHome();
@@ -267,7 +267,7 @@ test('the writer gets only the jobs of the round, and ask approve says why it li
   const set = (jobs, done) => store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = { ...j, staleCheck: checked() }; if (done) searched(s); });
   assert.equal(runJobs(home, ['profile', 'set', JSON.stringify({ ...profile, frequency: 'daily', facts: { first_name: 'Ada' }, resumeText: 'x' })]).code, 0);
   set([1, 2, 3, 4, 5, 6, 7, 8].map((n) => job(n, 99 - n, { ...toWrite, wantsFor: undefined })), true);
-  const prompt = () => { const r = runJobs(home, ['write-prompt', '--round'], { offline: true }); assert.equal(r.code, 0, r.stdout); return r.stdout; };
+  const prompt = () => { const r = runJobs(home, ['write-prompt', '--round'], { offline: true }); assert.equal(r.code, 0, r.stdout); return r.json.prompt ? writerReads(r.json) : r.stdout; };
   const out = prompt();
   assert.ok(out.includes('Engineer 5 at Co5') || out.includes('Co5'), out.slice(0, 200));
   assert.ok(!out.includes('Co6'), 'outside the round');
