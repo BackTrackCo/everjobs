@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ALIVE_MS, TICK_MS, beat, claimLease, heartbeat, leaseFresh, readLease, releaseLease } from './lease.mjs';
-import { SKILL_DIR, codeHash, readJson, stateDir } from './paths.mjs';
+import { SKILL_DIR, codeHash } from './paths.mjs';
+import { readProfile } from './profile.mjs';
 import { compactState, loadState, updateState } from './store.mjs';
 import { pruneResults } from './router.mjs';
 import { lastRoundAt } from './searchstate.mjs';
@@ -15,8 +16,6 @@ import { checkDue, runUpdateCheck } from './updates.mjs';
 import { agentItems, stampChanged, upkeep } from './upkeep.mjs';
 
 const DAY = 86400000;
-
-export const readProfile = () => readJson(path.join(stateDir(), 'profile.json'), {});
 
 // The hash of the code the watcher runs (lib/paths.mjs), one function for the watcher's restart and for upkeep's update stamp.
 export const watcherCodeHash = codeHash;

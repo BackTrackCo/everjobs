@@ -2,7 +2,7 @@
 name: everjobs-start
 description: >-
   Use this skill for any job hunt (plus optional freelance/contract discovery): finding fitting jobs, rerunning for only the new postings, finding a hiring manager or company events, and applying via Claude in Chrome, attended or unattended. Reads company boards, Hacker News, freelance boards and the web. Do not use it for a cover letter, resume tailoring, interview prep or a job offer alone.
-allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
+allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_SKILL_DIR}/**) Read(//**/job-search-write-*/prompt.txt) Workflow TaskCreate TaskUpdate TodoWrite PushNotification mcp__claude-in-chrome__*
 ---
 
 # Job Search
@@ -48,7 +48,7 @@ On wake or request, run `J work --commit` (`--unattended` on wake). Follow each 
 | `contacts_requested`, `events_due` | Contacts: with Tenjin, `J contacts route` first; free ways: contacts subagents. | `references/contacts.md`, `references/events.md` |
 | `email_due` | Email only an address published word for word in the hiring post; send only what `J email next` handed out. | `references/contacts.md` |
 
-Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again.
+Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or the watcher shows it again. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
 
 Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
 

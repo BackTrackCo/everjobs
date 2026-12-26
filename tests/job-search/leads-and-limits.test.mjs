@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -56,15 +56,32 @@ const file = (over) => ({ need: 'hn_hiring_posts', query: { role: 'engineer', pl
 const run = (obj, f = fakeFetch({})) => ing.ingest({ obj, state: store.loadState(), profile: { places: ['Berlin'], includeOld: true }, overlay: empty, fetch: f, now: NOW });
 const seed = () => { reset(); store.updateState((s) => { s.posts = posts(); }); };
 
-test('a file with a post that has no outcome is refused, and every post stays in the queue', async () => {
+test('a post with no outcome stays in the queue, and the posts that have one are recorded', async () => {
   seed();
   const r = await run(file({ outcomes: [{ url: posts()[0].url, outcome: 'no_fit' }] }));
-  assert.match(r.held[0], /no outcome for 4 posts/);
-  assert.equal(store.loadState().posts.length, 5);
-  assert.equal(store.loadState().leads.length, 0);
+  assert.deepEqual(r.held, []);
+  assert.deepEqual(store.loadState().posts.map((p) => p.url), posts().slice(1).map((p) => p.url));
+  assert.deepEqual(store.loadState().postOutcomes, { no_fit: 1 });
+  seed();
   assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job', fit: 60, why: 'a fit' }] }))).held[0], /two outcomes/);
   assert.match((await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: 'maybe' })) }))).held[0], /one of job, lead, not_hiring, no_fit/);
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');
+});
+
+test('a posting whose post has no outcome is not stored: the post comes back, and the job then carries the text of the post', async () => {
+  seed();
+  const post = posts()[2];
+  const posting = { title: 'Software Engineer', employer: 'Initech', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [], description: 'x', sourceUrl: post.url };
+  const others = posts().filter((p) => p.url !== post.url).map((p) => ({ url: p.url, outcome: 'no_fit' }));
+  const r = await run(file({ postings: [posting], outcomes: others }));
+  assert.equal(r.added, 0);
+  assert.deepEqual(r.refused.map((x) => x.url), [post.url]);
+  assert.deepEqual(Object.keys(store.loadState().jobs), []);
+  assert.deepEqual(store.loadState().posts.map((p) => p.url), [post.url]);
+  assert.deepEqual(store.loadState().postOutcomes, { no_fit: 4 });
+  const again = await run(file({ batch: [post.url], postings: [posting], outcomes: [{ url: post.url, outcome: 'job', fit: 60, why: 'a fit' }] }));
+  assert.equal(again.added, 1);
+  assert.match(JSON.stringify(Object.values(store.loadState().jobs)[0]), /email jobs@initech\.test to apply/);
 });
 
 test('outcomes are recorded in the same write as the postings; not_hiring and no_fit are counted in the report', async () => {
@@ -128,9 +145,10 @@ test('the intros for a round\'s new leads come from one writer call, fit their c
   runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' }, resumeText: 'Ada builds compilers.' })]);
   const req = runJobs(home, ['write-prompt', '--leads', 'x']).json;
   assert.equal(req.model, 'opus');
-  assert.match(req.prompt, /under 300 characters/);
-  assert.match(req.prompt, /"channel":"x"/);
-  assert.match(req.prompt, /"channel":"email"/);
+  const reads = writerReads(req);
+  assert.match(reads, /under 300 characters/);
+  assert.match(reads, /"channel": ?"x"/);
+  assert.match(reads, /"channel": ?"email"/);
   const result = path.join(home, 'lead-intros.json');
   fs.writeFileSync(result, JSON.stringify({ 'https://x.com/ada_dev/status/111': { text: 'Hi, I build compilers and your platform role fits.' }, 'hn:333': { subject: 'Software Engineer', text: 'Hello, a short note about the role.\nAda' } }));
   assert.equal(runJobs(home, ['leads', 'save', '--result', result]).json.saved, 2);
