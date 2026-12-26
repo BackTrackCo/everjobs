@@ -99,6 +99,9 @@ export function mkJob(over = {}) {
   return { key, url: key, employerPosting, openConfirmed: true, ats: 'greenhouse', board: 'greenhouse:acme', title: 'Software Engineer', company: 'Acme', city: 'Berlin', region: '', country: '', remote: false, posted: new Date().toISOString(), type: 'Full-time', salary: null, desc: 'build things', place: 'Berlin|', hash: 'h1', status: 'new', firstSeen: new Date().toISOString(), lastSeen: new Date().toISOString(), verifiedAt: new Date().toISOString(), warnings: [], parked: null, fieldMap: fieldMapOf(), contactTitles: ['Engineering Manager', 'Head of Engineering'], ...(over.fit !== undefined && over.mark === undefined ? { mark: 'fit' } : {}), ...(over.fit !== undefined || over.mark !== undefined ? { wantsFor: wantsVersion(savedProfile()) } : {}), ...rest, ...form };
 }
 
+// What the Opus writer reads: the file that its printed prompt names.
+export const writerReads = (printed) => fs.readFileSync(/^Your task is in (.+?) \(\d+ lines\)/.exec(printed.prompt)[1], 'utf8');
+
 // The id of the field of a job that has this label.
 export const idOf = (job, label) => { const f = fieldsOf(job).find((x) => normLabel(x.label) === normLabel(label)); return f && f.id; };
 
