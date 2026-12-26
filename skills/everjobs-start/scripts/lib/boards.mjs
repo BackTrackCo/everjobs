@@ -298,6 +298,10 @@ export async function fetchBoard(entry, fetchImpl) {
   } catch {
     return { ok: false, reason: 'not json' };
   }
+  // Valid JSON of another shape is no read of the board: every entry of its job list is a job with an id.
+  const list = entry.ats === 'lever' ? json : json?.jobs;
+  if (Array.isArray(list) ? !list.every((j) => j?.id) : list) return { ok: false, reason: 'unexpected shape' };
+  if (!list) return { ok: false, reason: 'no postings returned' };
   const jobs = normalizeBoard(entry.ats, json, entry);
   if (!jobs.length) return { ok: false, reason: 'no postings returned' };
   return { ok: true, jobs };

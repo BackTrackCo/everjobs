@@ -60,6 +60,10 @@ const unreadable = {
   'a timeout': async () => { throw new DOMException('timed out', 'TimeoutError'); },
   'an empty body': fakeFetch({ [api()]: '' }),
   'a board with no job at all': fakeFetch(board()),
+  'a body that is JSON null': fakeFetch({ [api()]: 'null' }),
+  'a job list that is not a list': fakeFetch({ [api()]: { jobs: {} } }),
+  'a job that is null': fakeFetch({ [api()]: { jobs: [null] } }),
+  'jobs with no id': fakeFetch({ [api()]: { jobs: [{ title: 'moved' }] } }),
 };
 for (const [name, fetch] of Object.entries(unreadable)) {
   test(`${name} is "could not be read", never "not listed"`, async () => {
