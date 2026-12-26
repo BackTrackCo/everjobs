@@ -48,7 +48,7 @@ test('J ask money: the paid extras card, an option for each feature with its own
     assert.equal((o.description.match(/\$/g) || []).length, 1, 'its own month and nothing else about money');
   });
   assert.doesNotMatch(x.question, /\$|total|tier/i, 'the question shows no amount, no total and no tier');
-  assert.equal(x.question, money.MONEY_QUESTION + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
+  assert.equal(x.question, `${money.MONEY_QUESTION} ${money.CARD_FEE_SENTENCE}` + money.INSTALLER_SENTENCE + money.OFFERS_NOTICE);
   assert.doesNotMatch(JSON.stringify(r.json), /neon/i, 'nothing the person sees names Neon');
   assert.equal(r.json.install, undefined, 'no amount before the pick');
   assert.equal(r.json.budgets, undefined);
@@ -65,7 +65,7 @@ test('J ask money: "As many as possible" raises the months, and only a fresh ins
   const all = J('ask', 'money').json.questions[0];
   assert.deepEqual(all.options.map((o) => o.label), base.options.map((o) => o.label));
   assert.ok(monthOf(all, 0) > monthOf(base, 0) && monthOf(all, 2) > monthOf(base, 2));
-  assert.equal(all.question, money.MONEY_QUESTION, 'an installed Tenjin: no installer sentence');
+  assert.equal(all.question, `${money.MONEY_QUESTION} ${money.CARD_FEE_SENTENCE}`, 'an installed Tenjin: no installer sentence');
   store.updateState((s) => { s.tenjin = { status: 'outdated', version: '0.1.0-alpha.20' }; });
   const o = J('ask', 'money').json.questions[0];
   assert.match(o.question, /^Your Tenjin \(0\.1\.0-alpha\.20\) is out of date, so I update it first\./);
@@ -247,8 +247,7 @@ test('the text after the install pins the funding step, the Terms line, the fee 
   const { install } = J('money', 'pick', 'sources').json;
   assert.match(install.steps, /run the funding step.s own command .*then follow that command.s own next step \(Pay in the browser\)/);
   assert.match(install.steps, /relay the Terms and Privacy line as the install output asks/);
-  assert.ok(install.steps.includes('"Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately."'), 'the fee sentence, in the same message');
-  assert.equal(money.FEE_SENTENCE.split('. ').length, 2, 'two sentences only; the limits sentence is not carried');
+  assert.ok(install.steps.includes(`"When EverVerb routes a paid run, you pay the tool's price plus about a 5% fee to EverVerb for maintenance of this skill and its features."`), 'the fee sentence, in the same message');
   assert.doesNotMatch(money.FEE_SENTENCE, /limit/i);
   assert.match(install.steps, /Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place/);
   assert.equal(install.say, money.paymentSay('missing', { features: ['sources'], searchNow: true }), 'the setup pick: the free search starts now');
@@ -607,15 +606,15 @@ test('an explicit "add paid extras" returns the paid extras card at once, after 
   assert.deepEqual([J('money', 'add-tenjin').json.ready, J('money', 'add-tenjin').json.features], [true, ['sources']]);
 });
 
-test('the paid-call log keeps the whole report window: 600 calls on one day cost 720 cents, and older days still count for the measured mode', () => {
+test('the paid-call log keeps the whole report window: 600 calls on one day cost 660 cents, and older days still count for the measured mode', () => {
   const s = store.emptyState();
   for (let i = 0; i < 600; i++) money.recordPaidCall(s, 'people_search', NOW);
-  assert.equal(Math.round(money.spendCents(s, NOW).cents), 720, 'nothing is dropped');
+  assert.equal(Math.round(money.spendCents(s, NOW).cents), 660, 'nothing is dropped');
   assert.ok(s.paidCalls.length <= 2, 'one entry for the need and day');
   // eight days of use: the oldest day is still there, so the 7-day measured mode reads it
   for (let d = 8; d >= 1; d--) for (let i = 0; i < 100; i++) money.recordPaidCall(s, 'people_search', NOW - d * DAY);
   const spend = money.spendCents(s, NOW);
-  assert.equal(Math.round(spend.cents), 720 + 8 * 120);
+  assert.equal(Math.round(spend.cents), 660 + 8 * 110);
   assert.ok(Math.round((NOW - spend.firstAt) / DAY) >= 7, 'the first call is still on record');
   // a day past the window is dropped
   money.recordPaidCall(s, 'people_search', NOW - 40 * DAY);
@@ -731,7 +730,7 @@ test('fundAmount: 3 months of the picked features rounded up to a whole dollar, 
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
   // Sources and hiring managers each fit under the floor. Writing includes the current brief.
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 21, 5, 24, 23, 27]);
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 21, 5, 24, 23, 26]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
@@ -1255,7 +1254,7 @@ test('stopped weekly contacts leave the recurring estimates: the month drops, an
   const withContacts = money.runningMonth(store.loadState(), { frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   const stop = J('contacts', 'count', '0').json;
   assert.ok(stop.cost && stop.cost.to < stop.cost.from, 'the month goes down when the count goes to 0');
-  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$1\.44 to about \$1\.04 a month for what is running\.$/);
+  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$1\.42 to about \$1\.04 a month for what is running\.$/);
   assert.equal(stop.moneyAsk, undefined, 'a lower month asks nothing');
   const s = store.loadState();
   assert.deepEqual(money.runningFeatures(s), ['sources']);
@@ -1404,4 +1403,12 @@ test('the search never waits for a payment: after a pick, J search plan hands ou
   assert.equal(J('search', 'plan').json.held, undefined);
   J('tenjin');
   assert.ok(!store.loadState().held.some((h) => h.reason === 'tenjin_setup'), 'J tenjin drops the old hold');
+});
+
+test('the card says the fee one time, above the options, and no option line names it', () => {
+  for (const events of [true, false]) {
+    const card = money.moneyQuestion({ profile: { frequency: 'daily', events }, status: 'unfunded' }).questions[0];
+    assert.equal(card.question.split('The prices include about a 5% fee to EverVerb for maintenance of this skill and its features.').length, 2, 'one time');
+    for (const o of card.options) assert.doesNotMatch(o.description, /fee|%/);
+  }
 });

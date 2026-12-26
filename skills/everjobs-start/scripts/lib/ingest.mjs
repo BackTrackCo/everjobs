@@ -166,7 +166,7 @@ export async function planIngest({ obj: given, state, profile, overlay, fetch, n
   if (obj && Array.isArray(obj.postings)) for (const p of obj.postings) if (p && p.postedAt === '') p.postedAt = null;
   const reason = validateIngest(obj);
   const need = obj && NEEDS.includes(obj.need) ? obj.need : 'unknown';
-  const plan = { need, foundBy, noClock, held: [], jobs: [], unresolved: 0, careers: null, posts: [], dropped: (obj && obj.droppedRaw) || 0, droppedItems: [], refused: [], closed: 0, cost: obj && obj.cost !== undefined ? String(typeof obj.cost === 'object' ? JSON.stringify(obj.cost) : obj.cost).slice(0, 80) : null };
+  const plan = { need, foundBy, noClock, held: [], jobs: [], unresolved: 0, careers: null, posts: [], dropped: (obj && obj.droppedRaw) || 0, droppedItems: [], refused: [], closed: 0, cost: obj && obj.cost !== undefined ? String(typeof obj.cost === 'object' ? JSON.stringify(obj.cost) : obj.cost).slice(0, 80) : null, costCents: obj && typeof obj.costCents === 'number' ? obj.costCents : null };
   if (reason) {
     plan.held.push({ reason: 'source_empty', detail: `routed:${need}: ${reason}` });
     return plan;
@@ -537,7 +537,7 @@ export function persistIngest(plan, now = Date.now()) {
       state.lastIngestDrops = [...(state.lastIngestDrops || []), ...plan.droppedItems.map((d) => ({ ...d, at }))].slice(-200);
     }
     state.held = [...state.held.filter((h) => !String(h.detail).startsWith(`routed:${plan.need}`)), ...plan.held];
-    if (plan.cost) recordPaidCall(state, plan.need);
+    if (plan.cost) recordPaidCall(state, plan.need, Date.now(), plan.costCents);
     state.routed = { ...(state.routed || {}), skipReason: null, lastSearchAt: plan.noClock || plan.need === 'people_search' ? (state.routed || {}).lastSearchAt || null : at, lastCost: plan.cost || (state.routed || {}).lastCost || null };
     return { added: added.length, keys: added, ...(knownKeys.length ? { knownKeys } : {}), contacts: plan.people ? plan.people.contacts.length : undefined, noBoardLink: plan.unresolved, careers: plan.careers ? (plan.careers.applyUrl ? 'page' : 'none') : undefined, posts: plan.posts.length, closedOnBoard: plan.closed, dropped: plan.dropped, ...((plan.refused || []).length ? { refused: plan.refused.slice(0, 50) } : {}), held: plan.held.map((h) => h.detail) };
   });

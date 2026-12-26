@@ -217,8 +217,11 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
     { label: 'Not now', description: 'The features run inside your limit, and the report says when it held them back.' },
   ] }] } };
 }
-// Matches the first two sentences of tenjin-agent's ROUTING_FEE_TERMS, without its limits sentence: the person sees no limits.
-export const FEE_SENTENCE = 'Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately.';
+// The routing fee as the person pays it, with nothing about limits: the person sees no limits.
+const feePercent = Math.round(graph().prices.routingFeeShare * 100);
+export const FEE_SENTENCE = `When EverVerb routes a paid run, you pay the tool's price plus about a ${feePercent}% fee to EverVerb for maintenance of this skill and its features.`;
+// The same fee on the paid extras card, shorter: one time, above the options.
+export const CARD_FEE_SENTENCE = `The prices include about a ${feePercent}% fee to EverVerb for maintenance of this skill and its features.`;
 // An outdated CLI is refreshed, then funded by `fund <usd>`, which opens the Pay page at the chosen amount: the refresh's own funding step is not relayed or followed.
 const FUND_PHRASE = `the person already chose this amount, so do not ask the funding question the install returns ("Add funds to your balance now?") and do not relay "Not now"; run the funding step's own command (\`fund <usd>\` with the \`eververb\` or \`tenjin\` command, whichever is installed) yourself, then follow that command's own next step (Pay in the browser)`;
 const AFTER_INSTALL = `After the install: ${FUND_PHRASE}; relay the Terms and Privacy line as the install output asks and, in the same message, say this sentence as written: "${FEE_SENTENCE}" Never relay the receipt's limits line, and name no limit unless the person asks or a limit stops a call; give the month and the runway in its place.`;
@@ -290,7 +293,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. It gets your whole note about the search with every form. ${month('writing')}` },
   ];
   return {
-    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],
+    questions: [{ header: 'Paid extras', question: `${update}${MONEY_QUESTION} ${CARD_FEE_SENTENCE}${needsInstallNow ? INSTALLER_SENTENCE : ''}${status === 'missing' ? OFFERS_NOTICE : ''}`, multiSelect: true, options }],
     record: 'J money pick <features>: the picked feature IDs, comma separated (sources, contacts, writing); no option, or "none" or "free" typed in Other, is `J money pick none`',
   };
 }
@@ -361,7 +364,8 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
 
 // ---- a paid call, for the measured figure ----------------------------------------------------------------------------------
 const SEARCH_KINDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin']; // these are kept in the search history
-export function recordPaidCall(state, need, now = Date.now()) {
+// `actual` is what a routed run's receipt says was paid, in cents; without one the estimate is recorded.
+export function recordPaidCall(state, need, now = Date.now(), actual = null) {
   const e = graph().prices.needs[need];
   if (!e || SEARCH_KINDS.includes(need)) return;
   // One entry for each need and day: the day's calls add up (`cents`, `n`), so the whole report window stays whatever the volume. Reports,
@@ -369,8 +373,9 @@ export function recordPaidCall(state, need, now = Date.now()) {
   const calls = (state.paidCalls ||= []);
   const day = dayOf(now);
   const same = calls.find((c) => c.need === need && dayOf(Date.parse(c.at)) === day);
-  if (same) { same.cents = (same.cents || 0) + e.estimateCents; same.n = (same.n || 1) + 1; }
-  else calls.push({ need, cents: e.estimateCents, n: 1, at: new Date(now).toISOString() });
+  const cents = Number.isFinite(actual) && actual >= 0 ? actual : e.estimateCents;
+  if (same) { same.cents = (same.cents || 0) + cents; same.n = (same.n || 1) + 1; }
+  else calls.push({ need, cents, n: 1, at: new Date(now).toISOString() });
   state.paidCalls = calls.filter((c) => Date.parse(c.at) >= now - 31 * DAY);
 }
 

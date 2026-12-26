@@ -56,6 +56,7 @@ const BOT_LESSONS = ['host_attended', 'host_last'];
 const BOT_HOLD = 'lesson_host_attended';
 const botLessons = (o) => ((o && o.lessons) || []).filter((l) => BOT_LESSONS.includes(l.effect));
 const botHeld = (j) => ((j.parked && j.parked.reasons) || []).includes(BOT_HOLD);
+const offerHeld = (j) => Boolean((j.routedTried || {}).people_search) && (j.contactsStatus || {}).reason === 'the search was held (offer)';
 const stateNeedsCode = (raw) => DEAD_STATE_FIELDS.some((k) => raw && raw[k] !== undefined) || staleJobFields(raw);
 
 // The old field holds the person's own words as a free text, or as an object `{ answers: { <label>: <answer> } }`. "decline_all" is a choice kept as
@@ -264,6 +265,16 @@ export const ITEMS = [
           j.parked = rest.length ? { ...j.parked, reasons: rest } : null;
         }
       });
+      return null;
+    },
+  },
+  {
+    // An older version could not read the offer that a newer CLI answers with: it paid nothing and marked the job's hiring-manager search as tried.
+    // Only that reason proves that nothing was paid, so no other mark is cleared: a clear could pay for a second search.
+    id: 'offer_held_search', kind: 'code',
+    needed: ({ raw }) => jobsOf(raw).some(offerHeld),
+    run: () => {
+      updateState((s) => { for (const j of jobsOf(s).filter(offerHeld)) delete j.routedTried.people_search; });
       return null;
     },
   },

@@ -1463,7 +1463,7 @@ const commands = {
       return out({ routed: log, hints: Object.values(loadState().alsoWorked || {}).map((x) => ({ company: x.company, hints: x.hints })) });
     }
     if (sub === 'route') {
-      // The router's people search, in code, for the jobs asked (or every requested job). Held, never retried.
+      // The router's people search, in code, for the jobs asked (or every requested job).
       const gate = tenjinReady('contacts');
       if (gate) return out(gate, 4);
       const st = loadState();
