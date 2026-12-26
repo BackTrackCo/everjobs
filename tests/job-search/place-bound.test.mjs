@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
 
 // An answer about the right to work, sponsorship or citizenship depends on the job's place: it fills only its own job, and the writer
 // answers the next job from the person's note.
@@ -34,30 +34,36 @@ const field = (j) => store.loadState().jobs[j.key].sheet.fields.find((f) => f.la
 const asked = (r) => r.json.cards.flatMap((c) => c.questions.map((q, i) => ({ id: c.ids[i], text: q.question })));
 const profileFacts = () => JSON.parse(fs.readFileSync(path.join(dir(), 'profile.json'), 'utf8')).facts;
 
-test('the sponsorship question is asked for each job, its answer fills only that job, and it goes into the person\'s note', () => {
+// The writer's reply to one round: the sponsorship field is a work field, answered or left open (null) for each job.
+const writerSays = (answers) => {
+  const id = partId(home, { prompt: true });
+  const file = path.join(home, 'round.json');
+  const by = Object.entries(answers);
+  fs.writeFileSync(file, JSON.stringify({ map: Object.fromEntries(by.map(([key]) => [key, { [SPONSOR]: 'work' }])), answers: Object.fromEntries(by.map(([key, v]) => [key, { [SPONSOR]: v }])) }));
+  assert.equal(J('write-result', '--round', '--result', file, ...id).code, 0);
+};
+
+test('a form the person\'s words do not settle is asked for its job alone after the general question, and that answer joins the note', () => {
   reset({ places: ['Toronto', 'New York'] });
   const ca = prepared(1, 'Maple Placeholder', TORONTO);
   const us = prepared(2, 'Hudson Placeholder', NEW_YORK);
-  const r = J('ask', 'facts');
-  assert.equal(r.code, 0, r.stdout);
-  const qs = asked(r);
-  assert.equal(qs.length, 2, 'one question per job, never one answer for both');
-  const caQ = qs.find((q) => /Maple Placeholder asks, for its job in Toronto/.test(q.text));
-  assert.ok(caQ, 'each question names the company and the job\'s place');
-  assert.doesNotMatch(caQ.text, /Hudson/);
-  assert.equal(J('facts', 'answer', caQ.id, 'No').code, 0);
-  assert.deepEqual([field(ca).value, field(ca).tag], ['No', 'answer']);
-  assert.equal(store.loadState().jobs[ca.key].sheet.passed, true);
-  assert.equal(field(us), undefined, 'the US job is not filled with the Canada answer');
+  writerSays({ [ca.key]: null, [us.key]: null });
+  const general = asked(J('ask', 'facts'));
+  assert.deepEqual(general.map((q) => q.id), ['fact:work_status'], 'one question for both jobs');
+  assert.equal(J('facts', 'answer', 'fact:work_status', 'Canadian citizen, no US work permit').code, 0);
+  writerSays({ [ca.key]: 'No', [us.key]: null });
+  assert.deepEqual([field(ca).value, field(ca).tag], ['No', 'new_writing']);
+  const one = asked(J('ask', 'facts'));
+  assert.equal(one.length, 1);
+  assert.match(one[0].text, /Hudson Placeholder asks, for its Backend Engineer job in New York, NY\./, 'the page names the company, the job and its place');
+  assert.equal(J('facts', 'answer', one[0].id, 'Yes').code, 0);
+  assert.deepEqual([field(us).value, field(us).tag], ['Yes', 'answer']);
   assert.equal(profileFacts().requires_sponsorship, undefined, 'never one stored fact for every job');
-  assert.equal(profileFacts().work_status, `${SPONSOR} (Maple Placeholder, Toronto, ON): No`, 'the answer goes into the note, with its job and place, for the writer');
-  // a later Canada job is not filled from storage either: the writer answers it from the note
-  const ca2 = prepared(3, 'Cedar Placeholder', VANCOUVER);
-  assert.equal(field(ca2), undefined);
-  // the same answer given in chat for the US job also fills only that job and joins the note
-  assert.equal(J('answer', 'add', '--label', SPONSOR, '--value', 'Yes', '--key', us.key).code, 0);
-  assert.deepEqual([field(us).value, field(ca2)], ['Yes', undefined]);
-  assert.match(profileFacts().work_status, /\n.*\(Hudson Placeholder, New York, NY\): Yes$/);
+  assert.equal(profileFacts().work_status, `Canadian citizen, no US work permit\n${SPONSOR} (Hudson Placeholder, New York, NY): Yes`, 'the answer goes into the note, with its job and place, for the writer');
+  // the note changed, so the writer reads the other form again, and the US answer is never put on it
+  assert.equal(store.loadState().jobs[ca.key].needsWriting, true);
+  writerSays({ [ca.key]: 'No' });
+  assert.equal(field(ca).value, 'No');
 });
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {

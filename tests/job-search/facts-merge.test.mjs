@@ -19,9 +19,11 @@ const reset = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   J('profile', 'set', JSON.stringify({ eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test' }, ...profile }));
 };
+// The writer has read each of these fields: a field with no known source is mapped to none.
+const readBy = (questions) => fieldMapOf({ ...Object.fromEntries(questions.map((x) => [x.label, 'none'])), ...TEST_SOURCES });
 // A job prepared with this form: its sheet is built and checked, so the missing facts are on it.
 function prepared(n, company, questions, over = {}) {
-  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString(), ...over });
+  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString(), fieldMap: readBy(questions), ...over });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const file = path.join(home, `q${n}.json`);
   fs.writeFileSync(file, JSON.stringify([q('First Name'), q('Last Name'), q('Email'), ...questions]));

@@ -48,10 +48,11 @@ function runs(text) {
   return spans;
 }
 
-export function checkWriterDraft(text, { profile = {}, limit = null, samples = approvedSamples() } = {}) {
+// `said`: the person's own words for this one field, which may hold a number that nothing else does.
+export function checkWriterDraft(text, { profile = {}, limit = null, samples = approvedSamples(), said = null } = {}) {
   if (typeof text !== 'string') return ['expected plain text'];
   const problems = checkDraft(text, { limit, profile });
-  const facts = [profile.resumeText, ...Object.values(profile.facts || {})].filter(Boolean).join('\n');
+  const facts = [profile.resumeText, ...Object.values(profile.facts || {}), said].filter(Boolean).join('\n');
   const claimed = metrics(text);
   if (claimed.size) {
     const known = metrics(facts);

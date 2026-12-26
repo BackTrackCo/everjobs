@@ -35,7 +35,7 @@ async function jobOn(n, fields = FIELDS, answers = ANSWERS, facts = FACTS) {
   const form = await testForm(fields);
   open.push(form);
   const questions = fields.map((f) => ({ required: false, type: f.options ? 'multi_value_single_select' : 'input_text', options: [], ...f }));
-  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), questions, mappedAt: 'x', fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
+  const job = mkJob({ key: `https://jobs.site${n}.test/${n}`, ats: 'employer_site', company: `Co${n}`, status: 'prepared', fit: 95, mark: 'fit', placeFit: 'yes', placeFitFor: ['Berlin'], verifiedAt: new Date().toISOString(), questions, fieldMap: { email: { source: 'email' }, phone: { source: 'phone' }, bonus: { source: 'other_pay' }, location: { source: 'location' } } });
   job.employerPosting = { url: form.url, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
   const typed = fields.filter((f) => answers[f.id]).map((f) => ({ q: questionKey(f), field: f.id, how: 'typed', ...(answers[f.id].answer ? answers[f.id] : { answer: answers[f.id] }), type: f.options ? 'multi_value_single_select' : 'input_text', source: job.key, perJob: true }));
   job.sheet = sheets.buildSheet({ job, questions, profile: { facts }, answers: typed });
@@ -178,7 +178,7 @@ test('the form as the page script gives it: a required field with no text, no pi
   assert.deepEqual(blank({ resume: undefined }), [['resume', 'not read']]);
 });
 
-test('a question that comes up after the live check: a blank one that the form requires, or may require, is not sent, and the next live check asks for it; an optional one stays blank', async () => {
+test('a question that comes up after the live check: a blank one that the form requires, or may require, is not sent, and the next live check sends it to the writer; an optional one stays blank', async () => {
   const { form, job } = await jobOn(40);
   load([job]);
   J('batch', 'open');
@@ -199,8 +199,9 @@ test('a question that comes up after the live check: a blank one that the form r
   const t2 = await fillIn(h2);
   t2.add({ id: 'month', label: 'Which month can you start?', required: true });
   const again = runJobs(home, ['sheet', 'check', h2.key, '--live', '-', '--step', h2.step, '--tab', t2.id], { input: JSON.stringify(t2.live()) });
-  assert.equal(again.json.held, 'needs_facts', again.stdout);
-  assert.deepEqual(jobNow(job2).sheet.unanswered.map((u) => u.label), ['Which month can you start?']);
+  assert.equal(again.json.held, 'needs_writer', again.stdout);
+  assert.deepEqual(jobNow(job2).sheet.unmapped.map((u) => u.label), ['Which month can you start?']);
+  assert.equal(jobNow(job2).inFlight, null, 'the handout ends, so its place is free');
   assert.equal(form2.received.length, 0);
   J('batch', 'close');
   const { job: job3 } = await jobOn(42);

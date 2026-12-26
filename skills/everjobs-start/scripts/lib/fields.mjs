@@ -60,8 +60,8 @@ export function fieldOf(job, ref) {
   if (same.length > 1) throw new Error(`more than one field of this form is called "${ref}". Give the id of the one you mean: ${same.map((f) => `${f.id}${f.parent ? ` (after "${f.parent}")` : ''}`).join(', ')}`);
   return same[0] || null;
 }
-// A field found only on the live form joins the job's questions once the person answers it, so its id, and the answer kept under it, stay
-// with it when the form is read again.
+// A field that a sheet asks and the job's questions lack (a sheet an older version built) joins them once the person answers it, so its id,
+// and the answer kept under it, stay with it when the form is read again.
 export function keepField(job, f) {
   if (!(job.questions ||= []).some((q) => q.id === f.id)) job.questions.push({ id: f.id, label: f.label, required: f.required !== false, type: f.type, options: f.options || [] });
 }

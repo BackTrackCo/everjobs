@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -17,9 +17,9 @@ const reset = () => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); delete s.factGroups; delete s.factPlan; });
   J('profile', 'set', JSON.stringify({ eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test' } }));
 };
-// A prepared job with one open form question. The sheet is rebuilt from `questions` when the questions are asked.
+// A prepared job with one open form question, which the writer read and could not answer. The sheet is rebuilt when the questions are asked.
 function openJob(n, company, label, extra = {}) {
-  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString(), questions: [q('First Name'), q('Last Name'), q('Email'), q(label, extra)] });
+  const j = mkJob({ key: `https://boards.greenhouse.io/co${n}/jobs/${n}`, status: 'prepared', company, title: 'Engineer', verifiedAt: new Date().toISOString(), fieldMap: fieldMapOf({ [label]: 'none', ...TEST_SOURCES }), questions: withFieldIds([q('First Name'), q('Last Name'), q('Email'), q(label, extra)]), drafts: { [withFieldIds([q(label)])[0].id]: null } });
   j.sheet = { job: j.key, fields: [], unanswered: [{ label, why: 'no fact, earlier answer or checked draft', ask: true }], forbidden: [], unmapped: [], hash: `h${n}`, passed: false };
   store.updateState((s) => { s.jobs[j.key] = j; });
   return j;

@@ -80,8 +80,8 @@ test('1: sending automatically never agrees to terms a live check adds: the job 
 });
 
 test('1: with the terms permission, sending automatically agrees to terms a live check adds: the handout moves to the checked sheet', () => {
-  const a = job(4);
-  reset([a], profileOf({ autoAllow: ['terms'] }));
+  const a = job(4, { sheet: { hash: 'h4', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ id: 'email', label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
+  reset([a], profileOf({ autoAllow: ['terms'], facts: { email: 'a@b.test' } }));
   J('consent', 'record', 'unattended');
   testFormSeen(store);
   J('batch', 'open', '--unattended');

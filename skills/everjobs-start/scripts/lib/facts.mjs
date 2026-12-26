@@ -1,18 +1,19 @@
 import { questionKey } from './answers.mjs';
 import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
-import { WANTED_PAY, isBound, isWork } from './sheet.mjs';
+import { TOPIC_FACT, WANTED_PAY, isBound, placeText, sourceOf } from './sheet.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
 // question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
 // a referral, where the job was found) is never merged: each job asks its own, and the answer holds for that job only. So does a form's
-// option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay the person wants when their note gives
-// none: one general question, asked once, whose answer goes into the note (`ASKS`). The model never writes a fact
-// question list by hand.
+// option picked for a saved fact that is not one of them (`perJob`). The exceptions are asked once for every form (`ASKS`): the pay the
+// person wants when their note gives none, whose answer goes into the note, and work permission and the office when their words do not
+// settle a form, whose answer joins that topic's fact. The model never writes a fact question list by hand.
 const LIVE = ['shortlisted', 'prepared', 'apply_ready'];
 // A card (one question-tool call) holds 4 pages; the rest come in the next card, right after.
 export const CARD_PAGES = 4;
 const NAMES_SHOWN = 3;
+const isTopicFact = (key) => Object.values(TOPIC_FACT).includes(key);
 // A question that groups several forms names more of them: the person sees whom the answer covers.
 const MERGED_NAMES_SHOWN = 8;
 const DAY = 86400000;
@@ -26,19 +27,20 @@ export function collectFacts(state, { raw = false } = {}) {
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
       const form = (job.questions || []).find((x) => x.id === u.id) || {};
-      // the pay they want: one question for every form, so no job of its own and no form's options
-      const target = u.factKey === WANTED_PAY;
+      // the pay they want, work permission and the office: one question for every form, so no job of its own and no form's options
+      const topic = isTopicFact(u.factKey);
+      const target = u.factKey === WANTED_PAY || topic;
       const options = target ? [] : (form.options || u.options || []).filter(Boolean);
       // A question with the form's own fixed options is a fact to ask, known or not; free writing is the writer's job.
       if (!u.factKey && !u.live && !u.ask && !options.length) continue;
       const field = { ...form, id: u.id, label: u.label };
-      const work = isWork(job, field);
+      const work = target ? null : TOPIC_FACT[sourceOf(job, field)?.source]; // one job's page: the fact its answer joins
       const bound = !target && isBound(job, field);
       const id = `${u.factKey ? `fact:${u.factKey}` : `q:${questionKey(field)}`}${bound ? `@${job.key}` : ''}`;
       const g = groups.get(id) || { id, label: askedAs(field), factKey: u.factKey || null, ...(work ? { work } : {}), ...(bound ? { bound } : {}), ...(bound && u.about ? { about: u.about } : {}), jobs: [] };
       const parts = Array.isArray(form.parts) && form.parts.length ? form.parts : Array.isArray(u.parts) && u.parts.length ? u.parts : null;
       const at = [job.city, job.region].filter(Boolean).join(', ') || job.country || (job.remote ? 'Remote' : '');
-      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}) });
+      g.jobs.push({ key: job.key, company: job.company, title: job.title, at, field: u.id, label: u.label, ...(form.parent ? { parent: form.parent } : {}), type: form.type || u.type || 'input_text', options, required: form.required !== false, ...(bound || u.perJob ? { perJob: true } : {}), ...(parts ? { parts } : {}), ...(topic ? { place: placeText(job), about: u.about || null } : {}) });
       groups.set(id, g);
     }
   }
@@ -154,10 +156,10 @@ const asks = (jobs, shown) => `${namesOf(jobs, shown)} ask${companiesOf(jobs).le
 const eachJob = (jobs, f) => { const v = Object.fromEntries(jobs.map((j) => [j.key, f(j)])); const all = [...new Set(Object.values(v))]; return all.length === 1 ? all[0] : v; };
 
 // Each page's short name (the tab) and, for the facts every form asks the same way, the question in plain words.
-const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
+const HEADERS = { first_name: 'First name', last_name: 'Last name', full_name: 'Name', email: 'Email', phone: 'Phone', linkedin: 'LinkedIn', github: 'GitHub', website: 'Website', current_company: 'Company', location: 'Location', wanted_pay: 'Pay', work_status: 'Work permit', office: 'Office', current_title: 'Job title', school: 'School', start_date: 'Start date', notice_period: 'Notice', student_status: 'Student' };
 // The pay they want, asked once when the note gives none, at the first form that requires it. It names no job, and the answer goes into the
 // note as they say it.
-export const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', wanted_pay: 'What pay do you want, and in which currency? If a form requires pay, I\'ll follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I\'ll keep a private minimum private unless you ask me to share it.' };
+export const ASKS = { start_date: 'When can you start?', notice_period: 'How much notice do you need to give?', work_status: 'Where can you work without a visa or sponsorship, and where would you need one?', office: 'Which places could you work from an office in, how many days a week, and would you move for a job?', wanted_pay: 'What pay do you want, and in which currency? If a form requires pay, I\'ll follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I\'ll keep a private minimum private unless you ask me to share it.' };
 // Working now, from the resume: a role that runs to the present ("2022 - Present").
 export const workingNow = (resume = '', facts = {}) => Boolean(facts.current_company) || /\b(?:19|20)\d{2}\s*(?:-|\u2013|\u2014|to)\s*(?:present|current|now|today)\b/i.test(String(resume));
 
@@ -200,16 +202,19 @@ export function factPages(groups, opts = {}) {
     const typeHint = dated && !likelyAnswers(g, opts).length ? ` Give ${dated.parts ? partsPhrase(dated.parts) : 'a date'}.` : '';
     const header = g.factKey && HEADERS[g.factKey] ? HEADERS[g.factKey] : g.work ? clip(companiesOf(g.jobs)[0] || 'Work', 12) : (others += 1) > 1 ? `Question ${others}` : 'Question';
     const lead = (g.factKey && ASKS[g.factKey]) || (/[?.:!]$/.test(String(g.label).trim()) ? String(g.label).trim() : `${String(g.label).trim()}?`);
-    const who = g.factKey === WANTED_PAY ? '' : ` ${g.work ? `${namesOf(g.jobs)} asks${g.jobs[0].at ? `, for its job in ${g.jobs[0].at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
-    const whole = `${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${typeHint}`;
-    const question = g.factKey === WANTED_PAY ? whole : clip(whole, 280); // ours, never a form's long text
+    const one = (g.bound || g.work) && g.jobs.length === 1 ? g.jobs[0] : null; // a page for one job names it
+    const who = g.factKey === WANTED_PAY ? '' : ` ${one ? `${one.company} asks, for its ${one.title} job${one.at ? ` in ${one.at}` : ''}.` : asks(g.jobs, g.merged ? MERGED_NAMES_SHOWN : NAMES_SHOWN)}`;
+    // A topic's fact that is saved and did not settle these forms: the page says where the jobs are and what the writer found open.
+    const open = isTopicFact(g.factKey) && opts.facts?.[g.factKey] ? [`The jobs are in ${[...new Set(g.jobs.map((j) => j.place).filter(Boolean))].join('; ')}.`, ...new Set(g.jobs.map((j) => j.about && aboutLine(j.about)).filter(Boolean))].join(' ') : '';
+    const whole = `${lead}${who}${g.about ? ` ${aboutLine(g.about)}` : ''}${open ? ` ${open}` : ''}${typeHint}`;
+    const question = g.factKey === WANTED_PAY ? whole : clip(whole, isTopicFact(g.factKey) ? 600 : 280); // ours, never a form's long text
     const values = Object.fromEntries(answers.filter((a) => !a.skip && a.value !== null && a.value !== a.label).map((a) => [a.label, a.value]));
     const facts = Object.fromEntries(answers.filter((a) => a.fact !== undefined && a.fact !== a.value).map((a) => [a.label, a.fact]));
     pages.push({
       id: g.id,
       ...(g.merged ? { covers: companiesOf(g.jobs) } : {}),
       question: { header, question, multiSelect: false, options: answers.map((a) => ({ label: a.label, description: a.description })) },
-      plan: { label: g.label, factKey: g.factKey, ...(g.work ? { work: true } : {}), ...(g.merged ? { merged: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
+      plan: { label: g.label, factKey: g.factKey, ...(g.work ? { work: g.work } : {}), ...(g.merged ? { merged: true } : {}), jobs: g.jobs, ...(Object.keys(values).length ? { values } : {}), ...(Object.keys(facts).length ? { facts } : {}), ...(answers.some((a) => a.skip) ? { skipLabel: answers.find((a) => a.skip).label } : {}), ...(answers.some((a) => a.value === null && !a.skip) ? { laterLabel: 'Not now' } : {}) },
     });
   }
   return pages;

@@ -13,7 +13,7 @@ import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers } from './answers.mjs';
+import { answersFile, loadAnswers, questionKey, withWorkNote } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
@@ -137,7 +137,7 @@ function rebuildForm(s, j, profile, answers) {
   if (!j.sheet) return;
   const filled = said(j.sheet);
   j.sheet = { ...buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} }), passed: false };
-  if (j.status !== 'shortlisted' || j.sheet.payAgain) checkJobSheet(j, null, profile);
+  if (j.status !== 'shortlisted' || j.sheet.writerAgain) checkJobSheet(j, null, profile);
   if (said(j.sheet) !== filled) j.fillReady = null;
 }
 
@@ -315,6 +315,10 @@ export const ITEMS = [
       const store = readJson(answersFile(), { entries: [] });
       const bad = new Set(reusedWork(store));
       if (!bad.size) return null;
+      // The person's words are kept where the job they were given on is still known: they join work_status with that job and place.
+      const { jobs } = loadState();
+      const known = [...bad].filter((e) => jobs[e.source]);
+      if (known.length) saveProfile((cur) => known.reduce((p, e) => withWorkNote(p, jobs[e.source], (jobs[e.source].questions || []).find((q) => questionKey(q) === e.q)?.label || e.q, e.answer), cur));
       writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !bad.has(e)) });
       return `I removed ${bad.size} saved ${bad.size === 1 ? 'answer' : 'answers'} about the right to work or a visa that were reused across jobs; each job gets its own answer now.`;
     },

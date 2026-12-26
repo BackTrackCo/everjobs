@@ -2,6 +2,7 @@ import { eeoTextOf, readProfile } from './profile.mjs';
 import { updateState } from './store.mjs';
 import { unpark } from './work.mjs';
 import { syncReferralState } from './prepare.mjs';
+import { TOPIC_FACT } from './sheet.mjs';
 
 // A held job goes back in the queue in the next round after its question is answered:
 // needs_facts when every missing fact is now in the profile, eeo_missing when the EEO choice is made,
@@ -13,7 +14,9 @@ export function resumeHeld() {
     for (const j of Object.values(s.jobs)) {
       if (!j.parked) continue;
       const r = j.parked.reasons;
-      if (r.length === 1 && r[0] === 'needs_facts' && (j.missingFacts || []).every((k) => (profile.facts || {})[k] !== undefined && profile.facts[k] !== '')) {
+      // A work or office fact can be saved and still not settle this form: such a job waits until its sheet is built again.
+      const open = (k) => Object.values(TOPIC_FACT).includes(k) && (j.sheet?.unanswered || []).some((u) => u.factKey === k);
+      if (r.length === 1 && r[0] === 'needs_facts' && (j.missingFacts || []).every((k) => (profile.facts || {})[k] !== undefined && profile.facts[k] !== '' && !open(k))) {
         unpark(j);
         j.missingFacts = [];
         n++;

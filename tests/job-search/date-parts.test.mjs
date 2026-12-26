@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIX, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { FIX, mkJob, runJobs, tmpHome, withFieldIds } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -125,8 +125,9 @@ test('a required date field read live with parts is asked as a date, carrying it
   reset();
   const j = job(4);
   store.updateState((s) => { s.jobs[j.key] = j; });
-  J('sheet', 'build', j.key, '--questions', file([LIVE[0]]));
-  const r = J('sheet', 'check', j.key, '--live', file(LIVE));
+  const [email, date] = withFieldIds(LIVE); // the form's own ids, which the job's map names
+  J('sheet', 'build', j.key, '--questions', file([email]));
+  const r = J('sheet', 'check', j.key, '--live', file([email, date]));
   assert.equal(r.code, 4, r.stdout);
   const u = store.loadState().jobs[j.key].sheet.unanswered.find((x) => /start a new role/.test(x.label));
   assert.equal(u.type, 'date');

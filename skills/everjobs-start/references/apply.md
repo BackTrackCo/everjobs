@@ -30,7 +30,7 @@ Apply only on the page that `J apply next` hands out, off the deny list of gate 
 ## A complete sheet before any fill
 
 The person may answer from their phone and cannot touch Chrome, so every required field has an answer before any fill.
-- **Unknown required field:** a required live field that the sheet lacks is added by `J sheet check --live`, which holds the job as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2. Two fields with one name and no id on the page hold as `same_label`: nobody can tell which answer goes where, so the person applies there themselves.
+- **Unknown required field:** when the live form requires a field the sheet lacks, `J sheet check --live` takes the live form's questions. A field the writer has not read holds as `needs_writer`: ask nobody, and the main session runs `J write-prompt --round`. A legal, AI use or demographic field holds as `needs_facts`; follow its `next`. In an open batch `J answer add` is refused: let the other handed-out jobs finish, run `J batch close`, then save the answer. Ask a fact the sheet already lacks with `J ask facts` (questions.md). A required field found only while filling follows gate 2. Two fields with one name and no id on the page hold as `same_label`: nobody can tell which answer goes where, so the person applies there themselves.
 - **Optional fields:** the sheet already holds each optional field it can fill. The rest stay empty.
 
 ## The browser helper
