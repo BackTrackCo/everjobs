@@ -86,7 +86,7 @@ test('a low score that was left comes back when a want changes, and stays left w
 
 test('an answer saved before the reader read the person\'s words for sending is read again before anything goes out or is asked: an update never carries it over', () => {
   // the released version hashed the person block without `applying`, and had no action
-  const { applying, location, ...person } = wants.reviewPerson(profile());
+  const person = { role: null, roleWords: [], remote: false, freelance: 'off', places: ['Berlin'], resumeStart: null };
   const released = sha(canonical({ note: 0, person })).slice(0, 12);
   const jobs = [released, undefined].map((wantsFor) => ({ ...reviewed({ action: undefined }), wantsFor }));
   reset(...jobs);
@@ -101,7 +101,7 @@ test('an answer saved before the reader read the person\'s words for sending is 
   assert.match(report, /being read again/);
 });
 
-test('the version is the hash of the person block the review is shown: freelance, role words and the resume start are in it', () => {
+test('a change of what they want, where they live or the resume sends the jobs back to be read; an answer on a form does not', () => {
   reset();
   const job = { ...reviewed(), wantsFor: wants.wantsVersion(profile()) };
   const stale = (p) => wants.wantsStale(job, wants.wantsVersion(profile(p)));
@@ -110,14 +110,16 @@ test('the version is the hash of the person block the review is shown: freelance
   assert.equal(stale({ resumeText: 'A different resume.' }), true);
   assert.equal(stale({ freelance: 'off' }), true, 'they said no: before, they had said nothing');
   assert.equal(stale({ facts: { ...(profile().facts || {}), location: 'Halifax, Canada' } }), true, 'where they live');
+  assert.equal(stale({ facts: { ...(profile().facts || {}), phone: '+1 416 555 0100', work_status: 'Do you need a visa? (Acme, Toronto): No' } }), false, 'what a form asked them');
   assert.equal(stale({ applyMode: 'attended' }), true, 'sending on their own turned off or on: a doubt is prepared in one and only shown in the other');
-  // `J review show` hands out the very block the version hashes
+  // `J review show` hands out that block, the facts as they are saved
   J('start', 'status'); // upkeep first: it changes the mode of this fixture, which has no consent
   const j = mkJob({ status: 'new', hash: 'h9' });
   store.updateState((s) => { s.jobs[j.key] = j; });
   const shown = J('review', 'show', j.key);
   const file = JSON.parse(fs.readFileSync(shown.json.file, 'utf8'));
   assert.deepEqual(file.person, wants.reviewPerson(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8'))));
+  assert.doesNotMatch(JSON.stringify(file), /demographic/, 'their voluntary demographic answers stay out');
 });
 
 test('an automatic email waits for a review when the verdict is stale', async () => {

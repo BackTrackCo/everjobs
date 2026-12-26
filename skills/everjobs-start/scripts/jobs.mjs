@@ -773,10 +773,11 @@ const commands = {
     if (unknown.length === keys.length) return out({ error: `unknown job: ${unknown.join(', ')}` }, 2);
     if (unknown.length) keys = keys.filter((k) => !unknown.includes(k));
     keys = [...new Set(keys)];
-    const resume = String(profile.resumeText || '').trim();
+    const person = reviewPerson(profile);
+    const inLines = (v) => (typeof v === 'string' && v.length > REVIEW_LINE ? v.split('\n').flatMap(wrapText) : v);
     const head = {
       note: loadPrefs().note,
-      person: reviewPerson(profile),
+      person: { ...person, facts: Object.fromEntries(Object.entries(person.facts).map(([k, v]) => [k, inLines(v)])), resume: inLines(person.resume) },
     };
     const now = Date.now();
     const wv = wantsVersion(profile);

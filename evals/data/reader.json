@@ -3,7 +3,9 @@
     "facts": {
       "first_name": "Riley",
       "last_name": "Chan",
-      "email": "riley.chan@example.test"
+      "email": "riley.chan@example.test",
+      "location": "Toronto, Canada",
+      "work_status": "Citizen of Canada and the United States"
     },
     "search": {
       "role": "backend engineer",
