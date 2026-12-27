@@ -72,7 +72,7 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
 test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
   const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
   assert.doesNotMatch(src, /routed search \(J route|Run routed searches \(J route/);
-  assert.match(src, /plan the search round \(J search facts\)/);
+  assert.match(src, /Plan the search round \(J search facts\)/);
 });
 
 // ---- A3 and B2: the facts, the backlog -------------------------------------------------------------------------
