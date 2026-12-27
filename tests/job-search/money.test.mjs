@@ -968,7 +968,7 @@ test('a per-call limit below what a writer round needs is named in the same ask,
   limitStub(need + 5, 0.1);
   const t = J('tenjin').json;
   assert.equal(t.kind, 'limit');
-  assert.match(t.question.questions[0].question, /^Your limit for one call is \$0\.1 and a writer round needs about \$1\. Raise the limit for one call\?$/);
+  assert.match(t.question.questions[0].question, /^Your limit for one call is \$0\.1 and a writing call needs about \$1\. Raise the limit for one call\?$/);
   assert.deepEqual(t.install.commands, ['tenjin config set maxAutoSpend 1']);
   // both low: one question, two commands
   limitStub(1, 0.1);
@@ -1130,7 +1130,7 @@ test('each job count and contact count option is priced from the numbers in its 
     for (const o of J(...args).json.questions[0].options) assert.equal(onCard(o), monthWith(store.loadState(), readProfile(), ovl.loadOverlay(), effect, read(o.label)), o.label);
   };
   priced(['ask', 'plan', '--part', 'positions'], 'period_max', (label) => {
-    const n = /^(\d+) now, (\d+) each round$/.exec(label);
+    const n = /^(\d+) now, (\d+) each search$/.exec(label);
     return n ? { catchUp: Number(n[1]), perRound: Number(n[2]) } : 'none';
   });
   priced(['ask', 'contacts'], 'contact_count', (label) => { const n = /^(\d+) jobs/.exec(label); return n ? Number(n[1]) : 'all'; });
@@ -1145,7 +1145,7 @@ test('a count changed in graph.json moves its option name, its price and the def
   Object.assign(search.recommended, { first: 60, perRound: 15 });
   Object.assign(contacts, { recommended: 7, larger: 14 });
   try {
-    assert.equal(qs.startQuestions().questions[2].options[0].label, '60 now, 15 each round');
+    assert.equal(qs.startQuestions().questions[2].options[0].label, '60 now, 15 each search');
     assert.deepEqual(qs.contactsCountQuestion().questions[0].options.slice(0, 2).map((o) => o.label), ['7 jobs (Recommended)', '14 jobs']);
     assert.ok(prices1('positions')[0] > before.positions[0], 'the price of the default job count follows');
     assert.ok(prices1('contacts')[0] > before.contacts[0] && prices1('contacts')[1] > before.contacts[1], 'the prices of both contact counts follow');

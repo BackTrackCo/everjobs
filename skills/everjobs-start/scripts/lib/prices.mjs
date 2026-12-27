@@ -28,7 +28,7 @@ export const contactsWithLookupCents = () => (tenths(price('people_search')) + t
 
 export function paceText(frequency = 'daily') {
   const again = intervalWords(frequency);
-  return `Each paid search costs about ${searchText()}. A search round happens ${again}, and the number of paid searches in it depends on how many jobs you need`;
+  return `Each paid search costs about ${searchText()}. A search runs ${again}, and the number of paid searches in it depends on how many jobs you need`;
 }
 
 // The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).

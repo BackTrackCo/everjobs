@@ -16,6 +16,7 @@ const schedule = await import(`${S}schedule.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const round = await import(`${S}round.mjs`);
 const sets = await import(`${S}sets.mjs`);
+const searchstate = await import(`${S}searchstate.mjs`);
 
 const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const J = (...a) => runJobs(home, a);
@@ -121,6 +122,36 @@ test('the number of a round holds what is planned: 5 with none given, all with a
   assert.equal(J('search', 'round', '--done', '--take', 'all').code, 0);
   store.updateState((s) => { (s.claims ||= {})['search|search_due'] = { at: new Date().toISOString() }; });
   assert.equal(planned(), 12, 'saved jobs go on while the next search is out');
+});
+
+test('a number is for the day: a later search adds what it gives, and 0 holds back nothing that an earlier one brought', () => {
+  reset({}, Array.from({ length: 12 }, (_, i) => fit(i)));
+  const planned = () => work.plannedJobs(store.loadState(), profile(), { rules: [], lessons: [] }).length;
+  const facts = () => J('search', 'facts').json.pace;
+  const woke = () => searchstate.scheduleFacts(store.loadState(), profile(), { rules: [] }, Date.now());
+  assert.equal(facts().takenToday, 0);
+  assert.equal(J('search', 'round', '--done', '--take', '5').code, 0);
+  assert.deepEqual([facts().takenToday, facts().lastRoundTake, planned()], [5, 5, 5]);
+  // nothing is left of the day's number: the second search gives 0, and the first five stay
+  assert.equal(J('search', 'round', '--done', '--take', '0').code, 0);
+  assert.deepEqual([facts().takenToday, facts().lastRoundTake, planned()], [5, 0, 5]);
+  assert.equal(woke().takenToday, 5);
+  // "show me 10 more" raises what the latest search gave
+  assert.equal(J('search', 'round', '--take', '10').code, 0);
+  assert.equal(planned(), 12);
+  assert.equal(facts().takenToday, 15);
+  assert.equal(J('search', 'round', '--done', '--take', 'all').code, 0);
+  assert.equal(facts().takenToday, 'all');
+  // a later number replaces an earlier 'all'
+  assert.equal(J('search', 'round', '--done', '--take', '0').code, 0);
+  assert.equal(round.roundTake(store.loadState(), { rules: [] }).number, 15);
+});
+
+test('a number counts for its own day: the next day starts from none', () => {
+  const state = { search: { rounds: [{ at: new Date(NOW - DAY).toISOString(), take: 5 }, { at: new Date(NOW).toISOString(), take: 5 }, { at: new Date(NOW + HOUR).toISOString(), take: 2 }] } };
+  assert.deepEqual(round.roundTake(state, { rules: [] }, NOW + 2 * HOUR), { number: 7, since: schedule.dayStart(NOW) });
+  assert.equal(round.takenToday(state, NOW + 2 * HOUR), 7);
+  assert.equal(round.takenToday(state, NOW + DAY), 0);
 });
 
 test('J wake: a time ahead is saved as the next search, a past one is refused, none needs no task', () => {

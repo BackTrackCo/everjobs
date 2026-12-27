@@ -294,7 +294,7 @@ test('J route --page pays only for a job whose lookup is due, and a router that 
 test('59: the price of a paid search is the range of the four search tools, with no count of searches', () => {
   assert.deepEqual(prices.searchRange(), [0.2, 0.4]);
   assert.equal(prices.searchText(), '0.2¢ to 0.4¢');
-  assert.match(prices.paceText('weekly'), /Each paid search costs about 0\.2¢ to 0\.4¢\. A search round happens once a week/);
+  assert.match(prices.paceText('weekly'), /Each paid search costs about 0\.2¢ to 0\.4¢\. A search runs once a week/);
   assert.equal(prices.searchCostCents([{ tool: 'exa-search', paid: true }, { tool: 'anyapi-x-search', paid: true }, { tool: 'exa-search', paid: false }]), 0.6, 'only the searches that were paid count');
   const g = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8'));
   assert.equal(JSON.stringify(g).includes('variantsPerRound'), false);

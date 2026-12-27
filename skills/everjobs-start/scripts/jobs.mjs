@@ -76,7 +76,7 @@ function loopStatus(st, missing = [], now = Date.now()) {
     return { running: next !== 'none', state: next === 'none' ? 'none_planned' : 'alarm_set', next, ...(search ? { search } : {}), why, detail };
   }
   if (missing.length) return { running: false, state: 'setup_incomplete', detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
-  return { running: false, state: 'stopped', detail: 'Loop is not running: no alarm is set (end the round with J wake, or run manual rounds / set up a recurring schedule).' };
+  return { running: false, state: 'stopped', detail: 'Loop is not running: no alarm is set (set it with J wake, or search by hand / set up a recurring schedule).' };
 }
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
@@ -497,7 +497,7 @@ function featureSwitch(feature, sub) {
       dropFeature(s, feature);
       return feature === 'contacts' ? stopWeeklyContacts(s) : {};
     });
-    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay', writing: 'Opus writes from the next round; the budget stays as it is' }[feature];
+    const next = { sources: 'the search keeps its free paths and skips the application page lookup; the budget stays as it is', contacts: 'no more weekly hiring managers; the count and the budget stay', writing: 'Opus writes from now on; the budget stays as it is' }[feature];
     return out({ ...res, feature, on: false, next });
   }
   if (sub === 'on') {
@@ -2223,7 +2223,7 @@ const commands = {
       return out({ results: printed, ...(recovered.length ? { recovered } : {}), ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
     }
     if (sub === 'round') {
-      const ROUND_USAGE = 'search round --done --take <n|all> [--at-once <n>] [--waves <n>]: the waves of this round are done, and it brings the best <n> new jobs (5 when the person said nothing about a number, all for as many as possible). Without --done, --take or --at-once changes the latest round';
+      const ROUND_USAGE = 'search round --done --take <n|all> [--at-once <n>] [--waves <n>]: the waves of this round are done, and it brings the best <n> new jobs (5 a day when the person said nothing about a number, so a later search of the day gives only what is left; all for as many as possible). Without --done, --take or --at-once changes the latest round';
       const max = graph().search.harness.subagentsAtOnce;
       const take = flags.take === undefined ? undefined : flags.take === 'all' ? 'all' : /^\d+$/.test(String(flags.take)) ? Number(flags.take) : null;
       const atOnce = flags['at-once'] === undefined ? null : Number(flags['at-once']);
@@ -2318,7 +2318,7 @@ const commands = {
     if (perRoundFlag !== undefined || flags['catch-up'] !== undefined) {
       const perRound = perRoundFlag === undefined ? 'none' : coerce(perRoundFlag);
       const catchUp = flags['catch-up'] === undefined ? null : coerce(flags['catch-up']);
-      positions = `${catchUp === null ? '' : `${catchUp} now, `}${perRound === 'none' ? 'no limit for each round' : `${perRound} each round`}`;
+      positions = `${catchUp === null ? '' : `${catchUp} now, `}${perRound === 'none' ? 'no limit for each search' : `${perRound} each search`}`;
       addRule({ effect: 'period_max', value: { catchUp, perRound, at: new Date().toISOString() }, words: String(flags.words || `positions: ${positions}`) });
     } else if (flags['no-limit'] === true) {
       // "As many as possible": an explicit rule with no number, so the search is sized by what the sources hold (a skipped question records nothing).
@@ -2328,7 +2328,7 @@ const commands = {
       positions = 'skip'; // no number named: nothing is saved, and the round brings the recommended number
     } else {
       positions = String(flags.positions);
-      addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per round: ${positions}`) });
+      addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per search: ${positions}`) });
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';

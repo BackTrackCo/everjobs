@@ -15,7 +15,7 @@ const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
 const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
 const rec = graph().search.recommended;
-const sizes = [rec, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each round`);
+const sizes = [rec, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each search`);
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
@@ -261,7 +261,7 @@ test('the positions question has four options, each with its numbers; As many as
   assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
   const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
   assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  [rec, ...graph().search.larger].forEach((n, i) => assert.match(opts[i].description, new RegExp(`\\b${n.first} jobs.*\\b${n.perRound} new jobs in each round`)));
+  [rec, ...graph().search.larger].forEach((n, i) => assert.match(opts[i].description, new RegExp(`\\b${n.first} jobs.*\\b${n.perRound} new jobs in each search`)));
   assert.equal(opts[3].label, 'As many as possible');
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -271,9 +271,9 @@ test('the positions question has four options, each with its numbers; As many as
   assert.deepEqual(runJobs(home, ['rules']).json.map((x) => [x.effect, x.value]), [['period_max', 'none']], 'As many as possible records an explicit rule with no number');
   assert.equal(ap.personLimit(ov.loadOverlay()), null);
   const big = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-round', '20']);
-  assert.equal(big.json.recorded.positions, '100 now, 20 each round');
+  assert.equal(big.json.recorded.positions, '100 now, 20 each search');
   const older = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-day', '20']);
-  assert.equal(older.json.recorded.positions, '100 now, 20 each round', '--per-day is the older name of the same number');
+  assert.equal(older.json.recorded.positions, '100 now, 20 each search', '--per-day is the older name of the same number');
 });
 
 test('a count changed in graph.json moves the numbers in the positions descriptions', () => {

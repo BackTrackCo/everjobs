@@ -208,7 +208,7 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
   const parts = [];
   const commands = [];
   if (budgetLow) { parts.push(`your daily Tenjin limit is $${live} and these features need about $${needBudget}`); commands.push(budgetCommand(needBudget)); }
-  if (callLow) { parts.push(`your limit for one call is $${livePerCall} and a writer round needs about $${needCall}`); commands.push(perCallCommand(needCall)); }
+  if (callLow) { parts.push(`your limit for one call is $${livePerCall} and a writing call needs about $${needCall}`); commands.push(perCallCommand(needCall)); }
   const what = budgetLow && callLow ? 'both limits' : budgetLow ? 'the daily limit' : 'the limit for one call';
   const text = parts.join(', and ');
   const limited = { budget: budgetLow ? { from: live, usd: needBudget } : null, perCall: callLow ? { from: livePerCall, usd: needCall } : null };
@@ -349,7 +349,7 @@ export function moneyLines(state, profile, overlay, now = Date.now()) {
   if (m.limited && (m.limited.budget || m.limited.perCall)) {
     const b = m.limited.budget;
     const c = m.limited.perCall;
-    lines.push(`Your Tenjin limit held some paid work back: ${[b && `the daily limit is $${b.from} and these features need about $${b.usd}`, c && `the limit for one call is $${c.from} and a writer round needs about $${c.usd}`].filter(Boolean).join(', and ')}. Ask me to raise it any time.`);
+    lines.push(`Your Tenjin limit held some paid work back: ${[b && `the daily limit is $${b.from} and these features need about $${b.usd}`, c && `the limit for one call is $${c.from} and a writing call needs about $${c.usd}`].filter(Boolean).join(', and ')}. Ask me to raise it any time.`);
   }
   const p = proofOf(state, now);
   if (p.searches > 0 && p.fit > 0) lines.push(`${p.only} of your ${p.fit} fit jobs were found only by Tenjin's searches, for ${fmt(Math.round(p.cents * 10) / 10)}.`);
@@ -385,7 +385,7 @@ export const FALLBACK_REASONS = {
   parse: 'the writer\'s answer could not be read',
   other: 'the writer did not finish',
 };
-export const fallbackLine = (cause) => `Opus wrote this round's answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
+export const fallbackLine = (cause) => `Opus wrote these answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
 // The lines of the rounds that Opus wrote as a fallback and no report showed yet.
 export const writingLines = (state) => [...new Set(((state.writing || {}).rounds || []).filter((r) => r.fallback && !r.reported).map((r) => fallbackLine(r.fallback)))];
 export function markWritingLines(state, text) {

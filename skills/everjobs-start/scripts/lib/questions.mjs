@@ -60,21 +60,21 @@ export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSen
 
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
   const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
-  const sized = (n) => `${n.first} now, ${n.perRound} each round`;
+  const sized = (n) => `${n.first} now, ${n.perRound} each search`;
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
       q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
         { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
-        { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
-        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of new jobs. Without Tenjin, about twice the Haiku usage of a daily search.' },
-        { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
+        { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search brings its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
+        { label: 'Twice a day', description: 'Two searches a day, each with its own number of new jobs. Without Tenjin, about twice the Haiku usage of a daily search.' },
+        { label: 'Once a week', description: 'One search a week, for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
       ]),
-      q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks on the first round, then up to ${usual.perRound} new jobs in each round after.` },
-        { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks on the first round, then up to ${more.perRound} new jobs in each round after.` },
-        { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks on the first round, then up to ${most.perRound} new jobs in each round after.` },
-        { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
+      q('Positions', 'How many new jobs should I make ready in each search?', [
+        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks in the first search, then up to ${usual.perRound} new jobs in each search after.` },
+        { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks in the first search, then up to ${more.perRound} new jobs in each search after.` },
+        { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks in the first search, then up to ${most.perRound} new jobs in each search after.` },
+        { label: 'As many as possible', description: 'Every job that fits, in every search, with no number set. Tenjin\'s daily limit stays as the guard.' },
       ]),
       q('Where', 'Where do you prefer to apply?', [
         { label: 'Employer\'s site (Recommended)', description: 'I apply on the employer\'s own application page where I can, in the way you chose.' },
@@ -108,9 +108,9 @@ const positionsWords = (rule) => {
   if (v === 'none') return 'as many as possible, with no number set';
   if (v && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay; // the same fallback as the code that runs the rule (apply.mjs)
-    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
+    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each search`;
   }
-  return `up to ${v} in each round`;
+  return `up to ${v} in each search`;
 };
 const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) => r.effect === 'period_max') || null;
 // How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
@@ -166,7 +166,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: up to ${rec.perRound} in each round`,
+    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: up to ${rec.perRound} a day`,
     ...(most ? [`Most: ${most.max} a ${most.per === 'interval' ? 'search interval' : most.per}, from the number you gave for each search`] : []),
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
@@ -254,7 +254,7 @@ export function contactsCountQuestion() {
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
     { label: `${graph().contacts.recommended} jobs (Recommended)`, description: `The ${graph().contacts.recommended} best-fitting jobs each week. ${cost}` },
     { label: `${graph().contacts.larger} jobs`, description: `The ${graph().contacts.larger} best-fitting jobs each week, about twice the work and router price. ${cost}` },
-    { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
+    { label: 'Every job that passed review', description: `Contacts for each job that passed review, the most work. ${cost}` },
   ])] };
 }
 
@@ -386,7 +386,7 @@ export function emailBatchQuestion(all, group = null) {
 export function emailModeQuestion() {
   return { questions: [q('Email', 'How should intro emails to published addresses go out?', [
     { label: 'Ask me each batch (Recommended)', description: 'You see each batch of drafts and tick the ones to send.' },
-    { label: 'Send without asking, within my rules', description: 'Sends in the round with no yes, only to published addresses, once per address; revoke any time.' },
+    { label: 'Send without asking, within my rules', description: 'Sends with no yes, only to published addresses, once per address; revoke any time.' },
   ])] };
 }
 

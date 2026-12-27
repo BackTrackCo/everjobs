@@ -81,13 +81,13 @@ test('a number for each search is a most for a day or a week, with each interval
   assert.throws(() => ov.addRule({ effect: 'period_max', value: { catchUp: null, perRound: 'many' }, words: 'x' }));
 });
 
-test('the positions question and the saved plan say "each round", never "a day"', () => {
+test('the positions question says "each search", and the saved plan says the default for a day', () => {
   const pq = q.startQuestions().questions[2];
-  assert.match(pq.question, /each round/);
+  assert.match(pq.question, /each search/);
   assert.doesNotMatch(JSON.stringify(pq), /\d+ daily|a day|per day/);
   const plan = q.savedPlanFacts(profile, empty);
-  assert.match(JSON.stringify(plan), new RegExp(`up to ${gmod.graph().search.recommended.perRound} in each round`));
-  assert.doesNotMatch(JSON.stringify(plan), /a day\b/);
+  assert.match(JSON.stringify(plan), new RegExp(`up to ${gmod.graph().search.recommended.perRound} a day`));
+  assert.doesNotMatch(JSON.stringify([pq, plan]), /\brounds?\b/);
 });
 
 // ---- the month estimate -------------------------------------------------------------------
@@ -254,7 +254,7 @@ test('busiestDay and monthlyEstimate share one model of the first round: the sam
 test('a legacy positions rule with perDay shows its number in the plan, not "undefined"', () => {
   const overlay = { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 50, perDay: 7 }, words: 'old', date: '2026-11-01' }], lessons: [] };
   const lines = q.savedPlanFacts({ search: { role: 'engineer', place: 'Berlin' } }, overlay).join('\n');
-  assert.match(lines, /50 jobs now, then up to 7 in each round/);
+  assert.match(lines, /50 jobs now, then up to 7 in each search/);
   assert.doesNotMatch(lines, /undefined/);
 });
 
@@ -273,7 +273,7 @@ test('start status with a saved plan prints the plan lines from what was saved, 
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
   assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
   assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
-  assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
+  assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each search/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
   assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
