@@ -5,12 +5,15 @@ import { findTenjin } from './tenjin.mjs';
 import { ensureDir, rootDir, stateDir } from './paths.mjs';
 import { SUPPLIERS, pickSupplier, pickTool } from './suppliers/index.mjs';
 import { graph } from './graph.mjs';
+import { loadState, updateState } from './store.mjs';
+import { loadOverlay } from './overlay.mjs';
+import { amountWords, markHeld, needSpend, noteSpend, overAmount } from './spend.mjs';
 import { kindOf, readResult, loopVars, specInput, fitsSpec, fillFromSpec } from './reader.mjs';
 
 // The one file that spawns `tenjin mcp`: a small JSON-RPC client over stdio, no dependency. Each need goes to the
 // router's own `request` tool in two steps: the need as text (the answer is a spec that names a supplier), then the
-// run with `{id, input}`. The router picks the seller and applies the person's limits and needs_approval; the skill
-// adds no money rule. Only a `fulfilled` envelope delivers; every other status holds that search with its reason.
+// run with `{id, input}`. The router picks the seller and applies the person's Tenjin limits and needs_approval; the
+// skill holds only the amounts the person said (spend.mjs). Only a `fulfilled` envelope delivers; every other status holds that search with its reason.
 // shutdown: `tenjin mcp` starts a routing top-up each time and, once stdin closes, waits up to 30 s for a deposit in flight to settle;
 // killing it earlier would cut that deposit off. collect and poll: a paid answer that is still running is asked for, free, until it settles.
 export const TIMEOUTS = { initialize: 30_000, query: 30_000, run: 120_000, shutdown: 35_000, collect: 60_000, poll: 3_000, contentionRetry: 2_000 };
@@ -222,7 +225,21 @@ const isUnpaidContention = (spec) => spec && spec.status === 'native' && /anothe
 
 // Runs one need. Returns {ok, status, ingest, cost, reason}. Never sends a paid run twice; never retries step 2.
 // `prePay` is true on a held result when the run request was never sent: nothing was paid, so the need may run again at once.
+// The person's own amounts are held here, before anything is sent: a routed need pays its fee at the first step.
+export const OVER_AMOUNT = 'over_amount';
 export async function runNeed(client, need, opts = {}) {
+  const price = needSpend(need);
+  const over = overAmount(loadState(), loadOverlay(), price.kind, price.cents);
+  if (over) {
+    updateState((s) => markHeld(s, over));
+    return { ...held(need, OVER_AMOUNT, `it would go over the person's amount (${amountWords(over)}); not sent, nothing paid, a later run can take it`), unpaid: true, prePay: true };
+  }
+  const r = await sendNeed(client, need, opts);
+  // a paid answer is never lost over its own bookkeeping
+  if (!r.prePay && !r.unpaid && !r.empty) { try { updateState((s) => noteSpend(s, price.kind, price.cents)); } catch {} }
+  return r;
+}
+async function sendNeed(client, need, opts) {
   const sent = { yes: false };
   const r = await runNeedOnce(client, need, opts, sent);
   return !r.ok && !sent.yes ? { ...r, prePay: true } : r;
@@ -347,7 +364,7 @@ const isUnpaid = (env) => {
 const is429 = (text) => /\b429\b|too many requests/i.test(String(text || ''));
 async function again(client, need, save) {
   await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));
-  return runNeed(client, { ...need, retried: true }, { save });
+  return sendNeed(client, { ...need, retried: true }, { save });
 }
 const held = (need, status, reason, env) => ({ ok: false, status, reason: status === 'running' && env && env.job ? `${reason} (job ${env.job}: check it with tenjin, it is already paid)` : reason, need: need.kind, jobId: env && env.job, cost: null });
 

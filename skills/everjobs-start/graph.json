@@ -172,7 +172,8 @@
     "fill_only",
     "referral_delay_days",
     "events_window_days",
-    "ai_use"
+    "ai_use",
+    "spend_max"
   ],
   "lessonEffects": [
     "company_attended",

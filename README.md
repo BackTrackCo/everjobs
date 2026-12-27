@@ -27,7 +27,7 @@ You can change your preferences in chat at any time.
 
 > Look for remote backend roles in Canada. Skip management positions. Show me up to five new matches a day and ask before applying.
 
-By default, everjobs searches each day and brings you the 5 jobs that fit best. Say it in your own words to change that, for example “as many as possible”, “only on weekdays” or “use at most half of my weekly Claude limit”. Searches run while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
+By default, everjobs searches each day and brings you the 5 jobs that fit best. Say it in your own words to change that, for example “as many as possible”, “only on weekdays”, “use at most half of my weekly Claude limit” or “only spend $2 a month on paid searches”. Searches run while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
 
 ## What you can do
 

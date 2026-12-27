@@ -3,6 +3,7 @@ import { noteOf } from './prefs.mjs';
 import { personLimit, underFloor } from './apply.mjs';
 import { dayStart, localTime } from './schedule.mjs';
 import { roundsOf, roundTake, takenToday } from './round.mjs';
+import { amounts } from './spend.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
 import { awaitsKeep } from './store.mjs';
@@ -126,6 +127,8 @@ function sentByCompany(jobs, now) {
   for (const j of jobs) if (j.status === 'submitted' && now - Date.parse(j.statusAt) <= 90 * 86400000) by[j.company] = (by[j.company] || 0) + 1;
   return Object.fromEntries(Object.entries(by).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]));
 }
+// The person's amounts for paid work, with what is spent and left in each period; nothing for a person who set none.
+const amountFacts = (state, overlay, now) => { const list = amounts(state, overlay, now).map(({ id, ...a }) => a); return list.length ? { amounts: list } : {}; };
 const fitWaiting = (state, profile) => Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !j.fillReady && !underFloor(j, profile) && !awaitsKeep(state, j)).length;
 export function searchFacts(state, profile, overlay, now) {
   const se = searchOf(state);
@@ -144,7 +147,7 @@ export function searchFacts(state, profile, overlay, now) {
     sentByCompany: sentByCompany(jobs, now),
     pace: { ...savedPace(state, profile, overlay, now), lastRoundTake: Number.isFinite(take) ? take : 'all', takenToday: takenToday(state, now), fitWaiting: fitWaiting(state, profile) },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
-    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentToday: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= today).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= today)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
+    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentToday: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= today).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= today)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])), ...amountFacts(state, overlay, now) },
     free: { boards: se.boards.length, boardsReadAt: se.boards.map((b) => b.lastRead).filter(Boolean).sort().at(-1) || null, boardsReadToday: se.boards.filter((b) => Date.parse(b.lastRead) >= today).length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,
@@ -181,6 +184,7 @@ export function scheduleFacts(state, profile, overlay, now) {
     rounds,
     waiting: { toRead: awaitingCheck(state), fitToApply: fitWaiting(state, profile) },
     takenToday: takenToday(state, now),
+    ...amountFacts(state, overlay, now),
     sentToday: jobs.filter((j) => j.status === 'submitted' && Date.parse(j.statusAt) >= dayStart(now)).length,
     chosen: se.chosen || [],
   };

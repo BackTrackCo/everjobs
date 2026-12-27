@@ -2,6 +2,7 @@ import { graph } from './graph.mjs';
 import { intervalMsOf, frequencyOf } from './schedule.mjs';
 import { savedCount } from './round.mjs';
 import { ruleValue } from './overlay.mjs';
+import { monthCap, spendRules } from './spend.mjs';
 import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 
 // What each Tenjin capability costs, as estimates: the recorded provider price, plus the routing fee (15%) for a routed query only,
@@ -15,7 +16,7 @@ export const fmt = (cents) => `${Number.isInteger(cents) ? cents : (Math.round(c
 const sumTenths = (...needs) => needs.reduce((n, k) => n + tenths(price(k)), 0);
 
 // A paid search is one call of one tool (the board search, the job listing search, X posts or LinkedIn posts), so it costs between the
-// cheapest and the dearest of these. The parent decides how many run: code adds no count and no budget.
+// cheapest and the dearest of these. The parent decides how many run: code adds no count or budget of its own.
 const SEARCH_NEEDS = ['board_search', 'job_postings', 'job_posts_x', 'job_posts_linkedin'];
 export const searchRange = () => [Math.min(...SEARCH_NEEDS.map(price)), Math.max(...SEARCH_NEEDS.map(price))];
 export const searchText = () => { const [lo, hi] = searchRange(); return lo === hi ? fmt(lo) : `${fmt(lo)} to ${fmt(hi)}`; };
@@ -152,7 +153,12 @@ export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.
   const contacts = monthlyEstimate(profile, withContacts(overlay), now).parts.contacts;
   const { next } = planModel(profile, overlay);
   const intros = weeklyIntros(overlay, next.jobs, rounds, m.daysInMonth);
-  return { sources: tenth(base.cents - base.parts.contacts), contacts, writing: tenth(rounds * writingRound(next.jobs, intros)) };
+  const writing = tenth(rounds * writingRound(next.jobs, intros));
+  if (!spendRules(overlay).length) return { sources: tenth(base.cents - base.parts.contacts), contacts, writing };
+  // the month the person sees is never above what their amounts allow
+  const cap = (on, cents) => tenth(Math.min(cents, monthCap(overlay, on), monthCap(overlay, 'all')));
+  const sources = cap('search', base.parts.searches) + cap('pages', base.parts.applicationPages) + cap('events', base.parts.events);
+  return { sources: cap('sources', sources), contacts: cap('contacts', contacts), writing: cap('writing', writing) };
 }
 export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const day = busiestDay(profile, overlay, now);

@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { RouterClient, RouterError, runNeed, runRound, withRouterLock } from './router.mjs';
+import { OVER_AMOUNT, RouterClient, RouterError, runNeed, runRound, withRouterLock } from './router.mjs';
 import { ingest } from './ingest.mjs';
 import { loadState, updateState } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
@@ -147,7 +147,7 @@ export async function routeContacts({ keys, profile, fetch, client = new RouterC
             updateState((s) => { s.routed.lastCost = r.cost || s.routed.lastCost; });
             log.push({ job: n.jobKey, ok: true, status: 'company_lookup', website: (loadState().jobs[n.jobKey] || {}).employerWebsite || null });
           } else {
-            hold(r, now, { clock: false });
+            if (r.status !== OVER_AMOUNT) hold(r, now, { clock: false });
             log.push({ job: n.jobKey, ok: false, status: r.status, step: 'company_lookup' });
           }
         }
@@ -160,8 +160,9 @@ export async function routeContacts({ keys, profile, fetch, client = new RouterC
             updateState((s) => { s.routed.lastCost = r.cost || s.routed.lastCost; });
             log.push({ job: need.jobKey, ok: true, contacts: out.contacts, searchedBy: need.fields.website ? 'website' : 'name and city' });
           } else {
-            hold(r, now, { clock: false });
-            updateState((s) => { if (s.jobs[need.jobKey]) { (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
+            const over = r.status === OVER_AMOUNT; // not tried: a later run takes it
+            if (!over) hold(r, now, { clock: false });
+            updateState((s) => { if (s.jobs[need.jobKey]) { if (!over) (s.jobs[need.jobKey].routedTried ||= {})[need.kind] = true; s.jobs[need.jobKey].contactsStatus = { state: 'not_searched', reason: over ? 'your amount for paid work was reached' : `the search was held (${r.status})`, at: new Date(now).toISOString() }; } });
             log.push({ job: need.jobKey, ok: false, status: r.status });
           }
         }
@@ -216,7 +217,7 @@ export async function routeWarmPaths({ profile, client = new RouterClient(), now
       for (const c of ps.ingest.contacts || []) {
         if (small) { found.push({ name: c.name, title: c.title, url: c.sourceUrl, pastCompany: past, basis: 'small employer' }); continue; }
         if (!profileReads.has(c.sourceUrl)) {
-          const [pr] = await runRound([{ kind: 'linkedin_profile', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client });
+          const [pr] = await runRound([{ kind: 'linkedin_profile', scope: 'contacts', text: fill('linkedin_profile', { url: c.sourceUrl }), fields: { url: c.sourceUrl }, query: { url: c.sourceUrl } }], { client });
           profileReads.set(c.sourceUrl, pr.ok ? pr.ingest.history || [] : []);
         }
         const m = bigEmployerMatch(history, profileReads.get(c.sourceUrl), past, now);

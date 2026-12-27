@@ -1,5 +1,6 @@
 import { graph } from './graph.mjs';
 import { cliName, cliAfterInstall } from './tenjin.mjs';
+import { monthCap, noteSpend, spendRules } from './spend.mjs';
 import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
@@ -94,7 +95,7 @@ export function setupDue(state, { attended = true } = {}) {
 // take $5 at least). Any whole-dollar amount works on the Pay page and in the CLI, so nothing rounds to a chip.
 export function fundAmount(profile, overlay, features, now = Date.now()) {
   const months = featureMonths(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now);
-  const sum = features.reduce((n, f) => n + (months[f] || 0), 0);
+  const sum = Math.min(monthCap(overlay, 'all'), features.reduce((n, f) => n + (months[f] || 0), 0));
   return Math.max(MIN_FUND, Math.ceil(Math.round(sum * AMOUNT_MONTHS * 10) / 10 / 100));
 }
 // What a fund ask adds. `target` is fundAmount (about 3 months of the picked features, never below $5). With a known balance below the target the
@@ -161,7 +162,7 @@ function neededFeatures(state) {
 export function runningMonth(state, profile, overlay, now = Date.now()) {
   const needed = neededFeatures(state, overlay);
   const m = featureMonths(profile, needed.includes('contacts') ? withContacts(overlay) : overlay, now);
-  return needed.reduce((n, f) => n + (m[f] || 0), 0);
+  return Math.min(monthCap(overlay, 'all'), needed.reduce((n, f) => n + (m[f] || 0), 0));
 }
 // One line for a change that moves that cost. `before` is runningMonth taken before the change. None when nothing paid runs or the cost
 // did not move; a decrease gets the line too (`up` false), and the asks are only for an increase.
@@ -197,7 +198,10 @@ export function limitAsk(state, profile, overlay, now, { attended = true, live, 
   const asks = m.asks.filter((a) => a.kind === 'limit');
   if (asks.length >= 2 || (asks.length && now - Date.parse(asks[asks.length - 1].at) < 7 * DAY)) return null;
   const mine = m.budget && m.budget.setBy === 'job-search' && live === m.budget.usd;
-  const needBudget = budgetFor(profile, overlay, neededFeatures(state, overlay), now);
+  // no day can need more than an amount the person set for all paid work
+  const amount = Math.min(Infinity, ...spendRules(overlay).filter((r) => r.value.on === 'all').map((r) => Math.max(1, Math.ceil(r.value.usd))));
+  const budget = budgetFor(profile, overlay, neededFeatures(state, overlay), now);
+  const needBudget = budget === null ? null : Math.min(budget, amount);
   const needCall = perCallNeed(state, overlay);
   const budgetLow = !mine && needBudget !== null && Number.isFinite(live) && live < needBudget;
   const callLow = needCall !== null && Number.isFinite(livePerCall) && livePerCall < needCall;
@@ -243,7 +247,7 @@ export function installInfo({ profile = {}, overlay = { rules: [] }, features = 
   const known = status === 'missing' ? null : status === 'unfunded' && !Number.isFinite(balanceCents) ? 0 : balanceCents; // an unfunded Tenjin holds nothing
   const top = topUp(target, known);
   const amount = top.add;
-  const monthSum = features.reduce((n, f) => n + (featureMonths(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now)[f] || 0), 0);
+  const monthSum = Math.min(monthCap(overlay, 'all'), features.reduce((n, f) => n + (featureMonths(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now)[f] || 0), 0));
   // A ready Tenjin is covered when its balance reaches the target, or when it is above $0 and lasts at least a month of the picked features.
   const lastsMonth = status === 'ready' && known > 0 && known >= monthSum;
   const covered = status === 'ready' && (top.covered || lastsMonth);
@@ -381,10 +385,11 @@ export const FALLBACK_REASONS = {
   payment: 'the Tenjin balance ran out',
   parse: 'the writer\'s answer could not be read',
   other: 'the writer did not finish',
+  your_amount: 'your amount for paid work was reached',
 };
 export const fallbackLine = (cause) => `Opus wrote these answers, because ${FALLBACK_REASONS[cause] || FALLBACK_REASONS.other}.`;
 // The lines of the rounds that Opus wrote as a fallback and no report showed yet.
-export const writingLines = (state) => [...new Set(((state.writing || {}).rounds || []).filter((r) => r.fallback && !r.reported).map((r) => fallbackLine(r.fallback)))];
+export const writingLines = (state) => [...new Set(((state.writing || {}).rounds || []).filter((r) => r.fallback && r.fallback !== 'your_amount' && !r.reported).map((r) => fallbackLine(r.fallback)))];
 export function markWritingLines(state, text) {
   for (const r of ((state.writing || {}).rounds || [])) if (r.fallback && !r.reported && text.includes(fallbackLine(r.fallback))) r.reported = true;
 }
@@ -392,6 +397,7 @@ export function markWritingLines(state, text) {
 // What a paid writer round settled at (cents), kept with the other paid calls so the measured month and the runway read it.
 export function recordSpend(state, need, cents, now = Date.now()) {
   if (!Number.isFinite(cents) || cents <= 0) return;
+  noteSpend(state, need, cents, now); // before the entry below, which a new log would read a second time
   const calls = (state.paidCalls ||= []);
   const day = dayOf(now);
   const same = calls.find((c) => c.need === need && dayOf(Date.parse(c.at)) === day);

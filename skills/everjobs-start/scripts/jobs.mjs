@@ -44,6 +44,7 @@ import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
 import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
+import { holdLines, markHeld, markHoldLines, overAmount } from './lib/spend.mjs';
 import * as qs from './lib/questions.mjs';
 import { EARLY_MS, alarmSet, dayStart, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
 import { lastRoundAt, roundTake } from './lib/round.mjs';
@@ -232,6 +233,8 @@ function chooseWriter(req, counts = {}, partial = false) {
   if (!featuresOf(st).includes('writing')) return body();
   if ((st.tenjin || {}).status !== 'ready') return { writer: 'opus', fallback: 'not_ready', ...body(), next: 'make the Opus call as printed, then record it with --writer opus --fallback not_ready on the result command' };
   const estimateCents = writerJobCents({ ...counts, extraInTokens: promptExtraTokens(undefined, counts) + Math.ceil((counts.postingChars || 0) / 4) });
+  const over = overAmount(st, loadOverlay(), 'writing', estimateCents);
+  if (over) { updateState((s) => markHeld(s, over)); return { writer: 'opus', fallback: 'your_amount', ...body(), next: 'this call would go over the person\'s amount for paid work: make the Opus call as printed, then record it with --writer opus --fallback your_amount' }; }
   if (estimateCents > liveRoundLimit()) return { writer: 'opus', fallback: 'needs_approval', ...body(), next: 'this one call is over the paid writer\'s per-call share: make the Opus call as printed, then record it with --writer opus --fallback needs_approval' };
   return { writer: 'neon', parts: [{ part: 1, of: 1, description: req.description, ...(partial ? {} : { prompt: req.prompt }), estimateCents }], opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool with {neon: {prompt, description}} and no other field (the prompt printed here, or for a referral request the prompt in this output); write its result to a file and record it with --writer neon --spent <atomic USDC from the call> on the result command; if the call is refused, needs approval, stops, or its answer does not read, make the Opus call and record it with --writer opus --fallback <cause> (--spent for money that was spent)' };
 }
@@ -745,7 +748,8 @@ const commands = {
       if (flags['from-choice'] !== undefined && (flags['from-choice'] === true || !String(flags['from-choice']).trim())) return out({ error: 'rules add --from-choice "<the option label the person chose>" --effect e --value v' }, 2);
       let value = flags.value === undefined ? null : coerce(flags.value);
       // A number the person gave as their limit counts for a day or a week, whatever interval an older profile holds.
-      if (flags.per !== undefined && !(flags.effect === 'period_max' && typeof value === 'number' && ['day', 'week'].includes(flags.per))) return out({ error: 'rules add --effect period_max --value <n> --per day|week' }, 2);
+      if (flags.effect === 'spend_max') value = value === null ? null : { usd: Number(String(value).replace(/^\$/, '')), per: flags.per, on: flags.on === undefined ? 'all' : flags.on };
+      else if (flags.per !== undefined && !(flags.effect === 'period_max' && typeof value === 'number' && ['day', 'week'].includes(flags.per))) return out({ error: 'rules add --effect period_max --value <n> --per day|week' }, 2);
       if (flags.effect === 'period_max' && typeof value === 'number') value = { perRound: value, per: flags.per || 'day' };
       // A company the person named (exclude_company, fill_only): resolved once, here, into its exact name, its other names and its site. The
       // model resolves it; code matches exactly and says the result back. A near match later waits for the person's yes.
@@ -763,7 +767,7 @@ const commands = {
       // A fill_only or ai_use rule: the ready sheets are built again, so a box they ticked waits for the person, or one the person now lets
       // it tick is ticked.
       if (['fill_only', 'ai_use'].includes(flags.effect)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
-      return out({ ...added, ...budgetNote() });
+      return out({ ...added, ...(flags.effect === 'spend_max' ? {} : budgetNote()) }); // an amount never changes a Tenjin limit
     }
     if (sub === 'remove') {
       // An ai_use choice taken back: a ready sheet that ticked the box by it is built again, and asks.
@@ -1629,6 +1633,8 @@ const commands = {
         const limit = liveRoundLimit();
         const split = splitRound({ sheets, leads, intros }, limit);
         if (split.some((w) => w.estimateCents > limit)) return opus('needs_approval', 'the smallest part of this round is over 80% of your per-call limit, so the paid writer cannot take it: ');
+        const over = overAmount(st, loadOverlay(), 'writing', split.reduce((n, w) => n + w.estimateCents, 0));
+        if (over) { updateState((s) => markHeld(s, over)); return opus('your_amount', 'this writing would go over the person\'s amount for paid work, so the paid writer does not take it: '); }
         const ids = issueParts(split);
         const parts = split.map((w, i) => { const r = buildRoundRequest({ sheets: w.sheets, leads: w.leads, intros: w.intros, profile }); return { part: i + 1, id: ids[i], of: split.length, description: split.length > 1 ? `${r.description} (part ${i + 1} of ${split.length})` : r.description, prompt: r.prompt, counts: r.counts, estimateCents: w.estimateCents }; });
         return outN({ writer: 'neon', parts, opus: { model: 'opus', description: req.description }, next: 'call the Tenjin or EverVerb subagent tool once for each part with {neon: {prompt, description}} and no other field, all in one message; for each part write its result to a file and run J write-result --round --result <file> --part-id <id of that part> --writer neon --spent <actualAtomic>; a part that is not completed or whose result does not parse goes to one Agent model opus call with that part\'s prompt, then J write-result --round --result <file> --part-id <id of that part> --writer opus --fallback <refused|needs_approval|stopped|payment|parse> [--spent <actualAtomic>]; no follow-up message to a worker' });
@@ -1765,7 +1771,7 @@ const commands = {
     }
     const money = moneyLines(s, readProfile(), loadOverlay(), Date.now());
     const writerLines = writingLines(s);
-    const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines] };
+    const base = { since: s.lastReportAt, profile: readProfile(), moneyLines: [...money.lines, ...writerLines, ...holdLines(s)] };
     const full = renderReport(s, loadOverlay(), base);
     const text = all ? full : renderReport(s, loadOverlay(), { ...base, short: true });
     // What changed in an update (the release notes and the lines upkeep said), for the person's turn: a woken or unattended report leaves them
@@ -1782,6 +1788,7 @@ const commands = {
         st.hostsReported = [...new Set([...(st.hostsReported || []), ...firstApplicationHosts(st).map((h) => h.host)])];
       }
       markWritingLines(st, text);
+      markHoldLines(st, text);
       for (const c of st.consentLog || []) c.acked = true;
       markShown(st); // the person is shown the waiting items now: no push repeats them
       (st.events ||= { items: {}, shown: [], lastAt: null }).shown = [...new Set([...(st.events.shown || []), ...confirmedEvents(st).map((x) => x.event.id)])];

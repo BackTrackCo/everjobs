@@ -5,6 +5,7 @@
 // The tool adds its own free-text answer; no question or option text names it. A choice is only for a question whose options
 // usually hold the answer: a typed answer (a place, a phone, pay, an address, a name) is a plain question, `{plain}`, with the
 // guess in its text. Never in an unattended turn: nobody can answer there.
+import { amountWords, spendRules } from './spend.mjs';
 import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { fmt } from './prices.mjs';
@@ -99,12 +100,13 @@ const heldNumber = (profile, overlay) => {
 export function planQuestion({ profile = {}, overlay = { rules: [] }, chromeOff = false } = {}) {
   const held = heldNumber(profile, overlay);
   const goal = held === null ? goalLine() : `Each day I'll look for new jobs and bring you the best ones, ${held === 'none' ? 'with no limit on how many' : held}, as you said. Tell me if you want another rhythm.`;
+  const paid = spendRules(overlay).map((r) => `\n- Spending: ${amountWords(r.value)}, as you said.`).join('');
   const second = `Got it. Here's what I can do:
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
 By default:
 - For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
-- ${goal}
+- ${goal}${paid}
 
 Please let me know what you prefer and if you like to change any default behavior`;
   return {
@@ -131,6 +133,7 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     ...(held === null ? [] : [`New jobs: ${held === 'none' ? 'no limit on how many' : held}`]),
+    ...spendRules(overlay).map((r) => `Spending: ${amountWords(r.value)}`),
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }
@@ -155,7 +158,8 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const e = profile.expect || {};
   const silent = first && held === null && (e.searches ?? 1) === 1 && (e.jobs ?? graph().search.round) === graph().search.round;
   const goal = silent ? `Each day I'll look for ${what} and bring you the best ${graph().search.round}.` : `I'll look for ${what}${first && held && held !== 'none' ? `, ${held}` : ''}.`;
-  const line = `Got it. ${goal} ${how}`;
+  const paid = first ? spendRules(overlay).map((r) => ` Spending: ${amountWords(r.value)}.`).join('') : '';
+  const line = `Got it. ${goal}${paid} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and

@@ -4,6 +4,7 @@ import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
 import { guardExact, guardOf, mergeGuards, sameGuard } from './guards.mjs';
 import { placesOf } from './profile.mjs';
+import { SPEND_PERIODS, SPEND_SCOPES } from './spend.mjs';
 
 const DAY = 86400000;
 export const rulesFile = () => path.join(stateDir(), 'rules.json');
@@ -26,6 +27,7 @@ const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
   if (SINGLE_EFFECTS.has(a.effect)) return true;
+  if (a.effect === 'spend_max') return a.value.on === b.value.on && a.value.per === b.value.per; // one amount for each scope and period
   if (TARGET_EFFECTS.has(a.effect)) { const ga = guardOf(a); const gb = guardOf(b); return (ga ? normVal(ga.name) : normVal(a.value)) === (gb ? normVal(gb.name) : normVal(b.value)); }
   return false;
 }
@@ -52,6 +54,7 @@ export function addRule({ effect, value = null, words, date }) {
   // Whether to tick a box that says the person did not use AI (sheet.mjs aiUseOf): only these two answers.
   if (effect === 'ai_use' && !['always', 'never'].includes(value)) throw new Error('ai_use is "always" or "never": whether to tick a box that says the person did not use AI');
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
+  if (effect === 'spend_max' && !(value && Number.isFinite(value.usd) && value.usd >= 0 && SPEND_PERIODS.includes(value.per) && SPEND_SCOPES.includes(value.on))) throw new Error(`spend_max is US dollars with --per ${SPEND_PERIODS.join('|')} and --on ${SPEND_SCOPES.join('|')}`);
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;
     const ok = value === 'none' || whole(value) || (value && typeof value === 'object' && (value.per === undefined || ['day', 'week'].includes(value.per)) && (value.catchUp === undefined || value.catchUp === null || whole(value.catchUp)) && ((value.perRound === undefined && value.perDay === undefined) || [value.perRound, value.perDay].every((x) => x === undefined || x === 'none' || whole(x))));

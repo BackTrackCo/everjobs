@@ -1,4 +1,5 @@
 import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
+import { amountWords } from './spend.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
 import { graph } from './graph.mjs';
@@ -44,6 +45,7 @@ function introNote(intro, handle, email, published) {
 export function ruleText(r) {
   const v = r.value;
   if (v === null || v === undefined) return r.effect;
+  if (r.effect === 'spend_max') return `${r.effect}: ${amountWords(v)}`;
   if (r.effect === 'period_max' && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay;
     const day = each === 'none' || each === undefined || each === null ? 'no limit for each search' : `${each} ${v.per ? `a ${v.per}` : 'each search'}`;
