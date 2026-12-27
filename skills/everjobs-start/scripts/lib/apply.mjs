@@ -16,7 +16,8 @@ import { guardExact, guardNear } from './guards.mjs';
 import { activeLessons, ruleValue } from './overlay.mjs';
 import { allows } from './modes.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
-import { placesUsed } from './sends.mjs';
+import { placesUsed, sendHeld } from './sends.mjs';
+import { normLabel } from './store.mjs';
 
 // The hold on a new answer that waits for the person's yes. `J writing approve` saves the answer, which ends it.
 export const NEW_ANSWER_HOLD = 'new_answer_needs_yes';
@@ -177,9 +178,13 @@ const slotOf = (ep) => {
 export const siteOf = (url) => applySystemOf(url) || hostOf(url);
 // After a bot check (a captcha stop), its whole site gets no new handout for `captchaPauseMinutes` (graph.json); other sites go on, and forms
 // already handed out finish. The stop keeps the page the check showed on (`url`, J stop), also on a first read with no form page stored yet.
-export function pausedSites(state, now = Date.now()) {
-  const ms = graph().captchaPauseMinutes * 60000;
-  return new Set((state.stops || []).filter((s) => s.kind === 'captcha' && s.url && now - Date.parse(s.at) < ms).map((s) => siteOf(s.url)));
+// The person sets the minutes, and may have only that company's board wait. Returns the test of one job.
+export const captchaMinutes = (overlay) => ruleValue(overlay, 'captcha_minutes') ?? graph().captchaPauseMinutes;
+export function botCheckPause(state, overlay, now = Date.now()) {
+  const ms = captchaMinutes(overlay) * 60000;
+  const stops = (state.stops || []).filter((s) => s.kind === 'captcha' && s.url && now - Date.parse(s.at) < ms);
+  if (ruleValue(overlay, 'captcha_scope') !== 'company') return (job) => stops.some((s) => siteOf(s.url) === siteOf((job.employerPosting || {}).url));
+  return (job) => stops.some((s) => normLabel(s.company) === normLabel(job.company) || slotOf({ url: s.url }) === slotOf(job.employerPosting || {}));
 }
 // What the browser needs from the handout: every host the form may redirect to, and the sheet as it is now (the approval card can be
 // older), each field's id, question and value, and a date's parts. The browser fills exactly these, plus the `alsoFill` of `J sheet check --live`.
@@ -190,7 +195,7 @@ export function applyNext(ctx) {
   const queue = [];
   const out = (o) => ({ handout: null, handouts: [], refused: null, queue, ...o });
   if (!batchOpen) return out({ refused: 'no_batch' });
-  if (state.sendPause) return out({ refused: 'sending_paused' });
+  if (sendHeld(state, overlay)) return out({ refused: 'sending_paused' });
   let dry = false;
   if (mode === 'unattended') {
     // Only sending automatically hands out for an unattended submit. A person who went back to an attended mode keeps their consent on
@@ -209,7 +214,7 @@ export function applyNext(ctx) {
   let { limit: room, round } = rooms;
   const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || (j.submitNow && !filledCheck(j))));
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
-  const paused = pausedSites(state, now);
+  const paused = botCheckPause(state, overlay, now);
   const handouts = [];
   for (const job of cands) {
     if (inFlight(job, now) || job.mayAt) continue; // already handed out and still running, or past its last check: never twice
@@ -218,8 +223,12 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: why });
       continue;
     }
-    if (paused.has(siteOf(job.employerPosting.url))) {
-      queue.push({ key: job.key, reason: 'site_paused' }); // a bot check paused its site; never parked
+    if (sendHeld(state, overlay, job.company)) {
+      queue.push({ key: job.key, reason: 'company_held' }); // one of its sends went out unchecked
+      continue;
+    }
+    if (paused(job)) {
+      queue.push({ key: job.key, reason: 'site_paused' }); // a bot check paused it; never parked
       continue;
     }
     const slot = slotOf(job.employerPosting);

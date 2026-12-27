@@ -168,7 +168,7 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const jobs = Object.values(state.jobs);
   const L = [`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`, ''];
-  if (state.sendPause) L.push(pauseLine(state), '');
+  if (state.sendPause) L.push(pauseLine(state, overlay), '');
   if (profile.search && profile.search.role) {
     const sr = profile.search;
     const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
@@ -273,7 +273,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   const L = [];
   L.push(`# Job Search report, ${new Date(now).toISOString().slice(0, 10)}`);
   L.push('');
-  if (state.sendPause) L.push(pauseLine(state), '');
+  if (state.sendPause) L.push(pauseLine(state, overlay), '');
   // What was searched, and where it came from, so a wrong reading of the resume is seen at once.
   if (profile && profile.search && profile.search.role) {
     const sr = profile.search;

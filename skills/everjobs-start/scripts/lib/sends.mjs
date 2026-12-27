@@ -6,7 +6,8 @@ import { samePosting } from './boards.mjs';
 import { labelKey, matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
-import { companyTitleKey } from './store.mjs';
+import { companyTitleKey, normLabel } from './store.mjs';
+import { ruleValue } from './overlay.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { park, unpark } from './work.mjs';
 
@@ -229,11 +230,28 @@ export function markSubmitted(state, key, applyOp, now = Date.now()) {
 
 // ---- the pause --------------------------------------------------------------------------------------------------------------------------
 // While it is set, no form and no email is handed out and no step passes its last check. The person sets it ("pause"), and so does an application that
-// went out with no passed check. Only the person ends it.
-export const pauseSends = (state, p, now = Date.now()) => { state.sendPause = { at: new Date(now).toISOString(), ...p }; return state.sendPause; };
-export function pauseLine(state) {
+// went out with no passed check. Only the person ends it. After such a send the person may have only its company held (`unchecked_pause`).
+const unchecked = (p) => p.companies || (p.why === 'unchecked_send' ? [p.company] : []);
+export function pauseSends(state, p, now = Date.now()) {
+  const was = state.sendPause || {};
+  const companies = [...unchecked(was), ...unchecked(p)]; // every such company stays held until "go on"
+  const asked = p.why !== 'person' && (was.why === 'person' || was.asked); // and so does the person's own pause
+  state.sendPause = { at: new Date(now).toISOString(), ...p, ...(companies.length ? { companies } : {}), ...(asked ? { asked } : {}) };
+  return state.sendPause;
+}
+// Is sending held for this company? With none named: is all of it held?
+export function sendHeld(state, overlay, company) {
+  const p = state.sendPause;
+  if (!p) return false;
+  if (p.why !== 'unchecked_send' || p.asked || ruleValue(overlay, 'unchecked_pause') !== 'company') return true;
+  return company !== undefined && unchecked(p).some((c) => normLabel(c) === normLabel(company));
+}
+export function pauseLine(state, overlay) {
   const p = state.sendPause;
   if (!p) return null;
-  if (p.why === 'unchecked_send') return `Sending is paused. The application to ${p.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome), then tell me to go on.`;
-  return 'Sending is paused, as you asked. Nothing goes out until you tell me to go on.';
+  if (p.why !== 'unchecked_send') return 'Sending is paused, as you asked. Nothing goes out until you tell me to go on.';
+  const all = sendHeld(state, overlay);
+  const first = all ? 'Sending is paused.' : `Applications to ${unchecked(p).join(', ')} are on hold, and other forms go on.`;
+  const change = all ? 'Or tell me to hold only that company and go on with the others.' : 'You can also have me stop all sending instead.';
+  return `${first} The application to ${p.company} went out, and I have no record that its form passed the last check. Look at what it got (your confirmation email, or the tab in Chrome), then tell me to go on. ${change}`;
 }

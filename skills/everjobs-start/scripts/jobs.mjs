@@ -23,7 +23,7 @@ import { webPlan } from './lib/websearch.mjs';
 import { nextWake, searchTime } from './lib/wake.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
-import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
+import { NEW_ANSWER_HOLD, applyNext, applyPathOf, captchaMinutes, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
 import { addAnswer, approveWriting, loadAnswers, withWorkNote } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -533,7 +533,7 @@ const GIVE_STEP = 'nothing is recorded yet: this form was handed out, so its res
 const PAUSED_NEXT = 'tell the person, in the words of `say`. Only their own word ends it: J sending resume';
 // The read-back of a filled form: every field of the step's own tab, by its id, with the tab and the page it was read from.
 const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>: [{"id","label","value"}]';
-const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {});
+const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState(), loadOverlay()), next: PAUSED_NEXT } : {});
 function readBackOf(step, flags) {
   let read = null;
   try { read = readJsonArg(String(flags.read)); } catch {} // no read-back, or one that does not read, is a no
@@ -709,7 +709,7 @@ const commands = {
     let ops = readJsonArg(arg);
     if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve')) return out({ error: 'a yes is recorded only with J approve, for the form a card showed' }, 4);
-    // An application that went out keeps the employer's confirmation in its record. One with no passed check on file pauses all sending.
+    // An application that went out keeps the employer's confirmation in its record. One with no passed check on file pauses sending.
     // While a form that passed its last check has no result yet, only its own step gives one.
     const went = (o) => o.op === 'transition' && o.to === 'submitted';
     const r = applyOps(ops, (s, o) => { if (went(o)) markSent(s, s.jobs[o.key], { confirmation: o.confirmation ? String(o.confirmation).slice(0, 500) : null }); }, (s, o) => {
@@ -717,7 +717,7 @@ const commands = {
       if (job && !o.step && openStep(job)) throw new Error(GIVE_STEP);
       if (job && o.step && job.mayAt && o.step !== lastStep(s, o.key)) throw new Error(NOT_WAITED);
     });
-    const pause = (loadState().sendPause || {}).why === 'unchecked_send' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {};
+    const pause = (loadState().sendPause || {}).why === 'unchecked_send' ? { say: pauseLine(loadState(), loadOverlay()), next: PAUSED_NEXT } : {};
     Object.assign(r, pause);
     // a staged resume goes only with a transition or a rank that landed (a superseded review's transition does not); the ops are saved, so a
     // cleanup that fails is reported, not an error
@@ -1141,7 +1141,7 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered', 'round_full'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'company_held', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered', 'round_full'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         const at = new Date().toISOString();
@@ -1174,7 +1174,10 @@ const commands = {
       }
     });
     if (told) told.next = `say \`say\` as printed, and nothing else about what was sent${told.contactsOffer ? ', then ask J ask contacts-offer once (its own card)' : ''}`;
-    return out({ ...res, ...pausedNext(res), batchClosed, ...(told || {}) }, res.handouts.length ? 0 : 4);
+    // What waits after a bot check, in the person's words for it.
+    const checked = res.queue.filter((q) => q.reason === 'site_paused').map((q) => loadState().jobs[q.key].company);
+    const checkPause = checked.length ? { checkSay: `New applications to ${[...new Set(checked)].join(', ')} wait up to ${captchaMinutes(loadOverlay())} minutes after a bot check. You can ask me to change how long or what waits.` } : {};
+    return out({ ...res, ...checkPause, ...pausedNext(res), batchClosed, ...(told || {}) }, res.handouts.length ? 0 : 4);
   },
 
   // The person's yes, recorded per job and exact sheet hash. Many at once: `--all` (every listed sheet) or `--no-new` (only
@@ -1490,7 +1493,7 @@ const commands = {
       // A stop is the latest step's. With no step it is a first read's, or one on a job that no helper holds.
       if (!step && openStep(job)) return { ok: false, why: 'no_step', next: GIVE_STEP };
       if (job.status === 'submitted' || (step && step !== lastStep(s, key))) return { ok: false, why: 'step_over', next: NOT_WAITED };
-      // A bot check keeps the page it showed on, so its site pauses (apply.mjs pausedSites): `--url` for a page a first read's link led to,
+      // A bot check keeps the page it showed on, so its site pauses (apply.mjs botCheckPause): `--url` for a page a first read's link led to,
       // else the job's own link (its form page, or the first-read link when no form page is stored yet).
       s.stops.push({ key, kind, at: new Date().toISOString(), host: job.ats, company: job.company, ...(kind === 'captcha' ? { url: typeof flags.url === 'string' ? flags.url : applyLinkOf(job) } : {}) });
       // A bot check stands before the send. A code can come after it, so an open tab alone never gives back a passed last check.

@@ -22,7 +22,7 @@ function mutate(fn) {
 }
 
 const normVal = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days', 'ai_use']);
+const SINGLE_EFFECTS = new Set(['remote', 'period_max', 'contact_count', 'notify_quiet_hours', 'notify_off', 'referral_delay_days', 'events_window_days', 'ai_use', 'captcha_minutes', 'captcha_scope', 'unchecked_pause']);
 const TARGET_EFFECTS = new Set(['exclude_company', 'place', 'fill_only']);
 function sameRuleSlot(a, b) {
   if (a.effect !== b.effect) return false;
@@ -55,6 +55,9 @@ export function addRule({ effect, value = null, words, date }) {
   if (effect === 'ai_use' && !['always', 'never'].includes(value)) throw new Error('ai_use is "always" or "never": whether to tick a box that says the person did not use AI');
   if (effect === 'contact_count' && !(value === 'all' || (Number.isInteger(Number(value)) && Number(value) > 0))) throw new Error('contact_count is a whole number of jobs, or "all"');
   if (effect === 'spend_max' && !(value && Number.isFinite(value.usd) && value.usd >= 0 && SPEND_PERIODS.includes(value.per) && SPEND_SCOPES.includes(value.on))) throw new Error(`spend_max is US dollars with --per ${SPEND_PERIODS.join('|')} and --on ${SPEND_SCOPES.join('|')}`);
+  if (effect === 'captcha_minutes' && !(typeof value === 'number' && value >= 0)) throw new Error('captcha_minutes is a number of minutes, 0 or more');
+  const choices = { captcha_scope: ['system', 'company'], unchecked_pause: ['all', 'company'] }[effect];
+  if (choices && !choices.includes(value)) throw new Error(`${effect} is ${choices.join(' or ')}`);
   if (effect === 'period_max') {
     const whole = (n) => Number.isInteger(Number(n)) && Number(n) > 0;
     const ok = value === 'none' || whole(value) || (value && typeof value === 'object' && (value.per === undefined || ['day', 'week'].includes(value.per)) && (value.catchUp === undefined || value.catchUp === null || whole(value.catchUp)) && ((value.perRound === undefined && value.perDay === undefined) || [value.perRound, value.perDay].every((x) => x === undefined || x === 'none' || whole(x))));
@@ -125,7 +128,7 @@ export function activeLessons(o, now = Date.now()) {
   return o.lessons.filter((l) => Date.parse(l.expires) > now);
 }
 
-// Lessons from the graph's triggers, evidence ids only. A bot check makes none: it pauses its site for minutes (apply.mjs `pausedSites`).
+// Lessons from the graph's triggers, evidence ids only. A bot check makes none: it pauses its site for minutes (apply.mjs `botCheckPause`).
 export function deriveLessons(state, now = Date.now()) {
   const t = graph().lessonTriggers;
   const made = [];

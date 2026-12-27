@@ -7,7 +7,7 @@ import { loadOverlay, ruleValue } from './overlay.mjs';
 import { readProfile } from './profile.mjs';
 import { EARLY_MS, dayAfter, frequencyOf, intervalMsOf, localTime, plannedSearch, searchDueAt, searchIsDue, weekStart } from './schedule.mjs';
 import { CLAIM_MS, buildWorkList, claimActive, notifyLine, weeklyContacts } from './work.mjs';
-import { pausedSites, siteOf } from './apply.mjs';
+import { botCheckPause, captchaMinutes } from './apply.mjs';
 import { STALE_MS, batchMode, isActive } from './batch.mjs';
 import { referralWaiting } from './referral.mjs';
 import { itemWords } from './report.mjs';
@@ -49,9 +49,9 @@ export function earliestDue(state, profile, overlay, now = Date.now()) {
   const { items } = listAt(state, overlay, profile, now);
   const known = new Set(items.map(version));
   // A form that waits for the end of a bot check's pause is listed already: the end of the pause is its news.
-  const paused = pausedSites(state, now);
-  const held = items.filter((i) => i.reason === 'apply_ready' && !i.waitsForPerson && paused.has(siteOf((state.jobs[i.key].employerPosting || {}).url)));
-  const ends = paused.size && held.length ? (state.stops || []).filter((s) => s.kind === 'captcha' && s.url).map((s) => Date.parse(s.at) + graph().captchaPauseMinutes * MINUTE) : [];
+  const paused = botCheckPause(state, overlay, now);
+  const held = items.filter((i) => i.reason === 'apply_ready' && !i.waitsForPerson && paused(state.jobs[i.key]));
+  const ends = held.length ? (state.stops || []).filter((s) => s.kind === 'captcha' && s.url).map((s) => Date.parse(s.at) + captchaMinutes(overlay) * MINUTE) : [];
   // With no time saved, the search that the next day would bring is the model's to choose, not a time code names.
   const unsaved = plannedSearch(state) === null && !items.some((i) => i.reason === 'search_due');
   const candidates = [...new Set([...times(state, profile, overlay, now), ...ends])].filter((t) => Number.isFinite(t) && t > now).sort((a, b) => a - b);
@@ -66,7 +66,7 @@ export function earliestDue(state, profile, overlay, now = Date.now()) {
       if (!known.has(version(i)) || again) counts[i.reason] = (counts[i.reason] || 0) + 1;
     }
     const what = Object.entries(counts).map(([k, n]) => itemWords(k, n));
-    if (ends.includes(at) && held.some((i) => !pausedSites(state, at).has(siteOf(state.jobs[i.key].employerPosting.url)))) what.push('the pause after a bot check ends');
+    if (ends.includes(at) && held.some((i) => !botCheckPause(state, overlay, at)(state.jobs[i.key]))) what.push('the pause after a bot check ends');
     if (notifyLine(then.s, overlay, at).line) what.push('a message about what waits for you');
     if (what.length) return { at, why: what.join(', ') };
   }

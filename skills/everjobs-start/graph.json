@@ -173,7 +173,10 @@
     "referral_delay_days",
     "events_window_days",
     "ai_use",
-    "spend_max"
+    "spend_max",
+    "captcha_minutes",
+    "captcha_scope",
+    "unchecked_pause"
   ],
   "lessonEffects": [
     "company_attended",

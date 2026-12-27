@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Say how long applications wait after a bot check and whether the whole hiring site or only that company waits, and whether an application that went out unchecked stops all sending or holds only its company. Without a word from you both stay as before.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, you get up to 5 jobs a day, and hiring managers start at the 5 best jobs each week (not 8). A saved number stays. Applications still go in sets of 8.

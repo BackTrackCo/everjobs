@@ -11,6 +11,7 @@ import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
 import { canonical } from './overlay.mjs';
+import { sendHeld } from './sends.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
 import { setupDue, sourcesOff, runningFeatures } from './money.mjs';
@@ -225,7 +226,7 @@ export function itemVersion(job) {
 export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   if (item.reason === 'referral_list' || item.reason === 'referral_pending') return true;
   if (item.reason === 'fill_ready' || item.reason === 'site_applied' || item.reason === 'site_ready' || item.reason === 'open_ready') return true;
-  if (state.sendPause && ['email_due', 'apply_ready'].includes(item.reason)) return true; // a pause hands out nothing until the person ends it
+  if (['email_due', 'apply_ready'].includes(item.reason) && sendHeld(state, overlay, (state.jobs[item.key] || {}).company)) return true; // a pause hands out nothing until the person ends it
   if (item.reason === 'email_due') return !emailConsentCurrent(state);
   if (item.reason === 'apply_ready') {
     const job = state.jobs[item.key] || {};
@@ -663,7 +664,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
   const consents = fresh.filter((k) => k.startsWith('consent:'));
   const updates = fresh.filter((k) => k.startsWith('update:'));
   const parts = [];
-  if (fresh.includes('sending')) parts.push(`sending is paused: the application to ${state.sendPause.company} went out and I can't tell what was in it`);
+  if (fresh.includes('sending')) parts.push(`${sendHeld(state, overlay) ? 'sending is paused' : `applications to ${state.sendPause.company} are on hold`}: the application to ${state.sendPause.company} went out and I can't tell what was in it`);
   if (codes.length) parts.push(codes.length === 1 ? `Enter the verification code for ${codes[0]} in the open Chrome tab and tell me the outcome` : `Finish verification for ${codes.length} applications in their open Chrome tabs and tell me the outcomes`);
   if (filled) parts.push(`${filled} filled, waiting for your submit (fill ready)`);
   if (checks) parts.push(`${checks} filled, then stopped by a bot check: finish it in Chrome and press submit`);

@@ -3,6 +3,7 @@ import { canonical } from './overlay.mjs';
 import { guardExact, guardNear } from './guards.mjs';
 import { verdictStale } from './wants.mjs';
 import { passedCheck } from './store.mjs';
+import { sendHeld } from './sends.mjs';
 
 // Email goes out through the person's Gmail connector, which only the model can call; code decides what may go. An email
 // goes only to an address the poster published in the post itself, kept only when it appeared word for word in that post
@@ -81,7 +82,7 @@ export function recipientProblem(state, c, overlay, profile, { unattended = fals
 // One handout at a time, only for an approved draft (or any pending one under the email consent, unattended) that still
 // matches its recorded hash and passes the recipient checks. The model sends exactly what is handed out.
 export function nextEmail(state, { profile, overlay, unattended = false, now = Date.now() }) {
-  if (state.sendPause) return { handout: null, refused: 'sending_paused', queue: [] };
+  if (sendHeld(state, overlay)) return { handout: null, refused: 'sending_paused', queue: [] };
   const e = emailState(state);
   const consent = emailConsentCurrent(state);
   const queue = [];
@@ -90,6 +91,7 @@ export function nextEmail(state, { profile, overlay, unattended = false, now = D
     const d = e.drafts[c.id];
     if (!d) { queue.push({ id: c.id, reason: 'not_in_batch' }); continue; } // never added by `J email batch`: say so
     if (FINAL.includes(d.status)) continue;
+    if (sendHeld(state, overlay, c.employer)) { queue.push({ id: c.id, reason: 'company_held' }); continue; }
     // a draft-only connector sends nothing, so an unattended run may make the drafts; a send needs a yes or the consent
     const allowed = d.status === 'approved' || (unattended && (consent || via === 'drafts'));
     if (!allowed) {

@@ -3,7 +3,7 @@ import { applyPathOf, companyExcluded, consentStatus, dryRunDone, ownPick, perso
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
 import { verdictStale } from './wants.mjs';
-import { checkFilled, placesSpent } from './sends.mjs';
+import { checkFilled, placesSpent, sendHeld } from './sends.mjs';
 import { roundTake } from './round.mjs';
 import { payStale } from './sheet.mjs';
 
@@ -34,7 +34,7 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
   const job = state.jobs[key];
   if (!job) return { ok: false, why: 'unknown_job' };
   if (!batchActive) return { ok: false, why: 'batch_closed' };
-  if (state.sendPause) return { ok: false, why: 'sending_paused' };
+  if (sendHeld(state, overlay, job.company)) return { ok: false, why: 'sending_paused' };
   if (job.status === 'shortlisted') return { ok: false, why: 'sheet_changed' }; // back with the writer: the note or the posting changed the pay
   if (!['prepared', 'apply_ready'].includes(job.status) || inLedger(state, job)) return { ok: false, why: 'already_applied' };
   if (profile.applyMode === 'open_only') return { ok: false, why: 'open_only_mode' };
