@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { graph } from './graph.mjs';
-import { SYSTEM_NAMES } from './systems/index.mjs';
+import { SYSTEM_NAMES, systemOf } from './systems/index.mjs';
 import { fetchBoard, parseBoardUrl } from './boards.mjs';
 import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './dedupe.mjs';
@@ -227,7 +227,10 @@ export function selectBoards(indexRows, lists, w) {
     const p = parseBoardUrl(row.url);
     if (p && p.ats === host && p.token && SLUG.test(p.token)) return { ats: host, token: p.token, region: apiRegion(host, p.region) };
     const hit = byName.get(employerName(row.company));
-    return hit ? { ats: host, token: hit.slug, region: apiRegion(host, hit.region) } : null;
+    if (hit) return { ats: host, token: hit.slug, region: apiRegion(host, hit.region) };
+    // A career site on the employer's own host, with no name in the lists: the host is the board (teamtailor only).
+    const token = systemOf(host)?.rowToken?.(row.url);
+    return token ? { ats: host, token, region: apiRegion(host, 'us') } : null;
   };
   for (const host of INDEX_HOSTS) {
     const byName = new Map();

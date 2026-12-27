@@ -48,6 +48,9 @@ export function samePosting(ep, page) {
   const own = ep.token ? { ats: ep.system, token: ep.token, jobId: ep.jobId } : parseBoardUrl(ep.url);
   const its = parseBoardUrl(page);
   if (!own || !own.jobId) return null;
+  // A posting on an employer's own host is no board link: its system compares the host and the job id.
+  const ownPage = systemOf(own.ats)?.ownPage?.(ep, page);
+  if (ownPage !== undefined) return ownPage;
   return Boolean(its) && its.ats === own.ats && String(its.jobId) === String(own.jobId) && (!its.token || !own.token || its.token.toLowerCase() === own.token.toLowerCase());
 }
 
@@ -295,11 +298,14 @@ export function normalizeBoard(ats, json, entry) {
 const HELPERS = { strip, payOf, splitPlace, withLoc, isRemote };
 
 // Fetch one board. Returns {ok, jobs} or {ok:false, reason}.
-export async function fetchBoard(entry, fetchImpl) {
+export async function fetchBoard(entry, fetchImpl, { lookup } = {}) {
   const system = systemOf(entry.ats);
   if (system?.read) {
     try {
-      return await system.read(entry, (url, accept) => inTurn(system, () => guardedFetch(url, { headers: { accept } }, fetchImpl)), HELPERS);
+      // A read on an employer's own host names its one exact URL: the network door takes it only over HTTPS, never a listed platform,
+      // and only when the name resolves to public addresses.
+      const get = (url, accept, { ownHost } = {}) => inTurn(system, () => guardedFetch(url, { headers: { accept, ...(ownHost ? { 'user-agent': 'everjobs-job-search' } : {}) } }, fetchImpl, ownHost ? { allowUrl: url, lookup } : {}), ownHost);
+      return await system.read(entry, get, HELPERS);
     } catch (e) {
       return { ok: false, reason: `request failed: ${e.message}` };
     }
