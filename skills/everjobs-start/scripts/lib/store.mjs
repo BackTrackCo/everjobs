@@ -65,7 +65,6 @@ export function emptyState() {
     contacts: {},
     held: [],
     repairs: { seq: 0, requests: {}, replays: {} },
-    update: { lastCheckAt: null, status: null, installed: null, waiting: null },
     consent: { unattended: null, dryRun: { records: [], confirmedAt: null } },
     notified: {},
     shown: {},
@@ -101,7 +100,6 @@ export function emptyState() {
     roundRan: false,
     tenjinSetup: null,
     claims: {},
-    claimEpochs: {},
     companySizes: {},
     lastCompactAt: null,
   };
@@ -349,21 +347,6 @@ export function applyOps(ops, after = () => {}, check = () => {}) {
     for (const op of live) { applyOp(state, op); after(state, op); }
     return { applied: live.length, ranked: live.filter((o) => o && o.op === 'rank').length, ...(ignored.length ? { ignored: [...new Set(ignored)] } : {}), ...(unread.length ? { needsFullRead: [...new Set(unread)], readNext: 'these jobs were not read in full, so no result of theirs was saved: read them with J review show, then send their ranks again' } : {}), ...(superseded.length ? { superseded, next: 'these jobs changed after the review read them: nothing of theirs was saved; J work lists any of them that still needs a review' } : {}) };
   });
-}
-
-export function view(state, { keys, limit = 30 } = {}) {
-  const counts = {};
-  for (const j of Object.values(state.jobs)) counts[j.status] = (counts[j.status] || 0) + 1;
-  const pick = (j) => ({ key: j.key, title: j.title, company: j.company, status: j.status, mark: j.mark ?? null, fit: j.fit ?? null, parked: j.parked ? j.parked.reasons : null });
-  let jobs = Object.values(state.jobs).filter((j) => !graph().terminal.includes(j.status));
-  if (keys) jobs = keys.map((k) => state.jobs[k]).filter(Boolean);
-  return {
-    counts,
-    jobs: jobs.slice(0, limit).map(pick),
-    truncated: Math.max(0, jobs.length - limit),
-    held: state.held,
-    update: { status: state.update.status, waiting: state.update.waiting },
-  };
 }
 
 // Keep state.json bounded over long runs without dropping a ledger entry, a live job or an applied one.

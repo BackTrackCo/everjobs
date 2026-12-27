@@ -174,17 +174,14 @@ export function claimItems(state, items, now = Date.now()) {
 // Drop claims for items that are no longer due, and end claims past the limit: an item still due then wakes once.
 export function settleClaims(state, items, now = Date.now()) {
   const due = new Set(items.map(ckey));
-  const base = Object.fromEntries(items.map((i) => [ckey(i), String(i.v || '').replace(/~\d+$/, '')]));
+  const base = Object.fromEntries(items.map((i) => [ckey(i), String(i.v || '')]));
   for (const [k, c] of Object.entries(state.claims || {})) {
     if (!due.has(k)) { delete state.claims[k]; delete (state.claimBase || {})[k]; }
     else if (now - Date.parse(c.at) >= CLAIM_MS) {
       delete state.claims[k];
       // An item still open is due once more when its claim times out. Timing out again with nothing new about the item counts for
       // nothing: an item the model cannot progress does not come back every twenty minutes.
-      if ((state.claimBase || {})[k] !== base[k]) {
-        (state.claimEpochs ||= {})[k] = (state.claimEpochs[k] || 0) + 1;
-        (state.claimBase ||= {})[k] = base[k];
-      }
+      (state.claimBase ||= {})[k] = base[k];
     }
   }
 }
@@ -210,7 +207,7 @@ export function settleDue(now = Date.now()) {
     updateState((s) => {
       const ran = Object.fromEntries(Object.entries(s.claims || {}).filter(([k, c]) => endOf(c) === t && listed.has(k)));
       const gone = Object.keys(ran);
-      settleClaims({ claims: ran, claimBase: (s.claimBase ||= {}), claimEpochs: (s.claimEpochs ||= {}) }, items, t);
+      settleClaims({ claims: ran, claimBase: (s.claimBase ||= {}) }, items, t);
       for (const k of gone) delete s.claims[k];
     });
   }
@@ -540,7 +537,6 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
   for (const i of items) {
     const job = state.jobs[i.key];
     i.v = i.rv ? i.rv : i.reason === 'email_due' ? sha(canonical(pendingEmails(state, now).map((c) => c.id))).slice(0, 10) : job ? itemVersion(job) : i.reason === 'search_due' ? `${state.routed.lastSearchAt}` : String(i.posts ? i.posts.length : 0);
-    { const ep = (state.claimEpochs || {})[ckey(i)]; if (ep) i.v = `${i.v}~${ep}`; } // a timed-out claim on a still-open item: one more wake
     i.waitsForPerson = waitsForPerson(state, profile, i, overlay);
   }
   for (const i of items) {
@@ -630,7 +626,7 @@ export function notifyLine(state, overlay, now = Date.now()) {
     const [a, b] = q.split('-').map(Number);
     const h = new Date(now).getHours();
     const inQuiet = a <= b ? h >= a && h < b : h >= a || h < b;
-    if (inQuiet) return { line: null, quiet: true, next: state.notified }; // keep unnotified, so it pushes after quiet hours
+    if (inQuiet) return { line: null, next: state.notified }; // keep unnotified, so it pushes after quiet hours
   }
   // The pick's push is the whole line: nothing rides on it. What else is new stays unnotified for the next push.
   const pickKey = fresh.find((k) => k.startsWith('pick:'));
@@ -742,7 +738,6 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
     if (profile.freelance === undefined && state.freelanceOfferAt && !pickPending(state)) wl.askFreelance = ASK_FREELANCE;
     const n = notifyLine(state, overlay, now);
     wl.notify = n.line;
-    wl.notifyQuiet = Boolean(n.quiet);
     if (notes) { wl.notes = notes; wl.notesNext = NOTES_NEXT; }
     if (commit) {
       state.notified = n.next;
