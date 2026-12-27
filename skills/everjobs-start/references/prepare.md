@@ -1,6 +1,6 @@
 # Prepare
 
-Planned jobs (a link off the deny list, above any score floor, within `period_max`) are prepared automatically in every apply mode, in sets of 8, best first. While a search is open, new places wait for `J search round --done`. A new job starts when one of the 8 is submitted, left, held, or waits on the person after they were asked. A Greenhouse job with only its standard fields (name, email, phone, resume) goes straight to `apply_ready`. `J work` emits `prepare_due` for a first browser read of the form (systems other than Greenhouse), field mapping or new writing.
+Planned jobs (a link off the deny list, above any score floor, within `period_max`) are prepared automatically in every apply mode, in sets of 8, best first. A new job starts when one of the 8 is submitted, left, held, or waits on the person after they were asked. A Greenhouse job with only its standard fields (name, email, phone, resume) goes straight to `apply_ready`. `J work` emits `prepare_due` for a first browser read of the form (systems other than Greenhouse), field mapping or new writing.
 
 ## Steps
 
