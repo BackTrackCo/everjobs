@@ -6,6 +6,10 @@
     "lever",
     "ashby"
   ],
+  "fileJobBoards": [
+    "arbetsformedlingen", "brightermonday", "builtin", "bundesagentur", "edjoin", "emploitic", "eures", "getonbrd", "jobbankca", "jobberman",
+    "jobs_cz", "jobsch", "manfred", "mercor", "programathor", "taiwanjobs", "teaching_vacancies", "wanted", "weworkremotely", "wellfound", "ycombinator"
+  ],
   "demoBoards": [
     "leverdemo-8",
     "leverdemo-60",

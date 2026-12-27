@@ -11,7 +11,7 @@ export const ALLOWED_HOSTS = [
   'hacker-news.firebaseio.com', // the official Hacker News API, never news.ycombinator.com
   'hn.algolia.com', // HN Search API by Algolia, the official search for the hiring thread
   'raw.githubusercontent.com', // the board lists of kalil0321/ats-scrapers (public CSV files)
-  'storage.stapply.ai', // the public daily job files of Stapply: read by range, only the index columns
+  'storage.stapply.ai', // the public daily job files of Stapply and their list: read by range (jobindex.mjs)
 ];
 
 // The never-automated hosts (job platforms, Y Combinator sites, X) are refused by name before the allow list is read: the

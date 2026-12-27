@@ -13,8 +13,9 @@ import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 
 // The board read as a tool: a list of boards in the state a search box of title and place words, and
-// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that is stored
-// comes from the employer's own board, so its text and its open state are the board's.
+// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that this module
+// stores comes from the employer's own board, so its text and its open state are the board's. The data set's postings for the systems
+// that are not read live are filejobs.mjs.
 export const READ_AT_ONCE = 10;
 export const LISTS_BASE = 'https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies';
 const DAY = 86400000;
@@ -43,8 +44,9 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
-// place rule. No country is judged here: the review gives the place verdict.
+// {"title": [...], "place": [...], "remote": true, "text": [...], "country": ["US"], "days": 30}. Title words are required. See
+// `jobMatches` for the place rule of a live board and filejobs.mjs `rowRule` for a daily file row. On a live board `country` only adds
+// matches and `days` does nothing: a live board often names no country, and the review gives the place verdict.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -55,6 +57,14 @@ export function parseWords(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the words file is one JSON object: {"title": [...], "place": [...], "remote": true}');
   const w = { title: list('title'), place: list('place'), text: list('text'), remote: raw.remote === true };
   if (!w.title.length) throw new Error('the words file needs at least one title word (words.title)');
+  // Set only when given, so a box without them keeps its key (`wordsKey`).
+  const country = list('country').map((c) => c.toUpperCase());
+  if (country.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Error('words.country must be two-letter country codes, such as "US" or "GB"');
+  if (country.length) w.country = country;
+  if (raw.days !== undefined) {
+    if (!Number.isInteger(raw.days) || raw.days < 1) throw new Error('words.days must be a whole number of days');
+    w.days = raw.days;
+  }
   // An old words file may still hold `perCompany`: it is ignored. No count drops a job. The round's room is the only count, and a job past it waits.
   return w;
 }
@@ -62,21 +72,33 @@ export function parseWords(raw) {
 // it was kept has only its city and region.
 const placeHay = (job) => `${job.rawLocation ?? `${job.city || ''} ${job.region || ''}`} ${job.country || ''}`.toLowerCase();
 
+// What a place text can say for a listed country: its code and its English names, lowercased.
+export const countryNames = (code) => [code, ...['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'code' }).of(code))].map((n) => n.toLowerCase());
+// A live place text that names a listed country and no other place ("US", "Remote - United States"): every part of it, with the word
+// "remote" and punctuation left out, is one of the names.
+const onlyCountry = (job, w) => {
+  if (!w.country) return false;
+  const names = new Set(w.country.flatMap(countryNames));
+  const parts = String(job.rawLocation ?? `${job.city || ''} ${job.region || ''}`).split('|').map((p) => p.toLowerCase().replace(/remote|[(),;:/\u2013\u2014-]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => names.has(p));
+};
+
 // A title word is in a title when it is in it with hyphens and spaces left out on both sides: "backend" is in "Back-End Engineer" and
 // in "Back End Engineer", and "back end" is in "Backend Engineer".
 const squash = (t) => String(t || '').toLowerCase().replace(/[\s-]+/g, '');
-const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
+export const titleHas = (title, words) => { const t = squash(title); return words.some((x) => t.includes(squash(x))); };
 // A normalized board job against the box. The text filter reads the posting text that the state keeps (the whole posting). Place rule: with place words, a job needs a place word or it is remote and
 // remote is allowed. With no place words and remote on, only remote jobs stay. With neither, any place.
+// With `country`, a place text that is only a listed country also stays.
 export function jobMatches(job, w) {
   if (!titleHas(job.title, w.title)) return false;
   if (w.text.length) {
     const d = String(job.desc || '').toLowerCase();
     if (!w.text.some((t) => d.includes(t))) return false;
   }
-  if (!w.place.length) return w.remote ? job.remote === true : true;
+  if (!w.place.length) return !w.remote || job.remote === true || onlyCountry(job, w);
   if (w.place.some((p) => placeHay(job).includes(p))) return true;
-  return w.remote && job.remote === true;
+  return (w.remote && job.remote === true) || onlyCountry(job, w);
 }
 // A row of the daily file against the box: loose on purpose, since the live read decides. The same place rule.
 export function rowMatches(row, w) {

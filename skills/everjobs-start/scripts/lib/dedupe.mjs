@@ -118,6 +118,9 @@ export function contentHash(job) {
 const RESOLVED = ['employerPosting', 'openConfirmed', 'ats', 'board', 'sourceId', 'applyLinks', 'employerWebsite', 'employerWebsiteSource', 'siteLinks'];
 const sameJobOnBoard = (a, b) => a.board && a.board === b.board && a.sourceId && a.sourceId === b.sourceId;
 
+// What a job from the daily files is marked with, and a board read of it takes back.
+export const FILE_WARNINGS = ['not confirmed open', 'short posting text'];
+
 // Merge freshly swept jobs into state. A job dropped earlier never comes back.
 export function mergeJobs(state, swept, nowIso) {
   const added = [];
@@ -133,7 +136,10 @@ export function mergeJobs(state, swept, nowIso) {
     if (existing) key = existing.key;
     // Another job under the same link (a generic apply link, one comment that lists several roles, no link at all) is its own
     // record: only the same posting on the same board may change a title and a company.
-    if (existing && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
+    // A job stored from the daily files is replaced by the board's own read of the same link, also under another company name: its
+    // system has a live reader now.
+    const fileToLive = Boolean(existing && existing.via === 'files' && j.board && j.sourceId);
+    if (existing && !fileToLive && companyTitleKey(existing) !== companyTitleKey(j) && !sameJobOnBoard(existing, j) && !(existing.marketplace && j.marketplace)) {
       key = `${key}#${sha(companyTitleKey(j)).slice(0, 10)}`;
       existing = state.jobs[key];
     }
@@ -154,6 +160,12 @@ export function mergeJobs(state, swept, nowIso) {
       // A job two searches found is one job: it keeps the search that found it first, and names the others.
       const other = j.foundBy && existing.foundBy && j.foundBy !== existing.foundBy ? [...new Set([...(existing.alsoFoundBy || []), j.foundBy])] : existing.alsoFoundBy;
       Object.assign(existing, { ...j, salary, key, hash: changed ? h : existing.hash, lastSeen: nowIso, foundBy: existing.foundBy || j.foundBy, ...(other ? { alsoFoundBy: other } : {}), status: existing.status, firstSeen: existing.firstSeen, parked: existing.parked, fit: existing.fit, mark: existing.mark, contactTitles: existing.contactTitles, fitLine: existing.fitLine, warnings: existing.warnings, reviewedHash: existing.reviewedHash, drafts: existing.drafts, statusAt: existing.statusAt, ...kept });
+      if (fileToLive) {
+        delete existing.via;
+        existing.openConfirmed = true;
+        existing.employerPosting = derivePosting(j, nowIso);
+        existing.warnings = [...new Set([...(existing.warnings || []).filter((w) => !FILE_WARNINGS.includes(w)), ...(j.warnings || [])])];
+      }
       index(existing);
       if (changed) {
         delete existing.placeFit;
