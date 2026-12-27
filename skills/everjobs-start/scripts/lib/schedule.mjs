@@ -1,5 +1,6 @@
-// How often the person said they want a search, and when the next one is due. The model chooses that time and saves it (`J wake`);
-// code never chooses it while a saved time is there.
+// When the next search is due. The model chooses that time and saves it (`J wake`); code never chooses it while a saved time is there.
+// How often the person wants a search is words in their note now. A profile from before holds an interval too (`frequency`, kept for one
+// version): code reads it only for the person's saved most (apply.mjs) and for a search with no saved time.
 // A frequency is stored as an interval. The three older values stay as names for their intervals, so a saved profile still
 // reads: `daily` is 24 hours, `twice_daily` 12 and `weekly` 168. Any other interval is stored as `every_<minutes>m`, from every
 // hour to every 30 days (`every_180m` is every 3 hours).
@@ -21,57 +22,10 @@ export function intervalMsOf(freq) {
 }
 export const isFrequency = (freq) => intervalMsOf(freq) !== null;
 
-// What the person types: a stored name, or "every 3 hours", "3h", "90m" (too short), "2 days", "2d", "twice a day", "every hour".
-// Returns the stored frequency, or null when the words name no interval from every hour to every 30 days.
-export function parseInterval(text) {
-  const t = String(text === undefined || text === null ? '' : text).trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-  if (!t) return null;
-  if (t === 'daily' || t === 'every day' || t === 'once a day' || t === 'a day') return 'daily';
-  if (t === 'twice daily' || t === 'twice a day') return 'twice_daily';
-  if (t === 'hourly' || t === 'every hour') return 'every_60m';
-  if (t === 'weekly' || t === 'every week' || t === 'once a week' || t === 'a week') return 'weekly';
-  const stored = /^every (\d{1,6})m$/.exec(t);
-  let minutes = null;
-  if (stored) minutes = Number(stored[1]);
-  else {
-    const times = /^(\d+|once|twice|three times|four times) (?:times )?(?:a|per) (day|hour|week)$/.exec(t);
-    const every = /^(?:every )?(?:(\d+(?:\.\d+)?) ?)?(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|d|day|days|w|week|weeks)$/.exec(t);
-    if (times) {
-      const n = { once: 1, twice: 2, 'three times': 3, 'four times': 4 }[times[1]] ?? Number(times[1]);
-      const span = { hour: 60, day: 1440, week: 10080 }[times[2]];
-      if (n > 0) minutes = span / n;
-    } else if (every) {
-      const n = every[1] === undefined ? 1 : Number(every[1]);
-      const unit = every[2][0];
-      minutes = n * (unit === 'm' ? 1 : unit === 'h' ? 60 : unit === 'd' ? 1440 : 10080);
-    }
-  }
-  if (minutes === null || !Number.isFinite(minutes) || !Number.isInteger(minutes)) return null;
-  const ms = minutes * MINUTE;
-  if (ms < MIN_INTERVAL_MS || ms > MAX_INTERVAL_MS) return null;
-  const name = Object.keys(INTERVAL_MS).find((k) => INTERVAL_MS[k] === ms);
-  return name || `every_${minutes}m`;
-}
-
 export const frequencyOf = (profile) => {
   const f = profile && profile.frequency;
   return isFrequency(f) ? f : 'daily';
 };
-
-// "every 3 hours", "twice a day": the interval in words, for the price lines and the questions.
-export function intervalWords(freq) {
-  if (freq === 'daily') return 'once a day';
-  if (freq === 'twice_daily') return 'twice a day';
-  if (freq === 'weekly') return 'once a week';
-  const ms = intervalMsOf(freq);
-  if (ms === null) return 'once a day';
-  const minutes = ms / MINUTE;
-  const unit = (n, one, many) => `every ${n === 1 ? one : `${n} ${many}`}`;
-  if (minutes % 10080 === 0) return unit(minutes / 10080, 'week', 'weeks');
-  if (minutes % 1440 === 0) return unit(minutes / 1440, 'day', 'days');
-  if (minutes % 60 === 0) return unit(minutes / 60, 'hour', 'hours');
-  return `every ${minutes} minutes`;
-}
 
 // The alarm's time, as `J work` prints it and `J wake` takes it: a local time with no zone, to the minute.
 const two = (n) => String(n).padStart(2, '0');
@@ -105,16 +59,16 @@ export function plannedSearch(state) {
   const at = saved ? timeOfLocal(saved) : null;
   return at !== null && !(lastSearchAt(state) >= at - EARLY_MS) ? at : null;
 }
-// From when a search is due, or null for never. With no time saved since the last search, a person still gets one: the next day
-// (from their `sweepHour`, when they set one), or after the interval they saved when it is not a day. A state that has never searched
-// is due at once.
+// From when a search is due, or null for never. With no time saved since the last search, a person still gets one the next day (from
+// their `sweepHour`, when they set one), or after the interval of their profile when that is shorter than a day. A longer interval does
+// not put it off: their words about how often may have changed since it was saved. A state that has never searched is due at once.
 export function searchDueAt(state, profile = {}) {
   const planned = plannedSearch(state);
   if (planned !== null) return planned === 'none' ? null : planned;
   const last = lastSearchAt(state);
   if (last === null) return 0;
-  const every = frequencyOf(profile);
-  if (every !== 'daily') return last + intervalMsOf(every);
+  const every = intervalMsOf(frequencyOf(profile));
+  if (every < DAY) return last + every;
   const d = new Date(dayAfter(last));
   d.setHours(profile.sweepHour ?? 0);
   return d.getTime();

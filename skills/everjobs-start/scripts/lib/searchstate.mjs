@@ -1,7 +1,7 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
 import { personLimit, underFloor } from './apply.mjs';
-import { dayStart, frequencyOf, intervalWords, localTime } from './schedule.mjs';
+import { dayStart, localTime } from './schedule.mjs';
 import { roundTake } from './round.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
@@ -110,12 +110,12 @@ function compactHistory(state, entries) {
   return [...out.values()];
 }
 const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
-// The person's saved words on pace, as facts: how often and how many they said, and the most that code holds them to.
+// What code holds of the person's pace, as facts: a number they gave and the most it comes to. How often and how many they want is in
+// their note.
 function savedPace(state, profile, overlay, now) {
   const count = (overlay.rules || []).find((r) => r.effect === 'period_max');
   const limit = personLimit(overlay, { profile, now });
   return {
-    every: profile.frequency ? intervalWords(frequencyOf(profile)) : null,
     ...(profile.sweepHour === undefined ? {} : { hour: profile.sweepHour }),
     count: count ? { value: count.value, words: count.words } : null,
     most: limit ? { number: limit.max, per: limit.per } : null,

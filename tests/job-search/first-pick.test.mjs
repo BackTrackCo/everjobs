@@ -29,7 +29,7 @@ function fresh(jobs = [], { profile = PROFILE, record = [] } = {}) {
   store.updateState((s) => { Object.assign(s, store.emptyState()); for (const j of jobs) s.jobs[j.key] = j; });
   J('profile', 'set', JSON.stringify(profile));
   const mode = profile.applyMode === 'fill_only' ? 'fill_only' : String(profile.applyMode).startsWith('auto') ? 'auto_no_new' : 'attended';
-  assert.equal(J('start', 'record', '--mode', mode, '--frequency', 'daily', '--where', 'employer', ...record).code, 0);
+  assert.equal(J('start', 'record', '--mode', mode, '--where', 'employer', ...record).code, 0);
   return profile;
 }
 const status = (n) => store.loadState().jobs[key(n)].status;

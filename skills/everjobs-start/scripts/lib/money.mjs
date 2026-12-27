@@ -171,15 +171,12 @@ export function costChange(state, before, profile, overlay, now = Date.now()) {
   if (Math.abs(after - before) < 0.5) return null;
   return { from: before, to: after, up: after > before, line: `With this change Tenjin's cost goes from about ${dollars(before)} to about ${dollars(after)} a month for what is running.` };
 }
-// The month of each option of a part question (frequency or positions) when paid features run, in the order of the options; null on the free path.
+// The month of each option of a part question (contacts or events) when paid features run, in the order of the options; null on the free path.
 export function partMonths(part, state, profile, overlay, now = Date.now()) {
   if (!neededFeatures(state, overlay).length) return null;
   const month = (p, o) => runningMonth(state, p, o, now);
-  const withPositions = (v) => ({ ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'period_max'), { id: 'part', effect: 'period_max', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] });
-  if (part === 'frequency') return ['daily', 'every_180m', 'twice_daily', 'weekly'].map((f) => month({ ...profile, frequency: f }, overlay));
   if (part === 'contacts') return [graph().contacts.recommended, graph().contacts.larger, 'all'].map((v) => month(profile, { ...overlay, rules: [...(overlay.rules || []).filter((r) => r.effect !== 'contact_count'), { id: 'part', effect: 'contact_count', value: v, words: 'the option', date: new Date(now).toISOString().slice(0, 10) }] }));
   if (part === 'events') return [true, false].map((v) => month({ ...profile, events: v }, overlay));
-  if (part === 'positions') return [...[graph().search.recommended, ...graph().search.larger].map(({ first, perRound }) => ({ catchUp: first, perRound })), 'none'].map((v) => month(profile, withPositions(v)));
   return null;
 }
 export const perCallCommand = (usd) => `${cliName()} config set maxAutoSpend ${usd}`;

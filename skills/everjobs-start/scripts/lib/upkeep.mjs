@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codeHash, readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { loadState, normLabel, stateFile, updateState } from './store.mjs';
-import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
+import { addRule, isOldRule, loadOverlay, removeRule, ruleValue } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { wantsVersion } from './wants.mjs';
 import { inputsHash } from './work.mjs';
@@ -21,8 +21,10 @@ import { resumeHeld } from './held.mjs';
 import { checkJobSheet } from './prepare.mjs';
 import { WANTED_PAY, buildSheet } from './sheet.mjs';
 import { placesOf, readProfile, remoteOf, saveProfile } from './profile.mjs';
-import { addToNote } from './prefs.mjs';
-import { samePlaces } from './apply.mjs';
+import { addToNote, noteOf } from './prefs.mjs';
+import { personLimit, samePlaces } from './apply.mjs';
+import { lastSearchAt, frequencyOf, intervalMsOf } from './schedule.mjs';
+import { savedCount } from './round.mjs';
 import { listWords } from './questions.mjs';
 import { AUTO_ALLOW } from './modes.mjs';
 import { LATEST_NOTE, NOTES_NEXT, notesText, notesUnseen } from './notes.mjs';
@@ -144,7 +146,48 @@ function rebuildForm(s, j, profile, answers) {
 const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
 const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
 
+// How often and how many were settings. They are words in the person's note now, which the model reads. This writes what an older
+// setup had saved as one sentence, about when and how many and nothing about what kind of job fits: the check reads the note with each
+// job. The saved values stay where they are for one version, and code still holds a saved number as the person's most.
+const everyOf = (frequency) => {
+  if (frequency === 'daily') return 'every day';
+  if (frequency === 'twice_daily') return 'twice a day';
+  if (frequency === 'weekly') return 'once a week';
+  const minutes = intervalMsOf(frequency) / 60000;
+  const [n, unit] = minutes % 10080 === 0 ? [minutes / 10080, 'week'] : minutes % 1440 === 0 ? [minutes / 1440, 'day'] : minutes % 60 === 0 ? [minutes / 60, 'hour'] : [minutes, 'minute'];
+  return n === 1 ? `every ${unit}` : `every ${n} ${unit}s`;
+};
+// The sentence for what is saved, or null when nothing beyond the default is (a daily search and no number).
+export function goalSentence(profile = {}, overlay = { rules: [] }, { searched = true } = {}) {
+  const every = frequencyOf(profile);
+  const n = savedCount(overlay);
+  if (n === null && every === 'daily') return null;
+  const start = `Look for new jobs ${everyOf(every)}`;
+  if (n === null) return `${start}.`;
+  if (n === Infinity) return `${start}, with no limit on how many you bring me.`;
+  const rule = ruleValue(overlay, 'period_max');
+  const { catchUp, per } = typeof rule === 'object' ? rule : {};
+  // the most that code holds, without the first round's own number, which counts only on its day
+  const most = personLimit({ rules: [{ effect: 'period_max', value: per ? { perRound: n, per } : n }] }, { profile });
+  const each = per ? `${n} a ${per}` : every === 'daily' ? `${n} each day` : `${n} each time${most && most.max !== n ? `, at most ${most.max} a ${most.per}` : ''}`;
+  return `${start} and bring me up to ${each}.${!searched && Number.isInteger(catchUp) && catchUp !== n ? ` In the first search, up to ${catchUp}.` : ''}`;
+}
+const goalDue = (profile, raw) => Boolean(raw) && !((raw.start || {}).goalAt) && Boolean((raw.start || {}).positionsAt || (profile || {}).frequency !== undefined);
+
 export const ITEMS = [
+  {
+    // Once: a new setup is marked as done when it is recorded (`J start record`).
+    id: 'goal_words', kind: 'code',
+    needed: ({ profile, raw }) => goalDue(profile, raw),
+    run: () => {
+      const state = loadState();
+      const line = goalSentence(readProfile(), loadOverlay(), { searched: lastSearchAt(state) !== null });
+      const add = line && !noteOf().includes(line);
+      if (add) addToNote(line);
+      updateState((s) => { s.start = { ...(s.start || {}), goalAt: new Date().toISOString() }; });
+      return add ? `How often I search and how many jobs I bring are now words in your note, not settings. I added: "${line}" Tell me if you want it another way.` : null;
+    },
+  },
   {
     id: 'resume_facts', kind: 'code',
     needed: ({ profile }) => Object.keys(missingFromResume(profile)).length > 0,

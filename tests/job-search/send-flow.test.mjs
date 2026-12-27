@@ -218,7 +218,7 @@ test('turning off sending on its own stays off when a later record changes only 
   assert.equal(on.json.consent.ok, true, on.stdout);
   assert.ok(store.loadState().consent.unattended);
   assert.equal(J('consent', 'revoke', 'unattended').code, 0);
-  for (const change of [['--frequency', 'weekly'], ['--every', '3 hours', '--mode', 'auto_no_new'], ['--catch-up', '20', '--per-round', '5'], ['--where', 'site']]) {
+  for (const change of [['--searches', '0.14'], ['--jobs', '5', '--mode', 'auto_no_new'], ['--where', 'site']]) {
     const r = J('start', 'record', ...change);
     assert.equal(r.code, 0, r.stdout);
     assert.equal(store.loadState().consent.unattended, null, `${change.join(' ')}: still off`);
@@ -234,7 +234,7 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
   const rulesFile = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json');
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
   const before = [read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())];
-  const r = J('start', 'record', '--mode', 'auto_no_new', '--catch-up', '20', '--per-round', '5', '--words', 'Yes, send them');
+  const r = J('start', 'record', '--mode', 'auto_no_new', '--jobs', '5', '--words', 'Yes, send them');
   assert.equal(r.code, 4, r.stdout);
   assert.match(r.json.needs.join(), /no place/);
   assert.deepEqual([read(profileFile()), read(rulesFile), JSON.stringify(store.loadState())], before, 'profile, rules and state are as they were');

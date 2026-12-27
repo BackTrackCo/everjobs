@@ -65,6 +65,8 @@ export function validateProfile(p) {
   if (has('places')) need(strList(p.places), 'places must be a list of strings, for example ["San Francisco"]');
   for (const k of ['remote', 'includeOld', 'updates', 'hn', 'yc', 'events']) if (has(k)) need(typeof p[k] === 'boolean', `${k} must be true or false`);
   if (has('frequency')) need(isFrequency(p.frequency), 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days (every_<minutes>m, for example every_180m)');
+  // What the model expects the person's goal to come to, for the price estimate only.
+  if (has('expect')) need(p.expect && typeof p.expect === 'object' && (p.expect.searches === undefined || (num(p.expect.searches) && p.expect.searches > 0)) && (p.expect.jobs === undefined || p.expect.jobs === 'all' || (num(p.expect.jobs) && p.expect.jobs > 0)), 'expect must be {"searches": <searches a day>, "jobs": <jobs a day or "all">}, each a number above 0');
   if (has('freelance')) need(['off', 'also', 'only'].includes(p.freelance), 'freelance must be off, also or only');
   if (has('applyMode')) need(['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(p.applyMode), 'applyMode must be attended, auto_no_new, fill_only or open_only');
   if (has('autoAllow')) need(Array.isArray(p.autoAllow) && p.autoAllow.every((a) => AUTO_ALLOW.includes(a)), `autoAllow must be a list of ${AUTO_ALLOW.join(' and ')} (or [])`);

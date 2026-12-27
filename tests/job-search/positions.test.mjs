@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
@@ -14,31 +12,26 @@ const money = await import('../../skills/everjobs-start/scripts/lib/money.mjs');
 const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 const modes = await import('../../skills/everjobs-start/scripts/lib/modes.mjs');
 const { graph } = await import('../../skills/everjobs-start/scripts/lib/graph.mjs');
-const rec = graph().search.recommended;
-const sizes = [rec, ...graph().search.larger].map((n) => `${n.first} now, ${n.perRound} each round`);
+const round = graph().search.round;
 
 const NOW = Date.parse('2026-11-23T12:00:00');
 const empty = { rules: [], lessons: [] };
 const rule = (value) => ({ rules: [{ id: 'r', effect: 'period_max', value, words: 'x', date: '2026-11-23' }], lessons: [] });
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer' } };
 
-// ---- the start questions: four in one call after the resume ------------------
-test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
+// ---- the start questions: two in one call after the resume ------------------
+test('the start: the resume is a plain question, then one call with two questions and a /rc reminder', () => {
   assert.equal(q.START_RESUME_QUESTION, undefined, 'the leftover path question is gone');
   const p = q.startQuestions();
-  assert.equal(p.questions.length, 4);
-  assert.deepEqual(p.questions.map((x) => x.header), ['Apply mode', 'Search', 'Positions', 'Where']);
+  assert.deepEqual(p.questions.map((x) => x.header), ['Apply mode', 'Where']);
   assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
-  for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? new RegExp(`^${sizes[0]}$`) : /\(Recommended\)$/);
+  for (const x of p.questions) assert.match(x.options[0].label, /\(Recommended\)$/);
   assert.doesNotMatch(JSON.stringify(p), /\bOther\b/, 'no question text names the free-text option');
-  assert.deepEqual(p.questions[1].options.map((o) => o.label), ['Every day (Recommended)', 'Every few hours', 'Twice a day', 'Once a week']);
-  assert.deepEqual(p.questions[2].options.map((o) => o.label), [...sizes, 'As many as possible']);
   const ways = p.questions[0].options.map((o) => o.label.replace(/ \(Recommended\)$/, ''));
   assert.deepEqual([...ways].sort(), Object.values(modes.MODES).map((m) => m.name).sort(), 'one option for each way to apply');
   assert.equal(ways[0], modes.MODES.attended.name, 'the default way is the recommended one');
-  assert.match(p.questions[1].options[0].description, /your session plans it and short helper runs do it, which uses some Claude usage, plus the router's price for each paid search/);
 });
 
 test('the other questions go through the same tool: resume choice, the paid extras card, EEO, facts, the yes', () => {
@@ -52,7 +45,7 @@ test('the other questions go through the same tool: resume choice, the paid extr
 
 test('the CLI prints the payload for the question tool, and none in an unattended turn', () => {
   const r = runJobs(home, ['ask', 'start']);
-  assert.equal(r.json.questions.length, 4);
+  assert.equal(r.json.questions.length, 2);
   assert.equal(runJobs(home, ['ask', 'nonsense']).code, 2);
   const b = runJobs(home, ['batch', 'open', '--unattended']);
   assert.equal(b.code, 0);
@@ -60,26 +53,22 @@ test('the CLI prints the payload for the question tool, and none in an unattende
   runJobs(home, ['batch', 'close']);
 });
 
-test('start record: the mode, the frequency and the count are kept; no answer to the count means no limit', () => {
-  const r = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'twice_daily', '--positions', '5', '--words', 'up to 5 per period']);
+test('start record keeps the mode and saves no number; a number the person gave is its own rule', () => {
+  const r = runJobs(home, ['start', 'record', '--mode', 'attended']);
   assert.equal(r.code, 0, r.stdout);
-  const prof = runJobs(home, ['profile', 'get']).json;
-  assert.deepEqual([prof.applyMode, prof.frequency, prof.frequencySource], ['attended', 'twice_daily', 'person']);
-  const rules = runJobs(home, ['rules']).json;
-  assert.deepEqual(rules.map((x) => [x.effect, x.value, x.words]), [['period_max', 5, 'up to 5 per period']]);
+  assert.equal(runJobs(home, ['profile', 'get']).json.applyMode, 'attended');
+  assert.deepEqual(runJobs(home, ['rules']).json, []);
   assert.match(r.json.say, /\/rc/, 'the /rc tip is a line of the message after setup, not a question; nothing recorded');
   assert.equal(store.loadState().start.rcOfferedAt, undefined);
-  // no answer to the count: nothing is recorded, so there is no limit
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  const none = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily']);
-  assert.equal(none.json.recorded.positions, 'skip');
-  assert.equal(ap.personLimit(ov.loadOverlay()).max, 5, 'the earlier rule file is untouched here');
+  assert.equal(runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'up to 5 a day']).code, 0);
+  assert.deepEqual(runJobs(home, ['rules']).json.map((x) => [x.effect, x.value, x.words]), [['period_max', { perRound: 5, per: 'day' }, 'up to 5 a day']]);
+  assert.equal(ap.personLimit(ov.loadOverlay(), { profile: { frequency: 'every_180m' } }).max, 5, 'a number a day stays a number a day');
   assert.equal(runJobs(home, ['start', 'record', '--mode', 'sideways']).code, 2);
   assert.equal(runJobs(home, ['start', 'status']).json.missing.includes('resume'), true);
 });
 
-// ---- frequency sets when the search is due ---------------------------------------
-test('with no time chosen yet, the saved frequency says when search_due comes up', () => {
+// ---- an older saved interval, until a time is chosen ---------------------------------
+test('with no time chosen yet, search_due comes up the next day, or sooner for a saved interval shorter than a day', () => {
   const H = 3600000;
   const at = (h) => new Date(NOW - h * H).toISOString();
   const due = (freq, hoursAgo) => {
@@ -92,15 +81,9 @@ test('with no time chosen yet, the saved frequency says when search_due comes up
   assert.equal(due('daily', 24), true, 'the next day');
   assert.equal(due('twice_daily', 11), false);
   assert.equal(due('twice_daily', 12), true);
-  assert.equal(due('weekly', 30), false);
-  assert.equal(due('weekly', 24 * 7), true);
+  assert.equal(due('weekly', 24), true, 'a longer interval does not put a search off');
   assert.equal(due(undefined, 24), true, 'daily by default');
   assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H });
-  assert.equal(runJobs(home, ['frequency', 'set', 'banana']).code, 2);
-  assert.equal(runJobs(home, ['frequency', 'set', 'every 40 days']).code, 2, 'longer than 30 days');
-  assert.equal(runJobs(home, ['frequency', 'set', 'every 30 minutes']).code, 2, 'shorter than an hour');
-  assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0);
-  assert.equal(runJobs(home, ['profile', 'get']).json.frequency, 'weekly');
 });
 
 test('a day starts at local midnight and a week on Monday', () => {
@@ -135,7 +118,7 @@ test('attended: only the count of sheets is brought for the yes, best fit first;
 test('a named no limit lifts the limit; no rule is the default of graph.json', () => {
   const s = stateOf(readyJobs(25));
   s.start = { firstAt: new Date(NOW).toISOString() };
-  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, rec.perRound);
+  assert.equal(work.buildWorkList(s, empty, NOW, profile).items.filter((i) => i.reason === 'apply_ready').length, round);
   for (const o of [rule('none')]) {
     const wl = work.buildWorkList(s, o, NOW, profile);
     assert.equal(wl.items.filter((i) => i.reason === 'apply_ready').length, 25);
@@ -253,35 +236,4 @@ test('the positions rule keeps the words and date, and is a number or none', () 
   assert.throws(() => ov.addRule({ effect: 'daily_max', value: 5, words: 'x' }), /vocabulary/, 'replaced by the per-period rule');
   const r = ov.addRule({ effect: 'period_max', value: 7, words: 'seven a period', date: '2026-11-23' });
   assert.deepEqual([r.words, r.date], ['seven a period', '2026-11-23']);
-});
-
-test('the positions question has four options, each with its numbers; As many as possible records period_max none', () => {
-  const opts = q.startQuestions().questions[2].options;
-  assert.equal(opts.length, 4);
-  assert.deepEqual(q.validateAsk({ questions: [q.startQuestions().questions[2]] }), []);
-  const now = opts.map((o) => /^(\d+) now/.exec(o.label)).filter(Boolean).map((m) => m[1]);
-  assert.equal(new Set(now).size, now.length, 'no two options share a first-run number');
-  [rec, ...graph().search.larger].forEach((n, i) => assert.match(opts[i].description, new RegExp(`\\b${n.first} jobs.*\\b${n.perRound} new jobs in each round`)));
-  assert.equal(opts[3].label, 'As many as possible');
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
-  const r = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit']);
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.json.recorded.positions, 'no limit');
-  assert.deepEqual(runJobs(home, ['rules']).json.map((x) => [x.effect, x.value]), [['period_max', 'none']], 'As many as possible records an explicit rule with no number');
-  assert.equal(ap.personLimit(ov.loadOverlay()), null);
-  const big = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-round', '20']);
-  assert.equal(big.json.recorded.positions, '100 now, 20 each round');
-  const older = runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '100', '--per-day', '20']);
-  assert.equal(older.json.recorded.positions, '100 now, 20 each round', '--per-day is the older name of the same number');
-});
-
-test('a count changed in graph.json moves the numbers in the positions descriptions', () => {
-  const sizes3 = [graph().search.recommended, ...graph().search.larger]; // the same cached objects that the library reads
-  const was = structuredClone(sizes3);
-  sizes3.forEach((n, i) => Object.assign(n, { first: 61 + i, perRound: 11 + i }));
-  try {
-    const opts = q.startQuestions().questions[2].options;
-    sizes3.forEach((n, i) => assert.deepEqual(opts[i].description.match(/\d+/g), [String(n.first), String(n.perRound)]));
-  } finally { sizes3.forEach((n, i) => Object.assign(n, was[i])); }
 });

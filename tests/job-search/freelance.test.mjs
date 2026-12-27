@@ -43,7 +43,7 @@ test('optional freelance track: J ask freelance, J freelance set, and J start re
   J('resume', 'set', '--text', 'Senior Full-Stack Engineer in New York');
   J('profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'New York', remote: true } }));
 
-  const rec = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer');
+  const rec = J('start', 'record', '--mode', 'attended', '--where', 'employer');
   assert.equal(rec.code, 0);
   assert.equal(rec.json.askFreelance, undefined, 'not asked at setup');
   // it comes after a post review reports an offer, and stays until the person answers
@@ -68,7 +68,7 @@ test('optional freelance track: J ask freelance, J freelance set, and J start re
   assert.equal(J('freelance').json.freelance, 'also');
 
   // Once set (or passed via --freelance), start record does not ask again
-  const rec2 = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer');
+  const rec2 = J('start', 'record', '--mode', 'attended', '--where', 'employer');
   assert.equal(rec2.json.askFreelance, undefined);
   store.updateState((s) => { s.posts = [{ ...post, url: 'https://news.ycombinator.com/item?id=3' }]; });
   const w2 = J('work', '--unattended').json;
@@ -76,7 +76,7 @@ test('optional freelance track: J ask freelance, J freelance set, and J start re
   assert.equal(JSON.parse(fs.readFileSync(w2.items.find((i) => i.reason === 'post_review').file, 'utf8')).freelanceCheck, undefined, 'answered: the reviewer is not asked');
   assert.equal(rec2.json.recorded.freelance, 'also');
 
-  const recOnly = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer', '--freelance', 'only');
+  const recOnly = J('start', 'record', '--mode', 'attended', '--where', 'employer', '--freelance', 'only');
   assert.equal(recOnly.json.recorded.freelance, 'only');
   assert.equal(J('freelance').json.freelance, 'only');
 });

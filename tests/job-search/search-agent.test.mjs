@@ -19,7 +19,7 @@ const routed = await import(`${S}routed.mjs`);
 const apply = await import(`${S}apply.mjs`);
 const personal = await import(`${S}personal.mjs`);
 const { graph } = await import(`${S}graph.mjs`);
-const rec = graph().search.recommended;
+const rec = { perRound: graph().search.round };
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;

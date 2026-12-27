@@ -23,52 +23,46 @@ const J = (...a) => runJobs(home, a);
 const readProfileNow = () => J('profile', 'get').json;
 
 // ---- "As many as possible" ---------------------------------------------------------
-test('--no-limit records period_max none, a skipped question records nothing, a number still wins', () => {
-  assert.deepEqual(J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit').json.recorded.positions, 'no limit');
+test('a named no-limit is period_max none, and no record saves a number', () => {
+  J('profile', 'set', JSON.stringify(profile));
+  assert.equal(J('start', 'record', '--mode', 'attended').code, 0);
+  assert.deepEqual(J('rules').json, []);
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'As many as possible').code, 0);
   assert.deepEqual(J('rules').json.map((r) => [r.effect, r.value]), [['period_max', 'none']]);
-  assert.equal(J('rules').json[0].words, 'As many as possible: no number of positions');
-  store.updateState((s) => { Object.assign(s, store.emptyState()); });
-  const skip = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--positions', 'skip').json.recorded.positions;
-  assert.equal(skip, 'skip');
 });
 
 test('J search facts gives the person\'s "as many as possible" as their words, with no most in code', () => {
   J('profile', 'set', JSON.stringify(profile));
-  J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit');
+  J('rules', 'add', '--effect', 'period_max', '--value', 'none', '--words', 'As many as possible');
   const pace = J('search', 'facts').json.pace;
   assert.deepEqual([pace.count.value, pace.most, pace.lastRoundTake], ['none', null, 'all']);
 });
 
 // ---- the cadence is an interval; the number counts for each round -----------------------------
-test('intervals: names, words, limits and the stored form', () => {
-  const p = sched.parseInterval;
-  assert.equal(p('every 3 hours'), 'every_180m');
-  assert.equal(p('3h'), 'every_180m');
-  assert.equal(p('hourly'), 'every_60m');
-  assert.equal(p('every 2 days'), 'every_2880m');
-  assert.equal(p('twice a day'), 'twice_daily');
-  assert.equal(p('every 24 hours'), 'daily');
-  assert.equal(p('every week'), 'weekly');
-  assert.equal(p('every 30 minutes'), null, 'under an hour');
-  assert.equal(p('every 40 days'), null, 'over 30 days');
-  assert.equal(p('sometimes'), null);
-  assert.equal(sched.intervalWords('every_180m'), 'every 3 hours');
-  assert.equal(sched.intervalWords('every_2880m'), 'every 2 days');
+test('a saved interval still reads as before, and a bad stored value reads as daily', () => {
   assert.equal(sched.intervalMsOf('every_60m'), H);
   assert.equal(sched.intervalMsOf('every_59m'), null);
-  assert.equal(sched.frequencyOf({ frequency: 'every_59m' }), 'daily', 'a bad stored value reads as daily');
-  assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H }, 'the three old names keep their intervals');
+  assert.equal(sched.frequencyOf({ frequency: 'every_59m' }), 'daily');
+  assert.deepEqual(sched.INTERVAL_MS, { daily: 24 * H, twice_daily: 12 * H, weekly: 168 * H });
 });
 
-test('a profile that holds an interval validates, and J frequency set and start record store it', () => {
-  assert.equal(J('profile', 'set', JSON.stringify({ frequency: 'every_180m' })).code, 0);
-  assert.equal(J('profile', 'set', JSON.stringify({ frequency: 'every_5m' })).code, 2);
-  assert.equal(J('frequency', 'set', 'every', '2', 'days').json.frequency, 'every_2880m');
-  assert.equal(J('frequency', 'set', 'daily').json.frequency, 'daily');
-  const r = J('start', 'record', '--mode', 'attended', '--every', '3 hours', '--where', 'employer');
-  assert.equal(r.json.recorded.frequency, 'every_180m');
-  assert.equal(J('profile', 'get').json.frequency, 'every_180m');
-  assert.equal(J('start', 'record', '--mode', 'attended', '--every', 'never').code, 2);
+test('a flag of an older version saves nothing, and the record keeps the goal expectation for the price only', () => {
+  J('profile', 'set', JSON.stringify(profile));
+  store.updateState((s) => { Object.assign(s, store.emptyState()); });
+  const before = JSON.stringify([J('profile', 'get').json, J('rules').json]);
+  for (const flag of [['--frequency', 'weekly'], ['--every', '3 hours'], ['--catch-up', '20'], ['--per-round', '5'], ['--per-day', '5'], ['--positions', '5'], ['--no-limit']]) {
+    const r = J('start', 'record', '--mode', 'attended', ...flag);
+    assert.equal(r.code, 2, flag.join(' '));
+    assert.equal(JSON.stringify([J('profile', 'get').json, J('rules').json]), before, flag.join(' '));
+  }
+  assert.equal(J('frequency', 'set', 'weekly').code, 2, 'the command is gone');
+  assert.equal(J('start', 'record', '--mode', 'attended', '--searches', '0.14', '--jobs', 'all').code, 0);
+  const p = J('profile', 'get').json;
+  assert.deepEqual([p.expect, p.frequency], [{ searches: 0.14, jobs: 'all' }, 'daily'], 'the version before still finds a frequency');
+  assert.equal(ap.personLimit(ov.loadOverlay(), { profile: p }), null, 'an expectation is no limit');
+  assert.equal(J('start', 'record', '--searches', '2').code, 0);
+  assert.deepEqual(J('profile', 'get').json.expect, { searches: 2, jobs: 'all' });
+  for (const bad of [['--searches', '0'], ['--searches', 'all'], ['--jobs', 'many']]) assert.equal(J('start', 'record', ...bad).code, 2, bad.join(' '));
 });
 
 
@@ -81,13 +75,11 @@ test('a number for each search is a most for a day or a week, with each interval
   assert.throws(() => ov.addRule({ effect: 'period_max', value: { catchUp: null, perRound: 'many' }, words: 'x' }));
 });
 
-test('the positions question and the saved plan say "each round", never "a day"', () => {
-  const pq = q.startQuestions().questions[2];
-  assert.match(pq.question, /each round/);
-  assert.doesNotMatch(JSON.stringify(pq), /\d+ daily|a day|per day/);
-  const plan = q.savedPlanFacts(profile, empty);
-  assert.match(JSON.stringify(plan), new RegExp(`up to ${gmod.graph().search.recommended.perRound} in each round`));
-  assert.doesNotMatch(JSON.stringify(plan), /a day\b/);
+test('the price estimate reads what the model expects, else what an older setup saved, else one search and graph.json jobs a day', () => {
+  const round = gmod.graph().search.round;
+  assert.deepEqual(prices.expectedPace({}, empty), { searches: 1, jobs: round });
+  assert.deepEqual(prices.expectedPace({ expect: { searches: 2, jobs: 'all' }, frequency: 'weekly' }, rule(3)), { searches: 2, jobs: 'all' });
+  assert.equal(prices.expectedPace({ frequency: 'every_180m' }, empty).searches, 8);
 });
 
 // ---- the month estimate -------------------------------------------------------------------
@@ -122,9 +114,9 @@ test('monthlyEstimate follows the prices in graph.json, the interval and the num
 });
 
 // ---- J ask plan -----------------------------------------------------------------------------
-test('J ask plan prints the two setup messages, a map of the ways to apply and the record; --part still asks one part', () => {
+test('J ask plan prints the two setup messages, one line for the goal, and no frequency or count part', () => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id); // a rule kept from an earlier test would be the person's own
-  J('profile', 'set', JSON.stringify(profile));
+  J('profile', 'set', JSON.stringify({ ...profile, expect: {} }));
   const r = J('ask', 'plan');
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.questions, undefined, 'plain messages, not a question-tool payload');
@@ -133,24 +125,22 @@ test('J ask plan prints the two setup messages, a map of the ways to apply and t
   assert.deepEqual(Object.keys(r.json.modes), ['open_only', 'fill_only', 'attended', 'auto_no_new'], 'what each --mode means; no lookup from a phrase to a mode');
   assert.deepEqual(Object.values(r.json.modes).map((m) => m.slice(0, 3)), ['1. ', '2. ', '3. ', '4. '], 'numbered, so a number names one way');
   for (const say of Object.values(r.json.modes)) assert.ok(r.json.second.split('\n').some((l) => l.startsWith(say)), 'the second message lists every way with its number');
-  assert.doesNotMatch(r.json.record, /--catch-up \d|--per-round \d/, 'the record template holds no numbers: the defaults are saved by code as defaults');
-  for (const part of ['mode', 'frequency', 'positions', 'where']) {
+  assert.ok(r.json.second.split('\n').includes(`- ${q.goalLine()}`));
+  assert.doesNotMatch(r.json.record, /--catch-up|--per-round|--frequency|--positions/);
+  for (const part of ['mode', 'where']) {
     const p = J('ask', 'plan', '--part', part);
     assert.equal(p.json.questions.length, 1);
     assert.deepEqual(q.validateAsk(p.json), []);
   }
-  assert.equal(J('ask', 'plan', '--part', 'nonsense').code, 2);
+  for (const part of ['frequency', 'positions', 'nonsense']) assert.equal(J('ask', 'plan', '--part', part).code, 2, part);
 });
 
-test('the job count in the setup message comes from graph.json, not from typed numbers, and the record holds none', () => {
-  const rec = gmod.graph().search.recommended; // the same cached object that the library reads
-  const was = { ...rec };
-  Object.assign(rec, { first: 30, perRound: 7 });
-  try {
-    const p = q.planQuestion({ overlay: empty });
-    assert.match(p.second, /every day: up to 7 new jobs a day/);
-    assert.doesNotMatch(p.record, /--catch-up \d/);
-  } finally { Object.assign(rec, was); }
+test('no text of the setup names another number than the default goal for a silent person, and a held number is said', () => {
+  const p = q.planQuestion({ overlay: empty });
+  assert.match(p.second, new RegExp(`bring you the best ${gmod.graph().search.round}\\.`));
+  for (const text of [p.first, p.second, q.planSay({ profile, overlay: empty, first: true, mode: 'attended' })]) assert.doesNotMatch(text, /\b20\b|in each round/);
+  assert.match(q.planQuestion({ overlay: rule(8), profile }).second, /best ones, at most 8 a day, as you said\./);
+  assert.match(q.planQuestion({ overlay: rule('none'), profile }).second, /with no limit on how many, as you said\./);
 });
 
 test('busiestDay and the daily budget: a small daily plan, "As many as possible" and an hourly interval, in whole dollars of at least 1', () => {
@@ -217,7 +207,7 @@ test('J ask plan keeps a positions rule from the setup: its message says that ru
   ov.addRule({ effect: 'period_max', value: { catchUp: 20, perRound: 4 }, words: 'from my old loop' }); // as the import writes it
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max').value.perRound, 4, 'control: the imported rule is there');
   const { record, second } = J('ask', 'plan').json;
-  assert.match(second, /up to 20 jobs now, then up to 4 new ones a day/);
+  assert.match(second, /at most \d+ a day, as you said/);
   assert.doesNotMatch(record, /--catch-up \d|--per-round \d/);
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
@@ -254,7 +244,7 @@ test('busiestDay and monthlyEstimate share one model of the first round: the sam
 test('a legacy positions rule with perDay shows its number in the plan, not "undefined"', () => {
   const overlay = { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 50, perDay: 7 }, words: 'old', date: '2026-11-01' }], lessons: [] };
   const lines = q.savedPlanFacts({ search: { role: 'engineer', place: 'Berlin' } }, overlay).join('\n');
-  assert.match(lines, /50 jobs now, then up to 7 in each round/);
+  assert.match(lines, /New jobs: at most 7 a day/);
   assert.doesNotMatch(lines, /undefined/);
 });
 
@@ -267,13 +257,14 @@ test('the saved plan shows the name that setup saved from the resume, and no nam
 // ---- the saved plan is shown at the start, as information ------------------------------------------------------------
 test('start status with a saved plan prints the plan lines from what was saved, and a next that asks no question', () => {
   J('profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Berlin' }, places: ['Berlin'], resumeText: 'x' }));
-  assert.equal(J('start', 'record', '--mode', 'fill_only', '--frequency', 'weekly', '--catch-up', '40', '--per-round', '10', '--where', 'site').code, 0);
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '10', '--words', 'never more than 10 a day').code, 0);
+  assert.equal(J('start', 'record', '--mode', 'fill_only', '--where', 'site').code, 0);
   const r = J('start', 'status').json;
   assert.deepEqual(r.missing, []);
   assert.equal(r.steps, undefined, 'no setup task list once setup is done');
   assert.ok(r.plan.includes(`Applying: I ${modes.MODES.fill_only.say()}`), 'the saved mode, not the default');
-  assert.ok(r.plan.some((l) => /^Searching: .*week/.test(l)), 'the saved frequency, not the default');
-  assert.ok(r.plan.some((l) => /^New jobs: 40 jobs now, then up to 10 in each round/.test(l)), 'the saved number');
+  assert.ok(!r.plan.some((l) => /^Searching:/.test(l)), 'how often is in the note, not in the plan lines');
+  assert.ok(r.plan.some((l) => /^New jobs: at most \d+ a day/.test(l)), 'the saved number');
   assert.ok(r.plan.some((l) => /^Where: on the job site/.test(l)));
   assert.ok(!/J ask plan\b(?! --part)/.test(r.next), 'no plan question is started');
   assert.match(J('start', 'status', '--unattended').json.next, /in the report you write/);
@@ -294,7 +285,7 @@ const fresh = (p = profile) => {
   for (const x of ov.loadOverlay().rules) J('rules', 'remove', x.id);
   J('profile', 'set', JSON.stringify(p));
 };
-const record = (...extra) => J('start', 'record', '--frequency', 'daily', '--catch-up', '20', '--per-round', '5', '--where', 'employer', ...extra);
+const record = (...extra) => J('start', 'record', '--where', 'employer', ...extra);
 
 test('J start record says back the way it recorded, once; a later change says only what changed', () => {
   for (const [key, mode] of Object.entries(modes.RECORD_MODE)) {
@@ -352,12 +343,13 @@ test('the say-back names the saved places, the job count and in person, hybrid o
   const role = 'backend engineer';
   for (const [p, work] of [[{ search: { role, remote: false }, places: ['Berlin', 'Munich'] }, 'in person or hybrid'], [{ search: { role, remote: true }, places: ['Lisbon'] }, 'in person, hybrid or remote']]) {
     fresh(p);
-    const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '30', '--per-round', '7', '--where', 'employer');
+    assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '7', '--words', 'never more than 7 a day').code, 0);
+    const r = J('start', 'record', '--mode', 'attended', '--where', 'employer');
     assert.equal(r.code, 0, r.stdout);
     const line = r.json.say.split('\n')[0];
     for (const city of p.places) assert.ok(line.includes(city), `${city}: ${line}`);
-    assert.match(line, /\b30\b.*\b7\b/, 'the count that was recorded');
-    assert.ok(line.includes(`, ${work}:`), `${work}: ${line}`);
+    assert.match(line, /at most \d+ a day/, 'the number that code holds');
+    assert.ok(line.includes(`, ${work}`), `${work}: ${line}`);
   }
 });
 
@@ -417,23 +409,20 @@ test('no number of jobs named: nothing is saved, and the limit is read from grap
 });
 
 test('the limit with a default, a named number and a named no-limit', () => {
-  const rec = gmod.graph().search.recommended;
   const NOW2 = Date.parse('2026-12-14T10:00:00Z');
   const none = { rules: [], lessons: [] };
   assert.equal(ap.personLimit(none, { profile: {}, now: NOW2 }), null, 'nothing saved: no limit');
   const start = NOW2;
-  // A saved count, including a former default, still sizes search and caps applications, and the saved plan and the report show it,
-  // also when no setup option has its numbers.
+  // A saved count, including a former default, still caps applications, and the saved plan and the report show it.
   const saved = rule({ catchUp: 24, perRound: 8, at: new Date(start).toISOString() });
   for (const [now, expected] of [[start, 24], [start + 3 * 86400000, 8]]) {
     assert.equal(ap.personLimit(saved, { profile: {}, now }).max, expected);
   }
-  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('New jobs:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
-  for (const text of shown) assert.match(text, /\b24\b.*\b8\b/);
+  const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('New jobs:')), q.planSay({ profile, overlay: saved, first: true, mode: 'attended' }), q.planQuestion({ overlay: saved }).second];
+  for (const text of shown) assert.match(text, /at most 8 a day/);
+  assert.match(ruleText(saved.rules[0]), /\b24\b.*\b8\b/);
   // a named number, and a named no-limit stays no limit
   assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }).max, 12);
   assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
   assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
-  // the words say the default number, never "no limit"
-  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`^up to ${rec.perRound} new jobs a day$`));
 });

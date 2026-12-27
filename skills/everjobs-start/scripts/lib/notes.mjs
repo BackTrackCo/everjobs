@@ -57,6 +57,9 @@ export const NOTES = [
   { id: 13, lines: [
     'I now choose when to search next and how many jobs a round brings, inside what you told me. A number you saved is now the most for each day, or for each week when you search less often than daily. Without other words from you, I search at least once a day. Tell me when you want to search, how many jobs you want, or ask me to pause.',
   ] },
+  { id: 14, lines: [
+    'How often I search and how many jobs I bring are no longer settings. Say what you want in your own words, also how much of your Claude usage I may use.',
+  ] },
 ];
 export const LATEST_NOTE = NOTES[NOTES.length - 1].id;
 export const NOTES_NEXT = 'Say this list in the chat first, as printed, then run J notes seen.';

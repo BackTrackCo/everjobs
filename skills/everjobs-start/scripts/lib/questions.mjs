@@ -1,14 +1,13 @@
 // The questions, as data for Claude Code's question tool (AskUserQuestion). In an attended turn, every question that has
 // choices goes through it, never as a list in prose: 1 to 4 questions per call, 2 to 4 options each, a short label and a
 // one-line description, the default first and labelled "(Recommended)" (or "(from your resume)" for a resume guess). A question
-// whose answer only the person knows has no default and no marker (NO_MARKER); the number of positions has no marker either, and its first option is the default.
+// whose answer only the person knows has no default and no marker (NO_MARKER).
 // The tool adds its own free-text answer; no question or option text names it. A choice is only for a question whose options
 // usually hold the answer: a typed answer (a place, a phone, pay, an address, a name) is a plain question, `{plain}`, with the
 // guess in its text. Never in an unattended turn: nobody can answer there.
 import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { fmt } from './prices.mjs';
-import { intervalMsOf, intervalWords } from './schedule.mjs';
 import { personLimit } from './apply.mjs';
 import { savedCount } from './round.mjs';
 import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
@@ -31,8 +30,8 @@ export function chromeQ(header, question, options, { chromeOff = false, needs = 
 }
 const plain = (text) => ({ plain: text });
 
-// The four parts of the plan as choices: one alone for a later change (`J ask plan --part`), or all four (`J ask start`). Remote Control
-// is a reminder line, not a question.
+// The two parts of the plan as choices: one alone for a later change (`J ask plan --part`), or both (`J ask start`). How often and how
+// many are no choice: the person says a goal in their own words. Remote Control is a reminder line, not a question.
 const RC_FIRST = 'Type /rc to follow along on your phone.';
 const ACTIONS = '"Push when actions required"';
 const DECIDES = '"Push when Claude decides"';
@@ -59,23 +58,9 @@ export function rcReminder({ rc = 'unknown', pushSent = false, settings = {} } =
 export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSentence({ input: settings.input ?? null, agent: false }) : reason === 'none' ? `${RC_FIRST} ${configSentence({ input: settings.input ?? null, agent: false })}` : null);
 
 export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
-  const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
-  const sized = (n) => `${n.first} now, ${n.perRound} each round`;
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
-      q('Search', 'How often should I search for jobs? Any interval works, for example every 3 hours.', [
-        { label: 'Every day (Recommended)', description: 'One search a day. With Tenjin your session plans it and short helper runs do it, which uses some Claude usage, plus the router\'s price for each paid search; without it, one Haiku run (usage not measured yet).' },
-        { label: 'Every few hours', description: 'A search every 3 hours, or the hours you name. Each search is a round with its own number of new jobs, so a shorter interval costs more Claude usage and more paid searches.' },
-        { label: 'Twice a day', description: 'Two searches a day, each a round with its own number of new jobs. Without Tenjin, about twice the Haiku usage of a daily search.' },
-        { label: 'Once a week', description: 'One search a week, a round for a week of postings. Without Tenjin, about a seventh of the Haiku usage of a daily search.' },
-      ]),
-      q('Positions', 'How many new jobs should I make ready in each round?', [
-        { label: sized(usual), description: `Up to ${usual.first} jobs from the last two weeks on the first round, then up to ${usual.perRound} new jobs in each round after.` },
-        { label: sized(more), description: `Up to ${more.first} jobs from the last two weeks on the first round, then up to ${more.perRound} new jobs in each round after.` },
-        { label: sized(most), description: `A big push: up to ${most.first} jobs from the last two weeks on the first round, then up to ${most.perRound} new jobs in each round after.` },
-        { label: 'As many as possible', description: 'Every job that fits, in every round, with no number set. Tenjin\'s daily limit stays as the guard.' },
-      ]),
       q('Where', 'Where do you prefer to apply?', [
         { label: 'Employer\'s site (Recommended)', description: 'I apply on the employer\'s own application page where I can, in the way you chose.' },
         { label: 'A job site, I apply', description: 'For a job on LinkedIn, Indeed, YC or another job site, I open the job\'s page there in your browser and give you the answers; you apply there. I do nothing on that site.' },
@@ -88,10 +73,10 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
 
 // Setup, after the resume: two plain messages, never question-tool calls (`J ask plan`). `first` says what the agent read from the resume
 // (it writes the list in place of the <...> line) and asks the three quick ones; `second` says what the skill can do, the default start
-// and how many jobs it looks for. The person answers each in their own words. The agent records the way their answer fits with `record`
+// and the default goal. The person answers each in their own words. The agent records the way their answer fits with `record`
 // (`modes` says what each `--mode` means; there is no lookup from a phrase to a mode). A part is changed later with its own question
-// (`J ask plan --part mode|frequency|positions|where`, from startQuestions above).
-export const PLAN_DEFAULTS = { mode: 'attended', frequency: 'daily', where: 'employer' };
+// (`J ask plan --part mode|where`, from startQuestions above).
+export const PLAN_DEFAULTS = { mode: 'attended', where: 'employer' };
 const FIRST_MESSAGE = `Here's what I got from your resume:
 - <what you read, in a few short lines: their role and years, what they work on, and the roles you will look for and skip>
 
@@ -102,77 +87,56 @@ A few quick ones before I start:
 // What each `--mode` means, numbered as the message lists it, so a number names one. The agent reads the answer in the person's own words.
 const PLAN_MODES = Object.fromEntries(MODE_ORDER.map((k, i) => [RECORD_MODE[k], `${i + 1}. ${MODES[k].say()}`]));
 const PLAN_NEXT = 'Say `first` as one plain message, with what you read from the resume in place of its <...> line, and wait; save the answers (references/setup.md step 4). Then say `second` as printed, as one plain message, and wait. Run `record` with the way their answer fits and their words (step 5).';
-// What a stored positions rule says in words, for the saved plan (an imported or earlier rule is shown, never replaced by the default).
-const positionsWords = (rule) => {
-  const v = rule && rule.value;
-  if (v === 'none') return 'as many as possible, with no number set';
-  if (v && typeof v === 'object') {
-    const each = v.perRound !== undefined ? v.perRound : v.perDay; // the same fallback as the code that runs the rule (apply.mjs)
-    return `${Number.isInteger(v.catchUp) ? `${v.catchUp} jobs now, then ` : ''}${each === 'none' || each === null || each === undefined ? 'no limit' : `up to ${each}`} in each round`;
-  }
-  return `up to ${v} in each round`;
+// The goal of a person who said nothing, as the setup says it. The same goal is the line the model writes into their note
+// (references/setup.md step 5).
+export const goalLine = () => `Each day I'll look for new jobs and bring you the best ${graph().search.round}. Tell me if you want more, fewer or another rhythm.`;
+// A number the person already gave (an import, an earlier setup), as the most that code holds: null with none, 'none' for no limit.
+const heldNumber = (profile, overlay) => {
+  if (savedCount(overlay) === Infinity) return 'none';
+  const most = personLimit(overlay, { profile, now: Date.now() });
+  return most ? `at most ${most.max} ${most.per === 'interval' ? 'in each search interval' : `a ${most.per}`}` : null;
 };
-const positionsRuleOf = (overlay) => (overlay && overlay.rules || []).find((r) => r.effect === 'period_max') || null;
-// How often, as a phrase that follows "I'll look" ("every day", "every 3 hours", "once a week").
-const everyWords = (frequency) => intervalWords(frequency).replace('once a day', 'every day');
-// How many jobs, as the setup messages say it: the positions rule, or graph.json's recommended numbers when none is set; "a day" for a
-// daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 20 jobs now").
-export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = false } = {}) {
-  const rec = graph().search.recommended;
-  const v = rule ? rule.value : rec.perRound;
-  if (v === 'none' || v === null || v === undefined) return 'as many jobs as fit, with no number set';
-  const each = frequency === 'daily' ? 'a day' : 'each time';
-  const per = typeof v === 'object' ? (v.perRound !== undefined ? v.perRound : v.perDay) : v; // the same fallback as apply.mjs
-  const open = per === 'none' || per === null || per === undefined;
-  if (typeof v === 'object' && Number.isInteger(v.catchUp)) return `up to ${v.catchUp}${jobs ? ' jobs' : ''} now, then ${open ? 'every new one that fits' : `up to ${per} new ones ${each}`}`;
-  return open ? 'every new job that fits' : `up to ${per} new jobs ${each}`;
-}
-export function planQuestion({ overlay = { rules: [] }, chromeOff = false } = {}) {
-  const rule = positionsRuleOf(overlay);
-  const rec = graph().search.recommended;
+export function planQuestion({ profile = {}, overlay = { rules: [] }, chromeOff = false } = {}) {
+  const held = heldNumber(profile, overlay);
+  const goal = held === null ? goalLine() : `Each day I'll look for new jobs and bring you the best ones, ${held === 'none' ? 'with no limit on how many' : held}, as you said. Tell me if you want another rhythm.`;
   const second = `Got it. Here's what I can do:
 ${Object.entries(PLAN_MODES).map(([mode, line]) => (mode === PLAN_DEFAULTS.mode ? `${line} (default)` : line)).join('\n')}
 
 By default:
 - For the first search, I'll just show you the best jobs. You pick, and I get going on the ones you keep. Once I have enough info, I'll do ${Object.keys(PLAN_MODES).indexOf(PLAN_DEFAULTS.mode) + 1}.
-- I'll look ${everyWords(PLAN_DEFAULTS.frequency)}: ${countWords(rule, PLAN_DEFAULTS.frequency, { jobs: true })}.
+- ${goal}
 
 Please let me know what you prefer and if you like to change any default behavior`;
   return {
     first: FIRST_MESSAGE,
     second: chromeOff ? `${second}\n\nClaude in Chrome is off in this session; filling and sending need it.` : second,
     modes: PLAN_MODES,
-    record: `J start record --mode <mode> --frequency ${PLAN_DEFAULTS.frequency} --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] --words "<their words>"`,
+    record: `J start record --mode <mode> --where ${PLAN_DEFAULTS.where} [--also <the J ask auto value, with auto_no_new>] [--no-pick] [--later "<when to offer more, in their words>"] [--searches <a day> --jobs <a day|all>, only when their words ask another pace] --words "<their words>"`,
     next: PLAN_NEXT,
   };
 }
 // The person's name as setup saved it from the resume (the first_name and last_name facts); empty until then.
 const nameOf = (profile = {}) => [(profile.facts || {}).first_name, (profile.facts || {}).last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
 const workWords = (profile = {}) => { const r = remoteOf(profile); return r === false ? 'in person or hybrid' : r === true ? (placesOf(profile).length ? 'in person, hybrid or remote' : 'remote') : ''; };
-// The saved plan in lines, from what the person's setup recorded (the apply mode, the frequency, the positions rule and where to apply),
-// never the defaults. Shown at the start of a session as information; it asks nothing.
+// The saved plan in lines, from what the person's setup recorded (the apply mode, where to apply and a most that code holds), never the
+// defaults. How often and how many they want is in their note. Shown at the start of a session as information; it asks nothing.
 const WHERE_WORDS = { employer: "on the employer's own site", site: 'on the job site, where I give you the answers and you apply', ask: 'I ask which one for each job on a job site' };
 export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
   const s = profile.search || {};
   const places = placesOf(profile).join(', ');
-  const rec = graph().search.recommended;
-  const rule = positionsRuleOf(overlay);
-  // Said only when the person's number for each search counts as another number for the day or week.
-  const limit = rule ? personLimit(overlay, { profile }) : null;
-  const most = limit && limit.max !== savedCount(overlay) ? limit : null;
+  const held = heldNumber(profile, overlay);
   return [
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
-    `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: up to ${rec.perRound} in each round`,
-    ...(most ? [`Most: ${most.max} a ${most.per === 'interval' ? 'search interval' : most.per}, from the number you gave for each search`] : []),
+    ...(held === null ? [] : [`New jobs: ${held === 'none' ? 'no limit on how many' : held}`]),
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
-// roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
+// roles, the places, in person, hybrid or remote, how it applies and where. The first record also says the default goal when the person
+// said nothing else about pace, or the most that code holds. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
 // record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
 export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
@@ -180,17 +144,18 @@ const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to a
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
 export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
   const s = profile.search || {};
-  const frequency = profile.frequency || PLAN_DEFAULTS.frequency;
   const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
   const places = placesOf(profile);
   const work = workWords(profile);
   const roles = listWords([...new Set([s.role, ...(s.variants || [])].filter((r) => typeof r === 'string' && r.trim()))]);
   const what = `${work === 'remote' ? 'remote ' : ''}${roles ? `${roles} jobs` : 'jobs'}${places.length ? ` in ${listWords(places)}` : ''}${work && work !== 'remote' ? `, ${work}` : ''}`;
-  const when = everyWords(frequency);
-  const more = (intervalMsOf(frequency) || 0) < intervalMsOf('daily') ? ' More checks use more of your Claude usage.' : '';
   const mode = modeKey(profile.applyMode);
   const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
-  const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
+  const held = heldNumber(profile, overlay);
+  const e = profile.expect || {};
+  const silent = first && held === null && (e.searches ?? 1) === 1 && (e.jobs ?? graph().search.round) === graph().search.round;
+  const goal = silent ? `Each day I'll look for ${what} and bring you the best ${graph().search.round}.` : `I'll look for ${what}${first && held && held !== 'none' ? `, ${held}` : ''}.`;
+  const line = `Got it. ${goal} ${how}`;
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
@@ -207,7 +172,7 @@ export function autoQuestion() {
   };
 }
 export function planPartQuestion(part, opts = {}) {
-  const idx = { mode: 0, frequency: 1, positions: 2, where: 3 }[part];
+  const idx = { mode: 0, where: 1 }[part];
   if (idx === undefined) return null;
   const all = startQuestions(opts);
   return { questions: [all.questions[idx]] };

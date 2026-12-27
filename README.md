@@ -20,14 +20,14 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
 2. Drop in your resume file or paste the text. Tell everjobs where you want to work, where you need sponsorship, and what to prioritize or skip.
-3. Choose how often to search, how to apply and whether to use any [paid extras](#what-you-can-do).
+3. Say how you want to apply and whether to use any [paid extras](#what-you-can-do).
 4. Review the first matches in the same session. By default, you pick which jobs to pursue before everjobs fills any forms.
 
 You can change your preferences in chat at any time.
 
 > Look for remote backend roles in Canada. Skip management positions. Show me up to five new matches a day and ask before applying.
 
-Searches run daily by default while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
+By default, everjobs searches each day and brings you the 5 jobs that fit best. Say it in your own words to change that, for example “as many as possible”, “only on weekdays” or “use at most half of my weekly Claude limit”. Searches run while Claude Code is open and your computer is awake. If you miss a search, it runs when you return and send a message. To fill or submit forms, enable Claude in Chrome and keep Chrome open.
 
 ## What you can do
 

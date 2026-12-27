@@ -40,7 +40,7 @@ test('the start question keeps three options; the job-site option names LinkedIn
   assert.match(d, /open the job's page there in your browser and give you the answers; you apply there\. I do nothing on that site\./);
   assert.doesNotMatch(JSON.stringify(where), /never open|I never open/i);
   assert.match(where.options[2].description, /on a job site and on an employer site/);
-  assert.equal(qs.startQuestions({}).questions.length, 4, 'no extra question per site');
+  assert.equal(qs.startQuestions({}).questions.length, 2, 'no extra question per site');
 });
 
 test('J site show opens the first site\'s page with J open, no question, prints the answers and lists the other links', () => {

@@ -1,5 +1,5 @@
 import { graph } from './graph.mjs';
-import { intervalMsOf, intervalWords, frequencyOf } from './schedule.mjs';
+import { intervalMsOf, frequencyOf } from './schedule.mjs';
 import { savedCount } from './round.mjs';
 import { ruleValue } from './overlay.mjs';
 import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
@@ -26,11 +26,6 @@ export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e
 export const contactsCents = () => price('people_search');
 export const contactsWithLookupCents = () => (tenths(price('people_search')) + tenths(price('company_lookup'))) / 10;
 
-export function paceText(frequency = 'daily') {
-  const again = intervalWords(frequency);
-  return `Each paid search costs about ${searchText()}. A search round happens ${again}, and the number of paid searches in it depends on how many jobs you need`;
-}
-
 // The one Tenjin line a work item can carry: an outdated Tenjin stops the paid features the person picked (lib/work.mjs tenjinHint).
 export const outdatedLine = (version) => `Your Tenjin${version ? ` (${version})` : ''} is out of date. Update it to turn these on again.`;
 
@@ -49,11 +44,10 @@ export const searchRoundNote = () => `  These run as paid searches, for about ${
 export const pricesCheckedAt = () => graph().prices.checkedAt;
 
 // ---- the month --------------------------------------------------------------------------------------------------
-// What Tenjin's paid sources cost in a month for the person's plan: the prices above times the plan (the positions of a round, how
-// often a round runs, the contact count, events on or off). The fixed numbers (paid searches for each size, the share of jobs that need
-// an application page, the share of contact searches that need a company lookup) live in graph.json `prices.month` with their basis
-// and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is the person's saved
-// number (`savedCount`); this function adds no rule of its own about it.
+// What Tenjin's paid sources cost in a month for the person's goal: the prices above times what the model expects the goal to come to
+// (searches and jobs a day, `profile.expect`), the contact count and events on or off. The fixed numbers (paid searches for each size,
+// the share of jobs that need an application page, the share of contact searches that need a company lookup) live in graph.json
+// `prices.month` with their basis and date. It is an estimate, and `{cents, parts}` says what each part is.
 const model = () => graph().prices.month;
 const searchAvgCents = () => SEARCH_NEEDS.reduce((n, k) => n + price(k), 0) / SEARCH_NEEDS.length;
 const searchesFor = (jobs) => {
@@ -66,28 +60,33 @@ const roundCents = (jobs) => {
   const forJobs = jobs === null ? m.allJobsPerDay.value : jobs;
   return { searches, searchCents: searches * searchAvgCents(), pageCents: forJobs * (m.applicationPageShare.value * price('page_search') + m.postingReadShare.value * price('posting_read')), jobs: forJobs };
 };
-// The overlay of a plan the person has not chosen yet ("recommended" and "all"), so the options of the plan question show their month.
+// The overlay of a plan with no saved number ("recommended") and of one with no limit ("all").
 export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'period_max', value: 'none' }] : [] });
 
-// One model of a plan, shared by the month and the busiest day: the cost of its first round (the person's catch-up, the recommended first
-// size when no number was set, or at least that size when there is no number at all) and of each later round, with the people and events
-// work that follows from the jobs of a span of rounds.
-function planModel(profile, overlay, now) {
+// The searches and the jobs a day that an estimate counts: what the model expects (`profile.expect`). With none given, what a profile
+// from before says (its interval and the person's saved number), else one search a day and the default round. It sizes no round.
+export function expectedPace(profile = {}, overlay = { rules: [] }) {
+  const e = profile.expect || {};
+  const searches = e.searches ?? 86400000 / intervalMsOf(frequencyOf(profile));
+  if (e.jobs !== undefined) return { searches, jobs: e.jobs };
+  const count = savedCount(overlay);
+  if (count === Infinity) return { searches, jobs: 'all' };
+  const per = (ruleValue(overlay, 'period_max') || {}).per;
+  if (count !== null && per) return { searches, jobs: per === 'week' ? count / 7 : count };
+  return { searches, jobs: (count ?? graph().search.round) * searches };
+}
+// One model of a plan, shared by the month and the busiest day: the cost of its first round and of each later one, with the people and
+// events work that follows from the jobs of a span of rounds. With no number of jobs ("all") the first round counts a day's new jobs.
+function planModel(profile, overlay) {
   const m = model();
-  const rule = ruleValue(overlay, 'period_max');
-  const all = savedCount(overlay) === Infinity;
-  const rec = graph().search.recommended;
-  const perRound = savedCount(overlay);
-  const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : perRound ?? rec.first;
-  const later = all ? null : perRound ?? rec.perRound;
-  const first = roundCents(all ? Math.max(rec.first, m.allJobsPerDay.value) : firstNumber);
-  const next = roundCents(later);
-  return { m, first, next };
+  const { searches, jobs } = expectedPace(profile, overlay);
+  const each = jobs === 'all' ? null : jobs / searches;
+  return { m, searches, first: roundCents(each ?? m.allJobsPerDay.value), next: roundCents(each) };
 }
 const tenth = (c) => Math.round(c * 10) / 10;
 // The cost of `rounds` rounds, the first one the plan's first round.
 function costOf(profile, overlay, now, rounds, spanDays) {
-  const { m, first, next } = planModel(profile, overlay, now);
+  const { m, first, next } = planModel(profile, overlay);
   // A person who looks for freelance work also runs one or two Upwork searches a round (the one paid freelance source).
   const upwork = ['also', 'only'].includes(profile.freelance) ? m.upworkSearchesPerRound.value * price('freelance_jobs') : 0;
   const searchesCents = first.searchCents + upwork + (rounds - 1) * (next.searchCents + upwork);
@@ -104,15 +103,15 @@ function costOf(profile, overlay, now, rounds, spanDays) {
 }
 export function monthlyEstimate(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const m = model();
-  const freq = frequencyOf(profile);
-  const roundsInMonth = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(freq)));
+  const { searches } = expectedPace(profile, overlay);
+  const roundsInMonth = Math.max(1, Math.round(m.daysInMonth * searches));
   const c = costOf(profile, overlay, now, roundsInMonth, m.daysInMonth);
-  return { cents: c.cents, parts: c.parts, rounds: roundsInMonth, jobs: c.jobs, frequency: freq, checkedAt: m.checkedAt, estimate: true };
+  return { cents: c.cents, parts: c.parts, rounds: roundsInMonth, jobs: c.jobs, searchesADay: searches, checkedAt: m.checkedAt, estimate: true };
 }
 // The busiest day of a plan: the first run plus that day's paid work (the rounds that fit in a day), from the same model as the month.
 // Used to size a daily budget.
 export function busiestDay(profile = {}, overlay = { rules: [] }, now = Date.now()) {
-  const perDay = Math.max(1, Math.round(86400000 / intervalMsOf(frequencyOf(profile))));
+  const perDay = Math.max(1, Math.round(expectedPace(profile, overlay).searches));
   const c = costOf(profile, overlay, now, perDay, 7); // the busiest day can carry a whole week's contacts
   return { cents: c.cents, rounds: perDay, jobs: c.jobs, parts: c.parts };
 }
@@ -148,17 +147,17 @@ const writingRound = (jobs, extraIntros = 0) => writerJobCents({
 });
 export function featureMonths(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const m = model();
-  const rounds = Math.max(1, Math.round((m.daysInMonth * 24 * 3600000) / intervalMsOf(frequencyOf(profile))));
+  const rounds = Math.max(1, Math.round(m.daysInMonth * expectedPace(profile, overlay).searches));
   const base = monthlyEstimate(profile, overlay, now);
   const contacts = monthlyEstimate(profile, withContacts(overlay), now).parts.contacts;
-  const { next } = planModel(profile, overlay, now);
+  const { next } = planModel(profile, overlay);
   const intros = weeklyIntros(overlay, next.jobs, rounds, m.daysInMonth);
   return { sources: tenth(base.cents - base.parts.contacts), contacts, writing: tenth(rounds * writingRound(next.jobs, intros)) };
 }
 export function featureDays(profile = {}, overlay = { rules: [] }, now = Date.now()) {
   const day = busiestDay(profile, overlay, now);
   const withC = busiestDay(profile, withContacts(overlay), now);
-  const { first, next } = planModel(profile, overlay, now);
+  const { first, next } = planModel(profile, overlay);
   const intros = weeklyIntros(overlay, next.jobs, day.rounds, 1);
   return { sources: tenth(day.parts.searches + day.parts.applicationPages + day.parts.events), contacts: withC.parts.contacts, writing: tenth(writingRound(first.jobs) + (day.rounds - 1) * writingRound(next.jobs, intros) + writerJobCents({ intros: 1, extraInTokens: promptExtraTokens(undefined, { intros: 1, referral: true }) })) };
 }

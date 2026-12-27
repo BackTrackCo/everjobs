@@ -46,7 +46,7 @@ export function ruleText(r) {
   if (v === null || v === undefined) return r.effect;
   if (r.effect === 'period_max' && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay;
-    const day = each === 'none' || each === undefined || each === null ? 'no limit for each round' : `${each} each round`;
+    const day = each === 'none' || each === undefined || each === null ? 'no limit for each round' : `${each} ${v.per ? `a ${v.per}` : 'each round'}`;
     return `${r.effect}: ${Number.isInteger(v.catchUp) ? `${v.catchUp} now, then ${day}` : day}`;
   }
   return `${r.effect} ${typeof v === 'object' ? JSON.stringify(v) : v}`;

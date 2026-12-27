@@ -45,7 +45,7 @@ import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSource
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
 import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
-import { EARLY_MS, alarmSet, dayStart, intervalWords, parseInterval, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
+import { EARLY_MS, alarmSet, dayStart, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
 import { lastRoundAt, roundTake } from './lib/round.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
@@ -62,6 +62,7 @@ import { changeRound, dropSearch, endRound, finishSearch, scheduleFacts, searchF
 import { resumeHeld } from './lib/held.mjs';
 import { ORPHANED_LINE, UPDATED_LINE, handover } from './lib/handover.mjs';
 import { checkDue, instructionsOf, passCall, runUpdateCheck } from './lib/updates.mjs';
+import { claudeUsage } from './lib/usage.mjs';
 import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
@@ -743,6 +744,9 @@ const commands = {
       const words = flags['from-choice'] !== undefined ? flags['from-choice'] : flags.words;
       if (flags['from-choice'] !== undefined && (flags['from-choice'] === true || !String(flags['from-choice']).trim())) return out({ error: 'rules add --from-choice "<the option label the person chose>" --effect e --value v' }, 2);
       let value = flags.value === undefined ? null : coerce(flags.value);
+      // A number the person gave as their limit counts for a day or a week, whatever interval an older profile holds.
+      if (flags.per !== undefined && !(flags.effect === 'period_max' && typeof value === 'number' && ['day', 'week'].includes(flags.per))) return out({ error: 'rules add --effect period_max --value <n> --per day|week' }, 2);
+      if (flags.effect === 'period_max' && typeof value === 'number') value = { perRound: value, per: flags.per || 'day' };
       // A company the person named (exclude_company, fill_only): resolved once, here, into its exact name, its other names and its site. The
       // model resolves it; code matches exactly and says the result back. A near match later waits for the person's yes.
       if (['exclude_company', 'fill_only'].includes(flags.effect) && typeof value === 'string') {
@@ -831,6 +835,11 @@ const commands = {
   // or for the earlier time `J work` printed, and saves both here. Code cannot see whether that task exists. The check for a new
   // version runs here too, when it is due. An upkeep item for the model is work of this turn: it is asked for once before the alarm is
   // taken, so it never waits for a far alarm and never holds the turn.
+  // How much of the person's Claude plan is used, as Claude Code itself says it: the model reads the text, code parses none of it.
+  async usage() {
+    const r = await claudeUsage();
+    return out(r.text ? { usage: r.text } : { usage: null, why: r.why, next: 'tell the person once that you cannot read their usage, so you can only pace by the number of searches and forms' });
+  },
   async wake(_, flags) {
     const now = Date.now();
     const { next, why, task } = flags;
@@ -898,9 +907,10 @@ const commands = {
   async help([name]) {
     const use = {
       tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
-      start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
+      start: 'start status: what setup still needs (next says it); start record --mode m ... saves the start answers (a bad call prints the flags)',
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',
+      usage: 'usage: what Claude Code says about how much of the person\'s plan is used; it decides and saves nothing',
       work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
       wake: 'wake --next <YYYY-MM-DDTHH:mm|none> --why "<line>" --task <id>: the last step of a round; --next is the time of the next search, and the task is for that time or the earlier one J work printed',
     };
@@ -2256,7 +2266,7 @@ const commands = {
     if (sub === 'status' || !sub) {
       const missing = [];
       if (!profile.resumeText && !profile.resumePath) missing.push('resume');
-      if (!profile.applyMode || !profile.frequency || !(st.start && st.start.positionsAt) || !(profile.apply && profile.apply.where)) missing.push('start_questions');
+      if (!profile.applyMode || !(st.start && st.start.positionsAt) || !(profile.apply && profile.apply.where)) missing.push('start_questions');
       const tenjin = (st.tenjin || {}).status || 'unknown';
       const loop = loopStatus(st, missing);
       const afterStart = paidSourcesReady(st)
@@ -2273,7 +2283,7 @@ const commands = {
       const planNext = showPlan
         ? (unattendedNow
           ? ' Your saved plan is in `plan`: put those lines in the report you write, not in a message.'
-          : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search, how many new jobs, or where to apply; J ask plan --part mode|frequency|positions|where). Ask no question about it, wait for no answer and go on with the session.')
+          : ' Your saved plan is in `plan`: in the first message of the session, state those lines to the person as information, with one short line that a part can be changed on request (apply mode, how often I search and how many jobs I bring as the note says, or where to apply; J ask plan --part mode|where, and the rest in their own words). Ask no question about it, wait for no answer and go on with the session.')
         : '';
       const upkeepNow = updateBlock({ attended: !unattendedNow, notes: !unattendedNow });
       upkeepChecked = true;
@@ -2290,17 +2300,25 @@ const commands = {
         return { later: s.start.later };
       }));
     }
-    if (sub !== 'record') return out({ error: 'start status | record --mode m --frequency f --catch-up n --per-round n|none (or --positions n|none|skip, or --no-limit) --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text] | later done' }, 2);
+    if (sub !== 'record') return out({ error: 'start status | record --mode m [--searches <a day> --jobs <a day|all>] --where employer|site|ask [--also terms,answers|none] [--no-pick] [--later "<words>"] [--words text] | later done' }, 2);
+    // How often and how many are words in the note now. A call with a flag of an older version saves nothing: dropping the flag alone
+    // would drop a number the person gave.
+    const gone = ['frequency', 'every', 'catch-up', 'per-round', 'per-day', 'positions', 'no-limit'].filter((k) => flags[k] !== undefined);
+    if (gone.length) return out({ error: `nothing is saved: ${gone.map((k) => `--${k}`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} gone. Write how often and how many into the note (J prefs set --file <file> --wants same). Save a number the person gave as their limit with J rules add --effect period_max --value <n|none> --per day|week --words "<their words>". Then record without ${gone.length === 1 ? 'it' : 'them'}.` }, 2);
+    // What the model expects the goal to come to, a day: for the price estimate only.
+    const expect = {};
+    for (const k of ['searches', 'jobs']) {
+      if (flags[k] === undefined) continue;
+      const v = k === 'jobs' && flags[k] === 'all' ? 'all' : Number(flags[k]);
+      if (v !== 'all' && !(Number.isFinite(v) && v > 0)) return out({ error: '--searches <searches a day> and --jobs <jobs a day|all> are numbers above 0, for example --searches 1 --jobs 5 (once a week is --searches 0.14)' }, 2);
+      expect[k] = v;
+    }
     if (flags.later === true || (flags.later !== undefined && !String(flags.later).trim())) return out({ error: '--later "<when to offer more, in their words>"' }, 2);
     if (flags.where !== undefined && !['employer', 'site', 'ask'].includes(flags.where)) return out({ error: 'where must be employer, site or ask' }, 2);
     if (!['attended', 'auto_no_new', 'fill_only', 'open_only'].includes(flags.mode || 'attended')) return out({ error: 'mode must be attended, auto_no_new, fill_only or open_only' }, 2);
     // What sending automatically may also do, as the person answered `J ask auto`: kept as saved when not given again.
     const also = flags.also === undefined ? null : String(flags.also).split(',').map((x) => x.trim()).filter((x) => x && x !== 'none');
     if (also && (flags.mode !== 'auto_no_new' || also.some((x) => !AUTO_ALLOW.includes(x)))) return out({ error: '--also terms,answers|terms|answers|none goes with --mode auto_no_new: the value J ask auto gives for the person\'s answer' }, 2);
-    // The cadence is any interval the person names (daily, twice_daily, weekly, or for example "every 3 hours"), stored as an interval.
-    const askedEvery = flags.frequency !== undefined ? flags.frequency : flags.every;
-    const parsedEvery = askedEvery === undefined || askedEvery === true ? null : parseInterval(askedEvery);
-    if (askedEvery !== undefined && !parsedEvery) return out({ error: 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days, for example --every "3 hours"' }, 2);
     if (flags.freelance !== undefined && !['off', 'also', 'only'].includes(flags.freelance)) return out({ error: 'freelance must be off, also or only' }, 2);
     // A later record changes only the parts it is given: the rest stay as the person set them (the first record fills in the defaults).
     const mode = flags.mode || profile.applyMode || 'attended';
@@ -2311,25 +2329,6 @@ const commands = {
     const switching = mode === 'auto_no_new' && profile.applyMode !== 'auto_no_new';
     const needs = switching ? unattendedProblems(profile) : [];
     if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/setup.md step 4), then record again.' }, 4);
-    const frequency = parsedEvery || profile.frequency || 'daily';
-    // No answer to the count saves nothing (the default is read from graph.json). A catch-up and the number for each round are one rule.
-    let positions = 'skip';
-    const perRoundFlag = flags['per-round'] !== undefined ? flags['per-round'] : flags['per-day']; // --per-day is the older name of the same number
-    if (perRoundFlag !== undefined || flags['catch-up'] !== undefined) {
-      const perRound = perRoundFlag === undefined ? 'none' : coerce(perRoundFlag);
-      const catchUp = flags['catch-up'] === undefined ? null : coerce(flags['catch-up']);
-      positions = `${catchUp === null ? '' : `${catchUp} now, `}${perRound === 'none' ? 'no limit for each round' : `${perRound} each round`}`;
-      addRule({ effect: 'period_max', value: { catchUp, perRound, at: new Date().toISOString() }, words: String(flags.words || `positions: ${positions}`) });
-    } else if (flags['no-limit'] === true) {
-      // "As many as possible": an explicit rule with no number, so the search is sized by what the sources hold (a skipped question records nothing).
-      positions = 'no limit';
-      addRule({ effect: 'period_max', value: 'none', words: String(flags.words || 'As many as possible: no number of positions') });
-    } else if (flags.positions === undefined || flags.positions === true || flags.positions === 'skip') {
-      positions = 'skip'; // no number named: nothing is saved, and the round brings the recommended number
-    } else {
-      positions = String(flags.positions);
-      addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per round: ${positions}`) });
-    }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
     // The referral question is a page of the card after the pick (J ask after-pick), in every apply mode. The freelance question comes
@@ -2340,12 +2339,13 @@ const commands = {
     const first = !(st.start || {}).firstAt && !(st.start || {}).positionsAt;
     // The yes to the offer to send on their own (J ask later) turns on the J ask auto card's default answer with it.
     const fromOffer = switching && !first && Boolean((st.start || {}).later && !st.start.later.doneAt);
-    const chosen = { applyMode: mode, frequency, frequencySource: 'person', apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
+    // `frequency` is kept for one version, so that the version before still reads a new profile.
+    const chosen = { applyMode: mode, frequency: profile.frequency || 'daily', ...(Object.keys(expect).length ? { expect: { ...(profile.expect || {}), ...expect } } : {}), apply: { where, source: 'person' }, ...(flags.freelance !== undefined ? { freelance: flags.freelance } : {}), ...(also ? { autoAllow: also } : fromOffer ? { autoAllow: AUTO_DEFAULT } : {}) };
     const now = new Date().toISOString();
     const overlay = loadOverlay();
     let consent = null;
     updateState((s) => {
-      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
+      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, ...(first ? { goalAt: now } : {}), modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
       recordConsent(s, profile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
@@ -2359,8 +2359,8 @@ const commands = {
     });
     // The rules are saved only after the consent that covers them is recorded.
     const nextProfile = saveProfile((cur) => ({ ...cur, ...chosen }));
-    // A new pace or number leaves the saved time of the next search stale: the model chooses again.
-    if (!first && (parsedEvery || positions !== 'skip')) updateState((s) => { if (s.wake) delete s.wake.search; });
+    // A new expectation says that the pace changed: the saved time of the next search is stale, and the model chooses again.
+    if (!first && Object.keys(expect).length) updateState((s) => { if (s.wake) delete s.wake.search; });
     if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
@@ -2375,7 +2375,7 @@ const commands = {
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, end with the alarm (SKILL.md; in Codex state manual / scheduled loop status), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && flags['no-pick'] === true ? " There is no pick: mark the task 'You pick the jobs' done." : '');
-    return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
+    return out({ ...budgetNote(), recorded: { mode, ...(Object.keys(expect).length ? { expect: nextProfile.expect } : {}), where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
   async ask([kind], flags) {
@@ -2533,9 +2533,9 @@ const commands = {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
       const chromeOff = loadState().chrome === 'off';
       // With no part: the two setup messages, plain messages the agent says as printed (not a question-tool call).
-      if (flags.part === undefined) return out(qs.planQuestion({ overlay: loadOverlay(), chromeOff }));
+      if (flags.part === undefined) return out(qs.planQuestion({ profile: readProfile(), overlay: loadOverlay(), chromeOff }));
       const p = qs.planPartQuestion(String(flags.part), { chromeOff, rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() });
-      if (!p) return out({ error: 'ask plan [--part mode|frequency|positions|where]' }, 2);
+      if (!p) return out({ error: 'ask plan [--part mode|where]' }, 2);
       const months = partMonths(String(flags.part), loadState(), readProfile(), loadOverlay(), Date.now());
       if (months) p.questions[0].options.forEach((o, i) => { if (months[i] !== undefined) o.description = `${o.description} About ${dollars(months[i])} a month with Tenjin.`; });
       const bad = qs.validateAsk(p);
@@ -2561,7 +2561,7 @@ const commands = {
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
     const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
-    if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer' }, 2);
+    if (!make) return out({ error: 'ask plan [--part mode|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
     const p = make();
@@ -2573,14 +2573,6 @@ const commands = {
     }
     const bad = qs.validateAsk(p);
     return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
-  },
-  async frequency([sub, ...rest]) {
-    const every = sub === 'set' ? parseInterval(rest.join(' ')) : null;
-    if (!every) return out({ error: 'frequency set daily|twice_daily|weekly|<an interval from every hour to every 30 days, for example "every 3 hours">' }, 2);
-    saveProfile((cur) => ({ ...cur, frequency: every, frequencySource: 'person' }));
-    // The saved time of the next search was chosen for the old pace: the model chooses again.
-    updateState((st) => { if (st.wake) delete st.wake.search; });
-    return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
   // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read`. A run is a search of its own
   // with an id so a slice lists its projects, scores them and gives the check their order.

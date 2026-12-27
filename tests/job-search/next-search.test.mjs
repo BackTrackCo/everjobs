@@ -78,8 +78,8 @@ test('summer time: the next day is the next local day', () => {
   assert.equal(local(schedule.dayAfter(at('2027-10-30T12:00'), 1)), '2027-10-31T00:00');
 });
 
-test('a state from before, with each saved interval, keeps its pace until a time is chosen', () => {
-  for (const [frequency, next] of [['daily', '2026-11-24T00:00'], ['twice_daily', '2026-11-24T00:10'], ['weekly', '2026-11-30T12:10'], ['every_180m', '2026-11-23T15:10'], ['every_4320m', '2026-11-26T12:10']]) {
+test('with no time chosen, a saved interval shorter than a day keeps its pace and a longer one does not put a search off', () => {
+  for (const [frequency, next] of [['daily', '2026-11-24T00:00'], ['twice_daily', '2026-11-24T00:10'], ['weekly', '2026-11-24T00:00'], ['every_180m', '2026-11-23T15:10'], ['every_4320m', '2026-11-24T00:00']]) {
     reset({ frequency });
     searched(NOW, { wake: { next: '2026-11-23T14:00', why: 'w', taskId: 't', at: new Date(NOW).toISOString() } });
     assert.equal(local(schedule.searchDueAt(store.loadState(), profile())), next, frequency);

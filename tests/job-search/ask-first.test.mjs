@@ -62,7 +62,7 @@ test('J search plan prints the money choice in place of the free queries until i
   assert.equal(stMid.loop.state, 'setup_incomplete');
   assert.match(stMid.next, /Do not stop mid-setup/);
 
-  const rec = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer').json;
+  const rec = J('start', 'record', '--mode', 'attended', '--where', 'employer').json;
   assert.equal(rec.loop.running, false);
   assert.equal(rec.loop.state, 'stopped');
   assert.match(rec.next, /Loop status/);
@@ -167,7 +167,7 @@ test('funded Tenjin uses the Sources choice for J search plan, J tenjin, J start
   const setupStarted = (moneyState) => {
     reset({ status: 'ready', balanceCents: 5000 }, [], moneyState ? { money: moneyState } : {});
     J('resume', 'set', '--text', 'Software Engineer in Berlin');
-    J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer');
+    J('start', 'record', '--mode', 'attended', '--where', 'employer');
   };
   try {
     // writing-only, contacts-only, writing+contacts, none, and J sources off all run free search even with funded Tenjin

@@ -18,7 +18,7 @@ const bs = await import(`${S}boardsearch.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
 const report = await import(`${S}report.mjs`);
 const { graph } = await import(`${S}graph.mjs`);
-const rec = graph().search.recommended;
+const rec = { perRound: graph().search.round };
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAY = 86400000;
@@ -378,11 +378,11 @@ test('the mark of a saved paid answer is kept when the answer arrives, before th
 test('a later J start record keeps the first start', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
-  runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
+  runJobs(h, ['start', 'record', '--mode', 'attended', '--where', 'employer']);
   const file = path.join(h, '.tenjin-skills', 'job-search', 'state.json');
   const a = JSON.parse(fs.readFileSync(file, 'utf8')).start.firstAt;
   assert.ok(a);
-  runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
+  runJobs(h, ['start', 'record', '--mode', 'attended', '--where', 'employer']);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).start.firstAt, a, 'the first start record time stays');
 });
 
@@ -474,7 +474,7 @@ test('a state with positionsAt and no firstAt keeps positionsAt as the first sta
   const old = new Date(NOW - 12 * DAY).toISOString();
   st.start = { positionsAt: old };
   fs.writeFileSync(file, JSON.stringify(st));
-  runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
+  runJobs(h, ['start', 'record', '--mode', 'attended', '--where', 'employer']);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).start.firstAt, old);
 });
 

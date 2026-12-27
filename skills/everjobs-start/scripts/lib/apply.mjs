@@ -29,13 +29,14 @@ export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) 
 // The positions rule: a number, or no limit. The person's words and date are kept with the rule. A number they gave is a most for a
 // day, or for a week when they search less than daily: what they saved for each search, times the searches in that time, rounded down
 // so it is never more than they allowed. An interval longer than a week counts its own length. The number they gave for the first
-// round (`catchUp`) counts on the day, or week, they gave it. With no number saved there is no limit in code.
+// round (`catchUp`) counts on the day, or week, they gave it. A number saved with `per` (day or week) is that most, whatever interval an
+// older profile holds. With no number saved there is no limit in code.
 const DAY_MS = 86400000;
 export function personLimit(overlay, { profile = {}, now = Date.now() } = {}) {
   const v = ruleValue(overlay, 'period_max');
   if (v === undefined || v === null || v === 'none') return null;
   const each = savedCount(overlay);
-  const every = intervalMsOf(frequencyOf(profile));
+  const every = v.per ? (v.per === 'week' ? 7 * DAY_MS : DAY_MS) : intervalMsOf(frequencyOf(profile));
   const span = every <= DAY_MS ? { per: 'day', since: dayStart(now), length: DAY_MS } : every <= 7 * DAY_MS ? { per: 'week', since: weekStart(now), length: 7 * DAY_MS } : { per: 'interval', since: now - every, length: every };
   let max = each === Infinity ? Infinity : Math.floor((each * span.length) / every);
   const at = Date.parse(v.at);

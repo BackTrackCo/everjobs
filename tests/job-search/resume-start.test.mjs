@@ -283,14 +283,16 @@ test('a saved number is the most for a day or a week, and the first-round number
   assert.equal(lim(7, { frequency: 'twice_daily' }, new Date(2026, 10, 25, 10)), 14);
 });
 
-test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {
+test('start record takes no interval and no count, and a number the person gave is a rule for a day or a week', () => {
   reset();
   const r = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--catch-up', '50', '--per-round', '10', '--words', '50 now, 10 each round');
-  assert.equal(r.code, 0, r.stdout);
-  const [rule] = J('rules').json;
-  assert.deepEqual([rule.effect, rule.value.catchUp, rule.value.perRound, rule.words], ['period_max', 50, 10, '50 now, 10 each round']);
-  assert.match(rule.value.at, /^\d{4}-\d\d-\d\dT/);
-  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'many', '--words', 'x').code, 2);
+  assert.equal(r.code, 2, r.stdout);
+  assert.equal(J('rules').json.length, 0, 'nothing was saved');
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '10', '--words', 'never more than 10 a day').code, 0);
+  assert.deepEqual(J('rules').json.map((x) => [x.effect, x.value]), [['period_max', { perRound: 10, per: 'day' }]]);
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '20', '--per', 'week', '--words', '20 a week').code, 0);
+  assert.deepEqual(J('rules').json.map((x) => x.value), [{ perRound: 20, per: 'week' }]);
+  for (const bad of [['--value', '5', '--per', 'month'], ['--value', 'none', '--per', 'day'], ['--value', 'many']]) assert.equal(J('rules', 'add', '--effect', 'period_max', ...bad, '--words', 'x').code, 2, bad.join(' '));
 });
 
 test('attended with many sheets: the report lists them in rank order, the card has one page each, and each yes is per job and sheet hash', () => {

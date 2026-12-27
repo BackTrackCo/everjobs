@@ -24,14 +24,14 @@ test('commands that save the profile at the same moment all keep their change', 
     ['fact', 'set', 'notice_period', '2 weeks'],
     ['fact', 'set', 'account', 'one.example.test'],
     ['fact', 'set', 'account', 'two.example.test'],
-    ['frequency', 'set', 'every 3 hours'],
+    ['profile', 'set', '{"windowDays":10}'],
     ['freelance', 'set', 'also'],
     ['eeo', 'set', 'Decline all'],
     ['profile', 'set', '{"search":{"role":"designer"}}'],
   ]);
   assert.deepEqual([...new Set(codes)], [0]);
   const p = readProfile();
-  assert.deepEqual([p.places, p.facts.school, p.facts.notice_period, p.frequency, p.freelance, p.eeoText, p.search], [['Toronto'], 'Example University', '2 weeks', 'every_180m', 'also', 'Decline all', { role: 'designer' }]);
+  assert.deepEqual([p.places, p.facts.school, p.facts.notice_period, p.windowDays, p.freelance, p.eeoText, p.search], [['Toronto'], 'Example University', '2 weeks', 10, 'also', 'Decline all', { role: 'designer' }]);
   assert.deepEqual(p.facts.account.split(' ').sort(), ['one.example.test', 'two.example.test'], 'each account that was added is there');
 });
 
@@ -52,6 +52,6 @@ test('a change with a bad shape saves nothing, and a fault that was there before
   fs.writeFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), JSON.stringify({ places: ['Toronto'], windowDays: 'ten' }));
   assert.throws(() => saveProfile((cur) => ({ ...cur, places: 'Berlin' })), /not saved: places must be a list/);
   assert.deepEqual(readProfile().places, ['Toronto']);
-  assert.equal(J('frequency', 'set', 'weekly').code, 0);
-  assert.equal(readProfile().frequency, 'weekly');
+  assert.equal(J('profile', 'set', '{"windowDays":3}').code, 0);
+  assert.equal(readProfile().windowDays, 3);
 });

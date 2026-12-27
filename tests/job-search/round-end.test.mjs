@@ -79,7 +79,7 @@ test('a stale batch (two hours with no activity) counts as closed, and the next 
   ago(b.STALE_MS + 60000);
   assert.equal(b.isActive(), false);
   assert.equal(b.isStale(), true);
-  assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0, 'a stale batch no longer blocks a limit change');
+  assert.equal(runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'nine']).code, 0, 'a stale batch no longer blocks a limit change');
   const w = runJobs(home, ['work']);
   assert.equal(w.json.staleBatchClosed, true);
   assert.equal(b.batchExists(), false);

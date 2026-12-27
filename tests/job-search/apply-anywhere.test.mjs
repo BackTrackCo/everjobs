@@ -116,7 +116,7 @@ test('the start records where to apply as the person\'s setting; no answer means
   reset();
   runJobs(home, ['start', 'record', '--mode', 'attended']);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'employer', source: 'person' });
-  assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'site']).code, 0);
+  assert.equal(runJobs(home, ['start', 'record', '--mode', 'attended', '--where', 'site']).code, 0);
   assert.deepEqual(runJobs(home, ['profile', 'get']).json.apply, { where: 'site', source: 'person' });
   assert.equal(runJobs(home, ['start', 'record', '--where', 'nowhere']).code, 2);
   runJobs(home, ['start', 'record', '--mode', 'fill_only']);

@@ -57,11 +57,18 @@ Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then
 Nothing runs between your turns but one scheduled task. End each round, and each turn in which you changed a job or a setting, like this. It runs only while this session is open: say so when you give the person a time.
 
 1. When everything handed out is done or with a subagent, run `J work --commit`. With nothing new to hand out it prints `wake`: `search` (the saved time of the next search, `none`, or null with `facts` when you are to choose it), and `next`, `why` and `cron` for the first time code knows of.
-2. When `search` is null, choose the local time of the next search from `facts`. The goal is that the person gets the jobs that fit them best on the day those appear. What they said about how often comes first. Without such words no day passes with no search, and saved jobs that wait are no reason to skip one. `none` is only for a person who asked for a pause until they write.
+2. When `search` is null, choose the local time of the next search from `facts`. The goal is that the person gets the jobs that fit them best on the day those appear. What their note says about how often comes first. When their words in this turn change how often, choose a new time, also when `search` holds one. Without such words no day passes with no search, and saved jobs that wait are no reason to skip one. `none` is only for a person who asked for a pause until they write.
 3. Delete an older everjobs alarm (`CronList`, `CronDelete`). Make the alarm for the earlier of `next` and the search time: unless both are `none`, call `CronCreate` with `recurring: false`, `cron` as printed (for your own search time, when it is earlier or `next` is `none`, the same form: `minute hour day month *`) and this prompt, word for word: `everjobs alarm. The person did not write this. Use the everjobs-start skill: run J work --commit --unattended, handle what is due, then set the next alarm.`
 4. `J wake --next <the search time|none> --why "<one line>" --task <the task id>` (no `--task` when you made none). `why` says why that time.
 
 Do the same when any `J` output says `alarm: none`. With `missed`, tell the person in one line that you planned to check at that time and check now. If there is no `CronCreate`, say that you check only when they write.
+
+## Goal and usage
+
+The person says a goal in their own words: how often, how many, and how much of their Claude usage. It is a line of the note (references/setup.md, "The note"). Words about pace never turn sending on and never widen what may be sent.
+
+- A usage wish ("at most half my week", "stop at 80%", "only at night") is yours to turn into a pace: say the pace and the reason once. `J usage` prints what Claude Code says about their plan. Read it at the start and the end of a round and before you start more subagents. Say once that a running round can go past the number, and that the percent counts all use of their plan.
+- When the pace is high ("as many as possible"), say once that it uses their Claude plan up to its limit and that the session must stay open. When they want all of it used, say once that paid usage credits, if they turned them on, let work go past that limit.
 
 ## Unattended applying (opt-in)
 
