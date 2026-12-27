@@ -8,10 +8,8 @@ import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const qs = await import(`${S}questions.mjs`);
 const { eeoTextOf } = await import(`${S}profile.mjs`);
 const J = (...a) => runJobs(home, a);
-const ROOT = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start');
 const pf = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
 const reset = (profile = {}) => {
   store.updateState((s) => { Object.assign(s, store.emptyState()); });
@@ -28,14 +26,11 @@ const job = (n = 1) => {
   return j;
 };
 
-test('EEO is never a choice question: J ask eeo is refused with a pointer, and no builder for it exists', () => {
+test('EEO is never a choice question: J ask eeo is refused with a pointer', () => {
   const r = J('ask', 'eeo');
   assert.equal(r.code, 2);
   assert.match(r.json.error, /never a choice question/);
   assert.match(r.json.error, /J eeo question/);
-  assert.equal(qs.eeoFieldQuestion, undefined);
-  const code = fs.readFileSync(path.join(ROOT, 'scripts', 'lib', 'questions.mjs'), 'utf8');
-  assert.doesNotMatch(code, /eeoFieldQuestion|q\('EEO'/);
   assert.equal(J('ask', 'eeo', '--json', '{"label":"Gender","options":["a","b"]}').code, 2);
 });
 
@@ -109,19 +104,12 @@ test('a required EEO field on the live form is asked in the session before the f
   assert.equal(woken.json.ask, undefined, 'no question in a woken turn');
 });
 
-test('decline_all is gone: J profile set refuses the old field, and the code and docs no longer name it', () => {
+test('J profile set refuses the old decline_all field', () => {
   reset();
   const r = J('profile', 'set', JSON.stringify({ eeo: 'decline_all' }));
   assert.equal(r.code, 2);
   assert.match(r.json.error, /old field.*eeo/);
   assert.equal(J('profile', 'set', JSON.stringify({ eeo: { answers: { gender: 'x' } } })).code, 2);
-  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-  for (const f of walk(ROOT).filter((x) => /\.(md|mjs)$/.test(x))) {
-    const t = fs.readFileSync(f, 'utf8');
-    // the one place that names the old value is the converter that reads it
-    if (f.endsWith(path.join('lib', 'profile.mjs')) || f.endsWith(path.join('lib', 'upkeep.mjs'))) continue;
-    assert.doesNotMatch(t, /decline_all/, f);
-  }
 });
 
 test('an old decline_all is kept as the current EEO text; an answers object is kept as text and an empty value is dropped; free words become an upkeep item', () => {

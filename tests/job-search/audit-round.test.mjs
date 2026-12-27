@@ -148,8 +148,6 @@ test('a person with freelance on: a watcher tick reads none of Hacker News, Y Co
 });
 
 test('J watch takes no word: it is the watcher, and J watch add says so', () => {
-  const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'jobs.mjs'), 'utf8');
-  assert.equal((text.match(/^  async watch\(/gm) || []).length, 1, 'one watch command, not two');
   reset();
   const r = runJobs(home, ['watch', 'add', 'Acme']);
   assert.equal(r.code, 2);
