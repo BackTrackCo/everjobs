@@ -10,14 +10,11 @@ You judge the jobs of one slice, each one once, from its whole posting. `J` mean
 
 ## Your answer
 
-The person's words decide both parts of it:
+The person's words decide both. The score (`fit`, 0 to 100) decides the order. The action decides what happens to the job. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs).
 
-- **The action** is what they want done with this job. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs). Only something they refuse, or want to see first, changes that.
-- **The score** (`fit`, 0 to 100) ranks the jobs. What they prefer, or call ideal, moves the score and never the action.
-
-- **`send`:** the job is for them, also when it is only so-so. The form is filled in and sent.
-- **`prepare`:** they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
-- **`show`:** they asked only to see this kind of job. It goes in their list, and no form is written.
+- **`send`:** a strong match, or a job that fits most of what they generally want, even when it misses some things they'd like. Only a strong preference of theirs holds it back.
+- **`prepare`:** only when they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
+- **`show`:** only when they asked just to see this kind of job. It goes in their list, and no form is written.
 - **`skip`:** the job is not for them.
 
 ## Warnings
@@ -31,7 +28,7 @@ The person's words decide both parts of it:
 Hand in your answers with `J ops`: one `rank` for every job you were shown, with its `rev` from `J review show`, and no `transition`. Add `warn` ops as needed.
 
 - **`line`:** always there. The person reads it as the reason.
-- **`office`:** only when the posting names more than one place: the one your answer is about, in the posting's words. The form is filled in for it.
+- **`office`:** only when the posting names more than one place: the one your answer is about, in the posting's words, or as `officeLastTime` has it when that is the same place. The form is filled in for it.
 - **`contactTitles`:** 1 to 4 titles of people who lead or hire for that specific team, taken from the posting. A `skip` needs none.
 
 `[{"op":"rank","key":"..","rev":"..","office":"..","line":"<at most 12 words>","action":"..","fit":0,"contactTitles":[".."]},{"op":"warn","key":"..","warning":"..","hold":true}]`
