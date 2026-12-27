@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `--help` and `-h` on any `J` command print its usage and change nothing: a command such as `start record --help` no longer saves a setup, and no state or update check is written.
+- Jobs judged while a search is still running wait for it to end, so a better job it finds later gets the day's place instead of an earlier, weaker one.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
