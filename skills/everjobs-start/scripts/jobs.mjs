@@ -1980,8 +1980,6 @@ const commands = {
   },
   // Whether the Claude in Chrome tools are in this session, recorded at every start and after a /chrome reconnect. With them
   // off, options that need them carry a note. On clears every Chrome hold, so those jobs go back to the normal flow in this turn.
-  // Whether Remote Control looks connected in this session (Claude Code's own session note is there), recorded at each start next to
-  // `chrome set`. Code never reads Claude Code's config file.
   // The file a form takes is copied into the working folder just before each upload and deleted right after (no folder grant is
   // ever asked for). `stage <key>` copies it; `unstage <key>` deletes the copy, and so does every later step of the job.
   async uploads([sub, key]) {
