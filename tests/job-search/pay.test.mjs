@@ -241,7 +241,7 @@ test('sending automatically hands out a form with a clear pay and no yes, also b
 
 test('the writer says which question is about the pay they want, not a word in it: an answer to any other one holds for the next form too', () => {
   const answers = [['Do you have experience with pay equity?', 'Yes'], ['What number would make you move?', '120000 USD']].map(([label, answer]) => ({ q: label.toLowerCase().replace('?', ''), answer, how: 'typed', type: 'input_text', source: 'other' }));
-  const on = (label, source) => sheets.buildSheet({ job: mkJob({ key: 'k', status: 'prepared', mappedAt: 'x', fieldMap: { pay: source } }), questions: [{ ...FIELD, label }], profile: {}, answers }).fields.map((f) => f.value);
+  const on = (label, source) => sheets.buildSheet({ job: mkJob({ key: 'k', status: 'prepared', fieldMap: { pay: source } }), questions: [{ ...FIELD, label }], profile: {}, answers }).fields.map((f) => f.value);
   assert.deepEqual(on('Do you have experience with pay equity?', { source: 'none' }), ['Yes']);
   assert.deepEqual(on('What number would make you move?', { source: 'wanted_pay' }), []);
 });
@@ -297,7 +297,7 @@ test('what the note does not settle is asked for that job, and the answer stays 
   J('batch', 'close');
   assert.equal(J('fact', 'set', 'salary_expectation', '120000 USD').code, 2);
   // current or past pay is the person's to say, for one job
-  const past = jobAt(3, null, { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], fieldMap: { pay: { source: 'other_pay' } }, mappedAt: 'x' });
+  const past = jobAt(3, null, { questions: [{ id: 'pay', label: 'Current base salary', required: true, type: 'input_text' }], fieldMap: { pay: { source: 'other_pay' } } });
   const sheet = sheets.buildSheet({ job: past, questions: past.questions, profile: {}, answers: [] });
   assert.deepEqual([sheet.fields, sheet.unanswered.map((u) => u.ask)], [[], [true]]);
 });

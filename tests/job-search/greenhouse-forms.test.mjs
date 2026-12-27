@@ -36,7 +36,7 @@ test('a hidden field (a place\'s longitude and latitude) is not a question, so a
   const form = fixture('greenhouse-real-forms.json');
   const qs = sheet.parseGreenhouseQuestions({ questions: form.questions.slice(0, 3), location_questions: form.location_questions });
   assert.deepEqual(qs.map((q) => q.label), ['First Name', 'Last Name', 'Email', 'Location']);
-  const j = mkJob({ key: 'https://boards.greenhouse.io/stripe/jobs/2', status: 'shortlisted', company: 'Stripe', city: 'Toronto', questions: qs, fieldMap: undefined, mappedAt: undefined });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/stripe/jobs/2', status: 'shortlisted', company: 'Stripe', city: 'Toronto', questions: qs, fieldMap: undefined });
   const state = { ...store.emptyState(), jobs: { [j.key]: j } };
   // the audit's writer: the hidden fields mapped to none, with no answer
   const res = prep.applyRoundDrafts(state, { [j.key]: { Longitude: null, Latitude: null } }, { places: ['Toronto'], facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', location: 'Toronto, Ontario, Canada' } }, { [j.key]: { Longitude: 'none', Latitude: 'none', Location: 'location' } });
@@ -50,7 +50,7 @@ test('a hidden field (a place\'s longitude and latitude) is not a question, so a
 const { normLabel } = store;
 const PROFILE = { places: ['Toronto'], eeoText: 'I am a woman. Decline anything else.', facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', location: 'Toronto, Ontario, Canada' } };
 const mapAll = (qs, source) => Object.fromEntries(qs.map((q) => [normLabel(q.label), { source }]));
-const built = (qs, over = {}) => sheet.buildSheet({ job: mkJob({ key: 'https://boards.greenhouse.io/x/jobs/9', status: 'prepared', mappedAt: 'x', city: 'Toronto', fieldMap: mapAll(qs, 'sensitive'), ...over }), questions: qs, profile: PROFILE });
+const built = (qs, over = {}) => sheet.buildSheet({ job: mkJob({ key: 'https://boards.greenhouse.io/x/jobs/9', status: 'prepared', city: 'Toronto', fieldMap: mapAll(qs, 'sensitive'), ...over }), questions: qs, profile: PROFILE });
 
 test('a voluntary demographic question goes to the person\'s own words whatever its label, and never stops the job', () => {
   const qs = questions().filter((q) => q.group === 'eeo' || /^Pronouns/.test(q.label));
@@ -112,7 +112,7 @@ function zipJob() {
   reset();
   const form = fixture('greenhouse-real-forms.json');
   const qs = sheet.parseGreenhouseQuestions({ questions: form.questions.filter((q) => /^(First Name|Last Name|Email)$/.test(q.label) || q.label === ZIP) });
-  const j = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/3', status: 'shortlisted', company: 'Samsara', city: 'Toronto', region: 'ON', questions: qs, fieldMap: undefined, mappedAt: undefined });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/samsara/jobs/3', status: 'shortlisted', company: 'Samsara', city: 'Toronto', region: 'ON', questions: qs, fieldMap: undefined });
   store.updateState((s) => { s.jobs[j.key] = j; });
   return j;
 }
@@ -192,7 +192,7 @@ test('the writer\'s draft for an optional free-text field is kept and filled; on
   const qs = sheet.parseGreenhouseQuestions({ questions: form.questions.filter((q) => /^(First Name|Last Name|Email)$/.test(q.label) || q.label === ADD) });
   assert.equal(qs.find((q) => q.label === ADD).required, false);
   const run = (n, text) => {
-    const j = mkJob({ key: `https://boards.greenhouse.io/figma/jobs/${n}`, status: 'shortlisted', company: 'Figma', city: 'Toronto', questions: qs, fieldMap: undefined, mappedAt: undefined });
+    const j = mkJob({ key: `https://boards.greenhouse.io/figma/jobs/${n}`, status: 'shortlisted', company: 'Figma', city: 'Toronto', questions: qs, fieldMap: undefined });
     store.updateState((s) => { s.jobs[j.key] = j; prep.applyRoundDrafts(s, { [j.key]: { [ADD]: text } }, readProfile(), { [j.key]: { [ADD]: 'none' } }); });
     return store.loadState().jobs[j.key].sheet;
   };
