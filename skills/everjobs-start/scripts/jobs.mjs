@@ -45,8 +45,8 @@ import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSource
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
 import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
-import { EARLY_MS, alarmSet, dayStart, intervalWords, parseInterval, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
-import { lastRoundAt, roundTake } from './lib/round.mjs';
+import { alarmSet, dayStart, intervalWords, parseInterval, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
+import { lastRoundAt } from './lib/round.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';

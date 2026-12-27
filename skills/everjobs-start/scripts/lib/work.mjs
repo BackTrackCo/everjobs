@@ -5,7 +5,7 @@ import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
 import { dayStart, searchDueAt, searchIsDue, weekStart } from './schedule.mjs';
 import { lastRoundAt, roundTake } from './round.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, inFlight, ownPick, parkReasons, parkedNow, personLimit, sendRooms, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, personLimit, sendRooms, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
