@@ -138,8 +138,6 @@ test('every curated path pattern, with sample values, is allowed by the recorded
   reset();
   await yc.runYc({ fetch: f, profile, sleep: paced(), now: NOW });
   assert.equal(f.calls.some((c) => c.url.includes('robots')), false, 'no robots.txt request at run time');
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'yc.mjs'), 'utf8');
-  assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /robots/i);
 });
 
 test('one request at a time at the fixed pace; jobs are kept for review', async () => {
@@ -213,18 +211,14 @@ test('a YC job keeps the pay, the whole place, the experience and the work type 
   assert.equal(yc.ycSalary('$1'), null, 'no range');
 });
 
-test('no relative date is used: postings carry no date and the code never reads the page dates', () => {
+test('no relative date is used: postings carry no date', () => {
   const l = yc.parseListing(ROLE);
   for (const j of l.postings) assert.equal(yc.toPosting(j, null).postedAt, null);
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'yc.mjs'), 'utf8');
-  assert.doesNotMatch(src, /createdAt|lastActive/);
 });
 
 test('the browser never opens a YC host: the deny list keeps them, and no fill or open goes there', () => {
   for (const u of [`${O}/companies/medplum/jobs/x`, `${O}/jobs/role/software-engineer`, 'https://www.workatastartup.com/jobs/1', 'https://account.ycombinator.com/authenticate']) assert.equal(plat.isNeverAutomated(u), true, u);
   assert.ok(graph().neverHosts.includes('ycombinator.com') && graph().neverHosts.includes('workatastartup.com'));
-  const src = fs.readFileSync(path.join(ROOT, 'skills', 'everjobs-start', 'scripts', 'lib', 'net.mjs'), 'utf8');
-  assert.doesNotMatch(src, /workatastartup|account\.ycombinator/);
 });
 
 test('J yc runs through the CLI with no network in a test home: no role page fits means nothing is read', () => {

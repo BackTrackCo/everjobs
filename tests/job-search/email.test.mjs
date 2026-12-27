@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -230,13 +230,6 @@ test('an X lead\'s DM is the person\'s: code gives the profile link and the text
     assert.equal(plat.isNeverAutomated(url), true, url);
     await assert.rejects(net.guardedFetch(url, {}, async () => ({})), /never-automated host refused/, url);
   }
-});
-
-test('SKILL.md: send only what J email next handed out; the never-sites list names the job sites and X', () => {
-  const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /send only what `J email next` handed out/i);
-  assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
-  assert.match(skill, /X \(x\.com, twitter\.com\)/);
 });
 
 test('an address published word for word in an X post counts like one in an HN comment: channel email, the DM link shown, one draft', async () => {

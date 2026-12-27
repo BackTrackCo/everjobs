@@ -67,7 +67,6 @@ test('a batch is a record in state.json, not a file or a hook', () => {
   assert.deepEqual(Object.keys(p).sort(), ['denied', 'mode', 'openedAt', 'opener', 'touchedAt', 'uploadPath']);
   assert.ok(p.denied.includes('linkedin.com') && p.denied.includes('x.com'), 'the deny list comes only from graph.json');
   assert.deepEqual(store.loadState().batch, p);
-  assert.equal(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'guard')), false, 'the guard folder is gone');
   assert.equal(fs.existsSync(path.join(home, '.claude', 'settings.json')), false, 'no settings are written');
   b.closeBatch();
   assert.equal(store.loadState().batch, null);

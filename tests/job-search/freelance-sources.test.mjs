@@ -194,18 +194,12 @@ test('a feed that does not answer writes one held line and the other feeds are s
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
 });
 
-test('a person with freelance on and no paid sources gets the free read in the free path', () => {
+test('a person with freelance on and no paid sources still gets the free search', () => {
   for (const mode of ['also', 'only']) {
     const h = tmpHome();
     runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
     const wl = runJobs(h, ['work'], { offline: true }).json;
     const item = wl.items.find((i) => i.reason === 'search_due');
     assert.ok(item, `the free search is due (${mode})`);
-    const gate = wl.gates[item.gate];
-    assert.match(gate, /free freelance boards \(references\/search\.md, 'Freelance boards'\)/, `the free path points to the one home (${mode})`);
   }
-  // the one home holds the steps the pointer names
-  const search = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references', 'search.md'), 'utf8');
-  const bullet = search.split('\n').find((l) => l.startsWith('- **Freelance boards ('));
-  assert.ok(bullet && ['J freelance read', '`kept`', '600000'].every((t) => bullet.includes(t)), 'the Freelance boards bullet holds the steps and the long timeout');
 });

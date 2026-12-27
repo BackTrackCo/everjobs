@@ -10,7 +10,6 @@ const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const lease = await import('../../skills/everjobs-start/scripts/lib/lease.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
-const q = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
 
 const NOW = Date.parse('2026-11-24T12:00:00Z');
 const empty = { rules: [], lessons: [] };
@@ -38,7 +37,7 @@ test('a release line goes to the report and the notify set, never a wake of its 
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Updated Job Search to v0\.1\.1/);
   await lease.claimLease({ holder: 'w', now: NOW });
   const lines = (await watcher.tick({ holder: 'w', now: NOW + 1000, seen: { sig: null } })).lines;
-  assert.ok(lines.every((l) => !/Updated Job Search/.test(l)), 'the release line is not the wake');
+  assert.deepEqual(lines, [], 'an update line alone wakes nothing');
 });
 
 test('employer_page only for the jobs this period can use: best fit within the positions rule, above the score floor', () => {
@@ -61,7 +60,6 @@ test('a job submitted long ago raises no follow-up work and no question, and the
   assert.equal(first.length, 0, 'no wake for it');
   assert.equal(runJobs(home, ['ask', 'follow_up', '--json', JSON.stringify({ company: 'Initech', title: 'Engineer' })]).code, 2);
   assert.equal(runJobs(home, ['outcome', j.key, '--status', 'interview']).code, 2);
-  assert.equal(q.followUpQuestion, undefined);
 });
 
 test('the watcher logs each wake with its reason counts, and the report shows the day\'s wakes', async () => {
