@@ -41,16 +41,17 @@ test('nothing that the clock changes gives no time', () => {
   assert.equal(wake.earliestDue(store.loadState(), { updates: false }, empty, NOW), null);
 });
 
-test('the next search: at the hour of the day after a finished search', () => {
+test('the next search: the time the model saved; with none saved code names no time and the search is due the next day', () => {
   reset([], { search: { role: 'engineer' }, places: ['Berlin'] });
   store.updateState((s) => { s.tenjin = { status: 'missing' }; s.routed.lastSearchAt = new Date(NOW).toISOString(); });
+  const unsaved = due();
+  assert.ok(!unsaved || !/search/i.test(unsaved.why));
+  assert.ok(work.buildWorkList(store.loadState(), empty, NOW + DAY, profile()).items.some((i) => i.reason === 'search_due'));
+  store.updateState((s) => { s.wake = { search: schedule.localTime(NOW + 2 * DAY) }; });
   const d = due();
-  assert.ok(d, 'a next search');
-  const at = new Date(d.at);
-  assert.equal(at.getDate(), 24, 'the next day');
-  assert.ok(work.buildWorkList(store.loadState(), empty, d.at, profile()).items.some((i) => i.reason === 'search_due'));
-  assert.ok(!work.buildWorkList(store.loadState(), empty, d.at - MIN, profile()).items.some((i) => i.reason === 'search_due'), 'not a minute before');
+  assert.equal(d.at, NOW + 2 * DAY);
   assert.match(d.why, /search/);
+  assert.ok(!work.buildWorkList(store.loadState(), empty, NOW + DAY, profile()).items.some((i) => i.reason === 'search_due'));
 });
 
 test('work handed out and not finished: one time when its claim runs out, and none after the second claim', () => {
@@ -156,10 +157,12 @@ test('J wake saves the time, the reason and the task id, and needs the task id',
   assert.equal(store.loadState().wake, null, 'nothing saved by a refusal');
   const r = J('wake', '--next', '2030-01-02T09:04', '--why', 'tomorrow', '--task', 't1');
   assert.equal(r.code, 0);
-  assert.deepEqual([r.json.wake.next, r.json.wake.why, r.json.wake.taskId], ['2030-01-02T09:04', 'tomorrow', 't1']);
+  assert.deepEqual([r.json.wake.search, r.json.wake.why, r.json.wake.taskId], ['2030-01-02T09:04', 'tomorrow', 't1']);
+  assert.ok(r.json.wake.next < r.json.wake.search, 'the work handed out comes back first: that time is the alarm');
   assert.equal(r.json.alarm, undefined);
-  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Loop: next check 2030-01-02 09:04, while this session is open\./);
-  assert.equal(J('wake', '--next', 'none', '--why', 'nothing becomes due by itself').code, 0, 'none needs no task id');
+  assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Loop: next check .*, while this session is open\./);
+  store.updateState((s) => { s.claims = {}; s.jobs = {}; });
+  assert.equal(J('wake', '--next', 'none', '--why', 'the person asked for a pause').code, 0, 'no time at all needs no task id');
   assert.equal(J('profile', 'get').json.alarm, undefined);
 });
 

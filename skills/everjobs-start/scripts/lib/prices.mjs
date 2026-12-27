@@ -78,7 +78,7 @@ function planModel(profile, overlay, now) {
   const all = savedCount(overlay) === Infinity;
   const rec = graph().search.recommended;
   const perRound = savedCount(overlay);
-  const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : perRound ?? rec.perRound;
+  const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : perRound ?? rec.first;
   const later = all ? null : perRound ?? rec.perRound;
   const first = roundCents(all ? Math.max(rec.first, m.allJobsPerDay.value) : firstNumber);
   const next = roundCents(later);

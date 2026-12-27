@@ -193,8 +193,7 @@
   ],
   "captchaPauseMinutes": 30,
   "sweep": {
-    "maxCatchUpDays": 14,
-    "defaultHour": 7
+    "maxCatchUpDays": 14
   },
   "unattendedWindow": {
     "duplicateDays": 90

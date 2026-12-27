@@ -52,7 +52,7 @@ const posting = (n, over = {}) => ({ title: `Backend Engineer ${n}`, employer: `
 const doc = (postings, over = {}) => ({ need: 'job_postings', status: 'fulfilled', query: { role: 'b', place: '', remote: false, since: null }, postings, ...over });
 
 // ---- A1: the end of a round is a record the parent writes ---------------------------------------------------------------
-test('J yc and J hn --words do not close the plan item; J search round --done does, and the first period reads that record', () => {
+test('J yc and J hn --words do not close the plan item; J search round --done does', () => {
   const h = tmpHome();
   store.updateState((s) => { s.money = { answer: 'pick', features: ['sources'] }; });
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, yc: false })]);
@@ -60,13 +60,13 @@ test('J yc and J hn --words do not close the plan item; J search round --done do
   assert.equal(item().title, 'Plan the search round');
   runJobs(h, ['yc', '--budget', '1'], { offline: true });
   runJobs(h, ['hn', '--words', 'go'], { offline: true });
-  assert.equal(item().need, rec.first, 'single searches leave the item due and the need as it was');
+  assert.equal(item().title, 'Plan the search round', 'single searches leave the item due');
   assert.equal(runJobs(h, ['search', 'round']).code, 2, 'the end of a round needs --done');
-  const r = runJobs(h, ['search', 'round', '--done', '--waves', '3']);
+  const r = runJobs(h, ['search', 'round', '--done', '--take', '5', '--waves', '3']);
   assert.equal(r.code, 0, r.stdout);
   assert.equal(r.json.round.waves, 3);
-  assert.equal(item(), undefined, 'the round ended in this period');
-  assert.equal(runJobs(h, ['search', 'round', '--done', '--waves', 'x']).code, 2);
+  assert.equal(item(), undefined, 'the round ended: the next search has its own time');
+  assert.equal(runJobs(h, ['search', 'round', '--done', '--take', '5', '--waves', 'x']).code, 2);
 });
 
 test('the lines of J start status and J tenjin no longer send the parent to J route as a search', () => {
@@ -100,7 +100,7 @@ test('the report names the jobs that wait for a read and the paid searches of th
   store.updateState((s) => { s.search.history.push({ id: 's1', kind: 'paid', input: { tool: 'exa-search', query: 'a' }, tool: 'exa-search', at: new Date(NOW).toISOString(), found: 1, new: 1, paid: true, status: 'ok' }); });
   const text = report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true });
   assert.match(text, /1 job waits for a read\./);
-  assert.match(text, /1 paid search in this period, about 0\.4¢/);
+  assert.match(text, /1 paid search today, about 0\.4¢/);
 });
 
 // ---- B4: a sweep of named companies reads those boards only --------------------------------------------------------------------
@@ -284,13 +284,13 @@ test('J review show takes the keys as arguments, a JSON list or a file', () => {
 });
 
 // ---- fix round 2 ------------------------------------------------------------------------------------------------------------------
-test('a round that ends in a later period clears the held line of a paid search, one of the same period leaves it', async () => {
+test('a round that ends on a later day clears the held line of a paid search, one of the same day leaves it', async () => {
   reset();
   store.updateState((s) => { s.held.push({ reason: 'source_empty', detail: 'paid search s1: failed: 502', search: 's1', sig: 'x', at: new Date(NOW).toISOString() }); });
   store.updateState((s) => ss.endRound(s, { now: NOW, frequency: 'daily' }));
-  assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'a round of the same period leaves it');
+  assert.ok(store.loadState().held.some((h) => h.search === 's1'), 'a round of the same day leaves it');
   store.updateState((s) => ss.endRound(s, { now: NOW + 2 * DAY, frequency: 'daily' }));
-  assert.equal(store.loadState().held.some((h) => h.search === 's1'), false, 'a round of a later period clears it');
+  assert.equal(store.loadState().held.some((h) => h.search === 's1'), false, 'a round of a later day clears it');
 });
 
 test('a paid search with another country or remote flag is not a repeat of an earlier one', async () => {

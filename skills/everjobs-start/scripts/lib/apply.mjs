@@ -269,7 +269,7 @@ export const referralHeld = (job, profile = {}, overlay = { rules: [] }, { submi
 export const parkReasons = (job, profile = {}, overlay = { rules: [] }) => ((job.parked && job.parked.reasons) || []).filter((r) => r !== 'referral_pending' || referralHeld(job, profile, overlay));
 export const parkedNow = (job, profile = {}, overlay = { rules: [] }) => parkReasons(job, profile, overlay).length > 0;
 // A form that only the person can move on: parked on a hold, held for a referral, opened for them (a job-site page or open only), filled and
-// waiting for their submit, or (in an auto mode) in need of their yes. The sets (sets.mjs) and the period's places (work.mjs) read it.
+// waiting for their submit, or (in an auto mode) in need of their yes. The sets (sets.mjs) and the round's places (work.mjs) read it.
 export function withPerson(state, job, profile = {}, overlay = { rules: [] }) {
   if (parkedNow(job, profile, overlay) || referralHeld(job, profile, overlay) || job.openedAt || job.siteShownAt || job.fillReady) return true;
   return job.status !== 'shortlisted' && String(profile.applyMode || '').startsWith('auto') && !state.approvals[job.key] && unattendedNeedsYes(job, overlay);

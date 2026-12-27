@@ -854,8 +854,10 @@ const commands = {
       return out({ refused: 'work is due and not handed out', due, next: 'run J work --commit, hand it out, then J wake' }, 4);
     }
     const alarm = nextWake(now, { search: next, notified: notifyLine(loadState(), loadOverlay(), now).next });
-    if (alarm.next !== 'none' && (typeof task !== 'string' || !task.trim())) return out({ error: `wake needs --task <id>: make the one-time task with CronCreate first (SKILL.md, "The alarm"): ${alarm.why} at ${alarm.next}` }, 2);
-    const saved = { next: alarm.next, search: next, why: why.trim(), taskId: alarm.next === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
+    // The task is for the earlier of the two times: what code knows of, and the search the model chose.
+    const first = [alarm.next, next].filter((t) => t !== 'none' && timeOfLocal(t) > now).sort()[0] || 'none';
+    if (first !== 'none' && (typeof task !== 'string' || !task.trim())) return out({ error: `wake needs --task <id>: make the one-time task with CronCreate first (SKILL.md, "The alarm"), for ${first}` }, 2);
+    const saved = { next: first, search: next, why: why.trim(), taskId: first === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
     if (!batch.isActive()) {
       try {
         if (checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) {

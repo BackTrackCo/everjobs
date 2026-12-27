@@ -7,7 +7,7 @@ import { atOnce } from './round.mjs';
 // slot from its shortlist until it is done or waits on the person, and a freed slot is filled by the next best planned job. Every planned
 // job is shortlisted in the end; the sets only decide when.
 // The size is the model's to change for a round (`J search round --at-once`), up to what the harness can run.
-export const setSize = (state) => Math.min(atOnce(state), graph().search.harness.subagentsAtOnce);
+export const setSize = (state = {}) => Math.min(atOnce(state), graph().search.harness.subagentsAtOnce);
 
 const IN_SET = ['shortlisted', 'prepared', 'apply_ready'];
 

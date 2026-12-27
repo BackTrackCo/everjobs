@@ -32,13 +32,11 @@ test('--no-limit records period_max none, a skipped question records nothing, a 
   assert.equal(skip, 'skip');
 });
 
-test('J search facts prints need null and the stop rule for all', () => {
+test('J search facts gives the person\'s "as many as possible" as their words, with no most in code', () => {
   J('profile', 'set', JSON.stringify(profile));
   J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit');
-  const n = J('search', 'facts').json.need;
-  assert.equal(n.sizeFrom, 'all');
-  assert.equal(n.need, null);
-  assert.match(n.until, /nothing new/);
+  const pace = J('search', 'facts').json.pace;
+  assert.deepEqual([pace.count.value, pace.most, pace.lastRoundTake], ['none', null, 'all']);
 });
 
 // ---- the cadence is an interval; the number counts for each round -----------------------------
@@ -150,7 +148,7 @@ test('the job count in the setup message comes from graph.json, not from typed n
   Object.assign(rec, { first: 30, perRound: 7 });
   try {
     const p = q.planQuestion({ overlay: empty });
-    assert.match(p.second, /up to 30 jobs now, then up to 7 new ones a day/);
+    assert.match(p.second, /every day: up to 7 new jobs a day/);
     assert.doesNotMatch(p.record, /--catch-up \d/);
   } finally { Object.assign(rec, was); }
 });

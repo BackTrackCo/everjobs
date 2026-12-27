@@ -2,7 +2,7 @@ import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
 import { personLimit, underFloor } from './apply.mjs';
 import { dayStart, frequencyOf, intervalWords, localTime } from './schedule.mjs';
-import { lastRoundAt, roundTake } from './round.mjs';
+import { roundTake } from './round.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
 import { awaitsKeep } from './store.mjs';
@@ -38,11 +38,10 @@ export function startSearch(state, { kind, input, now = Date.now(), ...extra }) 
 // a number or 'all') and how many applications are in work at once (`atOnce`, when the model gave one).
 export function endRound(state, { waves = null, take, atOnce = null, now = Date.now() } = {}) {
   const se = searchOf(state);
-  const prevEnd = lastRoundAt(state) || 0;
   const r = { at: new Date(now).toISOString(), ...(take === undefined ? {} : { take }), ...(atOnce === null ? {} : { atOnce }), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
   se.rounds.push(r);
-  // a held line of a paid search ends with a later round: it is named in the report of its own round only
-  state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < prevEnd));
+  // a held line of a paid search ends with a round of a later day
+  state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < dayStart(now)));
   return r;
 }
 // Changes the numbers of the latest round that has one ("show me 10 more"). Null before the first.
