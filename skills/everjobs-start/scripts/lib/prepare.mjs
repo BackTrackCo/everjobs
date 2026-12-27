@@ -177,7 +177,7 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}) {
       res.mapped++;
     }
     const mapped = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
-    // The required free text, an optional free-text field mapped to none, and a work field (the right to work, a visa, relocation), which
+    // The required free text, an optional free-text field mapped to none, and a work or office field (the right to work, a visa, moving), which
     // the writer answers in the same call for this job's place: a checked draft for any of them is kept, so an optional field gets filled
     // too.
     const filled = new Set(mapped.fields.map((f) => f.id));
