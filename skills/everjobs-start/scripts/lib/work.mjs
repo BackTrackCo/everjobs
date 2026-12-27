@@ -341,8 +341,8 @@ export function endPick(state, how, now = Date.now()) {
   Object.assign(state.start.pick, { status: 'done', doneAt: new Date(now).toISOString(), how });
 }
 // `J keep <key...> | --none`: the person's answer to the pick, or later one more job kept. The model reads their words ("all", "the first
-// 3", "all but Acme") and passes the keys of the jobs they mean. A job that closed since (or that they applied to themselves) cannot be
-// kept: it is left out and named in `gone`. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
+// 3", "all but Acme") and passes the keys of the jobs they mean. A job skipped or closed since (one imported as applied too) cannot be
+// kept: it is left out and named in `gone`. One taken out of the list comes back. While the pick is pending an answer that keeps a job, or --none, ends it. An unknown key
 // lands nothing.
 export function keepJobs(state, { keys = [], none = false } = {}, now = Date.now()) {
   const pick = (state.start || {}).pick;

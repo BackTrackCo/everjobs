@@ -3071,7 +3071,7 @@ const commands = {
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
-  // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
+  // counts), or none (--none). Only the kept jobs are worked on. A job skipped or closed since is left out and named; the others are kept, one taken out of the list too.
   async keep(keys, flags) {
     const none = flags.none === true;
     if (Boolean(keys.length) === none) return out({ error: 'keep <key...> | --none' }, 2);
@@ -3084,7 +3084,7 @@ const commands = {
     if (r.refused) return out({ refused: r.refused, next: 'pass the keys J report gave for the jobs the person named; ask once if it is unclear' }, 4);
     const overlay = loadOverlay();
     const testForm = String(profile.applyMode || '').startsWith('auto') && !dryRunDone(loadState());
-    // Every job they named closed since: nothing was kept, so the pick stays open and the reply asks for the others.
+    // Every job they named was skipped or closed since: nothing was kept, so the pick stays open and the reply asks for the others.
     const open = Boolean(r.pick && r.pick.status === 'pending');
     return out({
       kept: r.kept.map((j) => ({ key: j.key, company: j.company, title: j.title })),
