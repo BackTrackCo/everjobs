@@ -2352,7 +2352,7 @@ const commands = {
     const overlay = loadOverlay();
     let consent = null;
     updateState((s) => {
-      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, ...(first ? { goalAt: now } : {}), modeAt: now, frequencyAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
+      s.start = { ...(s.start || {}), ...(first ? { moneyEligible: true, ...(flags['no-pick'] === true ? {} : { pick: { status: 'pending', at: now } }) } : {}), firstAt: (s.start || {}).firstAt || (s.start || {}).positionsAt || now, ...(first ? { goalAt: now } : {}), modeAt: now, positionsAt: now, whereAt: now, ...(flags.later !== undefined ? { later: { words: String(flags.later).trim(), at: now } } : {}) };
       if (!switching) return;
       recordConsent(s, profile, Date.now());
       (s.consentLog ||= []).push({ at: now, what: 'unattended consent recorded (Send automatically)' });
@@ -2543,8 +2543,6 @@ const commands = {
       if (flags.part === undefined) return out(qs.planQuestion({ profile: readProfile(), overlay: loadOverlay(), chromeOff }));
       const p = qs.planPartQuestion(String(flags.part), { chromeOff, rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() });
       if (!p) return out({ error: 'ask plan [--part mode|where]' }, 2);
-      const months = partMonths(String(flags.part), loadState(), readProfile(), loadOverlay(), Date.now());
-      if (months) p.questions[0].options.forEach((o, i) => { if (months[i] !== undefined) o.description = `${o.description} About ${dollars(months[i])} a month with Tenjin.`; });
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
