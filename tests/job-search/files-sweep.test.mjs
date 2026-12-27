@@ -119,6 +119,14 @@ test('the sweep stores the selected postings, marked as not confirmed open', asy
   assert.equal(heardPhrase(a), 'Company careers page', 'not a job board');
 });
 
+test('one posting under two employer spellings is stored once; two titles on one page are both kept', async () => {
+  reset();
+  const state = { jobs: {} };
+  const r = await sweep(world({ versions: { sharedlink: 's1' } }), state);
+  assert.deepEqual([r.rows, r.added, r.doubles], [4, 3, 1]);
+  assert.deepEqual(Object.values(state.jobs).map((j) => `${j.company}: ${j.title}`).sort(), ['Iota UK: Product Manager', 'Kappa: Product Manager', 'Kappa: Product Manager, Ads']);
+});
+
 test('text words read the whole text, and no text is read for a posting that the state has', async () => {
   reset();
   const state = { jobs: {} };

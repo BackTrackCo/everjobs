@@ -316,9 +316,13 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
   // one job for each company and title, the best placed; then step 3: its posting text
   const winners = new Map();
   const order = rank(w);
-  for (const rows of byName.values()) {
+  const taken = new Set(); // link and title: the same posting under two spellings of the employer's name
+  for (const [, rows] of [...byName].sort(([a], [b]) => a.localeCompare(b))) {
     const [best, ...others] = rows.sort((a, b) => order(a, b) || a.url.localeCompare(b.url));
     out.doubles += others.length;
+    const same = `${normalizeUrl(best.url)}|${best.title.trim().toLowerCase()}`;
+    if (taken.has(same)) { out.doubles++; for (const row of [best, ...others]) decided(row); continue; }
+    taken.add(same);
     winners.set(best.host, [...(winners.get(best.host) || []), { best, others }]);
   }
   await pool([...winners.keys()].sort(), FILES_AT_ONCE, async (host) => {

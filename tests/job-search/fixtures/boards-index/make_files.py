@@ -13,6 +13,13 @@ TEXT = 'You own the roadmap of a payments product with a small team of engineers
 
 # (url, title, company, location, country_iso, is_remote, description, posted_at, is_stale)
 ROWS = {
+  # one posting under two spellings of the employer's name, and two postings that share one page
+  'sharedlink': [
+    ('https://page.example.com/jobs/1', 'Product Manager', 'Iota', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/jobs/1', 'Product Manager', 'Iota UK', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/openings#a', 'Product Manager', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/openings#b', 'Product Manager, Ads', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+  ],
   # `workday` holds its text in a dictionary page, `personio` in plain pages, as the real files do in one or the other way
   'workday': [
     ('https://alpha.wd1.myworkdayjobs.com/careers/job/1', 'Product Manager', 'Alpha', 'Austin, TX', 'US', False, PAY + TEXT + 'Alpha in Austin.', '2026-11-28T00:00:00', False),
