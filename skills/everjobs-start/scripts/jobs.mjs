@@ -57,7 +57,7 @@ import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
 import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
-import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
+import { agentItems, autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended, upkeepNext } from './lib/upkeep.mjs';
 import { changeRound, dropSearch, endRound, finishSearch, scheduleFacts, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { ORPHANED_LINE, UPDATED_LINE, handover } from './lib/handover.mjs';
@@ -829,7 +829,8 @@ const commands = {
 
   // The end of a round: the model chose the time of the next search (`--next`), made a one-time task in Claude Code for that time
   // or for the earlier time `J work` printed, and saves both here. Code cannot see whether that task exists. The check for a new
-  // version runs here too, when it is due.
+  // version runs here too, when it is due. An upkeep item for the model is work of this turn: it is asked for once before the alarm is
+  // taken, so it never waits for a far alarm and never holds the turn.
   async wake(_, flags) {
     const now = Date.now();
     const { next, why, task } = flags;
@@ -854,21 +855,41 @@ const commands = {
     }
     const alarm = nextWake(now, { search: next, notified: notifyLine(loadState(), loadOverlay(), now).next });
     if (alarm.next !== 'none' && (typeof task !== 'string' || !task.trim())) return out({ error: `wake needs --task <id>: make the one-time task with CronCreate first (SKILL.md, "The alarm"): ${alarm.why} at ${alarm.next}` }, 2);
+    const saved = { next: alarm.next, search: next, why: why.trim(), taskId: alarm.next === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
+    if (!batch.isActive()) {
+      try {
+        if (checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) {
+          updateState((s) => { s.wake = saved; s.roundRan = true; }); // saved before a slow check can be cut off
+          await runUpdateCheck({ now });
+          // A new version takes this call over: it knows its own upkeep items.
+          const passed = await handedOver();
+          if (passed !== undefined) { process.exitCode = passed; return; }
+        }
+      } catch {}
+    }
+    // An open batch refuses commands that an item needs, so the items wait for its end.
+    if (!batch.isActive()) {
+      let todo = [];
+      try { if (stampChanged()) upkeep({ save: false }); todo = agentItems(); } catch {}
+      // The ask counts for this turn only: one that the turn did not follow up is made again after the time a claim lasts.
+      const ask = loadState().upkeepAsked;
+      const asked = ask && now - Date.parse(ask.at) < CLAIM_MS ? ask.ids : [];
+      if (todo.some((t) => !asked.includes(t.id))) {
+        updateState((s) => { s.upkeepAsked = { ids: todo.map((t) => t.id), at: new Date(now).toISOString() }; });
+        return out({ ...(process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE } : {}), refused: 'upkeep items are open', upkeep: { todo, next: upkeepNext({ todo }) }, next: 'do them now, then run J wake again: it saves the alarm then, also when an item could not be done' }, 4);
+      }
+    }
     // A message about what waits, not sent yet, goes out with this end of the round.
     const notify = updateState((s) => {
-      s.wake = { next: alarm.next, search: next, why: why.trim(), taskId: alarm.next === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
+      s.wake = saved;
       s.roundRan = true;
+      delete s.upkeepAsked;
       const se = searchOf(s);
-      se.chosen = [...(se.chosen || []), { at: s.wake.at, next, why: why.trim() }].slice(-5);
+      se.chosen = [...(se.chosen || []), { at: saved.at, next, why: saved.why }].slice(-5);
       const n = notifyLine(s, loadOverlay(), now);
       s.notified = n.next;
       return n.line;
     });
-    if (!batch.isActive()) {
-      try {
-        if (checkDue({ now, scriptDir: path.join(SKILL_DIR, 'scripts', 'lib') }).due) await runUpdateCheck({ now });
-      } catch {}
-    }
     return out({ wake: loadState().wake, ...(notify ? { notify } : {}) });
   },
   // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
@@ -885,6 +906,9 @@ const commands = {
   },
   async work(_, flags) {
     const now = Date.now();
+    // After an update the code items of upkeep run before the list is read, so an alarm turn never hands out work from data of the version
+    // before. The output lists what is left for the model (`out`).
+    try { if (stampChanged()) upkeep({ save: false }); } catch {}
     const cur = loadState();
     if (!cur.lastCompactAt || now - Date.parse(cur.lastCompactAt) >= 86400000) {
       try {

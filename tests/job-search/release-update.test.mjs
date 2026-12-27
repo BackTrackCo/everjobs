@@ -100,6 +100,8 @@ test('a real update: the old version hands over, the round runs on the new one, 
 
   // 4. The end of the round saves its alarm, on the new version, with one state.
   assert.equal(J(oldRoot, ['work', '--commit', '--unattended']).code, 0);
+  const asked = J(oldRoot, ['wake', '--next', '2030-01-02T09:04', '--why', 'w', '--task', 't']);
+  assert.deepEqual([asked.code, asked.json.upkeep.todo.map((t) => t.id)], [4, ['name']], 'the open item is asked for once');
   assert.equal(J(oldRoot, ['wake', '--next', '2030-01-02T09:04', '--why', 'w', '--task', 't']).code, 0);
   assert.equal(store.loadState().wake.taskId, 't');
 

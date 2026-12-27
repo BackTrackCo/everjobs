@@ -245,3 +245,80 @@ test('a new version is checked for at the end of a round, and an update between 
   assert.match(gone.removed, /^restart: /);
   assert.equal(gone.wake, undefined, 'no alarm from a removed plugin');
 });
+
+// Upkeep items for the model: a resume with no saved first name is one.
+const unnamed = { resumeText: 'Ana Rivera\nProduct manager' };
+const WAKE = ['wake', '--next', '2030-01-02T09:04', '--why', 'w', '--task', 't'];
+const ids = (json) => ((json.upkeep || {}).todo || []).map((t) => t.id);
+
+test('an open upkeep item is asked for once before the alarm is taken, at each end of a round', () => {
+  reset([], unnamed);
+  J('work', '--commit');
+  // a refusal that a turn never followed up does not count for a later turn
+  store.updateState((s) => { s.upkeepAsked = { ids: ['name'], at: new Date(Date.now() - work.CLAIM_MS - MIN).toISOString() }; });
+  for (const round of [1, 2]) {
+    store.updateState((s) => { s.wake = null; });
+    const refused = J(...WAKE);
+    assert.equal(refused.code, 4, `round ${round}`);
+    assert.deepEqual(ids(refused.json), ['name']);
+    assert.match(refused.json.upkeep.todo[0].do, /J fact set first_name/);
+    assert.equal(store.loadState().wake, null, 'no alarm yet');
+    // the item failed: the alarm is taken now, so the turn can end
+    assert.equal(J(...WAKE).code, 0);
+    assert.equal(store.loadState().wake.taskId, 't');
+  }
+  J('fact', 'set', 'first_name', 'Ana');
+  assert.equal(J(...WAKE).code, 0, 'a done item is not asked for');
+});
+
+test('an alarm turn after an update lists the upkeep items', () => {
+  reset([], unnamed);
+  store.updateState((s) => { s.upkeepStamp = 'the-version-before'; });
+  const woken = J('work', '--commit', '--unattended').json;
+  assert.deepEqual(ids(woken), ['name']);
+  assert.match(woken.upkeep.next, /do each item of `todo` first/);
+});
+
+test('an open batch: the upkeep items wait, and the alarm is taken', async () => {
+  const batch = await import(`${S}batch.mjs`);
+  reset([], unnamed);
+  batch.openBatch({ mode: 'attended' });
+  const r = J(...WAKE);
+  batch.closeBatch();
+  assert.equal(r.code, 0, r.stdout);
+  assert.equal(J(...WAKE).code, 4, 'asked for after the batch');
+});
+
+test('the code items of upkeep run before the first list after an update is read, also in an alarm turn', () => {
+  // a verdict saved before verdicts named the wants: upkeep stamps it, so the job is not reviewed a second time
+  reset([{ ...reviewed(4), wantsFor: undefined, status: 'shortlisted' }], { places: ['Berlin'] });
+  const before = J('work', '--unattended').json.items.map((i) => i.reason);
+  store.updateState((s) => { for (const j of Object.values(s.jobs)) delete j.wantsFor; s.found = ['an old field']; s.upkeepStamp = 'the-version-before'; });
+  const woken = J('work', '--commit', '--unattended').json;
+  assert.equal(store.loadState().found, undefined);
+  assert.deepEqual(woken.items.map((i) => i.reason), before, 'the list is the one after upkeep');
+  assert.ok(!woken.items.some((i) => i.reason === 'review_due'), JSON.stringify(woken.items));
+});
+
+test('an update that the end of a round installs: its upkeep item is asked for in the same turn', () => {
+  reset([], unnamed);
+  store.updateState((s) => { delete s.release; delete s.upkeepAsked; }); // the check is due
+  const cache = path.join(config, 'plugins', 'cache', 'eververb', 'everjobs');
+  fs.rmSync(cache, { recursive: true, force: true });
+  const old = install('2.0.0');
+  const fresh = install('2.1.0');
+  const installed = path.join(config, 'plugins', 'installed_plugins.json');
+  const nextInstalled = fs.readFileSync(installed, 'utf8');
+  fs.writeFileSync(path.join(home, 'installed_next.json'), nextInstalled);
+  fs.writeFileSync(installed, nextInstalled.replaceAll(fresh, old));
+  fs.mkdirSync(path.join(home, 'bin'), { recursive: true });
+  // the fake `claude plugin update` marks the old folder as replaced and names the new one
+  fs.writeFileSync(path.join(home, 'bin', 'claude'), `#!/bin/sh\ncp "${path.join(home, 'installed_next.json')}" "${installed}"\necho 1 > "${path.join(old, '.orphaned_at')}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(config, 'settings.json'), JSON.stringify({ extraKnownMarketplaces: { eververb: { source: { source: 'github', repo: 'BackTrackCo/eververb' }, autoUpdate: true } } }));
+  const r = call(old, WAKE, { DISABLE_AUTOUPDATER: '' });
+  assert.match(r.updated, /^updated: .*J start status/);
+  assert.deepEqual(ids(r), ['name']);
+  assert.equal(r.refused, 'upkeep items are open');
+  assert.equal(call(old, WAKE, { DISABLE_AUTOUPDATER: '' }).wake.taskId, 't');
+});
+
