@@ -2,7 +2,7 @@
 // out unchecked stops all sending or holds its company. The defaults are what parallel.test.mjs and last-check.test.mjs hold.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, lastCheck, stepOf } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck, stepOf, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -90,6 +90,7 @@ test('with the choice made before, the other forms go on at once, and a pause th
   set('unchecked_pause', 'company');
   J('apply', 'next');
   assert.match(unchecked().say, /^Applications to Acme are on hold/);
+  assert.match(said(J('work', '--commit').json.tell), /applications to this company are on hold: .*? Acme/);
   assert.deepEqual(out(next()), [c.key]);
   between('rules', 'remove', J('rules').json[0].id);
   assert.equal(next().refused, 'sending_paused', 'without the choice all sending stops');

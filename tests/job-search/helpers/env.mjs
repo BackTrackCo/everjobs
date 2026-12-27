@@ -167,3 +167,6 @@ export async function reader() {
   const read = (kind, result, fields = {}) => { const r = readResult(kind, result, fields); if (!r.ok) throw new Error(r.reason); return r.ingest; };
   return { read, readResult };
 }
+
+// The facts of `tell` as one string, to assert on what waits.
+export const said = (tell) => (tell || []).map((f) => `${f.count} ${f.what}${f.why ? ` ${f.why}` : ''}${f.companies ? ` ${f.companies.join(' ')}` : ''}`).join('; ');

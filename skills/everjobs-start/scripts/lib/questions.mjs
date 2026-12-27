@@ -32,33 +32,8 @@ export function chromeQ(header, question, options, { chromeOff = false, needs = 
 const plain = (text) => ({ plain: text });
 
 // The two parts of the plan as choices: one alone for a later change (`J ask plan --part`), or both (`J ask start`). How often and how
-// many are no choice: the person says a goal in their own words. Remote Control is a reminder line, not a question.
-const RC_FIRST = 'Type /rc to follow along on your phone.';
-const ACTIONS = '"Push when actions required"';
-const DECIDES = '"Push when Claude decides"';
-// The /config sentence names only the settings that are not known to be on (`on`: true, false or null for unknown).
-export function configSentence({ input = null, agent = null } = {}) {
-  const need = [input === true ? null : ACTIONS, agent === true ? null : DECIDES].filter(Boolean);
-  if (!need.length) return null;
-  const why = need.length === 2 ? 'questions and updates' : need[0] === ACTIONS ? 'questions' : 'updates';
-  return `Then open /config and turn on ${need.join(' and ')}, so ${why} reach your phone.`;
-}
-// Built from what is known (the two push settings read from Claude Code's config by pushSettings(), Remote Control as the model
-// recorded it, and whether a push was ever sent), never a question, at most once per start. The /rc sentence only while Remote
-// Control is unknown and no push was sent; the /config sentence only for a setting that is off or unknown; none with both on and
-// Remote Control on. A sent push proves Remote Control and "Push when Claude decides" are on, whatever the file says.
-export function rcReminder({ rc = 'unknown', pushSent = false, settings = {} } = {}) {
-  const known = { input: settings.input ?? null, agent: pushSent ? true : settings.agent ?? null };
-  const first = rc !== 'on' && !pushSent ? RC_FIRST : null;
-  const second = configSentence(known);
-  return [first, second].filter(Boolean).join(' ') || null;
-}
-// What to say at a push that came back "not sent", once: off (the push setting is off) the /config sentence, from the file as
-// the file as it stands, with "Push when Claude decides" named since the push says it is off; none (no transport) both sentences; present
-// (the person is at the terminal) nothing.
-export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSentence({ input: settings.input ?? null, agent: false }) : reason === 'none' ? `${RC_FIRST} ${configSentence({ input: settings.input ?? null, agent: false })}` : null);
-
-export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
+// many are no choice: the person says a goal in their own words.
+export function startQuestions({ chromeOff = false } = {}) {
   return {
     questions: [
       chromeQ('Apply mode', 'How should applications go out?', ['attended', 'auto', 'fill_only', 'open_only'].map((k, i) => ({ label: `${MODES[k].name}${i ? '' : ' (Recommended)'}`, description: `I ${MODES[k].say()}.` })), { chromeOff, needs: [MODES.attended.name, MODES.auto.name, MODES.fill_only.name] }),
@@ -68,7 +43,6 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Ask me each job', description: 'For a job that is on a job site and on an employer site, I ask which one with the application.' },
       ]),
     ],
-    reminder: rcReminder({ rc, pushSent, settings }),
   };
 }
 
@@ -141,11 +115,11 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
 // roles, the places, in person, hybrid or remote, how it applies and where. The first record also says the default goal when the person
 // said nothing else about pace, or the most that code holds. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
-// record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
+// record adds the searching line.
 export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
-export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
+export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false } = {}) {
   const s = profile.search || {};
   const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
   const places = placesOf(profile);
@@ -160,7 +134,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const goal = silent ? `Each day I'll look for ${what} and bring you the best ${graph().search.round}.` : `I'll look for ${what}${first && held && held !== 'none' ? `, ${held}` : ''}.`;
   const paid = first ? spendRules(overlay).map((r) => ` Spending: ${amountWords(r.value)}.`).join('') : '';
   const line = `Got it. ${goal}${paid} ${how}`;
-  return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
+  return first ? `${line}\n\n${SEARCHING_LINE}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.

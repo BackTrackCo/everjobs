@@ -142,14 +142,14 @@ test('nothing passed the check yet while jobs still wait for it: the report says
 
 test('one push once the list is shown, which nothing rides on; a kept pick pushes nothing', () => {
   fresh([checked(1), checked(2), checked(3)]);
-  assert.equal(work.notifyLine(store.loadState(), empty, Date.now()).line, null, 'not before the list is shown');
+  assert.equal(work.newWaiting(store.loadState(), empty, Date.now()).tell, null, 'not before the list is shown');
   J('report');
-  const n = work.notifyLine(store.loadState(), empty, Date.now());
-  assert.equal(n.line, '3 jobs found. Pick the ones you want.');
-  assert.equal(work.workList({ commit: true }).notify, n.line);
-  assert.equal(work.workList({ commit: true }).notify, null, 'it goes out once');
+  const n = work.newWaiting(store.loadState(), empty, Date.now());
+  assert.deepEqual(n.tell, [{ what: 'jobs found, waiting for the person to pick', count: 3 }]);
+  assert.deepEqual(work.workList({ commit: true }).tell, n.tell);
+  assert.equal(work.workList({ commit: true }).tell, undefined, 'it goes out once');
   J('keep', '--none');
-  assert.equal(work.notifyLine(store.loadState(), empty, Date.now()).line, null);
+  assert.equal(work.newWaiting(store.loadState(), empty, Date.now()).tell, null);
 });
 
 test('the count of jobs to apply to yourself leaves out a job already sent and one the person applied to by hand', () => {

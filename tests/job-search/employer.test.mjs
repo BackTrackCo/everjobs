@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, endFill, handOut } from './helpers/env.mjs';
+import { fakeFetch, fixture, mkJob, runJobs, tmpHome, endFill, handOut, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const emp = await import('../../skills/everjobs-start/scripts/lib/employer.mjs');
@@ -86,10 +86,10 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   const wl = work.buildWorkList(s, empty, NOW);
   assert.ok(wl.items.some((i) => i.reason === 'fill_ready' && i.key === j.key));
   assert.equal(wl.items.some((i) => i.reason === 'apply_ready'), false);
-  const n = work.notifyLine(s, empty, NOW);
-  assert.match(n.line, /1 filled, waiting for your submit/);
+  const n = work.newWaiting(s, empty, NOW);
+  assert.match(said(n.tell), /1 filled, waiting for the person to press submit/);
   s.notified = n.next;
-  assert.equal(work.notifyLine(s, empty, NOW).line, null, 'one notification');
+  assert.equal(work.newWaiting(s, empty, NOW).tell, null, 'one notification');
   sends.markSubmitted(s, j.key, store.applyOp, NOW);
   assert.equal(s.jobs[j.key].status, 'submitted');
   assert.equal(s.jobs[j.key].fillReady, null);

@@ -295,7 +295,6 @@ test('J start record says back the way it recorded, once; a later change says on
     assert.ok(r.json.say.includes(modes.MODES[key].back({ ownSite: true, pick: true, testForm: key === 'auto' })), `${mode}: the say-back is the recorded way`);
     for (const [other, m] of Object.entries(modes.MODES)) if (other !== key) assert.ok(!r.json.say.includes(m.back({ ownSite: true, pick: true, testForm: true })), `${mode}: not ${other}`);
     assert.ok(r.json.say.includes(q.SEARCHING_LINE), 'the first record says the search starts now');
-    assert.equal(r.json.reminder, undefined, 'the phone tip is part of `say`, not a line of its own');
   }
   const later = record('--mode', 'fill_only').json;
   assert.ok(!later.say.includes(q.SEARCHING_LINE), 'a later change says no "looking now"');

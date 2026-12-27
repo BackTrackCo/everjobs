@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -31,8 +31,8 @@ test('reverify_due is not an item and sets no alarm: a sweep re-verifies', () =>
 test('a release line goes to the report and the notify set, never an alarm of its own', () => {
   reset();
   store.updateState((s) => { s.updateLines = ['Updated Job Search to v0.1.1: a fix.']; });
-  const n = work.notifyLine(store.loadState(), empty, NOW);
-  assert.match(n.line, /1 update for the report/);
+  const n = work.newWaiting(store.loadState(), empty, NOW);
+  assert.match(said(n.tell), /1 update line for the report/);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /Updated Job Search to v0\.1\.1/);
 });
 

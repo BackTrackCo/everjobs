@@ -1,4 +1,4 @@
-import { notifyLine, plannedJobs, stillLeft } from './work.mjs';
+import { plannedJobs, stillLeft } from './work.mjs';
 import { amountWords } from './spend.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { dmLink, emailConsentCurrent, handleIn, mailto, due as pendingEmails, emailState } from './email.mjs';
@@ -433,4 +433,3 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
   return L.join('\n');
 }
 
-export { notifyLine };

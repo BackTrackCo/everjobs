@@ -26,7 +26,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 ## Start and recover
 
-- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, `J rc set on|unknown`, then `J work --commit`, and end with the alarm (below). With a saved plan, say the `plan` lines as `next` says.
+- **Every start, after compaction or `/resume`:** `J tenjin`, `J start status`, `J chrome set on|off`, then `J work --commit`, and end with the alarm (below). With a saved plan, say the `plan` lines as `next` says.
 - **First run (`references/setup.md` has the order):** say the `next` text of `J start status` as given, wait for the resume (`J resume set --file|--url|--text`), save the name and role (`J profile set`), make the bring-your-setup offer, then `J ask plan`: its two messages, one at a time, each answered in the person's words (the places, remote, `work_status` and the note after the first), then `J start record`, the money choice if unanswered, its `say` text, the first search and the report, which is the pick. Name any task list from `J start status` `steps`, word for word; never write steps as text. Never stop mid-setup; end round replies with one Loop status line, except the pick.
 - **On `upkeep`:** do each `todo` item, then run `J start status`. When any J output carries the update list (`notes`), say it as printed, then run `J notes seen`.
 - **Bash** `run_in_background: true` for `J events route`, `J contacts route`, `J contacts warm` and `J search paid`. Launch waves and independent work now. Read results on notification.
@@ -50,7 +50,7 @@ On an alarm or a request, run `J work --commit` (`--unattended` on an alarm). Fo
 
 Every handled item ends with its J outcome command (`J ops`, `J ingest`, `J leave <key...> --reason <low_score|no_match|no_careers_page|sign_in|other_system|not_a_job|duplicate>`; `references/setup.md`), or it comes back. A job that a search stored is read before it is left. A wrong title is the reader's skip, so never leave stored jobs by a title pattern of your own.
 
-Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then `J notify result sent|not_sent|unknown [--reason off|present|none]` and say `say` if set.
+Shown: `J shown <key>`. When a `J` output has `tell`, send the push (references/track.md).
 
 ## The alarm
 
