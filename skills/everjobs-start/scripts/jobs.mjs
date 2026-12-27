@@ -1645,8 +1645,8 @@ const commands = {
     return out({ ...r, ok: true });
   },
 
-  // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
-  // The full report is always saved to the reports folder.
+  // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` adds the rest.
+  // The report with all of it is always saved to the reports folder.
   async report(_, flags) {
     const s = loadState();
     const all = flags.all === true;

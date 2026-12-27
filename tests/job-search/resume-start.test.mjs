@@ -300,7 +300,7 @@ test('attended with many sheets: the report lists them in rank order, the card h
   reset();
   store.updateState((s) => { for (const j of [sheet(1, 60, false), sheet(2, 90, true), sheet(3, 75, false)]) s.jobs[j.key] = j; });
   const text = report.renderReport(store.loadState(), empty, { now: Date.now() });
-  const i = text.indexOf('## Ready for your yes (3)');
+  const i = text.indexOf('## Need your yes (3)');
   assert.ok(i > 0);
   assert.match(text.slice(i), /90 \| Co2, Eng 2 \| fits 2\n {2}- new answer, "Why us\?": Because compilers\.\n- 75 \| Co3[\s\S]*- 60 \| Co1/);
   const ask = J('ask', 'approve').json;

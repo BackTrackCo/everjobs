@@ -96,7 +96,7 @@ test('every list shows fit jobs first, then possible ones, each by score', () =>
   assert.deepEqual([...jobs].sort(store.byMarkThenScore).map((j) => j.key.split('/').pop()), ['12', '14', '11', '10', '13']);
   reset(...jobs);
   const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  const lines = text.split('\n').filter((l) => /^- \d/.test(l));
+  const lines = text.split('## New jobs')[1].split('\n').filter((l) => /^- \d/.test(l));
   assert.deepEqual(lines.map((l) => l.split(' | ')[0]), ['- 91', '- 85', '- 70', '- 95 possible', '- 40 possible'], 'a possible job says so in the list');
   // contacts and the work list use the same order
   assert.deepEqual(Object.values(store.loadState().jobs).sort(store.byMarkThenScore).map((j) => j.mark), ['fit', 'fit', 'fit', 'possible', 'possible']);

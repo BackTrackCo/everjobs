@@ -149,11 +149,11 @@ test('43: reports and pushes say a yes is needed only when one is', () => {
   const j = ready(6);
   const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' }; };
   const attended = view({ applyMode: 'attended' });
-  assert.match(attended.text, /Ready for your yes/);
+  assert.match(attended.text, /## Need your yes/);
   assert.match(attended.push, /waits for your yes/);
   for (const mode of ['fill_only', 'auto_no_new']) {
     const v = view({ applyMode: mode });
-    assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
+    assert.doesNotMatch(v.text, /Need your yes|needs your yes/, mode);
     assert.doesNotMatch(v.short, /waiting for your yes/, mode);
     assert.doesNotMatch(v.push, /waits for your yes/, mode);
   }
@@ -165,6 +165,28 @@ test('44: a job a sweep closed is no longer listed as waiting on the person', ()
   const text = report.renderReport(store.loadState(), empty, { now: NOW });
   assert.doesNotMatch(text, /Waiting on you|Filled, waiting for your submit \([1-9]/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, short: true }), /Waiting on you/);
+});
+
+test('report --all is the report with more under it: each section once, plus scores, role words and what was set aside', () => {
+  const j = ready(11, { fitLine: 'matches the backend work' });
+  const loose = ready(12, { sheet: null });
+  const gone = ready(13, { status: 'skipped', skipReason: 'wrong city', statusAt: new Date().toISOString() });
+  reset({ jobs: { [j.key]: j, [loose.key]: loose, [gone.key]: gone }, consentLog: [{ at: new Date().toISOString(), what: 'sending on your own was turned on' }] },
+    { applyMode: 'attended', search: { role: 'engineer', roleWords: ['platform'], sources: { role: 'resume' } } });
+  const short = J('report').stdout;
+  store.updateState((s) => { s.consentLog[0].acked = false; s.lastReportAt = null; });
+  const all = J('report', '--all').stdout;
+  for (const title of ['## Planned to apply to', '## Need your yes', '## Waiting on you', '## Consent changes']) assert.equal(all.split(title).length, 2, title);
+  assert.match(short, /- Co11, Software Engineer\n/);
+  assert.doesNotMatch(short, /## Dropped in review|from your resume|consent revoke/);
+  assert.match(all, /- 90 \| Co11, Software Engineer \| matches the backend work/);
+  assert.equal(all.match(/Co12, Software Engineer: needs your yes/g).length, 1);
+  assert.doesNotMatch(all, /Co11, Software Engineer: needs your yes/);
+  assert.match(all, /Searched for engineer \(platform\), from your resume; tell me to change it\./);
+  assert.match(all, /## Dropped in review \(1\)\n- Software Engineer, Co13: wrong city/);
+  assert.match(all, /`consent revoke` undoes it/);
+  assert.match(all, /Loop: /);
+  assert.doesNotMatch(all, /That is the short report/);
 });
 
 // ---- 45 -----------------------------------------------------------------------------------------------------------
