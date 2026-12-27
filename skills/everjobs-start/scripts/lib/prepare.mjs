@@ -10,7 +10,7 @@ import { loadOverlay } from './overlay.mjs';
 import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
 import { nextSet } from './sets.mjs';
-import { needOf, placesHeld } from './searchstate.mjs';
+import { placesHeld } from './searchstate.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.
@@ -106,8 +106,8 @@ export async function prepareInCode({ fetch, profile }) {
   const attempted = new Set();
   // The jobs this pass prepares: the shortlisted ones and the planned ones it shortlists below (the next set, best first).
   const cur = loadState();
-  // While more search is due this period (placesHeld), no new job takes a place: the best jobs of the search get them when it is done.
-  const planned = new Set(placesHeld(cur, profile, needOf(cur, profile, loadOverlay(), Date.now()).need) ? [] : nextSet(cur, plannedJobs(cur, profile, loadOverlay()), profile, loadOverlay()).map((j) => j.key));
+  // While a search of this period is open or its jobs wait for judging, no new job takes a place (placesHeld): the best of the search get them at its end.
+  const planned = new Set(placesHeld(cur, profile) ? [] : nextSet(cur, plannedJobs(cur, profile, loadOverlay()), profile, loadOverlay()).map((j) => j.key));
   for (const j of Object.values(cur.jobs)) {
     if (!(j.status === 'shortlisted' || planned.has(j.key)) || j.questions || j.questionsTried || !fetch) continue;
     const url = questionsUrl(j);
@@ -124,7 +124,7 @@ export async function prepareInCode({ fetch, profile }) {
     repickPay(s, profile);
     // A job the skill plans to apply to is prepared with no question, 10 at a time, best first. The count and the shortlist happen in
     // this one update, under the state lock, so two callers never shortlist past the set.
-    if (!placesHeld(s, profile, needOf(s, profile, loadOverlay(), Date.now()).need)) for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
+    if (!placesHeld(s, profile)) for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {
       if (j.status !== 'shortlisted') continue;
       if (!j.questions && fetched[j.key]) j.questions = fetched[j.key];

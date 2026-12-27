@@ -66,14 +66,16 @@ export function finishSearch(state, id, patch) {
 
 // What a search found, counted from the jobs that carry its id. Counts only: the check decides fit and possible.
 const unchecked = (j) => j.status === 'new' && !j.parked && !j.left && !(j.reviewedHash && j.reviewedHash === j.hash);
-// The new places of a period wait while more search is due: the work list asks for a search (need above 0, and no round of the period
-// ended) and a search of the period has run. A round that ends, or a need met, lifts the hold at once, so nothing waits for a search that
-// no one will run. The hold also ends with the period. Then the best jobs of the search get the places, as they are judged.
-export function placesHeld(state, profile, need, now = Date.now()) {
-  if (!(need > 0)) return false;
+// The new places of a period wait while a search of this period is open (no round ended after it) or while the jobs it found wait for
+// judging. Then the places go to the best jobs at once, when the round is done and judged. The hold ends with the period (a search
+// never ended cannot hold past it), so no job waits for a place for ever.
+export function placesHeld(state, profile, now = Date.now()) {
   const start = periodStart(now, frequencyOf(profile));
-  if (roundOfPeriod(state, start)) return false;
-  return searchOf(state).history.some((h) => Date.parse(h.at) >= start);
+  const last = lastRoundAt(state) || 0;
+  const recent = searchOf(state).history.filter((h) => Date.parse(h.at) >= start);
+  if (!recent.length) return false;
+  const ids = new Set(recent.map((h) => h.id));
+  return recent.some((h) => Date.parse(h.at) > last) || Object.values(state.jobs).some((j) => ids.has(j.foundBy) && unchecked(j));
 }
 export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   const n = { fit: 0, possible: 0, waiting: 0, fromPosts: 0 };
