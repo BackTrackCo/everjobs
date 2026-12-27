@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { checkDraft, isWork, placeText } from './sheet.mjs';
+import { checkDraft, isWork } from './sheet.mjs';
 import { fieldOf, labelKey } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
@@ -44,7 +44,7 @@ export function matchAnswer(field, entries, job = null, bound = false, office = 
   const fits = (e) => Boolean(e) && !(Array.isArray(field.options) && field.options.length && !field.options.includes(e.answer)) && !(field.maxLength && e.answer.length > field.maxLength);
   const same = entries.filter((x) => x.q === q && x.type === (field.type || 'input_text'));
   const mine = same.filter((x) => job !== null && x.source === job && (bound || forOneJob(x)) && (!x.field || x.field === field.id));
-  const own = mine.findLast((x) => !x.office || !office || x.office === office);
+  const own = mine.findLast((x) => !x.office || x.office === office);
   const shared = bound ? null : same.findLast((x) => !forOneJob(x));
   // A typed override can rule out a default even when it no longer fits the field.
   return { own: fits(own) ? own : null, shared: fits(shared) ? shared : null, typedHere: own?.how === 'typed', elsewhere: !own && mine.some((x) => x.how === 'typed') };
@@ -60,21 +60,16 @@ export function approveWriting(job, profile, edits = {}, now = Date.now()) {
     const q = (job.questions || []).find((x) => x.id === f.id) || {};
     const problems = checkDraft(text, { limit: q.maxLength, profile });
     if (problems.length) throw new Error(`${f.label}: ${problems.join(', ')}`);
-    list.push({ question: f.label, parent: f.parent, field: f.id, answer: text, how: 'approved', source: job.key, office: job.office, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: true, now });
+    list.push({ question: f.label, parent: f.parent, field: f.id, answer: text, how: 'approved', source: job.key, type: q.type || 'input_text', options: q.options && q.options.length ? q.options : null, perJob: true, now });
   }
   return list.map((a) => addAnswer(a));
 }
 
-// The person's own answer to a work question is kept with the job's company and place (the work_answers fact), so the writer can answer the same
-// question for the next job in that place. New words from them (`J fact set work_status`) replace these answers, on the forms too (dropWorkAnswers).
-export function withWorkNote(profile, job, label, answer) {
-  const line = `${label} (${[job.company, placeText(job)].filter(Boolean).join(', ')}): ${answer}`;
-  const said = (profile.facts || {}).work_answers;
-  return { ...profile, facts: { ...(profile.facts || {}), work_answers: said ? `${said}\n${line}` : line } };
-}
-export const dropWorkAnswers = (jobs) => withLock(() => {
-  const work = new Set(Object.values(jobs).flatMap((j) => (j.questions || []).filter((q) => isWork(j, q)).map((q) => `${j.key} ${questionKey(q)}`)));
+// A field the writer reads again loses the text approved for it, and a work field any answer: they rest on the old words or the old office.
+export function dropAnswers(job, ids) {
+  const again = job.questions.filter((q) => ids.includes(q.id));
   const store = loadAnswers();
-  const mapped = (e) => (((jobs[e.source] || {}).fieldMap || {})[e.field] || {}).source === 'work'; // a form whose page is gone has no questions
-  writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !work.has(`${e.source} ${e.q}`) && !mapped(e)) });
-});
+  store.entries = store.entries.filter((e) => !(e.source === job.key && again.some((q) => (e.field ? e.field === q.id : e.q === questionKey(q)) && (e.how === 'approved' || isWork(job, q)))));
+  writeJsonAtomic(answersFile(), store);
+  return store.entries;
+}

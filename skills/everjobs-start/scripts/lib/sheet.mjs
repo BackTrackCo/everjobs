@@ -217,7 +217,7 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 export function buildSheet({ job, questions: read, profile, answers = [], drafts = {}, overlay = loadOverlay() }) {
   const questions = withIds(read);
   // A form is written for one office: when the reader picks another one, it starts over.
-  const startOver = Boolean(job.oldOffice && job.office && job.oldOffice !== job.office);
+  const startOver = Boolean(job.oldOffice && job.oldOffice !== job.office);
   if (startOver) [job, drafts] = [{ ...job, fieldMap: {}, mappedAt: null, status: 'shortlisted' }, {}];
   // A contact fact the profile lacks and the saved resume holds exactly once is used as saved (the same value `J fact set` would store).
   const facts = { ...(profile.facts || {}), ...missingFromResume(profile) }; // a saved fact is never in missingFromResume, so it wins
@@ -336,6 +336,10 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'referral';
+      } else if (ctx[kind] && m.by !== ctx[kind] && (work || (!own && !elsewhere && seenRequired(q)))) {
+        unmapped.push({ id: q.id, label: q.label }); // read before something it rests on changed: it goes back to the writer
+        readAgain = true;
+        continue;
       } else if (elsewhere) {
         unanswered.push(ask('you answered this for another office of this job', { perJob: true }));
         continue;
@@ -361,10 +365,6 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'heard_about';
-      } else if (ctx[kind] && m.by !== ctx[kind] && (work || seenRequired(q))) {
-        unmapped.push({ id: q.id, label: q.label }); // read before something it rests on changed: it goes back to the writer
-        readAgain = true;
-        continue;
       } else if (kind === WANTED_PAY) {
         // Optional pay stays blank. `null`: the note gives none to ask for.
         if (!q.required) continue;

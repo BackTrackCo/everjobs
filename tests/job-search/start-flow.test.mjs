@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -108,7 +108,11 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
   assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
-  assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
+  runJobs(home, ['fact', 'set', 'work_status', 'I can work in the US.']);
+  const right = held.questions.at(-1).id;
+  runJobs(home, ['write-prompt', '--round']);
+  fs.writeFileSync(path.join(home, 'round.json'), JSON.stringify({ map: { [j.key]: { [right]: 'work' } }, answers: { [j.key]: { [right]: 'Yes' } } }));
+  assert.equal(runJobs(home, ['write-result', '--round', '--result', path.join(home, 'round.json'), ...partId(home)]).code, 0);
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);
   // a form that waits takes a changed fact

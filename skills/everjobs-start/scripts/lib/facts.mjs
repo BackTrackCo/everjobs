@@ -6,7 +6,7 @@ import { WANTED_PAY, isBound, isWork } from './sheet.mjs';
 
 // The missing facts of every job prepared in a moment, merged into questions code builds: the same profile fact, or the same
 // question (questionKey), is one question that names every job asking it. A question whose answer depends on its job (the right to work, pay,
-// a referral, where the job was found) is never merged: each job asks its own, and the answer holds for that job only. So does a form's
+// a referral, where the job was found) is never merged: each job asks its own, and a saved answer holds for that job only. So does a form's
 // option picked for a saved fact that is not one of them (`perJob`). The one exception is the pay the person wants when their note gives
 // none: one general question, asked once, whose answer goes into the note (`ASKS`). The model never writes a fact
 // question list by hand.

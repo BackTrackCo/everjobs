@@ -2,7 +2,7 @@ import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
-import { loadAnswers } from './answers.mjs';
+import { dropAnswers, loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
 import { park, plannedJobs, unpark } from './work.mjs';
@@ -159,15 +159,16 @@ export const keptDrafts = (drafts, r) => ({ ...(drafts || {}), ...Object.fromEnt
 // map, is asked of the person.
 export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, now = Date.now()) {
   const res = { written: 0, mapped: 0, acceptedAnswers: 0, applications: 0 };
-  const known = loadAnswers().entries;
+  let known = loadAnswers().entries;
   for (const key of new Set([...Object.keys(answers || {}), ...Object.keys(maps || {})])) {
     const j = state.jobs[key];
     if (!j || j.status !== 'shortlisted' || !j.questions) continue;
     const before = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
-    if (saw[key]?.office && saw[key].office === j.office) j.oldOffice = null;
+    if (saw[key]?.office === j.office) j.oldOffice = null;
     if (before.unmapped.length) {
       for (const u of before.unmapped) { delete (j.fieldMap || {})[u.id]; delete (j.drafts || {})[u.id]; } // a reading the writer leaves out is asked of the person, never read again and again
       j.fieldMap = { ...(j.fieldMap || {}), ...normMap(j.questions, (maps || {})[key], saw[key]) };
+      if (before.readAgain) known = dropAnswers(j, before.unmapped.map((u) => u.id));
       j.mappedAt = new Date(now).toISOString();
       res.mapped++;
     }
