@@ -730,21 +730,22 @@ test('J contacts count 0 stops the weekly picks: before the next batch, and with
 test('fundAmount: 3 months of the picked features rounded up to a whole dollar, never below $5, for each pick', () => {
   const p = { frequency: 'daily' };
   const months = (list) => prices.featureMonths(p, list.includes('contacts') ? prices.withContacts(empty) : empty, NOW);
-  const want = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + months(list)[f], 0) * 3 * 10) / 10 / 100));
+  const want = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + months(list)[f], 0) * 3 * 10 + (list.includes('sources') ? prices.firstSearchCents() * 10 : 0)) / 10 / 100));
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
-  // Sources and hiring managers each fit under the floor. Writing includes the current brief.
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 7, 5, 21, 8, 27, 23, 30]);
+  // Hiring managers fit under the floor. Sources carry the first career-site search, paid once. Writing includes the current brief.
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 10, 5, 21, 11, 31, 23, 33]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
+  // a small plan (a weekly interval with one position): sources carry the first career-site search, so it is above the floor
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
-  assert.equal(money.fundAmount({ frequency: 'weekly' }, small, ['sources'], NOW), 5);
-  assert.equal(money.fundAmount({ frequency: 'weekly' }, small, ['sources', 'contacts'], NOW), 5);
+  assert.equal(money.fundAmount({ frequency: 'weekly' }, small, ['sources'], NOW), 7);
+  assert.equal(money.fundAmount({ frequency: 'weekly' }, small, ['sources', 'contacts'], NOW), 7);
   // the rule holds over many plans: at least 3 months, and no whole dollar over it that the floor does not explain
   for (const freq of ['every_60m', 'twice_daily', 'daily', 'weekly']) {
     for (const ov of [empty, prices.planOverlay('all')]) {
       for (const list of picks) {
-        const cents = Math.round(list.reduce((n, f) => n + prices.featureMonths({ frequency: freq }, list.includes('contacts') ? prices.withContacts(ov) : ov, NOW)[f], 0) * 30) / 10;
+        const cents = Math.round(list.reduce((n, f) => n + prices.featureMonths({ frequency: freq }, list.includes('contacts') ? prices.withContacts(ov) : ov, NOW)[f], 0) * 30 + (list.includes('sources') ? prices.firstSearchCents() * 10 : 0)) / 10;
         const usd = money.fundAmount({ frequency: freq }, ov, list, NOW);
         assert.ok(usd >= 5 && Number.isInteger(usd) && usd * 100 >= cents, `${freq} ${list}`);
         assert.ok(usd === 5 || (usd - 1) * 100 < cents, `${freq} ${list}: ${usd} is the smallest whole dollar`);
@@ -861,10 +862,12 @@ test('J sources off keeps the search on its free paths, also with Tenjin ready, 
 test('the runway ask takes its amount from the features that run', () => {
   const state = (features, answer = 'pick') => ({ ...store.emptyState(), tenjin: { status: 'ready', balanceCents: 5 }, money: { answer, features } });
   const p = { frequency: 'daily' };
+  // a top-up while running: 3 months, without the first search that was paid once
+  const later = (list) => Math.max(5, Math.ceil(Math.round(list.reduce((n, f) => n + prices.featureMonths(p, list.includes('contacts') ? prices.withContacts(empty) : empty, NOW)[f], 0) * 3 * 10) / 10 / 100));
   const amount = (s) => money.runwayAsk(s, p, empty, NOW, { attended: true }).amount;
-  assert.equal(amount(state(['sources'])), money.fundAmount(p, empty, ['sources'], NOW));
-  assert.equal(amount(state(['writing'])), money.fundAmount(p, empty, ['writing'], NOW));
-  assert.equal(amount(state(FEATURE_LIST)), money.fundAmount(p, empty, FEATURE_LIST, NOW));
+  assert.equal(amount(state(['sources'])), later(['sources']));
+  assert.equal(amount(state(['writing'])), later(['writing']));
+  assert.equal(amount(state(FEATURE_LIST)), later(FEATURE_LIST));
   assert.ok(amount(state(FEATURE_LIST)) > amount(state(['sources'])));
   const q = money.runwayAsk(state(['writing']), p, empty, NOW, { attended: true }).question.questions[0];
   const dollars = amount(state(['writing']));
@@ -1039,7 +1042,7 @@ test('a job-count raise and a period_max raise say the new month; a short runway
   store.updateState((s) => { s.tenjin.balanceCents = 80; s.money = { ...s.money, runwayLow: false }; });
   const short = J('rules', 'add', '--effect', 'period_max', '--value', '40', '--words', 'forty jobs a round').json;
   assert.equal(short.moneyAsk.kind, 'runway');
-  assert.equal(short.moneyAsk.install.amount, money.topUp(money.fundAmount(HOURLY && { frequency: 'daily' }, ovl.loadOverlay(), ['sources'], Date.now()), 80).add, 'about three months of the new month, less the $0.80 already in the balance');
+  assert.equal(short.moneyAsk.install.amount, money.topUp(Math.max(5, Math.ceil((3 * money.runningMonth(store.loadState(), { frequency: 'daily' }, ovl.loadOverlay(), Date.now())) / 100)), 80).add, 'about three months of the new month, less the $0.80 already in the balance');
   assert.equal(short.moneyAsk.install.command, `tenjin fund ${short.moneyAsk.install.amount}`);
   // both due: the runway ask comes first and the limit ask follows at the next check
   limitStub(1);
@@ -1286,19 +1289,19 @@ test('a ready person who picks features gets no install, the limit ask when the 
   assert.equal(store.loadState().money.budget, undefined, 'no budget of its own for a ready Tenjin');
 });
 
-test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $1.00 left', () => {
-  dailyOwn(['sources'], { balance: 100 });
-  limitStub(500, 1, 1);
+test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $1.30 left', () => {
+  dailyOwn(['sources'], { balance: 130 });
+  limitStub(500, 1, 1.3);
   const on = J('contacts', 'on').json;
   assert.ok(on.cost.to > on.cost.from, 'weekly contacts add their month');
   const withContacts = money.runningMonth(store.loadState(), { frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   const stop = J('contacts', 'count', '0').json;
   assert.ok(stop.cost && stop.cost.to < stop.cost.from, 'the month goes down when the count goes to 0');
-  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$2\.46 to about \$2\.06 a month for what is running\.$/);
+  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$2\.71 to about \$2\.32 a month for what is running\.$/);
   assert.equal(stop.moneyAsk, undefined, 'a lower month asks nothing');
   const s = store.loadState();
   assert.deepEqual(money.runningFeatures(s), ['sources']);
-  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 206);
+  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 232);
   assert.ok(withContacts > money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now()));
   assert.equal(money.runwayAsk(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now(), { attended: true }), null, 'no $5 top-up');
   assert.equal(J('tenjin').json.kind, undefined);
@@ -1398,7 +1401,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   assert.match(full.amountLine, /^Your Tenjin balance is \$9\.00\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about /);
   assert.equal(a.amount, 0, 'a covered balance adds nothing');
   assert.equal(info('ready', 900, []).amountLine, 'Your Tenjin balance is $9.00.', 'with no picked feature there is no month to say');
-  for (const [cents, add] of [[0, 8], [100, 7]]) { const r = info('ready', cents); assert.equal(r.amount, add); assert.equal(r.command, `tenjin fund ${add}`); }
+  for (const [cents, add] of [[0, target], [100, target - 1]]) { const r = info('ready', cents); assert.equal(r.amount, add); assert.equal(r.command, `tenjin fund ${add}`); }
 });
 
 test('the runway ask names the balance and asks for the difference', () => {
@@ -1406,7 +1409,7 @@ test('the runway ask names the balance and asks for the difference', () => {
   s.tenjin = { status: 'ready', balanceCents: 40 };
   s.money = { answer: 'pick', features: ['sources'] };
   const a = money.runwayAsk(s, profile, empty, NOW, { attended: true });
-  const target = money.fundAmount(profile, empty, ['sources'], NOW);
+  const target = Math.max(5, Math.ceil((3 * money.runningMonth(s, profile, empty, NOW)) / 100)); // a top-up later: the first search is not bought again
   assert.equal(a.amount, money.topUp(target, 40).add);
   assert.match(a.question.questions[0].question, /\$0\.40.*Job Search alone.*\d+ more days?\. Add \$\d+ once/);
 });

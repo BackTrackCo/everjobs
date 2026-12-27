@@ -6,11 +6,14 @@ import { findTenjin } from './tenjin.mjs';
 
 // The paid search of companies' own career sites (graph.json `rows.tools.career-sites`). It is paid by the posting that is asked for, with
 // `tenjin pay`, not through the router. That command does not check the person's spending limits, so this file does, before each payment:
-// no payment above the limit for one call, and none past what is left of the daily limit. It counts first and then asks for exactly that
-// many postings, newest first. Postings that a limit leaves are kept as a window of the search history, and the next run takes them.
+// no payment above the limit for one call, and none past what is left of the daily limit. It counts first and then asks for that many
+// postings, newest first, in as many payments as the limits allow. The first run of a search reads every posting that is still open (a
+// skills search: the last 31 days), a later run what is new. Postings that a limit leaves are kept as a window of the search history, and
+// the next run takes them.
 export const TOOL = 'career-sites';
 const DAY = 86400000;
 const PAY_TIMEOUT_MS = 180000;
+const LEFT_DAYS = 180; // the source keeps a posting for 6 months
 const cfg = () => graph().rows.tools[TOOL];
 
 // Every hiring system that the free sweep reads is left out, so no posting is paid for that a sweep gets free. A system that the sweep
@@ -19,11 +22,15 @@ export const excludedSystems = () => ALL_SYSTEMS.map((s) => cfg().sourceNames[s]
 
 const stamp = (ms) => new Date(ms).toISOString().slice(0, 19);
 const frameOf = (age) => (age <= DAY + 60000 ? '24h' : age <= 7 * DAY + 60000 ? '7d' : '6m'); // the date filters cut the window; this only has to hold it
+// `count` asks how many; a page asks for the postings. The count takes no description filter over 6 months (the source answers 400 after
+// it was paid), so a skills search counts over the last 31 days there.
 export function searchUrl(q, window, now, page = null) {
   const c = cfg();
+  const frame = frameOf(now - Date.parse(`${window.since}Z`));
   const p = {
-    time_frame: frameOf(now - Date.parse(`${window.since}Z`)),
+    time_frame: !page && q.skills && frame === '6m' ? '1m' : frame,
     title: q.query,
+    ...(q.skills ? { description: q.skills } : {}),
     ...(q.place ? { location: q.place } : {}),
     ...(q.remote ? { ai_work_arrangement: c.remoteValues } : {}),
     exclude_source: excludedSystems().join(','),
@@ -107,24 +114,23 @@ const rowsIn = (body) => (Array.isArray(body) ? body : ['jobs', 'data', 'results
 
 // ---- one search ------------------------------------------------------------------------------------------------------------------
 const sameSearch = (h, q) => h.kind === 'paid' && h.input && h.input.tool === TOOL && String(h.input.query).toLowerCase() === q.query.toLowerCase()
-  && String(h.input.place || '').toLowerCase() === String(q.place || '').toLowerCase() && (h.input.remote === true) === (q.remote === true);
+  && String(h.input.place || '').toLowerCase() === String(q.place || '').toLowerCase() && (h.input.remote === true) === (q.remote === true)
+  && String(h.input.skills || '').toLowerCase() === String(q.skills || '').toLowerCase();
 // The new window (from the last good run of this search, else its first look-back) and the windows that a limit left before.
-// A posting older than the person's window (`keepDays`) is dropped after it is bought, so no window reaches further back than that, and
-// a left window that got that old is given up. The history says how many postings it held.
-export function windowsOf(history, q, now, { days, daysGiven, keepDays = 14 }) {
+export function windowsOf(history, q, now, { days, daysGiven }) {
   const same = history.filter((h) => sameSearch(h, q));
   const last = daysGiven ? null : same.filter((h) => ['ok', 'empty'].includes(h.status)).map((h) => Date.parse(h.at)).sort((a, b) => a - b).pop();
-  const fresh = { since: stamp(Math.max(last ? last - 3600000 : now - days * DAY, now - keepDays * DAY)), until: stamp(now) };
+  const fresh = { since: stamp(last ? last - 3600000 : now - days * DAY), until: stamp(now) };
   const kept = [...same].reverse().find((h) => Array.isArray(h.pending));
-  const pending = (kept ? kept.pending : []).filter((w) => now - Date.parse(`${w.until}Z`) <= keepDays * DAY);
+  const pending = (kept ? kept.pending : []).filter((w) => now - Date.parse(`${w.until}Z`) <= LEFT_DAYS * DAY);
   const expired = (kept ? kept.pending : []).filter((w) => !pending.includes(w)).reduce((n, w) => n + (w.total - w.offset), 0);
   return { fresh, pending, expired };
 }
 
 // Runs one search. `onKept(ingest)` is called after each paid answer, with all postings bought so far, so that a paid answer is on disk
 // before the next payment. Returns {ok, status?, reason?, sent, ingest, extra}: `extra` goes into the search history.
-export async function searchCareerSites(q, { history = [], now = Date.now(), days, daysGiven = false, keepDays, run = defaultRun, lock, onKept = () => {} } = {}) {
-  const { fresh, pending, expired } = windowsOf(history, q, now, { days: days || cfg().firstDays, daysGiven, keepDays });
+export async function searchCareerSites(q, { history = [], now = Date.now(), days, daysGiven = false, run = defaultRun, lock, onKept = () => {} } = {}) {
+  const { fresh, pending, expired } = windowsOf(history, q, now, { days: days || (q.skills ? cfg().skillsFirstDays : cfg().firstDays), daysGiven });
   const count = units(cfg().countUsd);
   const row = units(cfg().rowUsd);
   const postings = [];
@@ -134,23 +140,26 @@ export async function searchCareerSites(q, { history = [], now = Date.now(), day
   let limit = null;
   let failed = null;
   const ingestOf = () => ({ need: 'job_postings', status: 'fulfilled', query: { role: q.query, place: q.place || '', remote: q.remote === true, since: fresh.since }, postings: [...postings] });
+  // One window, one payment after the other, each no larger than the limits allow. Returns what is left of the window, or null.
   const buy = async (window) => {
-    const room = roomOf(run);
-    if (room.why) { failed = { sent: false, reason: room.why }; return window; }
-    const rows = Math.min(window.total - window.offset, Math.floor(room.max / row), cfg().maxRows);
-    if (rows < 1) { limit = room.by; return window; }
-    const r = pay(searchUrl(q, window, now, { rows, offset: window.offset }), rows * row, run);
-    if (!r.ok) { if (r.sent) spent += rows * row; failed = r; return window; }
-    spent += rows * row;
-    asked += rows;
-    const got = rowsIn(r.body);
-    if (!got) { failed = { sent: true, reason: 'shape: the answer holds no list of postings' }; return null; }
-    postings.push(...got.map(postingOf).filter(Boolean));
-    await onKept(ingestOf(), spent / 1e4);
-    const offset = window.offset + rows;
-    if (got.length < rows || offset >= window.total) return null;
-    limit = rows === cfg().maxRows ? 'the most postings of one call' : room.by;
-    return { ...window, offset };
+    for (let offset = window.offset; offset < window.total;) {
+      const here = { ...window, offset };
+      const room = roomOf(run);
+      if (room.why) { failed = { sent: false, reason: room.why }; return here; }
+      const rows = Math.min(window.total - offset, Math.floor(room.max / row), cfg().maxRows);
+      if (rows < 1) { limit = room.by; return here; }
+      const r = pay(searchUrl(q, window, now, { rows, offset }), rows * row, run);
+      if (!r.ok) { if (r.sent) spent += rows * row; failed = r; return here; }
+      spent += rows * row;
+      asked += rows;
+      const got = rowsIn(r.body);
+      if (!got) { failed = { sent: true, reason: 'shape: the answer holds no list of postings' }; return null; }
+      postings.push(...got.map(postingOf).filter(Boolean));
+      await onKept(ingestOf(), spent / 1e4);
+      if (got.length < rows) return null;
+      offset += rows;
+    }
+    return null;
   };
   await withRouterLock(async () => {
     const room = roomOf(run);

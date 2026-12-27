@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
-- With more job sources on, a paid search also reads companies' own career sites on many more hiring systems, such as Workday, iCIMS and SmartRecruiters. It costs 0.75 cents for each posting and 0.2 cents to count them, stays within your spending limits, and says when a limit left postings for the next run.
+- With more job sources on, a paid search also reads companies' own career sites on many more hiring systems, such as Workday, iCIMS and SmartRecruiters. The first search buys the postings that are open now, later ones only what is new. It costs 0.75 cents for each posting and 0.2 cents to count them, so the first search is often a few dollars. It stays within your spending limits and says when a limit left postings for the next run.
 - A job that comes with no posting text is scored more often: the reader reads its link with the web fetch tool first.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.

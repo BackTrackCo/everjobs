@@ -57,7 +57,7 @@ test('after the count it asks for exactly that many postings, for that price, an
   assert.deepEqual([r.status, r.found, r.new], ['ok', 3, 3]);
   assert.deepEqual(s.calls.map((c) => [c.price, c.rows]), [[2000, null], [22500, 3]]);
   assert.equal(s.calls[1].url.searchParams.get('description_format'), 'text');
-  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-12-13T10:00:00');
+  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-06-23T10:00:00'); // the first run takes everything still open, 180 days
   const [j] = jobs();
   assert.equal(j.hiringSystem, 'workday');
   assert.equal(j.url, 'https://careers.example.com/jobs/1');
@@ -83,7 +83,7 @@ test('a remote entry asks for remote work in its place, and is its own search', 
   assert.equal(s.calls[0].url.searchParams.get('ai_work_arrangement'), null);
   assert.equal(s.calls[1].url.searchParams.get('ai_work_arrangement'), 'Remote OK,Remote Solely');
   assert.equal(s.calls[1].url.searchParams.get('location'), 'Canada');
-  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-12-13T10:00:01');
+  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-06-23T10:00:01');
 });
 
 test('the same search again reads from an hour before its last good run, and a posting already stored is known', async () => {
@@ -113,36 +113,53 @@ test('unreadable limits, paused tools or a spent daily limit: nothing is paid', 
   }
 });
 
-test('more postings than a limit allows: the newest that fit are bought, the rest is recorded, said, and bought by the next run', async () => {
+test('each payment stays under the limit for one call, and the daily limit ends the buying: the rest is recorded, said, and bought by the next run', async () => {
   reset();
-  // the limit for one call is 10 cents: 13 postings
-  const first = stub({ counts: [20], cap: 100000 });
+  // 10 cents a call (13 postings) and 30 cents left today
+  const first = stub({ counts: [40], cap: 100000, budget: 1e6, committed: 1e6 - 2000 - 295000 });
   const r = await search(first);
-  assert.deepEqual(first.calls.map((c) => c.rows), [null, 13]);
-  assert.deepEqual([r.status, r.new, r.extra.left, r.extra.leftBy], ['ok', 13, 7, 'the limit for one call']);
+  assert.deepEqual(first.calls.map((c) => c.rows), [null, 13, 13, 13]);
   assert.ok(first.calls.every((c) => c.price <= 100000));
+  assert.deepEqual([r.status, r.new, r.extra.left, r.extra.leftBy], ['ok', 39, 1, 'the daily limit']);
   const [printed] = paid.printedResults([r]);
-  assert.deepEqual([printed.left, printed.kept, 'pending' in printed], [7, 13, false]);
-  const second = stub({ counts: [0], cap: 100000 });
+  assert.deepEqual([printed.left, printed.kept, 'pending' in printed], [1, 39, false]);
+  const second = stub({ counts: [0] });
   const r2 = await search(second, { now: NOW + 3600000 });
-  assert.deepEqual(second.calls.map((c) => [c.rows, c.rows ? c.offset : null]), [[null, null], [7, 13]]);
+  assert.deepEqual(second.calls.map((c) => [c.rows, c.rows ? c.offset : null]), [[null, null], [1, 39]]);
   assert.equal(second.calls[1].url.searchParams.get('date_created_lt'), '2026-12-20T10:00:00');
-  assert.deepEqual([r2.status, r2.new, r2.extra.left, jobs().length], ['ok', 7, 0, 20]);
+  assert.deepEqual([r2.status, r2.new, r2.extra.left, jobs().length], ['ok', 1, 0, 40]);
 });
 
-test('the daily limit bounds the rows too, and a left window that got older than the window of the person is given up and counted', async () => {
+test('a left window older than the source keeps a posting is given up and counted', async () => {
   reset();
   const s = stub({ counts: [20], budget: 1e6, committed: 1e6 - 2000 - 75000 });
   const r = await search(s);
   assert.deepEqual([r.new, r.extra.left, r.extra.leftBy], [10, 10, 'the daily limit']);
   const later = stub({ counts: [0] });
-  const r2 = await search(later, { now: NOW + 20 * 86400000 });
+  const r2 = await search(later, { now: NOW + 200 * 86400000 });
   assert.deepEqual([later.calls.length, r2.extra.expired], [1, 10]);
+});
+
+test('a skills search asks for the words in the text, and never counts them over more than a month', async () => {
+  reset();
+  const s = stub({ counts: [2] });
+  await search(s, { input: { skills: 'golang' } });
+  assert.deepEqual(s.calls.map((c) => [c.url.searchParams.get('time_frame'), c.url.searchParams.get('description'), c.rows]), [['1m', 'golang', null], ['6m', 'golang', 2]]);
+  assert.equal(s.calls[0].url.searchParams.get('date_created_gte'), '2026-11-19T10:00:00');
+  const again = stub({ counts: [0] });
+  await search(again, { input: { skills: 'golang' }, now: NOW + 86400000 });
+  assert.equal(again.calls[0].url.searchParams.get('time_frame'), '7d');
+});
+
+test('a posting that is still open is kept however old, also for a person with a date window', async () => {
+  reset();
+  const [r] = await paid.runPaid({ entries: entry(), profile: { hn: false, yc: false, windowDays: 14 }, fetch: fakeFetch({}), now: Date.parse('2027-03-01T10:00:00Z'), pay: stub({ counts: [2] }).run });
+  assert.deepEqual([r.status, r.new], ['ok', 2]);
 });
 
 test('a count that fails keeps what a limit left before', async () => {
   reset();
-  await search(stub({ counts: [20], cap: 100000 }));
+  await search(stub({ counts: [20], budget: 1e6, committed: 1e6 - 2000 - 97500 }));
   await search(stub({ fail: () => ({ code: 'PAYMENT_FAILED', message: 'x' }) }), { now: NOW + 3600000 });
   const next = stub({ counts: [0] });
   await search(next, { now: NOW + 7200000 });
@@ -151,5 +168,6 @@ test('a count that fails keeps what a limit left before', async () => {
 
 test('a place is only for this search, and it is checked', () => {
   assert.match(paid.validatePaidFile([{ tool: 'exa-search', input: { query: 'a', place: 'Toronto' } }]).faults.join(), /only goes with career-sites/);
-  assert.equal(entry()[0].days, 7);
+  assert.equal(entry()[0].days, 180);
+  assert.match(paid.validatePaidFile([{ tool: 'exa-search', input: { query: 'a', skills: 'go' } }]).faults.join(), /only goes with career-sites/);
 });
