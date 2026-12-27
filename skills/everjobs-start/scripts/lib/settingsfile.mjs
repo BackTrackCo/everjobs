@@ -16,7 +16,7 @@ import { FEATURE_NAMES, hasChoice, moneyOf, runningFeatures } from './money.mjs'
 import { ycOff } from './yc.mjs';
 import { loadAnswers } from './answers.mjs';
 import { DEFAULT_RULES, activeDefaults } from './writing.mjs';
-import { ruleText, searchedWhere } from './report.mjs';
+import { freelanceWords, ruleText, searchedWhere } from './report.mjs';
 import { localTime } from './jobsfile.mjs';
 
 export const settingsFilePath = () => path.join(stateDir(), 'settings.md');
@@ -93,9 +93,8 @@ export function settingsView(state, profile, overlay, note, answers, now = Date.
   const search = profile.search || {};
   const places = placesOf(profile);
   const remote = remoteOf(profile);
-  const fl = profile.freelance === 'only' ? ' (freelance and contract only)' : profile.freelance === 'also' ? ' (including freelance and contract work)' : '';
   const searching = search.role
-    ? [`Searched for ${search.role}${searchedWhere(profile)}${fl}.`, '', ...((search.roleWords || []).length ? [`- Role words: ${search.roleWords.join(', ')}`] : []), `- Places: ${places.length ? places.join(', ') : 'none saved'}`, `- Remote: ${remote === null ? 'not said' : yes(remote)}`]
+    ? [`Searched for ${search.role}${searchedWhere(profile)}${freelanceWords(profile)}.`, '', ...((search.roleWords || []).length ? [`- Role words: ${search.roleWords.join(', ')}`] : []), `- Places: ${places.length ? places.join(', ') : 'none saved'}`, `- Remote: ${remote === null ? 'not said' : yes(remote)}`]
     : ['No role is saved yet.'];
   const count = (n) => (n ? `${n}` : 'none');
   const saved = [
