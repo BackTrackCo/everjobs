@@ -97,7 +97,7 @@ test('the commands Job Search prints name the CLI that is installed', async () =
       assert.equal(money.budgetCommand(4), `${want} config set sessionBudget 4`, installed.join(' and '));
       assert.equal(money.perCallCommand(2), `${want} config set maxAutoSpend 2`, installed.join(' and '));
       const unfunded = money.installInfo({ features: ['sources'], status: 'unfunded', platform: 'darwin' });
-      assert.equal(unfunded.command, `${want} fund 5`, installed.join(' and '));
+      assert.equal(unfunded.command, `${want} fund 7`, installed.join(' and '));
       assert.equal(watchOf(unfunded.steps), `${want} balance --wait`, installed.join(' and '));
     }
   } finally {
