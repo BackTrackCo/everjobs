@@ -547,6 +547,16 @@ function filledStep(step, flags, done) {
 const SKIPPED_NO_FILL = { error: 'This job was skipped or closed after it was handed out: do not fill it.', why: 'skipped', next: 'close its tab without filling anything and return status "skipped"; nothing is recorded' };
 
 const TENJIN_ASK_USAGE = 'tenjin ask-done yes|no --kind runway|limit';
+// The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
+const USAGE = {
+  tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
+  start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
+  chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
+  rc: 'rc set on|unknown: whether Remote Control is on',
+  arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
+  work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
+  watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
+};
 const commands = {
   // Reads the Tenjin state that the money code reads. It never stops the start, and asks nothing but the runway and limit asks of a person whose
   // features run on Tenjin.
@@ -829,18 +839,8 @@ const commands = {
     updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
-  // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
   async help([name]) {
-    const use = {
-      tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
-      start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
-      chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
-      rc: 'rc set on|unknown: whether Remote Control is on',
-      arm: 'arm: reports whether a watcher is running or you should start J watch (Bash run_in_background)',
-      work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
-      watch: 'watch (no argument): claims the watcher lease and runs in the background until work is due',
-    };
-    return out(name && use[name] ? { [name]: use[name] } : { usage: use });
+    return out(name && USAGE[name] ? { [name]: USAGE[name] } : { usage: USAGE });
   },
   async work(_, flags) {
     const now = Date.now();
@@ -3136,11 +3136,23 @@ async function handedOver() {
   } catch { return undefined; }
 }
 
+// A help call prints the usage and changes nothing: no state is read or written, no handover, no update check, no network call.
+// `--help` anywhere counts, and so does `-h`, except as the value of a flag that takes free text (`--words -h`).
+const FREE_TEXT_FLAGS = ['--words', '--from-choice', '--text'];
+const helpRequested = (argv) => argv.some((a, i) => a === '--help' || (a === '-h' && !FREE_TEXT_FLAGS.includes(argv[i - 1])));
+function printUsage(argv) {
+  const name = argv[0] === 'help' ? argv[1] : argv[0];
+  const cmdName = name && !name.startsWith('-') ? name : undefined;
+  process.stdout.write(`${JSON.stringify(cmdName && USAGE[cmdName] ? { [cmdName]: USAGE[cmdName] } : { usage: USAGE }, null, 2)}\n`);
+  process.exitCode = 0;
+}
+
 async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.length === 0 || argv[0] === 'help' || helpRequested(argv)) return printUsage(argv);
   const passed = await handedOver();
   if (passed !== undefined) { process.exitCode = passed; return; }
-  let [cmd, ...rest] = process.argv.slice(2);
-  if (cmd === undefined || cmd === '--help' || cmd === '-h') { cmd = 'help'; rest = []; }
+  let [cmd, ...rest] = argv;
   const { pos, flags } = parseArgs(rest);
   if (!commands[cmd]) return out({ error: `unknown command: ${cmd}`, commands: Object.keys(commands) }, 2);
   // A profile or a state that holds a field from an older version still runs: upkeep (lib/upkeep.mjs) lists what is left to do.
