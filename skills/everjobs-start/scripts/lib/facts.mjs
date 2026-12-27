@@ -1,5 +1,6 @@
 import { questionKey } from './answers.mjs';
 import { wantsForm } from './wants.mjs';
+import { readProfile } from './profile.mjs';
 import { askedAs } from './fields.mjs';
 import { checkParts, hasParts, partsPhrase } from './parts.mjs';
 import { WANTED_PAY, isBound, isWork } from './sheet.mjs';
@@ -22,8 +23,9 @@ const DAY = 86400000;
 // are.
 export function collectFacts(state, { raw = false } = {}) {
   const groups = new Map();
+  const profile = readProfile();
   for (const job of Object.values(state.jobs)) {
-    if (!LIVE.includes(job.status) || !job.sheet || !wantsForm(job)) continue;
+    if (!LIVE.includes(job.status) || !job.sheet || !wantsForm(job, profile)) continue;
     for (const u of job.sheet.unanswered || []) {
       if (u.ack || u.eeo || /^draft failed/.test(u.why || '')) continue;
       const form = (job.questions || []).find((x) => x.id === u.id) || {};
@@ -191,7 +193,7 @@ export function factPages(groups, opts = {}) {
   let others = 0;
   for (const g of split) {
     const fixed = g.shown && g.shown.length >= 2 ? toolOptions(g.shown) : null;
-    const reuse = g.work ? `For ${namesOf(g.jobs)} only: the job's place matters.` : g.bound || g.jobs.some((j) => j.perJob) ? `For ${namesOf(g.jobs)} only.` : 'Saved for later forms that ask this.';
+    const reuse = !g.work && (g.bound || g.jobs.some((j) => j.perJob)) ? `For ${namesOf(g.jobs)} only.` : 'Saved for later forms that ask this.';
     const answers = fixed ? fixed.map((o) => ({ label: clip(o, 60), description: reuse, value: o })) : likelyAnswers(g, opts);
     const whose = g.jobs.length > 1 ? 'these jobs' : namesOf(g.jobs);
     if (answers.length < 2) answers.push({ label: 'Not now', description: `${namesOf(g.jobs)} wait${companiesOf(g.jobs).length === 1 ? 's' : ''} for this answer. Tell me anytime.`, value: null });

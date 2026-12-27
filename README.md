@@ -57,7 +57,7 @@ If a required question needs information you haven’t provided, everjobs asks y
 | Mode | What happens |
 | --- | --- |
 | **Fill and send after your yes** (default) | Review each application with new answers highlighted. Approve it to let everjobs submit. |
-| **Find the jobs** | everjobs lists each job with its link and the reason it fits. If you pick one, it opens the page with answers ready to copy. You apply yourself. |
+| **Find the jobs** | everjobs lists each job with its link and the reason it fits. If you pick one, it opens the page. You apply yourself. |
 | **Fill them, you press submit** | everjobs fills the form and leaves it open for you to check and submit. |
 | **Send automatically** | After you opt in, everjobs applies on its own to the jobs that fit what you told it, while you chat and while you are away. Tell it in your own words which jobs to send, prepare for your review or only show you. |
 

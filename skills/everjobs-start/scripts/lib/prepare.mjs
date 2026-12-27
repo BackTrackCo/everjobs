@@ -79,6 +79,7 @@ const tabStays = (job, sheet) => Boolean(filledCheck(job) || (job.fillReady && s
 export function rereadForms(state, profile, { notSent = [] } = {}) {
   const answers = loadAnswers().entries;
   const again = [];
+  if (profile.applyMode === 'open_only') return again;
   for (const j of Object.values(state.jobs)) {
     if (!['prepared', 'apply_ready'].includes(j.status) || j.mayAt || (j.fillReady && !notSent.includes(j.key)) || !j.sheet || !j.questions) continue;
     const sheet = buildSheet({ job: j, questions: j.questions, profile, answers, drafts: j.drafts || {} });
@@ -125,7 +126,7 @@ export async function prepareInCode({ fetch, profile }) {
     // this one update, under the state lock, so two callers never shortlist past the set.
     for (const j of nextSet(s, plannedJobs(s, profile, loadOverlay()), profile, loadOverlay())) applyOp(s, { op: 'transition', key: j.key, to: 'shortlisted' });
     for (const j of Object.values(s.jobs)) {
-      if (j.status !== 'shortlisted') continue;
+      if (j.status !== 'shortlisted' || profile.applyMode === 'open_only') continue;
       if (!j.questions && fetched[j.key]) j.questions = fetched[j.key];
       if (!j.questions) {
         if (attempted.has(j.key)) j.questionsTried = true; // a failed fetch: the model step takes it

@@ -22,6 +22,7 @@ export function wantsVersion(profile = {}) {
 // A job with a verdict whose wants are not the current ones. A job with no verdict yet is not stale: it is not reviewed at all.
 export const wantsStale = (job, version) => Boolean(job) && (typeof job.fit === 'number' || Boolean(job.mark)) && job.wantsFor !== version;
 export const verdictStale = (job, profile, version = wantsVersion(profile)) => reviewStale(job) || wantsStale(job, version);
-// Whether this job's form is written: they picked the job (`kept`), or the reader's answer (store.mjs ACTIONS) asks for its form.
-export const wantsForm = (job) => job.kept === true || !['show', 'skip'].includes(job.action);
+// Whether this job's form is written: they picked the job (`kept`), or the reader's answer (store.mjs ACTIONS) asks for its form. Never when
+// they only want to find jobs.
+export const wantsForm = (job, profile = {}) => profile.applyMode !== 'open_only' && (job.kept === true || !['show', 'skip'].includes(job.action));
 export const notForThem = (job) => job.action === 'skip' && !job.kept;

@@ -44,7 +44,7 @@ export const GATES = {
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
   prepare_due: 'The sheet needs field mapping or new writing, or its questions need the browser first (Lever, Ashby). Round writer call: first hand in every writer part that is still out, then `J write-prompt --round`, then `J write-result --round`. Facts only from the profile.',
   site_ready: 'The person applies on a job site: in an attended turn `J site show <key>` opens the job\'s page there in their Chrome (`J open`), with no question, and prints the link, the prepared answers and the job\'s other job-site links; show them in the reply. In a turn the watcher woke it opens nothing and holds the job as `open_ready`. Never read, fetch, fill or click anything on the site.',
-  open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; then show each job\'s sheet as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
+  open_ready: 'Open the page for the person: `J open <key...>` (attended turns only) opens each job\'s page in their own browser; when a job has a sheet, show it as text so they can copy the answers. Nothing is filled or submitted; the outcome is their word (`J submitted <key>`).',
   site_applied: 'A job-site page was opened: ask once, `J ask applied --key <key>`, then `J site applied <key> yes|not_yet`, or to skip the job `J approve <key> --withdraw --skip "<reason>"`. Applied is recorded only on the person\'s word.',
   apply_ready: 'One that waits for the person (`waitsForPerson`): show the sheet and wait for a yes. Never submit it without one. Any other: J apply next --all hands it out.',
 };
@@ -219,7 +219,7 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
 // `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
 export function periodSetOf(state, profile, overlay, now = Date.now()) {
   // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
-  const wanted = (j) => !awaitsKeep(state, j) && wantsForm(j);
+  const wanted = (j) => !awaitsKeep(state, j) && (wantsForm(j, profile) || j.kept);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
   if (limit === null) return wanted;
   let ranked = null;
@@ -234,7 +234,7 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
   // A job the person applies to on a job site is planned too: its page is opened with the prepared answers. A job that waits for the
   // person's keep (the first-run pick) is not planned, so it holds no slot and nothing prepares it.
-  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j);
+  const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && wantsForm(j, profile);
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
   const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
@@ -375,8 +375,8 @@ function jobItems(state, overlay, now, profile) {
     // or cannot fill (a deny-listed host, a login, a bot check). Pages open only in an attended turn.
     const openUrl = openUrlOf(j, profile);
     // Their words no longer ask for its form (they only want to see it now): what is ready stays, and nothing more is done with it.
-    const toApply = wantsForm(j);
-    if (openUrl && toApply && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
+    const toApply = wantsForm(j, profile);
+    if (openUrl && (toApply || j.kept) && !waits && !j.openedAt && ['reviewed', 'shortlisted', 'prepared', 'apply_ready'].includes(j.status)) {
       if (!verdictStale(j, profile, wv)) items.push({ key: j.key, reason: 'open_ready', title: j.title, company: j.company, url: openUrl, gate: GATES.open_ready });
       continue;
     }

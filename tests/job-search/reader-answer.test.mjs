@@ -70,7 +70,10 @@ test('a new job goes where the answer says, not where its score says: a stretch 
   assert.deepEqual([stretch.status, stretch.action, stretch.fitLine], ['reviewed', 'send', 'two levels up, they want stretches']);
   const refused = put({ fit: 92, action: 'skip', line: 'company: gambling' });
   assert.deepEqual([refused.status, refused.skipReason], ['skipped', 'company: gambling']);
-  assert.equal(put({ action: 'prepare', office: 'San Francisco' }).office, 'San Francisco');
+  const placed = put({ action: 'prepare', office: 'San Francisco' });
+  assert.equal(placed.office, 'San Francisco');
+  say('Include reasonable stretches.');
+  assert.equal(JSON.parse(fs.readFileSync(J('review', 'show', placed.key).json.file, 'utf8')).jobs[0].officeLastTime, 'San Francisco', 'the next read sees the office this one named');
 });
 
 test('an answer with no action, no reason, or an action the reader cannot give saves nothing', () => {
@@ -358,6 +361,18 @@ test('a yes and a pick saved by an older version: the yes stands, the pick follo
   }
 });
 
+test('new words name the jobs that have a yes and have not gone out, and take back none of them', async () => {
+  const { key, goes } = await filledForm();
+  const told = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); return (J('prefs', 'set', '--file', f, '--wants', 'changed').json.yes || []).map((j) => j.key); };
+  assert.deepEqual(told('No startups.'), []);
+  answer(key, show(key), { action: 'send' });
+  J('ask', 'approval', '--key', key);
+  assert.equal(J('approve', key).code, 0);
+  assert.deepEqual([told('Remote only.'), goes()], [[key], true]);
+  store.updateState((s) => { s.jobs[key].status = 'submitted'; });
+  assert.deepEqual(told('Remote only, no startups.'), [], 'it went out');
+});
+
 test('a warning from the live page holds the form through every later read, also when a reader used the same words; a reader\'s own hold ends with its next answer', async () => {
   const warn = (key, warning) => ({ op: 'warn', key, warning, hold: true });
   const page = (key) => assert.equal(J('ops', JSON.stringify([warn(key, 'Application fee requested')])).code, 0);
@@ -431,7 +446,7 @@ test('20 jobs on hand meet a need of 20, whatever their answer, and the round is
   assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 20, need: 0, listed: true });
 });
 
-test('a person who only wants to find jobs gets the list with links: no form, no question and no page until they pick one', () => {
+test('a person who only wants to find jobs gets the list with links, and a picked job only opens its page: no form and no question', () => {
   const profile = { ...PROFILE, applyMode: 'open_only' };
   const url = 'https://boards.greenhouse.io/acme/jobs/7';
   const employerPosting = { url, system: 'greenhouse', token: 'acme', jobId: '7', source: 'apply_link', confidence: 'exact', checkedAt: new Date().toISOString() };
@@ -448,7 +463,14 @@ test('a person who only wants to find jobs gets the list with links: no form, no
   assert.match(report, /For you to look at \(1\)\n- .*Go and Postgres, Toronto \| https/);
   assert.doesNotMatch(report, /go after|your yes|security clearance/);
   assert.equal(J('keep', j.key).code, 0);
-  assert.deepEqual([items().includes('open_ready'), asked()], [true, true], 'a picked job has its page to open and its question to answer');
+  assert.deepEqual([items(), asked()], [['open_ready'], false], 'only its page to open, also with an old form that has a question open');
+  // a job with no form yet: the pick opens its page, and nothing starts one
+  const fresh = start('Backend roles.', { key: url, url, employerPosting, status: 'new', fit: undefined, mark: undefined }, profile);
+  answer(fresh.key, show(fresh.key), { action: 'send' });
+  assert.deepEqual(items(), [], 'a strong match too waits for the pick');
+  assert.match(J('report').stdout, /For you to look at \(1\)/);
+  J('keep', fresh.key);
+  assert.deepEqual([items(), job(fresh.key).status, job(fresh.key).sheet], [['open_ready'], 'reviewed', undefined]);
 });
 
 test('the first search of a person who only wants to find jobs ends with the whole list, not with a pick, and a job they applied to themselves is recorded', () => {

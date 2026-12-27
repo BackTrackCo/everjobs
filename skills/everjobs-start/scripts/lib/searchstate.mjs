@@ -9,7 +9,7 @@ import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
-import { wantsForm } from './wants.mjs';
+import { notForThem, wantsForm } from './wants.mjs';
 
 // The search state and its plain counts. The parent session plans each search round and sizes it from what the round needs; nothing
 // here plans, repeats or caps a search. Code counts, the model decides. The state lives in `state.search`:
@@ -86,7 +86,7 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
 // pick is open its jobs count, so the first search is sized as before. A stopped job, one left alone and one that is not for them fill no place.
 export const fitWaiting = (state, profile = {}, now = Date.now(), overlay = undefined) => {
   const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  const onHand = (j) => (wantsForm(j) || (j.action === 'show' && Date.parse(j.firstSeen) >= periodStart(now, frequencyOf(profile)))) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
+  const onHand = (j) => (wantsForm(j, profile) || (!notForThem(j) && Date.parse(j.firstSeen) >= periodStart(now, frequencyOf(profile)))) && !j.left && !j.fillReady && !parkedNow(j, profile, overlay);
   return Object.values(state.jobs).filter((j) => WAITING.includes(j.status) && onHand(j) && !(leftOut && awaitsKeep(state, j))).length;
 };
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.

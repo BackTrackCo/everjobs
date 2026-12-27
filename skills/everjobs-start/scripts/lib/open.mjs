@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { isLocalHost, isPrivateAddress } from './net.mjs';
-import { hostOf } from './platforms.mjs';
+import { applyLinkOf, hostOf, lookupDue } from './platforms.mjs';
 
 // J open: the operating system's own open command, in the person's Google Chrome, with the job's exact URL.
 // Opening a URL is what a person clicking a link does: nothing reads, fetches, fills or clicks that page, not code and not
@@ -65,10 +65,10 @@ export function openPage(url, { spawn = spawnSync, platform = process.platform, 
   return second.status === 0 ? { ok: true, browser: 'default', line: FALLBACK_LINE } : { ok: false, why: `the open command failed (${second.status ?? 'not found'})` };
 }
 
-// The page to open for a job: its apply page in "Find the jobs" (open_only); in every stronger mode only the fallback, a job
+// The page to open for a job: its own page in "Find the jobs" (open_only); in every stronger mode only the fallback, a job
 // the skill must not or cannot fill (its application on a deny-listed host, or a stop at a login or a bot check).
 export function openUrlOf(job, profile = {}) {
-  if (profile.applyMode === 'open_only') return job.employerPosting && job.sheet ? job.employerPosting.url : null;
+  if (profile.applyMode === 'open_only') return lookupDue(job) ? null : (job.employerPosting || {}).url || applyLinkOf(job) || job.url;
   if (job.parked && job.employerPosting && job.parked.reasons.some((r) => ['captcha', 'login', 'sign_in'].includes(r))) return job.employerPosting.url;
   return null;
 }

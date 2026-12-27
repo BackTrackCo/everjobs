@@ -216,13 +216,13 @@ test('J open opens the exact https URL in the default browser, allows a deny-lis
   } finally { delete process.env.JOB_SEARCH_OPEN_BIN; }
 });
 
-test('"Just open the pages" opens each prepared job\'s employer page, in rank order, and counts it toward the positions', () => {
+test('"Find the jobs" opens each picked job\'s employer page, in rank order, and counts it toward the positions', () => {
   const f = fakeOpen();
   process.env.JOB_SEARCH_OPEN_BIN = f.bin;
   try {
     const a = ready(21, { fit: 90 }); const b = ready(22, { fit: 70 });
     reset([a, b], { applyMode: 'open_only' });
-    store.updateState((s) => { for (const j of Object.values(s.jobs)) j.wantsFor = wants.wantsVersion({ applyMode: 'open_only' }); });
+    store.updateState((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { kept: true, wantsFor: wants.wantsVersion({ applyMode: 'open_only' }) }); });
     const items = work.workList({ now: Date.now(), commit: true }).items.filter((i) => i.reason === 'open_ready');
     assert.equal(items.length, 2);
     assert.equal(J('open', a.key, b.key).json.opened, 2);

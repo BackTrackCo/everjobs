@@ -29,7 +29,7 @@ import { addAnswer, approveWriting, loadAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
 import { partsProblems } from './lib/parts.mjs';
-import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, formStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
+import { WANTED_PAY, buildSheet, checkSheet, completeFromLive, isEeo, isFile, isWork, mapContext, parseGreenhouseQuestions, placeText, formStale, sourceOf, unknownIsRequired } from './lib/sheet.mjs';
 import { byId, fieldOf, fieldsOf, keepField, withIds } from './lib/fields.mjs';
 import { alreadyApplied, authorize, checkFilled, fileStamp, fillAgain, jobOfStep, lastStep, leaveFilled, markFillReady, markNotSent, markSent, markSubmitted, markUnknown, newStep, openStep, pauseLine, pauseSends, readRecord, sendingNow, sentList, sendsToSettle, settleSends } from './lib/sends.mjs';
 import { FORMATS, readSamples, samplePreview } from './lib/samples.mjs';
@@ -136,6 +136,7 @@ export function reviewView(j) {
     // the whole place text of the board when the job has it (every place it lists), else the city and region
     place: [j.rawLocation || [j.city, j.region].filter(Boolean).join(', '), j.country].filter(Boolean).join(', ') || null,
     remote: j.remote === true,
+    ...(j.office ? { officeLastTime: j.office } : {}),
     pay: j.salary || null,
     posted: j.posted || null,
     open: j.status === 'closed' ? 'no' : j.openConfirmed === true ? 'yes' : 'unknown',
@@ -239,7 +240,7 @@ function writerFlags(flags) {
 // The work a round asks of its writer: the sheets that need writing (their free-text fields and unmapped fields), the new leads, and the
 // contacts that can be messaged. One place, so the prompt and the check of the result read the same work.
 function roundWork(st, profile) {
-  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && wantsForm(j)).map((j) => {
+  const sheets = Object.values(st.jobs).filter((j) => j.status === 'shortlisted' && j.needsWriting && j.sheet && j.questions && wantsForm(j, profile)).map((j) => {
     const want = new Set(writableFields(j.sheet).map((u) => u.id));
     const unmapped = new Set((j.sheet.unmapped || []).map((u) => u.id));
     return { job: j, fields: j.questions.filter((q) => want.has(q.id)), map: j.questions.filter((q) => unmapped.has(q.id)), mapContext: mapContext(j, profile), context: companyContextFor(st, j) };
@@ -393,6 +394,7 @@ const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words:
 const workInWords = () => ({ recorded: 0, work_status: (readProfile().facts || {}).work_status || null, next: 'nothing is saved yet. work_status holds what the person says about the right to work, a visa or relocation. Save it again whole, with what they just said and the place that is about: J fact set work_status "<their words>"' });
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
+const YES_NEXT = 'these jobs have the person\'s yes and have not gone out. Take back each one their new words rule out: J approve <key> --withdraw --skip "<reason>". Ask only when it is unclear';
 // The person said something new: the forms with an answer that rests on it go back to the writer.
 const formsAgain = () => {
   const keys = updateState((s) => rereadForms(s, readProfile()));
@@ -815,7 +817,10 @@ const commands = {
       if (!flags.file || flags.file === true) return out({ error: 'prefs set --file <file>: the whole note, as plain text (use - for stdin)' }, 2);
       if (flags.wants !== undefined && !WANTS_WORDS.includes(flags.wants)) return out({ error: 'prefs set --wants changed|same: "changed" when a want changed, "same" when the rewrite changed no want; with no word the reviewed jobs are reviewed again' }, 2);
       const saved = setNote(fs.readFileSync(flags.file === '-' ? 0 : flags.file, 'utf8'), Date.now(), flags.wants);
-      return out({ ...saved, ...formsAgain() });
+      const again = formsAgain();
+      const st = loadState();
+      const yes = Object.keys(st.approvals).map((k) => st.jobs[k]).filter((j) => j && ['shortlisted', 'prepared', 'apply_ready'].includes(j.status) && !sendingNow(j));
+      return out({ ...saved, ...again, ...(yes.length ? { yes: yes.map((j) => ({ key: j.key, title: j.title, company: j.company, place: placeText(j), pay: j.salary || null })), yesNext: YES_NEXT } : {}) });
     }
     return out({ error: 'prefs show | set --file <file> [--wants changed|same] | history' }, 2);
   },
@@ -1970,7 +1975,7 @@ const commands = {
       res.push({ key: k, url, opened: r.ok, ...(r.ok ? {} : { why: r.why }), ...(r.line ? { line: r.line } : {}), ...(referralNote(profile, job) ? { referral: referralNote(profile, job) } : {}), sheet: job.sheet ? (job.sheet.fields || []).map((f) => ({ label: f.label, value: f.tag === 'upload' ? 'your resume' : f.value, tag: f.tag })) : [] });
       if (r.ok) updateState((s) => { s.jobs[k].openedAt = new Date().toISOString(); s.jobs[k].broughtAt = s.jobs[k].broughtAt || s.jobs[k].openedAt; bump(s.jobs[k]); });
     }
-    return out({ opened: res.filter((x) => x.opened).length, results: res, next: 'show each opened job\'s sheet as text; the outcome is the person\'s word: J submitted <key>' });
+    return out({ opened: res.filter((x) => x.opened).length, results: res, next: 'show each sheet that has answers as text; the outcome is the person\'s word: J submitted <key>' });
   },
   // The voluntary demographic fields are never a choice question. `question` builds the one plain question that names this form's
   // fields; `set` and `add` save the person's own words as text; `answer` records, per job and field, which of the form's own options
@@ -3068,6 +3073,8 @@ const commands = {
       say: keptSay(r.kept, r.gone, profile, { testForm, open, overlay }),
       next: open
         ? 'say the say line as printed. The pick stays open: record their next answer with J keep.'
+        : r.kept.length && profile.applyMode === 'open_only'
+          ? 'say the say line as printed, then run J work and open the pages it lists as open_ready.'
         : r.kept.length
           ? "say the say line as printed and mark the task 'You pick the jobs' done. Then run J work --commit: the kept jobs are prepared from it. Once their forms are read, run J ask after-pick for the one card of this moment."
           : "say the say line as printed and mark the task 'You pick the jobs' done.",

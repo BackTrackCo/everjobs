@@ -14,6 +14,7 @@ import { importMatcher } from './dedupe.mjs';
 import { applyLinkOf } from './platforms.mjs';
 import { UNKNOWN_WORDS, alreadyApplied, pauseLine, readRecord, sentWords } from './sends.mjs';
 import { jobLine } from './joblines.mjs';
+import { openUrlOf } from './open.mjs';
 import { formStale } from './sheet.mjs';
 import { modeOf } from './modes.mjs';
 import { siteName } from './questions.mjs';
@@ -88,7 +89,7 @@ export function nothingFits(state) {
 }
 // What happens next to a kept job, in a few words, for the line under "I'm getting these ready".
 export function keptState(j, profile = {}) {
-  if (profile.applyMode === 'open_only') return j.employerPosting ? 'opening its page for you' : "finding the company's own page";
+  if (profile.applyMode === 'open_only') return openUrlOf(j, profile) ? 'opening its page for you' : "finding the company's own page";
   const path = applyPathOf(j, profile);
   if (path === 'site') return `getting your answers for ${siteName(j)}`;
   if (path === 'ask') return "I'll ask you where to apply";
@@ -167,7 +168,7 @@ const searchedWhere = (profile) => { const places = placesOf(profile).join(', ')
 // report names them all.
 function toSeeLines(state, profile, since) {
   const applied = importMatcher(state);
-  const all = Object.values(state.jobs).filter((j) => live(j) && j.action === 'show' && !wantsForm(j) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
+  const all = Object.values(state.jobs).filter((j) => live(j) && j.action && !notForThem(j) && !wantsForm(j, profile) && !j.fillReady && !j.unknownSend && !awaitsKeep(state, j) && !alreadyApplied(state, j) && !applied(j)).sort(byMarkThenScore);
   const now = all.filter((j) => !since || !(Date.parse(j.actionAt) < Date.parse(since)));
   const old = all.length - now.length;
   return [
