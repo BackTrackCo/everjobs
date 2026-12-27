@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { FIX, tmpHome } from './helpers/env.mjs';
+import { FIX, JOBS, tmpHome } from './helpers/env.mjs';
+import { world } from './helpers/daily-files.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -23,28 +25,6 @@ const empty = { rules: [], lessons: [] };
 const reset = () => { fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search'), { recursive: true, force: true }); };
 const BOX = { title: ['product manager'], place: ['austin'], remote: true, country: ['US'] };
 
-// A fetch that serves the list of systems and their fixture files with range reads.
-function world({ codec = 'uncompressed', versions = { workday: 'w1', personio: 'p1', greenhouse: 'g1', builtin: 'b1' }, stale = {}, broken = [], dir = IDX } = {}) {
-  const calls = [];
-  const res = (status, body, headers = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: (k) => headers[k.toLowerCase()] ?? null }, json: async () => JSON.parse(body), arrayBuffer: async () => body });
-  const f = async (url, opts = {}) => {
-    const u = new URL(url);
-    calls.push({ url, method: opts.method || 'GET', range: (opts.headers || {}).range || null });
-    if (u.pathname === '/jobs/v1/manifest.json') return res(200, JSON.stringify({ by_ats: Object.fromEntries(Object.entries(versions).map(([k, v]) => [k, { parquet_sha256: v }])), stale_sources: stale }));
-    const host = u.pathname.split('/')[3];
-    const file = path.join(dir, `${host}.${codec}.parquet`);
-    if (broken.includes(host) || !fs.existsSync(file)) return res(503, '');
-    const buf = fs.readFileSync(file);
-    const headers = { etag: `"${host}-${versions[host]}"` };
-    if (opts.method === 'HEAD') return res(200, '', { ...headers, 'content-length': String(buf.length) });
-    const m = /^bytes=(\d+)-(\d*)$/.exec((opts.headers || {}).range || '');
-    const part = buf.subarray(Number(m[1]), m[2] === '' ? buf.length : Math.min(Number(m[2]) + 1, buf.length));
-    return res(206, part.buffer.slice(part.byteOffset, part.byteOffset + part.length), headers);
-  };
-  f.calls = calls;
-  f.hosts = () => [...new Set(calls.map((c) => new URL(c.url).pathname.split('/')[3]).filter((h) => h !== 'manifest.json'))].sort();
-  return f;
-}
 // One sweep into a state object, as the CLI does it. zstd is true also on a Node without it: the fixtures have no compression.
 const sweep = (fetch, state, { words = BOX, now = NOW, ...o } = {}) => runFileSweep({ words, state, profile: {}, overlay: empty, fetch, now, zstd: true, ...o });
 const byCompany = (state) => Object.fromEntries(Object.values(state.jobs).map((j) => [j.company, j]));
@@ -250,4 +230,27 @@ test('J boards sweep: the files after the boards, their own search line, and --c
   assert.ok(Object.values(state.jobs).every((j) => j.foundBy === r.files.search));
   const line = searchFacts(state, {}, empty, Date.now()).history.find((h) => h.kind === 'files');
   assert.deepEqual([line.source, line.new], ['company career sites, from a public daily list', 5]);
+});
+
+// The command as a session runs it: its own process, its exit code, and the state lock as it is.
+test('J boards sweep twice: a sweep that stores no new file job ends and writes its search line', { skip: !hasZstd() && NO_ZSTD }, () => {
+  const own = tmpHome();
+  const env = { ...process.env, HOME: own, TENJIN_SKILLS_DIR: path.join(own, '.tenjin-skills'), NODE_OPTIONS: `--import=${new URL('./helpers/daily-files-preload.mjs', import.meta.url).href}` };
+  const box = (name, v) => { const f = path.join(own, name); fs.writeFileSync(f, JSON.stringify(v)); return f; };
+  const run = (words, ...more) => {
+    const r = spawnSync(process.execPath, [JOBS, 'boards', 'sweep', '--words', words, ...more], { encoding: 'utf8', env, timeout: 90000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const lines = () => JSON.parse(fs.readFileSync(path.join(own, '.tenjin-skills', 'job-search', 'state.json'), 'utf8')).search.history.filter((h) => h.kind === 'files').map((h) => [h.id, h.found, h.new]);
+  // no row matches: the first sweep has nothing to store
+  const none = run(box('none.json', { ...BOX, title: ['astronaut'] }));
+  assert.deepEqual([none.files.rows, none.files.added, lines()], [0, 0, [[none.files.search, 0, 0]]]);
+  assert.equal(run(box('w.json', BOX), '--count').files.rows, 7);
+  const first = run(box('w.json', BOX));
+  assert.equal(first.files.added, 5);
+  const second = run(box('w.json', BOX));
+  assert.deepEqual([second.files.rows, second.files.added, second.files.megabytes], [7, 0, 0]);
+  assert.deepEqual(lines().at(-1), [second.files.search, 0, 0]);
+  assert.equal(lines().length, 3);
 });

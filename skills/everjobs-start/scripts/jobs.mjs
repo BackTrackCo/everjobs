@@ -2849,7 +2849,10 @@ const commands = {
         let fid = null;
         const fileId = () => (fid ||= updateState((st) => startSearch(st, { kind: 'files', input: { words: wordsObj } })));
         fileResult = await files({ store: (jobs) => { const id = fileId(); return updateState((st) => mergeJobs(st, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())); } });
-        if (fileResult.systems) updateState((st) => finishSearch(st, fileId(), { found: fileResult.added + fileResult.alreadyStored, new: fileResult.added }));
+        if (fileResult.systems) {
+          const id = fileId(); // before the lock below: with no new job it starts the search here, under a lock of its own
+          updateState((st) => finishSearch(st, id, { found: fileResult.added + fileResult.alreadyStored, new: fileResult.added }));
+        }
         fileResult = { ...(fid ? { search: fid } : {}), ...fileResult };
       }
       const SHOW_UNREAD = 5;
