@@ -15,7 +15,7 @@ import { stillLeft } from './work.mjs';
 import { parkedNow } from './apply.mjs';
 
 // The paid commands that run through the router for one job (`J route --read`, `--page`), the contacts and the events. A need that is held
-// (any status but fulfilled, no offer, a timeout) is named in the report; nothing is retried.
+// (any status but fulfilled, no offer, a timeout) is named in the report.
 // The searches for jobs are not here: the parent plans them and calls `J search paid` (paid.mjs).
 const fill = (kind, f) => graph().needTemplates[kind].replace(/\{(\w+)\}/g, (_, k) => (f[k] === undefined ? '' : String(f[k])));
 
@@ -27,7 +27,7 @@ const pageLive = (state, j, profile, overlay) => !graph().terminal.includes(j.st
 // A run request that never went out paid nothing: a router that did not start, or one that was busy, or a result held before the call.
 const paidOf = (r) => !(r.prePay || r.unpaid || ['wallet_unavailable', 'tenjin_missing', 'router_busy'].includes(r.status));
 
-// Needs for one job: the people search for a job the person asked contacts for. Each is tried once; the model's Haiku step stays as the fallback.
+// Needs for one job: the people search for a job the person asked contacts for. The model's Haiku step stays as the fallback.
 export function jobNeeds(state, profile, overlay, { kinds = ['people_search'], keys = null, skips = null } = {}) {
   const out = [];
   const count = (() => { const r = (overlay.rules || []).filter((x) => x.effect === 'contact_count').pop(); return r && r.value !== 'all' ? Number(r.value) : undefined; })();

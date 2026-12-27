@@ -286,7 +286,6 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
       specIn = operationInput(read.input, row.input);
       names = specIn.fields.map((f) => f.name);
       mappers = SUPPLIERS.filter((s) => s.kind === need.kind).map((s) => s.mapper);
-      noReader = true;
     } else {
       sup = need.tool ? pickTool(need.tool, need.kind) : pickSupplier(JSON.stringify(spec), need.kind);
       if (!offer) return held(need, 'no_adapter', 'no offer in the spec; the next attended turn runs this search as the Haiku step');
