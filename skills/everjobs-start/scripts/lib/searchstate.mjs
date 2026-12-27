@@ -122,7 +122,7 @@ const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.strin
 const inputText = (h) => {
   const i = h.input || {};
   if (h.kind === 'sweep') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote });
-  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.skills ? ` with ${i.skills}` : ''}${i.place ? ` in ${i.place}` : ''}${i.remote && i.place ? ' (remote)' : ''}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
+  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.skills ? ` with ${i.skills}` : ''}${i.level ? ` level ${i.level}` : ''}${i.arrangement ? ` ${i.arrangement}` : ''}${i.place ? ` in ${i.place}` : ''}${i.remote && i.place ? ' (remote)' : ''}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
   if (h.kind === 'web') return short(i.slice || '');
   if (h.kind === 'hn') return short(i.words || []);
   return short(i);

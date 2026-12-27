@@ -191,7 +191,7 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
     // Postings that a spending limit left, or that got too old to buy: said, never dropped without a word. The latest entry of each search holds its count.
-    const latest = [...new Map(paid.filter((h) => h.rows !== undefined).map((h) => [JSON.stringify(h.input && [h.input.query, h.input.skills, h.input.place, h.input.remote]), h])).values()];
+    const latest = [...new Map(paid.filter((h) => h.rows !== undefined).map((h) => [JSON.stringify(h.input && [h.input.query, h.input.skills, h.input.level, h.input.arrangement, h.input.place, h.input.remote]), h])).values()];
     const unbought = latest.reduce((n, h) => n + (h.left || 0), 0);
     if (unbought) L.push(`A spending limit left ${unbought} posting${unbought === 1 ? '' : 's'} of the company career site search unbought. The next run of that search buys them.`);
     const old = paid.reduce((n, h) => n + (h.expired || 0), 0);

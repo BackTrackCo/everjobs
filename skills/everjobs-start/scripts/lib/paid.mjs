@@ -18,7 +18,7 @@ import { finishSearch, searchOf, startSearch } from './searchstate.mjs';
 const DAY = 86400000;
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const ENTRY_KEYS = ['tool', 'input'];
-const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'days', 'place', 'skills'];
+const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'days', 'place', 'skills', 'level', 'arrangement'];
 const HOST_RE = /^[a-z0-9][a-z0-9.-]*(\/[^\s]*)?$/i;
 const foundOf = (obj) => (obj.results || obj.postings || obj.posts || []).length;
 export const TOOL_IDS = () => Object.keys(graph().rows.tools);
@@ -71,8 +71,16 @@ export function validatePaidFile(raw, personal = []) {
       else if (personalIn(f.skills, personal)) faults.push(`${at}.input.skills holds the person's ${personalIn(f.skills, personal)}: a search names no one`);
       else skills = f.skills.replace(/\s+/g, ' ').trim();
     }
+    const filters = {};
+    for (const k of ['level', 'arrangement']) {
+      if (f[k] === undefined) continue;
+      const known = t.filters && t.filters[k];
+      if (!known) faults.push(`${at}.input.${k} only goes with career-sites`);
+      else if (!Array.isArray(f[k]) || !f[k].length || !f[k].every((v) => known.includes(v))) faults.push(`${at}.input.${k} is a list of ${known.join(', ')}`);
+      else filters[k] = [...new Set(f[k])].sort();
+    }
     if (f.days !== undefined && !(Number.isInteger(f.days) && f.days >= 1)) faults.push(`${at}.input.days is a whole number of days, 1 or more`);
-    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, ...(place ? { place } : {}), ...(skills ? { skills } : {}), days: f.days || (skills ? t.skillsFirstDays : t.firstDays) || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
+    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, ...(place ? { place } : {}), ...(skills ? { skills } : {}), ...filters, days: f.days || (skills ? t.skillsFirstDays : t.firstDays) || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
   }
   return faults.length ? { faults } : { entries };
 }
@@ -83,7 +91,7 @@ const needOf = (e, now, searchId) => {
   return { kind, tool: e.tool, text: null, searchId, windowDays: e.days, fields: { query: e.query, hosts: e.hosts, remote: e.remote, country: e.country, days: e.days, since }, query: { role: e.query, place: '', remote: e.remote, since } };
 };
 // The same search again (the same tool, query and hosts) reads only what is new: its look-back starts at its last good run, one day at least.
-const sigOf = (tool, query, hosts = [], remote = false, country = null, place = null, skills = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null, ...(place ? [place.toLowerCase()] : []), ...(skills ? [skills.toLowerCase()] : [])]);
+const sigOf = (tool, query, hosts = [], remote = false, country = null, place = null, skills = null, level = null, arrangement = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null, ...(place ? [place.toLowerCase()] : []), ...(skills ? [skills.toLowerCase()] : []), ...(level ? [level] : []), ...(arrangement ? [arrangement] : [])]);
 function lookBack(state, e, now) {
   if (e.daysGiven || graph().rows.tools[e.tool].via === 'pay') return e.days; // the paid-by-posting search keeps its own window, to the hour
   const want = sigOf(e.tool, e.query, e.hosts, e.remote, e.country);
@@ -146,8 +154,8 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
   const results = entries.map((e, i) => ({ index: i, tool: e.tool }));
   const sigs = [];
   const needs = entries.map((e, i) => {
-    sigs[i] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.place, e.skills);
-    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), ...(e.place ? { place: e.place } : {}), ...(e.skills ? { skills: e.skills } : {}), days: e.days }, tool: e.tool, now }));
+    sigs[i] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.place, e.skills, e.level, e.arrangement);
+    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), ...(e.place ? { place: e.place } : {}), ...(e.skills ? { skills: e.skills } : {}), ...(e.level ? { level: e.level } : {}), ...(e.arrangement ? { arrangement: e.arrangement } : {}), days: e.days }, tool: e.tool, now }));
     results[i].search = id;
     return { ...needOf(e, now, id), index: i };
   });

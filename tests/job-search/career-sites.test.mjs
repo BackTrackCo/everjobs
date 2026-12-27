@@ -166,6 +166,16 @@ test('a count that fails keeps what a limit left before', async () => {
   assert.deepEqual(next.calls.map((c) => c.rows), [null, 7]);
 });
 
+test('the level and the work arrangement that the model writes go to the source as written, and no other value does', async () => {
+  reset();
+  const s = stub({ counts: [0] });
+  await search(s, { input: { level: ['10+', '5-10'], arrangement: ['Hybrid'] } });
+  assert.deepEqual([s.calls[0].url.searchParams.get('ai_experience_level'), s.calls[0].url.searchParams.get('ai_work_arrangement')], ['10+,5-10', 'Hybrid']);
+  await search(s);
+  assert.deepEqual([s.calls[1].url.searchParams.get('ai_experience_level'), s.calls[1].url.searchParams.get('ai_work_arrangement')], [null, null]);
+  assert.match(paid.validatePaidFile([{ tool: 'career-sites', input: { query: 'a', level: ['senior'] } }]).faults.join(), /is a list of 0-2/);
+});
+
 test('a place is only for this search, and it is checked', () => {
   assert.match(paid.validatePaidFile([{ tool: 'exa-search', input: { query: 'a', place: 'Toronto' } }]).faults.join(), /only goes with career-sites/);
   assert.equal(entry()[0].days, 180);

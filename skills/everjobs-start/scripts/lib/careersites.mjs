@@ -32,7 +32,8 @@ export function searchUrl(q, window, now, page = null) {
     title: q.query,
     ...(q.skills ? { description: q.skills } : {}),
     ...(q.place ? { location: q.place } : {}),
-    ...(q.remote ? { ai_work_arrangement: c.remoteValues } : {}),
+    ...(q.arrangement ? { ai_work_arrangement: q.arrangement.join(',') } : q.remote ? { ai_work_arrangement: c.remoteValues } : {}),
+    ...(q.level ? { ai_experience_level: q.level.join(',') } : {}),
     exclude_source: excludedSystems().join(','),
     date_created_gte: window.since,
     date_created_lt: window.until,
@@ -115,7 +116,8 @@ const rowsIn = (body) => (Array.isArray(body) ? body : ['jobs', 'data', 'results
 // ---- one search ------------------------------------------------------------------------------------------------------------------
 const sameSearch = (h, q) => h.kind === 'paid' && h.input && h.input.tool === TOOL && String(h.input.query).toLowerCase() === q.query.toLowerCase()
   && String(h.input.place || '').toLowerCase() === String(q.place || '').toLowerCase() && (h.input.remote === true) === (q.remote === true)
-  && String(h.input.skills || '').toLowerCase() === String(q.skills || '').toLowerCase();
+  && String(h.input.skills || '').toLowerCase() === String(q.skills || '').toLowerCase()
+  && String(h.input.level || '') === String(q.level || '') && String(h.input.arrangement || '') === String(q.arrangement || '');
 // The new window (from the last good run of this search, else its first look-back) and the windows that a limit left before.
 export function windowsOf(history, q, now, { days, daysGiven }) {
   const same = history.filter((h) => sameSearch(h, q));
