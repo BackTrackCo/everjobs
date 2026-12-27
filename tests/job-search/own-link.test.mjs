@@ -7,6 +7,7 @@ import { fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
+const { mergeJobs } = await import(`${S}dedupe.mjs`);
 const work = await import(`${S}work.mjs`);
 const router = await import(`${S}router.mjs`);
 const routed = await import(`${S}routed.mjs`);
@@ -27,7 +28,7 @@ const ownLink = (n, over = {}) => mkJob({ key: `https://jobs.acme.test/careers/$
 const QUESTIONS = [{ label: 'First name', required: true, type: 'input_text' }, { label: 'Email', required: true, type: 'input_text' }];
 const questionsFile = () => { const f = path.join(home, 'q.json'); fs.writeFileSync(f, JSON.stringify(QUESTIONS)); return f; };
 
-test('--url stores the page the form is on, and refuses http, the deny list and a different page while handed out', () => {
+test('--url stores the page the form is on, and refuses http, the deny list and a different page while handed out; a search that finds the job again never moves it', () => {
   const a = ownLink(3);
   reset([a]);
   const q = questionsFile();
@@ -39,6 +40,7 @@ test('--url stores the page the form is on, and refuses http, the deny list and 
   assert.deepEqual([ep.url, ep.source], ['https://apply.acme.test/form/3', 'browser']);
   store.updateState((s) => { s.jobs[a.key].inFlight = { at: new Date().toISOString(), host: 'x' }; });
   assert.notEqual(J('sheet', 'build', a.key, '--questions', q, '--url', 'https://other.test/form').code, 0);
+  store.updateState((s) => { mergeJobs(s, [{ ...s.jobs[a.key], employerPosting: { ...ep, url: 'https://other.test/form' } }], new Date().toISOString()); });
   assert.equal(store.loadState().jobs[a.key].employerPosting.url, 'https://apply.acme.test/form/3');
 });
 

@@ -340,7 +340,7 @@ test('an application that went out with no passed check stops all sending until 
 });
 
 test('"Submit it now" on a filled form: the same tab is read back again, and one with a required field that is blank by now is not sent', async () => {
-  const { form, job } = await jobOn(18);
+  const { form, job } = await jobOn(18, FIELDS, { bonus: { answer: '150000', how: 'approved' } });
   load([job]);
   assert.equal(J('fillonly', job.key, 'on').code, 0);
   J('batch', 'open');
@@ -366,7 +366,7 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   assert.equal(sentOps(h2).code, 0);
   assert.deepEqual([form.received.length, store.loadState().sendPause], [1, null]);
   assert.equal(placesUsed(store.loadState(), {}), 1, 'filled, then sent: one application');
-  assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer/);
+  assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer\n {2}- "Expected signing bonus": \$150,000 \(written for this job, with your yes\)/, 'and what the skill wrote on it');
   J('batch', 'close');
 });
 
@@ -411,18 +411,31 @@ test('a failure before the submit gives the place back; one after it keeps it un
   const h2 = nextHandout('--unattended');
   assert.notEqual(h2.key, h1.key, 'the place went to the next job');
   const t2 = await fillIn(h2);
+  J('apply', 'next', '--unattended'); // nothing more to hand out: the round stays open while this form is filled
   assert.equal(may(h2, t2).code, 0);
   J('stop', h2.key, '--step', h2.step, '--kind', 'unknown_field', '--not-sent', 'the page says: please enter a valid email', '--unattended');
   const h3 = nextHandout('--unattended');
   assert.ok(![h1.key, h2.key].includes(h3.key));
   const t3 = await fillIn(h3);
   assert.equal(may(h3, t3).code, 0);
-  J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--unattended');
+  J('stop', h3.key, '--step', h3.step, '--kind', 'email_code', '--filled', '--unattended');
   assert.deepEqual(store.loadState().jobs[h3.key].parked.reasons, ['sent_unknown']);
   J('unpark', h1.key);
   assert.equal(J('apply', 'next', '--all', '--unattended').json.refused, 'period_max', 'an unknown one stays counted');
   J('batch', 'close');
+  for (const c of [['ask', 'approval', '--key', h3.key], ['approve', h3.key, '--submit-now']]) assert.equal(J(...c).json.why, 'email_code', 'the skill does not offer to send it');
   // the person entered the code on the page, and it went out
   assert.equal(J('submitted', h3.key).code, 0);
   assert.deepEqual([J('sent', h3.key).json.outcome, Boolean(store.loadState().sendPause)], ['sent', false]);
+  // a second try of the one the page refused, stopped by a bot check: it holds a place, and the first try is not told as what went out
+  J('unpark', h2.key);
+  store.updateState((s) => { s.approvals[h2.key] = { sheetHash: s.jobs[h2.key].sheet.hash }; });
+  J('batch', 'open');
+  const again = nextHandout();
+  assert.equal(again.key, h2.key);
+  J('stop', h2.key, '--step', again.step, '--kind', 'captcha', '--filled');
+  assert.equal(placesUsed(store.loadState(), {}), 2);
+  assert.equal(J('submitted', h2.key).code, 0);
+  assert.equal(J('sent', h2.key).code, 2, 'no record of what the person sent');
+  J('batch', 'close');
 });

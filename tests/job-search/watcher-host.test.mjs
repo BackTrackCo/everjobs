@@ -126,15 +126,17 @@ test('a watcher that resumes after another claimed its stale lease cannot overwr
   }
 });
 
-test('the CLI: J watch prints one line, exits 0 when work arrives, and a second one exits at once', async () => {
+test('the CLI: J watch prints one line, exits 0 when work arrives, and a second one exits at once', async (t) => {
   const { spawn } = await import('node:child_process');
   reset();
   const env = { ...process.env, HOME: home, TENJIN_SKILLS_DIR: process.env.TENJIN_SKILLS_DIR, PATH: '/usr/bin:/bin', JOB_SEARCH_TICK_MS: '200' };
   const child = spawn(process.execPath, [JOBS, 'watch'], { env });
+  t.after(() => child.kill());
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
   const exited = new Promise((res) => child.on('exit', (code) => res(code)));
-  await new Promise((r) => setTimeout(r, 700));
+  for (let i = 0; i < 500 && !out; i++) await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => setTimeout(r, 400)); // two ticks
   assert.equal(out.trim(), 'watching; exits when work is due', 'quiet: one line and nothing more');
   store.updateState((s) => { s.jobs[due(7).key] = due(7); });
   const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('timeout'), 20000).unref())]);

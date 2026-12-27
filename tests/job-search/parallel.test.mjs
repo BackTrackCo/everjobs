@@ -101,6 +101,7 @@ test('a bot check pauses its whole hiring site for the set minutes: other sites 
   const r = J('apply', 'next', '--all');
   assert.deepEqual(r.json.handouts.map((h) => h.key), [l1.key, o1.key], 'Lever and an own site go on');
   assert.deepEqual(r.json.queue, [{ key: g1.key, reason: 'parked' }, { key: g2.key, reason: 'site_paused' }], 'every Greenhouse board waits, on any of its hosts');
+  assert.deepEqual(store.loadState().jobs[g1.key].parked.reasons, ['captcha'], 'the round keeps why it stopped');
   assert.equal(store.loadState().jobs[g2.key].parked, null);
   store.updateState((s) => { for (const x of s.stops) x.at = new Date(Date.now() - pauseMs() - 1000).toISOString(); });
   assert.deepEqual(J('apply', 'next', '--all').json.handouts.map((h) => h.key), [g2.key], 'after the pause Greenhouse goes again');

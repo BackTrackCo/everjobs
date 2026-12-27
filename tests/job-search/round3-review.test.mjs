@@ -136,6 +136,14 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(J('approve', a.key).json.why, 'not_shown', 'the card showed the sheet with Alice');
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
+  // filled and left for the person after a bot check, or past its last check: it may be out, so it is not built again
+  for (const [k, v] of [['fillReady', { at: new Date().toISOString(), captcha: true }], ['mayAt', new Date().toISOString()]]) {
+    store.updateState((s) => { s.jobs[a.key][k] = v; });
+    J('referral', 'name', 'Acme Placeholder', 'Cleo');
+    assert.equal(store.loadState().jobs[a.key].sheet.hash, hBob, k);
+    store.updateState((s) => { s.jobs[a.key][k] = null; });
+    J('referral', 'name', 'Acme Placeholder', 'Bob');
+  }
   assert.equal(J('referral', 'without', 'Acme Placeholder').code, 0);
   st = store.loadState();
   const hWithout = st.jobs[a.key].sheet.hash;

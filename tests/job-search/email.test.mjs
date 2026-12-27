@@ -18,16 +18,18 @@ const lead = (i, over = {}) => ({ url: `hn:${i}`, key: `hn:${i}`, source: 'hn', 
 const ids = () => em.pending(store.loadState()).map((c) => c.id);
 const J = (...a) => runJobs(home, a);
 
-test('only an address the poster published, found word for word by code, can be emailed', () => {
+test('only an address the poster published, found word for word by code, can be emailed, and never for a job the person skipped', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed' });
-  reset({ jobs: { [job.key]: job }, leads: [lead(1), lead(2, { emailFromPost: false })] });
+  const skipped = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/2', status: 'skipped' });
+  reset({ jobs: { [job.key]: job, [skipped.key]: skipped }, leads: [lead(1), lead(2, { emailFromPost: false })] });
   store.updateState((s) => {
     // a people-search contact with an email address, and a model op that tries to claim the flag
     s.contacts[job.key] = [{ name: 'Lee', title: 'CTO', sourceUrl: 'https://acme.test/team', how: 'lee@acme.test', cares: 'x', channel: 'email', email: 'lee@acme.test', intro: { channel: 'email', subject: 's', text: 't' } }];
+    s.contacts[skipped.key] = [{ ...s.contacts[job.key][0], emailFromPost: true }];
   });
   store.applyOps([{ op: 'contact', key: job.key, name: 'Mo', title: '', sourceUrl: 'https://acme.test/t', how: 'mo@acme.test', cares: 'x', channel: 'email', email: 'mo@acme.test', emailFromPost: true }]);
   const refs = em.candidates(store.loadState()).map((c) => c.ref);
-  assert.deepEqual(refs, ['lead:hn:1'], 'a team-page address, a forged flag and a lead without the flag stay drafts');
+  assert.deepEqual(refs, ['lead:hn:1'], 'a team-page address, a forged flag, a lead without the flag and a skipped job stay drafts');
 });
 
 test('drafts wait for one batch question: only the ticked ones go, one at a time, and each send is recorded', () => {

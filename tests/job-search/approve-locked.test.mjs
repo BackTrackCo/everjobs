@@ -54,10 +54,12 @@ test('a yes counts only for the form a card showed: none with no card, none for 
   assert.deepEqual(store.loadState().approvals, {});
 });
 
-test('a yes to fill the form only is no yes to send it', () => {
+test('a yes to fill the form only is no yes to send it, and "Submit it now" is only for a form that is filled', () => {
   const job = setup();
   assert.equal(J('approve', job.key, '--fill-only').code, 0);
   assert.equal(J('fillonly', job.key, 'off').code, 0);
+  J('ask', 'approval', '--key', job.key);
+  assert.notEqual(J('approve', job.key, '--submit-now').code, 0);
   assert.equal(store.loadState().approvals[job.key], undefined);
   assert.equal(yes(job).code, 0);
 });
@@ -73,12 +75,13 @@ test('"Not for me" on an approved, ready job takes the yes back and ends at skip
   assert.equal(s.approvals[job.key], undefined);
 });
 
-test('"Not for me" waits while a submit that passed its last check has no result yet', () => {
-  const job = setup();
+test('"Not for me" and a switch to the job site wait while a submit that passed its last check has no result yet', () => {
+  const job = setup([], { job: { siteLinks: INDEED } });
   assert.equal(yes(job).code, 0);
   store.updateState((s) => { handOut(s, job.key); s.jobs[job.key].mayAt = ago(0); });
   const r = J('approve', job.key, '--withdraw', '--skip', 'pay');
   assert.deepEqual([r.code, r.json.why], [4, 'sending'], r.stdout);
+  assert.equal(J('approve', job.key, '--via', 'site').json.why, 'sending');
   assert.equal(store.loadState().jobs[job.key].status, 'apply_ready', 'the result can still be recorded');
 });
 
@@ -99,7 +102,7 @@ test('"Not for me" after Chrome got the job stops it at its first step: no live 
   assert.equal(yes(job).code, 0);
   assert.equal(J('batch', 'open').code, 0);
   assert.equal(J('apply', 'next').json.handout.key, job.key, 'Chrome has the job');
-  assert.equal(J('approve', job.key, '--withdraw', '--skip', 'pay').code, 0);
+  assert.deepEqual(J('approve', job.key, '--withdraw', '--skip', 'pay').json.inFlight, [job.key], 'the person hears that it was already in Chrome');
   const live = path.join(home, 'live.json');
   fs.writeFileSync(live, JSON.stringify(QUESTIONS));
   const check = J('sheet', 'check', job.key, '--live', live);

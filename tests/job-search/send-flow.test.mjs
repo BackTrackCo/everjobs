@@ -44,6 +44,7 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   assert.equal(card.questions.length, 1);
   const page = card.questions[0].question;
   assert.match(page, /Work status, "Work authorization": Canadian, needs TN for the US/);
+  assert.match(page, /Software Engineer · on jobs\.site1\.test/, 'the site the answers go to');
   assert.match(page, /Start date: In 2 weeks/);
   assert.match(page, /Pay: 90000/);
   assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'the writer\'s answer is marked; the work answer shows as the work status');
@@ -96,7 +97,9 @@ test('a switch to sending on its own that the rules cannot cover saves nothing: 
 test('"Apply for me from the start": one filled form waits for the person\'s yes before anything goes out on its own', () => {
   const a = ready(1);
   const b = ready(2);
-  reset([a, b], BASE);
+  // one application they okayed went out before: too few to have seen how it answers
+  const before = ready(3, { status: 'submitted' });
+  reset([a, b, before], BASE, (s) => { s.approvals[before.key] = { sheetHash: 'h3', at: new Date().toISOString() }; });
   const rec = J('start', 'record', '--mode', 'auto_no_new', '--no-pick');
   assert.deepEqual(rec.json.consent, { ok: true, testForm: true }, rec.stdout);
   J('batch', 'open', '--unattended');

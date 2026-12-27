@@ -124,7 +124,7 @@ test('a note that changes while a helper fills the form stops the send; a form p
   assert.equal(jobNow(b).status, 'submitted');
 });
 
-test('a note that changes while a filled form waits in its tab: the person hears that the tab has the old pay, and it never goes out twice', () => {
+test('a note or an answer that changes while a filled form waits in its tab: the person hears that the tab has the old pay, and it never goes out twice', () => {
   const [a, b] = [jobAt(1, '140000-180000 CAD'), jobAt(2, '140000-180000 CAD')];
   put(a, b);
   round(usual);
@@ -133,6 +133,8 @@ test('a note that changes while a filled form waits in its tab: the person hears
   const set = J('prefs', 'set', '--wants', 'changed', '--file', save('note.txt', 'I want 170k CAD base.')).json;
   assert.equal(set.payAgain, undefined);
   assert.match(set.say, /Acme 1, Acme 2 is already filled in an open tab/);
+  J('fact', 'set', 'first_name', 'Bea');
+  assert.ok(jobNow(a).fillReady && jobNow(b).fillReady, 'another change does not hand them out again');
   // they had submitted one of them
   assert.equal(J('submitted', a.key).code, 0);
   assert.equal(jobNow(a).status, 'submitted');
@@ -142,6 +144,10 @@ test('a note that changes while a filled form waits in its tab: the person hears
   assert.deepEqual([now.code, now.json.why], [4, 'sheet_changed']);
   round(() => says(170000));
   assert.deepEqual([paid(b), jobNow(b).fillReady, store.loadState().approvals[b.key]], ['170000 CAD', null, undefined]);
+  // left open after a bot check: the person finishes it, so a new answer does not hand it out again
+  store.updateState((s) => { s.jobs[b.key].fillReady = { at: new Date().toISOString(), captcha: true }; });
+  J('answer', 'add', '--key', b.key, '--label', FIELD.label, '--value', '175000 CAD');
+  assert.deepEqual([paid(b), Boolean(jobNow(b).fillReady)], ['170000 CAD', true]);
 });
 
 test('a pay in the note with no currency goes to the main session first, also when nobody is there: with its code in the note the forms go on and nobody is asked', () => {

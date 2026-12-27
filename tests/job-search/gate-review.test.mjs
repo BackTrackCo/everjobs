@@ -251,7 +251,7 @@ test('15: an unattended batch refuses every command that records a yes or loosen
   const a = job(18);
   reset([a], profileOf());
   J('batch', 'open', '--unattended');
-  for (const c of [['approve', a.key], ['approve', '--all'], ['approve', a.key, '--facts', '{"x":"y"}'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['eeo', 'skip'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
+  for (const c of [['approve', a.key], ['approve', a.key, '--withdraw'], ['approve', '--all'], ['approve', a.key, '--facts', '{"x":"y"}'], ['ask', 'approval', '--key', a.key], ['fillonly', a.key, 'off'], ['unpark', a.key], ['chrome', 'set', 'on'], ['sheet', 'build', a.key, '--questions', 'x'], ['eeo', 'set', 'x'], ['eeo', 'skip'], ['agree', a.key, 'label'], ['resume', 'set', '--text'], ['ops', JSON.stringify([{ op: 'approve', key: a.key, sheetHash: 'h18' }])]]) assert.equal(J(...c).code, 4, c.join(' '));
   assert.equal(store.loadState().approvals[a.key], undefined);
   assert.equal(J('sheet', 'check', a.key).code, 0, 'the checks the round needs still run');
   J('batch', 'close');

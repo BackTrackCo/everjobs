@@ -57,6 +57,15 @@ test('new_answer_needs_yes: no unattended submit with a new answer in it', () =>
   assert.deepEqual(r.queue, [{ key: j.key, reason: 'new_answer_needs_yes' }]);
 });
 
+test('an earlier answer is used again only for the same question, of the same kind, where it still fits', () => {
+  const used = (q, type, answer, field) => Boolean(ans.matchAnswer({ type, ...field }, [{ q, type, answer, how: 'typed' }]).shared);
+  assert.ok(used('years of c++ experience', 'input_text', '8', { label: '  Years of C++   experience? *' }));
+  assert.ok(!used('years of c++ experience', 'input_text', '8', { label: 'Years of C# experience?' }));
+  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', type: 'input_text' }));
+  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', options: ['Now', 'Later'] }));
+  assert.ok(!used('tell us', 'textarea', 'x'.repeat(50), { label: 'Tell us', maxLength: 49 }));
+});
+
 // From A1igator's #22: an approved letter or answer stays with its own job, also one approved before this rule.
 test('identical cover letter fields at different employers never exchange approved drafts, including older approvals', () => {
   const q = { label: 'Cover letter', type: 'textarea', required: true };

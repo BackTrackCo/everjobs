@@ -22,7 +22,7 @@ const file = (over) => ({ need: 'hn_hiring_posts', query: { role: 'engineer', pl
 const run = (obj, f = fakeFetch({})) => ing.ingest({ obj, state: store.loadState(), profile: { places: ['Berlin'], includeOld: true }, overlay: empty, fetch: f, now: NOW });
 const seed = () => { reset(); store.updateState((s) => { s.posts = posts(); }); };
 
-test('a post with no outcome stays in the queue, and the posts that have one are recorded', async () => {
+test('a post with no outcome stays in the queue, the posts that have one are recorded, and an address that is not in the post is refused', async () => {
   seed();
   const r = await run(file({ outcomes: [{ url: posts()[0].url, outcome: 'no_fit' }] }));
   assert.deepEqual(r.held, []);
@@ -32,6 +32,10 @@ test('a post with no outcome stays in the queue, and the posts that have one are
   assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job', fit: 60, why: 'a fit' }] }))).held[0], /two outcomes/);
   assert.match((await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: 'maybe' })) }))).held[0], /one of job, lead, not_hiring, no_fit/);
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');
+  for (const url of [posts()[0].url, 'hn:333']) {
+    const made = await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: p.url === url ? 'lead' : 'no_fit', employer: 'Acme', role: 'Engineer', place: 'Berlin' })), leads: [{ url, email: 'made-up@acme.test' }] }));
+    assert.match(made.held[0], /not an address that appears in the post/, url);
+  }
 });
 
 test('a lead joins a job when employer and role later match exactly one job, and done or not interested is never shown again', async () => {
