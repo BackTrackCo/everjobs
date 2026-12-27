@@ -65,6 +65,23 @@ test('the place rule of a file row, part by part', () => {
   assert.equal(days({ ...row('Austin', 'US'), posted: null }), 'yes');
 });
 
+test('a remote row with another country code is taken when its place text names the listed country', async () => {
+  reset();
+  const state = { jobs: {} };
+  const r = await sweep(world({ versions: { abroad: 'a1' } }), state, { words: { title: ['product manager'], place: ['toronto'], remote: true, country: ['CA'] } });
+  assert.deepEqual([r.rows, r.added, r.remoteNoCountry, Object.values(state.jobs).map((j) => j.company)], [1, 1, 0, ['Lambda']]);
+  const rule = (box, location, country = 'US') => rowRule(parseWords({ title: ['product'], ...box }), NOW)({ title: 'Product Manager', location, country, remote: true, posted: null });
+  const ca = { place: ['toronto'], remote: true, country: ['CA'] };
+  assert.equal(rule({ ...ca, remote: false }, 'Remote - US or Canada'), 'no', 'remote is not allowed');
+  assert.equal(rule(ca, 'Remote, CA'), 'no', 'the code is not looked for: it is also a US state');
+  const us = { place: ['austin'], remote: true, country: ['US'] };
+  assert.equal(rule(us, 'Remote - Canada or US', 'CA'), 'yes', 'the short name');
+  assert.equal(rule(us, 'Remote, join us', 'CA'), 'no');
+  assert.equal(rule(ca, 'Remote - Canada', ''), 'no_country', 'no code stays counted only');
+  const marked = (remote) => rowRule(parseWords({ title: ['product'], ...ca }), NOW)({ title: 'Product Manager', location: 'Remote - Canada', country: 'US', remote, posted: null });
+  assert.deepEqual([marked(null), marked(false)], ['yes', 'no'], 'the file says it is not remote');
+});
+
 test('words: country codes and days are checked, and a box without them keeps its key', () => {
   assert.deepEqual(parseWords({ title: ['a'], country: ['us'] }).country, ['US']);
   assert.throws(() => parseWords({ title: ['a'], country: ['usa'] }), /two-letter/);

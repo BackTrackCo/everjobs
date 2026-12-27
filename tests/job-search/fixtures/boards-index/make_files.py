@@ -20,6 +20,12 @@ ROWS = {
     ('https://page.example.com/openings#a', 'Product Manager', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
     ('https://page.example.com/openings#b', 'Product Manager, Ads', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
   ],
+  # rows that carry another country's code: only the remote one that names the listed country is taken
+  'abroad': [
+    ('https://abroad.example.com/jobs/1', 'Product Manager', 'Lambda', 'Remote - US or Canada', 'US', True, TEXT, '2026-11-20T00:00:00', False),
+    ('https://abroad.example.com/jobs/2', 'Product Manager', 'Mu', 'Boston, US or Canada', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://abroad.example.com/jobs/3', 'Product Manager', 'Nu', 'Remote - Americas', 'US', True, TEXT, '2026-11-20T00:00:00', False),
+  ],
   # `workday` holds its text in a dictionary page, `personio` in plain pages, as the real files do in one or the other way
   'workday': [
     ('https://alpha.wd1.myworkdayjobs.com/careers/job/1', 'Product Manager', 'Alpha', 'Austin, TX', 'US', False, PAY + TEXT + 'Alpha in Austin.', '2026-11-28T00:00:00', False),

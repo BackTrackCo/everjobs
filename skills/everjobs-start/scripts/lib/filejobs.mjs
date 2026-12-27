@@ -25,12 +25,18 @@ const DAY = 86400000;
 // employers' postings under their own links.
 export const fileSystems = (names) => names.filter((n) => !INDEX_HOSTS.includes(n) && !graph().fileJobBoards.includes(n)).sort();
 
+// The platform's English names of a country, each as a whole word. A two-letter short name ("US", "UK") counts only in capitals, so
+// that "join us" is no country. The code itself is not looked for: "CA" and "DE" are also US states.
+const namedBy = (code) => ['long', 'short'].map((style) => new Intl.DisplayNames(['en'], { type: 'region', style, fallback: 'none' }).of(code)).filter(Boolean)
+  .map((name) => new RegExp(`(?<!\\p{L})${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\p{L})`, name.length > 2 ? 'iu' : 'u'));
+
 // ---- which rows the box takes ----------------------------------------------------------------------------------------------------
 // A row is {title, location, country, remote, posted}. Returns a function of a row: 'yes', 'no', or 'no_country' for a remote row
 // with no country code and no place word in it: counted, never stored.
 export function rowRule(w, now = Date.now()) {
   const listed = new Set(w.country || []);
   const names = new Set([...listed].flatMap(countryNames));
+  const inText = [...listed].flatMap(namedBy);
   return (row) => {
     if (!titleHas(row.title, w.title)) return 'no';
     if (w.days && Date.parse(row.posted) < now - w.days * DAY) return 'no';
@@ -44,6 +50,8 @@ export function rowRule(w, now = Date.now()) {
       const here = listed.has(row.country);
       const bare = row.location.trim().toLowerCase();
       takes = anywhere ? here : placed || (here && ((w.remote && remote) || !bare || names.has(bare)));
+      // a remote row that carries another country's code and names a listed country in its place ("Remote - US or Canada")
+      takes ||= !here && Boolean(row.country) && remote && row.remote !== false && (w.remote || anywhere) && inText.some((re) => re.test(row.location));
     }
     if (remote && !row.country && !placed && (takes || w.remote || anywhere)) return 'no_country';
     return takes ? 'yes' : 'no';
