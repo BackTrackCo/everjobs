@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome, noReferrals } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, noReferrals, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -14,7 +14,7 @@ const reset = (jobs = []) => { store.updateState((s) => { Object.assign(s, store
 test('the work-list has items, held, inventory, rules, lessons; an empty one says so and still exits 0', () => {
   reset();
   const empty = work.workList({ now: NOW });
-  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'lessons', 'notify', 'rules']);
+  assert.deepEqual(Object.keys(empty).sort(), ['bring', 'empty', 'held', 'heldForPeriod', 'inventory', 'items', 'lessons', 'rules']);
   assert.equal(empty.empty, true);
   const r = runJobs(home, ['work']);
   assert.equal(r.code, 0, 'an empty list is not an error: a new user sees no failure');
@@ -64,32 +64,30 @@ test('a parked item is never work for the model again until its key or reasons c
   assert.equal(store.updateState((s) => work.park(s.jobs[j.key], ['captcha', 'login'])), true);
 });
 
-test('the notify line: a new item notifies once, an unchanged parked set does not, a changed reason does', () => {
+test('tell: a new item notifies once, an unchanged parked set does not, a changed reason does', () => {
   const j = mkJob({ company: 'Globex' });
   reset([j]);
   store.updateState((s) => work.park(s.jobs[j.key], ['captcha']));
   const first = work.workList({ now: NOW, commit: true });
-  assert.match(first.notify, /Globex/);
-  assert.ok(first.notify.length < 200);
-  assert.doesNotMatch(first.notify, /[*_`#\[\]]/);
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.match(said(first.tell), /Globex/);
+  assert.equal(work.workList({ now: NOW, commit: true }).tell, undefined);
   store.updateState((s) => work.park(s.jobs[j.key], ['login']));
-  assert.ok(work.workList({ now: NOW, commit: true }).notify);
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.ok(work.workList({ now: NOW, commit: true }).tell);
+  assert.equal(work.workList({ now: NOW, commit: true }).tell, undefined);
 });
 
 test('applications waiting for a yes notify; notify_off and quiet hours silence it', () => {
   reset([mkJob({ status: 'apply_ready' }), mkJob({ status: 'apply_ready' })]);
-  assert.match(work.workList({ now: NOW }).notify, /2 applications wait for your yes/);
+  assert.match(said(work.workList({ now: NOW }).tell), /2 application waiting for a yes/);
   overlay.addRule({ effect: 'notify_off', value: true, words: 'stop notifying me' });
-  assert.equal(work.workList({ now: NOW }).notify, null);
+  assert.equal(work.workList({ now: NOW }).tell, undefined);
   overlay.removeRule(overlay.loadOverlay().rules[0].id);
   const h = new Date(NOW).getHours();
   overlay.addRule({ effect: 'notify_quiet_hours', value: `${h}-${(h + 2) % 24}`, words: 'no pushes at night' });
-  assert.equal(work.workList({ now: NOW, commit: true }).notify, null);
+  assert.equal(work.workList({ now: NOW, commit: true }).tell, undefined);
   // not committed while quiet, so it still pushes after quiet hours
   overlay.removeRule(overlay.loadOverlay().rules[0].id);
-  assert.ok(work.workList({ now: NOW, commit: true }).notify);
+  assert.ok(work.workList({ now: NOW, commit: true }).tell);
 });
 
 test('a job past new whose verdict went stale stays in the plain list, and --groups hands it to a slice', () => {

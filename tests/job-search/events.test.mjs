@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIX, ROOT, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { FIX, ROOT, mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -161,10 +161,10 @@ test('the Events part and one push, only for events not yet shown', async () => 
   for (const it of items) assert.equal(J('events', 'judge', it.event.id, 'yes').code, 0);
   const text = report.renderReport(store.loadState(), empty, { now: NOW, profile });
   assert.match(text, /- 2026-12-03 \| San Francisco, CA \| PostHog \| https:\/\/luma\.com\//);
-  const push = work.notifyLine(store.loadState(), empty, NOW).line;
-  assert.match(push, /1 new event by your target companies/);
+  const push = said(work.newWaiting(store.loadState(), empty, NOW).tell);
+  assert.match(push, /1 new events by target companies/);
   J('report');
-  assert.doesNotMatch(work.notifyLine(store.loadState(), empty, NOW).line || '', /new event/, 'shown once');
+  assert.doesNotMatch(said(work.newWaiting(store.loadState(), empty, NOW).tell), /new events/, 'shown once');
   assert.equal(ev.unseenEvents(store.loadState()).length, 0);
 });
 

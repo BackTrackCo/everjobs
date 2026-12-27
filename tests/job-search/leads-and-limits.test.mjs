@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome, writerReads, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -35,13 +35,11 @@ test('the notification line says what waits and nothing about Tenjin, with Tenji
   s.tenjin.status = 'missing';
   const j = mkJob({ status: 'apply_ready', company: 'Initech' });
   s.jobs[j.key] = j;
-  const line = work.notifyLine(s, empty, NOW);
-  assert.match(line.line, /waits? for your yes/);
-  assert.ok(line.line.length < 200);
-  assert.doesNotMatch(line.line, /Tenjin/);
+  const line = work.newWaiting(s, empty, NOW);
+  assert.deepEqual(line.tell, [{ what: 'application waiting for a yes', count: 1, companies: ['Initech'] }]);
   assert.equal(line.hint, undefined);
   s.tenjin.status = 'ready';
-  assert.doesNotMatch(work.notifyLine(s, empty, NOW).line, /Tenjin/);
+  assert.doesNotMatch(said(work.newWaiting(s, empty, NOW).tell), /Tenjin/);
 });
 
 // ---- ruling 16: outcomes and leads ----------------------------------------------------

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, SKILL, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -71,10 +71,10 @@ test('stop parks the job and records the stop; two captcha stops on a host make 
   const les = runJobs(home, ['lessons', 'derive']);
   assert.deepEqual(les.json, [], 'a bot check pauses its site for minutes, never for days');
   const w1 = runJobs(home, ['work', '--commit']);
-  assert.match(w1.json.notify, /2 stops need you/);
+  assert.match(said(w1.json.tell), /2 stopped, needs the person/);
   assert.equal(w1.code, 0);
   assert.equal(w1.json.empty, true, 'parked jobs are not work items');
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null);
+  assert.equal(runJobs(home, ['work', '--commit']).json.tell, undefined);
 });
 
 test('sheet build, check and approve through the CLI, then apply next in an open batch', () => {

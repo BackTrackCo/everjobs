@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, testFormSeen } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, testFormSeen, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
@@ -108,8 +108,8 @@ test('no_chrome_tools: one reason, one notification, nothing submitted, not coun
   assert.equal(s.applications.length, 0);
   assert.equal(s.jobs[j.key].status, 'apply_ready');
   const w1 = runJobs(home, ['work', '--commit']);
-  assert.match(w1.json.notify, /Claude in Chrome is not available in this session \(Initech\)/);
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
+  assert.match(said(w1.json.tell), /Claude in Chrome is not available in this session \(Initech\)/);
+  assert.equal(runJobs(home, ['work', '--commit']).json.tell, undefined, 'one notification');
   assert.equal(store.loadState().batch, null, 'a Chrome stop closes the batch, attended too');
   open('attended');
   const next = runJobs(home, ['apply', 'next']);

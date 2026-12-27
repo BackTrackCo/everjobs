@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome, lastCheck, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, lastCheck, testFormSeen, handOut, byLabelSheet, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -96,7 +96,7 @@ test('with no pick, auto apply waits for the list: no handout, no may-submit, 30
   assert.equal(items.length, 1);
   assert.equal(work.waitsForPerson(store.loadState(), profile, items[0], empty), true, 'it never wakes the model');
   assert.match(items[0].gate, /J referral list set/);
-  assert.match(work.notifyLine(store.loadState(), empty, Date.now()).line, /referral/);
+  assert.match(said(work.newWaiting(store.loadState(), empty, Date.now()).tell), /which companies can refer the person/);
   J('batch', 'open', '--unattended');
   store.updateState((s) => { handOut(s, a.key, { mode: 'unattended' }); });
   assert.equal(lastCheck(home, a.key, 'h2').json.why, 'referral_list_unanswered');

@@ -110,7 +110,7 @@ test('a message that quiet hours hold: at their end', () => {
   const night = new Date(2026, 10, 23, 23, 30).getTime();
   const quiet = rules('notify_quiet_hours', '22-7');
   assert.equal(work.buildWorkList(store.loadState(), quiet, night, profile()).items.length, 1);
-  assert.equal(work.notifyLine(store.loadState(), quiet, night).line, null);
+  assert.equal(work.newWaiting(store.loadState(), quiet, night).tell, null);
   const d = due(night, quiet);
   assert.equal(new Date(d.at).getHours(), 7);
   assert.match(d.why, /message/);
@@ -161,6 +161,15 @@ test('J wake saves the time, the reason and the task id, and needs the task id',
   assert.match(report.renderReport(store.loadState(), empty, { now: Date.now() }), /Loop: next check 2030-01-02 09:04, while this session is open\./);
   assert.equal(J('wake', '--next', 'none', '--why', 'nothing becomes due by itself').code, 0, 'none needs no task id');
   assert.equal(J('profile', 'get').json.alarm, undefined);
+});
+
+test('J wake hands over what was not told yet, once, as facts grouped by what waits', () => {
+  reset([]);
+  J('work', '--commit');
+  store.updateState((s) => { for (const c of ['Acme', 'Globex', 'Acme']) { const j = mkJob({ status: 'apply_ready', company: c }); s.jobs[j.key] = j; j.fillReady = { at: new Date(NOW).toISOString() }; } });
+  const call = () => J('wake', '--next', 'none', '--why', 'x').json;
+  assert.deepEqual(call().tell, [{ what: 'filled, waiting for the person to press submit', count: 3, companies: ['Acme', 'Globex'] }]);
+  assert.equal(call().tell, undefined);
 });
 
 test('alarm: none only after a round, with no time ahead saved', () => {

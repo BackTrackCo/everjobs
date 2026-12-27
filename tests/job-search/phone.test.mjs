@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, endFill, stepOf } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, endFill, stepOf, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -181,7 +181,7 @@ test('a required field left blank is filled again once, then the job holds as fi
   const second = endFill(home, ['fill', 'done'], job.key, blank);
   assert.deepEqual([second.json.held, second.json.fields.map((f) => f.label)], ['fill_problem', ['Email']]);
   assert.deepEqual([store.loadState().jobs[job.key].parked.reasons, store.loadState().jobs[job.key].inFlight], [['fill_problem'], null]);
-  assert.match((await import(`${S}work.mjs`)).notifyLine(store.loadState(), empty, Date.now()).line, /a field that did not fill right/);
+  assert.match(said((await import(`${S}work.mjs`)).newWaiting(store.loadState(), empty, Date.now()).tell), /a field that did not fill right/);
 });
 
 test('a filled job offers Submit it now, I\'ll submit in Chrome and Not this one; Submit it now is checked by may-submit on the unchanged sheet', () => {

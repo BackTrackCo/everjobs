@@ -58,18 +58,17 @@ test('J search plan prints the money choice in place of the free queries until i
 
   J('resume', 'set', '--text', 'Software Engineer in Berlin');
   const stMid = J('start', 'status').json;
-  assert.equal(stMid.loop.running, false);
-  assert.equal(stMid.loop.state, 'setup_incomplete');
+  assert.equal(stMid.loop, 'setup_incomplete');
   assert.match(stMid.next, /Do not stop mid-setup/);
 
   const rec = J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer').json;
-  assert.equal(rec.loop.running, false);
-  assert.equal(rec.loop.state, 'stopped');
+  assert.equal(rec.loop, 'stopped');
   assert.match(rec.next, /Loop status/);
 
   const stReady = J('start', 'status').json;
   assert.equal(stReady.tenjin, 'ready');
-  assert.match(stReady.next, /plan the search round \(J search facts\)/);
+  assert.equal(stReady.loop, 'stopped');
+  assert.match(stReady.next, /^Run J work --commit and do what it lists/, 'the work list says what the search is');
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: { applyMode: 'attended' }, short: true }), /Loop: no alarm is set/);
   store.updateState((s) => { s.wake = { next: '2030-01-02T09:04', why: '1 search', taskId: 't' }; });
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile: { applyMode: 'attended' }, short: true }), /Loop: next check 2030-01-02 09:04, while this session is open\./);
@@ -191,10 +190,7 @@ test('funded Tenjin uses the Sources choice for J search plan, J tenjin, J start
       assert.equal(tj.status, 'ready', label);
       assert.match(tj.next, /J search plan/, `${label}: J tenjin points to free search`);
       assert.doesNotMatch(tj.next, /J search facts|free-only/, `${label}: J tenjin does not force paid search`);
-      const st = J('start', 'status').json;
-      assert.equal(st.tenjin, 'ready', label);
-      assert.match(st.next, /J search plan/, `${label}: J start status points to free search`);
-      assert.doesNotMatch(st.next, /J search facts|free-only/, `${label}: J start status does not force paid search`);
+      assert.equal(J('start', 'status').json.tenjin, 'ready', label);
     }
 
     // funded Tenjin with no pick yet: attended plan asks the money choice; unattended plan gives free queries; ready messages prompt for the choice
@@ -217,8 +213,6 @@ test('funded Tenjin uses the Sources choice for J search plan, J tenjin, J start
       assert.equal(J('work').json.items.find((i) => i.reason === 'search_due').routed, true);
       const tj = J('tenjin').json;
       assert.match(tj.next, /Plan the search round \(J search facts\)/);
-      const st = J('start', 'status').json;
-      assert.match(st.next, /plan the search round \(J search facts\)/);
     }
   } finally {
     fs.rmSync(stub, { force: true });

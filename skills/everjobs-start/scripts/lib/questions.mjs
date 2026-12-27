@@ -29,34 +29,8 @@ export function chromeQ(header, question, options, { chromeOff = false, needs = 
 }
 const plain = (text) => ({ plain: text });
 
-// The four parts of the plan as choices: one alone for a later change (`J ask plan --part`), or all four (`J ask start`). Remote Control
-// is a reminder line, not a question.
-const RC_FIRST = 'Type /rc to follow along on your phone.';
-const ACTIONS = '"Push when actions required"';
-const DECIDES = '"Push when Claude decides"';
-// The /config sentence names only the settings that are not known to be on (`on`: true, false or null for unknown).
-export function configSentence({ input = null, agent = null } = {}) {
-  const need = [input === true ? null : ACTIONS, agent === true ? null : DECIDES].filter(Boolean);
-  if (!need.length) return null;
-  const why = need.length === 2 ? 'questions and updates' : need[0] === ACTIONS ? 'questions' : 'updates';
-  return `Then open /config and turn on ${need.join(' and ')}, so ${why} reach your phone.`;
-}
-// Built from what is known (the two push settings read from Claude Code's config by pushSettings(), Remote Control as the model
-// recorded it, and whether a push was ever sent), never a question, at most once per start. The /rc sentence only while Remote
-// Control is unknown and no push was sent; the /config sentence only for a setting that is off or unknown; none with both on and
-// Remote Control on. A sent push proves Remote Control and "Push when Claude decides" are on, whatever the file says.
-export function rcReminder({ rc = 'unknown', pushSent = false, settings = {} } = {}) {
-  const known = { input: settings.input ?? null, agent: pushSent ? true : settings.agent ?? null };
-  const first = rc !== 'on' && !pushSent ? RC_FIRST : null;
-  const second = configSentence(known);
-  return [first, second].filter(Boolean).join(' ') || null;
-}
-// What to say at a push that came back "not sent", once: off (the push setting is off) the /config sentence, from the file as
-// the file as it stands, with "Push when Claude decides" named since the push says it is off; none (no transport) both sentences; present
-// (the person is at the terminal) nothing.
-export const rcAtPush = (reason, settings = {}) => (reason === 'off' ? configSentence({ input: settings.input ?? null, agent: false }) : reason === 'none' ? `${RC_FIRST} ${configSentence({ input: settings.input ?? null, agent: false })}` : null);
-
-export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = false, settings = {} } = {}) {
+// The four parts of the plan as choices: one alone for a later change (`J ask plan --part`), or all four (`J ask start`).
+export function startQuestions({ chromeOff = false } = {}) {
   const [usual, more, most] = [graph().search.recommended, ...graph().search.larger];
   const sized = (n) => `${n.first} now, ${n.perRound} each round`;
   return {
@@ -80,7 +54,6 @@ export function startQuestions({ chromeOff = false, rc = 'unknown', pushSent = f
         { label: 'Ask me each job', description: 'For a job that is on a job site and on an employer site, I ask which one with the application.' },
       ]),
     ],
-    reminder: rcReminder({ rc, pushSent, settings }),
   };
 }
 
@@ -168,11 +141,11 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
 // The message said after setup, and the line after a later change: what everjobs understood, so a wrong guess shows before the search. The
 // roles, the places, in person, hybrid or remote, how many jobs, how it applies and where. `pick` is true when setup ends at a pick,
 // false when the person skipped it (`--no-pick`), null on a later change; `testForm` is true while no dry run is confirmed. The first
-// record adds the searching line and the phone tip (`reminder`, from rcReminder: none when Remote Control is on or a push was sent).
+// record adds the searching line.
 export const listWords = (xs, and = 'and') => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}`);
 const WHERE_SAY = { site: ' For a job on a job site, I give you the answers to apply there.', ask: ' When a job is also on a job site, I ask you where to apply.' };
 export const SEARCHING_LINE = 'Looking now. It takes 10 to 25 minutes, and nothing gets sent. You can step away while your laptop stays awake.';
-export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false, reminder = null } = {}) {
+export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, testForm = false, first = false } = {}) {
   const s = profile.search || {};
   const frequency = profile.frequency || PLAN_DEFAULTS.frequency;
   const where = (profile.apply || {}).where || PLAN_DEFAULTS.where;
@@ -185,7 +158,7 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   const mode = modeKey(profile.applyMode);
   const how = MODES[mode].back({ ownSite: where === 'employer', pick, testForm, allow: profile.autoAllow || [] }) + (mode === 'open_only' ? '' : WHERE_SAY[where] || '');
   const line = `Got it. ${when[0].toUpperCase()}${when.slice(1)} I'll look for ${what}: ${countWords(positionsRuleOf(overlay), frequency)}.${more} ${how}`;
-  return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
+  return first ? `${line}\n\n${SEARCHING_LINE}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
 // holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.

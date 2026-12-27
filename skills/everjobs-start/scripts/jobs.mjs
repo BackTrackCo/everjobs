@@ -13,7 +13,7 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, settleDue, unclaimedDue, notifyLine, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, roundOpen, settleDue, unclaimedDue, newWaiting, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun, logWake } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
@@ -38,7 +38,6 @@ import { OLD_PAY, afterCardSay, firstApplicationHosts, keptSay, nothingFits, pic
 import { LATEST_NOTE, notesText } from './lib/notes.mjs';
 import { CHROME_STEPS, LATER_FLOOR, approvedSent, maySubmit, sentToTell, stateLine } from './lib/approval.mjs';
 import { openPage, checkOpenUrl, openUrlOf } from './lib/open.mjs';
-import { pushSettings } from './lib/pushsettings.mjs';
 import { dollars, writerJobCents } from './lib/prices.mjs';
 import { checkMessage, checkWriterDraft, recordOf } from './lib/message.mjs';
 import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSourceFor, stageUpload, workingFolder } from './lib/uploads.mjs';
@@ -65,14 +64,8 @@ import { DEFAULT_BUDGET_MS, cleanWords, hnOff, runHn } from './lib/hn.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc, ycOff } from './lib/yc.mjs';
 import { runFreelance } from './lib/freelance.mjs';
 import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
-function loopStatus(st, missing = [], now = Date.now()) {
-  if (alarmSet(st.wake, now)) {
-    const { next, why } = st.wake;
-    return { running: next !== 'none', state: next === 'none' ? 'none_planned' : 'alarm_set', next, why, detail: next === 'none' ? `No next check is planned (${why}).` : `The next check is ${next} (${why}), while this session is open.` };
-  }
-  if (missing.length) return { running: false, state: 'setup_incomplete', detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
-  return { running: false, state: 'stopped', detail: 'Loop is not running: no alarm is set (end the round with J wake, or run manual rounds / set up a recurring schedule).' };
-}
+// One status word for the alarm: alarm_set, none_planned, setup_incomplete or stopped.
+const loopStatus = (st, missing = [], now = Date.now()) => (alarmSet(st.wake, now) ? (st.wake.next === 'none' ? 'none_planned' : 'alarm_set') : missing.length ? 'setup_incomplete' : 'stopped');
 // The setup task list, named word for word while setup is not finished.
 const SETUP_STEPS = ['Read your resume', 'Your preferences', 'Find your first jobs', 'You pick the jobs'];
 // The first thing a new person reads.
@@ -863,16 +856,16 @@ const commands = {
         return out({ ...(process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE } : {}), refused: 'upkeep items are open', upkeep: { todo, next: upkeepNext({ todo }) }, next: 'do them now, then run J wake again: it saves the alarm then, also when an item could not be done' }, 4);
       }
     }
-    // A message about what waits, not sent yet, goes out with this end of the round.
-    const notify = updateState((s) => {
+    // What waits and was not told yet goes out with this end of the round.
+    const tell = updateState((s) => {
       s.wake = alarm;
       s.roundRan = true;
       delete s.upkeepAsked;
-      const n = notifyLine(s, loadOverlay(), now);
+      const n = newWaiting(s, loadOverlay(), now);
       s.notified = n.next;
-      return n.line;
+      return n.tell;
     });
-    return out({ wake: loadState().wake, ...(notify ? { notify } : {}) });
+    return out({ wake: loadState().wake, ...(tell ? { tell } : {}) });
   },
   // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
   async help([name]) {
@@ -880,7 +873,6 @@ const commands = {
       tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
       start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
-      rc: 'rc set on|unknown: whether Remote Control is on',
       work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
       wake: 'wake --next <YYYY-MM-DDTHH:mm|none> --why "<line>" --task <id>: the last step of a round, after CronCreate made the task for the time J work printed',
     };
@@ -972,7 +964,7 @@ const commands = {
       const at = s.wake && s.wake.next !== 'none' ? timeOfLocal(s.wake.next) : null;
       if (at === null || at > now || s.wake.seen) return null;
       s.wake.seen = true;
-      if (flags.unattended === true) logWake(s, counts, Boolean(wl.notify), now);
+      if (flags.unattended === true) logWake(s, counts, Boolean(wl.tell), now);
       return now - at > 10 * 60000 ? s.wake.next : null;
     });
     // An older session that loaded the version before still calls its own `J`, which passes the call here; a removed plugin has nowhere to pass it.
@@ -2004,10 +1996,6 @@ const commands = {
     }
     return out({ error: 'uploads stage <key> | unstage <key>' }, 2);
   },
-  async rc([sub, v]) {
-    if (sub !== 'set' || !['on', 'unknown'].includes(v)) return out({ error: 'rc set on|unknown' }, 2);
-    return out(updateState((s) => { s.rc = v; return { rc: v, reminder: qs.rcReminder({ rc: v, pushSent: s.pushSent === true, settings: pushSettings() }) }; }));
-  },
   async chrome([sub, v]) {
     if (sub !== 'set' || !['on', 'off'].includes(v)) return out({ error: 'chrome set on|off' }, 2);
     return out(updateState((s) => {
@@ -2211,7 +2199,7 @@ const commands = {
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
-  // can do and how many jobs), then `J start record`. Its `say` is the message after setup, with the `/rc` tip. Remote Control is not a question.
+  // can do and how many jobs), then `J start record`. Its `say` is the message after setup.
   async start([sub, ...rest], flags) {
     const profile = readProfile();
     const st = loadState();
@@ -2221,13 +2209,7 @@ const commands = {
       if (!profile.applyMode || !profile.frequency || !(st.start && st.start.positionsAt) || !(profile.apply && profile.apply.where)) missing.push('start_questions');
       const tenjin = (st.tenjin || {}).status || 'unknown';
       const loop = loopStatus(st, missing);
-      const afterStart = paidSourcesReady(st)
-        ? 'plan the search round (J search facts) and the report (Tenjin is funded and paid sources are on; do not offer a free-only search first), end with the alarm (SKILL.md; in Codex state manual / scheduled loop status), and tell the person whether the loop is running'
-        : tenjin === 'ready' && hasChoice(st)
-          ? 'run the free search (J search plan) and the report (paid job sources are off), end with the alarm (SKILL.md; in Codex state manual / scheduled loop status), and tell the person whether the loop is running'
-          : ['ready', 'missing', 'outdated', 'unfunded'].includes(tenjin)
-            ? 'before any search, make the money choice once (J ask money, then J money pick <features>), then run the search (J search facts if paid sources are on, else J search plan) and the report, and tell the person whether the loop is running'
-            : 'run J tenjin, make the money choice once if unanswered, then plan the search round (J search facts) if ready with paid sources on (else run free search via J search plan) and the report, and tell the person whether the loop is running';
+      const afterStart = 'Run J work --commit and do what it lists, then J report, end with the alarm (SKILL.md), and tell the person whether the loop is running';
       // A saved plan is shown once at the start of a session, as information: no question, no wait. The lines come from what setup recorded.
       const unattendedNow = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
       const showPlan = !missing.length;
@@ -2329,7 +2311,7 @@ const commands = {
     // What the person reads after setup (after the money choice), or after a later change: what everjobs understood, in their words. The
     // yes to the offer to send on their own gets the way's own line.
     const testForm = auto && !dryRunDone(stAfter);
-    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
+    const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? flags['no-pick'] !== true : null, testForm });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
     const rulesBack = auto && !consentNow.ok ? ', then show the unattended rules back for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
     const next = (first
@@ -2494,7 +2476,7 @@ const commands = {
       const chromeOff = loadState().chrome === 'off';
       // With no part: the two setup messages, plain messages the agent says as printed (not a question-tool call).
       if (flags.part === undefined) return out(qs.planQuestion({ overlay: loadOverlay(), chromeOff }));
-      const p = qs.planPartQuestion(String(flags.part), { chromeOff, rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() });
+      const p = qs.planPartQuestion(String(flags.part), { chromeOff });
       if (!p) return out({ error: 'ask plan [--part mode|frequency|positions|where]' }, 2);
       const months = partMonths(String(flags.part), loadState(), readProfile(), loadOverlay(), Date.now());
       if (months) p.questions[0].options.forEach((o, i) => { if (months[i] !== undefined) o.description = `${o.description} About ${dollars(months[i])} a month with Tenjin.`; });
@@ -2520,7 +2502,7 @@ const commands = {
       const bad = qs.validateAsk(p);
       return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
     }
-    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off', rc: loadState().rc || 'unknown', pushSent: loadState().pushSent === true, settings: pushSettings() }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
+    const make = { start: () => qs.startQuestions({ chromeOff: loadState().chrome === 'off' }), freelance: () => qs.freelanceQuestion(), place: () => qs.placeQuestion(arg), role: () => qs.roleQuestion(arg), acknowledge: () => qs.acknowledgeQuestion(arg), resume: () => qs.resumeChoiceQuestion(arg), contacts: () => withEventsQuestion(qs.contactsCountQuestion(), readProfile()), 'writing-sample': () => qs.writingSampleQuestion(readProfile()), 'writing-excerpts': () => qs.writingExcerptsQuestion(), fact: () => qs.factQuestion(arg), yes: () => qs.sheetYesQuestion(arg), email: () => qs.emailBatchQuestion(em.pending(loadState()), flags.group === undefined ? null : Number(flags.group)), 'email-mode': () => qs.emailModeQuestion(), 'old-copy': () => qs.oldCopyQuestion(), 'auto-update': () => qs.autoUpdateQuestion(), auto: () => qs.autoQuestion() }[kind];
     if (!make) return out({ error: 'ask plan [--part mode|frequency|positions|where] | start | auto | freelance | place --json {guess,remote} | role --json {guess} | acknowledge --json {company,text,link} | resume --json {header,question,guess,next} | money | contacts | writing-sample | writing-excerpts | facts | after-pick [--done] | referral | fact --json {label,options} | yes --json {company,title} | applied --key <job> | email | email-mode | old-copy | auto-update | approve [--group n] | approval --key <job> | dryrun | later | contacts-offer' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no questions in an unattended turn: nobody can answer; hold the job and notify' }, 4);
     if ((kind === 'old-copy' || kind === 'auto-update') && !attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer' }, 4);
@@ -3124,19 +3106,6 @@ const commands = {
   // Items shown to the person in a reply: they leave the notify set until their version changes.
   async shown(keys, flags) {
     return out(updateState((s) => ({ shown: markShown(s, flags.all === true || !keys.length ? null : keys) })));
-  },
-  async notify([sub, result], flags) {
-    // The model records each push's answer.
-    if (sub !== 'result' || !['sent', 'not_sent', 'unknown'].includes(result)) return out({ error: 'notify result sent|not_sent|unknown [--reason off|present|none]' }, 2);
-    const reason = flags.reason;
-    if (reason !== undefined && (result !== 'not_sent' || !['off', 'present', 'none'].includes(reason))) return out({ error: '--reason off|present|none goes with not_sent' }, 2);
-    return out(updateState((s) => {
-      if (result === 'sent') s.pushSent = true; // a sent push proves Remote Control and "Push when Claude decides" are both on
-      // One reminder at a push result, once: off says the /config sentence, none says both, present says nothing.
-      const say = result === 'not_sent' && !s.rcPushSaid ? qs.rcAtPush(reason, pushSettings()) : null;
-      if (say) s.rcPushSaid = true;
-      return { recorded: result, ...(reason ? { reason } : {}), say };
-    }));
   },
 
 };

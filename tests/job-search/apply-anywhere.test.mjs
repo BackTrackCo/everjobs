@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 // No test opens a real browser: the open command is a script that does nothing.
@@ -86,19 +86,19 @@ test('B2: an item shown in the report leaves the notify set until its version ch
   const waiting = (n) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, fit: 90, verifiedAt: new Date(NOW).toISOString(), sheet: { hash: 'h', passed: true, fields: [] }, v: 1 });
   const a = waiting(31);
   reset([a]);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application waits|1 application wait/);
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /1 application waiting for a yes/);
   runJobs(home, ['report']);
   const s = store.loadState();
-  assert.equal(work.notifyLine(s, empty, NOW).line, null, 'shown, so no push');
+  assert.equal(work.newWaiting(s, empty, NOW).tell, null, 'shown, so no push');
   store.updateState((st) => { st.jobs[a.key].hash = 'changed'; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'a new version of the item pushes again');
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /1 application/, 'a new version of the item pushes again');
   runJobs(home, ['report']);
   store.updateState((st) => { st.jobs[a.key].sheet.hash = 'corrected'; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'a corrected sheet asks for its new yes again');
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /1 application/, 'a corrected sheet asks for its new yes again');
   store.updateState((st) => { const b = waiting(32); st.jobs[b.key] = b; });
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /2 application/);
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /2 application/);
   runJobs(home, ['shown', `yes:${a.key}`]);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 application/, 'J shown leaves one item out');
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /1 application/, 'J shown leaves one item out');
 });
 
 // ---- B3: a rule asked as a question -------------------------------------------------------------------

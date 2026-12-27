@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { JOBS, fixture, mkJob, noReferrals, runJobs, testFormSeen, tmpHome, wantsNow } from './helpers/env.mjs';
+import { JOBS, fixture, mkJob, noReferrals, runJobs, testFormSeen, tmpHome, wantsNow, said } from './helpers/env.mjs';
 import { CONFIRMATION, openTab, testForm } from './helpers/test-form.mjs';
 
 const home = tmpHome();
@@ -606,8 +606,8 @@ test('a code in the open tab after the last check keeps the uncertain send count
   J('batch', 'close');
   const work = runJobs(home, ['work', '--commit'], { offline: true }).json;
   assert.equal(work.inventory.find((i) => i.key === job.key).next, stop.next);
-  assert.ok(work.notify.includes(job.company));
-  assert.equal(runJobs(home, ['work'], { offline: true }).json.notify, null);
+  assert.ok(said(work.tell).includes(job.company));
+  assert.equal(runJobs(home, ['work'], { offline: true }).json.tell, undefined);
   assert.equal(J('ask', 'approval', '--key', job.key).json.why, 'email_code');
   assert.equal(J('approve', job.key, '--submit-now').json.why, 'email_code');
   assert.equal(J('submitted', job.key).code, 0);
