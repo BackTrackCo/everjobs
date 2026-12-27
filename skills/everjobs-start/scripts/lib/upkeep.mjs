@@ -417,6 +417,12 @@ const ctxNow = () => ({ profile: readProfile(), overlay: loadOverlay(), raw: rea
 // The agent items that are still needed (not the ones for an attended turn only): the list of upkeep.
 const dueAgentItems = (ctx) => ITEMS.filter((i) => i.kind === 'agent' && !i.onlyWith && i.needed(ctx));
 
+// The items for the model that are open now, with their words.
+export function agentItems() {
+  const ctx = ctxNow();
+  return dueAgentItems(ctx).map((i) => ({ id: i.id, do: i.words(ctx) }));
+}
+
 // Runs the code items that are needed, then lists the agent items that are still needed. Null when no agent item is needed.
 // The stamp is saved only when no item is needed, so a finished item never comes back and an unfinished one is listed again.
 export function upkeep({ save = true, attended = false } = {}) {
