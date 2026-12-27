@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `--help` and `-h` on any `J` command print its usage and change nothing: a command such as `start record --help` no longer saves a setup, and no state or update check is written.
+- Remote jobs with the plain job title are found: the guide now says to put the wide title words in the remote box, not a narrow one.
 - Jobs judged while a search is still running wait for it to end, so a better job it finds later gets the day's place instead of an earlier, weaker one.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
