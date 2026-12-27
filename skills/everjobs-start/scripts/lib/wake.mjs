@@ -36,7 +36,7 @@ function times(state, profile, overlay, now) {
   return at;
 }
 
-const version = (i) => `${i.key}|${i.reason}|${String(i.v || '').replace(/~\d+$/, '')}`;
+const version = (i) => `${i.key}|${i.reason}|${String(i.v || '')}`;
 function listAt(state, overlay, profile, at) {
   const s = structuredClone(state);
   if ((s.contactsPlan || {}).on) weeklyContacts(s, overlay, at);
