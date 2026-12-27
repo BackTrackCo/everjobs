@@ -222,7 +222,7 @@ test('"Just open the pages" opens each prepared job\'s employer page, in rank or
   } finally { delete process.env.JOB_SEARCH_OPEN_BIN; }
 });
 
-// ---- Claude in Chrome, and what the reminder shows --------------------------------------------------
+// ---- Claude in Chrome --------------------------------------------------
 test('with Chrome off every option that needs it carries the note, once in the question text; on adds none', () => {
   const off = qs.startQuestions({ chromeOff: true }).questions[0];
   const need = off.options.filter((o) => o.description.includes(qs.CHROME_NOTE)).map((o) => o.label.replace(/ \(Recommended\)$/, ''));
@@ -266,40 +266,6 @@ test('J chrome set on clears chrome_disconnected and no_chrome_tools holds and j
   assert.equal(s.jobs[j.key].noChromeTools, false);
   assert.equal(ap.jobFailure({ job: s.jobs[j.key], state: s, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).' }, overlay: empty, mode: 'attended', now: Date.now() }) === 'no_chrome_tools', false);
   assert.equal(J('chrome', 'set', 'maybe').code, 2);
-});
-
-test('the reminder is built from what is known: unknown both sentences, on the /config sentence, a sent push the rest; only the first setup message carries it', () => {
-  const both = qs.rcReminder({ rc: 'unknown' });
-  assert.match(both, /^Type \/rc\b.*\/config/);
-  assert.equal(qs.rcReminder({ rc: 'on' }), both.slice(both.indexOf('Then open /config')), 'Remote Control on: no /rc sentence');
-  assert.equal(qs.rcReminder({ rc: 'unknown', pushSent: true }), 'Then open /config and turn on "Push when actions required", so questions reach your phone.', 'a sent push proves Remote Control and the other setting');
-  const record = () => J('start', 'record', '--mode', 'attended').json.say;
-  reset();
-  assert.ok(record().endsWith(both), 'the first setup message ends with the tip');
-  assert.doesNotMatch(record(), /\/rc|\/config/, 'a later change says only what changed');
-  reset();
-  J('rc', 'set', 'on');
-  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on' })));
-  assert.equal(J('rc', 'set', 'maybe').code, 2);
-  assert.equal(J('ask', 'start').json.reminder, qs.rcReminder({ rc: 'on' }));
-  reset();
-  J('rc', 'set', 'on');
-  J('notify', 'result', 'sent');
-  assert.ok(record().endsWith(qs.rcReminder({ rc: 'on', pushSent: true })), 'a push that was sent proves Remote Control and one setting');
-  assert.doesNotMatch(JSON.stringify(qs.startQuestions()), /Remote Control/);
-});
-
-test('a push that comes back not sent says its sentence once, by reason: off the /config sentence, none both, present nothing', () => {
-  reset();
-  const off = J('notify', 'result', 'not_sent', '--reason', 'off').json;
-  assert.equal(off.say, 'Then open /config and turn on "Push when actions required" and "Push when Claude decides", so questions and updates reach your phone.');
-  assert.equal(J('notify', 'result', 'not_sent', '--reason', 'none').json.say, null, 'once only');
-  reset();
-  assert.equal(J('notify', 'result', 'not_sent', '--reason', 'none').json.say, qs.rcReminder({ rc: 'unknown' }));
-  reset();
-  assert.equal(J('notify', 'result', 'not_sent', '--reason', 'present').json.say, null);
-  assert.equal(J('notify', 'result', 'sent', '--reason', 'off').code, 2, 'a reason goes with not_sent');
-  assert.equal(J('notify', 'result', 'not_sent', '--reason', 'weird').code, 2);
 });
 
 test('SKILL.md: approvals come only from J ask', () => {

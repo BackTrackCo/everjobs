@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
-import { mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, byLabelSheet, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
@@ -141,10 +141,10 @@ test('new_answer_needs_yes sends one notification and the job stays out of the q
   const r = next(s);
   work.park(s.jobs[j.key], [r.queue[0].reason]);
   const ov0 = empty;
-  const a = work.notifyLine(s, ov0, NOW);
-  assert.match(a.line, /Globex/);
+  const a = work.newWaiting(s, ov0, NOW);
+  assert.match(said(a.tell), /Globex/);
   s.notified = a.next;
-  assert.equal(work.notifyLine(s, ov0, NOW).line, null, 'one notification');
+  assert.equal(work.newWaiting(s, ov0, NOW).tell, null, 'one notification');
   assert.equal(work.buildWorkList(s, ov0, NOW, auto).items.length, 0);
 });
 

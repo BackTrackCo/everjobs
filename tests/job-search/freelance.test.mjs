@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { fakeFetch, mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -209,7 +209,7 @@ test('the freelance question comes only after the post reviewer reports an offer
   assert.match(refused.held.join(' '), /freelanceOffer must be true or false/, 'a flag that is not true or false refuses the file');
   await reviewPosts([urls[0]], false);
   assert.equal(J('work', '--unattended').json.askFreelance, undefined, 'no offer reported: not asked');
-  const pushed = () => String(work.notifyLine(store.loadState(), { rules: [] }, NOW).line);
+  const pushed = () => said(work.newWaiting(store.loadState(), { rules: [] }, NOW).tell);
   assert.doesNotMatch(pushed(), /freelance/, 'no offer reported: there is nothing to ask');
   store.updateState((s) => { s.posts = [{ url: urls[1], status: 'new', source: 'hn', text: 'Independent consultant, six-month engagement, 1099 only' }]; });
   await reviewPosts([urls[1]], true);

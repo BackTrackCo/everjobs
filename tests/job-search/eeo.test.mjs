@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -228,8 +228,8 @@ test('the unattended consent needs no EEO text; a woken turn holds the first una
   assert.deepEqual(store.loadState().jobs[j.key].parked.reasons, ['eeo_missing']);
   assert.equal(woken.json.ask, undefined, 'nobody is asked in a woken turn');
   const first = work.workList({ now: Date.now(), commit: true });
-  assert.match(first.notify, /1 stop needs you at Acme \(a demographic question\)/, 'the usual push');
-  assert.equal(work.workList({ now: Date.now(), commit: true }).notify, null, 'one push, not a second');
+  assert.match(said(first.tell), /1 stopped, needs the person a demographic question Acme/, 'the usual push');
+  assert.equal(work.workList({ now: Date.now(), commit: true }).tell, undefined, 'one push, not a second');
   // the next attended turn asks the plain question
   const q = J('eeo', 'question', '--key', j.key).json;
   assert.match(q.plain, /Gender/);

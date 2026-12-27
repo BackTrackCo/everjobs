@@ -23,12 +23,11 @@ const rule = (value) => ({ rules: [{ id: 'r', effect: 'period_max', value, words
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, places: ['Berlin'], unattended: { minScore: 70 }, search: { role: 'engineer' } };
 
 // ---- the start questions: four in one call after the resume ------------------
-test('the start: the resume is a plain question, then one call with four questions and a /rc reminder', () => {
+test('the start: the resume is a plain question, then one call with four questions', () => {
   assert.equal(q.START_RESUME_QUESTION, undefined, 'the leftover path question is gone');
   const p = q.startQuestions();
   assert.equal(p.questions.length, 4);
   assert.deepEqual(p.questions.map((x) => x.header), ['Apply mode', 'Search', 'Positions', 'Where']);
-  assert.match(p.reminder, /\/rc/);
   assert.doesNotMatch(JSON.stringify(p), /remote-control|Remote Control/);
   assert.deepEqual(q.validateAsk(p), []);
   for (const x of p.questions) assert.match(x.options[0].label, x.header === 'Positions' ? new RegExp(`^${sizes[0]}$`) : /\(Recommended\)$/);
@@ -67,7 +66,7 @@ test('start record: the mode, the frequency and the count are kept; no answer to
   assert.deepEqual([prof.applyMode, prof.frequency, prof.frequencySource], ['attended', 'twice_daily', 'person']);
   const rules = runJobs(home, ['rules']).json;
   assert.deepEqual(rules.map((x) => [x.effect, x.value, x.words]), [['period_max', 5, 'up to 5 per period']]);
-  assert.match(r.json.say, /\/rc/, 'the /rc tip is a line of the message after setup, not a question; nothing recorded');
+  assert.doesNotMatch(r.json.say, /\/rc|\/config/, 'the phone tip comes when a push does not go out, not at setup');
   assert.equal(store.loadState().start.rcOfferedAt, undefined);
   // no answer to the count: nothing is recorded, so there is no limit
   store.updateState((s) => { Object.assign(s, store.emptyState()); });

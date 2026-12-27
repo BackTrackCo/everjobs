@@ -90,7 +90,7 @@ test('J work prints counts by reason, --reason filters, --reason with --commit i
 test('J help gives the usage of every command the Every start line names', () => {
   const r = runJobs(home, ['help']);
   assert.equal(r.code, 0);
-  for (const c of ['tenjin', 'start', 'chrome', 'rc', 'work', 'wake']) assert.ok(r.json.usage[c], c);
+  for (const c of ['tenjin', 'start', 'chrome', 'work', 'wake']) assert.ok(r.json.usage[c], c);
   assert.match(r.json.usage.chrome, /set on\|off/);
   const help = runJobs(home, ['help', 'tenjin']).json.tenjin;
   assert.equal(help, r.json.usage.tenjin);

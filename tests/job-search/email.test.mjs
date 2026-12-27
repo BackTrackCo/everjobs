@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { SKILL, mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -213,7 +213,7 @@ test('pending drafts are an item that waits for the person, until the email cons
   reset({ leads: [lead(1)] });
   const item = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'email_due');
   assert.equal(item().waitsForPerson, true);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 intro email draft to approve/);
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /1 intro email drafts to approve/);
   store.updateState((s) => em.recordEmailConsent(s));
   assert.equal(item().waitsForPerson, false);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 intro email draft will be sent to the addresses the posters published \(you gave consent for that\)/, 'under the consent no yes is needed, and the report says so');

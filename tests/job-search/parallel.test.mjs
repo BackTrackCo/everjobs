@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, endFill, lastCheck, noReferrals, stepOf } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, endFill, lastCheck, noReferrals, stepOf, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -198,7 +198,7 @@ test('a code before the last check leaves the filled form with the person and fr
   assert.deepEqual([stop.fillReady, stop.batchClosed], ['email_code', false]);
   const list = runJobs(home, ['work'], { offline: true }).json;
   const item = list.items.find((i) => i.key === a.key);
-  assert.ok(list.notify.includes(a.company));
+  assert.ok(said(list.tell).includes(a.company));
   assert.deepEqual([item.reason, item.gate], ['fill_ready', 'fill_ready_email_code']);
   assert.equal(J('ask', 'approval', '--key', a.key).json.why, 'email_code');
   assert.equal(J('approve', a.key, '--submit-now').json.why, 'email_code');

@@ -6,7 +6,7 @@ import { loadState } from './store.mjs';
 import { loadOverlay, ruleValue } from './overlay.mjs';
 import { readProfile } from './profile.mjs';
 import { EARLY_MS, dayAfter, frequencyOf, intervalMsOf, localTime, plannedSearch, searchDueAt, searchIsDue, weekStart } from './schedule.mjs';
-import { CLAIM_MS, buildWorkList, claimActive, notifyLine, weeklyContacts } from './work.mjs';
+import { CLAIM_MS, buildWorkList, claimActive, newWaiting, weeklyContacts } from './work.mjs';
 import { pausedSites, siteOf } from './apply.mjs';
 import { STALE_MS, batchMode, isActive } from './batch.mjs';
 import { referralWaiting } from './referral.mjs';
@@ -60,14 +60,14 @@ export function earliestDue(state, profile, overlay, now = Date.now()) {
     const counts = {};
     for (const i of then.items) {
       if (i.waitsForPerson || (unsaved && i.reason === 'search_due' && !(state.claims || {})[`${i.key}|${i.reason}`])) continue;
-      // Handed out and not finished: due once more when the claim runs out, and never again with nothing new about it (settleClaims).
+      // Handed out and not finished: due once more when the claim runs out, and never again with nothing new about it (claimItems).
       const claim = (state.claims || {})[`${i.key}|${i.reason}`];
-      const again = claim && !claimActive(state, i, at) && (state.claimBase || {})[`${i.key}|${i.reason}`] !== version(i).split('|').slice(2).join('|');
+      const again = claim && !claimActive(state, i, at) && claim.base !== String(i.v || '');
       if (!known.has(version(i)) || again) counts[i.reason] = (counts[i.reason] || 0) + 1;
     }
     const what = Object.entries(counts).map(([k, n]) => itemWords(k, n));
     if (ends.includes(at) && held.some((i) => !pausedSites(state, at).has(siteOf(state.jobs[i.key].employerPosting.url)))) what.push('the pause after a bot check ends');
-    if (notifyLine(then.s, overlay, at).line) what.push('a message about what waits for you');
+    if (newWaiting(then.s, overlay, at).tell) what.push('a message about what waits for you');
     if (what.length) return { at, why: what.join(', ') };
   }
   return null;

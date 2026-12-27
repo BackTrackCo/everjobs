@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { TEST_SOURCES, fieldMapOf, mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -230,8 +230,8 @@ test('nothing is asked in a turn the alarm started: the jobs hold and the push s
   assert.equal(J('ask', 'facts').json.asked, false, 'a woken batch asks nothing');
   assert.equal(J('facts', 'answer', 'fact:current_company', 'Placeholder Corp').code, 4, 'and records no answer');
   J('batch', 'close');
-  const line = work.notifyLine(store.loadState(), { rules: [], lessons: [] }, Date.now()).line;
-  assert.match(line, /2 questions wait for your answers/);
+  const line = said(work.newWaiting(store.loadState(), { rules: [], lessons: [] }, Date.now()).tell);
+  assert.match(line, /2 form questions waiting for answers/);
 });
 
 test('every part of the push line is a plain phrase, never a bare reason code', () => {
@@ -241,13 +241,13 @@ test('every part of the push line is a plain phrase, never a bare reason code', 
     reset();
     const j = mkJob({ key: `https://boards.greenhouse.io/x/jobs/${r}`, status: 'apply_ready', company: 'Acme Placeholder', parked: { key: 'k', reasons: [r] } });
     store.updateState((s) => { s.jobs[j.key] = j; });
-    const line = work.notifyLine(store.loadState(), { rules: [], lessons: [] }, Date.now()).line;
+    const line = said(work.newWaiting(store.loadState(), { rules: [], lessons: [] }, Date.now()).tell);
     assert.ok(line, r);
     assert.doesNotMatch(line, /[a-z]+_[a-z_]+/, `${r}: ${line}`);
   }
   reset();
   store.updateState((s) => { s.held = ['chrome_disconnected', 'no_chrome_tools', 'stopped'].map((reason) => ({ reason, detail: reason === 'stopped' ? 'Acme Placeholder: writing failed' : '' })); });
-  const line = work.notifyLine(store.loadState(), { rules: [], lessons: [] }, Date.now()).line;
+  const line = said(work.newWaiting(store.loadState(), { rules: [], lessons: [] }, Date.now()).tell);
   assert.doesNotMatch(line, /[a-z]+_[a-z_]+/, line);
   assert.doesNotMatch(line, /needs you: stopped/);
 });

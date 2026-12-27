@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -107,10 +107,10 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
   const morning = new Date(night.getTime() + 9 * 3600000);
   const ov = { rules: [{ effect: 'notify_quiet_hours', value: '22-7' }] };
   const w1 = work.workList({ now: night.getTime() });
-  assert.equal(w1.notify, null);
+  assert.equal(w1.tell, undefined);
   work.workList({ now: night.getTime(), commit: true });
   const later = work.workList({ now: morning.getTime() });
-  assert.match(later.notify, /stop/);
+  assert.match(said(later.tell), /stop/);
   void ov;
 });
 
@@ -128,22 +128,22 @@ test('42: the email wording follows the email consent under the real profile', (
   reset({ leads: [lead(1)] }, { places: ['x'], unattended: { minScore: 0 } });
   const profile = JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'));
   store.updateState((s) => em.recordEmailConsent(s));
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /to send/);
+  assert.match(said(work.newWaiting(store.loadState(), empty, NOW).tell), /to send/);
   assert.match(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /will be sent to the addresses the posters published/);
   assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile }), /none goes without it/);
 });
 
 test('43: reports and pushes say a yes is needed only when one is', () => {
   const j = ready(6);
-  const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: work.notifyLine(store.loadState(), empty, NOW).line || '' }; };
+  const view = (profile) => { reset({ jobs: { [j.key]: j } }, profile); return { text: report.renderReport(store.loadState(), empty, { now: NOW, profile }), short: report.renderReport(store.loadState(), empty, { now: NOW, profile, short: true }), push: said(work.newWaiting(store.loadState(), empty, NOW).tell) }; };
   const attended = view({ applyMode: 'attended' });
   assert.match(attended.text, /Ready for your yes/);
-  assert.match(attended.push, /waits for your yes/);
+  assert.match(attended.push, /waiting for a yes/);
   for (const mode of ['fill_only', 'auto_no_new']) {
     const v = view({ applyMode: mode });
     assert.doesNotMatch(v.text, /Ready for your yes|needs your yes/, mode);
     assert.doesNotMatch(v.short, /waiting for your yes/, mode);
-    assert.doesNotMatch(v.push, /waits for your yes/, mode);
+    assert.doesNotMatch(v.push, /waiting for a yes/, mode);
   }
 });
 

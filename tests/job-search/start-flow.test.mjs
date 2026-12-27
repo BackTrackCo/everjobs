@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
+import { mkJob, runJobs, tmpHome, said } from './helpers/env.mjs';
 
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -64,7 +64,7 @@ test('the start never stops for Tenjin: with none installed, the work-list still
   assert.equal(t.json.status, 'missing');
   const w = runJobs(home, ['work']);
   assert.ok(w.json.items.some((i) => i.reason === 'search_due' && i.routed === false));
-  assert.equal(w.json.notify, null, 'a missing Tenjin is not something that waits on the person');
+  assert.equal(w.json.tell, undefined, 'a missing Tenjin is not something that waits on the person');
 });
 
 test('the report names no Tenjin line for a job with no employer posting', () => {
@@ -101,8 +101,8 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   assert.deepEqual(held.missingFacts.sort(), ['Are you legally authorized to work in the US?', 'phone'], 'the right to work is the writer\'s or the person\'s answer for this job, never a stored fact');
   assert.equal(store.loadState().jobs[other.key].parked, null, 'only its own job holds');
   const w = runJobs(home, ['work', '--commit']);
-  assert.match(w.json.notify, /2 questions wait for your answers/, 'one push says how many questions wait');
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'one notification');
+  assert.match(said(w.json.tell), /2 form questions waiting for answers/, 'one push says how many questions wait');
+  assert.equal(runJobs(home, ['work', '--commit']).json.tell, undefined, 'one notification');
   // the answer comes, and the job goes back in the queue by itself
   assert.equal(runJobs(home, ['answer', 'add', '--label', 'Are you legally authorized to work in the US?', '--value', 'Yes', '--key', j.key]).code, 0);
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
@@ -221,10 +221,10 @@ test('every consent change and writing approval gets a notification and a report
   runJobs(home, ['profile', 'set', JSON.stringify({ eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } })]);
   runJobs(home, ['consent', 'record', 'unattended']);
   const w = runJobs(home, ['work', '--commit']);
-  assert.match(w.json.notify, /consent changed: unattended consent recorded/);
-  assert.equal(runJobs(home, ['work', '--commit']).json.notify, null, 'once');
+  assert.match(said(w.json.tell), /consent changed unattended consent recorded/);
+  assert.equal(runJobs(home, ['work', '--commit']).json.tell, undefined, 'once');
   runJobs(home, ['consent', 'revoke', 'unattended']);
-  assert.match(runJobs(home, ['work', '--commit']).json.notify, /unattended consent revoked/);
+  assert.match(said(runJobs(home, ['work', '--commit']).json.tell), /unattended consent revoked/);
   const text = runJobs(home, ['report']).stdout;
   assert.match(text, /## Consent changes/);
   assert.match(text, /unattended consent recorded/);
