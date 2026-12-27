@@ -66,6 +66,7 @@ test('the sponsorship question is asked for each job; what they answer is kept o
   assert.deepEqual(J('fact', 'set', 'work_status', 'No sponsorship needed for jobs in Canada.').json.readAgain, [ca.key, us.key]);
   assert.match(round({ 'Maple Placeholder': 'No' }), /No sponsorship needed for jobs in Canada\./);
   assert.deepEqual([now(ca)[0], now(us)[0]], ['No', undefined]);
+  assert.match(J('report').stdout, /new answer, "Will you now or in the future require sponsorship\?": No/, 'a report that asks for the yes shows it');
   assert.deepEqual(asked(J('ask', 'facts')).map((q) => /Hudson/.test(q.text)), [true], 'their words do not settle the US job: only it asks again');
 });
 
@@ -88,11 +89,10 @@ test('an answer about sponsorship for Toronto never stays on the form when the j
     ['the first read named none', { ...both, office: null }, sf],
     ['the board adds the office', { rawLocation: 'Toronto, ON', office: null }, { ...both, ...sf }],
     ['the board drops Toronto', { ...both, ...toronto }, { city: 'San Francisco', region: 'CA', rawLocation: 'San Francisco, CA', office: null }],
-  ]) for (const from of ['the writer', 'an approved text', 'an answer that main saved']) {
+  ]) for (const from of ['the writer', 'an answer that main saved']) {
     reset({ facts: { work_status: 'No sponsorship needed in Canada.' } });
     const j = asking(1, 'Acme', SPONSOR, was);
     round({ Acme: 'No' });
-    if (from === 'an approved text') assert.equal(J('writing', 'approve', j.key).json.approved, 1);
     if (from === 'an answer that main saved') {
       addAnswer({ question: SPONSOR, field: 'work', answer: 'No', how: 'typed', source: j.key, type: sel('').type, perJob: true });
       store.updateState((s) => { delete s.jobs[j.key].fieldMap.work.by; }); // main did not save what a reading rests on
@@ -123,20 +123,6 @@ test('they correct what they said about sponsorship: every form not sent yet goe
   assert.equal(J('approve', tab.key, '--submit-now').json.why, 'sheet_changed', 'the filled form is not submitted with the old answer');
   assert.match(round({ Acme: 'Yes', Globex: 'Yes', Initech: 'Yes' }), /I need sponsorship\./);
   assert.deepEqual([a, b, tab].map(now), [['Yes', 'apply_ready', false], ['Yes', 'apply_ready', true], ['Yes', 'apply_ready', false]]);
-});
-
-test('a work answer they approved goes out as approved until they say something new about it', () => {
-  reset({ facts: { work_status: 'Permit for Canada.' } });
-  const a = asking(93, 'Acme');
-  store.updateState((s) => { s.jobs[a.key].questions = [{ id: 'work', label: SPONSOR, required: true, type: 'input_text' }]; });
-  round({ Acme: 'No.' });
-  assert.equal(J('writing', 'approve', a.key, '--edits', '{"work":"No, my permit covers Canada."}').json.approved, 1);
-  J('fact', 'set', 'work_status', 'Permit for Canada.');
-  J('fact', 'set', 'phone', '+1 416 555 0100');
-  assert.deepEqual(now(a), ['No, my permit covers Canada.', 'apply_ready', false], 'nothing new was said about it');
-  assert.deepEqual(J('fact', 'set', 'work_status', 'My permit ends. I need sponsorship.').json.readAgain, [a.key]);
-  round({ Acme: 'Yes.' });
-  assert.deepEqual(now(a), ['Yes.', 'apply_ready', false]);
 });
 
 test('fill-only set for a job or its company after its sheet was built: the attestation the sheet ticked waits for the person', () => {

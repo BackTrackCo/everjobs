@@ -157,7 +157,7 @@ const loopLine = (state, profile, now) => {
 // true", terms the person agreed to or let it agree to, or an AI use box they said to always tick), so a yes for many sheets at once never
 // covers one the person did not see.
 const ACK_WORD = { legal: 'terms', ai_use: 'AI use' };
-const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${ACK_WORD[f.src] || 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
+const yesLines = (j) => ((j.sheet && j.sheet.fields) || []).flatMap((f) => (f.tag === 'new_writing' || f.src === 'work' ? [`  - new answer, "${f.label}": ${String(f.value).replace(/\n/g, ' ')}`] : f.tag === 'ack' ? [`  - ${ACK_WORD[f.src] || 'attestation'}, "${f.label}": ${f.value === 'checked' ? 'ticked' : f.value}`] : []));
 // The freelance question waits once a post review reported an offer; the report shows it, so the push does not repeat it.
 const FREELANCE_LINE = 'One question waits for your answer: whether to look for freelance and contract work too.';
 const freelanceWaits = (state, profile) => Boolean(state.freelanceOfferAt) && (profile || {}).freelance === undefined;

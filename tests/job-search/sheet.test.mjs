@@ -6,7 +6,6 @@ tmpHome();
 const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
-const { approveWriting, loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
 // the skill's per-job match of the person's own text to this form's own options (judgment in the skill, recorded by J eeo answer)
 const matched = { gender: 'Female', 'veteran status': 'I am not a protected veteran' };
@@ -22,7 +21,7 @@ test('a sheet comes from a Greenhouse questions=true response', () => {
   assert.equal(qs.find((q) => q.label.startsWith('Why')).maxLength, 400);
   const sheet = s.buildSheet({ job: mkJobM(), questions: qs, profile, drafts: d('I like building tools that people use every day.') });
   assert.deepEqual(sheet.unanswered, []);
-  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { id: normLabel(WORK), label: WORK, value: 'Yes', tag: 'new_writing', required: true }, 'the writer\'s answer for this job is a new answer the person sees');
+  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { id: normLabel(WORK), label: WORK, value: 'Yes', tag: 'fact', required: true, src: 'work' }, 'the writer took it from the person\'s own words');
   assert.equal(sheet.fields.find((f) => f.label === 'Email').value, 'ada@example.com');
   assert.equal(sheet.fields.find((f) => f.label === 'Gender').value, 'Female');
   assert.equal(sheet.fields.find((f) => f.label === 'Why do you want to work here?').tag, 'new_writing');
@@ -95,28 +94,21 @@ test('a changed live form stops on a new required field or a required forbidden 
   assert.equal(s.checkSheet(sheet, [...live, { label: 'Date of birth', required: false }]).ok, true);
 });
 
-test('a saved answer is reused for the same question; an answer to a work question only on its own job', async () => {
+test('a saved answer is reused for the same question; a saved answer never fills a work question', async () => {
   const entries = [{ q: 'when can you start', answer: 'In May', how: 'typed', type: 'input_text', options: null, source: 'other' }];
   const start = [{ label: 'When can you start?', required: true, type: 'input_text' }];
   assert.equal(s.buildSheet({ job: mkJobM(), questions: start, profile: { ...profile, facts: {} }, answers: entries }).fields[0].tag, 'answer');
-  // "No" to sponsorship, given for a job in Toronto, never fills the same question for a job in New York, and no draft fills it there
+  // an older version saved this "No" for the job in Toronto: the writer answers from the person's words, there and in New York
   const SPONSOR = 'Will you now or in the future require sponsorship?';
   const toronto = mkJobM({ key: 'toronto', status: 'prepared', city: 'Toronto', country: 'CA' });
   const newYork = mkJobM({ key: 'new-york', status: 'prepared', city: 'New York', country: 'US' });
   const said = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: 'toronto', perJob: true }];
   const q = [{ label: SPONSOR, required: true, type: 'input_text' }];
-  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: said }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
+  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: said }).fields, []);
   const ny = s.buildSheet({ job: newYork, questions: q, profile, answers: said });
   assert.deepEqual(ny.fields, []);
   assert.deepEqual(ny.unanswered.map((u) => [u.label, u.ask]), [[SPONSOR, true]], 'asked of the person for this job');
-  assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: said, drafts: { [SPONSOR]: 'Yes' } }).fields.map((f) => [f.value, f.tag]), [['Yes', 'new_writing']], 'the writer\'s answer for New York');
-  // the writer's answer the person approved on Toronto is kept for Toronto only: a new job's same question still waits for the writer
-  const approved = { ...toronto, questions: q, sheet: { fields: [{ label: SPONSOR, value: 'No', tag: 'new_writing' }] } };
-  approveWriting(approved, profile);
-  const kept = loadAnswers().entries;
-  assert.deepEqual(s.buildSheet({ job: toronto, questions: q, profile, answers: kept }).fields.map((f) => [f.value, f.tag]), [['No', 'answer']]);
-  const fresh = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: kept });
-  assert.deepEqual([fresh.fields, fresh.unmapped.map((u) => u.label)], [[], [SPONSOR]]);
+  assert.deepEqual(s.buildSheet({ job: newYork, questions: q, profile, answers: said, drafts: { [SPONSOR]: 'Yes' } }).fields.map((f) => [f.value, f.tag]), [['Yes', 'fact']], 'the writer\'s answer for New York');
   // an answer saved for every job (an import, or `J answer add` with no job) waits for the writer's map too: it never fills a work field
   const imported = [{ q: 'will you now or in the future require sponsorship', answer: 'No', how: 'typed', type: 'input_text', options: null, source: null }];
   const unmappedJob = s.buildSheet({ job: mkJobM({ key: 'fresh', fieldMap: {} }), questions: q, profile, answers: imported });
@@ -201,7 +193,7 @@ test('a box the writer calls a work question is answered for the job, never tick
   assert.deepEqual(sheet.fields.map((f) => [f.label, f.value]), [[CERTIFY, 'Yes']]);
   assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack, u.ask]), [[SPONSOR, undefined, true], [WEEKS, 'legal', undefined]], 'the sponsorship box is asked for this job; the other confirmation waits for the person\'s yes');
   const drafted = s.buildSheet({ job, questions: [yesNoQ(SPONSOR)], profile: auto, drafts: { [SPONSOR]: 'No' } });
-  assert.deepEqual(drafted.fields.map((f) => [f.value, f.tag]), [['No', 'new_writing']], 'the writer\'s answer for this job\'s place');
+  assert.deepEqual(drafted.fields.map((f) => [f.value, f.tag]), [['No', 'fact']], 'the writer\'s answer for this job\'s place');
 });
 
 test('fill-only for this job or for its company makes the attestation wait for the person\'s own yes', async () => {

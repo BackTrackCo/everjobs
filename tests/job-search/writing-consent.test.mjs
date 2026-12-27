@@ -107,6 +107,10 @@ test('a form with an answer the skill wrote waits for the yes and stays in no ho
 test('a fact-only and an earlier-answer-only job go through', () => {
   const factOnly = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k2', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k2' });
   assert.ok(next(consentedState(factOnly)).handout);
+  // a visa answer comes from what the person said: they are not asked for a yes to it again
+  const visa = [Q[0], { label: 'Visa?', required: true, type: 'select', options: ['Yes', 'No'] }];
+  const work = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k3' }), questions: visa, profile, drafts: { 'Visa?': 'No' } }), { key: 'k3' });
+  assert.deepEqual([work.sheet.fields.at(-1).value, Boolean(next(consentedState(work)).handout)], ['No', true]);
   const entries = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', source: 'k1', type: 'textarea', options: null }, { q: 'preferred start date', answer: 'Immediately', how: 'approved', type: 'select', options: ['Immediately', 'In a month'] }];
   const reuse = readyJob(build({ answers: entries, drafts: {} }), { key: 'k1' });
   assert.ok(reuse.sheet.fields.every((f) => f.tag !== 'new_writing'));

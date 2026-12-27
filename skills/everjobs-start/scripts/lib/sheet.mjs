@@ -206,7 +206,8 @@ export const TAGS = ['fact', 'upload', 'answer', 'record', 'ack', 'new_writing']
 
 // Every field carries one source tag:
 //   fact: a profile value by the writer's mapped key, or the referrer's name the person gave (a voluntary demographic answer matched
-//         from the person's own text included); the pay for this job from the person's note, on a required field only, with where it came from
+//         from the person's own text included); the pay for this job from the person's note, on a required field only, with where it came from; a work answer the writer took
+//         from what the person said about it
 //   upload: the resume file
 //   answer: an earlier answer the person gave to the same normalized question: one given for this job, else, only for a field whose
 //         answer does not depend on its job and that no saved fact fills, one given on another form
@@ -323,7 +324,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
       // found the job; the pay the writer picked, on a required field only (any other pay: only the person, for this job); a saved fact;
       // an answer given on another form, only for a field whose answer does not depend on its job and that no fact fills; the writer's draft; the person. A field nobody has mapped waits for the
       // writer before any of these: the writer says what it asks.
-      const { own, shared, typedHere, elsewhere } = matchAnswer(q, answers, job.key, isBound(job, q), job.office);
+      const { own, shared, typedHere, elsewhere } = work ? {} : matchAnswer(q, answers, job.key, isBound(job, q), job.office); // a work answer comes from their words only
       const fact = FACT_KEYS.includes(kind) ? facts[kind] : undefined;
       if (!m && preparing) {
         unmapped.push({ id: q.id, label: q.label });
@@ -336,10 +337,6 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'referral';
-      } else if (ctx[kind] && m.by !== ctx[kind] && (work || (!own && !elsewhere && seenRequired(q)))) {
-        unmapped.push({ id: q.id, label: q.label }); // read before something it rests on changed: it goes back to the writer
-        readAgain = true;
-        continue;
       } else if (elsewhere) {
         unanswered.push(ask('you answered this for another office of this job', { perJob: true }));
         continue;
@@ -365,6 +362,10 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         value = m.option;
         tag = 'record';
         src = 'heard_about';
+      } else if (ctx[kind] && m.by !== ctx[kind] && (work || seenRequired(q))) {
+        unmapped.push({ id: q.id, label: q.label }); // read before something it rests on changed: it goes back to the writer
+        readAgain = true;
+        continue;
       } else if (kind === WANTED_PAY) {
         // Optional pay stays blank. `null`: the note gives none to ask for.
         if (!q.required) continue;
@@ -394,7 +395,7 @@ export function buildSheet({ job, questions: read, profile, answers = [], drafts
         // settle it, and then the person answers for this job.
         const d = typeof drafts[q.id] === 'string' ? drafts[q.id] : null;
         const pick = d && (options.length ? options.find((o) => same(o, d)) : d);
-        if (pick) { value = pick; tag = 'new_writing'; } else open = ask('the person\'s note does not settle it for this job\'s place');
+        if (pick) [value, tag, src] = [pick, 'fact', 'work']; else open = ask('the person\'s note does not settle it for this job\'s place');
       } else if (FACT_KEYS.includes(kind)) {
         open = { id: q.id, label: q.label, why: 'no fact, earlier answer or checked draft', factKey: kind, ...(hasParts(q) ? { type: q.type, parts: q.parts || null } : {}) };
       } else if (kind === 'heard_about') {

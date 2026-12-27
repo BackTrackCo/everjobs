@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { checkDraft, isWork } from './sheet.mjs';
+import { checkDraft } from './sheet.mjs';
 import { fieldOf, labelKey } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { withLock } from './store.mjs';
@@ -65,11 +65,11 @@ export function approveWriting(job, profile, edits = {}, now = Date.now()) {
   return list.map((a) => addAnswer(a));
 }
 
-// A field the writer reads again loses the text approved for it, and a work field any answer: they rest on the old words or the old office.
+// A field the writer reads again loses the text approved for it: it rests on the old words or the old office.
 export function dropAnswers(job, ids) {
   const again = job.questions.filter((q) => ids.includes(q.id));
   const store = loadAnswers();
-  store.entries = store.entries.filter((e) => !(e.source === job.key && again.some((q) => (e.field ? e.field === q.id : e.q === questionKey(q)) && (e.how === 'approved' || isWork(job, q)))));
+  store.entries = store.entries.filter((e) => !(e.source === job.key && again.some((q) => (e.field ? e.field === q.id : e.q === questionKey(q)) && e.how === 'approved')));
   writeJsonAtomic(answersFile(), store);
   return store.entries;
 }
