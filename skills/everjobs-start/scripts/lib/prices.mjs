@@ -22,7 +22,8 @@ export const searchText = () => { const [lo, hi] = searchRange(); return lo === 
 // What the paid searches of the history cost, from the prices in graph.json (a tool id has its price key).
 const TOOL_PRICE = { 'exa-search': 'board_search', 'openwebninja-jsearch': 'job_postings', 'anyapi-x-search': 'job_posts_x', 'anyapi-linkedin-search-posts': 'job_posts_linkedin', 'anyapi-upwork-jobs': 'freelance_jobs' };
 export const toolCents = (tool) => price(TOOL_PRICE[tool] || 'board_search');
-export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(toolCents(e.tool)) : 0), 0) / 10;
+// A search that is paid by the posting records what it paid (`cents`).
+export const searchCostCents = (entries = []) => entries.reduce((n, e) => n + (e.paid ? tenths(Number.isFinite(e.cents) ? e.cents : toolCents(e.tool)) : 0), 0) / 10;
 export const contactsCents = () => price('people_search');
 export const contactsWithLookupCents = () => (tenths(price('people_search')) + tenths(price('company_lookup'))) / 10;
 
@@ -90,7 +91,11 @@ function costOf(profile, overlay, now, rounds, spanDays) {
   const { m, first, next } = planModel(profile, overlay, now);
   // A person who looks for freelance work also runs one or two Upwork searches a round (the one paid freelance source).
   const upwork = ['also', 'only'].includes(profile.freelance) ? m.upworkSearchesPerRound.value * price('freelance_jobs') : 0;
-  const searchesCents = first.searchCents + upwork + (rounds - 1) * (next.searchCents + upwork);
+  // The search of companies' own career sites is paid by the posting (a span of days carries that many days of new postings, at most the
+  // days that its rounds read) plus a small count in each round.
+  const site = graph().rows.tools['career-sites'];
+  const sites = 100 * (Math.min(spanDays, rounds * site.firstDays) * m.careerSites.postingsPerDay * site.rowUsd + rounds * m.careerSites.countsPerRound * site.countUsd);
+  const searchesCents = first.searchCents + upwork + sites + (rounds - 1) * (next.searchCents + upwork);
   const pagesCents = first.pageCents + (rounds - 1) * next.pageCents;
   const jobs = first.jobs + (rounds - 1) * next.jobs;
   const contactRule = ruleValue(overlay, 'contact_count');

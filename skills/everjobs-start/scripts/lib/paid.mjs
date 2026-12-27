@@ -8,16 +8,17 @@ import { loadState, updateState, withLock } from './store.mjs';
 import { loadOverlay } from './overlay.mjs';
 import { personalIn } from './personal.mjs';
 import { hostsOf } from './suppliers/rows.mjs';
+import { searchCareerSites } from './careersites.mjs';
 import { finishSearch, searchOf, startSearch } from './searchstate.mjs';
 
-// The paid searches of a round, called by catalog tool id through the router. The parent decides which searches run and how many; this
+// The paid searches of a round, called by catalog tool id through the router (but for the one that `careersites.mjs` pays itself). The parent decides which searches run and how many; this
 // file only checks each one (an allowed tool, a query with no personal data), runs the allowed ones one after the other under the
 // router lock, ingests what comes back, and says for each what happened. A `needs_approval` answer goes back to the parent and is never
 // sent again. Nothing here repeats a search by itself.
 const DAY = 86400000;
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 const ENTRY_KEYS = ['tool', 'input'];
-const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'days'];
+const INPUT_KEYS = ['query', 'host', 'remote', 'country', 'days', 'place'];
 const HOST_RE = /^[a-z0-9][a-z0-9.-]*(\/[^\s]*)?$/i;
 const foundOf = (obj) => (obj.results || obj.postings || obj.posts || []).length;
 export const TOOL_IDS = () => Object.keys(graph().rows.tools);
@@ -56,8 +57,15 @@ export function validatePaidFile(raw, personal = []) {
       else if (!/^[a-z]{2}$/i.test(String(f.country))) faults.push(`${at}.input.country is a two-letter country code`);
       else country = String(f.country).toLowerCase();
     }
+    let place = null;
+    if (f.place !== undefined) {
+      if (t.via !== 'pay') faults.push(`${at}.input.place only goes with career-sites`);
+      else if (!isStr(f.place) || f.place.length > 120) faults.push(`${at}.input.place is one city or country written in full, such as "United States"`);
+      else if (personalIn(f.place, personal)) faults.push(`${at}.input.place holds the person's ${personalIn(f.place, personal)}: a place is a city or a country`);
+      else place = f.place.replace(/\s+/g, ' ').trim();
+    }
     if (f.days !== undefined && !(Number.isInteger(f.days) && f.days >= 1)) faults.push(`${at}.input.days is a whole number of days, 1 or more`);
-    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, days: f.days || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
+    entries.push({ tool: e.tool, query, hosts, remote: f.remote === true, country, ...(place ? { place } : {}), days: f.days || t.firstDays || graph().rows.firstSinceDays, daysGiven: Number.isInteger(f.days) });
   }
   return faults.length ? { faults } : { entries };
 }
@@ -68,9 +76,9 @@ const needOf = (e, now, searchId) => {
   return { kind, tool: e.tool, text: null, searchId, windowDays: e.days, fields: { query: e.query, hosts: e.hosts, remote: e.remote, country: e.country, days: e.days, since }, query: { role: e.query, place: '', remote: e.remote, since } };
 };
 // The same search again (the same tool, query and hosts) reads only what is new: its look-back starts at its last good run, one day at least.
-const sigOf = (tool, query, hosts = [], remote = false, country = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null]);
+const sigOf = (tool, query, hosts = [], remote = false, country = null, place = null) => JSON.stringify([tool, String(query).toLowerCase(), [...hosts].sort(), remote === true, country || null, ...(place ? [place.toLowerCase()] : [])]);
 function lookBack(state, e, now) {
-  if (e.daysGiven) return e.days;
+  if (e.daysGiven || graph().rows.tools[e.tool].via === 'pay') return e.days; // the paid-by-posting search keeps its own window, to the hour
   const want = sigOf(e.tool, e.query, e.hosts, e.remote, e.country);
   const last = searchOf(state).history.filter((h) => h.kind === 'paid' && ['ok', 'empty'].includes(h.status) && sigOf(h.input.tool, h.input.query, [].concat(h.input.host || []), h.input.remote, h.input.country) === want).map((h) => Date.parse(h.at)).sort().pop();
   return last ? Math.max(1, Math.ceil((now - last) / DAY) + 1) : e.days; // from one day before the last good run, so a daily repeat does not send "today"
@@ -106,7 +114,7 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
   for (const p of (loadState().routed.pendingIngest || []).filter((x) => x.searchId)) {
     try {
       const out = await ingest({ obj: p.ingest, state: loadState(), profile, overlay: loadOverlay(), fetch, now, noClock: true, foundBy: p.searchId, windowDays: p.windowDays });
-      updateState((s) => finishSearch(s, p.searchId, { status: 'ok', found: foundOf(p.ingest), new: out.added, posts: out.posts }));
+      updateState((s) => finishSearch(s, p.searchId, { status: 'ok', found: foundOf(p.ingest), new: out.added, posts: out.posts, ...(Number.isFinite(p.cents) ? { paid: true, cents: p.cents } : {}) }));
       done.push({ search: p.searchId, status: 'recovered' });
     } catch (e) {
       updateState((s) => finishSearch(s, p.searchId, { status: 'ingest_failed', reason: String(e.message).slice(0, 200) }));
@@ -118,25 +126,25 @@ export async function recoverPaid({ profile, fetch, now = Date.now() }) {
 }
 
 // What `J search paid` prints for each entry: the status fields, and counts in place of the lists of keys and refused postings.
-export const printedResults = (results) => results.map(({ keys, knownKeys, refused, ...r }) => ({ ...r, ...(keys ? { kept: keys.length } : {}), ...(knownKeys && knownKeys.length ? { known: knownKeys.length } : {}), ...(refused && refused.length ? { refused: refused.length } : {}) }));
+export const printedResults = (results) => results.map(({ keys, knownKeys, refused, extra: { pending, ...extra } = {}, ...r }) => ({ ...r, ...extra, ...(keys ? { kept: keys.length } : {}), ...(knownKeys && knownKeys.length ? { known: knownKeys.length } : {}), ...(refused && refused.length ? { refused: refused.length } : {}) }));
 
 // Runs checked entries. Returns one result for each entry: {index, tool, status, search, found, new, keys, posts, cost, reason}.
 // status: ok | empty | needs_approval | not_run (nothing was paid) | held (a payment was sent and the run failed)
 // The router lock covers the payments only. The ingest (which probes boards) runs after the lock is released, so a second subagent's
 // paid search is not kept waiting for it.
-export async function runPaid({ entries: given, profile, fetch, client = new RouterClient(), now = Date.now(), lock, update = updateState }) {
+export async function runPaid({ entries: given, profile, fetch, client = new RouterClient(), now = Date.now(), lock, update = updateState, pay }) {
   const entries = given.map((e) => ({ ...e, days: lookBack(loadState(), e, now) }));
   const results = entries.map((e, i) => ({ index: i, tool: e.tool }));
   const sigs = [];
   const needs = entries.map((e, i) => {
-    sigs[i] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country);
-    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), days: e.days }, tool: e.tool, now }));
+    sigs[i] = sigOf(e.tool, e.query, e.hosts, e.remote, e.country, e.place);
+    const id = updateState((s) => startSearch(s, { kind: 'paid', input: { tool: e.tool, query: e.query, ...(e.hosts.length ? { host: e.hosts } : {}), ...(e.remote ? { remote: true } : {}), ...(e.country ? { country: e.country } : {}), ...(e.place ? { place: e.place } : {}), days: e.days }, tool: e.tool, now }));
     results[i].search = id;
     return { ...needOf(e, now, id), index: i };
   });
   const settle = (i, patch) => {
     Object.assign(results[i], patch);
-    updateState((s) => finishSearch(s, results[i].search, { status: patch.status, found: patch.found || 0, new: patch.new || 0, ...(patch.posts ? { posts: patch.posts } : {}), paid: patch.paid === true, ...(patch.reason ? { reason: String(patch.reason).slice(0, 200) } : {}) }));
+    updateState((s) => finishSearch(s, results[i].search, { status: patch.status, found: patch.found || 0, new: patch.new || 0, ...(patch.posts ? { posts: patch.posts } : {}), paid: patch.paid === true, ...(patch.reason ? { reason: String(patch.reason).slice(0, 200) } : {}), ...results[i].extra }));
   };
   // One payment at a time. Each answer is ingested right after its own payment and before the next payment of the file, with the router
   // lock released (the lock covers the payment only), so an answer that is not saved to disk (the seller's terms) never waits in memory.
@@ -163,8 +171,24 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     clearHeld(sigs[i]);
     settle(i, { status: 'ok', found: foundOf(r.ingest), new: out.added, keys: out.keys || [], knownKeys: out.knownKeys || [], posts: out.posts, paid: true, cost: r.cost || null, ...(out.held && out.held.length ? { held: out.held } : {}), ...(out.refused && out.refused.length ? { refused: out.refused } : {}) });
   };
+  // The search that is paid by the posting: it needs no router, and a person's approval that stops the file does not concern it.
+  const runByPosting = async (need, e) => {
+    const i = need.index;
+    let mark = null;
+    const onKept = (ingest, cents) => { const before = mark; mark = { ...markOf(need, { ingest }), cents }; keepMark(mark, update); if (before && before.at !== mark.at) dropMark(before); };
+    const history = searchOf(loadState()).history.filter((h) => h.id !== need.searchId);
+    let r;
+    try { r = await searchCareerSites(e, { history, now, days: e.days, daysGiven: e.daysGiven, keepDays: profile.windowDays || 14, run: pay, lock, onKept }); } catch (err) { r = { ok: false, sent: false, reason: `not run: ${err.message}`, extra: {} }; }
+    results[i].extra = r.extra;
+    const cost = r.extra.cents ? `${r.extra.cents}¢` : null;
+    if (r.ok) return ingestOne(need, { ingest: r.ingest, cost, empty: false }, mark);
+    if (!r.sent) return settle(i, { status: 'not_run', paid: Boolean(r.extra.cents), reason: r.reason });
+    heldLine(need.searchId, sigs[i], 'payment', r.reason);
+    return settle(i, { status: 'held', paid: true, reason: r.reason });
+  };
   for (const need of needs) {
     const i = need.index;
+    if (graph().rows.tools[need.tool].via === 'pay') { await runByPosting(need, entries[i]); continue; }
     if (stopped) { settle(i, { status: 'not_run', reason: 'an earlier search of this file needs the person\'s approval; not sent' }); continue; }
     if (paid404.has(need.kind)) { settle(i, { status: 'not_run', reason: `${need.kind} already answered 404 in this file; not sent` }); continue; }
     // the mark of a saved answer is kept the moment the answer arrives, before the router process closes

@@ -215,7 +215,8 @@
       "openwebninja-jsearch": {"kind": "job_postings", "fixed": {"num_pages": 20}, "maxQuery": 300},
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
       "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
-      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100}
+      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100},
+      "career-sites": {"kind": "job_postings", "via": "pay", "url": "https://x402.orthogonal.com/fantastic-jobs/v1/active-ats", "countUsd": 0.002, "rowUsd": 0.0075, "maxRows": 1000, "maxQuery": 400, "firstDays": 7, "sourceNames": {"lever": "lever.co"}, "remoteValues": "Remote OK,Remote Solely"}
     },
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
@@ -324,6 +325,11 @@
       "allJobsPerDay": {
         "value": 20,
         "basis": "assumed: new fit jobs a day when no number caps the search"
+      },
+      "careerSites": {
+        "postingsPerDay": 4,
+        "countsPerRound": 2,
+        "basis": "measured 2026-12-27 for six invented profiles: 162 postings indexed in the week before, about 4 a day each, in a holiday week"
       },
       "upworkSearchesPerRound": {
         "value": 2,

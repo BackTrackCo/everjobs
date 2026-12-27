@@ -122,7 +122,7 @@ const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.strin
 const inputText = (h) => {
   const i = h.input || {};
   if (h.kind === 'sweep') return short({ ...(i.only ? { only: i.only } : {}), title: (i.words || {}).title, place: (i.words || {}).place, remote: (i.words || {}).remote });
-  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
+  if (h.kind === 'paid') return short(`${i.tool}: ${i.query}${i.place ? ` in ${i.place}` : ''}${i.remote && i.place ? ' (remote)' : ''}${i.host ? ` @ ${[].concat(i.host).join(',')}` : ''}${i.country ? ` (${i.country})` : ''}`);
   if (h.kind === 'web') return short(i.slice || '');
   if (h.kind === 'hn') return short(i.words || []);
   return short(i);
@@ -135,6 +135,8 @@ function compactHistory(state, entries, freq) {
     const key = `${h.kind}|${JSON.stringify(h.input)}|${per}`; // the full input: two searches with the same short text stay two lines
     const c = countsBy(state, h.id);
     const line = out.get(key) || { id: h.id, kind: h.kind, input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, waiting: 0 };
+    if (Number.isInteger(h.left)) line.left = h.left;
+    if (h.systems) line.systems = Object.fromEntries(Object.entries(h.systems).reduce((m, [k, n]) => m.set(k, (m.get(k) || 0) + n), new Map(Object.entries(line.systems || {}))));
     line.id = h.id; line.ids.push(h.id); line.at = h.at; line.runs++; line.found += h.found || 0; line.new += h.new || 0; line.posts += h.posts || 0;
     for (const k of ['fit', 'possible', 'waiting', 'fromPosts']) line[k] += c[k];
     if (h.status) line.status = h.status;
@@ -159,7 +161,7 @@ export function searchFacts(state, profile, overlay, now) {
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
     need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait' },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
-    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
+    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.entries(tools).map(([id, t]) => [id, t.via === 'pay' ? `${t.rowUsd * 100}¢ a posting and ${t.countUsd * 100}¢ to count them` : `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,

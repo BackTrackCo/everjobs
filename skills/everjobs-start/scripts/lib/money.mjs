@@ -285,7 +285,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
-    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
+    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed, other job boards and more company career sites, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
     { label: 'Hiring managers', description: `Someone to write to at your ${graph().contacts.recommended} best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. It gets your whole note about the search with every form. ${month('writing')}` },
   ];

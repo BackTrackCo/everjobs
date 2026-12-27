@@ -234,7 +234,7 @@ test('the runway ask: under 14 days, once while low, in an attended turn only, a
   const ask = (state, attended = true) => money.runwayAsk(state, profile, empty, NOW, { attended });
   const a = ask(s);
   assert.equal(a.kind, 'runway');
-  assert.match(a.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
+  assert.match(a.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$7 once/);
   assert.equal(ask(s, false), null, 'never in a woken turn');
   s.money = money.recordAnswer(s, 'no', NOW, 'runway');
   assert.equal(ask(s), null, 'once');
@@ -508,8 +508,8 @@ test('the runway ask rides on J tenjin when Tenjin is ready and the balance runs
   const r = J('tenjin');
   assert.equal(r.json.status, 'ready');
   assert.equal(r.json.kind, 'runway');
-  assert.match(r.json.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$5 once/);
-  assert.equal(r.json.install.command, 'tenjin fund 5');
+  assert.match(r.json.question.questions[0].question, /\$0\.05.*Job Search alone.*\d+ more days?\. Add \$7 once/);
+  assert.equal(r.json.install.command, 'tenjin fund 7');
   stubTenjin(50);
   assert.equal(J('tenjin').json.kind, undefined, 'a long runway asks nothing');
   fs.rmSync(path.join(home, '.local', 'bin', 'tenjin'), { force: true });
@@ -734,7 +734,7 @@ test('fundAmount: 3 months of the picked features rounded up to a whole dollar, 
   const picks = [[], ['sources'], ['contacts'], ['writing'], ['sources', 'contacts'], ['sources', 'writing'], ['contacts', 'writing'], FEATURE_LIST];
   for (const list of picks) assert.equal(money.fundAmount(p, empty, list, NOW), want(list), list.join(','));
   // Sources and hiring managers each fit under the floor. Writing includes the current brief.
-  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 5, 5, 21, 5, 24, 23, 27]);
+  assert.deepEqual(picks.map((l) => money.fundAmount(p, empty, l, NOW)), [5, 7, 5, 21, 8, 27, 23, 30]);
   assert.equal(money.fundAmount(p, empty, ['writing'], NOW), Math.ceil((3 * months(['writing']).writing) / 100), 'whole dollars, rounded up: never a chip');
   // the floor: a small plan (a weekly interval with one position) is still $5, and a larger one is above it
   const small = { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }] };
@@ -1286,19 +1286,19 @@ test('a ready person who picks features gets no install, the limit ask when the 
   assert.equal(store.loadState().money.budget, undefined, 'no budget of its own for a ready Tenjin');
 });
 
-test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $0.75 left', () => {
-  dailyOwn(['sources'], { balance: 75 });
-  limitStub(500, 1, 0.75);
+test('stopped weekly contacts leave the recurring estimates: the month drops, and no top-up is asked with $1.00 left', () => {
+  dailyOwn(['sources'], { balance: 100 });
+  limitStub(500, 1, 1);
   const on = J('contacts', 'on').json;
   assert.ok(on.cost.to > on.cost.from, 'weekly contacts add their month');
   const withContacts = money.runningMonth(store.loadState(), { frequency: 'daily' }, ovl.loadOverlay(), Date.now());
   const stop = J('contacts', 'count', '0').json;
   assert.ok(stop.cost && stop.cost.to < stop.cost.from, 'the month goes down when the count goes to 0');
-  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$1\.44 to about \$1\.04 a month for what is running\.$/);
+  assert.match(stop.cost.line, /^With this change Tenjin's cost goes from about \$2\.46 to about \$2\.06 a month for what is running\.$/);
   assert.equal(stop.moneyAsk, undefined, 'a lower month asks nothing');
   const s = store.loadState();
   assert.deepEqual(money.runningFeatures(s), ['sources']);
-  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 104);
+  assert.equal(Math.round(money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now())), 206);
   assert.ok(withContacts > money.runningMonth(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now()));
   assert.equal(money.runwayAsk(s, { frequency: 'daily' }, ovl.loadOverlay(), Date.now(), { attended: true }), null, 'no $5 top-up');
   assert.equal(J('tenjin').json.kind, undefined);
@@ -1398,7 +1398,7 @@ test('a ready Tenjin whose balance lasts a month is covered below the target; un
   assert.match(full.amountLine, /^Your Tenjin balance is \$9\.00\. For Job Search alone at about \$\d+\.\d\d a month, that lasts about /);
   assert.equal(a.amount, 0, 'a covered balance adds nothing');
   assert.equal(info('ready', 900, []).amountLine, 'Your Tenjin balance is $9.00.', 'with no picked feature there is no month to say');
-  for (const cents of [0, 100]) { const r = info('ready', cents); assert.equal(r.amount, 5); assert.equal(r.command, 'tenjin fund 5'); }
+  for (const [cents, add] of [[0, 8], [100, 7]]) { const r = info('ready', cents); assert.equal(r.amount, add); assert.equal(r.command, `tenjin fund ${add}`); }
 });
 
 test('the runway ask names the balance and asks for the difference', () => {

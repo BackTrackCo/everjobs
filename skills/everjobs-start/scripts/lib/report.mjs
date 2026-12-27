@@ -190,6 +190,12 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const since = periodStart(now, frequencyOf(profile || {}));
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
+    // Postings that a spending limit left, or that got too old to buy: said, never dropped without a word. The latest entry of each search holds its count.
+    const latest = [...new Map(paid.filter((h) => h.rows !== undefined).map((h) => [JSON.stringify(h.input && [h.input.query, h.input.place, h.input.remote]), h])).values()];
+    const unbought = latest.reduce((n, h) => n + (h.left || 0), 0);
+    if (unbought) L.push(`A spending limit left ${unbought} posting${unbought === 1 ? '' : 's'} of the company career site search unbought. The next run of that search buys them.`);
+    const old = paid.reduce((n, h) => n + (h.expired || 0), 0);
+    if (old) L.push(`${old} posting${old === 1 ? '' : 's'} of the company career site search got too old to buy.`);
   }
   const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
