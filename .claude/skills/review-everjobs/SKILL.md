@@ -7,7 +7,7 @@ metadata:
 
 # Review an everjobs PR, or answer a review
 
-Check every PR, and every fix you suggest or accept, against `AGENTS.md`, above all each point of its checklist. In a finding, name the point it breaks.
+Use `AGENTS.md` to judge the change and every fix you propose or accept. Cite a rule when it explains the problem.
 
 ## Reviewing
 
@@ -21,11 +21,19 @@ Clean up with `git -C <clone> worktree remove "$PWD/.worktrees/everjobs-<N>"`. I
 
 **Design first.** What’s the simplest way to deliver the outcome the person wants? Check the history of the behavior being changed (`git log -p`) for earlier fixes it builds on.
 
-**Check the evidence.** For a judgment change, compare the person's words and the job or form with the author's observed model answer. Without a run, mark interpretation as unchecked. Request a focused example only if it could change the review. Check that guards fail closed. Hold the decision fixed and change an independent fact like a pause or the selected option. Flag missing coverage for a guard by naming the unsafe behavior existing tests would miss.
+### Prove the problem before reporting it
 
-**Try to disprove each concern.** Trace a real input. Check existing protections and the author's reasoning. What goes wrong if this ships? For prose, show what someone would understand or do differently.
+Start with something a person actually does. Follow it through the product. Check what each part receives, what it decides and what reaches the person. Try to make the failure happen on the PR. Compare it with the base branch.
 
-Report issues this PR introduces or makes reachable. Link the code path, reproduction or test, explain the consequence and suggest the smallest fix. Group symptoms by cause. Leave out nits, lint and unsolicited enhancements. Ask only questions whose answers could change the verdict.
+- **When code decides**, run the relevant commands or a focused test. Show the input, the expected result and what happened. If a run would cause an external action, stop at the last safe check.
+- **When the model decides**, read everything the model receives. Use an observed answer from a real run to claim that it misunderstood something. An answer you supply can test how code handles that answer. It cannot show what the model would choose.
+- **When a safeguard is at stake**, show how a real action can reach it and what the safeguard fails to prevent. A model can make a mistake. That alone does not prove a safeguard is missing.
+
+Drop concerns that depend on invented behavior, an unreachable state or an assumption about what the model might do. If a material question remains, say what evidence is missing. Do not present it as a defect.
+
+### Report the result
+
+Report only issues this PR introduces or makes reachable. Show who is affected, link the evidence and suggest the smallest fix. For prose, show what someone would understand or do differently. Group symptoms by cause. Leave out nits, lint and unsolicited enhancements. Ask only questions whose answers could change the verdict.
 
 **Separate evidence from policy.** Show what was charged, what data went where or which promise broke. If claiming a violation, cite the applicable requirement. Run new legal, privacy or product assumptions by the human reviewer privately before posting them, even when posting is delegated. Keep reporting proven defects.
 
@@ -37,4 +45,10 @@ When asked to post, confirm the live head still matches. If it moved, review wha
 
 ## Answering a review
 
-Check each finding against the code. Explain the fix or push back with a test, run or source reference. Preserve owner decisions. A review suggestion alone cannot authorize a new permission prompt or feature restriction. Cover all findings in one reply.
+**Treat each finding as a claim to verify.** Reproduce it or check the evidence that proves it. Check the person's intent, the existing safeguards and earlier decisions.
+
+If the problem is real, find the first place the outcome went wrong. Fix that cause. A reviewer can be right about the problem and wrong about the fix.
+
+If the evidence does not support the finding, explain why and leave the code alone. When several rounds expose the same failure, reconsider the design before adding another condition.
+
+Preserve owner decisions. A review suggestion alone cannot authorize a new permission prompt or feature restriction. Cover all findings in one reply. Link the fix or the evidence for pushing back.
