@@ -4,11 +4,11 @@
 
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
-- With no saved number, a round takes up to 5 jobs, and hiring managers start at the 5 best jobs each week (not 8). A saved number stays. Applications still go in sets of 8.
+- With no saved number, you get up to 5 jobs a day, and hiring managers start at the 5 best jobs each week (not 8). A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
-- A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
-- No watcher runs in the background any more. After each round one scheduled task of Claude Code is set for the next time something is due, and you are told when. It runs only while the session is open.
-- The time of the next search and the number of jobs a round brings are chosen by Claude inside what you said, not by a fixed schedule. A number you saved is the most for each day, or for each week when you search less often than daily. Without other words from you, there is at least one search each day. The number of subagents at once can change for a round.
+- A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place on later days, so new forms keep being prepared, and sending automatically keeps going until your number is sent.
+- No watcher runs in the background any more. When the work is done, one scheduled task of Claude Code is set for the next time something is due, and you are told when. It runs only while the session is open.
+- The time of the next search and the number of new jobs it brings are chosen by Claude inside what you said, not by a fixed schedule. A number you saved is the most for each day, or for each week when you search less often than daily. Without other words from you, there is at least one search each day. The number of subagents at once can change from one search to the next.
 - The setup no longer asks how often to search or how many jobs to bring: say it in your own words, or nothing. A saved interval and count are written into your note once, as one sentence. You can also say how much of your Claude usage may be used.
 - A hiring post is no longer dropped for its words: "my DMs are open" or "for hire" in a real job offer hid it from you. One post missed in a review no longer sends the whole batch back.
 - A form that shows an error after submit is reported as not sent and held, also through later rebuilds, and a required question the page names is asked. Only a clear success page counts as submitted.
@@ -36,4 +36,4 @@ First release of Job Search.
 - Track applications and opt in to company event updates.
 - Write emails that greet by name only when the post or your record gives it and sign with your first name. The writer reads the whole post, follows a guide to sounding less like AI with default rules you can remove, and can match the style of a writing sample you give it.
 
-The search sources, the search rounds and the contact rules build on [vraspar/find-jobs](https://github.com/vraspar/find-jobs).
+The search sources, the search steps and the contact rules build on [vraspar/find-jobs](https://github.com/vraspar/find-jobs).

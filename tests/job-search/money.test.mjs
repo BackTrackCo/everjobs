@@ -968,7 +968,7 @@ test('a per-call limit below what a writer round needs is named in the same ask,
   limitStub(need + 5, 0.1);
   const t = J('tenjin').json;
   assert.equal(t.kind, 'limit');
-  assert.match(t.question.questions[0].question, /^Your limit for one call is \$0\.1 and a writer round needs about \$1\. Raise the limit for one call\?$/);
+  assert.match(t.question.questions[0].question, /^Your limit for one call is \$0\.1 and a writing call needs about \$1\. Raise the limit for one call\?$/);
   assert.deepEqual(t.install.commands, ['tenjin config set maxAutoSpend 1']);
   // both low: one question, two commands
   limitStub(1, 0.1);

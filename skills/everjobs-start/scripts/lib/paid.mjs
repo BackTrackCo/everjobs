@@ -179,6 +179,6 @@ export async function runPaid({ entries: given, profile, fetch, client = new Rou
     settle(i, { status: 'held', paid: true, reason: `${r.status}: ${r.reason}` });
   }
   // an entry that no answer reached (it cannot happen unless the round ended early) is not run
-  for (const r of results) if (!r.status) settle(r.index, { status: 'not_run', reason: 'the round ended before this search' });
+  for (const r of results) if (!r.status) settle(r.index, { status: 'not_run', reason: 'the run ended before this search' });
   return results;
 }

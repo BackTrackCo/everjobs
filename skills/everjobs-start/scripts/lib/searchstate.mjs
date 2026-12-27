@@ -2,7 +2,7 @@ import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
 import { personLimit, underFloor } from './apply.mjs';
 import { dayStart, localTime } from './schedule.mjs';
-import { roundTake } from './round.mjs';
+import { roundsOf, roundTake, takenToday } from './round.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
 import { awaitsKeep } from './store.mjs';
@@ -136,13 +136,13 @@ export function searchFacts(state, profile, overlay, now) {
   const tools = graph().rows.tools;
   const recent = compactHistory(state, entries.filter((h) => now - Date.parse(h.at) <= 30 * 86400000));
   const sources = (by) => ({ ...countsBy(state, by), found: jobs.filter((j) => j.foundBy === by).length });
-  const take = roundTake(state, overlay, now);
+  const take = (roundsOf(state).findLast((r) => r.take !== undefined) || {}).take ?? roundTake(state, overlay, now).number;
   return {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
     // for each company with 2 or more, the forms sent there in the last 90 days
     sentByCompany: sentByCompany(jobs, now),
-    pace: { ...savedPace(state, profile, overlay, now), lastRoundTake: Number.isFinite(take.number) ? take.number : 'all', fitWaiting: fitWaiting(state, profile) },
+    pace: { ...savedPace(state, profile, overlay, now), lastRoundTake: Number.isFinite(take) ? take : 'all', takenToday: takenToday(state, now), fitWaiting: fitWaiting(state, profile) },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
     paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentToday: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= today).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= today)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
     free: { boards: se.boards.length, boardsReadAt: se.boards.map((b) => b.lastRead).filter(Boolean).sort().at(-1) || null, boardsReadToday: se.boards.filter((b) => Date.parse(b.lastRead) >= today).length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
@@ -153,7 +153,7 @@ export function searchFacts(state, profile, overlay, now) {
 }
 
 // What the model reads to choose the time of the next search (`J work`, `wake.facts`): the note, the time now, what the person saved,
-// the last rounds (how long each took, what it found new and fitting), what still waits and what went out today, and the times it
+// the last rounds (how long each took, what it found new and fitting), what still waits, what today's searches took and what went out today, and the times it
 // chose before with their reasons.
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export function scheduleFacts(state, profile, overlay, now) {
@@ -180,6 +180,7 @@ export function scheduleFacts(state, profile, overlay, now) {
     pace: savedPace(state, profile, overlay, now),
     rounds,
     waiting: { toRead: awaitingCheck(state), fitToApply: fitWaiting(state, profile) },
+    takenToday: takenToday(state, now),
     sentToday: jobs.filter((j) => j.status === 'submitted' && Date.parse(j.statusAt) >= dayStart(now)).length,
     chosen: se.chosen || [],
   };

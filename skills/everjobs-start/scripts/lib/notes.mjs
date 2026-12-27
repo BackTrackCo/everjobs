@@ -47,15 +47,15 @@ export const NOTES = [
     `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
   { id: 11, lines: [
-    'With no saved job count, a round brings the 5 jobs that fit best, also the first one. A number you saved, or your choice of no limit, stays in place.',
+    'With no saved job count, I bring you the 5 jobs that fit best each day, also on the first day. A number you saved, or your choice of no limit, stays in place.',
     'Hiring managers start at your 5 best jobs each week. If you saw 8 before, that default is 5 again. A weekly number that is already saved stays, also an 8 I saved for you as the default. Tell me the number you want to change it.',
     'I still apply in sets of 8, best first.',
   ] },
   { id: 12, lines: [
-    'I no longer keep a watcher running in the background. After each round I set one scheduled task in Claude Code for the next time something is due, and I tell you when that is. It runs only while this session is open, and you can ask me to list or cancel it.',
+    'I no longer keep a watcher running in the background. When my work is done, I set one scheduled task in Claude Code for the next time something is due, and I tell you when that is. It runs only while this session is open, and you can ask me to list or cancel it.',
   ] },
   { id: 13, lines: [
-    'I now choose when to search next and how many jobs a round brings, inside what you told me. A number you saved is now the most for each day, or for each week when you search less often than daily. Without other words from you, I search at least once a day. Tell me when you want to search, how many jobs you want, or ask me to pause.',
+    'I now choose when to search next and how many new jobs to bring you, inside what you told me. A number you saved is now the most for each day, or for each week when you search less often than daily. Without other words from you, I search at least once a day. Tell me when you want to search, how many jobs you want, or ask me to pause.',
   ] },
   { id: 14, lines: [
     'How often I search and how many jobs I bring are no longer settings. Say what you want in your own words, also how much of your Claude usage I may use.',

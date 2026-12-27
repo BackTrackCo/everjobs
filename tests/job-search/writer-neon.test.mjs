@@ -63,7 +63,7 @@ test('the main session gets only the path of the Opus prompt, and the file has e
 test('writing off, or Tenjin not ready: J write-prompt --round prints today\'s Opus call, and an unready paid writer says why', async () => {
   const j = await fresh('ready', []);
   const off = J('write-prompt', '--round').json;
-  assert.deepEqual([off.writer, off.model, off.description], ['opus', 'opus', 'One writer call for the round']);
+  assert.deepEqual([off.writer, off.model, off.description], ['opus', 'opus', 'One writer call']);
   assert.match(writerReads(off), /"map": ?\[/);
   assert.equal(off.parts, undefined);
   assert.equal(off.fallback, undefined);
@@ -368,7 +368,7 @@ test('each result command records the writer, the spend and the fallback like th
   assert.equal(J('leads', 'save', '--result', file, '--writer', 'opus', '--fallback', 'payment').code, 0);
   s = store.loadState();
   assert.deepEqual([s.writing.rounds.at(-1).writer, s.writing.rounds.at(-1).fallback], ['opus', 'payment']);
-  assert.match(money.writingLines(s).join(' '), /Opus wrote this round's answers, because the Tenjin balance ran out\./);
+  assert.match(money.writingLines(s).join(' '), /Opus wrote these answers, because the Tenjin balance ran out\./);
   const text = path.join(home, 'ref.txt');
   fs.writeFileSync(text, 'Hi Pat Placeholder, would you be willing to refer me for the engineering role at Acme Placeholder? Thank you.');
   assert.equal(J('referral', 'draft-save', 'acme placeholder', '--text', text, '--writer', 'neon', '--spent', '190000').code, 0);

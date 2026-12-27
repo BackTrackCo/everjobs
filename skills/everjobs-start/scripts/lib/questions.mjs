@@ -219,7 +219,7 @@ export function contactsCountQuestion() {
   return { questions: [q('Contacts', 'For how many jobs should I find someone to write to?', [
     { label: `${graph().contacts.recommended} jobs (Recommended)`, description: `The ${graph().contacts.recommended} best-fitting jobs each week. ${cost}` },
     { label: `${graph().contacts.larger} jobs`, description: `The ${graph().contacts.larger} best-fitting jobs each week, about twice the work and router price. ${cost}` },
-    { label: 'Every job that passed review', description: `One round of contacts per job that passed review, the most work. ${cost}` },
+    { label: 'Every job that passed review', description: `Contacts for each job that passed review, the most work. ${cost}` },
   ])] };
 }
 
@@ -351,7 +351,7 @@ export function emailBatchQuestion(all, group = null) {
 export function emailModeQuestion() {
   return { questions: [q('Email', 'How should intro emails to published addresses go out?', [
     { label: 'Ask me each batch (Recommended)', description: 'You see each batch of drafts and tick the ones to send.' },
-    { label: 'Send without asking, within my rules', description: 'Sends in the round with no yes, only to published addresses, once per address; revoke any time.' },
+    { label: 'Send without asking, within my rules', description: 'Sends with no yes, only to published addresses, once per address; revoke any time.' },
   ])] };
 }
 

@@ -72,7 +72,7 @@ export async function withRouterLock(fn, { lockFile = path.join(ensureDir(rootDi
         } catch {}
         continue;
       }
-      if (Date.now() >= deadline) throw new RouterError('router_busy', 'another Tenjin router round is still running');
+      if (Date.now() >= deadline) throw new RouterError('router_busy', 'another Tenjin router run is still going');
       await new Promise((r) => setTimeout(r, pollMs));
     }
   }
@@ -423,7 +423,7 @@ export async function runRound(needs, { client = new RouterClient(), save, onRes
         for (const need of needs) {
           let r;
           if (SEARCH_KINDS.has(need.kind) && paid404Kinds.has(need.kind)) {
-            r = { ...held(need, 'paid_404', `${need.kind} already answered 404 in this round; not sent`), unpaid: true, prePay: true };
+            r = { ...held(need, 'paid_404', `${need.kind} already answered 404 in this run; not sent`), unpaid: true, prePay: true };
           } else {
             r = await runNeed(client, need, { save });
             if (SEARCH_KINDS.has(need.kind) && isPaid404(r)) paid404Kinds.add(need.kind);

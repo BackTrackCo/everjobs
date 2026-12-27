@@ -40,13 +40,13 @@ function introNote(intro, handle, email, published) {
   return `Intro to copy (${intro.channel}${intro.subject ? `, subject: ${intro.subject}` : ''}), you send it yourself: ${text}`;
 }
 
-// A rule's value in words. The object form of period_max reads "100 now, then 10 each round".
+// A rule's value in words. The object form of period_max reads "100 now, then 10 each search".
 export function ruleText(r) {
   const v = r.value;
   if (v === null || v === undefined) return r.effect;
   if (r.effect === 'period_max' && typeof v === 'object') {
     const each = v.perRound !== undefined ? v.perRound : v.perDay;
-    const day = each === 'none' || each === undefined || each === null ? 'no limit for each round' : `${each} ${v.per ? `a ${v.per}` : 'each round'}`;
+    const day = each === 'none' || each === undefined || each === null ? 'no limit for each search' : `${each} ${v.per ? `a ${v.per}` : 'each search'}`;
     return `${r.effect}: ${Number.isInteger(v.catchUp) ? `${v.catchUp} now, then ${day}` : day}`;
   }
   return `${r.effect} ${typeof v === 'object' ? JSON.stringify(v) : v}`;
@@ -150,7 +150,7 @@ const mailLine = (state, n) => (emailConsentCurrent(state)
 const loopLine = (state, profile, now) => {
   if (alarmSet(state.wake, now)) return state.wake.next === 'none' ? `Loop: no next check is planned (${state.wake.why}).` : `Loop: next check ${state.wake.next.replace('T', ' ')}, while this session is open.`;
   if (!(state.start && state.start.modeAt) && !(profile && profile.applyMode)) return 'Loop: not running yet (setup is not complete; run J ask plan and J start record).';
-  return 'Loop: no alarm is set (end the round with J wake, or run manual rounds / set up a schedule).';
+  return 'Loop: no alarm is set (set it with J wake, or search by hand / set up a schedule).';
 };
 
 // Under a sheet that waits for a yes: its new written answers, and each box the same yes ticks (an attestation, "the information is
