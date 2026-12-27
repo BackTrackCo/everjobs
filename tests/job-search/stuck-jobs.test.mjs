@@ -26,7 +26,7 @@ function openJob(n, company, label, extra = {}) {
 }
 
 test('our own question wording never names the free-text option', () => {
-  const ours = [qs.startQuestions(), ...['mode', 'frequency', 'positions', 'where'].map((p) => qs.planPartQuestion(p, { chromeOff: false, rc: 'unknown', pushSent: false, settings: {} })), qs.emailModeQuestion(), qs.appliedQuestion(mkJob())].filter(Boolean);
+  const ours = [qs.startQuestions(), ...['mode', 'frequency', 'positions', 'where'].map((p) => qs.planPartQuestion(p, { chromeOff: false })), qs.emailModeQuestion(), qs.appliedQuestion(mkJob())].filter(Boolean);
   for (const p of ours) for (const x of p.questions) {
     assert.ok(!qs.NAMES_OTHER.test(x.question), x.question);
     for (const o of x.options) assert.ok(!qs.NAMES_OTHER.test(`${o.label} ${o.description}`), o.label);
