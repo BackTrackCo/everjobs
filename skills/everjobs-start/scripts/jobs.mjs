@@ -839,9 +839,6 @@ const commands = {
     updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
-  async help([name]) {
-    return out(name && USAGE[name] ? { [name]: USAGE[name] } : { usage: USAGE });
-  },
   async work(_, flags) {
     const now = Date.now();
     const cur = loadState();
@@ -3142,8 +3139,7 @@ const FREE_TEXT_FLAGS = ['--words', '--from-choice', '--text'];
 const helpRequested = (argv) => argv.some((a, i) => a === '--help' || (a === '-h' && !FREE_TEXT_FLAGS.includes(argv[i - 1])));
 function printUsage(argv) {
   const name = argv[0] === 'help' ? argv[1] : argv[0];
-  const cmdName = name && !name.startsWith('-') ? name : undefined;
-  process.stdout.write(`${JSON.stringify(cmdName && USAGE[cmdName] ? { [cmdName]: USAGE[cmdName] } : { usage: USAGE }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(name && USAGE[name] ? { [name]: USAGE[name] } : { usage: USAGE }, null, 2)}\n`);
   process.exitCode = 0;
 }
 
