@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fakeFetch, tmpHome } from './helpers/env.mjs';
 
-// The paid search of companies' own career sites. It pays with `tenjin pay`, which checks no spending limit, so these tests hold the
-// limits, the counts and what is left. The payment command is a stub: no test makes a paid call.
+// The paid search of companies' own career sites: two router tools called by id, paid by the posting that is asked for. These tests hold
+// the counts, the batches and what is left. The router client is a stub: no test makes a paid call, and the rows are not live yet.
 tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
@@ -17,28 +17,30 @@ const NOW = Date.parse('2026-12-20T10:00:00Z');
 const profile = { includeOld: true, hn: false, yc: false };
 const reset = () => fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search'), { recursive: true, force: true });
 const row = (n) => ({ title: `Backend Engineer ${n}`, organization: `Acme ${n}`, url: `https://careers.example.com/jobs/${n}`, source: 'workday', date_posted: '2026-12-19T08:00:00', locations_normalized: ['Toronto, Ontario, Canada'], description_text: `<p>Build services ${n}.</p>`, ai_salary_currency: 'CAD', ai_salary_min_value: 100000, ai_salary_max_value: 120000, ai_salary_unit_text: 'YEAR' });
-const money = (atomic) => ({ atomic: String(atomic), usd: String(atomic / 1e6) });
-// `tenjin status` and `tenjin pay`: the counts and the rows come from the test, and every payment is logged.
-function stub({ counts = [0], cap = 1e6, budget = null, committed = 0, balance = 5e6, enabled = true, fail = null, unread = false } = {}) {
+// The router: a spec with an offer for a tool id, then one run. `approveUpTo` is the number of paid runs before it asks for approval.
+function stub({ counts = [0], approveUpTo = Infinity, fail = null, missing = false } = {}) {
   const calls = [];
-  let spent = 0;
   let next = 0;
-  const run = (args) => {
-    if (args[0] === 'status') return { code: 0, stdout: unread ? 'no' : JSON.stringify({ ok: true, data: { enabled, caps: { maxAutoSpend: money(cap) }, wallet: { balance: money(balance) }, window: { committed: money(committed + spent), reserved: money(0), budget: budget === null ? null : money(budget) } } }) };
-    const url = new URL(args[1]);
-    const price = Math.round(Number(args[args.indexOf('--max-price') + 1]) * 1e6);
-    const rows = url.searchParams.get('limit');
-    calls.push({ url, price, rows: rows === null ? null : Number(rows), offset: Number(url.searchParams.get('offset')) });
-    const f = fail && fail(calls.length);
-    if (f) return { code: 1, stdout: JSON.stringify({ ok: false, error: f }) };
-    spent += price;
-    const body = rows === null ? { count: counts[Math.min(next++, counts.length - 1)] } : Array.from({ length: Number(rows) }, (_, i) => row(Number(url.searchParams.get('offset')) + i + 1));
-    return { code: 0, stdout: JSON.stringify({ ok: true, data: { body } }) };
+  let tool = null;
+  const client = {
+    timeouts: { query: 1, run: 1, contentionRetry: 1 },
+    start: async () => { if (missing) throw Object.assign(new Error('not installed'), { code: 'tenjin_missing' }); },
+    close: async () => {},
+    request: async (args) => {
+      if (args.tool) { tool = args.tool; return { status: 'spec', id: `offer-${calls.length}` }; }
+      const input = args.input;
+      if (calls.length >= approveUpTo) return { status: 'needs_approval', reason: 'over the daily limit' };
+      calls.push({ tool, input, rows: input.limit ?? null, offset: input.offset });
+      const f = fail && fail(calls.length);
+      if (f) return f;
+      const body = tool === 'career-site-job-count' ? { count: counts[Math.min(next++, counts.length - 1)] } : Array.from({ length: input.limit }, (_, i) => row(input.offset + i + 1));
+      return { status: 'fulfilled', result: JSON.stringify(body) };
+    },
   };
-  return { run, calls };
+  return { client, calls };
 }
 const entry = (input = {}) => paid.validatePaidFile([{ tool: 'career-sites', input: { query: '"backend engineer"', place: 'Toronto', ...input } }]).entries;
-const search = async (s, { input, now = NOW } = {}) => (await paid.runPaid({ entries: entry(input), profile, fetch: fakeFetch({}), now, pay: s.run }))[0];
+const search = async (s, { input, now = NOW } = {}) => (await paid.runPaid({ entries: entry(input), profile, fetch: fakeFetch({}), now, client: s.client }))[0];
 const jobs = () => Object.values(store.loadState().jobs);
 
 test('a count of zero pays for the count only and stores nothing', async () => {
@@ -46,7 +48,7 @@ test('a count of zero pays for the count only and stores nothing', async () => {
   const s = stub({ counts: [0] });
   const r = await search(s);
   assert.equal(r.status, 'empty');
-  assert.deepEqual(s.calls.map((c) => [c.price, c.rows]), [[2000, null]]);
+  assert.deepEqual(s.calls.map((c) => [c.tool, c.rows]), [['career-site-job-count', null]]);
   assert.equal(store.loadState().search.history[0].cents, 0.2);
 });
 
@@ -55,9 +57,9 @@ test('after the count it asks for exactly that many postings, for that price, an
   const s = stub({ counts: [3] });
   const r = await search(s);
   assert.deepEqual([r.status, r.found, r.new], ['ok', 3, 3]);
-  assert.deepEqual(s.calls.map((c) => [c.price, c.rows]), [[2000, null], [22500, 3]]);
-  assert.equal(s.calls[1].url.searchParams.get('description_format'), 'text');
-  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-06-23T10:00:00'); // the first run takes everything still open, 180 days
+  assert.deepEqual(s.calls.map((c) => [c.tool, c.rows]), [['career-site-job-count', null], ['career-site-job-search', 3]]);
+  assert.equal('description_format' in s.calls[1].input, false); // the row sets it
+  assert.equal(s.calls[1].input.date_created_gte, '2026-06-23T10:00:00'); // the first run takes everything still open, 180 days
   const [j] = jobs();
   assert.equal(j.hiringSystem, 'workday');
   assert.equal(j.url, 'https://careers.example.com/jobs/1');
@@ -71,7 +73,7 @@ test('no hiring system that the free sweep reads is asked for', async () => {
   reset();
   const s = stub({ counts: [0] });
   await search(s);
-  const out = s.calls[0].url.searchParams.get('exclude_source').split(',');
+  const out = s.calls[0].input.exclude_source.split(',');
   assert.deepEqual(out, ALL_SYSTEMS.map((n) => (n === 'lever' ? 'lever.co' : n)));
 });
 
@@ -80,10 +82,10 @@ test('a remote entry asks for remote work in its place, and is its own search', 
   const s = stub({ counts: [0] });
   await search(s);
   await search(s, { input: { place: 'Canada', remote: true }, now: NOW + 1000 });
-  assert.equal(s.calls[0].url.searchParams.get('ai_work_arrangement'), null);
-  assert.equal(s.calls[1].url.searchParams.get('ai_work_arrangement'), 'Remote OK,Remote Solely');
-  assert.equal(s.calls[1].url.searchParams.get('location'), 'Canada');
-  assert.equal(s.calls[1].url.searchParams.get('date_created_gte'), '2026-06-23T10:00:01');
+  assert.equal(s.calls[0].input.ai_work_arrangement, undefined);
+  assert.equal(s.calls[1].input.ai_work_arrangement, 'Remote OK,Remote Solely');
+  assert.equal(s.calls[1].input.location, 'Canada');
+  assert.equal(s.calls[1].input.date_created_gte, '2026-06-23T10:00:01');
 });
 
 test('the same search again reads from an hour before its last good run, and a posting already stored is known', async () => {
@@ -91,88 +93,90 @@ test('the same search again reads from an hour before its last good run, and a p
   await search(stub({ counts: [2] }));
   const s = stub({ counts: [2] });
   const r = await search(s, { now: NOW + 86400000 });
-  assert.equal(s.calls[0].url.searchParams.get('date_created_gte'), '2026-12-20T09:00:00');
+  assert.equal(s.calls[0].input.date_created_gte, '2026-12-20T09:00:00');
   assert.deepEqual([r.status, r.new, jobs().length], ['ok', 0, 2]);
 });
 
-test('a refused payment pays nothing and is not held; a failed one after sending is held', async () => {
+test('a run that paid nothing is not held; one that failed after the payment is held', async () => {
   reset();
-  const refused = stub({ counts: [3], fail: () => ({ code: 'REFUSED', message: 'no' }) });
+  const refused = stub({ counts: [3], fail: () => ({ status: 'unpaid', reason: 'before any payment' }) });
   assert.deepEqual([(await search(refused)).status, store.loadState().held.length], ['not_run', 0]);
-  const sent = stub({ counts: [3], fail: (n) => (n === 2 ? { code: 'PAYMENT_FAILED', message: 'the server answered 500' } : null) });
+  const sent = stub({ counts: [3], fail: (n) => (n === 2 ? { status: 'failed', reason: 'the signed payment left', settlement: 'unknown' } : null) });
   const r = await search(sent);
   assert.deepEqual([r.status, store.loadState().held.length, jobs().length], ['held', 1, 0]);
 });
 
-test('unreadable limits, paused tools or a spent daily limit: nothing is paid', async () => {
-  for (const opts of [{ unread: true }, { enabled: false }, { budget: 1e6, committed: 999500 }, { balance: 0 }]) {
-    reset();
-    const s = stub({ counts: [3], ...opts });
-    assert.equal((await search(s)).status, 'not_run', JSON.stringify(opts));
-    assert.equal(s.calls.length, 0);
-  }
+test('a router that is not installed pays nothing', async () => {
+  reset();
+  const s = stub({ counts: [3], missing: true });
+  assert.equal((await search(s)).status, 'not_run');
+  assert.equal(s.calls.length, 0);
 });
 
-test('each payment stays under the limit for one call, and the daily limit ends the buying: the rest is recorded, said, and bought by the next run', async () => {
+test('a large count is bought in batches; when the router asks for approval the rest is recorded, said, and bought by the next run', async () => {
   reset();
-  // 10 cents a call (13 postings) and 30 cents left today
-  const first = stub({ counts: [40], cap: 100000, budget: 1e6, committed: 1e6 - 2000 - 295000 });
-  const r = await search(first);
-  assert.deepEqual(first.calls.map((c) => c.rows), [null, 13, 13, 13]);
-  assert.ok(first.calls.every((c) => c.price <= 100000));
-  assert.deepEqual([r.status, r.new, r.extra.left, r.extra.leftBy], ['ok', 39, 1, 'the daily limit']);
+  const first = stub({ counts: [250], approveUpTo: 3 });
+  const [r, other] = await paid.runPaid({ entries: paid.validatePaidFile([{ tool: 'career-sites', input: { query: 'a' } }, { tool: 'career-sites', input: { query: 'b' } }]).entries, profile, fetch: fakeFetch({}), now: NOW, client: first.client });
+  assert.deepEqual(first.calls.map((c) => [c.rows, c.rows ? c.offset : undefined]), [[null, undefined], [100, 0], [100, 100]]);
+  assert.deepEqual([r.status, r.new, r.extra.left, other.status], ['ok', 200, 50, 'not_run']);
   const [printed] = paid.printedResults([r]);
-  assert.deepEqual([printed.left, printed.kept, 'pending' in printed], [1, 39, false]);
+  assert.deepEqual([printed.left, printed.kept, 'pending' in printed], [50, 200, false]);
   const second = stub({ counts: [0] });
-  const r2 = await search(second, { now: NOW + 3600000 });
-  assert.deepEqual(second.calls.map((c) => [c.rows, c.rows ? c.offset : null]), [[null, null], [1, 39]]);
-  assert.equal(second.calls[1].url.searchParams.get('date_created_lt'), '2026-12-20T10:00:00');
-  assert.deepEqual([r2.status, r2.new, r2.extra.left, jobs().length], ['ok', 1, 0, 40]);
+  const [r2] = await paid.runPaid({ entries: paid.validatePaidFile([{ tool: 'career-sites', input: { query: 'a' } }]).entries, profile, fetch: fakeFetch({}), now: NOW + 3600000, client: second.client });
+  assert.deepEqual(second.calls.map((c) => [c.rows, c.rows ? c.offset : undefined]), [[null, undefined], [50, 200]]);
+  assert.equal(second.calls[1].input.date_created_lt, '2026-12-20T10:00:00');
+  assert.deepEqual([r2.status, r2.new, r2.extra.left, jobs().length], ['ok', 50, 0, 250]);
+});
+
+test('an approval that is needed before anything is bought goes back to the parent', async () => {
+  reset();
+  assert.equal((await search(stub({ counts: [3], approveUpTo: 0 }))).status, 'needs_approval');
+  assert.equal(jobs().length, 0);
 });
 
 test('a left window older than the source keeps a posting is given up and counted', async () => {
   reset();
-  const s = stub({ counts: [20], budget: 1e6, committed: 1e6 - 2000 - 75000 });
+  const s = stub({ counts: [120], approveUpTo: 2 });
   const r = await search(s);
-  assert.deepEqual([r.new, r.extra.left, r.extra.leftBy], [10, 10, 'the daily limit']);
+  assert.deepEqual([r.new, r.extra.left], [100, 20]);
   const later = stub({ counts: [0] });
   const r2 = await search(later, { now: NOW + 200 * 86400000 });
-  assert.deepEqual([later.calls.length, r2.extra.expired], [1, 10]);
+  assert.deepEqual([later.calls.length, r2.extra.expired], [1, 20]);
 });
 
 test('a skills search asks for the words in the text, and never counts them over more than a month', async () => {
   reset();
   const s = stub({ counts: [2] });
   await search(s, { input: { skills: 'golang' } });
-  assert.deepEqual(s.calls.map((c) => [c.url.searchParams.get('time_frame'), c.url.searchParams.get('description'), c.rows]), [['1m', 'golang', null], ['6m', 'golang', 2]]);
-  assert.equal(s.calls[0].url.searchParams.get('date_created_gte'), '2026-11-19T10:00:00');
+  assert.deepEqual(s.calls.map((c) => [c.input.time_frame, c.input.description, c.rows]), [['1m', 'golang', null], ['6m', 'golang', 2]]);
+  assert.equal(s.calls[0].input.date_created_gte, '2026-11-19T10:00:00');
   const again = stub({ counts: [0] });
   await search(again, { input: { skills: 'golang' }, now: NOW + 86400000 });
-  assert.equal(again.calls[0].url.searchParams.get('time_frame'), '7d');
+  assert.equal(again.calls[0].input.time_frame, '7d');
 });
 
 test('a posting that is still open is kept however old, also for a person with a date window', async () => {
   reset();
-  const [r] = await paid.runPaid({ entries: entry(), profile: { hn: false, yc: false, windowDays: 14 }, fetch: fakeFetch({}), now: Date.parse('2027-03-01T10:00:00Z'), pay: stub({ counts: [2] }).run });
+  const [r] = await paid.runPaid({ entries: entry(), profile: { hn: false, yc: false, windowDays: 14 }, fetch: fakeFetch({}), now: Date.parse('2027-03-01T10:00:00Z'), client: stub({ counts: [2] }).client });
   assert.deepEqual([r.status, r.new], ['ok', 2]);
 });
 
 test('a count that fails keeps what a limit left before', async () => {
   reset();
-  await search(stub({ counts: [20], budget: 1e6, committed: 1e6 - 2000 - 97500 }));
-  await search(stub({ fail: () => ({ code: 'PAYMENT_FAILED', message: 'x' }) }), { now: NOW + 3600000 });
+  await search(stub({ counts: [120], approveUpTo: 2 }));
+  await search(stub({ fail: () => ({ status: 'failed', reason: 'x' }) }), { now: NOW + 3600000 });
   const next = stub({ counts: [0] });
   await search(next, { now: NOW + 7200000 });
-  assert.deepEqual(next.calls.map((c) => c.rows), [null, 7]);
+  assert.deepEqual(next.calls.map((c) => c.rows), [null, 20]);
 });
 
 test('the level and the work arrangement that the model writes go to the source as written, and no other value does', async () => {
   reset();
   const s = stub({ counts: [0] });
   await search(s, { input: { level: ['10+', '5-10'], arrangement: ['Hybrid'] } });
-  assert.deepEqual([s.calls[0].url.searchParams.get('ai_experience_level'), s.calls[0].url.searchParams.get('ai_work_arrangement')], ['10+,5-10', 'Hybrid']);
+  assert.deepEqual([s.calls[0].input.ai_experience_level, s.calls[0].input.ai_work_arrangement], ['10+,5-10', 'Hybrid']);
   await search(s);
-  assert.deepEqual([s.calls[1].url.searchParams.get('ai_experience_level'), s.calls[1].url.searchParams.get('ai_work_arrangement')], [null, null]);
+  assert.deepEqual([s.calls[1].input.ai_experience_level, s.calls[1].input.ai_work_arrangement], [undefined, undefined]);
   assert.match(paid.validatePaidFile([{ tool: 'career-sites', input: { query: 'a', level: ['senior'] } }]).faults.join(), /is a list of 0-2/);
 });
 

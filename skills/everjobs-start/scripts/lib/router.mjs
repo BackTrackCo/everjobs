@@ -323,6 +323,35 @@ async function runNeedOnce(client, need, { save = saveResult } = {}, sent) {
   return { ok: true, status: 'fulfilled', cost, ingest: { need: (kindOf(need.kind) || {}).ingestAs || need.kind, query: need.query, status: 'fulfilled', fullResultPath, cost, ...read.ingest } };
 }
 
+// One call of a catalog tool by its id, with an input that the caller built: a fresh spec and offer, then one run. For a search that the
+// skill prices and pages by itself. Returns {ok, body} or {ok: false, sent, needsApproval?, reason}: `sent` false only when nothing was
+// paid. A run is never sent twice.
+export async function runById(client, tool, input) {
+  let spec;
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      spec = await client.request({ tool }, client.timeouts.query);
+      if (!isUnpaidContention(spec) || attempt === 2) break;
+      await new Promise((r) => setTimeout(r, client.timeouts.contentionRetry ?? TIMEOUTS.contentionRetry));
+    }
+  } catch (e) {
+    return { ok: false, sent: false, reason: `${e.code || 'failed'}: ${e.message}` };
+  }
+  if (spec.status !== 'spec' || !spec.id) return { ok: false, sent: false, needsApproval: spec.status === 'needs_approval', reason: `${spec.status || 'no_spec'}: ${spec.reason || 'the router gave no offer for this search'}` };
+  let env;
+  try {
+    env = await client.request({ id: spec.id, input }, client.timeouts.run);
+    if (env.status === 'running' && env.job) env = await collect(client, env);
+  } catch (e) {
+    return { ok: false, sent: true, reason: `${e.code || 'failed'}: ${e.message}` };
+  }
+  let body = env.result;
+  try { body = typeof body === 'string' ? JSON.parse(body) : body; } catch { body = null; }
+  // a search that matched nothing answers "unverified" with an empty list
+  if (env.status !== 'fulfilled' && !(env.status === 'unverified' && Array.isArray(body) && !body.length)) return { ok: false, sent: !isUnpaid(env), needsApproval: env.status === 'needs_approval', reason: `${env.status || 'failed'}: ${env.reason || 'the router gave no reason'}` };
+  return { ok: true, body };
+}
+
 // The provider's own "too many requests" answer: the call is sent one more time, with a fresh spec and offer (an offer pays once).
 // An answer that shows that nothing was paid: the router asks for the person's approval, a 429 (no charge), or it says so.
 const UNPAID_STATUS = ['needs_approval', 'needs_input', 'unpaid', 'blocked', 'native'];
