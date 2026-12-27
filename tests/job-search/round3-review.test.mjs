@@ -543,9 +543,7 @@ test('R3 #11: compactState prunes old terminal jobs, old processed posts and cap
 });
 
 // ---- Finding 12 & 13: stale comment fixed & state.events.pages surfaced and clearable ---------------------------
-test('R3 #12 & #13: routeEvents comment is accurate, and state.events.pages is surfaced in events_due and J events plan', () => {
-  const routedSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'routed.mjs'), 'utf8');
-  assert.doesNotMatch(routedSrc, /LinkedIn posts needs have no recorded supplier/);
+test('R3 #12 & #13: state.events.pages is surfaced in events_due and J events plan', () => {
 
   reset([mkReadyJob(30, 'PostHog')], { search: { role: 'engineer', place: 'San Francisco, CA' }, events: true });
   store.updateState((s) => {

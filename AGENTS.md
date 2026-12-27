@@ -2,25 +2,32 @@
 
 People steer their job search and applications by talking to the agent.
 
-## Who decides
-
 > “Apply automatically in Toronto.” Later, “Let me review Series A applications first.”
 
-Keep one current note in the person's words. Prepare Series A applications for review. Keep automatic sending for other Toronto jobs. Remove the exception if withdrawn. No new flags or score cutoffs.
+The notes now say both: Series A waits for review, other Toronto jobs still go out.
 
-Check current behavior against this design.
+## The parts
 
-- **The reader** uses the note and posting to choose skip, show, prepare or send, with the office and reason. Scores can rank jobs but never override the action or grant permission.
-- **The writer** answers the form for that office. Include the whole search note in a batch with forms. Use it only to answer required pay questions. Leave it out of requests without forms.
-- **Code** runs the loop, batches work and enforces limits. It can stop a send, never authorize one by itself.
+- **Main** talks to the person and runs the others.
+- **Search** finds jobs.
+- **Sorting** picks skip, show, prepare or send for each job, with the office and reason. Scores only rank jobs.
+- **Writing** answers the form for that office. It gets the whole search note only with forms, for required pay questions.
+- **Filling** fills the form, and sends it if allowed.
+- **Storage** saves and the **loop** wakes main. Both are code. Code enforces limits: it can stop a send, never authorize one.
 
-Reuse one decision across the queue, report and final check. If the posting or preferences change, invalidate decisions based on the old version. Refresh pending work as needed before acting. Pausing preserves the decision.
+The queue, report and final check reuse Sorting's pick. If the posting or preferences change, refresh it before acting. Pausing keeps it.
 
-## Keep it small
+## Checklist
 
-Add code only for a real, reachable case. Trace the first failure. If the reader missed a preference, check what it saw. If the report decides again, have it show the saved decision and any hold.
+Check each idea, PR and proposed fix against these principles.
 
-What can code independently observe, remember, enforce or do more cheaply? Give the agent goals and room to adapt. Prescribe exact steps or wording only for hard limits, `J` contracts and fixed legal, money or setup text.
+1. **Start with a real problem.** Before adding a rule or fixing an edge case, show how a person reaches it and what goes wrong. Check what the model saw before blaming its judgment. Let the model interpret intent. Let code handle work it can do reliably or cheaply and enforce the safeguards. Remove the cause before adding another condition.
+2. **Give the model a goal.** Explain the outcome and why it matters. Reserve exact steps and wording for safeguards, command contracts and fixed legal, payment or setup text.
+3. **Load only what the task needs.** Keep the main agent's instructions short. Before adding anything, check what you can remove. Follow the [skill guide](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices).
+4. **Give each decision one owner.** Other parts reuse that decision. Each part should be easy to change and evaluate independently.
+5. **Keep the person's intent current.** Update their notes in their own words. Remove withdrawn instructions. Ask when their meaning is unclear.
+6. **Respect where the person wants to stop.** Finding jobs, preparing applications and sending them are separate permissions.
+7. **Give each PR one purpose.** Keep related changes together. Add small fixes to the open PR that owns them. Limit review fixes to proven problems.
 
 ## Guards
 
@@ -34,8 +41,9 @@ When uncertain, hold that action and explain why. Never automatically retry a po
 
 ## Making a change
 
-- Check [#30](https://github.com/BackTrackCo/everjobs/issues/30) for planned replacements. Name the relevant step before fixing a bug. List removed logic under `Deletes:` in the PR.
+- Check [#30](https://github.com/BackTrackCo/everjobs/issues/30) for planned replacements, and name the relevant step before fixing a bug.
+- In the PR, add the `part:` label of every part whose behavior changes, and list removed logic under `Deletes:`.
 - `J` starts at `skills/everjobs-start/scripts/jobs.mjs`. For incompatible saved state, add one repair in `skills/everjobs-start/scripts/lib/upkeep.mjs`.
-- Test behavior. Avoid assertions on prose. Authors can check interpretation with a [focused model eval](evals/README.md#run). A supplied answer tests the handoff.
-- Run `node --test tests/job-search/<file>.test.mjs` or `npm test`. `npm run check:skills` checks skill parsing. `npm run check:dashes` checks for em dashes in README.md, CONTRIBUTING.md and .claude-plugin.
+- Test what can break. A harmless rewrite should pass. A broken rule should fail. Check text directly only when it defines what ships, a format shared by code and instructions, or a safeguard that no behavior test covers. Use a [focused model evaluation](evals/README.md#run) to check interpretation.
+- Run `npm test`, or `node --test tests/job-search/<file>.test.mjs` for one file, then `npm run check:skills` and `npm run check:dashes`.
 - For reviews and replies, use `.claude/skills/review-everjobs/SKILL.md`.

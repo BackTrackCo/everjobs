@@ -374,8 +374,6 @@ test('J referral answer is gone, and nothing outside the follow-up asks about a 
   assert.equal(J('ask', 'referral').json.count, 0);
   assert.equal(J('referral', 'name', 'Acme Placeholder', 'Pat Placeholder').code, 2, 'not on the list: nothing is added by itself');
   assert.equal(ref.referralHold(prof(), job(10, 'Acme Placeholder')), null);
-  const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'referral.mjs'), 'utf8');
-  assert.doesNotMatch(src, /referralCalls|referral_check/);
 });
 
 test('the profile refuses the old "none" status and takes only pending, in and without', () => {

@@ -125,14 +125,12 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
 });
 
 // ---- 41 -----------------------------------------------------------------------------------------------------------
-test('41: an update line never wakes the session on its own, and the same line is kept once', () => {
+test('41: the same update line is kept once', () => {
   reset({ updateLines: ['Update check failed: offline'] });
   const w = work.waitingSet(store.loadState());
   assert.deepEqual(Object.keys(w).filter((k) => k.startsWith('update:')).length, 1);
   store.updateState((s) => { s.updateLines.push('Update check failed: offline'); });
   assert.equal(Object.keys(work.waitingSet(store.loadState())).filter((k) => k.startsWith('update:')).length, 1, 'a repeated line is one key');
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'watcher.mjs'), 'utf8');
-  assert.match(src, /!k\.startsWith\('update:'\)/);
 });
 
 // ---- 42, 43, 44 ---------------------------------------------------------------------------------------------------

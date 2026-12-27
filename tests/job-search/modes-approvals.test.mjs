@@ -301,8 +301,3 @@ test('a push that comes back not sent says its sentence once, by reason: off the
   assert.equal(J('notify', 'result', 'sent', '--reason', 'off').code, 2, 'a reason goes with not_sent');
   assert.equal(J('notify', 'result', 'not_sent', '--reason', 'weird').code, 2);
 });
-
-test('SKILL.md: approvals come only from J ask', () => {
-  const skill = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'SKILL.md'), 'utf8');
-  assert.match(skill, /Approvals come only from `J ask approval\|approve\|dryrun`/);
-});
