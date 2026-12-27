@@ -67,7 +67,8 @@ Do the same when any `J` output says `alarm: none`. With `missed`, tell the pers
 
 The person says a goal in their own words: how often, how many, and how much of their Claude usage. It is a line of the note (references/setup.md, "The note"). Words about pace never turn sending on and never widen what may be sent.
 
-- A usage wish ("at most half my week", "stop at 80%", "only at night") is yours to turn into a pace: say the pace and the reason once. `J usage` prints what Claude Code says about their plan. Read it at the start and the end of a round and before you start more subagents. Say once that a running round can go past the number, and that the percent counts all use of their plan.
+- A usage wish ("at most half my week", "stop at 80%", "only at night") is yours to turn into a pace: say the pace and the reason once. `J usage` prints what Claude Code says about their plan. Read it at the start and the end of a round and before you start more subagents. Say once that a search that is running can go past the number, and that the percent counts all use of their plan.
+- A usage wish with no number and no rhythm ("max out my usage") is the whole goal. The note says it in their words and names no number. Choose how often you search and how many jobs you bring by what their usage allows, not the 5 of a person who said nothing (`all` for all of it).
 - When the pace is high ("as many as possible"), say once that it uses their Claude plan up to its limit and that the session must stay open. When they want all of it used, say once that paid usage credits, if they turned them on, let work go past that limit.
 
 ## Unattended applying (opt-in)

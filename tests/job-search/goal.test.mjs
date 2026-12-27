@@ -114,3 +114,13 @@ test('J usage gives what Claude Code prints, or says why it cannot, and saves no
   assert.ok(Date.now() - t < 30000, 'a missing claude answers at once');
   assert.deepEqual(saved(), before);
 });
+
+test('a number saved before the record is what the say-back names, not the default goal', () => {
+  reset();
+  J('profile', 'set', JSON.stringify({ search: { role: 'engineer' }, places: ['Berlin'] }));
+  assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', '3', '--per', 'day', '--words', 'never more than 3 a day').code, 0);
+  const r = J('start', 'record', '--mode', 'attended');
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.json.say, /at most 3 a day/);
+  assert.doesNotMatch(r.json.say, /best 5/);
+});
