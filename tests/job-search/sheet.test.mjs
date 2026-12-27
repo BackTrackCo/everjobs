@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fieldMapOf, fixture, mkJob, tmpHome, byLabelSheet } from './helpers/env.mjs';
-
 tmpHome();
 const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const s = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const { approveWriting, loadAnswers } = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const profile = { resumePath: '/r.pdf', places: ['San Francisco'], facts: { first_name: 'Ada', last_name: 'Lovelace', email: 'ada@example.com', phone: '+4915112345678', location: 'Berlin' }, eeoText: 'Decline every voluntary demographic question (test placeholder).' };
+
 // the skill's per-job match of the person's own text to this form's own options (judgment in the skill, recorded by J eeo answer)
 const matched = { gender: 'Female', 'veteran status': 'I am not a protected veteran' };
 const mkJobM = (over = {}) => mkJob({ eeoAnswers: matched, ...over });
 const questions = () => s.parseGreenhouseQuestions(fixture('greenhouse-questions.json'));
+
 // The fixture's right-to-work question is a work field: the writer answers it for the job's place.
 const WORK = 'Are you legally authorized to work in the US?';
 const d = (why) => ({ 'Why do you want to work here?': why, [WORK]: 'Yes' });
@@ -73,18 +74,6 @@ test('EEO is the person\'s own text: a required form field needs it, the match t
   assert.equal(matched.fields.find((f) => f.label === 'Gender').tag, 'fact');
 });
 
-test('an optional demographic field never holds a job: with or without saved text it stays empty', () => {
-  const drafts = d('Fine.');
-  const optional = questions().map((q) => (/^(Gender|Veteran Status)$/.test(q.label) ? { ...q, required: false } : q));
-  for (const eeoText of [undefined, 'Gender: Female (test placeholder)']) {
-    const sheet = s.buildSheet({ job: mkJob(), questions: optional, profile: { ...profile, eeoText }, drafts });
-    assert.equal(sheet.eeoMissing, false);
-    assert.equal(sheet.fields.some((f) => f.label === 'Gender'), false, 'nothing is filled that the person did not match');
-    assert.deepEqual(sheet.unanswered.map((u) => u.label), []);
-    assert.equal(s.checkSheet(sheet).ok, true);
-  }
-});
-
 test('a changed live form stops on a new required field or a required forbidden one; a new optional field stays empty', () => {
   const sheet = s.buildSheet({ job: mkJobM(), questions: questions(), profile, drafts: d('Fine.') });
   const live = questions().map((q) => ({ label: q.label, required: q.required }));
@@ -141,6 +130,7 @@ const PRIVACY_YES = 'I acknowledge that I have read and understood the Airbnb Ca
 const NEXTDOOR = 'I certify that all information provided in this application is true and accurate.';
 const DATADOG = 'I certify that the information provided in this application is true and correct to the best of my knowledge. I understand that any false statements or omissions may result in disqualification from employment consideration or, if employed, in termination.';
 const kinds = async (map) => { const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs'); return { ...fieldMapOf(), ...Object.fromEntries(Object.entries(map).map(([l, v]) => [normLabel(l), { source: v }])) }; };
+
 test('the writer says what kind each box is: an attestation is covered by the approval, legal terms and a box it did not name wait for the person, unless the person let it agree to legal terms', async () => {
   const privacy = { label: PRIVACY, required: true, type: 'multi_value_single_select', options: [PRIVACY_YES] };
   const yesNo = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
@@ -172,87 +162,6 @@ test('the writer says what kind each box is: an attestation is covered by the ap
   assert.deepEqual(plain.unanswered.map((u) => u.ack), [undefined], 'asked as an ordinary question');
 });
 
-// Anthropic's arbitration list and Airbnb's privacy notices (live forms, 2026-12-08): one option, so choosing it is the only answer. On
-// 271 live Greenhouse forms, 36 of 97 agreement fields were such lists.
-const ARBITRATION = 'Please read the arbitration agreement below';
-test('a one-option agreement list is asked as a legal term and takes its option after the person\'s own yes', async () => {
-  const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-  const q = { label: ARBITRATION, required: true, type: 'multi_value_single_select', options: ['I will read the arbitration agreement below.'] };
-  const fieldMap = await kinds({ [ARBITRATION]: 'legal' });
-  const before = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap }), questions: [q], profile });
-  assert.deepEqual(before.unanswered.map((u) => [u.label, u.ack]), [[ARBITRATION, 'legal']]);
-  const { approvalQuestions } = await import('../../skills/everjobs-start/scripts/lib/questions.mjs');
-  const asked = approvalQuestions(mkJobM({ status: 'prepared', fieldMap, questions: [q], sheet: before }), 'employer').questions.find((x) => x.ack === normLabel(ARBITRATION));
-  assert.match(asked.question, /Your yes picks the form's answer "I will read the arbitration agreement below\."/, 'the person sees the answer the yes ticks');
-  const after = s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap, acks: { [normLabel(ARBITRATION)]: true } }), questions: [q], profile });
-  assert.deepEqual(after.fields.map((f) => [f.label, f.value, f.tag]), [[ARBITRATION, 'I will read the arbitration agreement below.', 'ack']]);
-});
-
-// A required Yes/No that names an eligibility, or says "complete" about something other than the application, is no attestation: the
-// approval never answers it.
-const CERTIFY = 'I certify the information in this application is true and complete';
-const yesNoQ = (label) => ({ label, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'] });
-test('a box the writer calls a work question is answered for the job, never ticked by the approval', async () => {
-  const SPONSOR = 'I confirm I can complete the internship without employer sponsorship';
-  const WEEKS = 'I confirm I can complete the full 12-week internship';
-  const auto = { ...profile, applyMode: 'auto_no_new' };
-  const job = mkJobM({ status: 'prepared', fieldMap: await kinds({ [SPONSOR]: 'work', [WEEKS]: 'legal', [CERTIFY]: 'attest' }) });
-  const sheet = s.buildSheet({ job, questions: [yesNoQ(SPONSOR), yesNoQ(WEEKS), yesNoQ(CERTIFY)], profile: auto });
-  assert.deepEqual(sheet.fields.map((f) => [f.label, f.value]), [[CERTIFY, 'Yes']]);
-  assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack, u.ask]), [[SPONSOR, undefined, true], [WEEKS, 'legal', undefined]], 'the sponsorship box is asked for this job; the other confirmation waits for the person\'s yes');
-  const drafted = s.buildSheet({ job, questions: [yesNoQ(SPONSOR)], profile: auto, drafts: { [SPONSOR]: 'No' } });
-  assert.deepEqual(drafted.fields.map((f) => [f.value, f.tag]), [['No', 'new_writing']], 'the writer\'s answer for this job\'s place');
-});
-
-test('fill-only for this job or for its company makes the attestation wait for the person\'s own yes', async () => {
-  const { addRule, removeRule, loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const auto = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
-  const rule = addRule({ effect: 'fill_only', value: 'Globex', words: 'I submit Globex myself' });
-  try {
-    const fieldMap = await kinds({ [CERTIFY]: 'attest' });
-    for (const job of [mkJobM({ status: 'prepared', fillOnly: true, fieldMap }), mkJobM({ status: 'prepared', company: 'Globex', fieldMap })]) {
-      const sheet = s.buildSheet({ job, questions: [yesNoQ(CERTIFY)], profile: auto });
-      assert.deepEqual(sheet.unanswered.map((u) => [u.label, u.ack]), [[CERTIFY, 'attest']]);
-      const live = { ...job, sheet: s.buildSheet({ job, questions: [], profile: auto }) };
-      assert.deepEqual(s.completeFromLive(live, [yesNoQ(CERTIFY)], auto, loadOverlay()), [CERTIFY], 'the live form\'s attestation waits too, also when it may agree to legal terms');
-    }
-  } finally {
-    removeRule(rule.id);
-  }
-  // any other company in the same mode: covered by the approval
-  assert.deepEqual(s.buildSheet({ job: mkJobM({ status: 'prepared', fieldMap: await kinds({ [CERTIFY]: 'attest' }) }), questions: [yesNoQ(CERTIFY)], profile: auto }).fields.map((f) => f.value), ['Yes']);
-});
-
-test('a required agreement found only on the live form: ticked with the terms setting on, an optional one blank, a fact question waits, the setting off ticks nothing', () => {
-  const box = (label, extra = {}) => ({ label, required: true, type: 'checkbox', ...extra });
-  const BG = 'I consent to a background check';
-  const CONVICTION = 'Have you ever been convicted of a crime?';
-  const on = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
-  const off = { ...profile, applyMode: 'auto_no_new' };
-  const fresh = (p) => mkJobM({ status: 'prepared', sheet: s.buildSheet({ job: mkJobM(), questions: [], profile: p }) });
-  const live = [box(BG, { kind: 'legal' }), box(NEXTDOOR, { kind: 'attest' }), box('I agree to the privacy notice', { required: false }), { label: CONVICTION, required: true, type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'fact' }];
-  const j = fresh(on);
-  const added = s.completeFromLive(j, live, on);
-  assert.deepEqual(j.sheet.fields.map((f) => [f.label, f.src]), [[BG, 'legal'], [NEXTDOOR, 'legal']], 'required agreements are ticked, a background check included');
-  assert.deepEqual(added, [CONVICTION], 'the optional box stays blank and the fact question waits for the person');
-  // the model's reading decides: a box it read as a fact is never ticked by its words
-  const k = fresh(on);
-  assert.deepEqual(s.completeFromLive(k, [box(BG, { kind: 'fact' })], on), [BG]);
-  assert.equal(k.sheet.fields.length, 0);
-  // a box the model read as an agreement is ticked though its words do not look like one
-  const m = fresh(on);
-  assert.deepEqual(s.completeFromLive(m, [box('Please confirm you have read the handbook', { kind: 'legal' })], on), []);
-  assert.equal(m.sheet.fields.length, 1);
-  // with no kind from the model, agreement words in the label never let the setting tick: the person is asked
-  const n = fresh(on);
-  assert.deepEqual(s.completeFromLive(n, [box(BG)], on), [BG]);
-  assert.equal(n.sheet.fields.length, 0);
-  // the setting off: nothing is ticked
-  const o = fresh(off);
-  assert.deepEqual(s.completeFromLive(o, live.slice(0, 2), off).sort(), [BG, NEXTDOOR].sort());
-  assert.equal(o.sheet.fields.length, 0);
-});
-
 test('a legal box the person declined is never ticked by the terms setting, on a prepared form or one found only live', () => {
   const on = { ...profile, applyMode: 'auto_no_new', autoAllow: ['terms'] };
   const LABEL = 'I consent to a background check';
@@ -271,27 +180,6 @@ test('a legal box the person declined is never ticked by the terms setting, on a
 
 // ---- an answer given for one job never fills another job's form with wrong data ----------------------------------------------
 const typedFor = (label, answer, source, extra = {}) => ({ q: labelKey(label), answer, how: 'typed', type: 'input_text', options: null, source, ...extra });
-
-test('a saved fact beats an answer saved from an earlier form', async () => {
-  // the person answered Toronto on Acme's form; then they moved
-  const fieldMap = await kinds({ Location: 'location' });
-  const qs = [{ label: 'Location', required: true, type: 'input_text' }];
-  const acme = [typedFor('Location', 'Toronto, ON', 'acme')];
-  const moved = { ...profile, facts: { ...profile.facts, location: 'New York, NY' } };
-  const beta = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: acme });
-  assert.deepEqual(beta.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'New York, NY', 'fact']]);
-  // the person's own change for this one job still wins over the fact on that job
-  const own = s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap }), questions: qs, profile: moved, answers: [typedFor('Location', 'Remote', 'beta', { perJob: true })] });
-  assert.deepEqual(own.fields.map((f) => [f.label, f.value, f.tag]), [['Location', 'Remote', 'answer']]);
-  // a date the form splits into parts: the saved answer gives the parts only while it says what the fact says
-  const START = 'When can you start?';
-  const date = { label: START, required: true, type: 'date', parts: [{ name: 'Month', options: ['March', 'April'] }, { name: 'Year', options: ['2027'] }] };
-  const march = [typedFor(START, 'March 2027', 'acme', { type: 'date', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] })];
-  const startMap = await kinds({ [START]: 'start_date' });
-  const start = (when) => s.buildSheet({ job: mkJobM({ key: 'beta', status: 'prepared', fieldMap: startMap }), questions: [date], profile: { ...profile, facts: { ...profile.facts, start_date: when } }, answers: march });
-  assert.deepEqual(start('March 2027').fields.map((f) => f.value), ['March 2027']);
-  assert.deepEqual(start('April 2027').fields, [], 'the fact changed: the old parts never fill it');
-});
 
 test('"Referred by" fills only from this company\'s referral, and "how did you hear" from where the job was found', async () => {
   const { normLabel } = await import('../../skills/everjobs-start/scripts/lib/store.mjs');

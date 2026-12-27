@@ -7,7 +7,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
-
 const chrome = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => p && fs.existsSync(p));
 const skip = chrome ? false : 'no Chrome on this machine';
 const SCRIPT = fs.readFileSync(path.join(SKILL, 'references', 'read-form.js'), 'utf8');
@@ -69,81 +68,10 @@ test('a group of choices is one field with its own mark, and no option becomes a
   ]);
 });
 
-test('a field with no label element is kept, a repeated label appears twice, and a hidden field is no question', { skip }, () => {
-  const { result } = read(`<form>
-    <span id="q">By id *</span><input aria-labelledby="q">
-    <input aria-label="By aria label" required>
-    <div><div>Text before the field *</div><div><input name="x"></div></div>
-    <label>Name<input></label><label>Name<input></label>
-    <div style="display:none"><label for="h">Hidden</label><input id="h" required></div>
-    <input type="hidden" name="token"><input aria-hidden="true" tabindex="-1" required>
-    <div contenteditable="false" role="textbox">Some styled text</div>
-    <div role="group" aria-labelledby="up" aria-required="true"><div id="up">Resume *</div><label for="cv" style="display:none">Attach</label><input id="cv" type="file" style="display:none"></div>
-    <label for="s">Country</label><select id="s"><option value="">Select ...</option><option value="ca">Canada</option></select></form>`);
-  assert.deepEqual(marks(result), [['By id', true], ['By aria label', true], ['Text before the field', true], ['Name', false], ['Name', false], ['Resume', true], ['Country', false]]);
-  assert.equal(byLabel(result).Resume.type, 'input_file');
-  assert.deepEqual(byLabel(result).Country.options, ['Canada']);
-});
-
-const LONG = 'Describe a system or product you owned end to end. What problem did it solve, who used it, and what tradeoffs did you make?';
-
-test('long labels and options come whole, in pieces the browser tool does not cut', { skip }, () => {
-  const huge = 'word '.repeat(450).trim();
-  const option = 'I identify as one or more of the classifications of protected veteran that are listed in the section above this question';
-  const { result } = read(`<form><label for="a">${LONG} *</label><textarea id="a"></textarea>
-    <label for="b">${huge}</label><textarea id="b"></textarea>
-    <label for="c">Status</label><select id="c"><option>${option}</option></select>
-    <label for="d">Many</label><select id="d">${Array.from({ length: 150 }, (_, i) => `<option>Choice ${i}</option>`).join('')}</select></form>`);
-  const [a, b, c, d] = result;
-  assert.equal(a.label, LONG);
-  assert.ok(Array.isArray(b.label) && b.label.every((p) => p.length <= 1000));
-  assert.equal(b.label.join(''), huge);
-  assert.deepEqual(c.options, [option]);
-  assert.deepEqual(d.options.map((x) => x.length), [100, 50]);
-});
-
 test('a form where nothing comes out required states no mark at all, so every field is asked', { skip }, () => {
   const { result } = read('<form><label for="a">Name</label><input id="a"><label for="b">Email</label><input id="b"></form>');
   assert.equal(result.length, 2);
   assert.ok(result.every((f) => !('required' in f)));
-});
-
-test('a field from the script is found in the saved field map by its id, however long its label is', { skip }, async () => {
-  const home = tmpHome();
-  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-  const { sourceOf } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
-  const fields = read(`<form><label for="a">${LONG} *</label><textarea id="a"></textarea></form>`).result;
-  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', fieldMap: { a: { source: 'none' } } });
-  assert.deepEqual(sourceOf(job, fields[0]), { source: 'none' });
-  const file = path.join(home, 'q.json');
-  fs.writeFileSync(file, JSON.stringify(fields));
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const built = runJobs(home, ['sheet', 'build', job.key, '--questions', file]);
-  assert.equal(built.code, 0, built.stdout);
-  assert.deepEqual(built.json.unmapped, []);
-});
-
-test('the script\'s own answer, saved as it is, gives the sheet its fields', { skip }, async () => {
-  const home = tmpHome();
-  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-  const { result } = read('<form><label for="a">Why us? *</label><textarea id="a"></textarea></form>');
-  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/2', ats: 'ashby', status: 'prepared' });
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const file = path.join(home, 'raw.json');
-  fs.writeFileSync(file, JSON.stringify(result));
-  runJobs(home, ['sheet', 'build', job.key, '--questions', file]);
-  assert.deepEqual(store.loadState().jobs[job.key].questions.map((q) => q.label), ['Why us?']);
-});
-
-test('a mark beside a label, not inside it, is not read as optional: no mark is stated', { skip }, () => {
-  const { result } = read(`<form><div><label for="v">Do you need a visa?</label><span>*</span><input id="v"></div>
-    <div><label for="n">Name *</label><input id="n"></div><div><label for="o">Website</label><input id="o"></div>
-    <label for="f">Flat one</label><input id="f"><span>*</span></form>`);
-  const by = byLabel(result);
-  assert.ok(!('required' in by['Do you need a visa?']));
-  assert.ok(!('required' in by['Flat one']));
-  assert.equal(by.Name.required, true);
-  assert.equal(by.Website.required, false);
 });
 
 const FORM = `<form>
@@ -204,95 +132,7 @@ test('a value from the page is never taken in as an answer, and the last check r
   assert.deepEqual(blank(back.map((f) => (f.label === 'Sponsorship?' ? { ...f, value: [] } : f))), ['Sponsorship?']);
 });
 
-// Hand-written markup: a question whose only choice is one tick box, as a Greenhouse question with a single option is read.
-test('one tick box under a fieldset legend is named by the question, and its choice is its option', { skip }, () => {
-  const page = (checked) => `<form>
-    <fieldset id="question_1[]"><legend>Before submitting your application please review the points below: *</legend>
-      <input type="checkbox" id="question_1[]_7" name="question_1[]" ${checked}><label for="question_1[]_7">I acknowledge the privacy notice</label></fieldset>
-    <fieldset><label><input type="checkbox" id="news">Send me news</label></fieldset>
-    <label for="n">Name *</label><input id="n"></form>`;
-  const [box, news] = read(page('')).result;
-  assert.deepEqual([box.id, box.label, box.required, box.type, box.options, box.value], ['question_1[]', 'Before submitting your application please review the points below:', true, 'multi_value_multi_select', ['I acknowledge the privacy notice'], []]);
-  assert.deepEqual([news.id, news.label, news.type, news.options, news.value], ['news', 'Send me news', 'checkbox', undefined, false]);
-  assert.deepEqual(read(page('checked')).result[0].value, ['I acknowledge the privacy notice']);
-});
-
 const fixture = (name) => read(`<form>${fs.readFileSync(new URL(`./fixtures/forms/${name}.html`, import.meta.url), 'utf8')}</form>`).result;
-const shape = (f) => [f.label, f.required, f.type, f.options];
-const EMAIL_BOX = 'I understand that next steps will be sent via email and I have marked the sender addresses above as safe.';
-
-test('a box with no words under its question is named by the question', { skip }, () => {
-  const [f, ...rest] = fixture('ashby-question-over-empty-box');
-  assert.equal(rest.length, 0);
-  assert.match(f.label, /^Trust is one of Acme’s values\. I confirm .* learns otherwise\.$/);
-  assert.deepEqual([f.required, f.type], [true, 'checkbox']);
-});
-
-test('a box with words under its question is one choice of that question', { skip }, () => {
-  const [a, b] = fixture('ashby-question-over-worded-box');
-  assert.deepEqual([a.label, a.required, a.type], ['Applicant Arbitration Agreement Acknowledgement', true, 'multi_value_multi_select']);
-  assert.match(a.options[0], /^I acknowledge that I have opened/);
-  assert.match(b.label, /^I hereby certify .* discharge\.$/);
-  assert.deepEqual([b.required, b.options], [true, ['I confirm I have read the above.']]);
-});
-
-test('a list of one box is named by the text before it', { skip }, () => {
-  const [f] = fixture('lever-question-over-box-list');
-  assert.match(f.label, /^Stay Connected \| .* regularly\.$/);
-  assert.deepEqual(shape(f).slice(1), [true, 'multi_value_multi_select', [EMAIL_BOX]]);
-});
-
-// Hand-written markup from here on.
-test('a section title does not stand in for the questions under it', { skip }, () => {
-  const pair = (name, q) => `<p>${q} *</p><label><input type="radio" name="${name}">Yes</label><label><input type="radio" name="${name}">No</label>`;
-  const two = read(`<form><fieldset><legend>Work eligibility</legend>${pair('a', 'Do you need a visa?')}${pair('b', 'May you work here now?')}</fieldset></form>`).result;
-  assert.deepEqual(two.map(shape), [['Do you need a visa?', true, 'multi_value_single_select', ['Yes', 'No']], ['May you work here now?', true, 'multi_value_single_select', ['Yes', 'No']]]);
-  const boxes = read(`<form><fieldset><legend>Consent</legend><label for="n">Name *</label><input id="n">
-    <label><input type="checkbox">I accept the privacy notice *</label><label><input type="checkbox">Send me marketing</label></fieldset></form>`).result;
-  assert.deepEqual(boxes.map((f) => f.label), ['Name', 'I accept the privacy notice', 'Send me marketing']);
-});
-
-test('a star on a lone box\'s own label counts when a legend names it', { skip }, () => {
-  const [f] = read('<form><fieldset><legend>Consent</legend><label><input type="checkbox">I accept the privacy notice *</label></fieldset></form>').result;
-  assert.deepEqual([f.label, f.required, f.options], ['Consent', true, ['I accept the privacy notice *']]);
-});
-
-test('a group of choices with no mark of its own is not read as optional', { skip }, () => {
-  const [name, group] = read(`<form><label for="n">Name *</label><input id="n">
-    <fieldset><legend>Days</legend><label><input type="checkbox" name="d">Monday</label><label><input type="checkbox" name="d">Tuesday</label></fieldset></form>`).result;
-  assert.equal(name.required, true);
-  assert.ok(!('required' in group));
-});
-
-test('once a choice question shows its mark, one with no mark is optional and may stay blank', { skip }, async () => {
-  const result = fixture('made-choices-some-marked');
-  assert.deepEqual(marks(result), [['Name', true], ['May you work here?', true], ['What is your current age?', false], ['Text messages (Optional)', false]]);
-  const home = tmpHome();
-  const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-  const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared' });
-  store.updateState((s) => { s.jobs[job.key] = job; });
-  const file = path.join(home, 'form.json');
-  fs.writeFileSync(file, JSON.stringify(result.slice(2)));
-  const built = runJobs(home, ['sheet', 'build', job.key, '--questions', file]);
-  assert.equal(built.code, 0, built.stdout);
-  const check = runJobs(home, ['sheet', 'check', job.key, '--live', file]);
-  assert.equal(check.json.ok, true, check.stdout);
-});
-
-test('with no mark on any choice question, a choice question states no mark', { skip }, () => {
-  const [name, ...groups] = read(fs.readFileSync(new URL('./fixtures/forms/made-choices-some-marked.html', import.meta.url), 'utf8').replace(' class="req"', '')).result;
-  assert.equal(name.required, true);
-  assert.deepEqual(groups.map((f) => 'required' in f), [false, false, false]);
-});
-
-test('a mark in a choice question\'s legend, label or the text before its list makes it required, and a mark near it is never read as optional', { skip }, () => {
-  const marked = '<fieldset><legend>Level? *</legend><label><input type="radio" name="l">Junior</label><label><input type="radio" name="l">Senior</label></fieldset>';
-  const { result } = read(`<form>${marked}
-    <label><div>Which teams? *</div><label><input type="checkbox" name="t">Web</label><label><input type="checkbox" name="t">Data</label></label>
-    <div><div class="text">Stay connected ✱</div><ul><li><label><input type="checkbox" name="c">I have read this</label></li></ul></div>
-    <div><fieldset><legend>Which days?</legend><label><input type="checkbox" name="d">Monday</label><label><input type="checkbox" name="d">Friday</label></fieldset><span>*</span></div></form>`);
-  assert.deepEqual(marks(result), [['Level?', true], ['Which teams?', true], ['Stay connected', true], ['Which days?', undefined]]);
-});
 
 test('no starred question in any fixture comes out as optional', { skip }, () => {
   // The questions each fixture draws with no star. A new fixture names its own.

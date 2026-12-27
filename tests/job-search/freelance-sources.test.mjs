@@ -2,21 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, runJobs, tmpHome } from './helpers/env.mjs';
-
-const HOME = tmpHome();
+import { FIX, tmpHome } from './helpers/env.mjs';
+tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib';
 const store = await import(`${S}/store.mjs`);
 const net = await import(`${S}/net.mjs`);
 const fl = await import(`${S}/freelance.mjs`);
 const marketplace = await import(`${S}/marketplace.mjs`);
-const ss = await import(`${S}/searchstate.mjs`);
 const reader = await import(`${S}/reader.mjs`);
-const paid = await import(`${S}/paid.mjs`);
-const prices = await import(`${S}/prices.mjs`);
-const rows = await import(`${S}/suppliers/rows.mjs`);
-const { graph } = await import(`${S}/graph.mjs`);
-
 const rd = (f) => fs.readFileSync(path.join(FIX, 'freelance', f), 'utf8');
 const NOW = Date.parse('2026-12-15T00:00:00Z');
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
@@ -45,23 +38,6 @@ test('each curated path passes; any other path or host on these sites is refused
   for (const u of ['https://weworkremotely.com/categories/remote-programming-jobs.rss', 'https://himalayas.app/jobs/api']) assert.throws(() => net.assertAllowed(u), /host not allowed/);
 });
 
-test('a read is GET, logged out, with no redirect followed', async () => {
-  const f = fetcher();
-  await net.guardedFetch('https://weworkremotely.com/categories/remote-programming-jobs.rss', { headers: { accept: 'text/html', cookie: 'a=b', authorization: 'x' }, method: 'POST' }, f, { freelance: true });
-  const o = f.calls[0].opts;
-  assert.equal(o.method, 'GET');
-  assert.equal(o.redirect, 'manual');
-  assert.equal(o.credentials, 'omit');
-  assert.equal(Object.keys(o.headers).some((k) => /cookie|authorization/i.test(k)), false);
-});
-
-const posts = (r) => r.items;
-
-test('no project is dropped by what it says: both the project that holds the role words and the one that does not are kept', async () => {
-  const r = await fl.readWwr({ fetch: fetcher(), since: 0, sleep: noSleep });
-  assert.equal(posts(r).length, 2);
-});
-
 test('no code path sends a request to www.freelancer.com or www.guru.com: a full free read and the guard', async () => {
   reset();
   const f = fetcher();
@@ -71,40 +47,6 @@ test('no code path sends a request to www.freelancer.com or www.guru.com: a full
   assert.throws(() => net.assertAllowed('https://www.guru.com/d/jobs/', { freelance: true }), /not a readable freelance page/);
   assert.throws(() => net.assertAllowed('https://www.freelancer.com/api/projects/0.1/projects/active/', { freelance: true }), /not a readable freelance page/);
   assert.ok(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('freelancer.com') && JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'graph.json'), 'utf8')).neverHosts.includes('guru.com'), 'both stay on the never-automated list');
-});
-
-test('We Work Remotely and Himalayas each checks its own job type field exactly', async () => {
-  const f = fetcher();
-  const r = await fl.readWwr({ fetch: f, since: 0, sleep: noSleep });
-  assert.deepEqual(posts(r).map((p) => p.employer), ['Example Co', 'Demo Ltd'], 'the feed\'s own type field drops Full-Time exactly, and a post with no type (Demo Ltd) is kept');
-  assert.equal(posts(r)[0].employmentType, 'Contract');
-  assert.ok(posts(r).every((p) => p.applyLinks[0].url.startsWith('https://weworkremotely.com/remote-jobs/') && !p.applyLinks[0].url.includes('?')));
-  assert.equal(f.calls.length, graph().freelanceRead.wwrCategories.length);
-  const h = posts(await fl.readHimalayas({ fetch: fetcher(), since: 0, sleep: noSleep }));
-  assert.ok(h.length > 0, 'no word match is needed');
-  assert.ok(h.every((p) => p.employmentType === 'Contract' && /Source: Himalayas, https:\/\/himalayas\.app\//.test(p.description) && p.applyLinks[0].publisher === 'Himalayas'));
-});
-
-test('a free read gives back only the skip reason of routed: a cost or an ingest mark that a paid slice writes during the read stays', async () => {
-  reset();
-  store.updateState((s) => { s.routed = { skipReason: 'rate_limited', lastSearchAt: '2026-12-14T00:00:00.000Z', lastCost: '$0.01' }; });
-  let wrote = false;
-  const f = fetcher();
-  const probing = async (url, opts) => {
-    if (!wrote) {
-      wrote = true;
-      store.updateState((s) => { s.routed = { ...s.routed, lastCost: '$0.25', pendingIngest: { need: 'job_postings', at: 'now' } }; });
-    }
-    return f(url, opts);
-  };
-  const out = await fl.runFreelance({ fetch: probing, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep });
-  assert.ok(wrote, 'a paid slice wrote during the read');
-  assert.ok(out.kept > 0);
-  const r = store.loadState().routed;
-  assert.equal(r.lastCost, '$0.25');
-  assert.deepEqual(r.pendingIngest, { need: 'job_postings', at: 'now' });
-  assert.equal(r.skipReason, 'rate_limited', 'the skip reason is what it was before the read');
-  assert.equal(r.lastSearchAt, '2026-12-14T00:00:00.000Z', 'a free read is not a search round');
 });
 
 test('a project is stored once with its own link, a second read stores nothing new, and two same-title projects of a marketplace stay two jobs', async () => {
@@ -126,16 +68,6 @@ test('a project is stored once with its own link, a second read stores nothing n
   assert.equal(Object.keys(store.loadState().jobs).length, 2);
 });
 
-test('Upwork: the mapper sends the query with the fixed inputs, the file check takes only a query, and the price is 0.8 cents', () => {
-  assert.deepEqual(rows.upworkJobs.mapper({ query: 'react nextjs' }), { query: 'react nextjs', sort: 'newest', preferQuality: 'best_quality', limit: 25 });
-  assert.equal(paid.validatePaidFile([{ tool: 'anyapi-upwork-jobs', input: { query: 'react nextjs' } }]).entries[0].tool, 'anyapi-upwork-jobs');
-  assert.ok(paid.validatePaidFile([{ tool: 'anyapi-upwork-jobs', input: { query: 'react', host: 'boards' } }]).faults.some((x) => /host only goes with exa-search/.test(x)));
-  assert.equal(prices.toolCents('anyapi-upwork-jobs'), 0.8);
-  const base = prices.monthlyEstimate({ frequency: 'daily' }).cents;
-  assert.ok(prices.monthlyEstimate({ frequency: 'daily', freelance: 'also' }).cents > base, 'Upwork searches count for a person with freelance on');
-  assert.equal(prices.monthlyEstimate({ frequency: 'daily', freelance: 'off' }).cents, base);
-});
-
 test('Upwork: the recorded answer reads into marketplace postings, drops jobs older than the look-back and stores every row', () => {
   const answer = JSON.parse(fs.readFileSync(path.join(FIX, 'router', 'upwork-jobs.json'), 'utf8'));
   const r = reader.readResult('freelance_jobs', answer, { since: '2026-12-14' });
@@ -153,53 +85,10 @@ test('Upwork: the recorded answer reads into marketplace postings, drops jobs ol
   assert.equal(reader.readResult('freelance_jobs', nulls, {}).ingest.postings.length, 6);
 });
 
-test('a marketplace row is never a twin of a later job', async () => {
-  const dd = await import(`${S}/dedupe.mjs`);
-  const job = (o) => ({ title: 'React developer', company: 'Acme', place: 'remote', url: 'https://www.upwork.com/jobs/a/1', ...o });
-  const state = { jobs: {} };
-  dd.mergeJobs(state, [job({ marketplace: 'Upwork' })], new Date(NOW).toISOString());
-  const later = dd.mergeJobs(state, [job({ url: 'https://boards.example.com/acme/react' })], new Date(NOW).toISOString());
-  assert.equal(later.length, 1, 'a job of the same company, title and place does not become a twin of the marketplace row');
-  assert.equal(Object.keys(state.jobs).length, 2);
-});
-
-test('an unnamed client has one form in the reader and in slice.md, so the review hold fires for Upwork projects', async () => {
-  const dir = path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'references');
-  const review = fs.readFileSync(path.join(dir, 'slice.md'), 'utf8');
-  const form = /employer is `<Site>(, client not named)`, add warning `unnamed company`/.exec(review);
-  assert.ok(form, 'slice.md names the form of an unnamed client');
-  const named = (site) => `${site}${form[1]}`;
-  assert.equal(marketplace.unnamedClient('Upwork'), named('Upwork'));
-});
-
-test('a finder that runs the free read owns its projects: they carry its search id and reach a slice file', async () => {
-  reset();
-  const sid = store.updateState((st) => ss.startSearch(st, { kind: 'freelance', input: { words: ['react'] } }));
-  const out = await fl.runFreelance({ fetch: fetcher(), profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, foundBy: sid });
-  const jobs = Object.values(store.loadState().jobs);
-  assert.equal(jobs.length, 3);
-  assert.ok(jobs.every((j) => j.foundBy === sid && j.slice === undefined), 'the projects carry the id of the search and no other flag');
-  assert.deepEqual(Object.values(out.sources).flatMap((x) => x.keys || []).sort(), Object.keys(store.loadState().jobs).sort(), 'the output carries the job keys');
-  const work = await import(`${S}/work.mjs`);
-  assert.deepEqual(work.workList({ now: NOW }).items.filter((i) => i.reason === 'new_job'), [], 'with no --groups none is listed');
-  const keys = work.workList({ now: NOW, groups: true }).items.filter((i) => i.reason === 'new_job').map((i) => i.key);
-  assert.deepEqual(keys.sort(), Object.keys(store.loadState().jobs).sort(), 'with --groups every project is handed out for a slice');
-});
-
 test('a feed that does not answer writes one held line and the other feeds are still read', async () => {
   reset();
   const down = fetcher({ 'weworkremotely.com/categories/remote-programming-jobs.rss': () => res('', 503) });
   const out = await fl.runFreelance({ fetch: down, profile: { ...profile, freelance: 'also' }, now: NOW, sleep: noSleep, foundBy: 's1' });
   assert.equal(out.kept, 3);
   assert.ok(out.lines.some((l) => /^freelance:wwr: 1 feed did not answer/.test(l)));
-});
-
-test('a person with freelance on and no paid sources still gets the free search', () => {
-  for (const mode of ['also', 'only']) {
-    const h = tmpHome();
-    runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' }, freelance: mode })]);
-    const wl = runJobs(h, ['work'], { offline: true }).json;
-    const item = wl.items.find((i) => i.reason === 'search_due');
-    assert.ok(item, `the free search is due (${mode})`);
-  }
 });

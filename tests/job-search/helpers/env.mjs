@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fieldsOf } from '../../../skills/everjobs-start/scripts/lib/fields.mjs';
 import { wantsVersion } from '../../../skills/everjobs-start/scripts/lib/wants.mjs';
+import { hintLedger, takeHints } from '../../../skills/everjobs-start/scripts/lib/work.mjs';
+import { commands, main } from '../../../skills/everjobs-start/scripts/jobs.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const SKILL = path.join(ROOT, 'skills', 'everjobs-start');
@@ -17,11 +19,17 @@ export function tmpHome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsearch-test-'));
   process.env.HOME = dir;
   process.env.TENJIN_SKILLS_DIR = path.join(dir, '.tenjin-skills');
+  process.env.CLAUDE_PROJECT_DIR = dir; // where a resume is staged: test files that run side by side must not share it
   fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
   return dir;
 }
 
 export const OFFLINE = `--import=${new URL('./offline.mjs', import.meta.url).href}`;
+// Only `J` records which hints it showed. A test that calls the library records none.
+hintLedger.on = false;
+
+// Runs `J` as the agent does. A command that has nothing to wait for runs in this process, which takes a few milliseconds. One that may wait
+// for the network, or that a test gives another folder, starts the real process.
 export function runJobs(home, args, { input, cwd, offline = false } = {}) {
   // A form a test writes by label reads as a page that gives each control an id, so its field map and drafts can name the fields.
   const at = args.indexOf('--questions') + 1;
@@ -30,10 +38,40 @@ export function runJobs(home, args, { input, cwd, offline = false } = {}) {
     try { q = JSON.parse(fs.readFileSync(args[at], 'utf8')); } catch {}
     if (Array.isArray(q) && q.every((f) => f && f.label)) fs.writeFileSync(args[at], JSON.stringify(withFieldIds(q)));
   }
-  const r = spawnSync(process.execPath, [JOBS, ...args], { encoding: 'utf8', input, cwd, env: { ...process.env, HOME: home, TENJIN_SKILLS_DIR: path.join(home, '.tenjin-skills'), PATH: '/usr/bin:/bin', ...(offline ? { NODE_OPTIONS: OFFLINE } : {}) } });
+  const env = { HOME: home, TENJIN_SKILLS_DIR: path.join(home, '.tenjin-skills'), PATH: '/usr/bin:/bin' };
+  const waits = commands[args[0]]?.constructor.name === 'AsyncFunction';
+  const r = waits || cwd ? spawnSync(process.execPath, [JOBS, ...args], { encoding: 'utf8', input, cwd, env: { ...process.env, ...env, ...(offline ? { NODE_OPTIONS: OFFLINE } : {}) } }) : runHere(args, env, input);
   let json = null;
   try { json = JSON.parse(r.stdout); } catch {}
   return { code: r.status, json, stdout: r.stdout, stderr: r.stderr };
+}
+
+function runHere(args, env, input = '') {
+  if (!env.HOME.startsWith(os.tmpdir())) throw new Error(`a test may only use a temporary HOME, not ${env.HOME}`);
+  // The variables are set one by one on the real process.env: os.homedir() does not follow a replaced object.
+  const envBefore = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  const { argv, exitCode } = process;
+  const { write } = process.stdout;
+  const { readFileSync } = fs;
+  let stdout = '';
+  try {
+    Object.assign(process.env, env);
+    process.argv = [process.execPath, JOBS, ...args];
+    process.exitCode = undefined;
+    process.stdout.write = (text) => { stdout += text; return true; };
+    fs.readFileSync = (file, ...rest) => (file === 0 ? input : readFileSync(file, ...rest));
+    hintLedger.on = true;
+    main();
+    return { status: process.exitCode ?? 0, stdout, stderr: '' };
+  } finally {
+    for (const [k, v] of Object.entries(envBefore)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    process.argv = argv;
+    process.exitCode = exitCode;
+    process.stdout.write = write;
+    fs.readFileSync = readFileSync;
+    hintLedger.on = false;
+    takeHints();
+  }
 }
 
 export function fakeFetch(map) {
@@ -76,7 +114,7 @@ export const withFieldIds = (list) => (list || []).map((f) => (f.id ? f : { id: 
 // What `buildSheet` takes, for a form a test writes by label: each field's id is its normalized label, so the test's drafts, its field map
 // and its yeses can name a field by its label.
 const byLabel = (map) => Object.fromEntries(Object.entries(map || {}).map(([l, v]) => [/^[\w-]+$/.test(l) ? l : normLabel(l), v]));
-export const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
+const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
 
 export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf(o)) });
 
@@ -130,7 +168,7 @@ export const stepOf = (key) => { const s = stateNow(); return ((s.jobs[key] || {
 export const partId = (home, { prompt = false } = {}) => { if (prompt) runJobs(home, ['write-prompt', '--round']); return ['--part-id', stateNow().roundParts.issued.at(-1).id]; };
 // The turn up to the end of the fill, as references/fill.md has it: the live form is checked in the step's own tab, the file is staged,
 // and the filled form is read back whole. `change` edits the read-back, as a form that went wrong would show it.
-export function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
+function filledForm(home, key, { tab = 'tab-1', change = (r) => r } = {}) {
   const step = stepOf(key);
   const job = () => stateNow().jobs[key];
   const live = job().sheet.fields.map((f) => ({ id: f.id, label: f.label, required: Boolean(f.required), type: 'input_text' }));

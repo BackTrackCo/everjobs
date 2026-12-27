@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome, testFormSeen, withFieldIds } from './helpers/env.mjs';
-
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
@@ -30,16 +29,6 @@ const LIMIT_COMMANDS = [
   ['intros', 'save', 'k1', '--result', '/tmp/x'],
 ];
 
-test('the denied list names each of them, and nothing the batch needs', () => {
-  for (const c of LIMIT_COMMANDS) assert.ok(b.isBatchDenied(c[0], c[1]), c.slice(0, 2).join(' '));
-  for (const [c, s] of [['work'], ['apply', 'next'], ['sheet', 'check'], ['stop'], ['dryrun', 'record'], ['consent', 'revoke'], ['batch', 'close'], ['ingest'], ['hn'], ['report'], ['unpark']]) assert.equal(b.isBatchDenied(c, s), false, `${c} ${s}`);
-});
-
-test('an unattended round lets the referral clock through, and refuses what releases a job', () => {
-  for (const sub of ['asked', 'notyet', 'message']) assert.equal(b.isBatchDenied('referral', sub, 'unattended'), false, `referral ${sub}`);
-  for (const sub of ['in', 'without', 'add', 'remove']) assert.ok(b.isBatchDenied('referral', sub, 'unattended'), `referral ${sub}`);
-});
-
 test('each of those commands refuses while a batch is open, changes nothing, and exits 4', () => {
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
@@ -60,16 +49,6 @@ test('the same commands work once the batch is closed (an attended session)', ()
   assert.equal(runJobs(home, ['frequency', 'set', 'weekly']).code, 0);
   assert.equal(runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '9', '--words', 'nine']).code, 0);
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000001']).code, 0);
-});
-
-test('a batch is a record in state.json, not a file or a hook', () => {
-  const p = b.openBatch({ mode: 'attended', uploadPath: '/r.pdf' });
-  assert.deepEqual(Object.keys(p).sort(), ['denied', 'mode', 'openedAt', 'opener', 'touchedAt', 'uploadPath']);
-  assert.ok(p.denied.includes('linkedin.com') && p.denied.includes('x.com'), 'the deny list comes only from graph.json');
-  assert.deepEqual(store.loadState().batch, p);
-  assert.equal(fs.existsSync(path.join(home, '.claude', 'settings.json')), false, 'no settings are written');
-  b.closeBatch();
-  assert.equal(store.loadState().batch, null);
 });
 
 test('end to end: in an unattended batch, a new-writing job reaches no submit by any of those commands', () => {

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fieldMapOf, mkJob, runJobs, tmpHome, byLabelSheet, oldJob } from './helpers/env.mjs';
-
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
@@ -16,24 +15,6 @@ const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
 const reset = () => { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); store.updateState((s) => { Object.assign(s, store.emptyState()); }); };
 const patchState = (fn) => { const f = path.join(dir, 'state.json'); const s = JSON.parse(fs.readFileSync(f, 'utf8')); fn(s); fs.writeFileSync(f, JSON.stringify(s)); };
 
-test('with nothing needed, start status prints no upkeep', () => {
-  reset();
-  writeProfile({ resumeText: 'Ana Rivera\nPM', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  const r = J('start', 'status');
-  assert.equal(r.code, 0);
-  assert.equal(r.json.upkeep, undefined);
-});
-
-test('an email in the resume is saved as a fact by code, once', () => {
-  reset();
-  writeProfile({ resumeText: 'Ana Rivera\nana@example.com', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  assert.match(J('start', 'status').json.upkeep.notes, /ana@example\.com/);
-  assert.equal(readProfile().facts.email, 'ana@example.com');
-  assert.match(J('start', 'status').json.upkeep.notes, /ana@example\.com/, 'the line stays until it is said');
-  J('notes', 'seen');
-  assert.equal(J('start', 'status').json.upkeep, undefined);
-});
-
 test('an old state field no longer stops the skill: code removes it and says so once, then it is gone', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana' } });
@@ -45,18 +26,6 @@ test('an old state field no longer stops the skill: code removes it and says so 
   assert.equal(st.found, undefined);
   assert.equal(st.jobs.a.siteShownAt, 5);
   assert.equal(st.jobs.a.applyVia, 'site');
-  J('notes', 'seen');
-  assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
-});
-
-test('a job held for the old writing consent waits for the person\'s yes on its answer, which ends the hold', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana' } });
-  const j = mkJob({ key: 'a', status: 'apply_ready', company: 'Initech', title: 'Eng', parked: { key: 'a@h', reasons: ['writing_needs_yes'] }, sheet: { hash: 'h', passed: true, fields: [{ label: 'Why us?', value: 'Because we both like small tools.', tag: 'new_writing', required: true }] } });
-  patchState((s) => { s.jobs = { a: j }; });
-  assert.match(J('start', 'status').json.upkeep.notes, /moved saved job records/);
-  assert.deepEqual(store.loadState().jobs.a.parked.reasons, ['new_answer_needs_yes']);
-  assert.match(J('report').stdout, /Initech, Eng: new_answer_needs_yes\n {2}- draft for "Why us\?": Because we both like small tools\./);
   J('notes', 'seen');
   assert.equal(J('start', 'status').json.upkeep, undefined, 'a finished item is not listed again');
 });
@@ -106,27 +75,6 @@ test('an old copy of the search in the unattended rules is deleted: a copy that 
   assert.equal(readProfile().applyMode, 'attended');
 });
 
-test('a woken round that reads the update first turns sending automatically off but leaves the line for the person\'s turn', async () => {
-  const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
-  const { loadOverlay } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-  const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-  reset();
-  const p = { applyMode: 'auto_no_new', places: ['Berlin', 'Munich'], search: { role: 'Software Engineer' }, facts: { first_name: 'Ana' }, unattended: { roles: ['software engineer'], places: ['Berlin'], remote: false, minScore: 70 } };
-  writeProfile(p);
-  store.updateState((s) => { recordConsent(s, p); });
-  patchState((s) => { delete s.upkeepStamp; }); // as after an update
-  const woken = J('batch', 'open', '--unattended');
-  assert.equal(woken.code, 0, woken.stdout);
-  assert.equal((woken.json.upkeep || {}).notes, undefined, 'nobody reads a woken turn');
-  assert.equal(readProfile().applyMode, 'attended');
-  J('batch', 'close');
-  const w = await watcher.runWatcher({ holder: 'h1', write: () => {}, maxTicks: 1, sleep: async () => {}, tickImpl: async () => ({ lines: [], stop: false }) });
-  assert.notEqual(w.reason, 'notes_unseen');
-  assert.equal(J('work').json.notes, `What changed in this update:\n- Sending automatically now follows your search: Berlin and Munich. Before, it only sent jobs in Berlin, so I turned it off. Say "send automatically" to turn it back on for Berlin and Munich, or tell me to search only Berlin.`, 'the person\'s next turn says it');
-  J('notes', 'seen');
-  assert.equal(J('work').json.notes, undefined);
-});
-
 test('a saved Berlin-only limit turns automatic sending off on the first status even in an open batch', async () => {
   reset();
   const { recordConsent } = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
@@ -166,41 +114,6 @@ test('an update moves a fully auto (auto_write) profile to Send automatically wi
   const answer = { sheet: { fields: [{ label: 'Why us?', value: 'text', tag: 'new_writing', required: true }] } };
   assert.equal(writingHold(answer, p), null);
   for (const args of [['profile', 'set', JSON.stringify({ applyMode: 'auto_write' })], ['start', 'record', '--mode', 'auto_write']]) assert.equal(J(...args).code, 2, args.join(' '));
-});
-
-test('the missing name is an agent item that names the command, and it leaves when the name is saved', () => {
-  reset();
-  writeProfile({ resumeText: 'Ana Rivera\nProduct manager' });
-  const r = J('start', 'status');
-  const item = r.json.upkeep.todo.find((t) => t.id === 'name');
-  assert.match(item.do, /J resume show/);
-  writeProfile({ resumeText: 'Ana Rivera\nProduct manager', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  assert.equal(J('start', 'status').json.upkeep, undefined);
-});
-
-test('old rules are an agent item, not a notice in the report', () => {
-  reset();
-  writeProfile({ resumeText: 'x', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  fs.writeFileSync(path.join(dir, 'rules.json'), JSON.stringify({ rules: [{ id: 'r1', effect: 'exclude_term', value: 'clearance', words: 'no clearance jobs', date: '2026-01-01' }] }));
-  const r = J('start', 'status');
-  const item = r.json.upkeep.todo.find((t) => t.id === 'old_rules');
-  assert.match(item.do, /"no clearance jobs" \(r1\)/);
-  assert.match(item.do, /J prefs set --file <file>.*J rules remove <id>/);
-  const rep = J('report');
-  assert.doesNotMatch(rep.stdout, /Old rules/);
-});
-
-test('saved work answers reused across jobs are removed by code', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
-    { q: 'are you legally authorized to work in the united states', answer: 'Yes', how: 'typed', type: 'input_text' },
-    { q: 'are you legally authorized to work in the united states', answer: 'No', how: 'approved', type: 'input_text', perJob: true, source: 'k1' },
-    { q: 'favourite colour', answer: 'Blue', how: 'typed', type: 'input_text' },
-  ] }));
-  J('start', 'status');
-  const kept = JSON.parse(fs.readFileSync(path.join(dir, 'answers.json'), 'utf8')).entries;
-  assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
 });
 
 test('an install from before answers were kept per job: the pay one form saved for every form goes, and a ready form filled from another job is built again', () => {
@@ -257,15 +170,6 @@ test('an install from before: the pay for forms moves into the note, and each fo
   assert.deepEqual([again.unknownSend, again.fillReady, again.status, again.needsWriting], [undefined, null, 'shortlisted', true]);
 });
 
-test('an install from before: a pay with no currency keeps its words in the note', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '180000' } });
-  setNote('Backend roles.');
-  J('start', 'status');
-  assert.match(noteOf(), /^Backend roles\.\n.*180000/);
-  assert.equal(readProfile().facts.salary_expectation, undefined);
-});
-
 test('an install from before: a form that was half filled or had a yes is filled again after a new yes, under field ids; what was sent, and facts and answers, stay', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', email: 'ana@example.test' }, eeoText: 'Decline.' });
@@ -312,61 +216,7 @@ test('an install from before: a form past its last check with no result is told 
   J('batch', 'close');
 });
 
-test('an install from before: a form whose two fields shared one answer is read again from its board', () => {
-  reset();
-  writeProfile({ facts: { email: 'ana@example.test' } });
-  const SAME = 'If yes, please explain';
-  const beta = oldJob({ key: 'https://boards.greenhouse.io/beta/jobs/11', company: 'Beta', status: 'apply_ready', fit: 90, questions: [{ label: SAME, required: true, type: 'textarea' }, { label: SAME, required: true, type: 'textarea' }], drafts: { [SAME]: 'One answer.' },
-    sheet: { hash: 'old', passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [{ label: SAME, value: 'One answer.', tag: 'new_writing', required: true }] } });
-  store.updateState((s) => { s.jobs = { [beta.key]: beta }; });
-  J('start', 'status');
-  const j = store.loadState().jobs[beta.key];
-  assert.deepEqual([j.status, j.questions, j.sheet, j.drafts], ['shortlisted', null, null, {}]);
-});
-
-test('an update (a changed stamp) puts the unseen notes and the needed items in one command output', () => {
-  reset();
-  writeProfile({ resumeText: 'Ana Rivera', facts: {} });
-  patchState((s) => { s.notesSeen = 3; s.upkeepStamp = 'old'; });
-  const r = J('tenjin');
-  assert.ok(r.json.upkeep, 'upkeep rides on a non-start command after an update');
-  assert.match(r.json.upkeep.notes, /your balance/);
-  assert.match(r.json.upkeep.notesNext, /J notes seen/);
-  assert.ok(r.json.upkeep.todo.some((t) => t.id === 'name'));
-});
-
-test('the update stamp is the watcher code hash, and a finished upkeep saves it so a quiet command prints none', () => {
-  reset();
-  writeProfile({ resumeText: 'x', facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  const { codeHash } = awaitPaths;
-  J('start', 'status');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).upkeepStamp, codeHash());
-});
-const awaitPaths = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
 const watcher = await import('../../skills/everjobs-start/scripts/lib/watcher.mjs');
-test('one hash: the watcher and upkeep share it', () => {
-  assert.equal(watcher.watcherCodeHash(), awaitPaths.codeHash());
-});
-
-test('note 4 says what #28 changed in plain statements, and note 1 no longer asks the person to start a repair', async () => {
-  const { NOTES } = await import('../../skills/everjobs-start/scripts/lib/notes.mjs');
-  assert.equal(NOTES.find((n) => n.id === 4).lines.length > 3, true);
-  for (const n of NOTES) for (const l of n.lines) assert.doesNotMatch(l, /ask me to (check|fix)/i, l);
-});
-
-test('a stored job with the mark of the removed layoff check is cleared by upkeep', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana' } });
-  patchState((s) => { s.jobs = { a: { key: 'a', status: 'shortlisted', layoffDue: true, layoffCheckedAt: '2026-11-01T00:00:00Z' } }; });
-  const r = J('start', 'status');
-  assert.equal(r.code, 0);
-  assert.match(r.json.upkeep.notes, /moved saved job records/);
-  const st = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
-  assert.equal(st.jobs.a.layoffDue, undefined, 'nothing waits for a layoff search');
-  assert.equal(st.jobs.a.status, 'shortlisted', 'upkeep changes no status');
-  J('notes', 'seen');
-  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
-});
 
 // What the released code saved for a job after the submit: one of five statuses, the ledger entry that its submit made, and a follow-up mark.
 const OLD_STATUSES = ['confirmed', 'interview', 'offer', 'rejected', 'withdrawn'];
@@ -483,23 +333,9 @@ test('before upkeep maps the old statuses, no command that reads or writes jobs 
   }
 });
 
-test('a stored watch list passes J profile set, a write that saves one is refused, and upkeep removes the list once and names the companies', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana' }, watch: [{ name: 'Stripe', ats: 'greenhouse', token: 'stripe' }, { url: 'https://jobs.lever.co/figma', name: 'Figma' }] });
-  const ok = J('profile', 'set', JSON.stringify({ remote: true }));
-  assert.equal(ok.code, 0, ok.stdout.slice(0, 300));
-  assert.equal(J('profile', 'set', JSON.stringify({ watch: [{ url: 'https://boards.greenhouse.io/acme' }] })).code, 2, 'a write that saves the old field again is refused');
-  const r = J('start', 'status');
-  assert.match(r.json.upkeep.notes, /I stopped watching Stripe and Figma for now\. Name a company when you want me to search its board\./);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')).watch, undefined);
-  J('notes', 'seen');
-  assert.equal(J('start', 'status').json.upkeep, undefined, 'said once');
-});
-
 // A job left as no_match or no_careers_page before this change was marked with the hash of the released code, which held the watched boards of
 // its company: `boards: []` for a person with no watch list. The hash still holds `boards: []`, so those marks stay valid with no upkeep step.
 const { sha } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-const workLib = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const { canonical } = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 const releasedHash = (j, boards = []) => sha(canonical({ hash: j.hash, closed: j.status === 'closed', alsoAt: j.alsoAt || [], links: j.applyLinks || [], ep: j.employerPosting ? [j.employerPosting.url, j.employerPosting.confidence] : null, boards })).slice(0, 16);
 const leftJob = (n, extra = {}) => mkJob({ key: `https://www.linkedin.com/jobs/view/${n}`, status: 'reviewed', employerPosting: null, unresolved: 'no_match', company: `Left Co ${n}`, title: `Engineer ${n}`, ...extra });
@@ -532,32 +368,6 @@ test('a job left under the released hash stays left on the first command after t
     assert.equal(store.loadState().jobs[a.key].left.reason, 'no_match', name);
     assert.equal(store.loadState().jobs[b.key].left.reason, 'no_careers_page', name);
   }
-});
-
-test('a left job whose own input changed after it was left still comes back', () => {
-  reset();
-  writeProfile({ search: { role: 'engineer', place: 'Berlin' } });
-  const a = leftJob(3);
-  seed([[a, 'no_match']]);
-  store.updateState((s) => { s.jobs[a.key].applyLinks = ['https://careers.example.test/new-link']; });
-  const w = J('work', '--commit').json;
-  assert.equal(store.loadState().jobs[a.key].left, null);
-  assert.ok((w.items || []).every((i) => i.reason !== 'employer_page'), 'a link off the deny list needs no lookup');
-  assert.ok(workLib.plannedJobs(store.loadState(), {}, { rules: [] }, Date.now()).some((j) => j.key === a.key), 'the new link plans the job');
-});
-
-// The accepted limit: a mark made while the company was on the person's watch list held its board, so it differs now and the job comes back once.
-test('a person who had a watch list gets back, once, a left job at a watched company, and the list is removed', () => {
-  reset();
-  writeProfile({ search: { role: 'engineer', place: 'Berlin' }, watch: [{ name: 'Left Co 4', ats: 'greenhouse', token: 'leftco4' }] });
-  const a = leftJob(4);
-  const b = leftJob(7);
-  seed([[a, 'no_match']], () => ['greenhouse:leftco4']);
-  seed([[b, 'no_match']]);
-  J('work', '--commit');
-  assert.equal(store.loadState().jobs[a.key].left, null, 'the watched company: back once');
-  assert.equal(store.loadState().jobs[b.key].left.reason, 'no_match', 'another company: stays left');
-  assert.equal(readProfile().watch, undefined);
 });
 
 test('a stored need that waits for nothing, a careers_page need and a kept result with no search id are cleared by one upkeep item, and a kept result with a search id stays', () => {

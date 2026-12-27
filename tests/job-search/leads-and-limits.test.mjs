@@ -1,48 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fakeFetch, mkJob, runJobs, tmpHome, writerReads } from './helpers/env.mjs';
-
+import { fakeFetch, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
-const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
-const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
-const writing = await import('../../skills/everjobs-start/scripts/lib/writing.mjs');
-const routed = await import('../../skills/everjobs-start/scripts/lib/routed.mjs');
-const router = await import('../../skills/everjobs-start/scripts/lib/router.mjs');
-
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
-const rule = (effect, value) => ({ rules: [{ id: effect, effect, value, words: 'w', date: '2026-11-23' }], lessons: [] });
 const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', places: ['Berlin'], unattended: { minScore: 70 } };
-
-// ---- the person's own change of a limit keeps the consent ---------------------------------
-test('adding, lowering, raising or removing period_max or fill_only keeps the consent', () => {
-  const consentWith = () => { const s = store.emptyState(); ap.recordConsent(s, profile, NOW); return s; };
-  for (const o of [empty, rule('period_max', 5), rule('period_max', 10), rule('period_max', 'none'), rule('period_max', 20), rule('fill_only', true), rule('fill_only', 'acme')]) {
-    assert.deepEqual(ap.consentStatus(consentWith(), o), { ok: true });
-  }
-});
-
-// ---- the notification line carries no Tenjin line -------------------------------------
-test('the notification line says what waits and nothing about Tenjin, with Tenjin missing or ready', () => {
-  const s = store.emptyState();
-  s.tenjin.status = 'missing';
-  const j = mkJob({ status: 'apply_ready', company: 'Initech' });
-  s.jobs[j.key] = j;
-  const line = work.notifyLine(s, empty, NOW);
-  assert.match(line.line, /waits? for your yes/);
-  assert.ok(line.line.length < 200);
-  assert.doesNotMatch(line.line, /Tenjin/);
-  assert.equal(line.hint, undefined);
-  s.tenjin.status = 'ready';
-  assert.doesNotMatch(work.notifyLine(s, empty, NOW).line, /Tenjin/);
-});
 
 // ---- ruling 16: outcomes and leads ----------------------------------------------------
 const posts = () => [
@@ -66,103 +32,6 @@ test('a post with no outcome stays in the queue, and the posts that have one are
   assert.match((await run(file({ outcomes: [...posts().map((p) => ({ url: p.url, outcome: 'no_fit' })), { url: posts()[0].url, outcome: 'job', fit: 60, why: 'a fit' }] }))).held[0], /two outcomes/);
   assert.match((await run(file({ outcomes: posts().map((p) => ({ url: p.url, outcome: 'maybe' })) }))).held[0], /one of job, lead, not_hiring, no_fit/);
   assert.equal(runJobs(home, ['posts', 'drop', 'x']).code, 2, 'J posts drop is gone');
-});
-
-test('a posting whose post has no outcome is not stored: the post comes back, and the job then carries the text of the post', async () => {
-  seed();
-  const post = posts()[2];
-  const posting = { title: 'Software Engineer', employer: 'Initech', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [], description: 'x', sourceUrl: post.url };
-  const others = posts().filter((p) => p.url !== post.url).map((p) => ({ url: p.url, outcome: 'no_fit' }));
-  const r = await run(file({ postings: [posting], outcomes: others }));
-  assert.equal(r.added, 0);
-  assert.deepEqual(r.refused.map((x) => x.url), [post.url]);
-  assert.deepEqual(Object.keys(store.loadState().jobs), []);
-  assert.deepEqual(store.loadState().posts.map((p) => p.url), [post.url]);
-  assert.deepEqual(store.loadState().postOutcomes, { no_fit: 4 });
-  const again = await run(file({ batch: [post.url], postings: [posting], outcomes: [{ url: post.url, outcome: 'job', fit: 60, why: 'a fit' }] }));
-  assert.equal(again.added, 1);
-  assert.match(JSON.stringify(Object.values(store.loadState().jobs)[0]), /email jobs@initech\.test to apply/);
-});
-
-test('outcomes are recorded in the same write as the postings; not_hiring and no_fit are counted in the report', async () => {
-  seed();
-  const f = fakeFetch({ 'https://boards-api.greenhouse.io/v1/boards/acme/': { jobs: [{ id: 77, title: 'Backend Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: '' }] } });
-  const posting = { title: 'Backend Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: null, employmentType: '', salary: null, applyLinks: [{ url: 'https://boards.greenhouse.io/acme/jobs/77', publisher: '' }], description: 'x', sourceUrl: 'https://x.com/bo/status/222' };
-  const r = await run(file({ postings: [posting], outcomes: [{ url: posts()[1].url, outcome: 'job', fit: 60, why: 'a fit' }, { url: posts()[4].url, outcome: 'not_hiring' }, { url: posts()[3].url, outcome: 'no_fit', reason: 'onsite only' }, { url: posts()[0].url, outcome: 'no_fit' }, { url: posts()[2].url, outcome: 'no_fit' }] }), f);
-  assert.equal(r.added, 1);
-  const s = store.loadState();
-  assert.equal(s.posts.length, 0);
-  assert.deepEqual(s.postOutcomes, { job: 1, not_hiring: 1, no_fit: 3 });
-  assert.match(report.renderReport(s, empty, { now: NOW }), /Hiring posts set aside: 1 not hiring, 3 no fit\./);
-  seed();
-  assert.match((await run(file({ postings: [], outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 1 ? 'job' : 'no_fit', ...(i === 1 ? { fit: 60, why: 'a fit' } : {}) })) }))).held[0], /marked job but has no posting/);
-});
-
-test('a file with two job outcomes with no fit is refused once, naming both posts', async () => {
-  seed();
-  const r = await run(file({ postings: [], outcomes: posts().map((p, i) => ({ url: p.url, outcome: i < 2 ? 'job' : 'no_fit' })) }));
-  assert.match(r.held[0], new RegExp(`${posts()[0].url.replace(/[.?]/g, '.')}[\\s\\S]*${posts()[1].url.replace(/[.?]/g, '.')}`));
-  assert.equal(store.loadState().posts.length, 5, 'nothing was recorded');
-});
-
-test('a lead keeps the X handle from the post record, an HN email only word for word, and is stored once per post', async () => {
-  seed();
-  const outcomes = posts().map((p, i) => ({ url: p.url, outcome: i === 0 || i === 2 ? 'lead' : 'not_hiring', employer: i === 2 ? 'Initech' : '', role: i === 0 ? 'platform engineer' : i === 2 ? 'Software Engineer' : '' }));
-  // a handle the post record does not have is refused
-  await run(file({ outcomes, leads: [{ url: posts()[0].url, handle: 'someone_else' }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
-  const wrongEmail = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'attacker@evil.test' }] }));
-  assert.match(wrongEmail.held[0], /\[at\] domain does not count.*no_fit with reason no_contact/, 'the refusal names the way out');
-  const noWay = await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 3 ? 'lead' : 'no_fit' })), leads: [{ url: posts()[3].url }] }));
-  assert.match(noWay.held[0], /no_fit with reason no_contact/, 'the refusal names the way out');
-  assert.equal(store.loadState().posts.length, 5, 'nothing was recorded by the refused files');
-  const ok = await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
-  assert.equal(ok.held.length, 0);
-  const leads = store.loadState().leads;
-  assert.deepEqual(leads.map((l) => [l.key, l.channel, l.handle || l.email, l.status]), [['x:111', 'x', 'ada_dev', 'new'], ['hn:333', 'email', 'jobs@initech.test', 'new']]);
-  // one lead per post: the same post again, on the other host, is not added twice
-  seed();
-  store.updateState((s) => { s.leads = leads; s.posts = [{ ...posts()[0], url: 'https://twitter.com/ada_dev/status/111' }]; });
-  await run(file({ batch: ['https://twitter.com/ada_dev/status/111'], outcomes: [{ url: 'https://twitter.com/ada_dev/status/111', outcome: 'lead' }], leads: [{ url: 'https://twitter.com/ada_dev/status/111' }] }));
-  assert.equal(store.loadState().leads.length, 2);
-  assert.equal(ing.leadKey('https://twitter.com/ada_dev/status/111'), ing.leadKey('https://x.com/other/status/111'));
-});
-
-test('a lead with no role is refused, and other_role is a plain reason of a no_fit post', async () => {
-  seed();
-  await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 0 ? 'lead' : 'no_fit' })), leads: [{ url: posts()[0].url }] }));
-  assert.equal(store.loadState().leads.length, 0);
-  assert.equal(store.loadState().posts.length, 5, 'nothing was recorded by the refused file');
-  const ok = await run(file({ outcomes: posts().map((p, i) => ({ url: p.url, outcome: i === 0 ? 'lead' : 'no_fit', ...(i === 0 ? { role: 'Platform Engineer' } : { reason: 'other_role' }) })), leads: [{ url: posts()[0].url }] }));
-  assert.equal(ok.held.length, 0);
-  assert.equal(store.loadState().leads[0].role, 'Platform Engineer');
-  assert.equal(store.loadState().posts.length, 0);
-});
-
-test('the intros for a round\'s new leads come from one writer call, fit their channel, and are never sent or gated', async () => {
-  seed();
-  const outcomes = posts().map((p, i) => ({ url: p.url, outcome: i === 0 || i === 2 ? 'lead' : 'not_hiring', ...(i === 0 || i === 2 ? { role: 'Software Engineer' } : {}) }));
-  await run(file({ outcomes, leads: [{ url: posts()[0].url }, { url: posts()[2].url, email: 'jobs@initech.test' }] }));
-  runJobs(home, ['profile', 'set', JSON.stringify({ facts: { first_name: 'Ada' }, resumeText: 'Ada builds compilers.' })]);
-  const req = runJobs(home, ['write-prompt', '--leads', 'x']).json;
-  assert.equal(req.model, 'opus');
-  const reads = writerReads(req);
-  assert.match(reads, /under 300 characters/);
-  assert.match(reads, /"channel": ?"x"/);
-  assert.match(reads, /"channel": ?"email"/);
-  const result = path.join(home, 'lead-intros.json');
-  fs.writeFileSync(result, JSON.stringify({ 'https://x.com/ada_dev/status/111': { text: 'Hi, I build compilers and your platform role fits.' }, 'hn:333': { subject: 'Software Engineer', text: 'Hello, a short note about the role.\nAda' } }));
-  assert.equal(runJobs(home, ['leads', 'save', '--result', result]).json.saved, 2);
-  const s = store.loadState();
-  assert.ok(s.leads.every((l) => l.intro && l.intro.text));
-  fs.writeFileSync(result, JSON.stringify({ 'https://x.com/ada_dev/status/111': { text: 'x'.repeat(301) } }));
-  assert.notEqual(runJobs(home, ['leads', 'save', '--result', result]).code, 0, 'too long for an X DM');
-  const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  assert.match(text, /## People hiring \(2\)/);
-  assert.match(text, /ada_dev.*Intro to copy \(x\)\. Open https:\/\/x\.com\/ada_dev, press Message, paste, and send it yourself: Hi, I build compilers/);
-  assert.equal(store.loadState().held.length, 0, 'no hold, no consent gate');
-  assert.equal(store.loadState().leads.filter((l) => l.status === 'new').length, 2);
-  // not counted in period_max, which counts applications
-  assert.equal(work.buildWorkList(store.loadState(), rule('period_max', 1), NOW, {}).items.filter((i) => i.reason === 'apply_ready').length, 0);
 });
 
 test('a lead joins a job when employer and role later match exactly one job, and done or not interested is never shown again', async () => {

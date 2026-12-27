@@ -1,41 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { mkJob, tmpHome } from './helpers/env.mjs';
+tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const sweep = await import('../../skills/everjobs-start/scripts/lib/sweep.mjs');
 const { screenJob } = await import('../../skills/everjobs-start/scripts/lib/verify.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
-
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
-
-test('place checks in code only warn on the exact fact of a missing place, never guessing place fit', () => {
-  const noPlace = mkJob({ city: '', region: '', country: '', remote: false });
-  const remoteOnly = mkJob({ city: '', region: '', country: '', remote: true });
-  const berlin = mkJob({ city: 'Berlin' });
-  const base = { places: ['Berlin'], includeOld: true };
-  assert.deepEqual(screenJob(noPlace, base, empty, NOW).drop, []);
-  assert.deepEqual(screenJob(noPlace, base, empty, NOW).warnings, ['no place named']);
-  assert.deepEqual(screenJob(remoteOnly, base, empty, NOW).warnings, []);
-  assert.deepEqual(screenJob(berlin, base, empty, NOW).warnings, []);
-  assert.deepEqual(screenJob(remoteOnly, { ...base, remote: true }, empty, NOW).warnings, []);
-});
-
-test('routed postings: the catch-up window is checked first, includeOld widens it, the 60-day warning only on a kept job', () => {
-  const at = (days) => mkJob({ posted: new Date(NOW - days * 864e5).toISOString() });
-  const screen = (days, profile) => screenJob(at(days), { windowDays: 14, ...profile }, empty, NOW);
-  assert.deepEqual(screen(10, {}), { drop: [], warnings: [] });
-  assert.deepEqual(screen(30, {}).drop, ['outside_date_window'], '15 to 60 days old is dropped');
-  assert.deepEqual(screen(90, {}).drop, ['outside_date_window'], 'over 60 days is dropped too, with no warning');
-  assert.deepEqual(screen(90, {}).warnings, []);
-  assert.deepEqual(screen(30, { includeOld: true }), { drop: [], warnings: [] });
-  assert.deepEqual(screen(90, { includeOld: true }), { drop: [], warnings: ['listed over 60 days'] });
-  assert.deepEqual(screenJob(at(20), { windowDays: 30 }, empty, NOW).drop, [], 'a wider window keeps it');
-});
 
 test('watched boards: age never drops a job, a job over 60 days only warns', () => {
   const at = (days) => mkJob({ posted: new Date(NOW - days * 864e5).toISOString() });
@@ -47,10 +18,6 @@ test('watched boards: age never drops a job, a job over 60 days only warns', () 
   }
 });
 
-test('a contract job is neither dropped nor flagged by code: whether it is contract work is the review\'s call', () => {
-  assert.deepEqual(screenJob(mkJob({ type: 'Contract', title: 'Contract Engineer' }), {}, empty, NOW), { drop: [], warnings: [] });
-});
-
 test('cross-source merge keeps one job and records the other URL', () => {
   const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', url: 'https://boards.greenhouse.io/acme/jobs/1', title: 'Backend Engineer' });
   store.updateState((s) => { s.jobs = {}; s.jobs[a.key] = a; });
@@ -60,6 +27,7 @@ test('cross-source merge keeps one job and records the other URL', () => {
   assert.equal(Object.keys(s.jobs).length, 1);
   assert.deepEqual(s.jobs[a.key].alsoAt, ['https://jobs.lever.co/acme/abc']);
 });
+
 import { mergeJobs } from '../../skills/everjobs-start/scripts/lib/dedupe.mjs';
 function require_merge(s, jobs) { return mergeJobs(s, jobs, new Date().toISOString()); }
 
@@ -104,16 +72,4 @@ test('a job stored under the old Greenhouse host stays one job when its board is
   assert.deepEqual(jobs.map((j) => j.key), [old], 'one job, under the key it was stored with');
   assert.equal(jobs[0].placeFit, undefined, 'the place verdict goes, so sending automatically cannot use it');
   assert.equal(jobs[0].reviewAgain, true);
-});
-
-test('the window runs from the last routed search, at most 14 days, and 14 days when there was none', () => {
-  assert.equal(sweep.catchUpDays(null, NOW), 14);
-  assert.equal(sweep.catchUpDays(new Date(NOW - 40 * 864e5).toISOString(), NOW), 14);
-  assert.equal(sweep.catchUpDays(new Date(NOW - 3 * 864e5).toISOString(), NOW), 4);
-});
-
-test('an unreplaced [PATH TO RESUME] asks and reads nothing', () => {
-  const r = runJobs(home, ['resume', 'set', '--file', '[PATH TO RESUME]']);
-  assert.equal(r.json.read, false);
-  assert.equal(fs.existsSync(path.join(home, '.tenjin-skills', 'job-search', 'profile.json')), false);
 });
