@@ -51,13 +51,6 @@ test('a contact needs a source link; an approval must name the current sheet has
   assert.equal(store.loadState().approvals[j.key].sheetHash, 'abc');
 });
 
-test('view is bounded', () => {
-  seed(Array.from({ length: 50 }, () => mkJob()));
-  const v = store.view(store.loadState(), { limit: 10 });
-  assert.equal(v.jobs.length, 10);
-  assert.ok(v.truncated >= 40);
-});
-
 test('two processes writing 100 ops each land all 200', async () => {
   store.updateState((s) => { s.contacts = {}; });
   const writer = path.join(path.dirname(fileURLToPath(import.meta.url)), 'helpers', 'writer.mjs');

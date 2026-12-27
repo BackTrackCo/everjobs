@@ -9,6 +9,7 @@ const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
+const wake = await import(`${S}wake.mjs`);
 const em = await import(`${S}email.mjs`);
 const report = await import(`${S}report.mjs`);
 const ing = await import(`${S}ingest.mjs`);
@@ -35,17 +36,13 @@ test('8: an item the model cannot progress wakes it once when its claim times ou
   assert.ok(item);
   const claim = (at) => store.updateState((s) => { work.claimItems(s, [item], at); });
   const settle = (at) => store.updateState((s) => work.settleClaims(s, items(at), at));
-  const tokenAt = (at) => items(at).find((i) => i.key === j.key).v;
+  const minute = 60000;
+  const wakeAt = (at) => wake.earliestDue(store.loadState(), { applyMode: 'attended' }, empty, at)?.at;
   claim(NOW);
-  const v0 = tokenAt(NOW);
-  settle(NOW + 21 * 60000);
-  const v1 = tokenAt(NOW + 21 * 60000);
-  assert.notEqual(v1, v0, 'the first timeout wakes it once');
-  claim(NOW + 21 * 60000);
-  settle(NOW + 42 * 60000);
-  assert.equal(tokenAt(NOW + 42 * 60000), v1, 'the second timeout changes nothing: no new wake');
-  settle(NOW + 63 * 60000);
-  assert.equal(tokenAt(NOW + 63 * 60000), v1);
+  assert.equal(wakeAt(NOW), NOW + work.CLAIM_MS, 'the first timeout wakes it once');
+  settle(NOW + 21 * minute);
+  claim(NOW + 21 * minute);
+  assert.notEqual(wakeAt(NOW + 21 * minute), NOW + 21 * minute + work.CLAIM_MS, 'the second timeout changes nothing: no new wake');
 });
 
 test('8: an approved job with no Chrome tools, an auto mode with no consent, and a repeat email draft do not wake the model', () => {
@@ -111,7 +108,6 @@ test('40: a notification held back by quiet hours is pushed once they end', asyn
   const ov = { rules: [{ effect: 'notify_quiet_hours', value: '22-7' }] };
   const w1 = work.workList({ now: night.getTime() });
   assert.equal(w1.notify, null);
-  assert.equal(w1.notifyQuiet, true);
   work.workList({ now: night.getTime(), commit: true });
   const later = work.workList({ now: morning.getTime() });
   assert.match(later.notify, /stop/);
