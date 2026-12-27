@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { intervalMsOf, intervalWords, frequencyOf } from './schedule.mjs';
-import { periodLimit } from './apply.mjs';
+import { savedCount } from './round.mjs';
 import { ruleValue } from './overlay.mjs';
 import { promptExtraTokens, WRITER_TEXT_KEEP } from './writing.mjs';
 
@@ -52,8 +52,8 @@ export const pricesCheckedAt = () => graph().prices.checkedAt;
 // What Tenjin's paid sources cost in a month for the person's plan: the prices above times the plan (the positions of a round, how
 // often a round runs, the contact count, events on or off). The fixed numbers (paid searches for each size, the share of jobs that need
 // an application page, the share of contact searches that need a company lookup) live in graph.json `prices.month` with their basis
-// and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is read by
-// `periodLimit`, as the search reads it; this function adds no rule of its own about it.
+// and date. It is an estimate, and `{cents, parts}` says what each part is. The count of positions for a round is the person's saved
+// number (`savedCount`); this function adds no rule of its own about it.
 const model = () => graph().prices.month;
 const searchAvgCents = () => SEARCH_NEEDS.reduce((n, k) => n + price(k), 0) / SEARCH_NEEDS.length;
 const searchesFor = (jobs) => {
@@ -75,11 +75,11 @@ export const planOverlay = (kind) => ({ rules: kind === 'all' ? [{ effect: 'peri
 function planModel(profile, overlay, now) {
   const m = model();
   const rule = ruleValue(overlay, 'period_max');
-  const perRound = periodLimit(overlay, { profile, now, ignoreCatchUp: true, noDefault: true });
-  const all = rule !== undefined && rule !== null && perRound === null;
+  const all = savedCount(overlay) === Infinity;
   const rec = graph().search.recommended;
-  const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : rule === undefined || rule === null ? rec.first : perRound;
-  const later = all ? null : perRound === null || perRound === undefined ? periodLimit({ rules: [{ effect: 'period_max', value: rec.perRound }] }, { profile, now }) : perRound;
+  const perRound = savedCount(overlay);
+  const firstNumber = all ? null : rule && typeof rule === 'object' && Number.isInteger(rule.catchUp) ? rule.catchUp : perRound ?? rec.perRound;
+  const later = all ? null : perRound ?? rec.perRound;
   const first = roundCents(all ? Math.max(rec.first, m.allJobsPerDay.value) : firstNumber);
   const next = roundCents(later);
   return { m, first, next };

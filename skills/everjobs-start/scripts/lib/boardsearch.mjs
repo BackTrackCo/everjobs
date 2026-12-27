@@ -30,7 +30,7 @@ export const SWEEP_BOARD_LIMIT = 13000;
 // The limit is the one constant. The variable JOB_SEARCH_SWEEP_LIMIT can only lower it (a test does); it never raises it.
 export const sweepLimit = () => Math.min(SWEEP_BOARD_LIMIT, Number(process.env.JOB_SEARCH_SWEEP_LIMIT) || SWEEP_BOARD_LIMIT);
 export const SWEEP_BOARDS_PER_MINUTE = [215, 650]; // the slow end is the first measure; a timed run read 1,807 boards in under 167 seconds (650 a minute or more)
-// A board read for these words is not read again in the same period: a sweep that was stopped goes on where it stopped.
+// A board read for these words is not read again in the same round: a sweep that was stopped goes on where it stopped.
 export const wordsKey = (w) => sha(JSON.stringify(w)).slice(0, 12);
 export const sweepEstimate = (n) => ({ boards: n, minutes: [Math.ceil(n / SWEEP_BOARDS_PER_MINUTE[1]), Math.ceil(n / SWEEP_BOARDS_PER_MINUTE[0])] });
 export const overLimitLine = (est, limit) => `The words select ${est.boards} boards, over the limit of ${limit} (about ${est.minutes[0]} to ${est.minutes[1]} minutes of reads). Nothing was read. Narrow the words: more title words, a place, or the text words. Then run the sweep again, or add --past-limit to read them all.`;

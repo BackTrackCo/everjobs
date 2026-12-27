@@ -118,7 +118,7 @@ test('a sweep with only: the boards of the named companies, no index read, no ot
 });
 
 // ---- A4, A5, A7, A11: the paid searches --------------------------------------------------------------------------------------
-test('a paid 404 holds the rest of that kind as not run, with nothing paid, and spentThisPeriod counts only what was sent', async () => {
+test('a paid 404 holds the rest of that kind as not run, with nothing paid, and spentToday counts only what was sent', async () => {
   reset();
   const no404 = { status: 'failed', reason: 'the seller answered 404 on a search', cost: ['provider price 0.004 USD'] };
   const f = fake({ answers: [spec('00000000-0000-4000-8000-0000000000d1', 'api.exa.ai'), no404] });
@@ -127,7 +127,7 @@ test('a paid 404 holds the rest of that kind as not run, with nothing paid, and 
   assert.equal(f.calls().filter((c) => c.id).length, 1, 'one run was sent');
   const h = store.loadState().search.history;
   assert.deepEqual(h.map((e) => e.paid), [true, false, false]);
-  assert.equal(ss.searchFacts(store.loadState(), profile, empty, NOW).paid.spentThisPeriod.searches, 1);
+  assert.equal(ss.searchFacts(store.loadState(), profile, empty, NOW).paid.spentToday.searches, 1);
 });
 
 test('a held paid search stays in the report after a good run of another search of the same kind, and a good run of the same search clears it', async () => {
@@ -330,24 +330,6 @@ test('a sweep with only does not skip a board that an earlier sweep with the sam
   assert.ok(jobs.length > 0 && jobs.every((j) => j.foundBy === 's1'), 'a box sweep stores its jobs with the id of its search');
 });
 
-test('the first period of the recommended size is the period of the start; a round that ends after midnight keeps the period of its first search', () => {
-  reset();
-  const st = store.loadState();
-  st.start = { positionsAt: new Date(NOW - 5 * DAY).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound, 'five days after the start, with no round record at all');
-  st.start = { positionsAt: new Date(NOW - 3600000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.first);
-  const day = Date.parse('2026-12-01T22:00:00');
-  st.search.history.push({ id: 's1', kind: 'sweep', input: {}, at: new Date(day).toISOString(), found: 0, new: 0 });
-  st.search.planClaimAt = new Date(day - 3600000).toISOString(); // the plan item was claimed on the evening of 1 December
-  const r = ss.endRound(st, { now: day + 3 * 3600000, frequency: 'daily' });
-  assert.equal(Date.parse(r.period), new Date('2026-12-01T00:00:00').getTime(), 'the period of its claim, not of its end');
-  const items = (now) => work.buildWorkList(st, empty, now, profile).items.filter((i) => i.reason === 'search_due');
-  assert.ok(ss.roundOfPeriod(st, new Date('2026-12-01T00:00:00').getTime()), 'the record belongs to 1 December');
-  assert.equal(ss.roundOfPeriod(st, new Date('2026-12-02T00:00:00').getTime()), null, 'and not to 2 December');
-  assert.equal(items(Date.parse('2026-12-02T08:00:00')).length, 1, 'the next period has its own plan item at once, not 20 hours after the end');
-});
-
 test('--slice refuses the post review batch; a file that only has known jobs keeps its history entry; the known keys and the merged postings are named; post_review is accepted by J ingest', async () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
@@ -393,11 +375,7 @@ test('the mark of a saved paid answer is kept when the answer arrives, before th
   assert.equal(store.loadState().routed.pendingIngest.length, 0, 'and it is gone after the ingest');
 });
 
-test('a later J start record does not start a new first period', () => {
-  reset();
-  const st = store.loadState();
-  st.start = { firstAt: new Date(NOW - 10 * DAY).toISOString(), positionsAt: new Date(NOW - 1000).toISOString() };
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, rec.perRound);
+test('a later J start record keeps the first start', () => {
   const h = tmpHome();
   runJobs(h, ['profile', 'set', JSON.stringify({ search: { role: 'backend engineer', place: 'Toronto' } })]);
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
@@ -498,19 +476,6 @@ test('a state with positionsAt and no firstAt keeps positionsAt as the first sta
   fs.writeFileSync(file, JSON.stringify(st));
   runJobs(h, ['start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit', '--where', 'employer']);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).start.firstAt, old);
-});
-
-test('the claim of the plan item that starts a round stays until the round ends: a second claim after midnight does not move the period', () => {
-  reset();
-  const item = [{ key: 'search', reason: 'search_due', title: 'Plan the search round' }];
-  const before = Date.parse('2026-12-01T22:00:00');
-  const after = Date.parse('2026-12-02T01:00:00');
-  store.updateState((s) => { work.claimItems(s, item, before); work.claimItems(s, item, after); });
-  assert.equal(store.loadState().search.planClaimAt, new Date(before).toISOString(), 'the first claim stays');
-  const r = store.updateState((s) => ss.endRound(s, { now: after + 3600000, frequency: 'daily' }));
-  assert.equal(Date.parse(r.period), new Date('2026-12-01T00:00:00').getTime());
-  store.updateState((s) => work.claimItems(s, item, after + 7200000));
-  assert.equal(store.loadState().search.planClaimAt, new Date(after + 7200000).toISOString(), 'a claim after the round ended starts the next one');
 });
 
 test('J work writes each post review batch to a file with its gate and prints only the file and the count (in the --groups folder when given)', () => {

@@ -196,7 +196,7 @@ test('a job-site job counts toward period_max once its link and answers are brou
   runJobs(home, ['rules', 'add', '--effect', 'period_max', '--value', '2', '--words', 'two a period']);
   const wl = work.workList({ now: Date.now(), commit: true });
   assert.deepEqual(wl.items.filter((i) => i.reason === 'site_ready').map((i) => i.key), [jobs[0].key, jobs[1].key]);
-  assert.equal(wl.heldForPeriod, 1);
+  assert.equal(wl.heldForRound, 1);
   assert.equal(work.workList({ now: Date.now() }).items.filter((i) => i.reason === 'site_ready').length, 2, 'brought ones stay, the third waits for the next period');
 });
 

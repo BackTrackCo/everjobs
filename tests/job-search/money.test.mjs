@@ -1149,8 +1149,6 @@ test('a count changed in graph.json moves its option name, its price and the def
     assert.deepEqual(qs.contactsCountQuestion().questions[0].options.slice(0, 2).map((o) => o.label), ['7 jobs (Recommended)', '14 jobs']);
     assert.ok(prices1('positions')[0] > before.positions[0], 'the price of the default job count follows');
     assert.ok(prices1('contacts')[0] > before.contacts[0] && prices1('contacts')[1] > before.contacts[1], 'the prices of both contact counts follow');
-    assert.equal(apply.periodLimit(empty, { now: NOW, startAt: NOW }), 60);
-    assert.equal(apply.periodLimit(empty, { now: NOW + 3 * DAY, startAt: NOW }), 15);
     assert.equal(prices.withContacts(empty).rules[0].value, 7);
   } finally { Object.assign(search.recommended, was.search.recommended); Object.assign(contacts, was.contacts); }
 });

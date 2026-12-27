@@ -2,14 +2,14 @@ import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { updateState, loadState, byMarkThenScore, awaitsKeep, bump, companyTitleKey, keptLive, passedCheck, pickLapsed, pickPending } from './store.mjs';
 import { loadOverlay, activeLessons, ruleValue } from './overlay.mjs';
-import { frequencyOf, periodStart, searchIsDue } from './schedule.mjs';
+import { dayStart, searchDueAt, searchIsDue, weekStart } from './schedule.mjs';
+import { lastRoundAt, roundTake } from './round.mjs';
 import { applyLinkOf, lookupDue, questionsUrl } from './platforms.mjs';
-import { applyPathOf, consentStatus, guardNearMatch, inFlight, parkReasons, parkedNow, periodLimit, sendRoom, startAtOf, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
+import { applyPathOf, consentStatus, guardNearMatch, inFlight, ownPick, parkReasons, parkedNow, personLimit, sendRooms, referralHeld, underFloor, unattendedNeedsYes, withPerson } from './apply.mjs';
 import { openUrlOf } from './open.mjs';
 import { outdatedLine } from './prices.mjs';
 import { importMatcher, reviewStale, sha } from './dedupe.mjs';
 import { wantsStale, wantsVersion } from './wants.mjs';
-import { needOf, roundOfPeriod } from './searchstate.mjs';
 import { canonical } from './overlay.mjs';
 import { cleanupStale, isActive, batchMode } from './batch.mjs';
 import { packGroups, postFacts, postTextOf } from './postinfo.mjs';
@@ -36,9 +36,9 @@ export const GATES = {
   fill_ready_email_code: 'Only the person can finish this application. Ask them to enter the verification code in the open Chrome tab and submit there only if still needed. Never ask for the code or submit it yourself. When they confirm it went through, run `J submitted <key>`. If the tab is gone and they confirm it did not go through, run `J stop <key> --kind email_code`.',
   fill_ready_referral: 'Filled and waiting, and the person waits for a referral at this company, so the skill does not submit it: `J ask approval` and `J approve --submit-now` refuse. Give the person two choices. Submit it themselves: they check the open tab, press submit and say so; then `J submitted <key>`. Skip it: `J approve <key> --withdraw --skip "<reason>"`.',
   employer_page: 'The browser stopped at this job\'s own link, or it has none off the deny list. One Haiku subagent for each 5 of these items: find a page where this same job, still open, can be applied to with no sign-in or account, never on a deny-listed site. A posting on a hiring system is itself the place to apply. If you find no such page, run `J route --page <key>` once: when paid sources are on it prints links from a paid search. Check those links the same way. Write {need:"careers_page", jobKey, status:"fulfilled", applyUrl, reason} (applyUrl null when you found none), then `J ingest <file>`. Use only web search and web fetch, never a browser tool.',
-  search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again only while the need is above 0. Then run `J search round --done`.',
-  search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done`.',
-  search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Workflow finders on `model: "haiku"`, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again only while the need is above 0. Then run `J search round --done`.',
+  search_due: 'Paid job sources are not active (Tenjin is not ready or paid sources are off). Run the round of references/search.md, section 1, without them: no `J search paid`. First judge the jobs that wait: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Then read `J search facts`. Finder wave: Workflow finders on `model: "haiku"` (references/search.md, Finders), each changing state only through `J` commands: the free board sweep (write a words file from the item\'s `query`, references/search.md, "Company boards by words", `J boards sweep --words <file>`), `J hn --words <words>`, `J yc` (each again while `remaining` in `J search facts` is above 0), and the free web searches (`J search plan`, one ingest file with `J ingest --slice`). When the person wants freelance work (`also` or `only`), also run the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what the finders stored (`J work --commit --groups`, slices) and read `J search facts`: search again until new searches find little that is new. Then run `J search round --done --take <n|all>` (references/search.md).',
+  search_due_freelance: 'Paid job sources are not active (Tenjin is not ready or paid sources are off), and the person wants freelance and contract work only, so no board sweep. Run the round of references/search.md, section 1, without paid sources: first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then Workflow finders on `model: "haiku"` run the free web searches (`J search plan`, one ingest file with `J ingest --slice`) and the free freelance boards (references/search.md, \'Freelance boards\'). Then judge what they stored the same way. Then run `J search round --done --take <n|all>` (references/search.md).',
+  search_plan: 'You plan this round (references/search.md): first judge the jobs that wait (`J work --commit --groups`, one Haiku slice for each printed prompt). Then read `J search facts`. Then a finder wave (Workflow finders on `model: "haiku"`, each changing state only through `J` commands; a web finder also uses the web search tool), then judge what they stored the same way, then `J search facts` again: search again until new searches find little that is new. Then run `J search round --done --take <n|all>` (references/search.md).',
   review_due: 'The posting or the person\'s wants changed after this job\'s review. Judge it again with the slices: `J work --commit --groups`, one Haiku slice for each printed prompt (references/search.md, Slices). Until then it is not sent.',
   post_review: 'A batch of hiring posts (up to 100, fewer when they are long; X, LinkedIn, Hacker News, or a page a paid search found), one subagent, one ingest file with batch[] (every post link) and outcomes[] (one per post: job, lead, not_hiring or no_fit; an unreadable post is not_hiring with reason unreadable). Each post carries its board links, author handle and emails, found by code. A post with a posting goes in postings[]; a lead with the handle or email of its item needs no leads[] record. A post or page where a person or an agency offers their own services, and a list page that collects openings of many employers, is no_fit. A post of one employer that lists several of its own openings is not a list page: keep it, and write one posting for each opening that fits the role. Keep one post per opening. Mark the other copies `no_fit` with reason `duplicate`. Keep separate openings with the same title. A listing with an apply link on its site is a job; a post that asks for a direct message or an email is a lead. Never make up an employer: when a listing names no client, write the name of the site and the words client not named in one fixed form, for example `Upwork, client not named`. The file is `{"need": "hn_hiring_posts", "status": "fulfilled", "query": ..., "batch": [...], "outcomes": [...], "postings": [...], "leads": []}`: `status` must be `fulfilled`. Copy `person.role` into `query.role`: `{"role": "<person.role>", "place": "", "remote": false, "since": null}` (or leave `query` out). The file holds the role of the person (`person`). A post that names no opening for the kind of work in `person` is `no_fit` with reason `other_role`. You judge the role only: place, remote terms, tech stack, level and pay never make a post `no_fit` here, because the job check judges them later. A missing apply link, an address written to fool bots (such as `name [at] site [dot] com`) or a post with only a handle is never a reason for `no_fit`: such a post is a lead, or `not_hiring` when it hires nobody. When it is not clear whether an opening is the kind of work in `person`, keep it as a `job` when it has an apply link (the job check reads it next). Keep it as a `lead` only when the role clearly is that kind of work, because a lead gets a message with no job check in between. A `job` or a `lead` names the title of that opening in the `role` of its outcome. The hand-in of the post review takes no `--slice`. In a posting, remote is true or false (null is read as false) and salary is null or {min, max, currency, period}. A post with `textCutAt` is longer than the file holds: judge it on the text you have. A post with no outcome stays in the queue and comes back.',
   contacts_requested: 'Free ways only (the router\'s people search is `J contacts route`, in code; run it with Bash `run_in_background: true` and start the waves at once). Find a contact with a source link, or `J leave contacts:<key> --reason none_found`.',
@@ -82,12 +82,11 @@ export function unattendedBatchOpen() {
   return isActive() && batchMode() === 'unattended';
 }
 
-// The free search is one hand-out for each period (`J search plan`), due by the search frequency. With Tenjin the parent plans
-// the round itself (`J search facts`), so nothing here counts rounds, variants or searches.
+// A search is due at the time the model saved (schedule.mjs), whatever waits. With Tenjin the parent plans the round itself
+// (`J search facts`), so nothing here counts rounds, variants or searches.
 export function searchDue(state, profile, now, { unattendedOpen = false } = {}) {
   if (unattendedOpen || !profile.search || !profile.search.role) return false;
-  const last = state.routed && state.routed.lastSearchAt ? Date.parse(state.routed.lastSearchAt) : null;
-  return searchIsDue({ lastAt: last, now, frequency: frequencyOf(profile), hour: profile.sweepHour ?? graph().sweep.defaultHour });
+  return searchIsDue(state, profile, now);
 }
 
 // "Leave it": the model decided to leave a job as it is, with a reason from a closed list. The record is
@@ -95,7 +94,7 @@ export function searchDue(state, profile, now, { unattendedOpen = false } = {}) 
 // work, until that hash changes: new data (another source merged, a new apply link), its content or open state changes, the person answers, or a rule that affects it changes. Never on a timer.
 export const LEAVE_REASONS = ['low_score', 'no_match', 'no_careers_page', 'sign_in', 'other_system', 'not_a_job', 'duplicate'];
 // The other work-list keys take their own reasons. A search item (the round, the free web search, a need code could not
-// run) comes back at the next period; a contacts item comes back on news about its job. A post batch is never left.
+// run) comes back with the next day or the next search time; a contacts item comes back on news about its job. A post batch is never left.
 export const ITEM_LEAVE_REASONS = { search: ['no_web_search'], contacts: ['none_found'], email: ['not_sending'] };
 export const itemKind = (key) => (key === 'search' || key === 'web' ? 'search' : String(key).startsWith('contacts:') ? 'contacts' : key === 'email' ? 'email' : String(key).startsWith('posts:') ? 'posts' : 'job');
 const RULE_EFFECTS = ['exclude_company', 'place', 'remote'];
@@ -136,7 +135,7 @@ export function leaveRecord(state, job, overlay, reason, profile = {}) {
 }
 export const stillLeft = (state, job, overlay, profile = {}) => Boolean(job.left && job.left.inputs === inputsHash(state, job, overlay, profile, job.left.reason));
 
-// Items that are not a job. A search item comes back at the next period (its own trigger); a contacts item comes back when
+// Items that are not a job. A search item comes back with the next day or search time (its own trigger); a contacts item comes back when
 // its job changes or the person answers.
 export const itemInputs = (state, key, profile, now) => {
   if (itemKind(key) === 'email') return sha(canonical(pendingEmails(state).map((c) => c.id))).slice(0, 16);
@@ -144,7 +143,7 @@ export const itemInputs = (state, key, profile, now) => {
     const job = state.jobs[key.slice(9)];
     return sha(canonical({ v: job ? itemVersion(job) : null, answers: state.answerV || 0 })).slice(0, 16);
   }
-  return String(periodStart(now, frequencyOf(profile)));
+  return `${searchDueAt(state, profile)}:${dayStart(now)}`;
 };
 export function leaveItem(state, key, reason, profile, now = Date.now()) {
   const kind = itemKind(key);
@@ -168,8 +167,6 @@ export const claimActive = (state, item, now = Date.now()) => {
 };
 export function claimItems(state, items, now = Date.now()) {
   for (const i of items) if (!i.waitsForPerson) (state.claims ||= {})[ckey(i)] = { at: new Date(now).toISOString() };
-  // the claim of the plan item gives the period of the round that follows
-  if (items.some((i) => i.reason === 'search_due' && i.title === 'Plan the search round')) { const se = (state.search ||= {}); const lastEnd = Math.max(0, ...((se.rounds || []).map((r) => Date.parse(r.at)))); if (!se.planClaimAt || Date.parse(se.planClaimAt) <= lastEnd) se.planClaimAt = new Date(now).toISOString(); } // the first claim after the last round stays until the round ends
 }
 // Drop claims for items that are no longer due, and end claims past the limit: an item still due then wakes once.
 export function settleClaims(state, items, now = Date.now()) {
@@ -202,7 +199,7 @@ const GUARDED = new Set(['new_job', 'review_due', 'apply_ready']);
 // The claims that ran out end here, and the claims of items that are due no longer go, before the list is read again.
 export function settleDue(now = Date.now()) {
   // A claim that ran out is first settled as of the time it ran out, so its item is read as it was then: nothing looks between two
-  // turns, and a later period's item is a new version with its own one retry.
+  // turns, and a later day's item is a new version with its own one retry.
   const endOf = (c) => Date.parse(c.at) + CLAIM_MS;
   for (const t of [...new Set(Object.values(loadState().claims || {}).map(endOf))].filter((t) => t < now).sort((a, b) => a - b)) {
     const items = buildWorkList(loadState(), loadOverlay(), t, readProfile()).items;
@@ -244,21 +241,43 @@ export function waitsForPerson(state, profile, item, overlay = { rules: [] }) {
   return false;
 }
 
-// Work on a job's employer posting is worth doing only for the jobs this period can use: ranked best fit first within the
-// positions rule (all of them when there is no limit), and above the person's score floor when they set one.
-// `periodSetOf` ranks once for every job of one state; the ranking is made only when a job asks.
-export function periodSetOf(state, profile, overlay, now = Date.now()) {
-  // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the period's room.
+// Work on a job's employer posting is worth doing only for the jobs the round can use: ranked best fit first within the number of the
+// round and the person's own most (all of them when neither is a number), and above the person's score floor when they set one.
+// A job the person kept is theirs, whatever the number. `roundSetOf` ranks once for every job of one state; the ranking is made only
+// when a job asks.
+export function roundSetOf(state, profile, overlay, now = Date.now()) {
+  // A job that waits for the person's keep (the first-run pick) is not in it, so it takes none of the room.
   const above = (j) => !awaitsKeep(state, j) && !underFloor(j, profile);
-  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  if (limit === null) return above;
+  const limit = Math.min(roundTake(state, overlay, now).number, (personLimit(overlay, { profile, now }) || {}).max ?? Infinity);
+  if (limit === Infinity) return above;
   let ranked = null;
-  return (j) => above(j) && (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key);
+  return (j) => above(j) && (Boolean(j.kept) || (ranked ||= new Set(Object.values(state.jobs).filter((x) => x.status === 'reviewed' && !x.employerPosting && above(x)).sort(byMarkThenScore).slice(0, limit).map((x) => x.key))).has(j.key));
+}
+
+// The places left under the person's most and under the number of the round, when `used(since, skip)` counts what took one. A job the
+// person kept is their own choice: it takes none of the round's number.
+function roomOf(state, profile, overlay, now, used) {
+  const limit = personLimit(overlay, { profile, now });
+  const take = roundTake(state, overlay, now);
+  return {
+    limit: limit === null ? Infinity : Math.max(0, limit.max - used(limit.since, () => false)),
+    round: take.number === Infinity ? Infinity : Math.max(0, take.number - used(take.since, (j) => j.kept)),
+  };
+}
+// The jobs that get a place, in the order given.
+function placed(jobs, room) {
+  let { limit, round } = room;
+  return jobs.filter((j) => {
+    if (limit <= 0 || (!j.kept && round <= 0)) return false;
+    limit--;
+    if (!j.kept) round--;
+    return true;
+  });
 }
 
 // The jobs the skill plans to apply to: a link off the deny list that needs no lookup, above the score floor if set,
-// best fit first, within this period's most (the forms begun before take their places first; the rest of the room goes to reviewed
-// jobs by rank). No limit means every one that fits. These are prepared with no question and no shortlist step.
+// best fit first, within the round's number and the person's most (the forms begun before take their places first; the rest of the
+// room goes to reviewed jobs by rank). No number means every one that fits. These are prepared with no question and no shortlist step.
 const PLAN_STATES = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 export function plannedJobs(state, profile, overlay, now = Date.now()) {
   // (a job that matches an import holds no slot)
@@ -267,16 +286,13 @@ export function plannedJobs(state, profile, overlay, now = Date.now()) {
   const ok = (j) => !awaitsKeep(state, j) && ((applyLinkOf(j) && !j.marketplace && !lookupDue(j)) || ((j.siteLinks || []).length && applyPathOf(j, profile) === 'site')) && !j.left && !underFloor(j, profile);
   const applied = importMatcher(state);
   const all = Object.values(state.jobs).filter((j) => PLAN_STATES.includes(j.status) && ok(j) && !applied(j)).sort(byMarkThenScore);
-  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  if (limit === null) return all;
   const began = (j) => j.status !== 'reviewed' || Boolean(j.siteShownAt);
   const started = all.filter(began);
-  // A form an earlier period left with the person takes no place, so it never keeps the next ones from being prepared: a filled one, a parked
-  // one, and, when forms go out on their own, any that waits for the person. One left in this period keeps its place.
-  const start = periodStart(now, frequencyOf(profile));
+  // A form an earlier round left with the person takes no place, so it never keeps the next ones from being prepared: a filled one, a parked
+  // one, and, when forms go out on their own, any that waits for the person. One left in this round keeps its place.
   const left = (j) => (profile.applyMode === 'auto_no_new' ? withPerson(state, j, profile, overlay) : Boolean(j.fillReady) || parkedNow(j, profile, overlay));
-  const taken = started.filter((j) => Date.parse(j.statusAt) >= start || !left(j)).length;
-  return [...started, ...all.filter((j) => !began(j)).slice(0, Math.max(0, limit - taken))];
+  const room = roomOf(state, profile, overlay, now, (since, skip) => started.filter((j) => !skip(j) && (Date.parse(j.statusAt) >= since || !left(j))).length);
+  return [...started, ...placed(all.filter((j) => !began(j)), room)];
 }
 
 // ---- the first-run pick ----------------------------------------------------------------------------------------------------------
@@ -302,7 +318,7 @@ export const pickShown = (state) => {
 export const pickJobs = (state) => { const shown = pickShown(state); const seen = new Set(shown.map(companyTitleKey)); return [...shown, ...pickList(state, Infinity).filter((j) => !seen.has(companyTitleKey(j)))]; };
 // The push once the pick is shown, for a person who stepped away (the push itself is not sent to a person at the terminal).
 export const pickPush = (n) => `${n} job${n === 1 ? '' : 's'} found. Pick the ${n === 1 ? 'one' : 'ones'} you want.`;
-// The pick's end: `how` is picked, none (the person's answer) or no_answer (it lapsed: shown, then a new period began).
+// The pick's end: `how` is picked, none (the person's answer) or no_answer (it lapsed: shown, then the next search was due).
 export function endPick(state, how, now = Date.now()) {
   Object.assign(state.start.pick, { status: 'done', doneAt: new Date(now).toISOString(), how });
 }
@@ -359,7 +375,7 @@ export function askFirst(state, moment, { unattended = false } = {}) {
 }
 
 // The saved jobs' items, in the work list's order, with the jobs left as inventory: the part of the work list the positions rule reads.
-// The import matches and the period's ranking are made once for all the jobs.
+// The import matches and the round's ranking are made once for all the jobs.
 // A held job always names its next step. A reason that has no line of its own gets the general one.
 const SKIP_STEP = 'or skip it: J approve <key> --withdraw --skip "<reason>"';
 const PARK_NEXT = {
@@ -387,7 +403,7 @@ function jobItems(state, overlay, now, profile) {
   const add = (j, reason) => items.push({ key: j.key, reason, title: j.title, company: j.company, gate: GATES[reason] });
   const matchesImport = importMatcher(state);
   const wv = wantsVersion(profile);
-  const inPeriod = periodSetOf(state, profile, overlay, now);
+  const inRound = roundSetOf(state, profile, overlay, now);
   for (const j of Object.values(state.jobs)) {
     if (graph().terminal.includes(j.status)) continue;
     // A job that matches an import is treated as applied on every path (it is also marked once where it enters the store).
@@ -426,7 +442,7 @@ function jobItems(state, overlay, now, profile) {
       else if (referralHeld(j, profile, overlay, { submitNow: true })) items[items.length - 1].gate = GATES.fill_ready_referral;
       continue;
     }
-    if (lookupDue(j) && (j.lookup || (j.status === 'reviewed' && inPeriod(j)))) {
+    if (lookupDue(j) && (j.lookup || (j.status === 'reviewed' && inRound(j)))) {
       items.push({ key: j.key, reason: 'employer_page', title: j.title, company: j.company, place: j.city || '', website: j.employerWebsite || null, ...(j.lookup ? { stoppedAs: j.lookup.kind } : {}), gate: GATES.employer_page });
       continue;
     }
@@ -450,7 +466,7 @@ function jobItems(state, overlay, now, profile) {
   }
   return { items, inventory };
 }
-// The work list's items before the positions rule (`periodSplit`), with the jobs left as inventory.
+// The work list's items before the positions rule (`roundSplit`), with the jobs left as inventory.
 function workItems(state, overlay, now, profile, opts) {
   const items = [];
   const inventory = [];
@@ -458,22 +474,18 @@ function workItems(state, overlay, now, profile, opts) {
   let judgeHint = null;
   const routed = !sourcesOff(state) && !state.held.some((h) => h.reason === 'tenjin_missing') && !['missing', 'outdated', 'unfunded'].includes((state.tenjin || {}).status);
   // The search never waits for a payment: the free path runs until Tenjin is ready, and the paid sources join from then on.
-  if (!itemStillLeft(state, 'search', profile, now)) {
+  if (!itemStillLeft(state, 'search', profile, now) && searchDue(state, profile, now, opts)) {
     const base = { key: 'search', reason: 'search_due', company: '', hint: tenjinHint(state, 'daily_search'), askTenjin: setupDue(state, { attended: opts.unattended !== true }), routed };
+    // A search not done is new again on the next day, so it gets one more wake then.
+    const rv = `${searchDueAt(state, profile)}:${dayStart(now)}`;
     if (routed) {
-      // With Tenjin you plan the round (`J search facts`). It is due when the person's number (or the recommended size) is not met by the
-      // fit jobs that wait, and no search ran yet in this period of the search frequency.
-      const need = needOf(state, profile, overlay, now);
-      const start = periodStart(now, frequencyOf(profile));
-      const hourOk = !(state.search || {}).rounds || !state.search.rounds.length || frequencyOf(profile) !== 'daily' || new Date(now).getHours() >= (profile.sweepHour ?? graph().sweep.defaultHour);
-      if (profile.search && profile.search.role && !opts.unattendedOpen && need.need > 0 && !roundOfPeriod(state, start) && hourOk) {
-        items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, need: Number.isFinite(need.need) ? need.need : null, sizeFrom: need.sizeFrom, rv: `s:${start}:${need.need}` });
-      }
-    } else if (searchDue(state, profile, now, opts) && needOf(state, profile, overlay, now).need > 0) {
-      const last = state.routed.lastSearchAt;
-      const since = last ? new Date(Math.max(Date.parse(last) - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
+      // With Tenjin you plan the round (`J search facts`).
+      items.push({ ...base, title: 'Plan the search round', gate: GATES.search_plan, rv: `s:${rv}` });
+    } else {
+      const last = (state.routed || {}).lastSearchAt || lastRoundAt(state);
+      const since = last ? new Date(Math.max(new Date(last).getTime() - 86400000, now - 14 * 86400000)) : new Date(now - 14 * 86400000);
       const only = profile.freelance === 'only';
-      items.push({ ...base, title: 'Daily free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${last || 'new'}:${periodStart(now, frequencyOf(profile))}` });
+      items.push({ ...base, title: 'Free search', gate: only ? GATES.search_due_freelance : GATES.search_due, query: { role: profile.search.role, places: placesOf(profile), remote: remoteOf(profile) === true, since: since.toISOString().slice(0, 10) }, rv: `free:${rv}` });
     }
   }
   // The web search stays a model step with Tenjin (the router answers native): one item per round, until recorded as done.
@@ -495,7 +507,7 @@ function workItems(state, overlay, now, profile, opts) {
     if (referralListWaiting(state, profile) && !pickPending(state)) items.push({ key: 'referral:list', reason: 'referral_list', title: 'Which companies can you get a referral at?', company: '', gate: GATES.referral_list, rv: 'list' }); }
   { const cand = candidateEvents(state);
     const pages = pendingEventPages(state);
-    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${periodStart(now, `every_${graph().events.recheckDays * 1440}m`)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
+    if (profile.events === true && (eventsDue(state, profile, now) || cand.length || pages.length)) items.push({ key: 'events', reason: 'events_due', title: 'Events by your target companies', company: '', gate: GATES.events_due, rv: `${(state.events || {}).lastAt || 'new'}:${cand.map((c) => c.event.id).sort().join(',').length}:${cand.length}:${pages.length}:${weekStart(now)}`, candidates: cand.map((c) => ({ id: c.event.id, name: c.event.name, url: c.event.url, start: c.event.start, place: c.event.place, organizers: c.event.organizers, companies: c.matches.map((m) => m.company), quote: c.event.quote || null })), ...(pages.length ? { pages } : {}) }); }
   const mail = pendingEmails(state, now);
   if (mail.length && !itemStillLeft(state, 'email', profile, now)) items.push({ key: 'email', reason: 'email_due', title: `${mail.length} email draft${mail.length > 1 ? 's' : ''} to handle`, company: '', gate: GATES.email_due, count: mail.length });
   for (const key of lookupKeys(state)) {
@@ -514,25 +526,22 @@ function workItems(state, overlay, now, profile, opts) {
   return { items, inventory, waits, judgeHint };
 }
 
-// Positions per period, best fit first; the rest stay ranked for the next period, none dropped. What the person is shown (a sheet for their
-// yes, a page to open) counts when it is brought, and one already brought stays. A form that goes out on its own is not shown, so
-// only what the period may still send limits it.
+// The number of the round, best fit first; the rest stay ranked for a later round, none dropped. What the person is shown (a sheet for
+// their yes, a page to open) counts when it is brought, and one already brought stays. A form that goes out on its own is not shown, so
+// only what may still be sent limits it.
 const BRING = ['apply_ready', 'site_ready', 'open_ready'];
-// The places left in this period under the positions rule, or null with no limit: each job brought in it (by the work list or an
-// opened page) takes one.
-export function periodRoom(state, profile, overlay, now = Date.now()) {
-  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  if (limit === null) return null;
-  const start = periodStart(now, frequencyOf(profile));
-  return Math.max(0, limit - Object.values(state.jobs).filter((j) => j.broughtAt && Date.parse(j.broughtAt) >= start).length);
+// The places left for jobs to bring: each job brought (by the work list or an opened page) takes one.
+export function roundRoom(state, profile, overlay, now = Date.now()) {
+  return roomOf(state, profile, overlay, now, (since, skip) => Object.values(state.jobs).filter((j) => !skip(j) && j.broughtAt && Date.parse(j.broughtAt) >= since).length);
 }
-function periodSplit(state, items, profile, overlay, now) {
+function roundSplit(state, items, profile, overlay, now) {
   const alone = (i) => profile.applyMode === 'auto_no_new' && i.reason === 'apply_ready' && !state.approvals[i.key] && !waitsForPerson(state, profile, i, overlay);
   const ranked = (list) => list.map((i) => state.jobs[i.key]).sort(byMarkThenScore);
   const shown = ranked(items.filter((i) => BRING.includes(i.reason) && !alone(i) && !state.jobs[i.key].broughtAt));
   const own = ranked(items.filter((i) => alone(i) && !inFlight(state.jobs[i.key], now))); // a form that runs has its place already
-  const room = periodRoom(state, profile, overlay, now) ?? Infinity;
-  return { bring: shown.slice(0, room).map((j) => j.key), held: [...shown.slice(room), ...own.slice(sendRoom(state, profile, overlay, now))].map((j) => j.key) };
+  const bring = placed(shown, roundRoom(state, profile, overlay, now));
+  const send = placed(own, sendRooms(state, profile, overlay, now));
+  return { bring: bring.map((j) => j.key), held: [...shown.filter((j) => !bring.includes(j)), ...own.filter((j) => !send.includes(j))].map((j) => j.key) };
 }
 
 export function buildWorkList(state, overlay, now = Date.now(), profile = {}, opts = {}) {
@@ -550,12 +559,12 @@ export function buildWorkList(state, overlay, now = Date.now(), profile = {}, op
       if (a) { i.ask = a; delete i.gate; }
     }
   }
-  const { bring, held } = periodSplit(state, items, profile, overlay, now);
+  const { bring, held } = roundSplit(state, items, profile, overlay, now);
   const later = new Set(held);
   for (let k = items.length - 1; k >= 0; k--) if (BRING.includes(items[k].reason) && later.has(items[k].key)) items.splice(k, 1);
   return {
     bring,
-    heldForPeriod: held.length,
+    heldForRound: held.length,
     ...(waits ? { judgeWaits: waits } : {}),
     ...(judgeHint ? { judgeHint } : {}),
     items,
@@ -756,7 +765,7 @@ export function workList({ now = Date.now(), commit = false, unattended = false,
       }
       wl.handedNow = unclaimedDue(state, wl.items, now).length;
       claimItems(state, wl.items, now); // handed to the model: in flight
-      // The first-run pick the person saw and did not answer ends when the next period's search is handed out: its jobs stay out unless
+      // The first-run pick the person saw and did not answer ends when the next search is handed out: its jobs stay out unless
       // kept, and the jobs this search finds go on as for anyone.
       if (pickLapsed(state, profile, now) && wl.items.some((i) => i.reason === 'search_due')) endPick(state, 'no_answer', now);
     }

@@ -5,7 +5,7 @@ import { isYc } from './platforms.mjs';
 import { ensureDir, readJson, stateDir, stateFile, writeJsonAtomic } from './paths.mjs';
 import { LATEST_NOTE } from './notes.mjs';
 import { checkMessage, recordOf } from './message.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
+import { dayStart, searchIsDue } from './schedule.mjs';
 
 export const SCHEMA_VERSION = 1;
 // A job's version changes only on real news about it: new data, a re-verify result, a status change. The work list and the
@@ -34,11 +34,11 @@ export const passedCheck = (j) => Boolean(j) && CHECKED_STATUSES.includes(j.stat
 // With no pick (an existing person, or `--no-pick`) nothing waits. One predicate for every gate: the planned jobs, the shortlist, the
 // page and contact work.
 export const pickPending = (state) => ((state.start || {}).pick || {}).status === 'pending';
-// A pending pick the person saw (`shownAt`) and did not answer before a new period began: the next committed round ends it with no
-// answer (`J work --commit`), and until then the search counts its jobs as left out, so that round's search is due.
+// A pending pick the person saw (`shownAt`) and did not answer: once a new day began and a search is due, the round that hands that
+// search out ends it with no answer (`J work --commit`).
 export const pickLapsed = (state, profile = {}, now = Date.now()) => {
   const pick = (state.start || {}).pick || {};
-  return pick.status === 'pending' && Boolean(pick.shownAt) && periodStart(now, frequencyOf(profile)) > Date.parse(pick.shownAt);
+  return pick.status === 'pending' && Boolean(pick.shownAt) && dayStart(now) > Date.parse(pick.shownAt) && searchIsDue(state, profile, now);
 };
 // The jobs the person kept that are still live: passed the check and not done with (sent, closed or skipped).
 export const keptLive = (state) => Object.values(state.jobs).filter((j) => j.kept && passedCheck(j) && !graph().terminal.includes(j.status));

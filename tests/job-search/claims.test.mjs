@@ -34,7 +34,7 @@ test('the live-run sequence: ops makes three employer_page items, they are claim
   assert.deepEqual(refused.json.due, { employer_page: 3 });
   assert.deepEqual(J('work', '--commit').json.items.map((i) => i.reason), ['employer_page', 'employer_page', 'employer_page']);
   assert.equal(Object.keys(store.loadState().claims).length, 3);
-  assert.equal(J('wake', '--next', 'none', '--why', 'x').code, 0);
+  assert.equal(J('wake', '--next', 'none', '--why', 'x', '--task', 't').code, 0); // the claims run out later: that time is the alarm
   // work that waits for the person never blocks the end of a round
   reset([mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/57', status: 'apply_ready', fit: 90, sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [] }, v: 1 })]);
   assert.equal(J('wake', '--next', 'none', '--why', 'x').code, 0);

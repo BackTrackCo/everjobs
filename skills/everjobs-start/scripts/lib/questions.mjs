@@ -9,6 +9,8 @@ import { graph } from './graph.mjs';
 import { filledCheck } from './fillonly.mjs';
 import { fmt } from './prices.mjs';
 import { intervalMsOf, intervalWords } from './schedule.mjs';
+import { personLimit } from './apply.mjs';
+import { savedCount } from './round.mjs';
 import { AI_USE, OTHER_PAY, WANTED_PAY, ackOf, isBound, sourceOf } from './sheet.mjs';
 import { askedAs } from './fields.mjs';
 import { givenResumeText } from './personal.mjs';
@@ -117,7 +119,7 @@ const everyWords = (frequency) => intervalWords(frequency).replace('once a day',
 // daily search and "each time" for any other interval. `jobs` names the jobs in the first part ("up to 20 jobs now").
 export function countWords(rule, frequency = PLAN_DEFAULTS.frequency, { jobs = false } = {}) {
   const rec = graph().search.recommended;
-  const v = rule ? rule.value : { catchUp: rec.first, perRound: rec.perRound };
+  const v = rule ? rule.value : rec.perRound;
   if (v === 'none' || v === null || v === undefined) return 'as many jobs as fit, with no number set';
   const each = frequency === 'daily' ? 'a day' : 'each time';
   const per = typeof v === 'object' ? (v.perRound !== undefined ? v.perRound : v.perDay) : v; // the same fallback as apply.mjs
@@ -155,13 +157,17 @@ export function savedPlanFacts(profile = {}, overlay = { rules: [] }) {
   const places = placesOf(profile).join(', ');
   const rec = graph().search.recommended;
   const rule = positionsRuleOf(overlay);
+  // Said only when the person's number for each search counts as another number for the day or week.
+  const limit = rule ? personLimit(overlay, { profile }) : null;
+  const most = limit && limit.max !== savedCount(overlay) ? limit : null;
   return [
     ...(nameOf(profile) ? [`Name: ${nameOf(profile)}`] : []),
     `Jobs: ${s.role || 'your role'}${places ? ` in ${places}` : ''}`,
     ...(workWords(profile) ? [`Work: ${workWords(profile)}`] : []),
     `Applying: I ${modeOf(profile.applyMode).say(profile.autoAllow || [])}`,
     `Searching: ${everyWords(profile.frequency || PLAN_DEFAULTS.frequency)}`,
-    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: ${rec.first} jobs now, then up to ${rec.perRound} in each round`,
+    rule ? `New jobs: ${positionsWords(rule)}` : `New jobs: up to ${rec.perRound} in each round`,
+    ...(most ? [`Most: ${most.max} a ${most.per === 'interval' ? 'search interval' : most.per}, from the number you gave for each search`] : []),
     `Where: ${WHERE_WORDS[(profile.apply || {}).where] || WHERE_WORDS.employer}`,
   ];
 }

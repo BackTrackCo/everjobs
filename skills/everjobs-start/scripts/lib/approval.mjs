@@ -1,9 +1,10 @@
 import { isFillOnly } from './fillonly.mjs';
-import { applyPathOf, companyExcluded, consentStatus, dryRunDone, periodLimit, startAtOf, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
+import { applyPathOf, companyExcluded, consentStatus, dryRunDone, ownPick, personLimit, referralHeld, unattendedRuleFailure, writingHold } from './apply.mjs';
 import { inLedger } from './import.mjs';
 import { referralListHolds } from './referral.mjs';
 import { verdictStale } from './wants.mjs';
 import { checkFilled, placesSpent } from './sends.mjs';
+import { roundTake } from './round.mjs';
 import { payStale } from './sheet.mjs';
 
 // What the person is told after every approval, from code and as given: what was and was not submitted. It names companies
@@ -27,7 +28,7 @@ export function stateLine(state, profile, overlay, keys) {
 // the place to apply. Then the filled form itself: `filled` is the read-back of this step's own tab ({step, tab, url, read}), and
 // with none, or with a required field left blank (sends.mjs checkFilled), the answer is no.
 // In an unattended batch there is no yes on file; the job must have been handed out for a submit, and the consent, its rules
-// hash, the dry run, the period limit and the apply mode must all still hold, and the job must still pass the
+// hash, the dry run, the two numbers and the apply mode must all still hold, and the job must still pass the
 // unattended rules that its handout passed (a board refresh after the handout can clear its place verdict).
 export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, { now = Date.now(), mode = 'attended', filled = {} } = {}) {
   const job = state.jobs[key];
@@ -65,8 +66,10 @@ export function maySubmit(state, profile, overlay, key, sheetHash, batchActive, 
     if (rule) return { ok: false, why: rule };
     const held = writingHold(job, profile);
     if (held) return { ok: false, why: held };
-    const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-    if (limit !== null && placesSpent(state, profile, now) >= limit) return { ok: false, why: 'period_max' };
+    const limit = personLimit(overlay, { profile, now });
+    if (limit !== null && placesSpent(state, limit.since) >= limit.max) return { ok: false, why: 'period_max' };
+    const take = roundTake(state, overlay, now);
+    if (!ownPick(state, key) && placesSpent(state, take.since, (k) => ownPick(state, k)) >= take.number) return { ok: false, why: 'round_full' };
   } else {
     const a = state.approvals[key];
     if (!a || a.sheetHash !== sheetHash) return { ok: false, why: 'no_yes' };

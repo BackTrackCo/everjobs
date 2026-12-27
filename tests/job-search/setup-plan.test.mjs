@@ -32,20 +32,6 @@ test('--no-limit records period_max none, a skipped question records nothing, a 
   assert.equal(skip, 'skip');
 });
 
-test('needOf: an explicit none gives sizeFrom all and no number; a skip keeps the default; a number wins', () => {
-  const st = store.emptyState();
-  const all = ss.needOf(st, profile, rule('none'), NOW);
-  assert.equal(all.sizeFrom, 'all');
-  assert.equal(all.number, null);
-  assert.equal(all.need, Number.POSITIVE_INFINITY);
-  assert.equal(ss.needOf(st, profile, empty, NOW).sizeFrom, 'recommended');
-  assert.equal(ss.needOf(st, profile, empty, NOW).number, gmod.graph().search.recommended.first);
-  assert.deepEqual(ss.needOf(st, profile, rule(20), NOW).sizeFrom, 'number');
-  assert.equal(ap.periodLimit(rule('none')), null, 'applying has no cap');
-  assert.equal(ss.needOf(st, profile, rule({ catchUp: null, perRound: 'none', at: new Date(NOW).toISOString() }), NOW).sizeFrom, 'all');
-  assert.equal(ss.needOf(st, profile, rule({ catchUp: 50, perRound: 'none', at: new Date(NOW).toISOString() }), NOW).number, 50, 'the catch-up round keeps its number');
-});
-
 test('J search facts prints need null and the stop rule for all', () => {
   J('profile', 'set', JSON.stringify(profile));
   J('start', 'record', '--mode', 'attended', '--frequency', 'daily', '--no-limit');
@@ -87,34 +73,12 @@ test('a profile that holds an interval validates, and J frequency set and start 
   assert.equal(J('start', 'record', '--mode', 'attended', '--every', 'never').code, 2);
 });
 
-test('periods and due times follow the interval', () => {
-  const at = (s) => new Date(s).getTime();
-  assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'every_180m'), at('2026-12-02T09:00:00'));
-  assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'every_60m'), at('2026-12-02T10:00:00'));
-  assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'every_2880m') % (24 * H) >= 0, true);
-  const s2 = sched.periodStart(at('2026-12-02T10:30:00'), 'every_2880m');
-  assert.equal(new Date(s2).getHours(), 0, 'a window of whole days starts at local midnight');
-  assert.equal(sched.periodStart(at('2026-12-02T10:30:00'), 'daily'), at('2026-12-02T00:00:00'));
-  const due = (frequency, hoursAgo) => sched.searchIsDue({ lastAt: NOW - hoursAgo * H, now: NOW, frequency, hour: 0 });
-  assert.equal(due('every_60m', 0.5), false);
-  assert.equal(due('every_60m', 0.9), true, 'a sixth of the hour before it ends');
-  assert.equal(due('every_180m', 2), false);
-  assert.equal(due('every_180m', 2.6), true);
-  assert.equal(due('daily', 10), false);
-  assert.equal(due('weekly', 24 * 6.9), true);
-});
 
-test('the number counts for each round, with an hourly, a daily and a weekly interval', () => {
+test('a number for each search is a most for a day or a week, with each interval', () => {
   const at = new Date(NOW - 3 * 24 * H).toISOString();
-  const lim = (v, frequency, when = NOW) => ap.periodLimit(rule(v), { profile: { frequency }, now: when });
-  for (const f of ['every_60m', 'daily', 'weekly']) {
-    assert.equal(lim({ catchUp: 50, perRound: 10, at }, f), 10, `${f}: 10 each round`);
-    assert.equal(lim(10, f), 10);
-    assert.equal(ss.needOf(store.emptyState(), { ...profile, frequency: f }, rule(10), NOW).number, 10);
-  }
-  // the first round takes the catch-up: the person's rule was recorded in this period
-  assert.equal(lim({ catchUp: 50, perRound: 10, at: new Date(NOW).toISOString() }, 'every_60m'), 50);
-  // an older rule saved with perDay reads as the number for each round
+  const lim = (v, frequency, when = NOW) => ap.personLimit(rule(v), { profile: { frequency }, now: when }).max;
+  assert.deepEqual(['every_60m', 'daily', 'weekly', 'every_180m'].map((f) => lim({ catchUp: 50, perRound: 10, at }, f)), [240, 10, 10, 80]);
+  // an older rule saved with perDay reads the same
   assert.equal(lim({ catchUp: null, perDay: 7, at }, 'weekly'), 7);
   assert.throws(() => ov.addRule({ effect: 'period_max', value: { catchUp: null, perRound: 'many' }, words: 'x' }));
 });
@@ -260,17 +224,6 @@ test('J ask plan keeps a positions rule from the setup: its message says that ru
   const r = J('start', 'record', '--mode', 'attended');
   assert.equal(r.code, 0, r.stdout);
   assert.deepEqual(ov.loadOverlay().rules.filter((x) => x.effect === 'period_max').map((x) => x.value.perRound), [4], 'the imported rule is still the only one');
-});
-
-test('round windows are as long as the stated interval: three times a week is 56 hours, every 10 hours is 10', () => {
-  const ms56 = 56 * H;
-  const a = sched.periodStart(NOW, 'every_3360m');
-  const b = sched.periodStart(a + ms56 + 1000, 'every_3360m');
-  assert.equal(b - a, ms56);
-  const t = sched.periodStart(NOW, 'every_600m');
-  assert.equal(sched.periodStart(t + 10 * H + 1000, 'every_600m') - t, 10 * H);
-  assert.ok(NOW - t < 10 * H && NOW >= t);
-  assert.equal(sched.periodStart(NOW, 'every_180m') % (3 * H) === sched.periodStart(NOW, 'every_180m') % (3 * H), true);
 });
 
 test('the month model counts the measured 9 paid searches for a round of 10', () => {
@@ -462,34 +415,27 @@ test('no number of jobs named: nothing is saved, and the limit is read from grap
   const p = readProfileNow();
   // no number named: nothing is saved, and the limit is read from graph.json
   assert.equal(ov.loadOverlay().rules.find((x) => x.effect === 'period_max'), undefined, 'no copy of the default is saved');
-  const st0 = store.loadState();
-  const at0 = ap.startAtOf(st0);
-  assert.equal(Number.isNaN(at0), false, 'the first round is the one in which the start was recorded');
-  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0, startAt: at0 }), gmod.graph().search.recommended.first, 'the first round');
-  assert.equal(ap.periodLimit(ov.loadOverlay(), { profile: p, now: at0 + 3 * 86400000, startAt: at0 }), gmod.graph().search.recommended.perRound, 'a later round');
+  assert.equal(ap.personLimit(ov.loadOverlay(), { profile: p }), null, 'and no limit from a default');
 });
 
 test('the limit with a default, a named number and a named no-limit', () => {
   const rec = gmod.graph().search.recommended;
   const NOW2 = Date.parse('2026-12-14T10:00:00Z');
   const none = { rules: [], lessons: [] };
-  // nothing saved at all: the default of graph.json
+  assert.equal(ap.personLimit(none, { profile: {}, now: NOW2 }), null, 'nothing saved: no limit');
   const start = NOW2;
-  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2, startAt: start }), rec.first);
-  assert.equal(ap.periodLimit(none, { profile: {}, now: NOW2 + 3 * 86400000, startAt: start }), rec.perRound);
   // A saved count, including a former default, still sizes search and caps applications, and the saved plan and the report show it,
   // also when no setup option has its numbers.
   const saved = rule({ catchUp: 24, perRound: 8, at: new Date(start).toISOString() });
   for (const [now, expected] of [[start, 24], [start + 3 * 86400000, 8]]) {
-    assert.equal(ss.needOf(store.emptyState(), profile, saved, now).number, expected);
-    assert.equal(ap.periodLimit(saved, { profile, now, startAt: start }), expected);
+    assert.equal(ap.personLimit(saved, { profile: {}, now }).max, expected);
   }
   const shown = [q.savedPlanFacts(profile, saved).find((l) => l.startsWith('New jobs:')), q.planSay({ profile, overlay: saved }), q.planQuestion({ overlay: saved }).second, ruleText(saved.rules[0])];
   for (const text of shown) assert.match(text, /\b24\b.*\b8\b/);
-  // a named number wins, and a named no-limit stays no limit
-  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }), 12);
-  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
-  assert.equal(ap.periodLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
+  // a named number, and a named no-limit stays no limit
+  assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: 12 }] }, { profile: {}, now: NOW2 }).max, 12);
+  assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: 'none' }] }, { profile: {}, now: NOW2 }), null);
+  assert.equal(ap.personLimit({ rules: [{ effect: 'period_max', value: { catchUp: 3, perRound: 'none', at: new Date(NOW2).toISOString() } }] }, { profile: {}, now: NOW2 + 3 * 86400000 }), null);
   // the words say the default number, never "no limit"
-  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`up to ${rec.first} jobs now, then up to ${rec.perRound} new ones a day`));
+  assert.match(q.countWords(null, 'daily', { jobs: true }), new RegExp(`^up to ${rec.perRound} new jobs a day$`));
 });

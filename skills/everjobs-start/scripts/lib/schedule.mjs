@@ -1,9 +1,11 @@
-// How often the skill searches, and the period that the positions count belongs to.
+// How often the person said they want a search, and when the next one is due. The model chooses that time and saves it (`J wake`);
+// code never chooses it while a saved time is there.
 // A frequency is stored as an interval. The three older values stay as names for their intervals, so a saved profile still
 // reads: `daily` is 24 hours, `twice_daily` 12 and `weekly` 168. Any other interval is stored as `every_<minutes>m`, from every
 // hour to every 30 days (`every_180m` is every 3 hours).
 const HOUR = 3600000;
 const MINUTE = 60000;
+const DAY = 24 * HOUR;
 export const INTERVAL_MS = { daily: 24 * HOUR, twice_daily: 12 * HOUR, weekly: 168 * HOUR };
 export const MIN_INTERVAL_MS = HOUR;
 export const MAX_INTERVAL_MS = 30 * 24 * HOUR;
@@ -71,22 +73,6 @@ export function intervalWords(freq) {
   return `every ${minutes} minutes`;
 }
 
-// A search is due 4 hours before its interval ends (a sixth of the interval when that is shorter, so 2 hours for a twice-a-day search),
-// and always when it is past due by 2 hours (half the interval when that is shorter). A daily search before its morning hour waits for
-// it, as before.
-// The lead before an interval ends when the next run is due: 4 hours, or a sixth of the interval when that is shorter.
-export const dueLead = (interval) => Math.min(4 * HOUR, interval / 6);
-export function searchIsDue({ lastAt, now, frequency = 'daily', hour = 7 }) {
-  if (lastAt === null || lastAt === undefined) return true;
-  const interval = intervalMsOf(frequency) ?? INTERVAL_MS.daily;
-  const elapsed = now - lastAt;
-  const lead = dueLead(interval);
-  const grace = Math.min(2 * HOUR, interval / 2);
-  if (elapsed >= interval + grace) return true;
-  if (elapsed < interval - lead) return false;
-  return frequency === 'daily' ? new Date(now).getHours() >= hour : true;
-}
-
 // The alarm's time, as `J work` prints it and `J wake` takes it: a local time with no zone, to the minute.
 const two = (n) => String(n).padStart(2, '0');
 export const localTime = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -99,32 +85,41 @@ export function timeOfLocal(text) {
 // Is a saved check still ahead, or did the person's session say that none is wanted?
 export const alarmSet = (wake, now = Date.now()) => Boolean(wake && (wake.next === 'none' || timeOfLocal(wake.next) > now));
 
-// The start of the current period, in local time: midnight (daily), midnight or noon (twice a day), Monday midnight (weekly). Any other
-// interval is cut from local midnight: an interval of a day or less that divides the day starts its windows there; a longer one counts
-// whole local days from a Monday.
-export function periodStart(now, frequency = 'daily') {
-  const d = new Date(now);
-  d.setMinutes(0, 0, 0);
-  if (frequency === 'twice_daily') d.setHours(d.getHours() >= 12 ? 12 : 0);
-  else if (frequency === 'daily' || frequency === 'weekly' || intervalMsOf(frequency) === null) d.setHours(0);
-  else {
-    const ms = intervalMsOf(frequency);
-    const t = new Date(now);
-    const midnight = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-    const epochMonday = new Date(1970, 0, 5).getTime(); // a Monday, local midnight
-    // An interval that does not divide a day, or that is not whole days, is stepped exactly from that Monday, so every window is as long as the
-    // stated interval ("three times a week" is 56 hours, "every 10 hours" is 10).
-    const DAY_MS = 24 * HOUR;
-    const divides = ms <= DAY_MS && DAY_MS % ms === 0;
-    if (!divides && ms % DAY_MS !== 0) return epochMonday + Math.floor((now - epochMonday) / ms) * ms;
-    if (ms <= DAY_MS) return midnight + Math.floor((now - midnight) / ms) * ms;
-    const days = Math.round(ms / DAY_MS);
-    const dayNumber = Math.round((midnight - epochMonday) / (24 * HOUR));
-    const startDay = dayNumber - (((dayNumber % days) + days) % days);
-    const s = new Date(epochMonday);
-    s.setDate(s.getDate() + startDay);
-    return s.getTime();
-  }
-  if (frequency === 'weekly') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+// The start of a day and of a week (Monday), in local time: what the person's own most counts in, and what a search with no saved time
+// falls back to.
+export const dayStart = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+export const dayAfter = (ms, days = 1) => { const d = new Date(dayStart(ms)); d.setDate(d.getDate() + days); return d.getTime(); };
+export const weekStart = (ms) => { const d = new Date(dayStart(ms)); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+
+// A time this close ahead counts as reached: a one-time task can start a little early.
+export const EARLY_MS = 2 * MINUTE;
+export function lastSearchAt(state) {
+  const times = [Date.parse((state.routed || {}).lastSearchAt), ...((state.search || {}).rounds || []).map((r) => Date.parse(r.at))].filter(Number.isFinite);
+  return times.length ? Math.max(...times) : null;
+}
+// The time of the next search as the model saved it, while no search ran since: ms, 'none' (the person wants no more searches until
+// they write) or null.
+export function plannedSearch(state) {
+  const saved = (state.wake || {}).search;
+  if (saved === 'none') return 'none';
+  const at = saved ? timeOfLocal(saved) : null;
+  return at !== null && !(lastSearchAt(state) >= at - EARLY_MS) ? at : null;
+}
+// From when a search is due, or null for never. With no time saved since the last search, a person still gets one: the next day
+// (from their `sweepHour`, when they set one), or after the interval they saved when it is not a day. A state that has never searched
+// is due at once.
+export function searchDueAt(state, profile = {}) {
+  const planned = plannedSearch(state);
+  if (planned !== null) return planned === 'none' ? null : planned;
+  const last = lastSearchAt(state);
+  if (last === null) return 0;
+  const every = frequencyOf(profile);
+  if (every !== 'daily') return last + intervalMsOf(every);
+  const d = new Date(dayAfter(last));
+  d.setHours(profile.sweepHour ?? 0);
   return d.getTime();
+}
+export function searchIsDue(state, profile, now = Date.now()) {
+  const at = searchDueAt(state, profile);
+  return at !== null && now >= at - EARLY_MS;
 }

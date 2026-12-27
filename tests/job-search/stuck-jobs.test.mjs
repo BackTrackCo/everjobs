@@ -145,13 +145,13 @@ test('50 Berlin and 10 Toronto jobs: every one is handed out for a slice, in the
   assert.deepEqual(all.items.filter((i) => i.reason === 'new_job').map((i) => i.key), Object.keys(st.jobs));
 });
 
-test('J search round --done closes the free search for the period', () => {
+test('J search round --done ends the free search of this round', () => {
   reset();
   J('profile', 'set', JSON.stringify({ ...person, applyMode: 'attended' }));
   store.updateState((s) => { s.held.push({ reason: 'tenjin_missing', detail: 'missing' }); });
   const due = () => (J('work').json.items || []).some((i) => i.reason === 'search_due');
   assert.equal(due(), true);
-  const done = J('search', 'round', '--done');
+  const done = J('search', 'round', '--done', '--take', '5');
   assert.equal(done.code, 0, done.stdout);
   assert.equal(due(), false, 'closed');
 });
@@ -218,15 +218,13 @@ test('saved demographic words are offered for an optional field and hold nothing
   assert.equal(b.json.eeoMissing, false, 'it holds nothing');
 });
 
-test('the free round is not due while the person has all the jobs they need waiting', () => {
+test('the free round is due by its time, however many jobs wait', () => {
   const st = freeState();
   for (let k = 0; k < 25; k++) {
     const j = mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${k + 500}`, status: 'reviewed', fit: 90, verifiedAt: new Date(NOW).toISOString() });
     st.jobs[j.key] = j;
   }
-  assert.equal(ss.needOf(st, person, empty, NOW).need, 0);
-  assert.equal(work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due'), false);
-  assert.equal(work.buildWorkList(freeState(), empty, NOW, person).items.some((i) => i.reason === 'search_due'), true, 'with none waiting it is due');
+  assert.equal(work.buildWorkList(st, empty, NOW, person).items.some((i) => i.reason === 'search_due'), true);
 });
 
 test('J retry clears only the held line of its own job, also when two stopped jobs share a company', () => {

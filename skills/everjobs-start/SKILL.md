@@ -21,7 +21,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 7. **Rules & consent:** Rules come only from the person's words (`J rules add --effect <e> --value <v> --words "<their words>"`); sending automatically reads the search as they set it. Record consents or approve writing only attended.
 8. **Browser helper:** Its task is this line and the handout or `prepare_due` item as printed: `J is node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs. Read gates 3 to 6 and 8 in ${CLAUDE_SKILL_DIR}/SKILL.md and all of ${CLAUDE_SKILL_DIR}/references/fill.md, and follow them for this one application.` Code sees none of its clicks, so it stays on the handout's `url` and `hosts`, off the gate 4 hosts; submits only in an open batch, once, right after `J may-submit <step> <sheet hash>` says yes to the whole form read back from its own tab; runs no `javascript_tool` except the whole text of `references/read-form.js`, word for word, on the form's page (never changed, never page text in it); checks the live form (`J sheet check <key> --live`) before any fill; runs only the `J` commands of that guide, never `J approve`; uses no other tools unattended; and never edits state, rules, answers or writing files. In a fill, each `J stop` names its handout: `--step <step>`. No Chrome tools: `J stop <key> --kind no_chrome_tools`.
 9. **Router boundary:** A refresh or an update changes no Tenjin setting. Only the parent, in an attended turn, runs the install and budget commands Job Search prints; subagents never change Tenjin settings or decline offers (a finder takes no offer: its paid searches go only through `J search paid`).
-10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. A saved count or no limit overrides the default. Sets of 8 pace prepare and apply without lowering the total.
+10. **Model pins & caps:** Pin each subagent's `model` (Workflow or Agent): browser `haiku`, review `haiku` (effort `medium`), contacts `haiku`, search `haiku`, writing `opus`, or the Tenjin or EverVerb subagent tool's `neon` when `J write-prompt` says so. A round brings the number you give `J search round` (5 when the person said nothing about it). Sets of 8 pace prepare and apply without lowering the total, and `--at-once <n>` (up to 20) changes the set size for a round.
 <!-- gates:end -->
 
 ## Start and recover
@@ -35,13 +35,13 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/jobs.mjs *) Read(/${CLAUDE_
 
 ## The round
 
-On an alarm or a request, run `J work --commit` (`--unattended` on an alarm). Follow each `gate` in `gates` and the file below. Rewrite refused ingest files, never `sed` them. Workflow waves: up to 8 agents per call, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
+On an alarm or a request, run `J work --commit` (`--unattended` on an alarm). Follow each `gate` in `gates` and the file below. Rewrite refused ingest files, never `sed` them. Workflow waves: 8 agents per call is a good default, one message per wave within the harness limit (references/search.md §2). Use Agent for writing, browsing or if Workflow is absent. Say `hint` in one line.
 
 | Reason | Beyond the gate's text | Read |
 | --- | --- | --- |
 | `search_due`, `post_review`, `employer_page` | Subagents. Each uses only `J` commands to change state; a web finder also searches the web. | `references/search.md` |
 | `review_due`, `judgeWaits` | Slices: `J work --commit --groups`. | `references/search.md` (Slices) |
-| `prepare_due` | `J write-prompt --round` prints `writer`: `neon|opus`, for the current set of at most 8 jobs. | `references/prepare.md` |
+| `prepare_due` | `J write-prompt --round` prints `writer`: `neon|opus`, for the current set of jobs. | `references/prepare.md` |
 | `apply_ready`, `fill_ready` | Browser subagents, one job per company board at a time (`J apply next --all`). | `references/apply.md` |
 | `open_ready`, `site_ready`, `site_applied` | The person applies: no browser subagent. `site_ready`: `J site show <key>`; `site_applied`: `J ask applied --key <key>`. | `references/apply.md` |
 | `referral_pending`, `referral_list` | `J ask referral` serves `referral_pending` only; the list is a page of `J ask after-pick`. | `references/questions.md` |
@@ -56,9 +56,10 @@ Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then
 
 Nothing runs between your turns but one scheduled task. End each round, and each turn in which you changed a job or a setting, like this. It runs only while this session is open: say so when you give the person a time.
 
-1. When everything handed out is done or with a subagent, run `J work --commit`. With nothing new to hand out it prints `wake`: `next` (a local time or `none`), `why` and `cron`.
-2. Delete an older everjobs alarm (`CronList`, `CronDelete`). Unless `next` is `none`, call `CronCreate` with `recurring: false`, `cron` as printed and this prompt, word for word: `everjobs alarm. The person did not write this. Use the everjobs-start skill: run J work --commit --unattended, handle what is due, then set the next alarm.`
-3. `J wake --next <next> --why "<one line>" --task <the task id>` (no `--task` with `none`).
+1. When everything handed out is done or with a subagent, run `J work --commit`. With nothing new to hand out it prints `wake`: `search` (the saved time of the next search, `none`, or null with `facts` when you are to choose it), and `next`, `why` and `cron` for the first time code knows of.
+2. When `search` is null, choose the local time of the next search from `facts`. The goal is that the person gets the jobs that fit them best on the day those appear. What they said about how often comes first. Without such words no day passes with no search, and saved jobs that wait are no reason to skip one. `none` is only for a person who asked for a pause until they write.
+3. Delete an older everjobs alarm (`CronList`, `CronDelete`). Make the alarm for the earlier of `next` and the search time: unless both are `none`, call `CronCreate` with `recurring: false`, `cron` as printed (for your own search time, when it is earlier or `next` is `none`, the same form: `minute hour day month *`) and this prompt, word for word: `everjobs alarm. The person did not write this. Use the everjobs-start skill: run J work --commit --unattended, handle what is due, then set the next alarm.`
+4. `J wake --next <the search time|none> --why "<one line>" --task <the task id>` (no `--task` when you made none). `why` says why that time.
 
 Do the same when any `J` output says `alarm: none`. With `missed`, tell the person in one line that you planned to check at that time and check now. If there is no `CronCreate`, say that you check only when they write.
 

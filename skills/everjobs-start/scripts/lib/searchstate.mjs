@@ -1,11 +1,11 @@
 import { graph } from './graph.mjs';
 import { noteOf } from './prefs.mjs';
-import { periodLimit, underFloor } from './apply.mjs';
-import { ruleValue } from './overlay.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
+import { personLimit, underFloor } from './apply.mjs';
+import { dayStart, frequencyOf, intervalWords, localTime } from './schedule.mjs';
+import { lastRoundAt, roundTake } from './round.mjs';
 import { searchCostCents, toolCents } from './prices.mjs';
 import { sweepLimit } from './boardsearch.mjs';
-import { awaitsKeep, pickLapsed, pickPending } from './store.mjs';
+import { awaitsKeep } from './store.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 import { hnOff } from './hn.mjs';
 import { ycOff } from './yc.mjs';
@@ -25,7 +25,6 @@ export const searchOf = (state) => {
 };
 export const KINDS = ['sweep', 'boards', 'hn', 'yc', 'freelance', 'paid', 'web'];
 const live = (j) => !['skipped', 'closed'].includes(j.status);
-const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
 
 // Starts the entry of a search and returns its id. `found` and `new` are filled when the search ends (`finishSearch`).
 export function startSearch(state, { kind, input, now = Date.now(), ...extra }) {
@@ -35,29 +34,31 @@ export function startSearch(state, { kind, input, now = Date.now(), ...extra }) 
   se.history.push({ id, kind, input, at: new Date(now).toISOString(), found: 0, new: 0, ...extra });
   return id;
 }
-// The end of a round is a record that the parent writes when its waves are done. The plan item and the first-period rule read it, and
-// never a single history entry.
-export function endRound(state, { waves = null, now = Date.now(), frequency = 'daily' } = {}) {
+// The end of a round is a record that the parent writes when its waves are done: when it ended, how many new jobs it brings (`take`,
+// a number or 'all') and how many applications are in work at once (`atOnce`, when the model gave one).
+export function endRound(state, { waves = null, take, atOnce = null, now = Date.now() } = {}) {
   const se = searchOf(state);
   const prevEnd = lastRoundAt(state) || 0;
-  // The period of a round is the one in which its plan item was claimed (`J work --commit`), after the last round; with no claim, the period of its end.
-  // Entries written between two rounds do not change it.
-  const claim = Date.parse(se.planClaimAt) || 0;
-  const period = periodStart(claim > prevEnd ? claim : now, frequency);
-  const r = { at: new Date(now).toISOString(), period: new Date(period).toISOString(), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
+  const r = { at: new Date(now).toISOString(), ...(take === undefined ? {} : { take }), ...(atOnce === null ? {} : { atOnce }), ...(Number.isInteger(waves) && waves >= 0 ? { waves } : {}), searches: se.history.length };
   se.rounds.push(r);
-  // a held line of a paid search ends with a later round: it is named in the report of its own period only
-  state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < period));
+  // a held line of a paid search ends with a later round: it is named in the report of its own round only
+  state.held = (state.held || []).filter((h) => !(h.search && h.at && Date.parse(h.at) < prevEnd));
   return r;
 }
-export const roundOfPeriod = (state, start) => searchOf(state).rounds.find((r) => Date.parse(r.period || r.at) === start) || null;
+// Changes the numbers of the latest round that has one ("show me 10 more"). Null before the first.
+export function changeRound(state, { take, atOnce }) {
+  const r = searchOf(state).rounds.findLast((x) => x.take !== undefined);
+  if (!r) return null;
+  if (take !== undefined) r.take = take;
+  if (atOnce !== null) r.atOnce = atOnce;
+  return r;
+}
 // Takes back the entry of a search that was refused before it stored anything.
 export function dropSearch(state, id) {
   const se = searchOf(state);
   se.history = se.history.filter((h) => h.id !== id);
   // the id is never used again: seq stays
 }
-export const lastRoundAt = (state) => searchOf(state).rounds.reduce((m, r) => Math.max(m, Date.parse(r.at)), 0) || null;
 export function finishSearch(state, id, patch) {
   const e = searchOf(state).history.find((x) => x.id === id);
   if (e) Object.assign(e, patch);
@@ -79,43 +80,9 @@ export const countsBy = (state, by, match = (j) => j.foundBy === by) => {
   }
   return n;
 };
-// The fit jobs that wait for the person (checked, and not yet applied to). A filled form is not one: the skill is done with it.
-// A fit job the first-run pick left out (not kept, once the pick is answered or lapsed) waits for nothing, so it does not count. While the
-// pick is open its jobs count, so the first search is sized as before.
-export const fitWaiting = (state, profile = {}, now = Date.now()) => {
-  const leftOut = !pickPending(state) || pickLapsed(state, profile, now);
-  return Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !j.fillReady && !underFloor(j, profile) && !(leftOut && awaitsKeep(state, j))).length;
-};
 // What waits for the check: new jobs that were not checked at their last text, and the posts of the post review.
 export const jobsAwaiting = (state) => Object.values(state.jobs).filter(unchecked).length;
 export const awaitingCheck = (state) => jobsAwaiting(state) + (state.posts || []).filter((p) => p.status === 'new').length;
-
-// With no saved count, use the same defaults as periodLimit for the first and later rounds.
-export function recommendedNumber(state, profile, now) {
-  const rec = graph().search.recommended;
-  const start = periodStart(now, frequencyOf(profile));
-  // The first period is the one in which the person's start was recorded (the catch-up rule of the person's own number), else the one of the
-  // first search or round, else this one. It does not wait for a record that a parent may never write.
-  const se = searchOf(state);
-  const startAt = Date.parse((state.start || {}).firstAt || (state.start || {}).positionsAt) || Math.min(...[...se.history.map((h) => Date.parse(h.at)), ...se.rounds.map((r) => Date.parse(r.at)), now]);
-  const first = periodStart(startAt, frequencyOf(profile)) >= start;
-  if (first) return rec.first;
-  return rec.perRound; // for each round, whatever the interval
-}
-
-// The need of a round: the person's number for the period (or the recommended size when there is none), less the fit jobs that wait.
-// "As many as possible" (an explicit period_max of 'none', or a catch-up with no number for each round once the catch-up period is over) has no
-// number: `sizeFrom: 'all'`, `number: null`, and the need is every job the sources have, so the search stops on the rule of
-// references/search.md ("until new searches find nothing new"). A skipped question records nothing and keeps the recommended size.
-export function needOf(state, profile, overlay, now) {
-  const set = periodLimit(overlay, { profile, now, noDefault: true });
-  const waiting = fitWaiting(state, profile, now);
-  if ((set === null || set === undefined) && ruleValue(overlay, 'period_max') !== undefined && ruleValue(overlay, 'period_max') !== null) {
-    return { number: null, sizeFrom: 'all', fitWaiting: waiting, need: Number.POSITIVE_INFINITY };
-  }
-  const number = set === null || set === undefined ? recommendedNumber(state, profile, now) : set;
-  return { number, sizeFrom: set === null || set === undefined ? 'recommended' : 'number', fitWaiting: waiting, need: Math.max(0, number - waiting) };
-}
 
 // What the parent reads to plan one round.
 const short = (v, n = 110) => { const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > n ? `${t.slice(0, n - 3)}...` : t; };
@@ -127,11 +94,11 @@ const inputText = (h) => {
   if (h.kind === 'hn') return short(i.words || []);
   return short(i);
 };
-// One short line for each search; searches of the same kind and input in one period are one line with a count. The state keeps the full entries.
-function compactHistory(state, entries, freq) {
+// One short line for each search; searches of the same kind and input on one day are one line with a count. The state keeps the full entries.
+function compactHistory(state, entries) {
   const out = new Map();
   for (const h of entries) {
-    const per = periodStart(Date.parse(h.at), freq);
+    const per = dayStart(Date.parse(h.at));
     const key = `${h.kind}|${JSON.stringify(h.input)}|${per}`; // the full input: two searches with the same short text stay two lines
     const c = countsBy(state, h.id);
     const line = out.get(key) || { id: h.id, kind: h.kind, input: inputText(h), at: h.at, ids: [], runs: 0, found: 0, new: 0, posts: 0, fromPosts: 0, fit: 0, possible: 0, waiting: 0 };
@@ -143,26 +110,78 @@ function compactHistory(state, entries, freq) {
   }
   return [...out.values()];
 }
+const WAITING = ['reviewed', 'shortlisted', 'prepared', 'apply_ready'];
+// The person's saved words on pace, as facts: how often and how many they said, and the most that code holds them to.
+function savedPace(state, profile, overlay, now) {
+  const count = (overlay.rules || []).find((r) => r.effect === 'period_max');
+  const limit = personLimit(overlay, { profile, now });
+  return {
+    every: profile.frequency ? intervalWords(frequencyOf(profile)) : null,
+    ...(profile.sweepHour === undefined ? {} : { hour: profile.sweepHour }),
+    count: count ? { value: count.value, words: count.words } : null,
+    most: limit ? { number: limit.max, per: limit.per } : null,
+  };
+}
+function sentByCompany(jobs, now) {
+  const by = {};
+  for (const j of jobs) if (j.status === 'submitted' && now - Date.parse(j.statusAt) <= 90 * 86400000) by[j.company] = (by[j.company] || 0) + 1;
+  return Object.fromEntries(Object.entries(by).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]));
+}
+const fitWaiting = (state, profile) => Object.values(state.jobs).filter((j) => live(j) && j.mark === 'fit' && WAITING.includes(j.status) && !j.fillReady && !underFloor(j, profile) && !awaitsKeep(state, j)).length;
 export function searchFacts(state, profile, overlay, now) {
   const se = searchOf(state);
-  const freq = frequencyOf(profile);
-  const start = periodStart(now, freq);
+  const today = dayStart(now);
   const jobs = Object.values(state.jobs);
   const s = profile.search || {};
-  const need = needOf(state, profile, overlay, now);
   const entries = se.history;
   const tools = graph().rows.tools;
-  const recent = compactHistory(state, entries.filter((h) => now - Date.parse(h.at) <= 30 * 86400000), freq);
+  const recent = compactHistory(state, entries.filter((h) => now - Date.parse(h.at) <= 30 * 86400000));
   const sources = (by) => ({ ...countsBy(state, by), found: jobs.filter((j) => j.foundBy === by).length });
+  const take = roundTake(state, overlay, now);
   return {
     note: noteOf(),
     person: { role: s.role || null, roleWords: s.roleWords || [], places: placesOf(profile), remote: remoteOf(profile) === true, freelance: profile.freelance || 'off' },
-    need: { ...need, need: Number.isFinite(need.need) ? need.need : null, ...(need.sizeFrom === 'all' ? { until: 'new searches find nothing new (references/search.md)' } : {}), period: { start: new Date(start).toISOString(), frequency: freq }, rule: 'the number for the period (or the recommended size when the person set none, or no number at all for "As many as possible"), less the fit jobs that wait' },
+    // for each company with 2 or more, the forms sent there in the last 90 days
+    sentByCompany: sentByCompany(jobs, now),
+    pace: { ...savedPace(state, profile, overlay, now), lastRoundTake: Number.isFinite(take.number) ? take.number : 'all', fitWaiting: fitWaiting(state, profile) },
     counts: { jobsSeen: jobs.length, fit: jobs.filter((j) => live(j) && j.mark === 'fit').length, possible: jobs.filter((j) => live(j) && j.mark === 'possible').length, awaitingCheck: awaitingCheck(state) },
-    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentThisPeriod: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= start).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= start)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
-    free: { boards: se.boards.length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
+    paid: { tools: Object.entries(tools).map(([id, t]) => ({ id, kind: t.kind, ...(id === 'exa-search' ? { host: `a host name, a list, or "boards" for the Greenhouse, Lever and Ashby hosts` } : {}) })), spentToday: { searches: entries.filter((h) => h.paid && Date.parse(h.at) >= today).length, cents: searchCostCents(entries.filter((h) => Date.parse(h.at) >= today)) }, price: Object.fromEntries(Object.keys(tools).map((id) => [id, `${toolCents(id)}¢`])) },
+    free: { boards: se.boards.length, boardsReadAt: se.boards.map((b) => b.lastRead).filter(Boolean).sort().at(-1) || null, boardsReadToday: se.boards.filter((b) => Date.parse(b.lastRead) >= today).length, sweepLimit: sweepLimit(), hn: { off: hnOff(profile), lastAt: (state.hn || {}).lastAt || null, remaining: (state.hn || {}).remaining || 0, waiting: (state.posts || []).filter((p) => p.source === 'hn' && p.status === 'new').length }, yc: { off: ycOff(profile), lastAt: (state.yc || {}).lastAt || null, remaining: (state.yc || {}).remaining || 0 } },
     sources: { hn: sources('hn'), yc: sources('yc') },
     harness: graph().search.harness,
     history: recent,
+  };
+}
+
+// What the model reads to choose the time of the next search (`J work`, `wake.facts`): the note, the time now, what the person saved,
+// the last rounds (how long each took, what it found new and fitting), what still waits and what went out today, and the times it
+// chose before with their reasons.
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export function scheduleFacts(state, profile, overlay, now) {
+  const se = searchOf(state);
+  const jobs = Object.values(state.jobs);
+  const rounds = se.rounds.slice(-5).map((r, i, list) => {
+    const n = se.rounds.length - list.length + i;
+    const from = n ? Date.parse(se.rounds[n - 1].at) : 0;
+    const to = Date.parse(r.at);
+    const ran = se.history.filter((h) => Date.parse(h.at) > from && Date.parse(h.at) <= to);
+    const ids = new Set(ran.map((h) => h.id));
+    return {
+      at: localTime(to),
+      ...(ran.length ? { minutes: Math.round((to - Date.parse(ran[0].at)) / 60000) } : {}),
+      searches: ran.length,
+      new: ran.reduce((m, h) => m + (h.new || 0), 0),
+      fit: countsBy(state, null, (j) => ids.has(j.foundBy)).fit,
+      ...(r.take === undefined ? {} : { take: r.take }),
+    };
+  });
+  return {
+    now: `${localTime(now)} ${WEEKDAYS[new Date(now).getDay()]}`,
+    note: noteOf(),
+    pace: savedPace(state, profile, overlay, now),
+    rounds,
+    waiting: { toRead: awaitingCheck(state), fitToApply: fitWaiting(state, profile) },
+    sentToday: jobs.filter((j) => j.status === 'submitted' && Date.parse(j.statusAt) >= dayStart(now)).length,
+    chosen: se.chosen || [],
   };
 }

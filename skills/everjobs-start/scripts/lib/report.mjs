@@ -17,7 +17,7 @@ import { siteName } from './questions.mjs';
 import { liveRules } from './overlay.mjs';
 import { jobsAwaiting } from './searchstate.mjs';
 import { fmt, searchCostCents } from './prices.mjs';
-import { alarmSet, frequencyOf, periodStart } from './schedule.mjs';
+import { alarmSet, dayStart } from './schedule.mjs';
 import { placesOf, remoteOf } from './profile.mjs';
 
 // The score a list line shows: a possible job says so, because the line above it is a fit job with the same kind of number.
@@ -182,12 +182,12 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
   const best = [...new Set(mine.filter((j) => typeof j.fit === 'number').sort(byMarkThenScore).map((j) => j.company))].slice(0, 3);
   const leads = (state.leads || []).filter((l) => l.status === 'new' && !l.joinedJob).length;
   L.push(`${fresh.length} new job${fresh.length === 1 ? '' : 's'}; ${planned.length} planned to apply to${done.length ? `, ${done.length} submitted` : ''}; ${mine.length} for you to apply to yourself${best.length ? ` (best you can apply to yourself: ${best.join(', ')})` : ''}${leads ? `; ${leads} ${leads === 1 ? 'person' : 'people'} hiring` : ''}.`);
-  { // the jobs that wait for a read, and the paid searches of this period with their cost, from the real searches
+  { // the jobs that wait for a read, and the paid searches of today with their cost, from the real searches
     const waiting = jobsAwaiting(state);
     if (waiting) L.push(`${waiting} job${waiting === 1 ? '' : 's'} wait${waiting === 1 ? 's' : ''} for a read.`);
-    const since = periodStart(now, frequencyOf(profile || {}));
+    const since = dayStart(now);
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
-    if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
+    if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} today, about ${fmt(searchCostCents(paid))}.`);
   }
   const stateOf = (j) => filledCheck(j) ? 'waiting for you in Chrome' : (j.status === 'apply_ready' ? (referralHeld(j, profile || {}, overlay) ? 'waiting for your referral' : state.approvals[j.key] ? 'approved, applying next' : yesNeeded(state, profile, j, overlay) ? 'waiting for your yes' : ['fill_only', 'open_only'].includes(profile.applyMode) || j.fillOnly ? 'to be filled, not submitted' : 'applying next') : j.status === 'prepared' ? (j.awaitingApproval ? 'prepared, needs your answers' : 'prepared') : j.status === 'reviewed' ? 'waiting its turn' : j.needsWriting ? 'being prepared: its answers are not written yet' : 'being prepared');
   if (planned.length || done.length) {
@@ -306,7 +306,7 @@ export function renderReport(state, overlay, { since = null, now = Date.now(), p
     for (const j of leftAlone.slice(-40)) L.push(`- ${j.title}, ${j.company}: ${j.left.reason}`);
   }
   const leftItems = Object.entries(state.leftItems || {});
-  if (leftItems.length) L.push('', `Left until the next period or news (${leftItems.length}): ${leftItems.map(([k, v]) => `${k} (${v.reason})`).join(', ')}`);
+  if (leftItems.length) L.push('', `Left until the next search or news (${leftItems.length}): ${leftItems.map(([k, v]) => `${k} (${v.reason})`).join(', ')}`);
   const found = jobs.filter((j) => j.employerPosting && j.employerPosting.source !== 'apply_link');
   L.push('', `## Apply pages found (${found.length})`);
   for (const j of found) L.push(`- ${j.title}, ${j.company}: ${j.employerPosting.url} (${j.employerPosting.source})`);

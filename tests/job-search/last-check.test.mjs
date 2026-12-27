@@ -511,7 +511,7 @@ test('"Submit it now" on a filled form: the same tab is read back again, and one
   await t.submit();
   assert.equal(sentOps(h2).code, 0);
   assert.deepEqual([form.received.length, store.loadState().sendPause], [1, null]);
-  assert.equal(placesUsed(store.loadState(), {}), 1, 'filled, then sent: one application');
+  assert.equal(placesUsed(store.loadState(), 0), 1, 'filled, then sent: one application');
   assert.match(J('report').stdout, /Co18 \| submitted; I saw no confirmation from the employer/);
   J('batch', 'close');
 });
@@ -547,14 +547,14 @@ test('a second try that a bot check stopped before its last check: it holds the 
   const t = await fillIn(h);
   assert.equal(may(h, t).code, 0);
   J('stop', job.key, '--step', h.step, '--kind', 'fill_problem', '--not-sent', 'enter a valid email');
-  assert.deepEqual([J('sent', job.key).json.outcome, placesUsed(store.loadState(), {})], ['not_sent', 0]);
+  assert.deepEqual([J('sent', job.key).json.outcome, placesUsed(store.loadState(), 0)], ['not_sent', 0]);
   J('unpark', job.key);
   J('batch', 'open'); // a call with nothing to hand out closes the batch
   const h2 = nextHandout();
   assert.equal(J('stop', job.key, '--step', h2.step, '--kind', 'captcha', '--filled').code, 0);
-  assert.equal(placesUsed(store.loadState(), {}), 1);
+  assert.equal(placesUsed(store.loadState(), 0), 1);
   assert.equal(J('submitted', job.key).code, 0);
-  assert.deepEqual([J('sent').json.sent, J('sent', job.key).code, placesUsed(store.loadState(), {})], [[], 2, 1]);
+  assert.deepEqual([J('sent').json.sent, J('sent', job.key).code, placesUsed(store.loadState(), 0)], [[], 2, 1]);
   assert.match(J('report').stdout, /Co46 \| submitted/);
   J('batch', 'close');
 });
@@ -601,7 +601,7 @@ test('a code in the open tab after the last check keeps the uncertain send count
   assert.ok(current.mayAt && current.parked.codePending);
   assert.equal(current.fillReady, null);
   assert.equal(J('sent', job.key).json.outcome, 'unknown');
-  assert.equal(placesUsed(store.loadState(), {}), 1);
+  assert.equal(placesUsed(store.loadState(), 0), 1);
   assert.deepEqual(J('apply', 'next', '--all').json.handouts, []);
   J('batch', 'close');
   const work = runJobs(home, ['work', '--commit'], { offline: true }).json;

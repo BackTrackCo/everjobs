@@ -161,12 +161,11 @@ test('the count of jobs to apply to yourself leaves out a job already sent and o
   assert.match(J('report').stdout, /; 1 for you to apply to yourself \(best you can apply to yourself: Co1\)/);
 });
 
-test('a pick shown and not answered ends when the next period\'s search is handed out; its jobs stay out', () => {
+test('a pick shown and not answered ends when the next day\'s search is handed out; its jobs stay out', () => {
   const profile = fresh([checked(1, { checkedAt: '2025-12-31T00:00:00.000Z' })]);
   J('report');
   store.updateState((s) => { s.start.pick.shownAt = '2026-01-01T00:00:00.000Z'; });
   assert.equal(store.pickLapsed(store.loadState(), profile, Date.now()), true);
-  assert.equal(ss.fitWaiting(store.loadState(), profile, Date.now()), 0, 'its jobs no longer count as waiting, so the search is due');
   work.workList({ commit: true });
   assert.deepEqual([store.loadState().start.pick.status, store.loadState().start.pick.how], ['done', 'no_answer']);
   assert.deepEqual(work.plannedJobs(store.loadState(), profile, empty), []);

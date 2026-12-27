@@ -4,7 +4,8 @@ import { duplicateWithin } from './dedupe.mjs';
 import { verdictStale } from './wants.mjs';
 import { filledCheck, isFillOnly } from './fillonly.mjs';
 import { openUrlOf } from './open.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
+import { dayStart, frequencyOf, intervalMsOf, weekStart } from './schedule.mjs';
+import { roundTake, savedCount } from './round.mjs';
 import { applySystemOf, hostOf, isNeverAutomated, systemHostsOf } from './platforms.mjs';
 import { parseBoardUrl } from './boards.mjs';
 import { resumeSourceFor, stagedPathFor } from './uploads.mjs';
@@ -25,33 +26,33 @@ export const writingHold = (job, profile) => ((job.sheet.fields || []).some((f) 
 
 
 // ---- unattended consent -------------------------------------------------
-// The positions rule: a number, or no limit. The person's words and date are kept with the rule.
-// The number counts for each round (one period of the search interval), whatever the interval: every hour, every day or every week.
-// The rule is a number (the number for each round), 'none', or {catchUp, perRound, at}: a first-run catch-up, then a number for each
-// round. The catch-up applies once, to the period the rule was recorded in, and is not carried over. A rule saved with the older key
-// `perDay` reads as the number for each round. A most, not a target.
-// With no rule saved, the number is the default of graph.json (`search.recommended`), as the search
-// size reads it. A person who names "no limit" has a rule of 'none'. `startAt` is when the person's start was recorded (the first round), and
-// `noDefault` is for the callers that size the search with the recommended numbers themselves.
-export const startAtOf = (state) => Date.parse(((state || {}).start || {}).firstAt || ((state || {}).start || {}).positionsAt) || NaN;
-export function periodLimit(overlay, { profile = {}, now = Date.now(), ignoreCatchUp = false, startAt = NaN, noDefault = false } = {}) {
-  let v = ruleValue(overlay, 'period_max');
-  if (v === undefined && !noDefault) { const rec = graph().search.recommended; v = { catchUp: rec.first, perRound: rec.perRound, at: Number.isNaN(startAt) ? undefined : new Date(startAt).toISOString() }; }
-  if (v === undefined || v === 'none' || v === null) return null;
-  if (typeof v !== 'object') return Number(v); // a whole number of positions for each round
-  const freq = frequencyOf(profile);
-  const obj = v;
-  const at = obj.at ? Date.parse(obj.at) : NaN;
-  if (!ignoreCatchUp && Number.isInteger(obj.catchUp) && !Number.isNaN(at) && periodStart(now, freq) === periodStart(at, freq)) return obj.catchUp;
-  const each = obj.perRound !== undefined ? obj.perRound : obj.perDay;
-  if (each === 'none' || each === undefined || each === null) return null;
-  return Number(each);
+// The positions rule: a number, or no limit. The person's words and date are kept with the rule. A number they gave is a most for a
+// day, or for a week when they search less than daily: what they saved for each search, times the searches in that time, rounded down
+// so it is never more than they allowed. An interval longer than a week counts its own length. The number they gave for the first
+// round (`catchUp`) counts on the day, or week, they gave it. With no number saved there is no limit in code.
+const DAY_MS = 86400000;
+export function personLimit(overlay, { profile = {}, now = Date.now() } = {}) {
+  const v = ruleValue(overlay, 'period_max');
+  if (v === undefined || v === null || v === 'none') return null;
+  const each = savedCount(overlay);
+  const every = intervalMsOf(frequencyOf(profile));
+  const span = every <= DAY_MS ? { per: 'day', since: dayStart(now), length: DAY_MS } : every <= 7 * DAY_MS ? { per: 'week', since: weekStart(now), length: 7 * DAY_MS } : { per: 'interval', since: now - every, length: every };
+  let max = each === Infinity ? Infinity : Math.floor((each * span.length) / every);
+  const at = Date.parse(v.at);
+  if (Number.isInteger(v.catchUp) && at >= span.since) max = max === Infinity ? v.catchUp : Math.max(v.catchUp, max);
+  return max === Infinity ? null : { max, per: span.per, since: span.since };
 }
-// How many more applications may go out on their own in this period: the person's number less the places taken (sends.mjs).
-export function sendRoom(state, profile, overlay, now = Date.now()) {
-  const limit = periodLimit(overlay, { profile, now, startAt: startAtOf(state) });
-  return limit === null ? Infinity : Math.max(0, limit - placesUsed(state, profile, now));
+// The places left for applications that go out on their own: under the person's most, and under the number of the round. A job the
+// person picked or said yes to is their own choice, which the round's number does not hold.
+export function sendRooms(state, profile, overlay, now = Date.now()) {
+  const limit = personLimit(overlay, { profile, now });
+  const take = roundTake(state, overlay, now);
+  return {
+    limit: limit === null ? Infinity : Math.max(0, limit.max - placesUsed(state, limit.since, now)),
+    round: Math.max(0, take.number - placesUsed(state, take.since, now, (key) => ownPick(state, key))),
+  };
 }
+export const ownPick = (state, key) => Boolean((state.jobs[key] || {}).kept || (state.approvals || {})[key]);
 
 // Sending automatically reads the search as the person last set it (placesOf, remoteOf): the review judges each job's place against it, so
 // it needs a place, or remote for a person who works only remote (no city, and the review judges each remote job by where they live).
@@ -200,10 +201,11 @@ export function applyNext(ctx) {
     // One test form at a time: a filled one waits for the person's yes, and nothing else is filled until then.
     if (dry && testFormWaiting(state)) return out({ refused: 'test_form_waits' });
   }
-  // Positions per period: how many applications an unattended run makes in one period. The rest stay ranked in the
-  // queue for the next period and none is dropped. No rule, or "none", means no limit.
-  const room = mode === 'unattended' ? sendRoom(state, profile, overlay, now) : Infinity;
-  if (!room) return out({ refused: 'period_max' });
+  // How many applications an unattended run makes: within the person's most and the number of the round. The rest stay ranked in the
+  // queue and none is dropped.
+  const rooms = mode === 'unattended' ? sendRooms(state, profile, overlay, now) : { limit: Infinity, round: Infinity };
+  if (!rooms.limit) return out({ refused: 'period_max' });
+  let { limit: room, round } = rooms;
   const cands = Object.values(state.jobs).filter((j) => ['prepared', 'apply_ready'].includes(j.status) && (!j.fillReady || (j.submitNow && !filledCheck(j))));
   const busy = new Set(cands.filter((j) => inFlight(j, now) && j.employerPosting).map((j) => slotOf(j.employerPosting)));
   const paused = pausedSites(state, now);
@@ -224,6 +226,12 @@ export function applyNext(ctx) {
       queue.push({ key: job.key, reason: 'host_busy' }); // waits for its board to free up; never parked
       continue;
     }
+    const own = ownPick(state, job.key);
+    if (!own && round <= 0) {
+      queue.push({ key: job.key, reason: 'round_full' }); // waits for a later round; never parked
+      continue;
+    }
+    if (!own) round--;
     const host = hostOf(job.employerPosting.url);
     const fillOnly = isFillOnly(job, overlay, profile);
     // The file a form takes is staged in the working folder just before the upload (`J uploads stage <key>`); the handout names that path.

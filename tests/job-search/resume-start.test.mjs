@@ -266,23 +266,21 @@ test('each offer id pays once: two searches fetch two specs, and a used id answe
   assert.notEqual(calls[1].id, calls[3].id);
 });
 
-test('catch-up: the first round takes the catch-up, then the number counts for each round, whatever the interval', () => {
+test('a saved number is the most for a day or a week, and the first-round number counts on the day it was given', () => {
   const rule = (v) => ({ rules: [{ id: 'r', effect: 'period_max', value: v, words: 'w', date: '2026-11-25' }], lessons: [] });
   const at = new Date(2026, 10, 25, 9, 0).toISOString();
-  const lim = (v, profile, when) => ap.periodLimit(rule(v), { profile, now: when.getTime() });
+  const lim = (v, profile, when) => (ap.personLimit(rule(v), { profile, now: when.getTime() }) || {}).max ?? null;
   const v = { catchUp: 50, perRound: 10, at };
-  assert.equal(lim(v, {}, new Date(2026, 10, 25, 14)), 50, 'the first period');
-  assert.equal(lim(v, {}, new Date(2026, 10, 26, 9)), 10, 'then the daily number, the catch-up is not carried over');
-  assert.equal(lim(v, { frequency: 'twice_daily' }, new Date(2026, 10, 25, 10)), 50, 'twice a day: the catch-up covers the period the rule was recorded in');
-  // the number is for each round: hourly, twice a day, daily and weekly all get 10, with no split and no multiplication
-  for (const f of ['every_60m', 'twice_daily', 'daily', 'weekly', 'every_180m']) assert.equal(lim(v, { frequency: f }, new Date(2026, 11, 3, 13)), 10, `${f}: 10 for each round`);
-  assert.equal(lim({ ...v, perRound: 9 }, { frequency: 'twice_daily' }, new Date(2026, 10, 26, 8)), 9);
-  assert.equal(lim({ catchUp: 50, perDay: 7, at }, { frequency: 'weekly' }, new Date(2026, 11, 3)), 7, 'a rule saved with the older key reads as the number for each round');
-  assert.equal(lim({ catchUp: 50, perRound: 'none', at }, {}, new Date(2026, 10, 26, 9)), null, 'no number for each round means no limit after the catch-up');
-  assert.equal(lim({ catchUp: null, perRound: 10, at }, {}, new Date(2026, 10, 25, 14)), 10, '"10 each round" has no catch-up');
-  assert.equal(ap.periodLimit(empty, { startAt: Date.parse('2026-11-26T09:00:00') , now: Date.parse('2026-11-26T09:00:00') }), graph().search.recommended.first, 'no answer uses the default for the first round');
-  assert.equal(ap.periodLimit(rule('none')), null, 'a named no limit is no limit');
-  assert.equal(ap.periodLimit(rule(7), { profile: { frequency: 'twice_daily' } }), 7, 'the older numeric rule is a number per period');
+  assert.equal(lim(v, {}, new Date(2026, 10, 25, 14)), 50, 'the day they gave it');
+  assert.equal(lim(v, {}, new Date(2026, 10, 26, 9)), 10, 'then the daily number, the first one is not carried over');
+  assert.equal(lim(v, { frequency: 'twice_daily' }, new Date(2026, 10, 26, 9)), 20, '10 each, twice a day');
+  assert.equal(lim(v, { frequency: 'weekly' }, new Date(2026, 11, 3, 13)), 10, '10 a week');
+  assert.equal(lim({ catchUp: 50, perDay: 7, at }, { frequency: 'weekly' }, new Date(2026, 11, 3)), 7, 'a rule saved with the older key reads the same');
+  assert.equal(lim({ catchUp: 50, perRound: 'none', at }, {}, new Date(2026, 10, 26, 9)), null, 'no number for each round means no limit after that day');
+  assert.equal(lim({ catchUp: null, perRound: 10, at }, {}, new Date(2026, 10, 25, 14)), 10);
+  assert.equal(ap.personLimit(empty), null, 'with no number saved there is no limit');
+  assert.equal(ap.personLimit(rule('none')), null, 'a named no limit is no limit');
+  assert.equal(lim(7, { frequency: 'twice_daily' }, new Date(2026, 10, 25, 10)), 14);
 });
 
 test('start record keeps the catch-up and the number for each round as one rule with the person\'s words', () => {

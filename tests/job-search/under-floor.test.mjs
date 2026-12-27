@@ -35,11 +35,10 @@ test('the default floor is the fit mark in sending automatically with none said,
   assert.equal(ap.underFloor(job(4, 60), auto({ minScore: 70 })), true);
 });
 
-test('5 not kept possible jobs: the need is 5, none is planned, and the report has the one count line that counts only what is hidden', () => {
+test('5 not kept possible jobs: none is planned, and the report has the one count line that counts only what is hidden', () => {
   const jobs = [91, 85, 70, 65, 60].map((f, i) => job(i + 1, f, { mark: 'possible' }));
   const s = stateOf(jobs);
-  assert.equal(ss.fitWaiting(s, auto(), NOW), 0, 'they do not count');
-  assert.equal(ss.needOf(s, auto(), five, NOW).need, 5);
+  assert.equal(ss.scheduleFacts(s, auto(), five, NOW).waiting.fitToApply, 0, 'they do not count');
   assert.equal(workList({ now: NOW, state: s, profile: auto(), overlay: five }).items.filter((i) => i.reason === 'prepare').length, 0);
   const text = report.renderReport(s, five, { now: NOW, profile: auto(), short: true });
   assert.match(text, /5 more jobs might fit but have a doubt, so they don't go out by themselves\. Say 'show them' to see them\./);
@@ -52,8 +51,7 @@ test('5 not kept possible jobs: the need is 5, none is planned, and the report h
 test('a floor of the person: a job at or above it counts and is asked about, a job under it does not', () => {
   const p = auto({ minScore: 70 });
   const s = stateOf([job(1, 75), job(2, 65)]);
-  assert.equal(ss.fitWaiting(s, p, NOW), 1);
-  assert.equal(ss.needOf(s, p, five, NOW).fitWaiting, 1);
+  assert.equal(ss.scheduleFacts(s, p, five, NOW).waiting.fitToApply, 1);
   const waiting = (fit) => { const j = job(3, fit, { mark: 'possible', status: 'apply_ready', employerPosting: { url: 'https://x.test/j', confidence: 'exact', source: 'careers_page' }, sheet: { hash: 'h', passed: true, fields: [] }, verifiedAt: new Date(NOW).toISOString() }); return report.renderReport(stateOf([j]), five, { now: NOW, profile: p, short: true }); };
   assert.match(waiting(75), /Need your yes \(1\)/);
   assert.doesNotMatch(waiting(65), /Need your yes/, 'a job under the floor leaves the ask list with no state change');
@@ -101,13 +99,13 @@ test('a saved minScore of 0 is the person\'s own setting: it stays after upkeep 
 });
 
 test('a kept possible job takes a place in the period, a possible job under the floor does not, and the gate still sends the kept one only by its own rules', async () => {
-  const { periodSetOf } = await import(`${S}work.mjs`);
+  const { roundSetOf } = await import(`${S}work.mjs`);
   const kept = job(1, 75, { kept: true, mark: 'possible', employerPosting: null });
   const plain = job(2, 75, { mark: 'possible', employerPosting: null });
   const possible = job(3, 79, { mark: 'possible', employerPosting: null });
   const s = stateOf([kept, plain, possible]);
-  const inPeriod = periodSetOf(s, auto(), five, NOW);
-  assert.deepEqual([kept, plain, possible].map((j) => inPeriod(j)), [true, false, false]);
+  const inRound = roundSetOf(s, auto(), five, NOW);
+  assert.deepEqual([kept, plain, possible].map((j) => inRound(j)), [true, false, false]);
   assert.equal(ap.underFloor(possible, auto()), true, 'a possible job has the same floor');
   assert.equal(ap.unattendedRuleFailure({ ...kept, placeFit: 'yes', ats: 'greenhouse' }, auto(), five, NOW), null, 'a kept job is their own choice');
 });

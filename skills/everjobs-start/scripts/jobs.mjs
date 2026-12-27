@@ -13,14 +13,14 @@ import { READ_POST_MAX, chunkCalls, evenGroups, packGroups } from './lib/postinf
 import { reviewPerson, roleOf, verdictStale, wantsVersion } from './lib/wants.mjs';
 import { guardHits, guardOf, nearHold } from './lib/guards.mjs';
 import { NOTE_WORD_CAP, WANTS_WORDS, addToNote, loadPrefs, noteHistory, setNote } from './lib/prefs.mjs';
-import { markShown, roundOpen, settleDue, unclaimedDue, notifyLine, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
+import { markShown, roundOpen, settleDue, unclaimedDue, notifyLine, refreshClaims, releaseClaims, itemVersion, LEAVE_REASONS, ITEM_LEAVE_REASONS, askFirst, parkNext, tenjinHint, takeHints, hintLedger, itemKind, leaveItem, leaveRecord, park, unpark, CLAIM_MS, claimActive, unattendedBatchOpen, workList, gatesOnce, stopWeeklyContacts, lookupKeys, clearQueuedLookups, keepJobs, pickJobs, pickShown, gettingReady } from './lib/work.mjs';
 import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, repickPay, syncReferralState, tabStays, writableFields } from './lib/prepare.mjs';
 import { logRun, logWake } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
 import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
-import { nextWake } from './lib/wake.mjs';
+import { nextWake, searchTime } from './lib/wake.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
 import { NEW_ANSWER_HOLD, applyNext, applyPathOf, consentStatus, inFlight, confirmDryRun, dryRunDone, toFill, isTestFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, underFloor, unattendedProblems } from './lib/apply.mjs';
@@ -45,7 +45,8 @@ import { copyJobResume, copyToUploads, removeJobStage, removeStage, resumeSource
 import { importApplied, inLedger, listImports, undoImport } from './lib/import.mjs';
 import { FALLBACK_REASONS, FEATURES, NOT_READY, PAYMENT_LINE, costChange, partMonths, runningMonth, limitAsk, budgetRaise, dayOf, featuresOf, hasChoice, paidSourcesReady, paymentUnfinished, runningFeatures, installInfo, markWritingLines, moneyLines, moneyOf, moneyQuestion, monthCents, parseFeatures, recordAnswer, recordSpend, runwayAsk, runwayOf, setupDue, sourcesOff, writingLines } from './lib/money.mjs';
 import * as qs from './lib/questions.mjs';
-import { alarmSet, frequencyOf, intervalWords, parseInterval, periodStart, timeOfLocal } from './lib/schedule.mjs';
+import { EARLY_MS, alarmSet, dayStart, intervalWords, parseInterval, searchIsDue, timeOfLocal } from './lib/schedule.mjs';
+import { lastRoundAt, roundTake } from './lib/round.mjs';
 import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
@@ -57,7 +58,7 @@ import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from
 import { printedResults, recoverPaid, runPaid, validatePaidFile } from './lib/paid.mjs';
 import { givenResumeText, personalOf, takeResumeFacts as personalTake } from './lib/personal.mjs';
 import { autoUpdateAnswer, autoUpdateAsk, formsFromBefore, oldCopyAnswer, stampChanged, updateBlock, upkeep, upkeepAttended } from './lib/upkeep.mjs';
-import { dropSearch, endRound, finishSearch, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
+import { changeRound, dropSearch, endRound, finishSearch, scheduleFacts, searchFacts, searchOf, startSearch } from './lib/searchstate.mjs';
 import { resumeHeld } from './lib/held.mjs';
 import { ORPHANED_LINE, UPDATED_LINE, handover } from './lib/handover.mjs';
 import { checkDue, instructionsOf, passCall, runUpdateCheck } from './lib/updates.mjs';
@@ -67,8 +68,12 @@ import { runFreelance } from './lib/freelance.mjs';
 import { filledCheck, fillRulesKey } from './lib/fillonly.mjs';
 function loopStatus(st, missing = [], now = Date.now()) {
   if (alarmSet(st.wake, now)) {
-    const { next, why } = st.wake;
-    return { running: next !== 'none', state: next === 'none' ? 'none_planned' : 'alarm_set', next, why, detail: next === 'none' ? `No next check is planned (${why}).` : `The next check is ${next} (${why}), while this session is open.` };
+    const { next, search, why } = st.wake;
+    const check = next === 'none' ? '' : `The next check is ${next}, while this session is open.`;
+    let detail = next === 'none' ? `No next check is planned (${why}).` : `The next check is ${next} (${why}), while this session is open.`;
+    if (search === 'none') detail = `No search is planned (${why}).${check ? ` ${check}` : ''}`;
+    else if (search) detail = `The next search is ${search} (${why}), while this session is open.`;
+    return { running: next !== 'none', state: next === 'none' ? 'none_planned' : 'alarm_set', next, ...(search ? { search } : {}), why, detail };
   }
   if (missing.length) return { running: false, state: 'setup_incomplete', detail: `Loop is not running yet (setup still needs ${missing.join(', ')}).` };
   return { running: false, state: 'stopped', detail: 'Loop is not running: no alarm is set (end the round with J wake, or run manual rounds / set up a recurring schedule).' };
@@ -822,26 +827,39 @@ const commands = {
     return out(loadOverlay().lessons);
   },
 
-  // The end of a round: the model made a one-time task in Claude Code for the time `J work` printed, and saves it here. Code cannot
-  // see whether that task exists. The check for a new version runs here too, when it is due.
+  // The end of a round: the model chose the time of the next search (`--next`), made a one-time task in Claude Code for that time
+  // or for the earlier time `J work` printed, and saves both here. Code cannot see whether that task exists. The check for a new
+  // version runs here too, when it is due.
   async wake(_, flags) {
     const now = Date.now();
     const { next, why, task } = flags;
-    if (next !== 'none' && (typeof next !== 'string' || timeOfLocal(next) === null)) return out({ error: 'wake --next <YYYY-MM-DDTHH:mm, local time|none> --why "<one line>" --task <the id of the scheduled task>' }, 2);
+    const at = next === 'none' ? null : timeOfLocal(next);
+    if (next !== 'none' && (typeof next !== 'string' || at === null)) return out({ error: 'wake --next <the time of the next search: YYYY-MM-DDTHH:mm, local time|none> --why "<one line>" --task <the id of the scheduled task>' }, 2);
     if (typeof why !== 'string' || !why.trim()) return out({ error: 'wake needs --why "<one line>": why that time' }, 2);
-    if (next !== 'none' && (typeof task !== 'string' || !task.trim())) return out({ error: 'wake needs --task <id>: make the one-time task with CronCreate first (SKILL.md, "The alarm")' }, 2);
     settleDue(now);
     const wl = workList({ now });
-    const open = unclaimedDue(loadState(), wl.items, now);
+    const state = loadState();
+    const profile = readProfile();
+    // A time that is past is taken only for a search that is due or still out, as `J work` prints it.
+    const claimed = claimActive(state, { key: 'search', reason: 'search_due' }, now);
+    if (at !== null && at <= now && !claimed && !searchIsDue(state, profile, now)) return out({ error: `${next} is past: give a time ahead for the next search` }, 2);
+    // What is due is read with the new time, so a search the person put off or stopped is not asked for.
+    const open = unclaimedDue(state, wl.items.filter((i) => i.reason !== 'search_due'), now);
+    const sim = { ...state, wake: { ...state.wake, search: next } };
+    if (!claimed && !unattendedBatchOpen() && profile.search && profile.search.role && searchIsDue(sim, profile, now)) open.push({ reason: 'search_due' });
     if (open.length) {
       const due = {};
       for (const i of open) due[i.reason] = (due[i.reason] || 0) + 1;
       return out({ refused: 'work is due and not handed out', due, next: 'run J work --commit, hand it out, then J wake' }, 4);
     }
+    const alarm = nextWake(now, { search: next, notified: notifyLine(loadState(), loadOverlay(), now).next });
+    if (alarm.next !== 'none' && (typeof task !== 'string' || !task.trim())) return out({ error: `wake needs --task <id>: make the one-time task with CronCreate first (SKILL.md, "The alarm"): ${alarm.why} at ${alarm.next}` }, 2);
     // A message about what waits, not sent yet, goes out with this end of the round.
     const notify = updateState((s) => {
-      s.wake = { next, why: why.trim(), taskId: next === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
+      s.wake = { next: alarm.next, search: next, why: why.trim(), taskId: alarm.next === 'none' ? null : task.trim(), at: new Date(now).toISOString() };
       s.roundRan = true;
+      const se = searchOf(s);
+      se.chosen = [...(se.chosen || []), { at: s.wake.at, next, why: why.trim() }].slice(-5);
       const n = notifyLine(s, loadOverlay(), now);
       s.notified = n.next;
       return n.line;
@@ -861,7 +879,7 @@ const commands = {
       chrome: 'chrome set on|off: whether the Claude in Chrome tools work in this session',
       rc: 'rc set on|unknown: whether Remote Control is on',
       work: 'work [--commit] [--unattended] [--groups [dir] [--retry]] [--reason <r>[,<r>...]]: the work list with counts by reason; --commit claims the items; --groups hands out every job awaiting judgment that is in no open slice, --retry also those (only when every slice is back); --reason prints only those reasons (refused with --commit)',
-      wake: 'wake --next <YYYY-MM-DDTHH:mm|none> --why "<line>" --task <id>: the last step of a round, after CronCreate made the task for the time J work printed',
+      wake: 'wake --next <YYYY-MM-DDTHH:mm|none> --why "<line>" --task <id>: the last step of a round; --next is the time of the next search, and the task is for that time or the earlier one J work printed',
     };
     return out(name && use[name] ? { [name]: use[name] } : { usage: use });
   },
@@ -953,10 +971,17 @@ const commands = {
     });
     // An older session that loaded the version before still calls its own `J`, which passes the call here; a removed plugin has nowhere to pass it.
     const moved = process.env.JOB_SEARCH_HANDED_OVER ? { updated: UPDATED_LINE } : handover().state === 'removed' ? { removed: ORPHANED_LINE } : {};
-    // With nothing new to hand out, the time for the alarm.
-    const then = handedNow || moved.removed
-      ? { then: 'after every item is handed out or done, run J work --commit again: with nothing new to hand out it prints `wake` (SKILL.md, "The alarm")' }
-      : { wake: nextWake(Date.now()), then: 'set the alarm for `wake.next` and save it with J wake (SKILL.md, "The alarm")' };
+    // With nothing new to hand out, what the alarm needs: the saved time of the next search, or the facts to choose one, and the
+    // first time code knows of.
+    let wake = null;
+    if (!handedNow && !moved.removed) {
+      const at = Date.now();
+      const search = searchTime(at);
+      wake = { search, ...nextWake(at), ...(search === null ? { facts: scheduleFacts(loadState(), readProfile(), loadOverlay(), at) } : {}) };
+    }
+    const then = wake
+      ? { wake, then: 'choose the next search time when `wake.search` is null, set the alarm and save it with J wake (SKILL.md, "The alarm")' }
+      : { then: 'after every item is handed out or done, run J work --commit again: with nothing new to hand out it prints `wake` (SKILL.md, "The alarm")' };
     return out({ ...moved, ...(missed ? { missed } : {}), ...printed, ...then });
   },
 
@@ -1076,7 +1101,7 @@ const commands = {
         if (rest.length) j.parked = { ...j.parked, reasons: rest };
         else unpark(j);
       }
-      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
+      for (const q of res.queue) if (s.jobs[q.key] && !['sheet_not_checked', 'no_recorded_yes', 'no_chrome_tools', 'host_busy', 'site_paused', 'parked', 'possible_job', 'no_fit_mark', 'warning_blocks_unattended', 'review_due', 'referral_list_unanswered', 'round_full'].includes(q.reason)) park(s.jobs[q.key], [q.reason]);
       for (const h of res.handouts) {
         logRun(s, 'browser', 1);
         const at = new Date().toISOString();
@@ -2172,18 +2197,29 @@ const commands = {
       return out({ results: printed, ...(recovered.length ? { recovered } : {}), ...(approval ? { next: 'a search needs the person\'s approval: it was not sent again. Say so in the report and send no other paid search before the person answers.' } : {}) }, approval ? 4 : 0);
     }
     if (sub === 'round') {
-      if (flags.done !== true) return out({ error: 'search round --done [--waves <n>]: record that the waves of this round are done (the count is information only)' }, 2);
+      const ROUND_USAGE = 'search round --done --take <n|all> [--at-once <n>] [--waves <n>]: the waves of this round are done, and it brings the best <n> new jobs (5 when the person said nothing about a number, all for as many as possible). Without --done, --take or --at-once changes the latest round';
+      const max = graph().search.harness.subagentsAtOnce;
+      const take = flags.take === undefined ? undefined : flags.take === 'all' ? 'all' : /^\d+$/.test(String(flags.take)) ? Number(flags.take) : null;
+      const atOnce = flags['at-once'] === undefined ? null : Number(flags['at-once']);
+      if (take === null) return out({ error: ROUND_USAGE }, 2);
+      if (atOnce !== null && !(Number.isInteger(atOnce) && atOnce >= 1 && atOnce <= max)) return out({ error: `--at-once is a whole number from 1 to ${max}` }, 2);
+      if (flags.done !== true) {
+        if (take === undefined && atOnce === null) return out({ error: ROUND_USAGE }, 2);
+        const changed = updateState((st) => changeRound(st, { take, atOnce }));
+        return changed ? out({ round: changed, next: 'run J work --commit' }) : out({ error: 'no round has a number yet: end this one with search round --done --take <n|all>' }, 2);
+      }
+      if (take === undefined) return out({ error: ROUND_USAGE }, 2);
       if (flags.waves !== undefined && !/^\d+$/.test(String(flags.waves))) return out({ error: '--waves is a whole number' }, 2);
-      // The round ends the period's search for the free path too: the free search item is due again only in the next period.
-      const r = updateState((st) => { const e = endRound(st, { waves: flags.waves === undefined ? null : Number(flags.waves), frequency: frequencyOf(profile) }); st.routed = { ...(st.routed || {}), lastSearchAt: e.at }; return e; });
-      return out({ round: r, next: 'the plan item for this period is closed; the history keeps what ran' });
+      // The round is the search, for the free path too: the next one is due at the time J wake saves.
+      const r = updateState((st) => { const e = endRound(st, { take, atOnce, waves: flags.waves === undefined ? null : Number(flags.waves) }); st.routed = { ...(st.routed || {}), lastSearchAt: e.at }; return e; });
+      return out({ round: r, next: 'the search of this round is done; run J work --commit' });
     }
     if (sub === 'input') {
       // the full stored input of a search, so that a repeat is exact
       const e = searchOf(loadState()).history.find((h) => h.id === kind);
       return e ? out(e) : out({ error: kind ? `no search has the id ${kind}` : 'search input <id>: the full stored entry of a search (its box, the names of --only, the paid entry)' }, 2);
     }
-    return out({ error: 'search facts | paid --file <file> | input <id> | round --done | plan' }, 2);
+    return out({ error: 'search facts | paid --file <file> | input <id> | round --done --take <n|all> | plan' }, 2);
   },
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
@@ -2263,10 +2299,10 @@ const commands = {
       positions = 'no limit';
       addRule({ effect: 'period_max', value: 'none', words: String(flags.words || 'As many as possible: no number of positions') });
     } else if (flags.positions === undefined || flags.positions === true || flags.positions === 'skip') {
-      positions = 'skip'; // no number named: nothing is saved, and `periodLimit` reads the default of graph.json
+      positions = 'skip'; // no number named: nothing is saved, and the round brings the recommended number
     } else {
       positions = String(flags.positions);
-      addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per period: ${positions}`) });
+      addRule({ effect: 'period_max', value: positions === 'none' ? 'none' : coerce(positions), words: String(flags.words || `positions per round: ${positions}`) });
     }
     // No answer to where means the employer's site, recorded as the person's own setting.
     const where = flags.where || (profile.apply || {}).where || 'employer';
@@ -2297,6 +2333,8 @@ const commands = {
     });
     // The rules are saved only after the consent that covers them is recorded.
     const nextProfile = saveProfile((cur) => ({ ...cur, ...chosen }));
+    // A new pace or number leaves the saved time of the next search stale: the model chooses again.
+    if (!first && (parsedEvery || positions !== 'skip')) updateState((s) => { if (s.wake) delete s.wake.search; });
     if (ackFlip(profile, nextProfile)) updateState((s) => refreshSheets(s, readProfile(), null, { always: true }));
     const stAfter = loadState();
     const loop = loopStatus(stAfter, []);
@@ -2514,6 +2552,8 @@ const commands = {
     const every = sub === 'set' ? parseInterval(rest.join(' ')) : null;
     if (!every) return out({ error: 'frequency set daily|twice_daily|weekly|<an interval from every hour to every 30 days, for example "every 3 hours">' }, 2);
     saveProfile((cur) => ({ ...cur, frequency: every, frequencySource: 'person' }));
+    // The saved time of the next search was chosen for the old pace: the model chooses again.
+    updateState((st) => { if (st.wake) delete st.wake.search; });
     return out({ frequency: every, words: intervalWords(every), ...budgetNote() });
   },
   // The free freelance sources, read in code (We Work Remotely, Himalayas): `J freelance read`. A run is a search of its own
@@ -2860,8 +2900,8 @@ const commands = {
       const idOf = () => (sid ||= updateState((st) => startSearch(st, { kind: 'sweep', input: { words: wordsObj, ...(onlyNames ? { only: onlyNames } : {}) } })));
       // each batch of boards is stored when it is read, so a stopped command keeps the jobs that it already read
       // Before the reads: how many boards the words select and about how long the reads take (a line on stderr, then the same in the JSON).
-      // A board read for the same words in this period is not read again: a repeated sweep reads only the boards that failed before.
-      const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : periodStart(Date.now(), frequencyOf(prof)), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
+      // A board read for the same words in this round is not read again: a repeated sweep reads only the boards that failed before.
+      const p = await runBoxSweep({ state: loadState(), profile: prof, overlay: loadOverlay(), words: wordsObj, fetch, only, pastLimit: flags['past-limit'] === true, skipReadSince: only ? null : Math.max(lastRoundAt(loadState()) || 0, dayStart(Date.now())), onSelected: (e) => process.stderr.write(`boards sweep: ${e.boards} boards selected, about ${e.minutes[0]} to ${e.minutes[1]} minutes of reads\n`), onBatch: (part) => { const id = idOf(); added += updateState((st) => persistBox(st, { ...part, foundBy: id })).length; } });
       if (p.stopped) return out({ stopped: p.stopped, selected: p.estimate.boards, estimateMinutes: p.estimate.minutes, read: 0, ...(p.line ? { line: p.line } : {}) }, 4);
       if (sid) updateState((st) => finishSearch(st, sid, { found: p.jobs.length, new: added, boardsRead: p.boardsRead, selected: p.estimate.boards, unread: p.unread.length, skipped: p.skipped || 0 }));
       const SHOW_UNREAD = 5;

@@ -6,13 +6,12 @@ import { samePosting } from './boards.mjs';
 import { labelKey, matchField, wholeFields } from './fields.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { hostOf, systemHostsOf } from './platforms.mjs';
-import { frequencyOf, periodStart } from './schedule.mjs';
 import { companyTitleKey } from './store.mjs';
 import { resumeSourceFor } from './uploads.mjs';
 import { park, unpark } from './work.mjs';
 
 // One send, from its handout to its outcome. A handout is one step with its own id: one job, one tab, one sheet. The step's read-back, its
-// one pass of the last check and its place in the period's number all hang on that id, so nothing of an earlier step counts for a later one.
+// one pass of the last check and its place in the counts all hang on that id, so nothing of an earlier step counts for a later one.
 export const newStep = () => crypto.randomBytes(4).toString('hex');
 export const jobOfStep = (state, step) => Object.values(state.jobs).find((j) => j.inFlight && j.inFlight.step && j.inFlight.step === step) || null;
 // The job's latest step: a result of an earlier one says nothing about the form that is filled or sent now.
@@ -20,17 +19,17 @@ export const lastStep = (state, key) => ((state.handouts || []).findLast((h) => 
 // The step whose result a job waits for: the one that fills its form now, or the one that passed its last check and has no clear result yet.
 export const openStep = (job, now = Date.now()) => ((inFlight(job, now) && job.inFlight) || (['not_known_yet', 'unknown'].includes((job.send || {}).outcome) && job.send) || {}).step || null;
 
-// ---- the number for each round ----------------------------------------------------------------------------------------------------------
+// ---- the places taken -------------------------------------------------------------------------------------------------------------------
 // A handout holds one place while its step runs. The place stays taken by what became of its form (`job.send`): it went out, nobody can say, or
 // it is filled for the person (`kept` after a bot check). A step that ended before that sent nothing, so its place is free again.
 const sendOf = (state, h) => { const { send } = state.jobs[h.key] || {}; return send && h.step && send.step === h.step ? send : null; };
 const spent = (state, h) => { const send = sendOf(state, h); return !h.step || Boolean(send && (send.kept || send.outcome !== 'not_sent')); };
 const running = (state, h, now) => { const j = state.jobs[h.key]; return Boolean(j) && inFlight(j, now) && j.inFlight.step === h.step; };
-const counted = (state, profile, now) => (state.handouts || []).filter((h) => h.counted && Date.parse((sendOf(state, h) || h).at) >= periodStart(now, frequencyOf(profile)));
+const counted = (state, since) => (state.handouts || []).filter((h) => h.counted && Date.parse((sendOf(state, h) || h).at) >= since);
 // For a new handout: every place taken. For a step's last check: the places spent already, so of two forms that run for the last place the
 // first to finish goes out and the other does not.
-export const placesUsed = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h) || running(state, h, now)).length;
-export const placesSpent = (state, profile, now = Date.now()) => counted(state, profile, now).filter((h) => spent(state, h)).length;
+export const placesUsed = (state, since, now = Date.now(), skip = () => false) => counted(state, since).filter((h) => !skip(h.key) && (spent(state, h) || running(state, h, now))).length;
+export const placesSpent = (state, since, skip = () => false) => counted(state, since).filter((h) => !skip(h.key) && spent(state, h)).length;
 
 // ---- the last check ---------------------------------------------------------------------------------------------------------------------
 const RESUME_VALUE = '<resume>';
