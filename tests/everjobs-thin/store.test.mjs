@@ -74,3 +74,10 @@ test('a job that is not for them never stands in J next', () => {
   h.add('a', { fit: 20, mark: 'no' });
   assert.deepEqual(h.must('next').jobs, []);
 });
+
+test('a kill in the very first save does not lock the skill', () => {
+  const h = home({ document: null, resume: false });
+  fs.mkdirSync(h.dir, { recursive: true });
+  fs.writeFileSync(path.join(h.dir, 'state.copy.json'), '{"v":1');
+  assert.equal(h.must('status').ok, true);
+});

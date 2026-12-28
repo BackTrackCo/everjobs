@@ -80,7 +80,8 @@ function save(text) {
 }
 export function loadState({ locked = false, seen = () => {} } = {}) {
   const [text, copy, seal] = ['state.json', 'state.copy.json', 'state.seal'].map((f) => readOr(at(f)));
-  if (text === null && copy === null && seal === null && !key() && !fs.existsSync(at('sent'))) return EMPTY();
+  // A copy alone is a first save that was cut off: it runs again.
+  if (text === null && seal === null && (copy !== null || !key()) && !fs.existsSync(at('sent'))) return EMPTY();
   if (seal !== null && text !== null && mac(text) === seal) { seen(text); return opened(text); }
   if (seal !== null && copy !== null && mac(copy) === seal) {
     if (locked && text !== null) fs.renameSync(at('state.json'), at(`state.refused-${Date.now()}.json`));
