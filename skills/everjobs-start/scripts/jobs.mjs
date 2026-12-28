@@ -177,6 +177,8 @@ const out = (o, code = 0) => {
   process.exitCode = code;
 };
 const readJsonArg = (arg) => JSON.parse(arg === '-' ? fs.readFileSync(0, 'utf8') : fs.existsSync(arg) ? fs.readFileSync(arg, 'utf8') : arg);
+// A list of a form's fields, also when it comes in the object that references/read-form.js returns.
+const readFields = (arg) => { const j = readJsonArg(arg); return Array.isArray(j?.fields) ? j.fields : j; };
 
 function parseArgs(argv) {
   const pos = [];
@@ -197,7 +199,7 @@ function parseArgs(argv) {
 }
 
 function loadQuestions(file) {
-  const j = readJsonArg(file);
+  const j = readFields(file);
   return Array.isArray(j) ? unknownIsRequired(j) : parseGreenhouseQuestions(j);
 }
 
@@ -526,7 +528,7 @@ const READ_BACK = '--tab <tab id> --url <the page> --read <file, or - for stdin>
 const pausedNext = (r) => (r.refused === 'sending_paused' ? { say: pauseLine(loadState()), next: PAUSED_NEXT } : {});
 function readBackOf(step, flags) {
   let read = null;
-  try { read = readJsonArg(String(flags.read)); } catch {} // no read-back, or one that does not read, is a no
+  try { read = readFields(String(flags.read)); } catch {} // no read-back, or one that does not read, is a no
   return { step, tab: flags.tab, url: flags.url, read };
 }
 // The end of a fill that is not submitted (the test fill, "Fill it, I submit"): the form passes the same check as before a submit.
@@ -956,7 +958,7 @@ const commands = {
       return out(res);
     }
     if (sub === 'check') {
-      let live = flags.live ? unknownIsRequired(readJsonArg(flags.live)) : null;
+      let live = flags.live ? unknownIsRequired(readFields(flags.live)) : null;
       { const bad = partsProblems(live || []); if (bad.length) return out({ error: bad.join('; ') }, 2); }
       const unattendedTurn = flags.unattended === true || (batch.isActive() && batch.batchMode() === 'unattended');
       const NOBODY_ASKED = 'nobody is asked in this turn: the job holds with one notification';
