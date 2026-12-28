@@ -32,7 +32,7 @@ The default is 5 jobs a day. When you run `/everjobs-start` again and your last 
 
 | Task | Included | Optional paid extras from eververb |
 | --- | --- | --- |
-| Find jobs | Company boards on Greenhouse, Lever, Ashby, Teamtailor, Workable, Recruitee and Pinpoint, public daily job files of other hiring systems, Hacker News, Y Combinator, freelance feeds and web search | **More job sources**: job platforms, company career sites, hiring posts on X and LinkedIn, and freelance projects |
+| Find jobs | Company boards on Greenhouse, Lever and Ashby, Hacker News, Y Combinator, freelance feeds and web search | **More job sources**: job platforms, company career sites, hiring posts on X and LinkedIn, and freelance projects |
 | Find people | Team pages, talks, blog posts and public profile links | **Hiring managers** by title and company |
 | Find events | Public event pages of companies you like, for the next 60 days | |
 | Write applications | Claude writes the answers, cover letters and messages | |

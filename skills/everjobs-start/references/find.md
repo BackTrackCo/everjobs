@@ -29,8 +29,6 @@ One posting you have in full:
   "salary":null,"applyLinks":[{"url":"","publisher":""}],"description":"","sourceUrl":""}]}
 ```
 
-**One free job search site you read yourself**, when your task names it: `https://unemployment.center/api/jobs?q=<role words>&remote=1&limit=50` (for a place `q=<role words> <city>`, with no `remote`), with the web fetch tool, one page at a time (`offset=<nextOffset>`) and at most 3 pages a search. Hand each job in as a posting: title, company as `employer`, place, `remote`, date, `applyUrl` as the apply link, and no `description` that you did not read.
-
 `salary` is `null` or `{min, max, currency, period}`.
 
 ## A paid search
