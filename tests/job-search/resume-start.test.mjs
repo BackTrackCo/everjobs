@@ -290,6 +290,20 @@ test('start record keeps the catch-up and the number for each round as one rule 
   assert.equal(J('rules', 'add', '--effect', 'period_max', '--value', 'many', '--words', 'x').code, 2);
 });
 
+test('a number for now only leaves the number for later rounds as it was', () => {
+  reset();
+  const later = () => J('rules').json.find((r) => r.effect === 'period_max').value;
+  const now = (n) => assert.equal(J('start', 'record', '--catch-up', n).code, 0);
+  now('6');
+  assert.deepEqual([later().catchUp, later().perRound], [6, graph().search.recommended.perRound], 'none saved: the default');
+  J('start', 'record', '--per-round', '12');
+  now('8');
+  assert.deepEqual([later().catchUp, later().perRound], [8, 12], 'the number they named');
+  J('start', 'record', '--no-limit');
+  now('9');
+  assert.deepEqual([later().catchUp, later().perRound], [9, 'none'], 'no limit, because they said so');
+});
+
 test('attended with many sheets: the report lists them in rank order, the card has one page each, and each yes is per job and sheet hash', () => {
   const sheet = (n, fit, writing) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'apply_ready', company: `Co${n}`, title: `Eng ${n}`, fit, fitLine: `fits ${n}`, sheet: { hash: `h${n}`, passed: true, eeoMissing: false, fields: writing ? [{ label: 'Why us?', value: 'Because compilers.', tag: 'new_writing', required: true }] : [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
   reset();

@@ -24,7 +24,7 @@ import { watcherStatus } from './lib/lease.mjs';
 import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
-import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
+import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
 import { addAnswer, approveWriting, loadAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -2221,7 +2221,8 @@ const commands = {
     let positions = 'skip';
     const perRoundFlag = flags['per-round'] !== undefined ? flags['per-round'] : flags['per-day']; // --per-day is the older name of the same number
     if (perRoundFlag !== undefined || flags['catch-up'] !== undefined) {
-      const perRound = perRoundFlag === undefined ? 'none' : coerce(perRoundFlag);
+      // A number for now only changes this round: each later one keeps the saved number, or the default.
+      const perRound = perRoundFlag === undefined ? periodLimit(loadOverlay(), { profile, ignoreCatchUp: true }) ?? 'none' : coerce(perRoundFlag);
       const catchUp = flags['catch-up'] === undefined ? null : coerce(flags['catch-up']);
       positions = `${catchUp === null ? '' : `${catchUp} now, `}${perRound === 'none' ? 'no limit for each round' : `${perRound} each round`}`;
       addRule({ effect: 'period_max', value: { catchUp, perRound, at: new Date().toISOString() }, words: String(flags.words || `positions: ${positions}`) });
