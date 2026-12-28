@@ -235,3 +235,11 @@ test('P2 contacts and writing take no job search tool', () => {
   for (const what of ['contacts', 'writing']) assert.equal(t.j('paid', what, t.file([{ tool: 'openwebninja-jsearch', input: { query: 'backend engineer' } }])).why, 'bad_file', what);
   assert.equal(t.calls(), 0);
 });
+
+test('P3 a job that was left out is not read for money', () => {
+  const t = setup();
+  t.add('a', { snippet: true });
+  t.must('leave', 'a', '--why', 'not now');
+  assert.equal(t.j('paid', 'searches', '--read', 'a').why, 'left_out');
+  assert.equal(t.calls(), 0);
+});

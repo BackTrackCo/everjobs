@@ -184,6 +184,7 @@ function callsOf(o, kit, state, block) {
   const [what, where] = o._;
   if (o.read !== undefined) {
     const j = kit.jobOf(state, o.read);
+    if (j.left) return { no: { ok: false, spent: false, why: 'left_out', say: 'This job was left out.' } };
     // Only a snippet of a web or paid search, or no text, is read for money. Every other text came whole.
     if (j.desc && !j.snippet) return { no: { ok: false, spent: false, why: 'employer_text', say: 'The whole text of this posting is stored. Judge from it.' } };
     if (!/^https?:\/\//.test(j.url || '')) return { no: { ok: false, spent: false, why: 'no_link', say: 'This job has no link to read.' } };
