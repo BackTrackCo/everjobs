@@ -14,11 +14,11 @@ END
 
 ## What fits me
 
-<!-- Roles, level, places, remote or not, pay, companies you like, what to skip. Say what you want to see before it goes out, and what you only want to see. -->
+<!-- Roles, level, places, remote or not, the lowest pay you would take, companies you like, what to skip. Say what you want to see before it goes out, and what you only want to see. -->
 
 ## Answers I give
 
-<!-- Facts that forms ask for and the resume does not say, each in your words: phone, city, right to work and visa for each country, start date, notice, pay to ask for with its currency, how you hear about jobs. -->
+<!-- Facts that forms ask for and the resume does not say, each in your words: phone, city, right to work and visa for each country, start date, notice, the pay to ask for with its currency when you said one (the lowest you would take is not it), how you hear about jobs. -->
 
 ## Boxes I tick
 

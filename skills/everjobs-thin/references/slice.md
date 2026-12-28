@@ -15,7 +15,7 @@ The person's words decide both. `fit` is a score from 0 to 100, higher is better
 - **`send`:** Unless the user has specified a strong preference, we want to send strong matches as well as jobs that fit most of their general preferences.
 - **`prepare`:** only when they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
 - **`show`:** only when they asked just to see this kind of job. It goes in their list, and no form is written.
-- **`skip`:** the job is not for them.
+- **`skip`:** the job is not for them. A posted pay range that reaches their lowest pay is not ruled out by it alone, and `line` then says that the range starts below it, unless their words rule that out ("nothing that starts below").
 
 ## Warnings
 
