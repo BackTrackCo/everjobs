@@ -499,8 +499,8 @@ const commands = {
     if (j) {
       const was = j.end.outcome;
       if (was === said) return done(j, { already: true });
-      // A late word of the page can only make a send known. That it did not go out is for the person to say.
-      const may = said === 'sent' ? was !== 'sent' && words : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
+      // A late word of the page can only make a send known, or a doubt. That it did not go out is for the person to say.
+      const may = said === 'sent' ? was !== 'sent' && words : said === 'unknown' ? was === 'stopped' : said === 'not_sent' && (was === 'unknown' || j.end.by === 'before') && person;
       if (!may) return { ok: false, why: 'recorded', say: `This step is recorded as ${was}. Only the person's word changes that (--person "<their words>").` };
       const never = said === 'not_sent' && was === 'sent'; // an application from before that they did not make after all: no tab, nothing to try again
       const stay = said === 'not_sent' && j.stop && STICKY.includes(j.stop.kind) ? j.stop : null;

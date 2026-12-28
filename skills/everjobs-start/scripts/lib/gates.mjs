@@ -53,13 +53,14 @@ export function look(state, now = Date.now()) {
 }
 export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
-// A step with no result after 20 minutes: nobody can tell, so the job is never started again on its own.
+// A step with no result after 20 minutes. Before the ok of `J check` nothing went out: the place comes back, and the job waits for the person, whose tab may still
+// be open. After it nobody can tell. Neither starts again on its own.
 export function settle(state, now) {
   for (const j of running(state)) {
     if (now - Date.parse(j.step.checkedAt || j.step.at) < STEP_MS) continue;
     // A result that reached the record and not the state keeps its outcome.
     const known = sends().find((s) => s.step === j.step.id && !['pending', 'unknown'].includes(s.outcome));
-    end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: 'unknown', words: 'no result came back', now });
+    end(state, j, known ? { outcome: known.outcome, words: known.page, by: known.by, now } : { outcome: j.step.checkedAt ? 'unknown' : 'stopped', words: j.step.checkedAt ? 'no result came back' : 'the helper ended before the last check, so nothing was sent', now });
   }
 }
 const recordOf = (job, step) => ({ step: step.id, key: job.key, company: job.company, title: job.title, ...(job.form && job.form.email ? { email: job.form.email } : {}), url: (job.form || {}).url || job.url || null, at: step.checkedAt || step.at, checked: Boolean(step.checkedAt) });
