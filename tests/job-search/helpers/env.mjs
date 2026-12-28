@@ -121,7 +121,7 @@ export function home({ document = doc(), resume = true } = {}) {
       const answered = h.answers(key, [{ id: 'subject', kind: 'open', by: 'written', value: 'Backend Engineer application', gap: '' }, { id: 'text', kind: 'open', by: 'written', value: WHY, gap: '' }]);
       return { formed, answered };
     },
-    ok: (ref, ...flags) => must('ok', ref, '--words', 'send it', ...flags).jobs[0],
+    ok: (ref, ...flags) => h.show(ref.replace(/#[^#]*$/, '')) && must('ok', ref, '--words', 'send it', ...flags).jobs[0],
     start: (key, tab = 't1') => j('start', key, '--tab', tab),
     begin: (key, tab = 't1') => must('start', key, '--tab', tab),
     // the page after the helper filled it as `start` said; `over` changes values by field id

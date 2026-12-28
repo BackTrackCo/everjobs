@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, PERSON, doc, field, words, FIELDS, ANSWERS, FREE, RESUME, seen } from './helpers/env.mjs';
+import { home, PERSON, doc, field, words, FIELDS, ANSWERS, FREE, RESUME, seen, WHY } from './helpers/env.mjs';
 
 const refused = (h, r, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -131,6 +131,19 @@ test('G62 the writer holds one job for a "send it"', () => {
   assert.ok(JSON.stringify(r.reasons).includes(quote), JSON.stringify(r));
   h.ok(ref);
   assert.ok(h.begin('a').step);
+});
+
+test('G63 a yes counts only for answers that were printed: none for a form nobody saw, none for answers that changed since', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const all = ['a', 'b'].map((k) => h.ready(k));
+  const say = (...refs) => h.must('ok', ...refs, '--words', 'send them all').jobs.map((j) => j.why ?? j.ok);
+  assert.deepEqual(say(...all), ['not_shown', 'not_shown']);
+  h.show('a');
+  assert.deepEqual(say(...all), [true, 'not_shown']);
+  h.show('b');
+  const changed = h.answers('b', ANSWERS.map((x) => (x.id === 'why' ? { ...x, value: `${WHY} And tools.` } : x)));
+  assert.deepEqual(say(changed.ref), ['not_shown']);
+  assert.equal(h.start('b').why, 'needs_yes');
 });
 
 test('G63 no approve-all and no yes without the answers hash', () => {

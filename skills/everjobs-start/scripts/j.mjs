@@ -250,8 +250,11 @@ const commands = {
 
   show: (o) => {
     if (!o._.length) throw usage('J show <key> ...');
-    const state = loadState();
-    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
+    let state = loadState();
+    // A yes counts only for answers that were printed for the person (J ok).
+    const fresh = (s) => o._.map((k) => jobOf(s, k)).filter((j) => j.answers && j.shown !== j.answers.hash);
+    if (fresh(state).length) state = updateState((s) => { for (const j of fresh(s)) j.shown = j.answers.hash; return s; });
+    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
     return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs };
   },
 
@@ -346,6 +349,7 @@ const commands = {
       }
       if (!ctx.block.ok) return { key: j.key, ...blockError(ctx.block) }; // no yes is taken while no line counts
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
+      if (j.shown !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'Nobody has seen these answers. Print them with J show, show the person the job and every answer, and take their yes then.' };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
