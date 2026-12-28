@@ -16,7 +16,7 @@ When you update:
 What is different:
 
 - What you want is one document in your own words. There are no settings cards and no consent card. Five lines at its top (how to send, how many, what to pay, who never, who to ask about) are checked by code before each send and payment.
-- The first time is four short messages. Then the best jobs are shown and their forms are started, with no list to pick from first. The default is 5 jobs a day.
+- The first time is four short messages. Then the best jobs are shown and you pick the ones it goes after, unless you ask it to fill or send from the start. The default is 5 jobs a day.
 - To search while you are away, tell it when, and it sets up a wake on your computer. There is no background watcher.
 - A form is checked before and after it is filled, and each send keeps a record of what went out.
 - More company boards: Teamtailor, Workable, Recruitee and Pinpoint, and public daily job files of other hiring systems.

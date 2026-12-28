@@ -20,7 +20,7 @@ claude plugin install everjobs --marketplace BackTrackCo/eververb
 
 1. Open a new Claude Code session and run `/everjobs-start`. If another command uses that name, run `/everjobs:everjobs-start`.
 2. Answer four short messages: your resume (a file or pasted text), what everjobs read in it with a few questions on places, sponsorship, pay and what to skip, the way you want to apply, and whether to use any [paid extras](#what-you-can-do).
-3. The first search starts. A first search often takes 10 to 25 minutes. everjobs shows the best 5 jobs and gets their forms ready as soon as the first jobs are read, with no list to pick from first. By default nothing goes out until you say yes.
+3. The first search starts. A first search often takes 10 to 25 minutes. everjobs shows the best jobs, and you pick the ones it goes after. By default nothing goes out until you say yes. Ask it to fill or send from the start, and there is no pick.
 
 What you want is kept in one document, in your own words. Change it in chat at any time.
 
