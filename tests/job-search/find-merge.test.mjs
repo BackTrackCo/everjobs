@@ -106,8 +106,10 @@ test('J searches gives the facts, with the paid part only as the document allows
   home({ document: ['CHECKED BEFORE EACH SEND AND PAYMENT', 'Send: show you first', 'Most: no number', 'Paid: at most 2 USD a day on searches', 'Never:', 'Ask first:', 'END', '', '## What fits me', 'Small teams.', ''].join('\n') });
   network([]);
   change((s) => { s.person = { role: 'engineer', roleWords: [], remote: true, freelance: 'off', places: [], fits: 'x' }; s.spend = [{ id: '1', at: new Date().toISOString(), for: 'searches', usd: 0.5 }]; });
+  assert.match((await J('searches')).tell, /nothing gets sent.*step away.*computer awake.*session open/);
   await J('find', 'web', file({ raw: [{ query: 'q', results: [{ url: 'https://careers.example/1', title: 'Engineer', company: 'Acme' }] }] }), '--slice', 'one');
   const r = await J('searches');
+  assert.equal(r.tell, undefined); // said once, before the first search
   assert.deepEqual([r.note, r.person.role, r.person.fits, r.paid.left], ['Small teams.', 'engineer', undefined, 1.5], JSON.stringify(r));
   assert.ok(r.paid.readFree.includes('greenhouse'));
   assert.deepEqual([r.history[0].id, r.history[0].kind, r.history[0].new, r.history[0].waiting, r.waiting.jobs], ['s1', 'web', 1, 1, 1]);

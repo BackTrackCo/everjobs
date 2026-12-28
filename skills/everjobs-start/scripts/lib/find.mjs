@@ -16,6 +16,8 @@ import { DEFAULT_YC_BUDGET_MS, runYc } from './find/yc.mjs';
 
 const DAY = 86400000;
 const PAGE_REQUESTS = 9;
+// What the person hears before their first search. `J searches` gives it until a search ran.
+const FIRST_SEARCH = 'Looking now for (the roles) in (the places). A first search often takes 10 to 25 minutes, and nothing gets sent. You can step away, but keep the computer awake and this session open.';
 
 // ---- the history: one entry for each search ----
 const begin = (kind, input) => updateState((s) => {
@@ -254,6 +256,6 @@ export const findCommands = (kit) => ({
       paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent(state, block.paid.per, now)).toFixed(4)), now: new Date(now).toISOString(), readFree: ALL_SYSTEMS };
     }
     const { fits, ...person } = state.person || {};
-    return { ok: true, person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };
+    return { ok: true, ...(state.search.history.length ? {} : { tell: FIRST_SEARCH }), person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };
   },
 });
