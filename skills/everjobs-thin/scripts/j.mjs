@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, hasWords, perText, strayLines, wantsForm } from './lib/block.mjs';
+import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
@@ -20,7 +20,7 @@ const usage = (say) => new Refused('usage', say);
 // The options that each command takes, and no other. A "=" marks one that takes a value.
 const OPTIONS = {
   resume: 'text=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first=', same: 'wishes= all',
-  ok: 'words= go-on site= again withdraw told written', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
+  ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
 };
@@ -131,7 +131,6 @@ const commands = {
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
       ...(state.older ? { older: 'write' } : {}), ...(oldOpen ? { waits: OLD_BATCH } : {}),
-      ...(state.showWritten ? { written: 'A form with a text that I wrote waits until they saw it, as in their earlier setup. When they say that such texts may go out unseen, put their words into the document and run J ok --written --words "<those words>".' } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
@@ -302,11 +301,6 @@ const commands = {
   ok: (o) => write((state, now, ctx) => {
     if (!o.words) throw usage('Give the words of the person (--words "...").');
     if (o['go-on']) { const { halt } = state; state.halt = null; return { ok: true, wentOn: halt }; }
-    if (o.written) {
-      if (!hasWords(ctx.text.document, o.words)) throw new Refused('words_not_there', 'Put their words into the document first, then quote them exactly.');
-      delete state.showWritten;
-      return { ok: true, written: 'may go out unseen' };
-    }
     if (o.site !== undefined) { // the person has an account there now: only the stops that asked for one end
       const bare = (v) => (hostOf(/^https?:/i.test(v) ? v : `https://${v}`) || '').replace(/^www\./, '');
       const site = bare(o.site);

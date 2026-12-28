@@ -40,14 +40,16 @@ function oldRecords() {
 }
 
 // The earlier skill had applications in work and finishes them on its own code, after an update too. It counts them as dead after two hours with
-// no step, and so does this. A state that cannot be read counts as in work for two hours after its last change.
+// no step, and so does this. A step with no usable time, and a state that cannot be read, count from the file's last change.
 export function oldBatch(now = Date.now()) {
+  const file = oldFile('state.json');
   let touched;
   try {
-    const { batch } = JSON.parse(fs.readFileSync(oldFile('state.json'), 'utf8'));
+    const { batch } = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!batch) return false;
     touched = Date.parse(batch.touchedAt);
-  } catch (e) { if (e.code === 'ENOENT') return false; touched = mtime(oldFile('state.json')); }
+  } catch (e) { if (e.code === 'ENOENT') return false; }
+  if (!(touched <= now + 60000)) touched = mtime(file);
   return !(now - touched >= 2 * 3600000);
 }
 
@@ -204,30 +206,23 @@ function exclusions(rules, profile) {
 }
 
 // ---- the widest that the old setup allowed ----
+const ALONE = 'I sent on my own before, within limits that are now lines in your document. I show you each form until you tell me to send on my own again';
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
-  const auto = ['auto_no_new', 'auto_write'].includes(profile.applyMode);
   const { most, under } = mostOf(rules, profile.frequency);
   const why = bad.length ? ['a part of your earlier setup could not be read'] : [];
-  if (auto) {
-    if (!obj(state.consent).unattended) why.push('sending on its own was not switched on with your yes');
-    else if (!obj(obj(state.consent).dryRun).confirmedAt) why.push('you had not yet said yes to a first filled form');
-    if (obj(obj(state.start).pick).status === 'pending') why.push('you had not yet picked from the first list of jobs');
-    if (fillsAll(rules)) why.push('you said to fill forms and not send them');
-    if (under) why.push('you asked for less than one a week');
-    if (['site', 'ask'].includes(bySite(obj(profile.apply).where))) why.push('you had chosen where to apply for a job site, which I do not do on my own');
-  }
-  const send = state.sendPause ? 'paused' : profile.applyMode === 'fill_only' || fillsAll(rules) ? 'you press submit' : auto && !why.length ? 'on my own' : 'show you first';
+  if (under) why.push('you asked for less than one a week');
+  // The old setup held jobs that no line of the block can hold (a doubt about the fit, a legal box, a text that it wrote), so nobody comes over as "on my own".
+  if (obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode)) why.push(ALONE);
+  const send = state.sendPause ? 'paused' : profile.applyMode === 'fill_only' || fillsAll(rules) ? 'you press submit' : 'show you first';
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
   if (on.length && !limit) why.push(`paid work was on for ${on.join(', ')}, but I found no daily limit`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
-  // They let it send alone and never allowed the answers that it writes.
-  const written = auto && profile.applyMode !== 'auto_write' && !list(profile.autoAllow).includes('answers');
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
-  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why, ...(written ? { written: 'shown first' } : {}) };
+  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -333,7 +328,7 @@ function bothWays(was, all) {
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
     ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
-    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])], ...(now.written ? { written: now.written } : {}),
+    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
 const paidText = (paid) => (paid ? `at most ${paid.usd} USD a ${paid.per} on ${paid.on.join(', ')}` : 'free only');
@@ -373,8 +368,7 @@ function done() {
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
     const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    if (was.written) state.showWritten = true;
-    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.written ? ['a form with a text that I wrote waits until you have seen it, as before'] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, why: was.why, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

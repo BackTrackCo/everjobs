@@ -105,7 +105,7 @@ test('S45 old sends, unknown sends and a send 89 days ago refuse every start', (
   const brindle = job(3, { company: 'Brindle Works', title: 'Field Analyst', status: 'submitted', send: { step: 's3', at: ago, outcome: 'sent' } });
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted', send: { step: 's1', at: AT, outcome: 'sent' } }), job(2, { status: 'apply_ready', mayAt: AT, unknownSend: AT }), brindle) }) });
   h.move();
-  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
   assert.deepEqual([1, 2, 3].map((n) => h.start(url(n)).why), ['sent', 'unknown', 'sent']);
   h.ready('new', { company: 'Brindle Works', title: 'Field Analyst' });
   const r = h.start('new');
@@ -117,7 +117,7 @@ test('S46 old answers and an old yes allow no click, and a click that may have h
   const answered = { answers: { why: 'x' }, approval: { at: AT }, mayGoAt: AT, fieldMap: { f1: { source: 'fact' } } };
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'approved', ...answered }), job(2, { status: 'apply_ready', ...answered, fillReady: { at: AT, tab: '7' } })) }) });
   h.move();
-  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
   const [a, b] = [h.start(url(1)), h.start(url(2))];
   assert.deepEqual([a.ok, b.why], [false, 'unknown'], JSON.stringify([a, b]));
   assert.equal(h.state().jobs[url(1)].ok, undefined);
@@ -144,7 +144,7 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual(r.writing, [path.join(h.env.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
   assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, unreadableRecords: 1, unreadableFiles: [] });
   assert.deepEqual(r.notMoved, { leads: 2, contacts: 0, events: 0, scheduledSearch: true });
-  assert.deepEqual([r.widest.send, r.widest.paid], ['on my own', { on: ['searches'], limit: 2 }]);
+  assert.deepEqual([r.widest.send, r.widest.paid], ['show you first', { on: ['searches'], limit: 2 }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
   assert.equal(h.must('older').note, 'Changed.');
@@ -164,7 +164,7 @@ const PAID = { wallet: '{"ok":true,"data":{"value":3}}', st: state({ money: { fe
 const NAMED = { profile: { ...PROFILE, unattended: { excludeCompanies: ['Salt and Pine, Inc.'] }, referrals: { globex: { company: 'Globex', status: 'pending' } } }, rules: [{ effect: 'exclude_company', value: { name: 'Initech', domains: ['initech.com'] }, words: 'w' }] };
 const NEVER = 'Initech (initech.com), Salt & Pine Inc';
 const CASES = [
-  ['on my own', {}, [{ send: 'on my own' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
+  ['sent alone before', {}, [{ send: 'show you first' }, { send: 'you press submit' }, { send: 'paused' }, { most: '1 a day' }, { most: '1 a week' }], { Send: [{ send: 'on my own' }, { send: 'on my own, emails too' }], Most: [{ most: 'no number' }, { most: '6 a day' }, { most: '1 an hour' }, { most: '6 a week' }, { most: '35 a week' }] }],
   ['show you first', { profile: { ...PROFILE, applyMode: 'attended' } }, [{ send: 'show you first' }], { Send: [{ send: 'on my own' }] }],
   ['you press submit', { profile: { ...PROFILE, applyMode: 'fill_only' } }, [{ send: 'you press submit' }, { send: 'paused' }], { Send: [{ send: 'show you first' }, { send: 'on my own' }] }],
   ['paused', { st: state({ sendPause: { at: AT } }) }, [{ send: 'paused' }], { Send: [{ send: 'you press submit' }, { send: 'show you first' }] }],
@@ -181,7 +181,7 @@ for (const [name, setup, passes, wide] of CASES) {
     const widest = h.must('older').widest;
     for (const [line, list] of Object.entries(wide)) {
       for (const lines of list) {
-        const r = h.check({ ...(widest.send === 'on my own' ? {} : { send: widest.send }), ...lines });
+        const r = h.check({ send: widest.send, ...lines });
         assert.deepEqual([r.ok, r.why], [false, 'wider'], JSON.stringify(lines));
         assert.ok(r.say.startsWith(`"${line}"`), `${JSON.stringify(lines)}: ${r.say}`);
         assert.equal(h.state().older.send, widest.send);
@@ -228,7 +228,7 @@ test('the check also reads the old setup as it is now, and takes the stricter of
   assert.equal(h.check({ send: 'show you first', most: '2 a day', never: 'Initech' }).why, 'wider');
   h.put('profile.json', PROFILE);
   h.put('rules.json', { rules: [], lessons: [] });
-  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
 });
 
 test('what the move kept still binds when the old setup allows more now', () => {
@@ -337,21 +337,21 @@ test('a move that is killed half way leaves the gate shut, and run again holds e
     const code = `import fs from 'node:fs';const r=fs.renameSync;let n=0;fs.renameSync=(a,b)=>{const hit=String(b).endsWith(${JSON.stringify(part)})||(${JSON.stringify(part)}==='/sent/'&&String(b).includes('/sent/'));if(hit)n++;if(hit&&n===${nth}&&!${after})process.exit(9);r(a,b);if(hit&&n===${nth}&&${after})process.exit(9)};`;
     const killed = h.run([J, 'status'], { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` });
     assert.equal(killed.status, 9, `${part}: ${killed.stdout}${killed.stderr}`);
-    assert.equal(h.state().older.send, 'on my own', part);
+    assert.equal(h.state().older.send, 'show you first', part);
     assert.equal(h.j('paid', 'searches', '0.01').why, 'older_setup', part);
     h.move();
     assert.deepEqual(h.old(), before);
     const s = h.state();
     assert.deepEqual(Object.keys(s.jobs).sort(), [url(1), url(2), url(3)], part);
     assert.equal(h.must('sent').sends.length, 2, part);
-    assert.equal(s.older.send, 'on my own', part);
+    assert.equal(s.older.send, 'show you first', part);
   }
 });
 
 test('a later run, or two at once, never shut the gate again', async () => {
   const h = old();
   h.move();
-  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
   h.move();
   fs.utimesSync(path.join(h.dir, 'state.json'), new Date(), new Date(Date.now() + 5000));
   const both = await Promise.all([1, 2].map(() => new Promise((resolve) => { const p = spawn(process.execPath, [J, 'status'], { env: h.env }); p.on('close', resolve); p.stdout.resume(); })));
@@ -396,7 +396,7 @@ test('S40 the reader gets the same bytes of a saved job as the old skill gave, w
 
 // ---- a session of the earlier version is still open after the update ----
 const STAND_IN = path.join(BUILD, 'skills/everjobs-thin/scripts/jobs.mjs');
-const going = (h) => { h.move(); assert.equal(h.check({ send: 'on my own' }).ok, true); return h.ready('a'); };
+const going = (h) => { h.move(); assert.equal(h.check().ok, true); h.write({ send: 'on my own' }); return h.ready('a'); };
 const inWork = (h, touchedAt = now(), more = {}) => h.put('state.json', state({ batch: { mode: 'attended', opener: '/old', openedAt: AT, touchedAt }, ...more }));
 
 test('every command of the earlier version gets one refusal at its old path and changes nothing', () => {
@@ -444,7 +444,7 @@ test('what the earlier version sent or had in work at its end gets no second for
   const h = old({ st: state({ jobs: jobs(job(1), job(2), job(3)) }) });
   inWork(h, now(), { jobs: jobs(job(1), job(2), job(3)) });
   h.move();
-  assert.equal(h.check({ send: 'on my own' }).ok, true);
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
   h.put('state.json', state({ batch: null, jobs: jobs(job(1, { status: 'submitted', send: { step: 's', at: now(), outcome: 'sent' } }), job(2, { status: 'apply_ready', inFlight: { at: now() } }), job(3)) }));
   assert.deepEqual([1, 2].map((n) => h.start(url(n)).why), ['sent', 'unknown']);
   assert.notEqual(h.start(url(3)).why, 'older_batch');
@@ -465,45 +465,36 @@ test('a job that the person sent alone is told to them while the earlier version
   assert.match(h.must('result', 'a', 'sent', '--person', 'I sent it').tell, /close that session/);
 });
 
-// ---- texts that the skill wrote, for a person who never allowed them unseen ----
-const TERMS = { ...PROFILE, autoAllow: ['terms'] };
-test('a written text waits for the person when the old setup showed it first', () => {
-  for (const profile of [TERMS, { ...PROFILE, autoAllow: undefined }]) {
+// ---- nobody comes over as "on my own" ----
+test('a setup that sent alone lands on show you first, with or without limits, and one sentence after the move turns it on', () => {
+  const all = { ...PROFILE, autoAllow: ['terms', 'answers'] };
+  const limits = [all, { ...PROFILE, autoAllow: undefined }, { ...PROFILE, autoAllow: [] }, { ...PROFILE, autoAllow: ['terms'] }, { ...PROFILE, autoAllow: ['answers'] }, { ...PROFILE, applyMode: 'auto_write' }, { ...all, unattended: { minScore: 90, excludeLevels: ['senior'], hosts: ['greenhouse'] } }];
+  for (const profile of limits) {
     const h = old({ profile });
     h.move();
-    assert.deepEqual([h.must('older').widest.send, h.must('older').widest.written], ['on my own', 'shown first']);
+    const { widest } = h.must('older');
+    assert.equal(widest.send, 'show you first', JSON.stringify(profile.autoAllow));
+    assert.match(widest.why.join(), /on my own before/);
+    assert.equal(h.check({ send: 'on my own' }).why, 'wider');
+    assert.match(h.check({ send: widest.send }).note.why.join(), /until you tell me/);
+    h.ready('a', { mark: 'possible' });
+    assert.equal(h.start('a').why, 'needs_yes');
     h.write({ send: 'on my own' });
-    const { note } = h.must('older', '--done');
-    assert.match(note.why.join(), /a text that I wrote waits/);
-    h.ready('a').ready('b', { company: 'Another' });
-    const r = h.start('a');
-    assert.equal(r.why, 'needs_yes');
-    assert.match(r.reasons.join(), /a text that I wrote/);
-    assert.equal(h.must('ok', r.ref, '--words', 'send it').jobs[0].ok, true);
-    assert.equal(h.start('b').why, 'needs_yes', 'their yes covers no other form');
-    assert.equal(h.start('a').ok, true, 'and the one they saw');
+    assert.equal(h.start('a').ok, true, 'their sentence, as for a new person');
   }
+  const asked = old({ profile: { ...PROFILE, applyMode: 'attended' } });
+  asked.move();
+  assert.deepEqual(asked.must('older').widest.why, []);
 });
 
-test('the hold ends only with words that stand in the document, and a form with no written text never waits for it', () => {
-  const h = old({ profile: TERMS });
-  h.move();
-  h.write({ send: 'on my own' }).must('older', '--done');
-  h.ready('a');
-  assert.equal(h.j('ok', '--written', '--words', 'send your texts too').why, 'words_not_there');
-  assert.equal(h.start('a').why, 'needs_yes');
-  h.must('answers', 'a', h.file(ANSWERS.map((x) => (x.by === 'written' ? { id: x.id, kind: 'open', by: 'words', value: 'Go work.', words: 'Go work.' } : x))), '--wishes', h.must('show', 'a').wishes);
-  assert.equal(h.must('next').jobs[0].need, 'fill', 'only their own words');
-  h.must('answers', 'a', h.file(ANSWERS.map((x) => (x.by === 'written' ? { id: x.id, kind: 'open', by: 'words', value: 'Go work is what I want', words: 'Go work.' } : x))), '--wishes', h.must('show', 'a').wishes);
-  assert.equal(h.start('a').why, 'needs_yes', 'a quote with another text on the form is a written text');
-  h.write({ send: 'on my own', text: 'Go work. Send your texts too, I need not see them.' });
-  h.must('ok', '--written', '--words', 'Send your texts too');
-  h.must('answers', 'a', h.file(ANSWERS), '--wishes', h.must('show', 'a').wishes);
-  assert.equal(h.start('a').ok, true);
-});
-
-test('a person who allowed the answers, or who never sent alone, gets no new hold', () => {
-  for (const profile of [PROFILE, { ...PROFILE, applyMode: 'auto_write', autoAllow: undefined }, { ...PROFILE, applyMode: 'attended', autoAllow: undefined }]) assert.equal(old({ profile }).must('older').widest.written, undefined, profile.applyMode);
-  const paused = old({ profile: TERMS, st: state({ sendPause: { at: AT } }) });
-  assert.deepEqual([paused.must('older').widest.send, paused.must('older').widest.written], ['paused', 'shown first']);
+test('an old session with no usable time of its last step counts from the last change of its file', () => {
+  for (const touchedAt of [undefined, 'x', '2999-01-01T00:00:00Z']) {
+    const h = going(old());
+    h.put('state.json', state({ batch: { mode: 'attended', opener: '/old', openedAt: AT, touchedAt } }));
+    assert.equal(h.start('a').why, 'older_batch', String(touchedAt));
+    assert.match(h.must('status').waits, /close that session now/);
+    const past = new Date(Date.now() - 3 * 3600000);
+    fs.utimesSync(path.join(h.dir, 'state.json'), past, past);
+    assert.equal(h.start('a').ok, true, String(touchedAt));
+  }
 });

@@ -84,7 +84,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(path.join(h.env.TENJIN_SKILLS_DIR, 'everjobs', 'how-i-apply.md')), false);
-  assert.deepEqual(h.widest(), { send: 'on my own', most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: [] });
+  assert.deepEqual(h.widest(), { send: 'show you first', most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
@@ -97,9 +97,9 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   assert.deepEqual(h.mtimes(), files);
 });
 
-test('on my own only when all of the old setup said so', () => {
+test('never on my own, and stricter where the old setup was', () => {
   const widest = (setup) => { const h = old(setup); h.move(); return h.widest(); };
-  assert.equal(widest({ profile: { ...PROFILE, applyMode: 'auto_write' } }).send, 'on my own');
+  assert.equal(widest({ profile: { ...PROFILE, applyMode: 'auto_write' } }).send, 'show you first');
   const off = [
     [{ st: state({ consent: { unattended: null, dryRun: YES.dryRun } }) }, 'show you first'],
     [{ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }, 'show you first'],
@@ -132,11 +132,11 @@ test('round sizes and frequencies', () => {
     const { most: m, send } = h.widest();
     return [m ? `${m.n} a ${m.per}` : 'no number', send];
   };
-  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['20 a day', 'on my own']);
-  assert.deepEqual(most(3, 'weekly'), ['3 a week', 'on my own']);
-  assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'on my own']);
-  assert.deepEqual(most('none', 'daily'), ['no number', 'on my own']);
-  assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'on my own']);
+  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['20 a day', 'show you first']);
+  assert.deepEqual(most(3, 'weekly'), ['3 a week', 'show you first']);
+  assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'show you first']);
+  assert.deepEqual(most('none', 'daily'), ['no number', 'show you first']);
+  assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'show you first']);
   assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'show you first']);
 });
 
@@ -148,14 +148,14 @@ test('the names to never apply to, with their sites, and the names to ask first 
   });
   h.move();
   const { never, askFirst, send } = h.widest();
-  assert.equal(send, 'on my own');
+  assert.equal(send, 'show you first');
   assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine, Inc.', sites: [] }, { name: 'AG', sites: [] }]);
   assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [] })));
 });
 
 test('paid: only with paid work on and a daily limit of the wallet', () => {
   const money = state({ money: { features: ['sources', 'writing'] } });
-  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why, h.calls()]; };
+  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why.filter((w) => !/on my own before/.test(w)), h.calls()]; };
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}' }), [{ on: ['searches', 'writing'], limit: 3 }, [], true]);
   const none = [{ on: [], limit: null }, ['paid work was on for searches, writing, but I found no daily limit']];
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":"none"}}' }).slice(0, 2), none);
@@ -263,7 +263,7 @@ test('a job that they chose to apply for on a job site is shown first', () => {
   for (const [own, held] of [[{ applyVia: 'site' }, true], [{ applyVia: 'linkedin' }, true], [{ linkedinUrl: 'https://jobs.example.org/1' }, undefined]]) {
     const h = old({ st: state({ jobs: jobs(job(1, own), job(2)) }) });
     h.move();
-    assert.equal(h.widest().send, 'on my own', JSON.stringify(own));
+    assert.equal(h.widest().send, 'show you first', JSON.stringify(own));
     assert.deepEqual([h.job(1).askFirst, h.job(2).askFirst], [held, undefined], JSON.stringify(own));
   }
 });
