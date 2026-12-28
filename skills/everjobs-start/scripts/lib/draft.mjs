@@ -1,4 +1,4 @@
-// The mechanical checks of a text that the writer made. Copied from everjobs-start (message.mjs). They only stop: what a figure means is the writer's to judge.
+// The mechanical checks of a text that the writer made. They only stop: what a figure means is the writer's to judge.
 const PLACEHOLDER = /\[[^\]]*(path|insert|your|company|name|todo)[^\]]*\]|\bTODO\b|lorem ipsum|\{\{|<insert|\bXXX+\b/i;
 const PLACES = { k: 3, thousand: 3, m: 6, million: 6, b: 9, billion: 9 };
 const QUANTITY = /(?<![\p{L}\d])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?: ?(thousand|million|billion|[kmb])\b)?\+?(?: ?(%|percent\b|[x×](?!\p{L})))?(?![\p{L}\d])/giu;
