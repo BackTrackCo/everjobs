@@ -21,7 +21,7 @@ const PAGE_REQUESTS = 9;
 // ---- the history: one entry for each search ----
 const begin = (kind, input) => updateState((s) => {
   const id = `s${(s.search.seq = (s.search.seq || 0) + 1)}`;
-  s.search.history.push({ id, kind, input, at: new Date().toISOString(), found: 0, new: 0 });
+  s.search.history.push({ id, kind, input, at: new Date().toISOString(), found: 0, new: 0, open: true }); // `open` until it ran to its end
   return id;
 });
 const drop = (id) => updateState((s) => { s.search.history = s.search.history.filter((h) => h.id !== id); });
@@ -32,7 +32,7 @@ async function search(kind, input, fn) {
   try { r = await fn(id); } catch (e) { drop(id); throw e; }
   if (r.ok === false) { drop(id); return r; }
   const { found = 0, new: fresh = 0, posts = 0, notes = [], remaining = 0, ...more } = r;
-  updateState((s) => Object.assign(s.search.history.find((h) => h.id === id) || {}, { found, new: fresh }));
+  updateState((s) => Object.assign(s.search.history.find((h) => h.id === id) || {}, { found, new: fresh, open: undefined }));
   return { ok: true, search: id, found, new: fresh, posts, notes, remaining, ...more };
 }
 

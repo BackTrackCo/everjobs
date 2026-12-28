@@ -7,4 +7,5 @@
 
    Each saved answer with its question, and company if for one job. Leave out one whose `how` is not `typed`, one with `firstOption`, and a one-job answer on pay or the right to work. What they allowed (legal boxes, written answers): "Boxes I tick", "My goal and pace". The `writing` files: "How I write".
 3. Set the five lines no wider than `widest`, then `J older --done`. It names a wider line. With `written` in `widest`, code holds each form with a text that you wrote until they saw it or said that it may go out unseen.
-4. Tell them briefly: what moved or not, how sending stands and why, and that their words decide each job.
+4. `notMoved.scheduledSearch`: a search came back by itself, and that ended with the earlier version (`profile.frequency` has the pace). Set it up anew by wake.md. A scheduled task that still names the earlier command goes away.
+5. Tell them briefly: what moved or not, how sending stands and why, and that their words decide each job.

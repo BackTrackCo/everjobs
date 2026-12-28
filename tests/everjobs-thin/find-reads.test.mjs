@@ -136,3 +136,13 @@ test('the hiring systems of the added readers: one board of each is read', async
     assert.equal(jobs()[0].ats, ats);
   }
 });
+
+test('a search that never ran to its end stays open in the history, and one that did is not', async () => {
+  home();
+  const during = [];
+  network([['https://www.ycombinator.com/', () => { during.push(state().search.history[0].open); return 404; }]]); // what a session that dies here leaves
+  await J('find', 'yc', '--role', 'software-engineer');
+  assert.equal(during[0], true);
+  const [h] = (await J('searches')).history;
+  assert.deepEqual([h.kind, h.open, Boolean(Date.parse(h.at))], ['yc', undefined, true]);
+});

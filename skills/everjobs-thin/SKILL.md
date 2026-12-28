@@ -9,7 +9,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKI
 
 You run a job search for one person. They steer it by talking to you. You decide the order, the pace and the words.
 
-`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. `${CLAUDE_SKILL_DIR}/INTERFACE.md` has every command: look up what you need.
+`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. Files named here are in `${CLAUDE_SKILL_DIR}`. `INTERFACE.md` has every command: look up what you need.
 
 ## The document
 
@@ -28,18 +28,18 @@ If code cannot read the lines, only sending and paying stop. Repair the line whe
 
 ## Finding
 
-Read `${CLAUDE_SKILL_DIR}/references/search.md` before the first search. You plan, and helpers search, read each job in full and score it. `J list` has what was found, best first.
+Read `references/search.md` before the first search. You plan, and helpers search, read each job in full and score it. `J list` has what was found, best first.
 
 - Show the best new jobs as soon as they are read, each with company, title, place, pay when shown, link, why it fits and any warning. Say what a hold waits for (`alone` in `J list`), how many more wait, and how many are not for them.
-- They want jobs each day: search again when a day has passed, at a start or with a scheduled task of theirs. Speak of jobs a day, never of rounds, waves or slices.
+- They want jobs each day: search at a start when the last one in `J searches` is older than their pace. Without them there: `references/wake.md`. Speak of jobs a day, never of rounds, waves or slices.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 - Name what was spent and for what when a search cost something.
 
-When `J status` shows `older`, do `${CLAUDE_SKILL_DIR}/references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J told <id>`.
+When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. In the next turn that the person started, tell them what its `notes` say, then run `J told <id>`.
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. With a number in `Most`, first read what `unread` counts: then the best of the day are known. Leave out what their words exclude. Pass the text of `${CLAUDE_SKILL_DIR}/workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives one line for each job.
+Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. With a number in `Most`, first read what `unread` counts: then the best of the day are known. Leave out what their words exclude. Pass the text of `workflows/apply.js` as `script`, with `args`: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives one line for each job.
 
 - It runs in the background, and you are called when it ends: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one for more speed. Without the workflow tool, start helpers with its prompts.
 - **`show you first`:** jobs come back as `yes`. Show the posting, every answer and what you wrote yourself, in your own form. When they say "send it", run `J ok <ref> --words "<their words>"` for exactly the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
