@@ -50,7 +50,7 @@ test('forms are written for send and prepare, for a skip with every job, and for
   assert.deepEqual(h.must('next').waiting, { 'they only want to see this kind': 1 });
   assert.deepEqual(nexts(h, 'show'), ['sure', 'prepare', 'show', 'may']);
   h.write(doc({ send: 'on my own, every job' }));
-  assert.deepEqual(nexts(h), ['sure', 'prepare', 'may', 'skip']);
+  assert.deepEqual(nexts(h), ['sure', 'prepare', 'show', 'may', 'skip']); // the pick stays
 });
 test('the reason of each action, and a job with no action never goes alone', () => {
   const h = five('on my own');
@@ -269,4 +269,11 @@ test('a yes covers the reason of the action, a new read does not end it, and a n
   assert.equal(listed(h, 'a').alone, true);
   again({}, { op: 'warn', warning: 'unnamed company', hold: true });
   assert.deepEqual(listed(h, 'a').alone, ['unnamed company']);
+});
+test('a job that they pick with J next stays picked, and its ready form shows in J status', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  h.ready('a', { fit: 75, action: 'show' });
+  assert.equal((h.must('status').ready || []).length, 0);
+  h.must('next', 'a');
+  assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
 });

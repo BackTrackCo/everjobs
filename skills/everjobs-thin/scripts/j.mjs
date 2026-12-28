@@ -191,12 +191,12 @@ const commands = {
     const jobs = [];
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
-    const picked = (j) => o._.includes(j.key);
-    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(block, x) || picked(x))).sort(byFit)) {
+    for (const k of o._) jobOf(state, k).kept = true; // a job that they pick gets a form, and J status shows it
+    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(block, x))).sort(byFit)) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
       else if (oldScore(j, ctx.wants) && !j.ok) wait('its score is for older words');
-      else if (!wantsForm(block, j) && !picked(j)) wait(j.action === 'show' ? 'they only want to see this kind' : 'not for them');
+      else if (!wantsForm(block, j)) wait(j.action === 'show' ? 'they only want to see this kind' : 'not for them');
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
