@@ -1,13 +1,15 @@
 // The reads that were moved: each source once, the words box, the parse and the web guard. All people and companies are invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { assertAllowed, guardedFetch } from '../../skills/everjobs-start/scripts/lib/find/net.mjs';
 import { jobMatches, parseWords } from '../../skills/everjobs-start/scripts/lib/find/boardsearch.mjs';
 import { normalizeBoard, parseBoardUrl } from '../../skills/everjobs-start/scripts/lib/find/boards.mjs';
 import { rowRule, fileSystems } from '../../skills/everjobs-start/scripts/lib/find/filejobs.mjs';
 import { runFreelance } from '../../skills/everjobs-start/scripts/lib/find/freelance.mjs';
 import { runYc } from '../../skills/everjobs-start/scripts/lib/find/yc.mjs';
-import { dailyFiles, file, home, J, jobs, network, saved, state } from './helpers/find.mjs';
+import { change, dailyFiles, dir, file, home, J, jobs, network, saved, state } from './helpers/find.mjs';
 
 test('the web guard keeps its list of hosts and refuses all else', async () => {
   for (const ok of ['https://boards-api.greenhouse.io/v1/boards/a/jobs', 'https://api.lever.co/v0/postings/a', 'https://api.ashbyhq.com/posting-api/job-board/a', 'https://acme.recruitee.com/api/offers/']) assert.doesNotThrow(() => assertAllowed(ok), ok);
@@ -69,6 +71,29 @@ test('the sweep reads the daily files too, and counting stores nothing', async (
   assert.ok(r.new > 0, JSON.stringify(r));
   assert.equal(r.new, jobs().length);
   assert.ok(jobs().every((j) => j.via === 'files' && j.found === 'The company\'s careers page' && j.warnings.includes('not confirmed open')));
+});
+
+test('a read with no search under way frees the disk of the downloaded pages, and keeps the light rows and each text', async () => {
+  home();
+  const files = path.join(dir(), 'find', 'daily-files');
+  const rows = () => fs.readdirSync(files).filter((f) => f.endsWith('.rows'));
+  network(dailyFiles());
+  await J('read', '--person', file({ role: 'Product manager', roleWords: ['product'], remote: true, freelance: 'off', places: ['Austin'], facts: {} }));
+  await J('find', 'boards', '--words', file({ title: ['product manager'], place: ['austin'], remote: true, country: ['US'] }));
+  const kept = rows();
+  assert.ok(kept.length);
+  fs.mkdirSync(path.join(files, 'pages'));
+  fs.writeFileSync(path.join(files, 'pages', 'workday-1'), 'x'); // the saved files have no page of the kind that is kept
+  const other = (at) => change((s) => { s.search.history = s.search.history.filter((h) => !h.open).concat({ id: 's9', kind: 'boards', input: {}, at: new Date(at).toISOString(), open: true }); });
+  other(Date.now());
+  assert.equal((await J('read')).ok, true);
+  assert.deepEqual(fs.readdirSync(path.join(files, 'pages')), ['workday-1'], 'another box still reads them');
+  other(Date.now() - 86400000); // a search that died
+  const r = await J('read', '--again');
+  assert.equal(fs.existsSync(path.join(files, 'pages')), false);
+  assert.deepEqual(rows(), kept);
+  const shown = await J('read', '--file', r.calls.flat().find((c) => c.kind === 'slice').file);
+  for (const j of JSON.parse(fs.readFileSync(shown.file, 'utf8')).jobs) assert.ok([j.text].flat().join('').trim(), j.key);
 });
 
 test('a sweep over the limit reads nothing and leaves no entry', async () => {

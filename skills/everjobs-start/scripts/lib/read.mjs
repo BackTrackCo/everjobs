@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { blockSay, wantsForm } from './block.mjs';
 import { noteText, sectionText } from './content.mjs';
+import { dropPages } from './find/filejobs.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
 import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
@@ -11,6 +12,7 @@ import { companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
 const OPEN_MS = 30 * 60000; // a job in an open slice is not handed out again
+const SEARCH_MS = 2 * 60 * 60000; // a search that is open for longer died
 const FIT = 70;
 const ACTIONS = ['skip', 'show', 'prepare', 'send'];
 const SLICE_MAX = 20, POST_BATCH = 100, PAGE_GROUP = 5, PER_CALL = 8;
@@ -113,6 +115,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
 
   const cut = (o) => write((state, now, { block }) => {
     const { head, wants } = ready(state, block);
+    if (!(state.search?.history || []).some((h) => h.open && now - Date.parse(h.at) < SEARCH_MS)) dropPages();
     const dir = o.dir ? path.resolve(o.dir) : newDir('read');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };

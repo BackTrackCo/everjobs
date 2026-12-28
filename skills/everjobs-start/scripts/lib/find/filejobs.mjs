@@ -72,6 +72,9 @@ const prunePages = (now) => {
   for (const n of names) { const f = path.join(pagesDir(), n); if (now - fs.statSync(f).mtimeMs > DAY) fs.rmSync(f, { force: true }); }
 };
 
+// The pages only save a download between the boxes of one search: each stored job has its text in the store.
+export const dropPages = () => fs.rmSync(pagesDir(), { recursive: true, force: true });
+
 // A copy is a run of blocks, each a length and a gzip of one JSON value: a head, then the rows of one row group as columns. So a
 // reader holds one block at a time.
 function* blocksOf(file) {
