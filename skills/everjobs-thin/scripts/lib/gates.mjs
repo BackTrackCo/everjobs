@@ -90,7 +90,8 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
   if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
-  if (job.ok?.wants && job.wants && job.wants !== job.ok.wants && job.action === 'skip') why.push(`a newer read says it is not for them: ${job.line}`);
+  // A yes that was given for other words about what fits covers the job only after a read for the new words says to send it.
+  if (job.ok?.wants && wants && job.ok.wants !== wants && !(job.wants === wants && job.action === 'send')) why.push(job.wants === wants ? `a newer read says it is not for them: ${job.line}` : 'their words about what fits them changed, and the job was not read for the new words');
   // These hold only what goes out with no word from them: their yes covers it, also after a new read.
   if (job.action !== 'send') shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
   if (job.askFirst) shown.push('you said to see this one before it goes out');

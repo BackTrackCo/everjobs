@@ -149,3 +149,11 @@ test('T2 the same posting under another key does not go out while a failed send 
   h.result(step.step, 'not_sent');
   assert.equal(h.start('b', 't2').why, 'out');
 });
+test('T3 a yes for older words covers the job only after a new read says to send it', async () => {
+  const { needsYes } = await import('../../skills/everjobs-thin/scripts/lib/gates.mjs');
+  const why = (job) => needsYes({ company: 'Acme', key: 'a', line: 'x', holdWarnings: [], answers: { items: [], waits: [] }, form: { fields: [] }, ok: { wants: 'old', told: [] }, ...job }, { block: { ok: true, send: 'on my own', askFirst: [], never: [] }, log: [], wants: 'new' }).why;
+  assert.equal(why({ wants: 'old', action: 'send' }).length, 1);
+  assert.equal(why({ wants: 'new', action: 'show' }).length, 1);
+  assert.deepEqual(why({ wants: 'new', action: 'send' }), []);
+  assert.deepEqual(why({ wants: 'old', action: 'send', ok: { wants: 'new', told: [] } }), []);
+});
