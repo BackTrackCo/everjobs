@@ -397,9 +397,9 @@ const commands = {
       if (said === 'not_sent' && !checked) outcome = 'stopped';
       else if (['sent', 'not_sent'].includes(said) && !words) outcome = 'unknown';
       else if (said === 'stopped' && checked) outcome = 'unknown';
-      end(state, j, { outcome, words, kind: o.kind, by: person ? 'person' : 'skill', now });
+      end(state, j, { outcome, words, kind: said === 'stopped' ? o.kind : null, by: person ? 'person' : 'skill', now });
       if (o.url && j.stop) j.stop.host = hostOf(o.url);
-      if (outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
+      if (said === 'stopped' && outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
     // A late "sent" of an earlier step, after a new one began: the job is sent, and the step that runs gets no ok.

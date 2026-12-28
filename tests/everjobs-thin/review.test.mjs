@@ -226,3 +226,11 @@ test('U3 a job that was left out is no twin', () => {
   h.must('leave', 'a', '--why', 'not now');
   assert.equal(h.start('b', 't2').ok, true);
 });
+test('U4 --kind counts only with stopped', () => {
+  const h = home();
+  h.ready('a');
+  const step = h.begin('a');
+  h.check('a', step);
+  h.result(step.step, 'not_sent', '--kind', 'upload');
+  assert.equal(h.show('a').stop.kind, 'not_sent');
+});
