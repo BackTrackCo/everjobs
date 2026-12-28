@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { updateState, writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
 import { ANSWERS, doc, field, FIELDS, home, seen, words } from './helpers.mjs';
 
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
@@ -192,7 +192,11 @@ test('L1 a job that brings nothing gives its place to the next job of the compan
   h.add('a', { company: 'Acme', fit: 90 });
   h.add('b', { company: 'Acme', title: 'Platform Engineer', fit: 80 });
   const next = () => h.must('next');
-  assert.deepEqual([next(), next()].map((r) => r.jobs[0].key), ['a', 'a']);
+  const later = () => { process.env.TENJIN_SKILLS_DIR = path.dirname(h.dir); updateState((s) => { for (const j of Object.values(s.jobs)) if (j.given) j.given.at = new Date(Date.parse(j.given.at) - 3_600_000).toISOString(); }); };
+  assert.deepEqual([next(), next(), next()].map((r) => r.jobs[0].key), ['a', 'a', 'a']); // looks while the helpers run count nothing
+  later();
+  assert.equal(next().jobs[0].key, 'a');
+  later();
   const r = next();
   assert.equal(r.jobs[0].key, 'b');
   assert.deepEqual(r.noResult.map((j) => [j.key, j.need, j.times]), [['a', 'form', 2]]);

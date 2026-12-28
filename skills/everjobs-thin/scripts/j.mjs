@@ -195,8 +195,8 @@ const commands = {
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
     for (const k of o._) jobOf(state, k).kept = true; // a job that they pick gets a form, and J status shows it
-    // A job that was handed out twice with the same need and brought nothing stands behind the other jobs. A count of 3 stands for more,
-    // so that a later look writes nothing.
+    // A job that was handed out twice with the same need and brought nothing stands behind the other jobs. A look within a step's time counts nothing, as
+    // its helpers may still run. A count of 3 stands for more.
     const noResult = Object.values(state.jobs).filter((j) => !j.left && j.given?.n >= 2 && j.given.need === stageOf(state, j, ctx)).map((j) => ({ ...line(j), need: j.given.need, times: j.given.n }));
     const idle = new Set(noResult.map((j) => j.key));
     const ranked = Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit);
@@ -209,7 +209,7 @@ const commands = {
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { j.given = { need, n: j.given?.need === need ? Math.min(3, j.given.n + 1) : 1 }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { if (j.given?.need !== need || now - Date.parse(j.given.at) >= STEP_MS) j.given = { need, n: j.given?.need === need ? Math.min(3, j.given.n + 1) : 1, at: iso(now) }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
     const place = new Map(ranked.map((j, i) => [j.key, i]));
     jobs.sort((a, b) => place.get(a.key) - place.get(b.key));

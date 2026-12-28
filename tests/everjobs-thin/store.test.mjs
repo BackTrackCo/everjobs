@@ -40,7 +40,7 @@ test('J status, J next and J sent on an unchanged state write nothing', () => {
   const h = home();
   h.add('a');
   h.must('status');
-  for (let i = 0; i < 3; i++) h.must('next'); // J next counts what it hands out, up to three
+  h.must('next'); // J next counts what it hands out
   const times = () => ['state.json', 'state.copy.json', 'state.seal'].map((f) => fs.statSync(path.join(h.dir, f)).mtimeMs);
   const before = times();
   h.must('status'); h.must('next'); h.must('sent');
