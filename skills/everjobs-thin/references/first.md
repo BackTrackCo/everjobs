@@ -1,6 +1,6 @@
 # The first time
 
-For a person with no document yet, and for each entry that its line "Not asked yet" still has. Take an entry out when it is done or they said no: nothing is asked twice. No menu, no table of settings.
+For a person with no document yet, and for each entry that its line "Not asked yet" still has. Take an entry out when it is done or they said no: nothing is asked twice. Beside the four messages below no menu and no table of settings.
 
 Before the first search come four short messages, one at a time, each with a wait for the answer. Say the quoted texts as they stand. Leave out each question that their words answered already, and a whole message when nothing of it is left. When message 2 has nothing left to ask, message 3 goes under it in the same one.
 
