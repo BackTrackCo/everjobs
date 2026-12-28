@@ -244,8 +244,11 @@ test('P3 a job that was left out is not read for money', () => {
   assert.equal(t.calls(), 0);
 });
 
-test('P4 the first line of the resume is taken as the name', () => {
-  const t = setup({ resume: 'Robin Vale\nBackend engineer.\n' });
-  assert.equal(t.search([{ tool: 'openwebninja-jsearch', input: { query: 'Robin Vale backend' } }]).why, 'bad_file');
-  assert.equal(t.calls(), 0);
+test('P4 the first line of the resume is the name only when an email shows one of its words', () => {
+  const search = (first, query) => {
+    const t = setup({ resume: `${first}\nBackend engineer.\nrvale@example.org\n` });
+    return t.search([{ tool: 'openwebninja-jsearch', input: { query } }]);
+  };
+  assert.equal(search('Rosa Vale', 'Rosa Vale backend').why, 'bad_file');
+  assert.equal(search('Senior Backend Engineer', 'senior backend engineer').ok, true);
 });

@@ -78,9 +78,10 @@ export function personalOf(resume, document) {
   const line = (name) => [...document.matchAll(new RegExp(`^[\\s*-]*${name}:\\s*(.+?)\\s*$`, 'gim'))].map((m) => m[1]);
   for (const name of [...line('(?:full )?name'), line('first name').concat(line('last name')).join(' ')]) if (name.trim().split(/\s+/).length > 1) add('name', name.trim());
   for (const p of line('(?:phone|mobile)(?: number)?')) { const d = p.replace(/\D/g, ''); if (d.length >= 7) out.push({ label: 'phone', digits: d.slice(-10) }); }
-  // The first line of a resume is most often the name.
+  // The first line of a resume is most often the name, when one of its words shows in an email's part before the @. A title does not.
+  const locals = (both.match(/[A-Za-z0-9._%+-]+(?=@)/g) || []).join(' ').toLowerCase();
   const first = (resume.split('\n').map((l) => l.replace(/^[\s#*]+|[\s*]+$/g, '')).find(Boolean) || '').split(/\s+/);
-  if (first.length >= 2 && first.length <= 4 && !/\d/.test(first.join(''))) add('name', first.join(' '));
+  if (first.length >= 2 && first.length <= 4 && !/\d/.test(first.join('')) && first.some((w) => w.length >= 3 && locals.includes(w.toLowerCase()))) add('name', first.join(' '));
   return (q) => {
     const t = q.toLowerCase();
     return out.find((x) => (x.value ? t.includes(x.value) : t.replace(/\D/g, '').includes(x.digits)))?.label || null;
