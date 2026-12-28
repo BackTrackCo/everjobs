@@ -44,6 +44,7 @@ const OLD_FIELDS = {
   eeo: 'the voluntary demographic answers are the person\'s own text now (eeoText); set it with J eeo set',
   careerOps: 'that compatibility feature no longer exists',
   watch: 'watched companies are not read by the watcher now: name a company in a search instead',
+  unattended: 'what may go out by itself is in the person\'s words now: put it in the note (J prefs set). A company to skip is a rule (J rules add --effect exclude_company)',
 };
 export function oldFields(p) {
   if (!p || typeof p !== 'object') return [];
@@ -57,11 +58,16 @@ export const oldFieldError = (list) => {
   return `profile.json has ${list.length > 1 ? 'old fields' : 'an old field'} the skill no longer reads: ${list.map((o) => `${o.field} (${o.why})`).join('; ')}.${rm}`;
 };
 
+// Every field the skill reads or writes. A save that adds any other name would look saved while nothing reads it, so it is refused.
+const FIELDS = ['places', 'remote', 'search', 'facts', 'frequency', 'frequencySource', 'freelance', 'events', 'hn', 'yc', 'includeOld', 'updates', 'windowDays', 'sweepHour', 'applyMode', 'autoAllow', 'apply', 'emailMinScore', 'referrals', 'referralList', 'eeoText', 'eeoSkipped', 'resumeText', 'resumePath', 'resumeUploadPath', 'resumeUrl', 'resumeSource', 'resumeNeedsText', 'resumeThin', 'resumeHistory', ...Object.keys(OLD_FIELDS)];
+const SEARCH_FIELDS = ['role', 'roleWords', 'variants', 'ycRole', 'remote', 'sources', 'place']; // place: an older profile's one city (placesOf)
+
 export function validateProfile(p) {
   const bad = [];
   const need = (ok, msg) => ok || bad.push(msg);
   if (!p || typeof p !== 'object' || Array.isArray(p)) return ['the profile must be a JSON object'];
   const has = (k) => p[k] !== undefined;
+  for (const k of Object.keys(p)) need(FIELDS.includes(k), `nothing reads ${k}${k === 'place' ? ': the cities go in places' : SEARCH_FIELDS.includes(k) ? `: ${k} goes in search` : ''}`);
   if (has('places')) need(strList(p.places), 'places must be a list of strings, for example ["San Francisco"]');
   for (const k of ['remote', 'includeOld', 'updates', 'hn', 'yc', 'events']) if (has(k)) need(typeof p[k] === 'boolean', `${k} must be true or false`);
   if (has('frequency')) need(isFrequency(p.frequency), 'frequency must be daily, twice_daily, weekly or an interval from every hour to every 30 days (every_<minutes>m, for example every_180m)');
@@ -78,6 +84,7 @@ export function validateProfile(p) {
     const s = p.search;
     need(s && typeof s === 'object' && isStr(s.role) && s.role.trim() !== '', 'search needs a role (text), for example {"role": "software engineer"}');
     if (s && typeof s === 'object') {
+      for (const k of Object.keys(s)) need(SEARCH_FIELDS.includes(k), `nothing reads search.${k}${FIELDS.includes(k) ? `: ${k} goes beside search, not in it` : ''}`);
       if (s.place !== undefined) need(isStr(s.place), 'search.place must be text');
       if (s.remote !== undefined) need(typeof s.remote === 'boolean', 'search.remote must be true or false');
       if (s.roleWords !== undefined) need(strList(s.roleWords), 'search.roleWords must be a list of strings');
@@ -89,15 +96,6 @@ export function validateProfile(p) {
   if (has('facts')) need(p.facts && typeof p.facts === 'object' && !Array.isArray(p.facts) && Object.values(p.facts).every((v) => ['string', 'number', 'boolean'].includes(typeof v)), 'facts must be an object of text, number or true/false values');
   if (has('eeoSkipped')) need(strList(p.eeoSkipped), 'eeoSkipped must be a list of field labels the person skipped');
   if (has('eeoText')) need(isStr(p.eeoText), 'eeoText must be the person\'s own text');
-  if (has('unattended')) {
-    const u = p.unattended;
-    if (!u || typeof u !== 'object') bad.push('unattended must be an object');
-    else {
-      // Only what the person said for sending automatically, each optional: level words to skip, the hiring systems it may
-      // use ("*" for any) and a lowest score. Places, remote and the role are the search's.
-      for (const k of ['excludeCompanies', 'excludeLevels', 'hosts']) if (u[k] !== undefined) need(strList(u[k]), `unattended.${k} must be a list of strings`);
-      if (u.minScore !== undefined) need(num(u.minScore) && u.minScore >= 0 && u.minScore <= 100, 'unattended.minScore must be a number from 0 to 100');
-    }
-  }
+  if (has('emailMinScore')) need(num(p.emailMinScore) && p.emailMinScore >= 0 && p.emailMinScore <= 100, 'emailMinScore must be a number from 0 to 100');
   return bad;
 }

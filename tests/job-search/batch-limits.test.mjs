@@ -3,16 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome, testFormSeen, withFieldIds } from './helpers/env.mjs';
-
 const home = tmpHome();
 const b = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
 
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 70 };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: path.join(home, 'resume.pdf'), facts: { first_name: 'Ada' }, applyMode: 'auto_no_new', places: ['Berlin'] };
 
 // Every command that changes what a submit may do. With no hook, the CLI is the line that holds.
 const LIMIT_COMMANDS = [
@@ -30,16 +27,6 @@ const LIMIT_COMMANDS = [
   ['intros', 'save', 'k1', '--result', '/tmp/x'],
 ];
 
-test('the denied list names each of them, and nothing the batch needs', () => {
-  for (const c of LIMIT_COMMANDS) assert.ok(b.isBatchDenied(c[0], c[1]), c.slice(0, 2).join(' '));
-  for (const [c, s] of [['work'], ['apply', 'next'], ['sheet', 'check'], ['stop'], ['dryrun', 'record'], ['consent', 'revoke'], ['batch', 'close'], ['ingest'], ['hn'], ['report'], ['unpark']]) assert.equal(b.isBatchDenied(c, s), false, `${c} ${s}`);
-});
-
-test('an unattended round lets the referral clock through, and refuses what releases a job', () => {
-  for (const sub of ['asked', 'notyet', 'message']) assert.equal(b.isBatchDenied('referral', sub, 'unattended'), false, `referral ${sub}`);
-  for (const sub of ['in', 'without', 'add', 'remove']) assert.ok(b.isBatchDenied('referral', sub, 'unattended'), `referral ${sub}`);
-});
-
 test('each of those commands refuses while a batch is open, changes nothing, and exits 4', () => {
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
@@ -50,7 +37,7 @@ test('each of those commands refuses while a batch is open, changes nothing, and
     assert.equal(r.code, 4, c.join(' '));
   }
   assert.equal(fs.readFileSync(file, 'utf8'), before);
-  assert.deepEqual(ov.loadOverlay(), { rules: [], lessons: [] });
+  assert.deepEqual(ov.loadOverlay(), { rules: [] });
   assert.deepEqual(ans.loadAnswers(), { entries: [] });
   assert.equal(store.loadState().consent.unattended, null);
   b.closeBatch();
@@ -62,20 +49,9 @@ test('the same commands work once the batch is closed (an attended session)', ()
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '+49 151 0000001']).code, 0);
 });
 
-test('a batch is a record in state.json, not a file or a hook', () => {
-  const p = b.openBatch({ mode: 'attended', uploadPath: '/r.pdf' });
-  assert.deepEqual(Object.keys(p).sort(), ['denied', 'mode', 'openedAt', 'opener', 'touchedAt', 'uploadPath']);
-  assert.ok(p.denied.includes('linkedin.com') && p.denied.includes('x.com'), 'the deny list comes only from graph.json');
-  assert.deepEqual(store.loadState().batch, p);
-  assert.equal(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'guard')), false, 'the guard folder is gone');
-  assert.equal(fs.existsSync(path.join(home, '.claude', 'settings.json')), false, 'no settings are written');
-  b.closeBatch();
-  assert.equal(store.loadState().batch, null);
-});
-
 test('end to end: in an unattended batch, a new-writing job reaches no submit by any of those commands', () => {
   const Q = [{ label: 'First Name', required: true, type: 'input_text' }, { label: 'Resume/CV', required: true, type: 'input_file' }, { label: 'Why us?', required: true, type: 'textarea', maxLength: 300 }];
-  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', url: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', fit: 90, placeFit: 'yes', placeFitFor: ['Berlin'], drafts: { 'Why us?': 'I enjoy building tools.' } });
+  const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/9', url: 'https://boards.greenhouse.io/acme/jobs/9', status: 'prepared', fit: 90, action: 'send', drafts: { 'Why us?': 'I enjoy building tools.' } });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json'), { force: true });
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);

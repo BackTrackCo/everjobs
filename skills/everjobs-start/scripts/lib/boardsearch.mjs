@@ -7,7 +7,7 @@ import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
 import { guardedFetch } from './net.mjs';
-import { INDEX_HOSTS, NO_ZSTD, hasZstd, readJobIndex } from './jobindex.mjs';
+import { INDEX_HOSTS, readJobIndex } from './jobindex.mjs';
 import { isFakeBoard, isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
@@ -110,8 +110,6 @@ export function rowMatches(row, w) {
   return w.remote && isRemote;
 }
 
-// A recruiter post is the review's call from the posting (references/slice.md): no list of names in code, so no company is flagged by a
-// word inside its name.
 // The demo and non-job boards (isFakeBoard, isFakeJob) live in sweep.mjs.
 export { isFakeBoard, isFakeJob };
 
@@ -201,9 +199,9 @@ export async function loadLists({ fetch, now = Date.now() }) {
   return { lists: Object.fromEntries(graph().hosts.map((h) => [h, (saved[h] || {}).rows || []])), notes };
 }
 
-// Returns {rows: {host: [row]}, notes, bytes}. With no ZSTD in this Node no request is made for the files. A host with no file and
+// Returns {rows: {host: [row]}, notes, bytes}. A host with no file and
 // no copy has no rows, and the note says so.
-export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex, zstd = hasZstd() }) {
+export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex }) {
   const rows = {};
   const notes = [];
   const failed = [];
@@ -215,7 +213,6 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
     if (fresh(copy, now)) { rows[host] = copy.rows; continue; }
     rows[host] = copy ? copy.rows : [];
     const copyAt = copy ? copy.at : null;
-    if (!zstd) { failed.push({ host, reason: NO_ZSTD, copy: copyAt }); continue; }
     if (retryLater(status[host], now)) { failed.push({ host, reason: status[host].reason, copy: copyAt }); continue; }
     const r = await read(host, { fetch });
     if (r.ok) {
@@ -292,10 +289,10 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
 // keeps what it already read. The return value has the sums, and only the boards that have a match in `counts`.
-export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, zstd = hasZstd(), onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
+export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
   const w = parseWords(words);
   // `only` is a list of boards (the boards of named companies): the sweep reads those boards and no others, with no index read.
-  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex, zstd })]);
+  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex })]);
   const sel = only ? { boards: new Map(), matched: 0, unmapped: 0 } : selectBoards(idx.rows, lists, w);
   const boards = new Map(sel.boards);
   if (only) for (const b of only) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });

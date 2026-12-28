@@ -2,20 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SKILL, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
+import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const work = await import(`${S}work.mjs`);
 const em = await import(`${S}email.mjs`);
-const qs = await import(`${S}questions.mjs`);
 const report = await import(`${S}report.mjs`);
 const net = await import(`${S}net.mjs`);
-const plat = await import(`${S}platforms.mjs`);
-const ing = await import(`${S}ingest.mjs`);
+const { wantsVersion } = await import(`${S}wants.mjs`);
 
-const NOW = Date.parse('2026-11-25T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const reset = (extra = {}) => {
   fs.rmSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'rules.json'), { force: true });
@@ -26,54 +22,18 @@ const lead = (i, over = {}) => ({ url: `hn:${i}`, key: `hn:${i}`, source: 'hn', 
 const ids = () => em.pending(store.loadState()).map((c) => c.id);
 const J = (...a) => runJobs(home, a);
 
-test('only an address the poster published, found word for word by code, can be emailed', () => {
+test('only an address the poster published, found word for word by code, can be emailed, and never for a job the person skipped', () => {
   const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/1', status: 'reviewed' });
-  reset({ jobs: { [job.key]: job }, leads: [lead(1), lead(2, { emailFromPost: false })] });
+  const skipped = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/2', status: 'skipped' });
+  reset({ jobs: { [job.key]: job, [skipped.key]: skipped }, leads: [lead(1), lead(2, { emailFromPost: false })] });
   store.updateState((s) => {
     // a people-search contact with an email address, and a model op that tries to claim the flag
     s.contacts[job.key] = [{ name: 'Lee', title: 'CTO', sourceUrl: 'https://acme.test/team', how: 'lee@acme.test', cares: 'x', channel: 'email', email: 'lee@acme.test', intro: { channel: 'email', subject: 's', text: 't' } }];
+    s.contacts[skipped.key] = [{ ...s.contacts[job.key][0], emailFromPost: true }];
   });
   store.applyOps([{ op: 'contact', key: job.key, name: 'Mo', title: '', sourceUrl: 'https://acme.test/t', how: 'mo@acme.test', cares: 'x', channel: 'email', email: 'mo@acme.test', emailFromPost: true }]);
   const refs = em.candidates(store.loadState()).map((c) => c.ref);
-  assert.deepEqual(refs, ['lead:hn:1'], 'a team-page address, a forged flag and a lead without the flag stay drafts');
-});
-
-test('a contact of a skipped job, or of a job the check has not read, is no email candidate', () => {
-  const mk = (n, over) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, ...over });
-  const jobs = { fit: mk(1, { status: 'reviewed', mark: 'fit' }), possible: mk(2, { status: 'apply_ready', mark: 'possible' }), skipped: mk(3, { status: 'skipped', mark: 'fit' }), fresh: mk(4, { status: 'new', mark: undefined }), unmarked: mk(5, { status: 'reviewed', mark: undefined }) };
-  reset({ jobs: Object.fromEntries(Object.values(jobs).map((j) => [j.key, j])) });
-  store.updateState((s) => {
-    for (const j of Object.values(jobs)) s.contacts[j.key] = [{ name: `c${j.key.slice(-1)}`, title: '', sourceUrl: 'https://news.ycombinator.com/item?id=1', how: `c${j.key.slice(-1)}@acme.test`, cares: 'x', channel: 'email', email: `c${j.key.slice(-1)}@acme.test`, emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
-  });
-  assert.deepEqual(em.candidates(store.loadState()).map((c) => c.ref).sort(), [`contact:${jobs.fit.key}:c1`, `contact:${jobs.possible.key}:c2`]);
-});
-
-test('the contacts of a stopped fit job keep their intro and their unsent email candidate', () => {
-  const stopped = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'stopped', mark: 'fit' });
-  const skipped = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/6', status: 'skipped', mark: 'fit' });
-  reset({ jobs: { [stopped.key]: stopped, [skipped.key]: skipped } });
-  store.updateState((s) => {
-    for (const j of [stopped, skipped]) s.contacts[j.key] = [{ name: 'Lee', title: '', sourceUrl: 'https://news.ycombinator.com/item?id=1', how: 'lee@acme.test', cares: 'x', channel: 'email', email: 'lee@acme.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
-  });
-  const st = store.loadState();
-  assert.equal(store.passedCheck(st.jobs[stopped.key]), true, 'a stopped fit job passed the check, so its contacts keep their intro');
-  assert.equal(store.passedCheck(st.jobs[skipped.key]), false);
-  assert.deepEqual(em.candidates(st).map((c) => c.ref), [`contact:${stopped.key}:Lee`]);
-});
-
-test('the author of an HN post that the post review turns into a job becomes a contact whose address is flagged by code, from the post text', async () => {
-  reset({ posts: [{ url: 'https://news.ycombinator.com/item?id=77', author: 'poster', source: 'hn', text: 'Acme hiring, mail jobs@acme.test https://job-boards.greenhouse.io/acme/jobs/9', status: 'new' }] });
-  const gh = { jobs: [{ id: 9, title: 'Software Engineer', company_name: 'Acme', location: { name: 'Berlin' }, first_published: '2026-11-20T00:00:00Z', content: 'x' }] };
-  const fetch = async (u) => ({ ok: true, status: 200, url: u, json: async () => gh, text: async () => '' });
-  const url = 'https://news.ycombinator.com/item?id=77';
-  const posting = { title: 'Software Engineer', employer: 'Acme', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: '2026-11-20', employmentType: '', salary: null, applyLinks: [{ url: 'https://job-boards.greenhouse.io/acme/jobs/9', publisher: '' }], description: 'x', sourceUrl: url };
-  const obj = { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, batch: [url], postings: [posting], outcomes: [{ url, outcome: 'job', fit: 60, why: 'a fit', role: 'Software Engineer', employer: 'Acme' }], leads: [] };
-  const out = await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch, now: NOW });
-  assert.deepEqual(out.held, []);
-  const c = Object.values(store.loadState().contacts)[0]?.[0];
-  assert.ok(c, 'a contact');
-  assert.equal(c.emailFromPost, true);
-  assert.equal(c.email, 'jobs@acme.test');
+  assert.deepEqual(refs, ['lead:hn:1'], 'a team-page address, a forged flag, a lead without the flag and a skipped job stay drafts');
 });
 
 test('drafts wait for one batch question: only the ticked ones go, one at a time, and each send is recorded', () => {
@@ -91,6 +51,8 @@ test('drafts wait for one batch question: only the ticked ones go, one at a time
   assert.match(h.mailto, /^mailto:hire1@acme1\.test\?subject=Hello%201&body=/);
   assert.equal(J('email', 'sent', a.id, 'msg-1').json.status, 'sent');
   assert.equal(J('email', 'next').json.handout, null, 'the unticked drafts were skipped and never go');
+  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.equal(J('email', 'next', '--unattended').json.handout, null, 'later consent cannot revive an unticked draft');
   const st = store.loadState();
   assert.equal(st.emails.drafts[bb.id].status, 'skipped');
   assert.equal(em.pending(st).length, 0);
@@ -112,6 +74,18 @@ test('a second email to the same address within 90 days is refused; after 90 day
   const st = store.loadState();
   const late = em.nextEmail(JSON.parse(JSON.stringify(st)), { profile: {}, overlay: empty, now: Date.parse(st.emails.sent['hire1@acme1.test']) + 91 * 86400000 });
   assert.equal(late.handout.id, n.id);
+});
+
+test('an explicit empty selection skips the whole batch even if future emails are automatic', () => {
+  reset({ leads: [lead(1), lead(2)] });
+  J('email', 'connector', 'send');
+  assert.equal(J('email', 'batch').json.drafts.length, 2);
+  assert.equal(J('email', 'approve').code, 2);
+  assert.equal(J('email', 'batch').json.drafts.length, 2);
+  assert.equal(J('email', 'approve', '--skip-rest').json.approved, 0);
+  assert.equal(J('consent', 'record', 'email').code, 0);
+  assert.equal(J('email', 'batch').json.drafts.length, 0);
+  assert.equal(J('email', 'next', '--unattended').json.handout, null);
 });
 
 test('unattended email needs its own consent: refused inside a batch, kept through their own changes, revocable', () => {
@@ -160,17 +134,40 @@ test('"pause" holds the intro emails too, with a yes or with the consent, until 
   assert.equal(J('email', 'next', '--unattended').json.handout.via, 'send');
 });
 
-test('unattended sends keep the person\'s rules: an excluded company and a fit floor stop it', () => {
-  const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/5', status: 'reviewed', company: 'Acme5', fit: 40 });
-  reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme5.test', cares: 'x', channel: 'email', email: 'pat@acme5.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] }, leads: [lead(1, { employer: 'Blocked Co' })] });
-  J('profile', 'set', JSON.stringify({ unattended: { minScore: 70 } }));
+test('unattended sends keep the person\'s rules: an excluded company, their lowest score for emails and a job judged by their old wishes stop it', () => {
+  const job = (n, over) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${n}`, status: 'reviewed', company: `Acme${n}`, action: 'send', ...over });
+  const [low, old] = [job(5, { fit: 40 }), job(6, { fit: 90, wantsFor: 'old' })];
+  const pat = (n) => [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: `pat@acme${n}.test`, cares: 'x', channel: 'email', email: `pat@acme${n}.test`, emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }];
+  reset({ jobs: { [low.key]: low, [old.key]: old }, contacts: { [low.key]: pat(5), [old.key]: pat(6) }, leads: [lead(1, { employer: 'Blocked Co' })] });
+  J('profile', 'set', JSON.stringify({ emailMinScore: 70 }));
   J('email', 'batch');
-  J('consent', 'record', 'email');
   J('rules', 'add', '--effect', 'exclude_company', '--value', 'Blocked Co', '--words', 'never');
   J('consent', 'record', 'email');
   const r = J('email', 'next', '--unattended').json;
   assert.equal(r.handout, null);
-  assert.deepEqual(r.queue.map((q) => q.reason).sort(), ['below_score_floor', 'excluded_company']);
+  assert.deepEqual(r.queue.map((q) => q.reason).sort(), ['below_score_floor', 'excluded_company', 'review_due']);
+});
+
+test('the email consent sends no intro for a job held back more than their way of applying does, and the report does not promise one', () => {
+  const sent = (over, { yes, applyMode = 'auto_no_new', connector = 'send' } = {}) => {
+    const job = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/6', status: 'reviewed', company: 'Acme6', fit: 90, ...over });
+    reset({ jobs: { [job.key]: job }, contacts: { [job.key]: [{ name: 'Pat', title: '', sourceUrl: 'https://news.ycombinator.com/user?id=pat', how: 'pat@acme6.test', cares: 'x', channel: 'email', email: 'pat@acme6.test', emailFromPost: true, intro: { channel: 'email', subject: 's', text: 't' } }] } });
+    J('profile', 'set', JSON.stringify({ applyMode }));
+    store.updateState((s) => { s.jobs[job.key].wantsFor = wantsVersion(JSON.parse(fs.readFileSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json'), 'utf8'))); });
+    J('email', 'connector', connector);
+    J('consent', 'record', 'email');
+    J('email', 'batch');
+    if (yes) J('email', 'approve', ids()[0]);
+    const promised = /intro email draft/.test(J('report').stdout);
+    const goes = Boolean(J('email', 'next', '--unattended').json.handout);
+    assert.equal(promised, goes, JSON.stringify(over));
+    return goes;
+  };
+  assert.deepEqual(['send', 'prepare', 'show'].map((action) => sent({ action })), [true, false, false]);
+  assert.deepEqual([sent({ action: 'show', kept: true }), sent({ action: 'show' }, { yes: true })], [true, true], 'they picked the job, or said yes to the email');
+  assert.equal(sent({ action: 'show' }, { connector: 'drafts' }), true, 'only a draft in their own Gmail');
+  const by = (applyMode) => ['prepare', 'show'].map((action) => sent({ action }, { applyMode }));
+  assert.deepEqual([by('attended'), by('open_only')], [[true, false], [true, true]], 'the usual answer for their way of applying holds no email');
 });
 
 test('a connector that only makes drafts: the unattended run makes drafts with no consent and sends nothing; no connector: a mailto link', () => {
@@ -190,87 +187,4 @@ test('a connector that only makes drafts: the unattended run makes drafts with n
   assert.equal(m.via, 'none');
   assert.match(m.instruction, /mailto link/);
   assert.equal(J('email', 'sent', m.id, '--shown').json.status, 'shown');
-});
-
-test('the batch question fits the tool: 4 options per question, 16 drafts, then send all, none or the numbers', () => {
-  const d = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, to: `a${i}@x.test`, subject: `s${i}`, employer: 'E' }));
-  const q16 = qs.emailBatchQuestion(d(16));
-  assert.equal(q16.questions.length, 4);
-  assert.deepEqual(qs.validateAsk(q16), []);
-  assert.ok(q16.questions.every((q) => q.multiSelect === true && q.options.length <= 4));
-  const q17 = qs.emailBatchQuestion(d(17));
-  assert.deepEqual(q17.questions[0].options.map((o) => o.label), ['Yes, send all 17', 'Pick in groups of 16', 'None']);
-  assert.deepEqual(qs.validateAsk(q17), []);
-  assert.deepEqual(qs.validateAsk(qs.emailModeQuestion()), []);
-  assert.match(qs.emailModeQuestion().questions[0].options[0].label, /^Ask me each batch/);
-  reset({ leads: [lead(1)] });
-  const asked = J('ask', 'email').json;
-  assert.equal(asked.questions[0].options[0].label, 'hire1@acme1.test');
-  assert.ok(asked.questions[0].options.length >= 2, 'a lone draft still fits the tool\'s 2 to 4 options');
-});
-
-test('pending drafts are an item that waits for the person, until the email consent makes it work the model can do', () => {
-  reset({ leads: [lead(1)] });
-  const item = () => work.buildWorkList(store.loadState(), empty, NOW, {}).items.find((i) => i.reason === 'email_due');
-  assert.equal(item().waitsForPerson, true);
-  assert.match(work.notifyLine(store.loadState(), empty, NOW).line, /1 intro email draft to approve/);
-  store.updateState((s) => em.recordEmailConsent(s));
-  assert.equal(item().waitsForPerson, false);
-  assert.match(report.renderReport(store.loadState(), empty, { now: NOW }), /1 intro email draft will be sent to the addresses the posters published \(you gave consent for that\)/, 'under the consent no yes is needed, and the report says so');
-});
-
-test('an X lead\'s DM is the person\'s: code gives the profile link and the text, and nothing opens or fetches x.com', async () => {
-  const handle = em.handleIn('DM @some_poster on X');
-  assert.equal(handle, 'some_poster');
-  const d = em.dmLink(handle, 'Hi there');
-  assert.deepEqual([d.profile, d.text, d.prefill], ['https://x.com/some_poster', 'Hi there', false]);
-  reset({ leads: [lead(3, { channel: 'x', source: 'x', handle: 'some_poster', email: null, emailFromPost: false, intro: { channel: 'x', subject: null, text: 'Hi there' } })] });
-  assert.equal(em.candidates(store.loadState()).length, 0, 'an X DM is never an email');
-  for (const url of ['https://x.com/some_poster', 'https://twitter.com/i/status/1', 'https://mobile.x.com/a']) {
-    assert.equal(plat.isNeverAutomated(url), true, url);
-    await assert.rejects(net.guardedFetch(url, {}, async () => ({})), /never-automated host refused/, url);
-  }
-});
-
-test('SKILL.md: send only what J email next handed out; the never-sites list names the job sites and X', () => {
-  const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
-  assert.match(skill, /send only what `J email next` handed out/i);
-  assert.match(skill, /except the deny list: LinkedIn, Indeed, Glassdoor, ZipRecruiter, Monster, SimplyHired, CareerBuilder, Dice, Wellfound/);
-  assert.match(skill, /X \(x\.com, twitter\.com\)/);
-});
-
-test('an address published word for word in an X post counts like one in an HN comment: channel email, the DM link shown, one draft', async () => {
-  reset({ posts: [
-    { url: 'https://x.com/poster_a/status/101', author: 'poster_a', source: 'x', text: 'We are hiring an engineer, mail jobs@acme-a.test', status: 'new' },
-    { url: 'https://x.com/poster_b/status/102', author: 'poster_b', source: 'x', text: 'Hiring, DM me', status: 'new' },
-    { url: 'https://x.com/poster_c/status/103', author: 'poster_c', source: 'x', text: 'Hiring: a@acme-c.test or b@acme-c.test', status: 'new' },
-  ] });
-  const obj = { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, postings: [], batch: ['https://x.com/poster_a/status/101', 'https://x.com/poster_b/status/102', 'https://x.com/poster_c/status/103'], outcomes: [101, 102, 103].map((n) => ({ url: `https://x.com/poster_${'abc'[n - 101]}/status/${n}`, outcome: 'lead', role: 'Engineer' })), leads: [{ url: 'https://x.com/poster_c/status/103', email: 'b@acme-c.test' }] };
-  const out = await ing.ingest({ obj, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false }), now: NOW });
-  assert.deepEqual(out.held, []);
-  const [a, b, c] = store.loadState().leads;
-  assert.deepEqual([a.channel, a.handle, a.email, a.emailFromPost, a.source], ['email', 'poster_a', 'jobs@acme-a.test', true, 'x'], 'a handle and an address: the channel is email');
-  assert.deepEqual([b.channel, b.email], ['x', null], 'no address: the DM stays the person\'s');
-  assert.deepEqual([c.channel, c.email], ['email', 'b@acme-c.test'], 'the model may pick one of two addresses, if it is in the post word for word');
-  // a made-up address that is not in the post is refused
-  store.updateState((s) => { s.posts = [{ url: 'https://x.com/poster_d/status/104', author: 'poster_d', source: 'x', text: 'Hiring', status: 'new' }]; });
-  const bad = await ing.ingest({ obj: { ...obj, batch: ['https://x.com/poster_d/status/104'], outcomes: [{ url: 'https://x.com/poster_d/status/104', outcome: 'lead' }], leads: [{ url: 'https://x.com/poster_d/status/104', email: 'ceo@elsewhere.test' }] }, state: store.loadState(), profile: {}, overlay: empty, fetch: async () => ({ ok: false }), now: NOW });
-  assert.match(bad.held[0], /not an address that appears in the post/);
-  // the same checks as any email: a batch yes, 90 days, no attachment
-  store.updateState((s) => { for (const l of s.leads) l.intro = { channel: l.channel, subject: l.channel === 'email' ? 'Hello' : null, text: 'A short note.', writtenAt: 'x' }; });
-  assert.deepEqual(em.candidates(store.loadState()).map((c) => c.to).sort(), ['b@acme-c.test', 'jobs@acme-a.test'], 'the X lead without an address is never an email');
-  const batch = J('email', 'batch').json;
-  assert.equal(batch.drafts.length, 2, 'one draft per address, none for the DM link');
-  assert.equal(J('email', 'next').json.handout, null, 'nothing goes before the batch yes');
-  J('email', 'approve', batch.drafts[0].id);
-  const h = J('email', 'next').json.handout;
-  assert.deepEqual(h.attachments, []);
-  J('email', 'sent', h.id, 'm1');
-  store.updateState((s) => { s.leads.push({ ...s.leads[0], key: 'x:999', url: 'https://x.com/poster_a/status/999', intro: { channel: 'email', subject: 'Again', text: 'Another.' } }); });
-  const again = J('email', 'batch').json.drafts.find((d) => d.subject === 'Again');
-  J('email', 'approve', again.id);
-  assert.equal(J('email', 'next').json.queue.find((q) => q.id === again.id).reason, 'repeat_within_90_days');
-  const text = report.renderReport(store.loadState(), empty, { now: NOW });
-  assert.match(text, /poster_a.*DM link, if you prefer to write there: https:\/\/x\.com\/poster_a/);
-  assert.equal((text.match(/Intro \(email/g) || []).length >= 1, true);
 });

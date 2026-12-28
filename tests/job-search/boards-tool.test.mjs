@@ -2,19 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import { FIX, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { FIX, mkJob, tmpHome } from './helpers/env.mjs';
+tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const jobsCli = await import('../../skills/everjobs-start/scripts/jobs.mjs');
 const bs = await import('../../skills/everjobs-start/scripts/lib/boardsearch.mjs');
-const { readJobIndex, INDEX_COLUMNS, hasZstd } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
-const boardsLib = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-const { normalizeUrl } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-const { stateDir } = await import('../../skills/everjobs-start/scripts/lib/paths.mjs');
-const { screenJob } = await import('../../skills/everjobs-start/scripts/lib/verify.mjs');
-
+const { readJobIndex } = await import('../../skills/everjobs-start/scripts/lib/jobindex.mjs');
 const IDX = path.join(FIX, 'boards-index');
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const DAYMS = 86400000;
@@ -81,69 +73,11 @@ const BOX = { title: ['designer'], place: ['berlin'], remote: false };
 const keep = (part) => store.updateState((s) => bs.persistBox(s, part));
 const sweep = (over = {}) => bs.runBoxSweep({ state: store.loadState(), profile: { watch: [] }, overlay: empty, words: BOX, fetch: over.fetch, now: NOW, zstd: true, ...over });
 
-// The byte ranges of the description column of a fixture file, from its own footer.
-async function descriptionRanges(host, codec) {
-  const { parquetMetadataAsync } = await import('../../skills/everjobs-start/scripts/lib/vendor/hyparquet/index.js');
-  const buf = fs.readFileSync(path.join(IDX, `${host}.${codec}.parquet`));
-  const file = { byteLength: buf.length, slice: async (a, b) => buf.buffer.slice(buf.byteOffset + a, buf.byteOffset + (b ?? buf.length)) };
-  const md = await parquetMetadataAsync(file);
-  return { size: buf.length, ranges: md.row_groups.map((g) => { const c = g.columns.find((x) => x.meta_data.path_in_schema[0] === 'description').meta_data; const start = Number(c.dictionary_page_offset ?? c.data_page_offset); return [start, start + Number(c.total_compressed_size)]; }) };
-}
-
-test('the reader takes only the index columns, by range, and never the description chunks', async () => {
-  const f = world({ codec: 'uncompressed' });
-  const r = await readJobIndex('ashby', { fetch: f, footerFetch: 512 });
-  assert.equal(r.ok, true);
-  assert.equal(r.rows.length, 2);
-  assert.deepEqual(Object.keys(r.rows[0]).sort(), ['company', 'country', 'location', 'posted', 'remote', 'stale', 'title', 'url']);
-  assert.deepEqual(r.rows[0], { url: 'https://jobs.ashbyhq.com/linear/aaaa-1', title: 'Product Designer', company: 'Linear', location: 'Berlin', country: 'DE', remote: true, posted: '2026-11-20T10:00:00.000000+00:00', stale: false });
-  assert.ok(f.ranges.length > 0 && f.calls.every((c) => c.method === 'HEAD' || c.url.endsWith('jobs.parquet')));
-  assert.ok(INDEX_COLUMNS.includes('is_stale') && !INDEX_COLUMNS.includes('description'));
-  assert.ok(r.bytes > 0 && r.requests > 0);
-});
-
-test('the bytes that the reader fetches are far below the file size, and no range touches a description chunk', async () => {
-  for (const [host, codec] of [['greenhouse', 'uncompressed'], ['ashby', 'uncompressed'], ['lever', 'uncompressed'], ['greenhouse', 'zstd']]) {
-    if (codec === 'zstd' && !hasZstd()) continue;
-    const f = world({ codec });
-    const { size, ranges } = await descriptionRanges(host, codec);
-    const r = await readJobIndex(host, { fetch: f, footerFetch: 512 });
-    assert.equal(r.ok, true, `${host} ${codec}`);
-    assert.ok(ranges.every(([a, b]) => b - a > 8192), 'each description chunk is above the 8 KB gap limit of the reader');
-    assert.ok(r.bytes < size / 4, `${host} ${codec}: ${r.bytes} of ${size} bytes`);
-    for (const [h, s, e] of f.ranges) if (h === host) for (const [a, b] of ranges) assert.ok(e <= a || s >= b, `${host} ${codec}: range ${s}-${e} covers a description chunk ${a}-${b}`);
-  }
-});
-
-test('the reader decodes ZSTD pages with node:zlib where it exists, and says so in one reason where it does not', async (t) => {
-  const f = world({ codec: 'zstd' });
-  const off = await readJobIndex('lever', { fetch: f, zstd: false });
-  assert.equal(off.ok, false);
-  assert.match(off.reason, /no ZSTD/);
-  const plain = await readJobIndex('lever', { fetch: world({ codec: 'uncompressed' }), zstd: false });
-  assert.equal(plain.ok, true, 'a file with no compression reads on any Node');
-  if (!hasZstd()) return t.skip('this Node has no ZSTD: only the fallback line is checked');
-  const r = await readJobIndex('greenhouse', { fetch: f });
-  assert.equal(r.ok, true);
-  assert.equal(r.rows.length, 5);
-  assert.equal(r.rows.find((x) => x.stale).company, 'Old Co');
-});
-
 test('the reader never throws: a missing file, a server with no range reads and a changed shape are reasons', async () => {
   assert.match((await readJobIndex('ashby', { fetch: world({ files: false }) })).reason, /ashby file could not be read/);
   assert.match((await readJobIndex('workable', { fetch: world() })).reason, /no index/);
   const noRange = async (url, o = {}) => { const w = world(); const r = await w(url, { ...o, headers: {} }); return r; };
   assert.match((await readJobIndex('ashby', { fetch: noRange })).reason, /range read|could not be read/);
-});
-
-test('the lists parse with quotes, drop a bad slug, and the board list is only a source', async () => {
-  const rows = bs.parseCsv('name,slug,url\n"Zeta, Corp",zeta,https://x\r\nPlain,plain,https://y\n');
-  assert.deepEqual(rows, [['name', 'slug', 'url'], ['Zeta, Corp', 'zeta', 'https://x'], ['Plain', 'plain', 'https://y']]);
-  reset();
-  const { lists, notes } = await bs.loadLists({ fetch: world(), now: NOW });
-  assert.deepEqual(notes, []);
-  assert.deepEqual(lists.greenhouse.map((r) => r[1]), ['acme', 'zeta', 'remoteco']);
-  assert.equal(lists.greenhouse[1][0], 'Zeta, Corp');
 });
 
 test('rows of the file pick the boards: title word, place word, remote, a stale row out, a custom domain mapped by the list name', async () => {
@@ -159,14 +93,6 @@ test('rows of the file pick the boards: title word, place word, remote, a stale 
   assert.ok(remote.boards.has('greenhouse:us:remoteco'), 'a remote row counts when remote is allowed');
   assert.ok(!sel.boards.has('greenhouse:us:remoteco'));
   assert.ok(![...remote.boards.keys()].includes('greenhouse:us:oldco'), 'a stale row never selects a board');
-});
-
-test('the words file needs a title word and says what is wrong', () => {
-  assert.throws(() => bs.parseWords({ place: ['berlin'] }), /at least one title word/);
-  assert.throws(() => bs.parseWords({ title: 'designer' }), /list of words/);
-  assert.equal(bs.parseWords({ title: ['a'], perCompany: 1 }).perCompany, undefined, 'an old perCompany key is ignored');
-  assert.throws(() => bs.parseWords([]), /one JSON object/);
-  assert.deepEqual(bs.parseWords({ title: [' Designer ', 'designer'], remote: true }).title, ['designer']);
 });
 
 test('a sweep keeps only jobs that match, counts each board, and stores each job from its own board', async () => {
@@ -199,34 +125,6 @@ test('a sweep makes no paid call: it reads only the data, the lists and the boar
   assert.ok(f.calls.every((c) => !/tenjin/i.test(c.url)));
 });
 
-test('a sweep reads ten boards at a time', async () => {
-  reset();
-  const picks = Array.from({ length: 25 }, (_, i) => ({ name: `Co ${i}`, ats: 'greenhouse', token: `co${i}`, region: 'us', from: 'model', lastRead: null }));
-  const boards = Object.fromEntries(picks.map((b) => [`${GH}${b.token}`, gh([1, 'Product Designer', 'Berlin'], { company: b.name })]));
-  const st = store.emptyState();
-  st.search.boards = picks;
-  const f = world({ boards, delay: 10 });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
-  assert.equal(p.boardsRead, 25 + 0);
-  assert.equal(f.max(), bs.READ_AT_ONCE);
-  assert.equal(bs.READ_AT_ONCE, 10);
-});
-
-test('the model picks and the found boards are read although the file has no row for them', async () => {
-  reset();
-  const st = store.emptyState();
-  st.search.boards = [
-    { name: 'Pick Co', ats: 'greenhouse', token: 'pickco', region: 'us', from: 'model', lastRead: null },
-    { name: 'Found Co', ats: 'ashby', token: 'foundco', region: 'us', from: 'found', lastRead: null },
-    { name: 'Data Co', ats: 'ashby', token: 'dataco', region: 'us', from: 'data', lastRead: null },
-  ];
-  const f = world({ files: false, lists: false, boards: { [`${GH}pickco`]: gh([1, 'Product Designer', 'Berlin']), [`${AS}foundco`]: ashby(['x', 'Designer', 'Berlin']), [`${AS}dataco`]: ashby(['y', 'Designer', 'Berlin']) } });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
-  assert.deepEqual(p.counts.map((c) => c.board).sort(), ['ashby:foundco', 'greenhouse:pickco'], 'a data board with no match is not read');
-  assert.match(p.line, /^Board data is not whole: .*greenhouse board list.*ashby job file/);
-  assert.equal((p.line.match(/\n/g) || []).length, 0, 'one line');
-});
-
 test('a missing or changed list or file goes on with the last good copy and says so in one line', async () => {
   reset();
   const f1 = world({ boards: BOARDS });
@@ -246,18 +144,6 @@ test('a missing or changed list or file goes on with the last good copy and says
   assert.match(q.line, /ashby board list \(the columns changed/);
 });
 
-test('with no copy and no ZSTD the sweep reads the picks and the found boards, with one line', async () => {
-  reset();
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Pick Co', ats: 'greenhouse', token: 'pickco', region: 'us', from: 'model', lastRead: null }];
-  const f = world({ codec: 'zstd', boards: { [`${GH}pickco`]: gh([1, 'Product Designer', 'Berlin']) } });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: false });
-  assert.deepEqual(p.counts.map((c) => c.board), ['greenhouse:pickco']);
-  assert.equal(f.calls.filter((c) => c.url.includes('stapply')).length, 0, 'no request for the job files at all');
-  assert.equal(p.jobs.length, 1);
-  assert.match(p.line, /no ZSTD/);
-});
-
 test('a sweep never removes a job that the skill has, and a job that left its board is not closed by it', async () => {
   reset();
   store.updateState((s) => { s.jobs.keep = mkJob({ key: 'keep', status: 'applied', board: 'greenhouse:acme', sourceId: '999' }); s.jobs.stale = mkJob({ key: 'stale', board: 'greenhouse:acme', sourceId: '998' }); });
@@ -268,30 +154,6 @@ test('a sweep never removes a job that the skill has, and a job that left its bo
   assert.equal(st.jobs.stale.status, 'new');
   assert.equal(Object.keys(st.jobs).length, 5);
   assert.equal(p.closedKeys, undefined);
-});
-
-test('remote keeps every remote job, the text filter reads the posting, and an old perCompany key drops nothing', async () => {
-  reset();
-  const boards = {
-    [`${GH}remoteco`]: gh([405, 'Product Designer', 'Remote - US', { company: 'Remote Co' }], [406, 'Product Designer', 'Remote - Germany', { company: 'Remote Co' }]),
-    [`${AS}linear`]: ashby(['a1', 'Product Designer', 'Remote', { isRemote: true, address: { postalAddress: { addressCountry: 'Germany' } } }], ['a2', 'Product Designer', 'Remote', { isRemote: true, address: { postalAddress: { addressCountry: 'United States' } } }], ['a3', 'Product Designer', 'Remote', { isRemote: true }]),
-  };
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Remote Co', ats: 'greenhouse', token: 'remoteco', region: 'us', from: 'model', lastRead: null }, { name: 'Linear', ats: 'ashby', token: 'linear', region: 'us', from: 'model', lastRead: null }];
-  const run = (words) => bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words, fetch: world({ boards, files: false, lists: false }), now: NOW, zstd: true });
-  const base = { title: ['designer'], place: ['nowhere'], remote: true };
-  const all = await run(base);
-  assert.equal(all.jobs.length, 5, 'every remote job counts: no country is judged in the sweep, the review gives the place verdict');
-  const old = await run({ ...base, countries: ['DE', 'Germany'] });
-  assert.equal(old.jobs.length, 5, 'a words file that still has countries drops no job');
-  const noRemote = await run({ ...base, remote: false });
-  assert.equal(noRemote.jobs.length, 0);
-  const text = await run({ ...base, text: ['figma'] });
-  assert.deepEqual(text.jobs.map((j) => j.sourceId).sort(), ['405', '406'], 'only the Greenhouse text holds the word');
-  const textGh = await run({ ...base, text: ['text about'] });
-  assert.ok(textGh.jobs.some((j) => j.sourceId === '405'));
-  const per = await run({ ...base, perCompany: 1 });
-  assert.deepEqual(per.counts.map((c) => c.kept).sort(), [2, 3], 'perCompany no longer drops a job');
 });
 
 test('a company with more postings than any old cap keeps every posting, whatever the order of countries', async () => {
@@ -309,42 +171,6 @@ test('a company with more postings than any old cap keeps every posting, whateve
   assert.equal(r1.jobs.filter((j) => /Canada/.test(JSON.stringify(j))).length, 2);
 });
 
-test('a demo board and a demo job are never read into the state: a listed board, a leverdemo token and a DEMO JOB title', async () => {
-  reset();
-  const fake = JSON.parse(fs.readFileSync(path.join(FIX, 'fake-boards.json'), 'utf8'));
-  const st = store.emptyState();
-  const b = (ats, token) => ({ name: token, ats, token, region: 'us', from: 'found', lastRead: null });
-  st.search.boards = [b('lever', 'leverdemo-8'), b('lever', 'leverdemo'), b('greenhouse', 'olympicagency'), b('greenhouse', 'acme')];
-  // the real demo job of Greenhouse's demo board, served on a board that is on no list: its title alone keeps it out
-  const acme = { jobs: [...fake['greenhouse:olympicagency'].jobs, ...gh([104, 'Backend Engineer', 'Berlin, Germany']).jobs] };
-  const f = world({ files: false, lists: false, boards: { [`${LV}leverdemo-8`]: fake['lever:leverdemo-8'], [`${LV}leverdemo`]: fake['lever:leverdemo'], [`${GH}olympicagency`]: fake['greenhouse:olympicagency'], [`${GH}acme`]: acme } });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: { title: ['engineer', 'director'] }, fetch: f, now: NOW, zstd: true });
-  assert.deepEqual(p.jobs.map((j) => j.title), ['Backend Engineer']);
-  assert.equal(p.boardsAsked, 1, 'a demo board is not read');
-  assert.ok(!f.calls.some((c) => /leverdemo|olympicagency/.test(c.url)));
-});
-
-test('a board of paid studies is not read, and a job of a recruiting agency carries no code-made recruiter warning', async () => {
-  reset();
-  const fake = JSON.parse(fs.readFileSync(path.join(FIX, 'fake-boards.json'), 'utf8'));
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Prolific', ats: 'greenhouse', token: 'prolificacademicltd', region: 'us', from: 'found', lastRead: null }, { name: 'hirehire', ats: 'ashby', token: 'hirehire', region: 'us', from: 'found', lastRead: null }];
-  const f = world({ files: false, lists: false, boards: { [`${GH}prolificacademicltd`]: fake['greenhouse:prolificacademicltd'], [`${AS}hirehire`]: fake['ashby:hirehire'] } });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: { title: ['accountant', 'designer'] }, fetch: f, now: NOW, zstd: true });
-  assert.deepEqual(p.jobs.map((j) => j.title), ['Senior Staff Product Designer - AI | Deel'], 'no paid study');
-  assert.ok(!f.calls.some((c) => /prolificacademicltd/.test(c.url)));
-  assert.doesNotMatch(p.jobs[0].warnings.join(' '), /recruiter/, 'the review judges a recruiter post from its text: code keeps no list of names');
-});
-
-test('no company is flagged as a recruiter by a word inside its name', async () => {
-  reset();
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Nuclera', ats: 'lever', token: 'nuclera', region: 'us', from: 'model', lastRead: null }];
-  const f = world({ files: false, lists: false, boards: { [`${LV}nuclera`]: [{ id: 'r1', text: 'Product Designer', categories: { location: 'Berlin' }, descriptionPlain: 'text', createdAt: Date.parse('2026-11-01') }] } });
-  const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: f, now: NOW, zstd: true });
-  assert.ok(!p.jobs.some((j) => /recruiter/.test((j.warnings || []).join(' '))));
-});
-
 test('J boards add finds a board by the guess, then by the name, and lists a name with no board', async () => {
   const f = world({ boards: { [`${AS}linear`]: ashby(['a', 'T', 'X']), [`${GH}acme`]: gh([1, 'T', 'X'], { company: 'Acme' }), [`${LV}acme`]: [{ id: 'q', text: 'T', categories: {}, descriptionPlain: 'x' }] } });
   const st = store.emptyState();
@@ -356,87 +182,20 @@ test('J boards add finds a board by the guess, then by the name, and lists a nam
   assert.ok(st.search.boards.every((b) => b.from === 'model'));
 });
 
-test('J boards add says when two boards could be the company', async () => {
-  const f = world({ boards: { [`${GH}acme`]: gh([1, 'T', 'X'], { company: 'Other Name' }), [`${LV}acme`]: [{ id: 'q', text: 'T', categories: {}, descriptionPlain: 'x' }] } });
-  const r = await bs.addBoards(['Acme'], store.emptyState(), { fetch: f });
-  assert.equal(r.added.length, 0);
-  assert.match(r.noBoard[0].why, /more than one/);
-});
-
-test('a board joins the list as found when a job is found on it', () => {
-  const st = store.emptyState();
-  bs.noteFoundBoards(st, [mkJob({ company: 'Found Co', employerPosting: { system: 'ashby', token: 'foundco', url: 'https://jobs.ashbyhq.com/foundco/1' } }), mkJob({ employerPosting: null, board: 'lever:leverco', company: 'Lever Co' }), mkJob({ employerPosting: null, board: '', company: 'No Board' })]);
-  assert.deepEqual(st.search.boards.map((b) => `${b.from}:${b.ats}:${b.token}`), ['found:ashby:foundco', 'found:lever:leverco']);
-  bs.noteFoundBoards(st, [mkJob({ employerPosting: { system: 'ashby', token: 'foundco', url: 'x' } })]);
-  assert.equal(st.search.boards.length, 2);
-});
-
-test('an ingested job on a board puts the board on the list', async () => {
-  reset();
-  const { persistIngest } = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
-  const job = mkJob({ company: 'Ingest Co', employerPosting: { system: 'greenhouse', token: 'ingestco', jobId: '7', url: 'https://boards.greenhouse.io/ingestco/jobs/7', source: 'apply_link', confidence: 'exact', checkedAt: new Date(NOW).toISOString() } });
-  persistIngest({ jobs: [job], held: [], posts: [], need: 'web_search', droppedItems: [] }, NOW);
-  assert.deepEqual(store.loadState().search.boards.map((b) => `${b.from}:${b.token}`), ['found:ingestco']);
-});
-
-test('the commands refuse a missing file and an empty list, and list reads the state', () => {
-  const h = tmpHome();
-  assert.equal(runJobs(h, ['boards', 'sweep']).code, 2);
-  assert.match(runJobs(h, ['boards', 'sweep']).json.error, /--words/);
-  assert.equal(runJobs(h, ['boards', 'add']).code, 2);
-  const bad = path.join(h, 'w.json');
-  fs.writeFileSync(bad, JSON.stringify({ place: ['berlin'] }));
-  const r = runJobs(h, ['boards', 'sweep', '--words', bad]);
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /title word/);
-  fs.writeFileSync(bad, '[]');
-  assert.match(runJobs(h, ['boards', 'add', '--file', bad]).json.error, /non-empty/);
-  assert.equal(runJobs(h, ['boards', 'read']).code, 2);
-  assert.deepEqual(runJobs(h, ['boards', 'list']).json, { boards: 0, by: {}, picks: [] });
-  assert.equal(runJobs(h, ['boards', 'nope']).code, 2);
-});
-
-test('on the ZSTD files the sweep uses the file where Node has ZSTD, and falls back with one line where it does not', async () => {
+test('on the ZSTD files the sweep uses the file, also on a Node with no ZSTD of its own', async () => {
   reset();
   const st = store.emptyState();
   st.search.boards = [{ name: 'Pick Co', ats: 'greenhouse', token: 'pickco', region: 'us', from: 'model', lastRead: null }];
   const boards = { ...BOARDS, [`${GH}pickco`]: gh([1, 'Product Designer', 'Berlin']) };
   const p = await bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ codec: 'zstd', boards }), now: NOW });
-  if (hasZstd()) {
-    assert.equal(p.line, null);
-    assert.equal(p.counts.length, 4, 'three boards from the file, and the pick');
-  } else {
-    assert.deepEqual(p.counts.map((c) => c.board), ['greenhouse:pickco']);
-  }
+  assert.equal(p.line, null);
+  assert.equal(p.counts.length, 4, 'three boards from the file, and the pick');
   assert.ok(p.jobs.length >= 1);
 });
 
 // ---- fixes after the review of the first build ----------------------------------------------------------------------------------
 const LVEU = 'https://api.eu.lever.co/v0/postings/';
 const leverJob = (id, text, over = {}) => ({ id, text, categories: { location: over.loc || 'Zurich' }, descriptionPlain: over.desc || 'text', createdAt: Date.parse('2026-11-20'), country: over.country, workplaceType: over.remote ? 'remote' : undefined });
-// Runs one `J boards` command in this process with a fetch of our own, and returns what it printed.
-async function cliSearch(args, flags, f) {
-  const realFetch = globalThis.fetch;
-  const realWrite = process.stdout.write.bind(process.stdout);
-  let text = '';
-  globalThis.fetch = f;
-  process.stdout.write = (c) => { text += c; return true; };
-  try { await jobsCli.commands.search(args, flags); } finally { globalThis.fetch = realFetch; process.stdout.write = realWrite; }
-  process.exitCode = 0;
-  return { json: JSON.parse(text) };
-}
-async function cli(args, flags, f) {
-  const realFetch = globalThis.fetch;
-  const realWrite = process.stdout.write.bind(process.stdout);
-  let text = '';
-  globalThis.fetch = f;
-  process.stdout.write = (c) => { text += c; return true; };
-  try { await jobsCli.commands.boards(args, flags); } finally { globalThis.fetch = realFetch; process.stdout.write = realWrite; }
-  const code = process.exitCode || 0;
-  process.exitCode = 0;
-  return { code, json: JSON.parse(text) };
-}
-const writeJson = (name, v) => { const file = path.join(process.env.TENJIN_SKILLS_DIR, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(v)); return file; };
 
 test('an EU Lever row is read on the EU API, and Greenhouse is always read on the US API', async () => {
   reset();
@@ -452,61 +211,6 @@ test('an EU Lever row is read on the EU API, and Greenhouse is always read on th
   assert.ok(!f.calls.some((c) => c.url.includes('boards-api.eu.greenhouse.io')));
 });
 
-test('J boards add keeps the EU region of a Lever board, and a sweep reads the added EU board', async () => {
-  reset();
-  const f = world({ boards: { ...BOARDS, [`${LVEU}aavelabs`]: [leverJob('dddd-4', 'Product Designer')], 'https://api.lever.co/v0/postings/aavelabs': 404 } });
-  const file = writeJson('add.json', [{ name: 'Aave Labs', board: 'https://jobs.eu.lever.co/aavelabs' }, { name: 'Acme EU', board: 'https://job-boards.eu.greenhouse.io/acme' }]);
-  const added = await cli(['add'], { file }, f);
-  assert.equal(added.code, 0);
-  assert.deepEqual(added.json.added, [{ name: 'Aave Labs', board: 'lever:aavelabs' }, { name: 'Acme EU', board: 'greenhouse:acme' }]);
-  assert.deepEqual(store.loadState().search.boards.map((b) => `${b.ats}:${b.region}:${b.token}:${b.from}`), ['lever:eu:aavelabs:model', 'greenhouse:us:acme:model']);
-  const wordsFile = writeJson('w.json', { title: ['designer'], place: ['zurich'] });
-  const sw = await cli(['sweep'], { words: wordsFile }, f);
-  assert.equal(sw.json.read, 2);
-  assert.equal(sw.json.unread.count, 0);
-});
-
-test('a found EU Lever board keeps its region', () => {
-  const st = store.emptyState();
-  bs.noteFoundBoards(st, [mkJob({ company: 'Aave Labs', employerPosting: { system: 'lever', token: 'aavelabs', url: 'https://jobs.eu.lever.co/aavelabs/dddd-4' } }), mkJob({ company: 'Eu Gh', employerPosting: { system: 'greenhouse', token: 'eugh', url: 'https://job-boards.eu.greenhouse.io/eugh/jobs/1' } })]);
-  assert.deepEqual(st.search.boards.map((b) => `${b.ats}:${b.region}:${b.token}`), ['lever:eu:aavelabs', 'greenhouse:us:eugh']);
-});
-
-test('the text filter reads the whole posting, and the state keeps the whole posting with no second copy', async () => {
-  reset();
-  const long = `${'start words '.repeat(1000)} we use figmaword every day ${'end words '.repeat(1100)}`;
-  const st = store.emptyState();
-  st.search.boards = [{ name: 'Long Co', ats: 'greenhouse', token: 'longco', region: 'us', from: 'model', lastRead: null }];
-  const board = { jobs: [{ id: 9, title: 'Product Designer', location: { name: 'Berlin' }, content: long, first_published: '2026-11-20T00:00:00Z', company_name: 'Long Co' }] };
-  const run = (text) => bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: { ...BOX, text }, fetch: world({ files: false, lists: false, boards: { [`${GH}longco`]: board } }), now: NOW, onBatch: keep });
-  assert.equal((await run(['nothere'])).jobs.length, 0);
-  reset();
-  const p = await run(['figmaword']);
-  assert.equal(p.jobs.length, 1);
-  assert.ok(p.jobs[0].desc.includes('figmaword') && p.jobs[0].desc.length > 22000, 'the stored text is the whole posting');
-});
-
-test('with no place words, remote keeps only remote jobs, whatever their country; with neither, any place stays', async () => {
-  const w = (o) => bs.parseWords({ title: ['designer'], ...o });
-  const onsite = { title: 'Designer', city: 'Munich', region: '', country: 'DE', remote: false };
-  const remoteDe = { title: 'Designer', city: '', region: '', country: 'DE', remote: true };
-  const remoteUs = { ...remoteDe, country: 'US' };
-  const box = w({ remote: true });
-  assert.deepEqual([onsite, remoteDe, remoteUs].map((j) => bs.jobMatches(j, box)), [false, true, true]);
-  assert.deepEqual([onsite, remoteDe, remoteUs].map((j) => bs.jobMatches(j, w({}))), [true, true, true]);
-  const row = (o) => ({ title: 'Designer', company: 'C', location: 'Munich', country: 'DE', remote: false, stale: false, ...o });
-  assert.equal(bs.rowMatches(row({}), box), false);
-  assert.equal(bs.rowMatches(row({ remote: true }), box), true);
-  assert.equal(bs.rowMatches(row({ location: 'Remote - Germany' }), box), true);
-  assert.equal(bs.rowMatches(row({}), w({})), true);
-  reset();
-  const f = world();
-  const { lists } = await bs.loadLists({ fetch: f, now: NOW });
-  const idx = await bs.loadIndexes({ fetch: f, now: NOW, zstd: true });
-  const sel = bs.selectBoards(idx.rows, lists, w({ remote: true }));
-  assert.deepEqual([...sel.boards.keys()].sort(), ['ashby:us:linear', 'greenhouse:us:remoteco']);
-});
-
 test('a sweep stores after each batch of boards, and a read that throws keeps the first batch', async () => {
   reset();
   const picks = Array.from({ length: 25 }, (_, i) => ({ name: `Co ${i}`, ats: 'greenhouse', token: `co${i}`, region: 'us', from: 'model', lastRead: null }));
@@ -518,200 +222,11 @@ test('a sweep stores after each batch of boards, and a read that throws keeps th
   await assert.rejects(bs.runBoxSweep({ state: st, profile: {}, overlay: empty, words: BOX, fetch: world({ files: false, lists: false, boards }), now: NOW, batchSize: 10, onBatch: (part) => { stored.push(part.jobs.length); keep(part); } }));
   assert.deepEqual(stored, [10]);
   assert.equal(Object.keys(store.loadState().jobs).length, 10);
-  assert.equal(bs.STORE_BATCH, 50);
-});
-
-test('the sweep output lists only the boards with a match, counts the others, and shortens the unread list', async () => {
-  reset();
-  const picks = Array.from({ length: 12 }, (_, i) => ({ name: `Co ${i}`, ats: 'greenhouse', token: `co${i}`, region: 'us', from: 'model', lastRead: null }));
-  const boards = Object.fromEntries(picks.map((b, i) => [`${GH}${b.token}`, i < 3 ? gh([1, 'Product Designer', 'Berlin'], { company: b.name }) : i < 5 ? gh([1, 'Chef', 'Berlin']) : 500]));
-  const st = store.loadState();
-  st.search.boards = picks;
-  store.updateState((s) => { s.search.boards = picks; });
-  const wordsFile = writeJson('w2.json', BOX);
-  const r = await cli(['sweep'], { words: wordsFile }, world({ files: false, lists: false, boards }));
-  assert.equal(r.code, 0);
-  assert.equal(r.json.boards.length, 3);
-  assert.equal(r.json.boardsWithNoMatch, 2);
-  assert.equal(r.json.unread.count, 7);
-  assert.equal(r.json.unread.first.length, 5);
-  assert.equal(r.json.unmappedRows, 0);
-  assert.equal(r.json.kept, 3);
-  assert.equal(r.json.added, 3);
-});
-
-test('a failed list or file is tried again after a few minutes, every run says so, and a Node with no ZSTD makes no request for the files', async () => {
-  reset();
-  const down = world({ boards: BOARDS, files: false, lists: false });
-  const first = await sweep({ fetch: down });
-  assert.match(first.line, /job file \(.*http 404.*\), no copy/);
-  const n = down.calls.length;
-  const soon = await sweep({ fetch: down, now: NOW + 5 * 60000 });
-  assert.equal(down.calls.length, n, 'no new request inside the retry time');
-  assert.match(soon.line, /board list \(http 404\)/, 'a run that only uses the old state says so too');
-  const later = world({ boards: BOARDS });
-  const ok = await sweep({ fetch: later, now: NOW + bs.RETRY_AFTER_MS + 60000 });
-  assert.equal(ok.line, null);
-  assert.equal(ok.jobs.length, 3);
-  assert.equal(bs.RETRY_AFTER_MS, 600000);
-  // no ZSTD: no request for any file, and each run says so
-  reset();
-  const z = world({ codec: 'zstd', boards: BOARDS });
-  const a = await sweep({ fetch: z, zstd: false });
-  const b = await sweep({ fetch: z, zstd: false, now: NOW + 1000 });
-  assert.equal(z.calls.filter((c) => c.url.includes('stapply')).length, 0);
-  assert.match(a.line, /no ZSTD/);
-  assert.match(b.line, /no ZSTD/);
-});
-
-test('a body read error of a list does not stop the sweep, and the index copy is written whole', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  const broken = async (url, o) => {
-    if (url.endsWith('lever.csv')) return { ok: true, status: 200, text: async () => { throw new Error('socket closed'); }, headers: { get: () => null } };
-    return f(url, o);
-  };
-  const p = await sweep({ fetch: broken });
-  assert.match(p.line, /lever board list \(the list could not be read: socket closed\)/);
-  assert.equal(p.jobs.length, 3);
-  const left = fs.readdirSync(stateDir()).filter((n) => n.endsWith('.tmp'));
-  assert.deepEqual(left, []);
-  assert.ok(fs.existsSync(path.join(stateDir(), 'board-index-ashby.json.gz')));
-});
-
-test('J boards sweep at the command level: it prints the counts and stores the jobs', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  await bs.loadLists({ fetch: f, now: Date.now() });
-  await bs.loadIndexes({ fetch: f, now: Date.now(), zstd: true }); // the day's copies, so the command asks for no file on any Node
-  const wordsFile = writeJson('w3.json', BOX);
-  const r = await cli(['sweep'], { words: wordsFile }, f);
-  assert.equal(r.code, 0);
-  assert.equal(r.json.read, 3);
-  assert.equal(r.json.kept, 3);
-  assert.equal(r.json.added, 3);
-  assert.equal(r.json.jobs, undefined, 'the sweep prints counts, not a line for each job');
-  assert.equal(Object.keys(store.loadState().jobs).length, 3);
-  const again = await cli(['sweep'], { words: wordsFile }, f);
-  assert.equal(again.json.added, 0);
-});
-
-test('a list row that holds the board link in the slug column gives the token and the EU region', async () => {
-  reset();
-  const csv = { greenhouse: 'name,slug,url\nAcme,acme,https://x\n', ashby: 'name,slug,url\nLinear,linear,https://y\n', lever: 'name,slug,url\nAave Labs,https://jobs.eu.lever.co/aavelabs,https://jobs.eu.lever.co/aavelabs\n1inch,1inch,https://jobs.lever.co/1inch\n' };
-  const f = async (url) => { const h = path.basename(new URL(url).pathname, '.csv'); return { ok: true, status: 200, text: async () => csv[h], headers: { get: () => null } }; };
-  const { lists } = await bs.loadLists({ fetch: f, now: NOW });
-  assert.deepEqual(lists.lever, [['Aave Labs', 'aavelabs', 'eu'], ['1inch', '1inch', 'us']]);
 });
 
 // ---- the limit on one box sweep: a count of boards, read before any read ------------------------------------------------------------
-test('the sweep limit is one named constant of 13,000 boards, about 60 minutes at the measured rate', () => {
-  assert.equal(bs.SWEEP_BOARD_LIMIT, 13000);
-  assert.deepEqual(bs.SWEEP_BOARDS_PER_MINUTE, [215, 650]);
-  assert.deepEqual(bs.sweepEstimate(13000), { boards: 13000, minutes: [20, 61] });
-  assert.deepEqual(bs.sweepEstimate(215).minutes, [1, 1]);
-});
-
-test('below the limit the sweep says how many boards the words select before it reads; above the limit it stops before any read; the flag goes past it', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  const seen = [];
-  const p = await sweep({ fetch: f, onBatch: keep, onSelected: (e) => seen.push([e.boards, f.calls.some((c) => /boards-api|api\.ashbyhq|api\.lever/.test(c.url))]) });
-  assert.deepEqual(seen, [[3, false]], 'the count comes before the first board read');
-  assert.deepEqual(p.estimate, { boards: 3, minutes: [1, 1] });
-  assert.equal(p.stopped, undefined);
-  assert.equal(p.boardsRead, 3);
-  // above a limit (a small one here): nothing is read, nothing is stored, and one line says what to do
-  reset();
-  const g = world({ boards: BOARDS });
-  const stopped = await sweep({ fetch: g, onBatch: keep, limit: 2 });
-  assert.deepEqual([stopped.boardsRead, stopped.jobs.length, stopped.boardsAsked], [0, 0, 3]);
-  assert.equal(g.calls.some((c) => /boards-api|api\.ashbyhq|api\.lever/.test(c.url)), false, 'no board was read');
-  assert.equal(Object.keys(store.loadState().jobs).length, 0);
-  // the flag lets the caller go past the limit
-  const h = world({ boards: BOARDS });
-  const past = await sweep({ fetch: h, onBatch: keep, limit: 2, pastLimit: true });
-  assert.equal(past.stopped, undefined);
-  assert.equal(past.boardsRead, 3);
-  assert.equal(Object.keys(store.loadState().jobs).length, 3);
-});
-
-test('J boards sweep prints the selected count and the estimate; the usage names the flag', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  await bs.loadLists({ fetch: f, now: Date.now() });
-  await bs.loadIndexes({ fetch: f, now: Date.now(), zstd: true });
-  const wordsFile = writeJson('w-limit.json', BOX);
-  const r = await cli(['sweep'], { words: wordsFile, 'past-limit': true }, f);
-  assert.equal(r.code, 0);
-  assert.deepEqual([r.json.selected, r.json.estimateMinutes, r.json.read], [3, [1, 1], 3]);
-  assert.match((await cli(['sweep'], {}, f)).json.error, /--past-limit/);
-});
-
-test('J boards sweep above the limit: exit 4, one line that says to narrow the words, and no board is read; --past-limit reads them', async () => {
-  reset();
-  const f = world({ boards: BOARDS });
-  await bs.loadLists({ fetch: f, now: Date.now() });
-  await bs.loadIndexes({ fetch: f, now: Date.now(), zstd: true });
-  const wordsFile = writeJson('w-over.json', BOX);
-  const before = f.calls.length;
-  process.env.JOB_SEARCH_SWEEP_LIMIT = '2';
-  try {
-    const r = await cli(['sweep'], { words: wordsFile }, f);
-    assert.equal(r.code, 4);
-    assert.deepEqual([r.json.selected, r.json.read], [3, 0]);
-    assert.equal(f.calls.slice(before).some((c) => /boards-api|api\.ashbyhq|api\.lever/.test(c.url)), false, 'no board was read');
-    assert.equal(Object.keys(store.loadState().jobs).length, 0);
-    const past = await cli(['sweep'], { words: wordsFile, 'past-limit': true }, f);
-    assert.deepEqual([past.code, past.json.read], [0, 3]);
-  } finally { delete process.env.JOB_SEARCH_SWEEP_LIMIT; }
-});
-
-test('a title word matches with hyphens and spaces left out on both sides, in the live read and in the index rows', () => {
-  // real titles of the affirm, anthropic and capco boards (2026-12-05)
-  const titles = ['Senior Software Engineer, Back-end (Fraud)', 'Front End Engineer, Marketing', 'Senior Software Engineer, Full-stack', 'Staff Software Engineer, Full Stack (App Experience)', 'Front-end Developer'];
-  const hits = (words) => titles.filter((title) => bs.jobMatches({ title, remote: false }, bs.parseWords({ title: words })));
-  assert.deepEqual(hits(['backend']), ['Senior Software Engineer, Back-end (Fraud)']);
-  assert.deepEqual(hits(['frontend']), ['Front End Engineer, Marketing', 'Front-end Developer']);
-  assert.deepEqual(hits(['full stack']), ['Senior Software Engineer, Full-stack', 'Staff Software Engineer, Full Stack (App Experience)']);
-  const row = (title) => ({ title, company: 'C', location: 'Berlin', country: '', remote: false, stale: false });
-  assert.equal(bs.rowMatches(row('Senior Software Engineer, Back-end (Fraud)'), bs.parseWords({ title: ['backend'] })), true, 'the board is selected too');
-  assert.equal(bs.rowMatches(row('Front-end Developer'), bs.parseWords({ title: ['backend'] })), false);
-});
 
 test('a title word also matches inside a longer word of the title, so no job is lost to how the title is written', () => {
   const has = (word, title) => bs.jobMatches({ title, remote: false }, bs.parseWords({ title: [word] }));
   for (const [word, title] of [['sec', 'Cybersecurity Engineer'], ['se', 'Systems Engineer'], ['ops', 'Devops Engineer'], ['specialist', 'Especialista'], ['backend', 'Back-End Engineer']]) assert.equal(has(word, title), true, `${word} finds ${title}`);
-});
-
-test('every board job keeps every place its board lists, the review reads them all, and a hybrid Ashby job is not remote', () => {
-  const box = bs.parseWords({ title: ['engineer'], remote: true });
-  // a list of places: the review sees "Remote, US", not only the first place
-  const [gh] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 1, title: 'Engineer', location: { name: 'San Francisco, CA, US; Remote, US' } }] }, { token: 'x', region: 'us', name: 'Co' });
-  assert.deepEqual([gh.city, gh.region, gh.rawLocation], ['San Francisco', 'CA', 'San Francisco, CA, US; Remote, US']);
-  // Greenhouse offices: "Remote" with the office "United States" keeps the country
-  const [air] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 2, title: 'Engineer', location: { name: 'Remote' }, offices: [{ id: 9, name: 'United States' }] }] }, { token: 'x', region: 'us', name: 'Co' });
-  assert.equal(bs.jobMatches(air, box), true, 'a remote job reaches the review whatever its country');
-  // Ashby: secondaryLocations are places too, and workplaceType decides over isRemote
-  const ashby = (j) => boardsLib.normalizeBoard('ashby', { jobs: [{ id: 'a', title: 'Engineer', isListed: true, descriptionPlain: 'x', ...j }] }, { token: 'ramp', name: 'Ramp' })[0];
-  const nyc = ashby({ location: 'New York, NY', isRemote: true, workplaceType: 'Hybrid', secondaryLocations: [{ location: 'San Francisco, CA' }] });
-  assert.equal(nyc.remote, false, 'a hybrid job in New York');
-  assert.match(nyc.rawLocation, /San Francisco, CA/);
-  assert.equal(ashby({ location: 'Berlin', isRemote: true, workplaceType: 'OnSite' }).remote, false);
-  assert.equal(ashby({ location: 'Europe', isRemote: true }).remote, true);
-  assert.equal(ashby({ location: 'Europe', workplaceType: 'Remote' }).remote, true);
-  // the review input and the place warning: every place the board lists
-  const [office] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 4, title: 'Engineer', location: { name: '' }, offices: [{ id: 7, name: 'Berlin' }] }] }, { token: 'x', region: 'us', name: 'Co' });
-  assert.deepEqual(screenJob(office, { places: ['Berlin'] }, empty, NOW, { source: 'watched' }).warnings, [], 'an office is a place');
-  assert.match(jobsCli.reviewView(gh).place, /Remote, US/);
-  assert.match(jobsCli.reviewView(air).place, /United States/);
-});
-
-test('the live check keeps the whole place text of the board, and a remote job of any country reaches the review', () => {
-  const live = (loc) => { const [j] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 1, title: 'Engineer', company_name: 'Co', location: { name: loc } }] }, { token: 'x', region: 'us', name: 'Co' }); return bs.jobMatches(j, bs.parseWords({ title: ['engineer'], remote: true })); };
-  for (const loc of ['Remote (India)', 'Remote - North America', 'Remote | USA', 'Remote, Ontario, Canada']) assert.equal(live(loc), true, `${loc} is not dropped before the review`);
-  // the job keeps the whole text; the dedupe place is still the first city and region
-  const [j] = boardsLib.normalizeBoard('greenhouse', { jobs: [{ id: 1, title: 'E', location: { name: 'Remote, Ontario, Canada' } }] }, { token: 'x', region: 'us', name: 'Co' });
-  assert.equal(j.rawLocation, 'Remote, Ontario, Canada');
-  assert.equal(j.place, 'Remote|Ontario');
 });

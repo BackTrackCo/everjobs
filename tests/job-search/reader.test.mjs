@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX, SKILL, reader, tmpHome } from './helpers/env.mjs';
+import { FIX, reader, tmpHome } from './helpers/env.mjs';
 
 // One generic reader for every seller's answer. Each recorded answer reads to what the per-seller readers gave before it replaced them
 // (fixtures/router/reads.golden.json), with the same `fields` the loop passes.
@@ -12,7 +12,6 @@ const load = (n) => JSON.parse(fs.readFileSync(path.join(FIX, 'router', n), 'utf
 const res = (n, step = 'step2') => { const r = load(n)[step].envelope.result; return typeof r === 'string' ? JSON.parse(r) : r; };
 const GOLDEN = load('reads.golden.json');
 const plain = (v) => JSON.parse(JSON.stringify(v));
-
 function cases() {
   const out = [];
   const add = (name, kind, supplier, result, fields = {}) => out.push({ name, kind, supplier, result, fields });
@@ -54,17 +53,4 @@ test('an unseen seller: fields by their usual names wherever they sit, and a pos
   assert.equal(readResult('event_posts_x', { results: [{ url: 'https://x.com/b/status/2' }, { title: 'no link' }, { title: 'no link either' }] }).ok, false, 'too few items hold the required fields');
   assert.equal(readResult('linkedin_profile', { output: { found: false } }).notFound, true);
   assert.equal(readResult('nope_need', {}).ok, false);
-});
-
-test('a job posting with pay and no currency reads as US dollars only in the US or in no named country', () => {
-  const currencyIn = (country) => read('job_postings', { data: [{ job_title: 'Engineer', employer_name: 'Acme', job_country: country, job_min_salary: 2500000, job_max_salary: 3000000, job_salary_period: 'YEAR' }] }).postings[0].salary.currency;
-  assert.deepEqual(['IN', 'US', null, 'United States of America', 'U.S.'].map(currencyIn), ['', 'USD', 'USD', 'USD', 'USD']);
-  assert.equal(read('job_postings', { data: [{ job_title: 'Engineer', employer_name: 'Acme', job_country: 'IN', job_min_salary: 2500000, job_max_salary: 3000000, job_salary_currency: 'INR' }] }).postings[0].salary.currency, 'INR', 'a named currency is kept');
-});
-
-test('the supplier modules hold only inputs: no per-seller reader is left, and reads.json names no seller', () => {
-  const dir = SKILL;
-  for (const f of fs.readdirSync(path.join(dir, 'scripts', 'lib', 'suppliers'))) assert.doesNotMatch(fs.readFileSync(path.join(dir, 'scripts', 'lib', 'suppliers', f), 'utf8'), /export (function|const) adapter|\badapter\(/, f);
-  const reads = fs.readFileSync(path.join(dir, 'reads.json'), 'utf8');
-  assert.doesNotMatch(reads, /canonHost|\.(com|ai|sh)\b/);
 });

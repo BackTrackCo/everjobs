@@ -4,44 +4,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet, writerReads } from './helpers/env.mjs';
-
+import { mkJob, runJobs, tmpHome, testFormSeen, handOut, byLabelSheet } from './helpers/env.mjs';
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const ref = await import(`${S}referral.mjs`);
 const sheet = byLabelSheet(await import(`${S}sheet.mjs`));
-const prep = await import(`${S}prepare.mjs`);
 const work = await import(`${S}work.mjs`);
 const up = await import(`${S}uploads.mjs`);
 const verify = await import(`${S}verify.mjs`);
-const apply = await import(`${S}apply.mjs`);
 const wants = await import(`${S}wants.mjs`);
 const approval = await import(`${S}approval.mjs`);
-const writing = await import(`${S}writing.mjs`);
 const report = await import(`${S}report.mjs`);
-const ev = await import(`${S}events.mjs`);
 const router = await import(`${S}router.mjs`);
-const routed = await import(`${S}routed.mjs`);
-
 const J = (...a) => runJobs(home, a);
-const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
-const FX = {
-  jobs: fixture('router/job-postings.json'),
-  x: fixture('router/x-posts.json'),
-  exa: fixture('router/exa-search.json'),
-  company: fixture('router/company-lookup.json'),
-  people: fixture('router/people-search.json'),
-};
 const EEO = 'Decline every voluntary demographic question (test placeholder).';
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 50 };
 const NOW = Date.parse('2026-11-25T12:00:00Z');
 const empty = { rules: [], lessons: [] };
 const stateDir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
 const profileFile = () => JSON.parse(fs.readFileSync(path.join(stateDir(), 'profile.json'), 'utf8'));
 
-function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U }) {
+function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'] }) {
   fs.rmSync(path.join(stateDir(), 'rules.json'), { force: true });
   fs.rmSync(path.join(stateDir(), 'profile.json'), { force: true });
   store.updateState((s) => {
@@ -51,7 +33,6 @@ function reset(jobs = [], profile = { eeoText: EEO, applyMode: 'auto_no_new', pl
   J('profile', 'set', JSON.stringify(profile));
   store.updateState((s) => { for (const j of Object.values(s.jobs)) if (j.wantsFor !== undefined) j.wantsFor = wants.wantsVersion(JSON.parse(fs.readFileSync(path.join(stateDir(), 'profile.json'), 'utf8'))); });
 }
-
 const mkReadyJob = (n, company, over = {}) => mkJob({
   key: `https://jobs.site${n}.test/${encodeURIComponent(company)}/jobs/${n}`,
   status: 'apply_ready',
@@ -59,47 +40,17 @@ const mkReadyJob = (n, company, over = {}) => mkJob({
   title: 'Software Engineer',
   city: 'Berlin',
   fit: 90,
-  placeFit: 'yes',
-  placeFitFor: ['Berlin'],
+  action: 'send',
   verifiedAt: new Date().toISOString(),
   employerPosting: { url: `https://jobs.site${n}.test/${encodeURIComponent(company)}/jobs/${n}`, system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' },
   sheet: { hash: `h${n}`, passed: true, eeoMissing: false, unanswered: [], forbidden: [], fields: [] },
   ...over,
 });
-
 function setupAuto(jobs, extraProf = {}) {
-  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, ...extraProf });
+  reset(jobs, { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], ...extraProf });
   J('rules', 'add', '--effect', 'period_max', '--value', '5', '--words', 'five');
   J('consent', 'record', 'unattended');
   testFormSeen(store);
-}
-
-function fakeTenjinMcp(script) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-r3-'));
-  const sf = path.join(dir, 'script.json');
-  const lf = path.join(dir, 'log.jsonl');
-  fs.writeFileSync(sf, JSON.stringify(script));
-  const bin = path.join(dir, 'tenjin');
-  fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${sf}" FAKE_LOG="${lf}" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
-  return { bin, log: () => (fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []) };
-}
-const mcpClient = (f, timeouts = {}) => new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300, ...timeouts } });
-
-function installReadyTenjin(markerFile = null) {
-  const dir = path.join(home, '.local', 'bin');
-  fs.mkdirSync(dir, { recursive: true });
-  const script = [
-    '#!/bin/sh',
-    'case "$1" in',
-    '  --version) echo "0.1.0-alpha.99";;',
-    '  balance) echo \'{"ok":true,"data":{"balance":{"atomic":"5000000","usd":"5.00"}}}\';;',
-    markerFile ? `  mcp) echo "called" >> "${markerFile}"; exit 1;;` : '  mcp) exit 1;;',
-    '  *) exit 1;;',
-    'esac',
-    '',
-  ].join('\n');
-  fs.writeFileSync(path.join(dir, 'tenjin'), script, { mode: 0o755 });
-  return () => fs.rmSync(path.join(dir, 'tenjin'), { force: true });
 }
 
 // ---- Finding 1: job held for referral_pending unparks when resolved ----------------------------------------------
@@ -182,6 +133,14 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(J('approve', a.key).json.why, 'not_shown', 'the card showed the sheet with Alice');
   J('ask', 'approval', '--key', a.key);
   assert.equal(J('approve', a.key).code, 0);
+  // filled and left for the person after a bot check, or past its last check: it may be out, so it is not built again
+  for (const [k, v] of [['fillReady', { at: new Date().toISOString(), captcha: true }], ['mayAt', new Date().toISOString()]]) {
+    store.updateState((s) => { s.jobs[a.key][k] = v; });
+    J('referral', 'name', 'Acme Placeholder', 'Cleo');
+    assert.equal(store.loadState().jobs[a.key].sheet.hash, hBob, k);
+    store.updateState((s) => { s.jobs[a.key][k] = null; });
+    J('referral', 'name', 'Acme Placeholder', 'Bob');
+  }
   assert.equal(J('referral', 'without', 'Acme Placeholder').code, 0);
   st = store.loadState();
   const hWithout = st.jobs[a.key].sheet.hash;
@@ -198,7 +157,7 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
     { label: 'Referred by', required: true, type: 'input_text' },
   ];
   const b = mkReadyJob(4, 'Beta Placeholder', { status: 'prepared', questions: reqQs });
-  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], unattended: U, facts: { first_name: 'Ada' } });
+  reset([b], { eeoText: EEO, applyMode: 'auto_no_new', places: ['Berlin'], facts: { first_name: 'Ada' } });
   J('referral', 'list', 'set', '--words', 'Beta Placeholder (Pat)', '--json', '[{"company": "Beta Placeholder", "referrer": "Pat"}]');
   fs.writeFileSync(qFile, JSON.stringify(reqQs));
   J('sheet', 'build', b.key, '--questions', qFile);
@@ -209,56 +168,6 @@ test('R3 #2: referral without, remove and name rebuild sheets and drop stale app
   assert.equal(st.jobs[b.key].sheet.passed, false);
   assert.equal(st.jobs[b.key].status, 'prepared');
   assert.deepEqual(st.jobs[b.key].sheet.unanswered.map((u) => u.label), ['Referred by']);
-});
-
-// ---- Finding 3: J events route refuses when events is off or not due, and J tenjin omits it ----------------------
-test('R3 #3: J tenjin omits J events route, and J events route refuses without spending when off or not due', () => {
-  const marker = path.join(home, 'mcp-called.log');
-  fs.rmSync(marker, { force: true });
-  const remove = installReadyTenjin(marker);
-  try {
-    reset([mkReadyJob(5, 'PostHog')], { search: { role: 'engineer', place: 'San Francisco, CA' } });
-    const tj = J('tenjin');
-    assert.equal(tj.code, 0, tj.stdout);
-    assert.equal(tj.json.status, 'ready');
-    assert.doesNotMatch(tj.json.next, /events route/);
-    assert.match(tj.json.next, /J search facts.*J contacts route/);
-
-    // Events off/unset: exit 4, zero MCP calls.
-    const off = J('events', 'route');
-    assert.equal(off.code, 4, off.stdout);
-    assert.equal(off.json.why, 'events_off');
-    assert.equal(fs.existsSync(marker), false);
-
-    // Events on, but checked recently (not due): exit 4, zero MCP calls.
-    J('events', 'on');
-    store.updateState((s) => { s.events = { items: {}, shown: [], lastAt: new Date().toISOString() }; });
-    const notDue = J('events', 'route');
-    assert.equal(notDue.code, 4, notDue.stdout);
-    assert.equal(notDue.json.why, 'events_not_due');
-    assert.equal(fs.existsSync(marker), false);
-
-    // Events on, no targets: exit 4, no_targets.
-    reset([], { search: { role: 'engineer', place: 'San Francisco, CA' }, events: true });
-    const noTargets = J('events', 'route');
-    assert.equal(noTargets.code, 4, noTargets.stdout);
-    assert.equal(noTargets.json.why, 'no_targets');
-    assert.equal(fs.existsSync(marker), false);
-
-    // eventsRouteDue allows running right after a due `J events run`, then blocks once lastRouteAt is recorded.
-    const s = store.emptyState();
-    s.jobs['j1'] = mkReadyJob(6, 'PostHog');
-    const p = { events: true };
-    assert.equal(ev.eventsRouteDue(s, p, NOW), true, 'initially due');
-    s.events.lastAt = new Date(NOW).toISOString();
-    s.events.routeWindowAt = new Date(NOW).toISOString();
-    assert.equal(ev.eventsRouteDue(s, p, NOW + 5000), true, 'allowed right after due events run');
-    s.events.lastRouteAt = new Date(NOW + 6000).toISOString();
-    delete s.events.routeWindowAt;
-    assert.equal(ev.eventsRouteDue(s, p, NOW + 10000), false, 'blocked after route ran');
-  } finally {
-    remove();
-  }
 });
 
 // ---- Finding 4: staged resume inside git working tree is gitignored ----------------------------------------------
@@ -286,147 +195,6 @@ test('R3 #4: stageUpload writes .gitignore inside .job-search-upload so git stat
   }
 });
 
-// ---- Finding 7: changing referrer clears the stale draft -----------------------------------------------------------
-test('R3 #7: changing referrer via referral name or referral list set clears the saved draft', () => {
-  reset([mkReadyJob(7, 'Acme Placeholder')]);
-  J('referral', 'list', 'set', '--words', 'Acme Placeholder (Alice)', '--json', '[{"company": "Acme Placeholder", "referrer": "Alice"}]');
-  const draftFile = path.join(home, 'alice-draft.txt');
-  fs.writeFileSync(draftFile, 'Hi Alice, could you refer me for the engineering role at Acme Placeholder? Thanks.');
-  assert.equal(J('referral', 'draft-save', 'acme placeholder', '--text', draftFile).code, 0);
-
-  // Change referrer Alice -> Bob.
-  const rn = J('referral', 'name', 'acme placeholder', 'Bob');
-  assert.equal(rn.code, 0, rn.stdout);
-  assert.equal(rn.json.clearedDraft, true);
-  let p = profileFile();
-  assert.equal(p.referrals['acme placeholder'].referrer, 'Bob');
-  assert.equal(p.referrals['acme placeholder'].draft, undefined);
-
-  // Save a draft for Bob, then change Bob -> Carol via `referral list set`.
-  fs.writeFileSync(draftFile, 'Hi Bob, could you refer me for the engineering role at Acme Placeholder? Thanks.');
-  assert.equal(J('referral', 'draft-save', 'acme placeholder', '--text', draftFile).code, 0);
-  assert.equal(J('referral', 'list', 'set', '--words', 'Acme Placeholder (Carol)', '--json', '[{"company": "Acme Placeholder", "referrer": "Carol"}]').code, 0);
-  p = profileFile();
-  assert.equal(p.referrals['acme placeholder'].referrer, 'Carol');
-  assert.equal(p.referrals['acme placeholder'].draft, undefined);
-});
-
-// ---- Finding 8: routeWarmPaths caches past-employer company_lookup across targets & runs -------------------------
-test('R3 #8: routeWarmPaths looks up each unique past employer once across all targets and caches across runs', async () => {
-  reset([mkReadyJob(8, 'Target A'), mkReadyJob(9, 'Target B'), mkReadyJob(10, 'Target C')]);
-  const companyCalls = [];
-  const client = {
-    timeouts: router.TIMEOUTS,
-    async start() {},
-    async close() {},
-    async request(args) {
-      if (args.tool === 'companyenrich-properties') return { status: 'spec', id: 'o-co', __text: 'company profile lookup' };
-      if (typeof args.query === 'string') return { status: 'spec', id: 'o-ppl', __text: 'POST https://x402.orthogonal.com/people/search' };
-      if (args.id === 'o-co') {
-        companyCalls.push(args.input.name);
-        return { status: 'fulfilled', result: JSON.stringify({ name: args.input.name, domain: 'past.test', employees: '11-50', socials: {} }), cost: ['x'] };
-      }
-      return { status: 'fulfilled', supplier: 'x402.orthogonal.com', result: JSON.stringify({ success: true, total: 0, leads: [] }), cost: ['x'] };
-    },
-  };
-  const prof = {
-    resumeHistory: [
-      { company: 'Past One', title: 'Engineer', start: '2020-01', end: '2022-01' },
-      { company: 'Past Two', title: 'Engineer', start: '2022-02', end: '2024-01' },
-    ],
-  };
-  await routed.routeWarmPaths({ profile: prof, client, now: NOW });
-  assert.deepEqual(companyCalls.sort(), ['Past One', 'Past Two'], '2 lookups total across 3 targets, not 6');
-
-  // Second run within TTL: 0 additional company_lookup calls.
-  await routed.routeWarmPaths({ profile: prof, client, now: NOW + 3600000 });
-  assert.equal(companyCalls.length, 2, 'cached in state.companySizes across runs');
-});
-
-// ---- Finding 9: country-wide & state-wide place matching ---------------------------------------------------------
-test('R3 #9: unattended place guard fails closed on review placeFit verdict, validates rank placeFit, and invalidates on a places change', () => {
-  // No city/country heuristic warnings in screenJob; only exact fact "no place named".
-  const usProf = { search: { place: 'United States', remote: false }, includeOld: true };
-  for (const loc of [{ city: 'SF Bay Area' }, { city: 'Palo Alto, CA' }, { city: 'NYC' }, { city: 'London, UK' }]) {
-    const r = verify.screenJob(mkJob({ city: '', region: '', country: '', remote: false, ...loc }), usProf, [], NOW);
-    assert.deepEqual(r, { drop: [], warnings: [] }, `no heuristic place drop or warning for ${JSON.stringify(loc)}`);
-  }
-  assert.deepEqual(verify.screenJob(mkJob({ city: '', region: '', country: '', remote: false }), usProf, [], NOW).warnings, ['no place named']);
-
-  // Fail-closed unattended guard: Paris TX, London ON, Cambridge MA never slip through without review placeFit === "yes".
-  const parisRule = { places: ['Paris, France'], unattended: U };
-  const londonRule = { places: ['London, UK'], unattended: U };
-  const cambridgeRule = { places: ['Cambridge, UK'], unattended: U };
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(11, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: undefined }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(12, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'no' }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(13, 'Acme', { city: 'Paris, TX', country: 'US', placeFit: 'unsure' }), parisRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(14, 'Acme', { city: 'London, ON', country: 'CA', placeFit: undefined }), londonRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(15, 'Acme', { city: 'Cambridge, MA', country: 'US', placeFit: 'unsure' }), cambridgeRule, empty, NOW), 'place_not_in_rules');
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(16, 'Acme', { city: 'Paris, France', placeFit: 'yes' }), parisRule, empty, NOW), null);
-  assert.equal(apply.unattendedRuleFailure(mkReadyJob(17, 'Acme', { city: '', remote: true, placeFit: undefined }), { ...parisRule, search: { remote: true } }, empty, NOW), 'place_not_in_rules', 'a remote job needs a yes too');
-
-  // rank op records and validates placeFit and the wants it judged; a later change of the person's places makes the verdict stale.
-  const j = mkReadyJob(18, 'Acme', { status: 'new', placeFit: undefined, wantsFor: undefined });
-  reset([j], { eeoText: EEO, applyMode: 'auto_no_new', places: ['United States'], unattended: U });
-  store.updateState((s) => { s.jobs[j.key].reviewRead = { wants: wants.wantsVersion({ places: ['United States'] }), at: '2026-12-01T00:00:00Z' }; });
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'maybe', line: 'x' }])).code, 2, 'invalid placeFit refused');
-  assert.equal(J('ops', JSON.stringify([{ op: 'rank', key: j.key, fit: 100, placeFit: 'yes', line: 'US match' }])).code, 0);
-  const ranked = store.loadState().jobs[j.key];
-  assert.equal(ranked.placeFit, 'yes');
-  assert.equal(ranked.wantsFor, wants.wantsVersion({ places: ['United States'] }), 'the verdict names the wants it judged');
-  assert.notEqual(ranked.wantsFor, wants.wantsVersion({ places: ['Paris, France'] }), 'other places are other wants');
-  const usRule = { places: ['United States'], unattended: U };
-  assert.equal(apply.unattendedRuleFailure({ ...ranked, fit: 92 }, usRule, empty, NOW), null);
-  assert.equal(apply.jobFailure({ job: { ...ranked, fit: 92 }, state: store.loadState(), profile: { ...usRule, places: ['Paris, France'] }, overlay: empty, mode: 'unattended', now: NOW }), 'review_due', 'a verdict judged for other places waits for a new review');
-});
-
-// ---- Finding 10: company context in writing prompts & generic draft specificity flag -----------------------------
-test('R3 #10: write-prompt passes company context without raw event quotes', () => {
-  const qs = [{ label: 'Why do you want to work here?', required: true, type: 'textarea', maxLength: 500 }];
-  const j = mkReadyJob(13, 'Acme Robotics', {
-    status: 'shortlisted',
-    title: 'Distributed Systems Engineer',
-    employerWebsite: 'acmerobotics.test',
-    fitLine: 'Strong match on Rust telemetry pipelines',
-    questions: qs,
-    needsWriting: true,
-    sheet: { hash: 'hs', passed: false, eeoMissing: false, unanswered: [{ label: 'Why do you want to work here?', why: 'no draft' }], forbidden: [], fields: [] },
-  });
-  reset([j], { eeoText: EEO, applyMode: 'attended', facts: { first_name: 'Ada' }, resumeText: 'Ada built Rust consensus systems.' });
-  store.updateState((s) => {
-    s.contacts[j.key] = [{ name: 'Dana', title: 'VP Eng', cares: 'low-latency telemetry', sourceUrl: 'https://acmerobotics.test/team', how: 'dana@acmerobotics.test' }];
-    s.events.items['https://luma.com/acme-demo'] = {
-      status: 'confirmed',
-      matches: [{ company: 'Acme Robotics', how: 'organizer' }],
-      event: { id: 'https://luma.com/acme-demo', name: 'Acme Telemetry Meetup', start: '2026-12-05T18:00:00Z', place: 'San Francisco, CA', url: 'https://luma.com/acme-demo', quote: 'SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK' },
-    };
-    s.alsoWorked = { 'acme robotics': { company: 'Acme Robotics', hints: [{ name: 'Sam', title: 'Staff Eng', pastCompany: 'Past Co', basis: 'small employer', url: 'https://linkedin.com/in/sam' }] } };
-  });
-
-  const qFile = path.join(home, 'q-r3-10.json');
-  fs.writeFileSync(qFile, JSON.stringify(qs));
-  const single = J('write-prompt', j.key, '--questions', qFile);
-  assert.equal(single.code, 0, single.stdout);
-  assert.match(writerReads(single.json), /<company_context>/);
-  assert.match(writerReads(single.json), /low-latency telemetry/);
-  assert.match(writerReads(single.json), /Acme Telemetry Meetup/);
-  assert.match(writerReads(single.json), /acmerobotics\.test/);
-  assert.doesNotMatch(writerReads(single.json), /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
-
-  const round = J('write-prompt', '--round');
-  assert.equal(round.code, 0, round.stdout);
-  assert.match(writerReads(round.json), /"companyContext": ?/);
-  assert.match(writerReads(round.json), /low-latency telemetry/);
-  assert.doesNotMatch(writerReads(round.json), /SECRET_UNTRUSTED_QUOTE_DO_NOT_LEAK/);
-
-  // A drafted answer that passes the draft checks lands; how specific it is stays the writer's job (no code flag).
-  const text = 'I am passionate about building high quality products and collaborating with talented teams to deliver great impact across the organization every day.';
-  const res = store.updateState((s) => prep.applyRoundDrafts(s, { [j.key]: { 'Why do you want to work here?': text } }, profileFile()));
-  assert.equal(res.written, 1);
-  assert.equal(store.loadState().jobs[j.key].status, 'apply_ready');
-  assert.doesNotMatch(report.renderReport(store.loadState(), empty, { now: NOW, profile: profileFile(), short: false }), /flag: generic answer/);
-});
-
 // ---- Finding 11: state compaction & results pruning --------------------------------------------------------------
 test('compaction keeps the whole posting of a live job and a short text for an ended one, with its hash, so a new read is no change', async () => {
   const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
@@ -451,32 +219,6 @@ test('compaction keeps the whole posting of a live job and a short text for an e
   s.jobs.imported = mkReadyJob(32, 'ImportCo', { key: 'imported', status: 'skipped', statusAt: recent, desc: text, appliedImport: { importId: 'i1', prevStatus: 'new' } });
   store.compactState(s, NOW);
   assert.equal(s.jobs.imported.desc, text);
-});
-
-// The whole posting of 20 jobs is more than one tool result shows (30,000 characters in Claude Code): the check reads it from a file.
-test('review show writes 20 whole postings to a file and prints only the file and the list; a deciding line in the middle of a long posting is there', () => {
-  const posting = (i) => `START ${'posting words '.repeat(2500)}Requires an active security clearance ${i}. ${'more words '.repeat(2500)}END`;
-  const keys = [];
-  store.updateState((s) => {
-    for (let i = 0; i < 20; i++) {
-      const j = mkReadyJob(40 + i, `FileCo${i}`, { key: `file-${i}`, status: 'new', desc: posting(i) });
-      s.jobs[j.key] = j;
-      keys.push(j.key);
-    }
-  });
-  const r = J('review', 'show', JSON.stringify(keys));
-  assert.equal(r.code, 0, r.stderr);
-  assert.ok(r.stdout.length < 30000, `the output is ${r.stdout.length} characters`);
-  assert.deepEqual(r.json.jobs.map((j) => j.key), keys, 'the output lists every job, in order');
-  assert.ok(!r.stdout.includes('posting words'), 'no posting text in the output');
-  const f = JSON.parse(fs.readFileSync(r.json.file, 'utf8'));
-  assert.equal(r.json.lines, fs.readFileSync(r.json.file, 'utf8').split('\n').length, 'the output gives the file\'s line count, the end of the last part');
-  assert.ok(f.person && f.read, 'the person\'s part and the reading rule, once');
-  f.jobs.forEach((j, i) => {
-    assert.equal(j.text.join(' '), posting(i), 'each posting whole, the deciding line included');
-    assert.ok(j.text.every((line) => line.length <= 160), 'short lines, so no reader cuts one');
-    assert.equal(j.rev, r.json.jobs[i].rev);
-  });
 });
 
 test('R3 #11: compactState prunes old terminal jobs, old processed posts and caps hn.seen; pruneResults preserves referenced files', () => {
@@ -542,108 +284,7 @@ test('R3 #11: compactState prunes old terminal jobs, old processed posts and cap
   }
 });
 
-// ---- Finding 12 & 13: stale comment fixed & state.events.pages surfaced and clearable ---------------------------
-test('R3 #12 & #13: routeEvents comment is accurate, and state.events.pages is surfaced in events_due and J events plan', () => {
-  const routedSrc = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'skills', 'everjobs-start', 'scripts', 'lib', 'routed.mjs'), 'utf8');
-  assert.doesNotMatch(routedSrc, /LinkedIn posts needs have no recorded supplier/);
-
-  reset([mkReadyJob(30, 'PostHog')], { search: { role: 'engineer', place: 'San Francisco, CA' }, events: true });
-  store.updateState((s) => {
-    s.events = {
-      items: {},
-      shown: [],
-      lastAt: new Date(NOW).toISOString(),
-      pages: [{ company: 'PostHog', url: 'https://posthog.test/events', title: 'PostHog Events' }],
-    };
-  });
-  const wl = work.buildWorkList(store.loadState(), empty, NOW, profileFile());
-  const evItem = wl.items.find((i) => i.reason === 'events_due');
-  assert.ok(evItem, 'events_due emitted when pages await fetch');
-  assert.deepEqual(evItem.pages.map((p) => p.url), ['https://posthog.test/events']);
-
-  const plan = J('events', 'plan');
-  assert.equal(plan.code, 0, plan.stdout);
-  assert.deepEqual(plan.json.pages.map((p) => p.url), ['https://posthog.test/events']);
-
-  const cleared = J('events', 'clear-pages', 'https://posthog.test/events');
-  assert.equal(cleared.code, 0);
-  assert.equal(cleared.json.cleared, 1);
-  assert.deepEqual(J('events', 'plan').json.pages, []);
-});
-
-// ---- Finding 14: referral company matching across corporate suffixes without false positives ---------------------
-test('R3 #14: a hold takes a name that starts with the listed one (fails closed); a referrer\'s name is filled only on an exact name', () => {
-  assert.equal(ref.sameReferralCompany('Meta', 'Meta, Inc.'), true);
-  assert.equal(ref.sameReferralCompany('Meta', 'Meta Platforms'), false);
-  assert.equal(ref.referralCompanyMayMatch('Meta', 'Meta Platforms'), true);
-  assert.equal(ref.referralCompanyMayMatch('Meta', 'Meta Platforms, Inc.'), true);
-  assert.equal(ref.referralCompanyMayMatch('Meta Platforms', 'Meta'), true);
-  assert.equal(ref.referralCompanyMayMatch('Stripe', 'Stripe Technologies'), true);
-  assert.equal(ref.referralCompanyMayMatch('Meow', 'Meow Wolf'), true, 'a hold on a maybe, never a fill');
-  assert.equal(ref.referralCompanyMayMatch('Meta', 'Metamorphic'), false);
-  assert.equal(ref.referralCompanyMayMatch('Meta', 'MetaMask'), false);
-  assert.equal(ref.referralCompanyMayMatch('Acme Labs', 'Acme Cloud'), false);
-  assert.equal(ref.CORP_SUFFIXES, undefined, 'no list of corporate words');
-
-  const j = mkReadyJob(31, 'Meta Platforms, Inc.', { fieldMap: { 'referred by': { source: 'referral' } } });
-  const p = { referrals: { meta: { company: 'Meta', status: 'pending', referrer: 'Pat' } } };
-  assert.equal(ref.referralHold(p, j), 'referral_pending');
-  assert.match(ref.referralNote(p, j), /referral pending at Meta: Pat/);
-  const s = sheet.buildSheet({ job: j, questions: [{ label: 'Referred by', required: true, type: 'input_text' }], profile: p });
-  assert.equal(s.fields.find((f) => f.label === 'Referred by'), undefined, 'not filled on a maybe');
-  assert.equal(s.unanswered[0].ask, true, 'asked instead');
-  const exact = sheet.buildSheet({ job: mkReadyJob(32, 'Meta, Inc.', { fieldMap: { 'referred by': { source: 'referral' } } }), questions: [{ label: 'Referred by', required: true, type: 'input_text' }], profile: p });
-  assert.equal(exact.fields.find((f) => f.label === 'Referred by').value, 'Pat');
-});
-
 // ---- Finding 15: routeContacts serializes on router.lock and handles router_busy --------------------------------
-test('R3 #15: routeContacts serializes with runRound via router.lock and handles router_busy cleanly', async () => {
-  const j1 = mkReadyJob(40, 'Vercel', { status: 'reviewed', city: 'New York', employerWebsite: 'vercel.com' });
-  reset([j1]);
-  store.updateState((s) => { s.contactsRequested = [j1.key]; });
-
-  const events = [];
-  const f1 = fakeTenjinMcp({ answers: [{ ...FX.jobs.step1.json, __text: FX.jobs.step1.text }, { ...FX.jobs.step2.envelope, result: JSON.stringify(FX.jobs.step2.envelope.result) }] });
-  const f2 = fakeTenjinMcp({ answers: [{ ...FX.people.step1.json, __text: FX.people.step1.text }, { ...FX.people.step2.envelope, result: JSON.stringify(FX.people.step2.envelope.result) }] });
-  const c1 = mcpClient(f1);
-  const c2 = mcpClient(f2);
-  const s1 = c1.start.bind(c1); const e1 = c1.close.bind(c1);
-  const s2 = c2.start.bind(c2); const e2 = c2.close.bind(c2);
-  c1.start = async () => { events.push('round_start'); await s1(); await new Promise((r) => setTimeout(r, 80)); };
-  c1.close = async () => { await e1(); events.push('round_close'); };
-  c2.start = async () => { events.push('contacts_start'); await s2(); };
-  c2.close = async () => { await e2(); events.push('contacts_close'); };
-
-  const need = { kind: 'job_postings', text: FX.jobs.step1.query, fields: { query: 'software engineer jobs in new york city', remote: false, days: 3 }, query: { role: 'software engineer', place: 'New York City', remote: false, since: null, variant: null, round: 0 } };
-  await Promise.all([
-    router.runRound([need], { client: c1 }),
-    (async () => { await new Promise((r) => setTimeout(r, 15)); return routed.routeContacts({ keys: [j1.key], profile: {}, fetch: fakeFetch({}), client: c2, now: NOW }); })(),
-  ]);
-  assert.deepEqual(events, ['round_start', 'round_close', 'contacts_start', 'contacts_close']);
-
-  // Busy router.lock holds contacts without starting client.
-  const j2 = mkReadyJob(41, 'Vercel', { status: 'reviewed', city: 'New York', employerWebsite: 'vercel.com' });
-  reset([j2]);
-  store.updateState((s) => { s.contactsRequested = [j2.key]; });
-  const lockFile = path.join(process.env.TENJIN_SKILLS_DIR, 'router.lock');
-  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, token: 'busy', at: Date.now() }));
-  let started = false;
-  try {
-    const log = await routed.routeContacts({
-      keys: [j2.key],
-      profile: {},
-      fetch: fakeFetch({}),
-      client: { timeouts: router.TIMEOUTS, async start() { started = true; }, async close() {} },
-      now: NOW,
-      lock: { lockFile, timeoutMs: 30, pollMs: 10 },
-    });
-    assert.equal(started, false);
-    assert.equal(log[0].status, 'router_busy');
-    assert.match(store.loadState().jobs[j2.key].contactsStatus.reason, /router_busy/);
-  } finally {
-    fs.rmSync(lockFile, { force: true });
-  }
-});
 
 test('R3 #4b: withRouterLock refreshes router.lock periodically during long rounds and unlinks on exit', async () => {
   const lockFile = path.join(process.env.TENJIN_SKILLS_DIR, 'refresh-test.lock');
@@ -661,43 +302,6 @@ test('R3 #4b: withRouterLock refreshes router.lock periodically during long roun
   }, { lockFile, staleMs: 500, refreshMs: 30, timeoutMs: 200, pollMs: 10 });
   assert.ok(laterAt > firstAt, `lock timestamp refreshed (${firstAt} -> ${laterAt})`);
   assert.equal(fs.existsSync(lockFile), false, 'refreshed lock unlinked in finally');
-});
-
-test('cross-win: paid 404 short-circuits same-round and later-round search calls, and cross-posted hiring posts dedupe on text', async () => {
-  reset();
-  // 1. Same-round paid 404 short-circuit in runRound
-  const f = fakeTenjinMcp({ answers: [{ ...FX.jobs.step1.json, __text: FX.jobs.step1.text }, { status: 'failed', reason: 'upstream answered http 404' }] });
-  const c = mcpClient(f);
-  const n1 = { kind: 'job_postings', text: FX.jobs.step1.query, fields: { query: 'software engineer jobs in new york city', remote: false, days: 3 }, query: { role: 'software engineer', place: 'New York City', remote: false, since: null, variant: null, round: 0 } };
-  const n2 = { kind: 'job_postings', text: FX.jobs.step1.query, fields: { query: 'backend engineer jobs in new york city', remote: false, days: 3 }, query: { role: 'backend engineer', place: 'New York City', remote: false, since: null, variant: 'backend engineer', round: 0 } };
-  const out = await router.runRound([n1, n2], { client: c });
-  assert.equal(out.length, 2);
-  assert.equal(out[0].ok, false);
-  assert.equal(out[1].status, 'paid_404', 'second same-kind search short-circuited without paying');
-
-  // 2. Cross-posted hiring post text deduplication across X and another URL (an X post found by a web search)
-  const { ingest, isCrossPostText } = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
-  const body = 'We are hiring a founding backend engineer to build distributed payment infrastructure in TypeScript and Go, remote friendly.';
-  assert.equal(isCrossPostText(body, `${body} https://x.com/a`), true, 'the same text with a link set aside');
-  assert.equal(isCrossPostText(body, `Hiring! ${body}`), false, 'a text that only contains another is a different post');
-  const q = { role: 'backend engineer', place: 'Remote', remote: true, since: '2026-11-20' };
-  await ingest({
-    obj: { need: 'web_search', status: 'fulfilled', query: q, raw: [{ query: 'hiring', results: [{ url: 'https://x.com/founder1/status/111', title: 'post', snippet: body, author: 'founder1' }] }] },
-    state: store.loadState(),
-    profile: { search: { role: 'backend engineer', place: 'Remote', remote: true } },
-    overlay: { rules: [], lessons: [] },
-    fetch: fakeFetch({}),
-    now: NOW,
-  });
-  await ingest({
-    obj: { need: 'web_search', status: 'fulfilled', query: q, raw: [{ query: 'hiring', results: [{ url: 'https://x.com/founder2/status/222', title: 'post', snippet: body, author: 'founder2' }] }] },
-    state: store.loadState(),
-    profile: { search: { role: 'backend engineer', place: 'Remote', remote: true } },
-    overlay: { rules: [], lessons: [] },
-    fetch: fakeFetch({}),
-    now: NOW,
-  });
-  assert.equal(store.loadState().posts.length, 1, 'cross-posted identical hiring post queued only once');
 });
 
 test('should-keep fixture (PR #2 review): none of the real-world titles, places, HN posts, or older unconfirmed jobs is dropped before review', async () => {

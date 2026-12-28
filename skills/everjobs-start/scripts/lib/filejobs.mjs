@@ -6,7 +6,7 @@ import { payOf, splitPlace, strip } from './boards.mjs';
 import { countryNames, pool, titleHas, wordsKey, parseWords, RETRY_AFTER_MS } from './boardsearch.mjs';
 import { FILE_WARNINGS, mergeJobs, normalizeUrl } from './dedupe.mjs';
 import { effectiveProfile } from './overlay.mjs';
-import { INDEX_HOSTS, LIGHT_COLUMNS, NO_ZSTD, hasZstd, openJobFile, readManifest } from './jobindex.mjs';
+import { INDEX_HOSTS, LIGHT_COLUMNS, openJobFile, readManifest } from './jobindex.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './paths.mjs';
 import { isNeverAutomated } from './platforms.mjs';
 import { companyTitleKey } from './store.mjs';
@@ -71,6 +71,10 @@ const prunePages = (now) => {
   try { names = fs.readdirSync(pagesDir()); } catch { return; }
   for (const n of names) { const f = path.join(pagesDir(), n); if (now - fs.statSync(f).mtimeMs > DAY) fs.rmSync(f, { force: true }); }
 };
+
+// The pages only save a download between the boxes of one search: each stored job has its text in the store.
+// When they cannot be removed, the read goes on all the same.
+export const dropPages = () => { try { fs.rmSync(pagesDir(), { recursive: true, force: true }); } catch { /* the next read tries again */ } };
 
 // A copy is a run of blocks, each a length and a gzip of one JSON value: a head, then the rows of one row group as columns. So a
 // reader holds one block at a time.
@@ -241,13 +245,12 @@ const loadDone = (key, now) => {
 };
 
 // `store(jobs)` writes the jobs of one system and returns the links that are new. `count` reads no link and no text and stores nothing.
-export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), zstd = hasZstd(), count = false, store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
+export async function runFileSweep({ words, state, profile, overlay, fetch, now = Date.now(), count = false, store = (jobs) => mergeJobs(state, jobs, new Date(now).toISOString()), onSystems = null }) {
   const w = parseWords(words);
   const notes = [];
   const stats = { bytes: 0 };
   const out = { source: FILE_SOURCE, systems: 0, rows: 0, remoteNoCountry: 0 };
   const done = () => ({ ...out, megabytes: Math.round(stats.bytes / 1e5) / 10, ...(notes.length ? { notes } : {}) });
-  if (!zstd) { notes.push(NO_ZSTD); return done(); }
   const manifest = await loadManifest({ fetch, now, notes });
   if (!manifest.systems) return done();
   const systems = fileSystems(Object.keys(manifest.systems));
@@ -310,7 +313,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
         const link = normalizeUrl(url);
         const name = row.company ? companyTitleKey(row) : link;
         if (stored.links.has(link) || stored.fromFiles.has(name) || stored.here.has(`${name}|${placeOf(row.location).place}`)) { out.alreadyStored++; decided(r); continue; }
-        // a job that the person's rules drop needs no text; the next sweep judges it again, when the rule may be gone
+        // a job that the person's rules drop needs no text, the next sweep judges it again, when the rule may be gone
         if (screenJob(jobOf(row), eff, overlay, now, { source: 'watched' }).drop.length) continue;
         byName.set(name, [...(byName.get(name) || []), row]);
       }
@@ -321,7 +324,7 @@ export async function runFileSweep({ words, state, profile, overlay, fetch, now 
     }
   });
 
-  // one job for each company and title, the best placed; then step 3: its posting text
+  // one job for each company and title, the best placed, then step 3: its posting text
   const winners = new Map();
   const order = rank(w);
   const taken = new Set(); // link and title: the same posting under two spellings of the employer's name

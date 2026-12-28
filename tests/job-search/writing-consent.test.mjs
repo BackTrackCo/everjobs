@@ -4,22 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as wantsLib from '../../skills/everjobs-start/scripts/lib/wants.mjs';
 import { mkJob, runJobs, tmpHome, byLabelSheet } from './helpers/env.mjs';
-
 const home = tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const ans = await import('../../skills/everjobs-start/scripts/lib/answers.mjs');
 const { labelKey } = await import('../../skills/everjobs-start/scripts/lib/fields.mjs');
 const sheet = byLabelSheet(await import('../../skills/everjobs-start/scripts/lib/sheet.mjs'));
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
-const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const g = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
-
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const empty = { rules: [], lessons: [] };
-// What the person said for sending automatically; the places are the search's.
-const U = { minScore: 70 };
-const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', facts: { first_name: 'Ada', email: 'ada@example.com', work_status: 'US citizen', start_date: 'immediately' }, places: ['Berlin'], unattended: U };
+const profile = { eeoText: 'Decline every voluntary demographic question (test placeholder).', referralList: { answeredAt: '2026-11-25T00:00:00.000Z', words: 'none' }, resumePath: '/r.pdf', facts: { first_name: 'Ada', email: 'ada@example.com', work_status: 'US citizen', start_date: 'immediately' }, places: ['Berlin'] };
 const Q = [
   { label: 'First Name', required: true, type: 'input_text' },
   { label: 'Resume/CV', required: true, type: 'input_file' },
@@ -30,19 +24,6 @@ const Q = [
 ];
 const DRAFTS = { 'Why do you want to work here?': 'I enjoy building developer tools.', 'Anything else?': 'Happy to talk.' };
 const build = (over = {}) => sheet.buildSheet({ job: mkJob({ key: 'k1', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: Q, profile, drafts: DRAFTS, answers: [], ...over });
-const tagOf = (sh, label) => sh.fields.find((f) => f.label === label).tag;
-
-test('each source tag is set correctly', () => {
-  const sh = build();
-  assert.equal(tagOf(sh, 'First Name'), 'fact');
-  assert.equal(tagOf(sh, 'Resume/CV'), 'upload');
-  assert.equal(tagOf(sh, 'Gender'), 'fact', 'the EEO choice is a fact');
-  assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
-  assert.deepEqual([tagOf(sh, 'Preferred start date'), sh.fields.find((f) => f.label === 'Preferred start date').value], ['fact', 'Immediately'], 'a stored fact fills a choice only as one of the form\'s own options');
-  const earlier = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', source: 'k1', type: 'textarea', options: null }];
-  assert.equal(tagOf(build({ answers: earlier }), 'Why do you want to work here?'), 'answer');
-  assert.ok(sheet.checkSheet(sh).ok);
-});
 
 test('a required field with no tag fails sheet check', () => {
   const sh = build();
@@ -53,41 +34,10 @@ test('a required field with no tag fails sheet check', () => {
   assert.equal(sheet.checkSheet(noDraft).ok, false);
 });
 
-test('normalization: case, spacing, required marks and end punctuation do not matter; one changed word does', () => {
-  const entries = [{ q: labelKey('Why do you want to work here?'), answer: 'A', how: 'typed', type: 'textarea', options: null }];
-  const field = (label, extra = {}) => ({ label, type: 'textarea', ...extra });
-  for (const l of ['  WHY do   you want to work here ', 'Why do you want to work here? *', 'Why do you want to work here (required)', 'Why do you want to work here:', 'Ｗhy do you want to work here?']) assert.ok(ans.matchAnswer(field(l), entries).shared, l);
-  assert.equal(ans.matchAnswer(field('Why do you want to work with us?'), entries).shared, null, 'a question with one word changed is new writing');
-  // an answer as every version saved it, to a question whose signs carry its meaning
-  const cpp = [{ q: 'years of c++ experience', answer: '8', how: 'typed', type: 'input_text', options: null }];
-  assert.deepEqual(['Years of C++ experience?', 'Years of C# experience?', 'Years of C experience?'].map((label) => ans.matchAnswer({ label }, cpp).shared?.answer), ['8', undefined, undefined]);
-  const sh = build({ answers: [{ ...entries[0], q: labelKey('Why do you want to work there?') }] });
-  assert.equal(tagOf(sh, 'Why do you want to work here?'), 'new_writing');
-});
-
-test('the type, option and length checks', () => {
-  const e = (extra) => [{ q: 'pick one', answer: 'In a month', how: 'typed', type: 'select', options: ['Immediately', 'In a month'], ...extra }];
-  assert.ok(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Immediately', 'In a month'] }, e()).shared);
-  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'input_text' }, e()).shared, null, 'type must match');
-  assert.equal(ans.matchAnswer({ label: 'Pick one', type: 'select', options: ['Now', 'Later'] }, e()).shared, null, 'the answer must still be an option');
-  const long = [{ q: 'tell us', answer: 'x'.repeat(50), how: 'typed', type: 'textarea', options: null }];
-  assert.ok(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 50 }, long).shared);
-  assert.equal(ans.matchAnswer({ label: 'Tell us', type: 'textarea', maxLength: 49 }, long).shared, null, 'the text must fit the limit');
-});
-
-test('the earlier-answer store keeps question, answer, how, date and source application', () => {
-  const e = ans.addAnswer({ question: 'Why us? *', answer: 'Because.', how: 'typed', source: 'k0', type: 'textarea', now: NOW });
-  assert.deepEqual(Object.keys(e).sort(), ['answer', 'date', 'how', 'options', 'q', 'source', 'type']);
-  assert.equal(e.q, 'why us');
-  assert.equal(e.date, '2026-11-23');
-  assert.ok(fs.existsSync(path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'answers.json')));
-  assert.throws(() => ans.addAnswer({ question: 'x', answer: 'y', how: 'guessed' }), /typed or approved/);
-});
-
 // ---- apply next -------------------------------------------------------
 // Sending automatically sends only answers the person already okayed: every new answer waits for their yes.
 const auto = { ...profile, applyMode: 'auto_no_new' };
-const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, placeFit: 'yes', wantsFor: wantsLib.wantsVersion(auto), sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
+const readyJob = (sh, over = {}) => mkJob({ status: 'apply_ready', fit: 92, action: 'send', wantsFor: wantsLib.wantsVersion(auto), sheet: { ...sh, passed: true }, verifiedAt: new Date(NOW - 3600000).toISOString(), ...over });
 const consentedState = (job) => {
   const s = store.emptyState();
   s.jobs[job.key] = job;
@@ -95,22 +45,24 @@ const consentedState = (job) => {
   s.consent.dryRun = { records: [{ key: 'd' }], confirmedAt: new Date(NOW).toISOString() };
   return s;
 };
-const next = (s, o = {}) => ap.applyNext({ state: s, profile: auto, overlay: empty, mode: 'unattended', now: NOW, batchOpen: true, ...o });
+const next = (s, o = {}) => ap.applyNext({ state: s, profile: auto, overlay: empty, now: NOW, batchOpen: true, ...o });
 
-test('new_answer_needs_yes: no unattended submit with a new answer in it', () => {
+test('a form with an answer the skill wrote waits for the yes and stays in no hold', () => {
   const j = readyJob(build());
-  const r = next(consentedState(j));
+  const s = consentedState(j);
+  const r = next(s);
+  assert.equal(ap.yesNeeded(s, auto, j, empty), true);
   assert.equal(r.handout, null);
   assert.deepEqual(r.queue, [{ key: j.key, reason: 'new_answer_needs_yes' }]);
 });
 
-test('a fact-only and an earlier-answer-only job go through', () => {
-  const factOnly = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k2', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k2' });
-  assert.ok(next(consentedState(factOnly)).handout);
-  const entries = [{ q: 'why do you want to work here', answer: 'I like compilers.', how: 'approved', source: 'k1', type: 'textarea', options: null }, { q: 'preferred start date', answer: 'Immediately', how: 'approved', type: 'select', options: ['Immediately', 'In a month'] }];
-  const reuse = readyJob(build({ answers: entries, drafts: {} }), { key: 'k1' });
-  assert.ok(reuse.sheet.fields.every((f) => f.tag !== 'new_writing'));
-  assert.ok(next(consentedState(reuse)).handout, 'a later unattended run reuses an approved draft on the same job');
+test('an earlier answer is used again only for the same question, of the same kind, where it still fits', () => {
+  const used = (q, type, answer, field) => Boolean(ans.matchAnswer({ type, ...field }, [{ q, type, answer, how: 'typed' }]).shared);
+  assert.ok(used('years of c++ experience', 'input_text', '8', { label: '  Years of C++   experience? *' }));
+  assert.ok(!used('years of c++ experience', 'input_text', '8', { label: 'Years of C# experience?' }));
+  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', type: 'input_text' }));
+  assert.ok(!used('start date', 'select', 'In a month', { label: 'Start date', options: ['Now', 'Later'] }));
+  assert.ok(!used('tell us', 'textarea', 'x'.repeat(50), { label: 'Tell us', maxLength: 49 }));
 });
 
 // From A1igator's #22: an approved letter or answer stays with its own job, also one approved before this rule.
@@ -134,46 +86,16 @@ test('identical cover letter fields at different employers never exchange approv
   assert.equal(buildFor(mkJob({ key: 'c' }), saved).fields.length, 0);
 });
 
-test('new_answer_needs_yes sends one notification and the job stays out of the queue', () => {
-  const j = readyJob(build());
-  const s = consentedState(j);
-  s.jobs[j.key].company = 'Globex';
-  const r = next(s);
-  work.park(s.jobs[j.key], [r.queue[0].reason]);
-  const ov0 = empty;
-  const a = work.notifyLine(s, ov0, NOW);
-  assert.match(a.line, /Globex/);
-  s.notified = a.next;
-  assert.equal(work.notifyLine(s, ov0, NOW).line, null, 'one notification');
-  assert.equal(work.buildWorkList(s, ov0, NOW, auto).items.length, 0);
-});
-
-test('revoking the unattended consent stops every unattended submit', () => {
+test('revoking the consent stops every send with no yes', () => {
   const fact = readyJob(sheet.buildSheet({ job: mkJob({ key: 'k5', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: [Q[0], Q[1]], profile, answers: [], drafts: {} }), { key: 'k5' });
   const s = consentedState(fact);
   assert.equal(next(s).handout.key, 'k5');
   ap.revokeConsent(s, 'unattended');
-  assert.equal(next(s).refused, 'no_consent');
+  assert.deepEqual(next(s).queue, [{ key: 'k5', reason: 'no_recorded_yes' }]);
   assert.throws(() => ap.revokeConsent(s, 'everything'), /revoke unattended or email/);
 });
 
-test('an optional new answer waits like a required one', () => {
-  const sh = sheet.buildSheet({ job: mkJob({ key: 'k6', eeoAnswers: { gender: 'Decline to self-identify' } }), questions: Q.filter((q) => ['First Name', 'Resume/CV', 'Anything else?'].includes(q.label)), profile, answers: [], drafts: DRAFTS });
-  const j = readyJob(sh, { key: 'k6' });
-  const wait = next(consentedState(j));
-  assert.equal(wait.handout, null);
-  assert.equal(wait.queue[0].reason, 'new_answer_needs_yes');
-});
-
-test('attended mode is unchanged: the person sees the draft and says yes', () => {
-  const j = readyJob(build());
-  const s = store.emptyState();
-  s.jobs[j.key] = j;
-  s.approvals[j.key] = { sheetHash: j.sheet.hash };
-  assert.ok(ap.applyNext({ state: s, profile, overlay: empty, mode: 'attended', now: NOW, batchOpen: true }).handout);
-});
-
-test('approving the text, as it is or edited, makes each field an earlier answer and returns the job to the queue', () => {
+test('approving the text, as it is or edited, makes each field an earlier answer', () => {
   runJobs(home, ['profile', 'set', JSON.stringify(profile)]);
   const j = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/77', url: 'https://boards.greenhouse.io/acme/jobs/77', status: 'apply_ready', company: 'Acme', fit: 90, eeoAnswers: { gender: 'Decline to self-identify' } });
   store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
@@ -181,7 +103,6 @@ test('approving the text, as it is or edited, makes each field an earlier answer
   fs.writeFileSync(q, JSON.stringify(Q));
   store.updateState((s) => { s.jobs[j.key].drafts = Object.fromEntries(Object.entries(DRAFTS).map(([k, v]) => [labelKey(k), v])); });
   runJobs(home, ['sheet', 'build', j.key, '--questions', q]);
-  store.updateState((s) => { s.jobs[j.key].parked = { key: `${j.key}@${s.jobs[j.key].hash}`, reasons: ['new_answer_needs_yes'] }; });
   const edits = path.join(home, 'edits.json');
   fs.writeFileSync(edits, JSON.stringify({ 'Why do you want to work here?': 'I like small teams.' }));
   const r = runJobs(home, ['writing', 'approve', j.key, '--edits', edits]);

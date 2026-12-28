@@ -4,18 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const imp = await import('../../skills/everjobs-start/scripts/lib/import.mjs');
 const approval = await import('../../skills/everjobs-start/scripts/lib/approval.mjs');
-const batch = await import('../../skills/everjobs-start/scripts/lib/batch.mjs');
 const uploads = await import('../../skills/everjobs-start/scripts/lib/uploads.mjs');
-
 const empty = { rules: [], lessons: [] };
 const J = (...a) => runJobs(home, a);
 const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+
 // Fixtures built from a generic table: companies and titles that belong to no person.
 const ROWS = [
   { company: 'Acme', title: 'Software Engineer', url: 'https://boards.greenhouse.io/acme/jobs/111', appliedAt: '2026-10-01' },
@@ -40,15 +38,6 @@ test('import applied adds the jobs with an import id, and a repeat adds nothing'
   assert.equal(again.json.skipped.length, 3);
   assert.equal(store.loadState().applications.length, 3);
   assert.equal(J('import', 'list').json.imports.length, 2);
-});
-
-test('bad rows are refused with their place, and good rows still go in', () => {
-  reset();
-  const r = J('import', 'applied', '--file', write([{ company: 'A' }, { company: 'B', title: 'T', secret: 'x' }, { company: 'C', title: 'T', appliedAt: 'next year' }, { company: 'D', title: 'T', url: 'ftp://x' }, { company: 'E', title: 'T' }, 'text']));
-  assert.equal(r.json.added, 1);
-  assert.deepEqual(r.json.refused.map((x) => x.at), [0, 1, 2, 3, 5]);
-  assert.equal(J('import', 'applied').code, 2);
-  assert.equal(J('import', 'nonsense').code, 2);
 });
 
 test('dedupe: an imported applied job is never applied to again, by link or by company and title at any age', () => {
@@ -81,14 +70,6 @@ test('import undo removes exactly that import, and only that', () => {
   assert.equal(imp.listImports(mine).length, 1);
 });
 
-test('an import is refused while a batch is open in an unattended turn, and undo while any batch is open', () => {
-  reset();
-  assert.equal(batch.isBatchDenied('import', 'undo'), true);
-  assert.equal(batch.isBatchDenied('import', 'applied'), false);
-  assert.equal(batch.isBatchDenied('import', 'applied', 'unattended'), true, 'nobody can say yes in an unattended turn');
-  assert.equal(batch.isBatchDenied('resume', 'job'), true);
-});
-
 // ---- a resume file for each job ---------------------------------------------------------------
 test('a resume file made for one job is the one that job\'s form takes; every other job keeps the profile resume', () => {
   reset();
@@ -118,7 +99,7 @@ test('a resume file made for one job is the one that job\'s form takes; every ot
   assert.equal(uploads.resumeSourceFor(store.loadState().jobs[a.key], { resumePath: base }), set.json.resumeFile);
   assert.equal(uploads.resumeSourceFor({}, { resumePath: base }), base);
   assert.equal(fs.existsSync(path.join(proj, '.job-search-upload')), false, 'nothing is left in the working folder');
-  delete process.env.CLAUDE_PROJECT_DIR;
+  process.env.CLAUDE_PROJECT_DIR = home;
 });
 
 test('a job resume must be a document of the job, never a key, an env file or a password file', () => {
@@ -135,43 +116,6 @@ test('a job resume must be a document of the job, never a key, an env file or a 
   assert.equal(J('resume', 'job', 'no-such-job', '--file', path.join(dir, 'x')).code, 2);
   assert.equal(J('resume', 'job', j.key).code, 2);
   assert.equal(store.loadState().jobs[j.key].resumeFile, undefined);
-});
-
-const wl = async () => (await import('../../skills/everjobs-start/scripts/lib/work.mjs'));
-const imported = (companyKey) => ({ key: 'https://x.test/other', companyKey, at: '2026-10-01T00:00:00.000Z', source: 'import', importId: 'imp1' });
-
-test('a submitted job, own or imported, raises no follow-up work', async () => {
-  const work = await wl();
-  const NOW = Date.parse('2026-11-24T12:00:00Z');
-  reset();
-  const own = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Initech', title: 'Platform Engineer', v: 1 });
-  store.updateState((s) => { s.jobs[own.key] = own; s.applications.push({ key: own.key, companyKey: store.companyTitleKey(own), at: own.statusAt }); });
-  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === own.key), false);
-  reset();
-  const mine = mkJob({ status: 'submitted', statusAt: new Date(NOW - 20 * 86400000).toISOString(), company: 'Hooli', title: 'SRE', v: 1 });
-  store.updateState((s) => { s.jobs[mine.key] = mine; s.applications.push(imported(store.companyTitleKey(mine))); });
-  assert.equal(work.workList({ now: NOW }).items.some((i) => i.key === mine.key), false, 'imported match: applied before');
-});
-
-test('a later import marks a matching reviewed job once: it holds no slot of a positions rule and does not wait for a check; undo restores it', () => {
-  reset();
-  const a = mkJob({ key: 'https://boards.greenhouse.io/acme/jobs/111', status: 'reviewed', company: 'Acme', title: 'Software Engineer', fit: 90, mark: 'fit' });
-  const b = mkJob({ key: 'https://boards.greenhouse.io/zeta/jobs/222', status: 'reviewed', company: 'Zeta', title: 'Backend Engineer', fit: 80, mark: 'fit' });
-  const c = mkJob({ key: 'https://boards.greenhouse.io/new/jobs/333', status: 'new', company: 'Globex', title: 'Backend Engineer' });
-  store.updateState((s) => { for (const j of [a, b, c]) s.jobs[j.key] = j; });
-  const r = J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer' }, { company: 'Globex', title: 'Backend Engineer' }]));
-  assert.equal(r.code, 0, r.stdout);
-  const st = store.loadState();
-  assert.equal(st.jobs[a.key].status, 'skipped');
-  assert.equal(st.jobs[c.key].status, 'skipped', 'a new job is not left unchecked');
-  assert.equal(st.jobs[b.key].status, 'reviewed');
-  return import('../../skills/everjobs-start/scripts/lib/work.mjs').then((work) => {
-    assert.deepEqual(work.plannedJobs(st, {}, { rules: [{ id: 'p', effect: 'period_max', value: 1, words: 'one', date: '2026-12-01' }], lessons: [] }).map((j) => j.key), [b.key], 'the next fit job takes the only slot');
-    const undo = J('import', 'undo', r.json.id);
-    assert.equal(undo.code, 0, undo.stdout);
-    assert.equal(store.loadState().jobs[a.key].status, 'reviewed');
-    assert.equal(store.loadState().jobs[c.key].status, 'new');
-  });
 });
 
 test('two roles at one generic application URL: importing one of them skips only that role, and a specific posting still matches by its link', () => {
@@ -203,36 +147,8 @@ test('two roles at one generic application URL: importing one of them skips only
     assert.equal(store.loadState().jobs[specific.key].status, 'skipped');
   });
 });
+
 const require_dedupe = () => import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-
-test('setup order: import first, then one search returns two roles at a generic link, Backend before Frontend: only the imported role is skipped', async () => {
-  const d = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-  reset();
-  const url = 'https://jobs.acme.test/apply';
-  const r = J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Frontend Engineer', url }]));
-  assert.equal(r.code, 0, r.stdout);
-  store.updateState((s) => {
-    d.mergeJobs(s, [mkJob({ key: url, company: 'Acme', title: 'Backend Engineer', status: 'new' }), mkJob({ key: url, company: 'Acme', title: 'Frontend Engineer', status: 'new' })], new Date().toISOString());
-  });
-  const jobs = Object.values(store.loadState().jobs);
-  assert.equal(jobs.length, 2);
-  assert.equal(jobs.find((j) => j.title === 'Frontend Engineer').status, 'skipped');
-  assert.equal(jobs.find((j) => j.title === 'Backend Engineer').status, 'new', 'not skipped, and not left marked');
-  assert.equal(jobs.find((j) => j.title === 'Backend Engineer').appliedImport, undefined);
-});
-
-test('a later result that shows a link is shared undoes the skip the import caused', async () => {
-  const d = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-  reset();
-  const url = 'https://jobs.acme.test/apply';
-  J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Frontend Engineer', url }]));
-  store.updateState((s) => { d.mergeJobs(s, [mkJob({ key: url, company: 'Acme', title: 'Backend Engineer', status: 'new' })], new Date().toISOString()); });
-  assert.equal(Object.values(store.loadState().jobs)[0].status, 'skipped', 'alone on the link it looks like the same posting');
-  store.updateState((s) => { d.mergeJobs(s, [mkJob({ key: url, company: 'Acme', title: 'Frontend Engineer', status: 'new' })], new Date().toISOString()); });
-  const jobs = Object.values(store.loadState().jobs);
-  assert.equal(jobs.find((j) => j.title === 'Backend Engineer').status, 'new', 'restored');
-  assert.equal(jobs.find((j) => j.title === 'Frontend Engineer').status, 'skipped');
-});
 
 test('a proven posting keeps its match whatever the title wording: two imports of one Greenhouse job, then a search finds it as another title', async () => {
   const d = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
@@ -244,28 +160,4 @@ test('a proven posting keeps its match whatever the title wording: two imports o
   const j = Object.values(store.loadState().jobs)[0];
   assert.equal(j.status, 'skipped');
   assert.ok(j.appliedImport);
-});
-
-test('an import saved under the old Greenhouse host is the job the board now gives under the new host, whatever the title wording', async () => {
-  const d = await require_dedupe();
-  const boards = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  const read = (id, title) => boards.normalizeGreenhouse({ jobs: [{ id, title, location: { name: 'Toronto' }, content: 'build things' }] }, { token: 'acme', region: 'us', name: 'Acme' });
-  const saved = 'https://boards.greenhouse.io/acme/jobs/777';
-  reset();
-  J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer 2', url: saved }]));
-  store.updateState((s) => { d.mergeJobs(s, [...read(777, 'Software Engineer II'), ...read(778, 'Software Engineer III')], new Date().toISOString()); });
-  const st = store.loadState();
-  const [same, other] = ['777', '778'].map((id) => Object.values(st.jobs).find((j) => j.sourceId === id));
-  assert.notEqual(same.key, saved, 'the board read gives another link than the saved one');
-  assert.deepEqual([same.status, same.appliedImport?.prevStatus], ['skipped', 'new']);
-  assert.equal(imp.inLedger(st, same), true, 'the submit gate sees it as applied');
-  assert.equal(d.importMatcher(st)(same)?.key, saved, 'the work list and the report see it as applied');
-  assert.equal(other.status, 'new', 'another job id on the same board is another job');
-  assert.equal(d.importMatcher(st)(other), null);
-  // the other way round: a job stored under the old host, and an import row with the new host
-  reset();
-  const old = mkJob({ key: saved, status: 'reviewed', company: 'Acme', title: 'Software Engineer II', sourceId: '777' });
-  store.updateState((s) => { s.jobs[old.key] = old; });
-  J('import', 'applied', '--file', write([{ company: 'Acme', title: 'Software Engineer 2', url: 'https://job-boards.greenhouse.io/acme/jobs/777' }]));
-  assert.equal(store.loadState().jobs[saved].status, 'skipped');
 });

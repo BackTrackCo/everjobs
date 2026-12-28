@@ -55,3 +55,18 @@ test('a change with a bad shape saves nothing, and a fault that was there before
   assert.equal(J('frequency', 'set', 'weekly').code, 0);
   assert.equal(readProfile().frequency, 'weekly');
 });
+
+test('a field nothing reads is refused and says where it goes; one saved before does not stop a good change', () => {
+  const file = path.join(process.env.TENJIN_SKILLS_DIR, 'job-search', 'profile.json');
+  fs.writeFileSync(file, JSON.stringify({ places: ['Toronto'] }));
+  const set = (p) => { const r = J('profile', 'set', JSON.stringify(p)); return [r.code !== 0, r.stdout + r.stderr]; };
+  const [inSearch, why] = set({ search: { role: 'designer', places: ['Berlin'] } });
+  assert.ok(inSearch);
+  assert.match(why, /places goes beside search/);
+  assert.match(set({ roleWords: ['ux'] })[1], /roleWords goes in search/);
+  assert.match(set({ city: 'Berlin' })[1], /nothing reads city/);
+  assert.deepEqual(readProfile(), { places: ['Toronto'] });
+  fs.writeFileSync(file, JSON.stringify({ city: 'Berlin', search: { role: 'designer', places: ['Berlin'] } }));
+  assert.equal(set({ places: ['Berlin'] })[0], false);
+  assert.deepEqual(readProfile().places, ['Berlin']);
+});

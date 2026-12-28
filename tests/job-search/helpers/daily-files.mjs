@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIX } from './env.mjs';
+import { fileURLToPath } from 'node:url';
+
+// This file imports nothing of the skill: the preload runs before the command, which must not load before `fetch` is replaced.
+const FIX = fileURLToPath(new URL('../fixtures', import.meta.url));
 
 // A fetch that serves the list of systems and their fixture files with range reads.
 export function world({ codec = 'uncompressed', versions = { workday: 'w1', personio: 'p1', greenhouse: 'g1', builtin: 'b1' }, stale = {}, broken = [], dir = path.join(FIX, 'boards-index') } = {}) {
