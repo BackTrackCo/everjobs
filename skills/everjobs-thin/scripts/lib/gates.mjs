@@ -99,7 +99,7 @@ export function needsYes(job, { block, log, now, wants, openLimits }) {
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
   if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
-  if (log.some((s) => before(s) && sameJobKey(s) !== sameJobKey(job) && samePlainPage(job, s))) why.push('this company had an application from the same page');
+  if (log.some((s) => before(s) && sameJobKey(s) !== sameJobKey(job) && samePlainPage(job, s))) why.push('an application already went out from the same page');
   if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
   return { shown, why };
 }

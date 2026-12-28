@@ -16,7 +16,7 @@ test('R1 the same page of one company under another title is one application', (
   assert.equal(h.check('a', step).ok, true);
   h.result(step.step, 'sent');
   const r = h.start('b', 't2');
-  assert.deepEqual([r.why, r.tell], ['needs_yes', ['this company had an application from the same page']]);
+  assert.deepEqual([r.why, r.tell], ['needs_yes', ['an application already went out from the same page']]);
   h.ok(r.ref, '--told');
   assert.equal(h.start('b', 't2').ok, true);
 });
@@ -133,4 +133,10 @@ test('a job whose own link wants a sign-in still gets the search for another pag
     assert.equal(h.must('page', kind, `https://acme.example.org/apply/${kind}`).ok, true);
     assert.equal(h.show(kind).stop, undefined);
   }
+});
+test('T1 the same page is found with a tracking part, www, a last /apply and another company name', async () => {
+  const { samePlainPage } = await import('../../skills/everjobs-thin/scripts/lib/sites.mjs');
+  const a = { company: 'Acme', url: 'https://www.acme.example.org/careers/apply?gh_src=x1' };
+  assert.equal(samePlainPage(a, { company: 'Acme Robotics', url: 'https://acme.example.org/careers/' }), true);
+  assert.equal(samePlainPage(a, { company: 'Acme', url: 'https://acme.example.org/careers?gh_jid=5' }), false);
 });

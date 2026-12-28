@@ -37,8 +37,15 @@ export function onePosting(a, b) {
   }));
 }
 
-// The same page of one company with no job id in it, under whatever title.
-export const samePlainPage = (a, b) => companyKey(a) === companyKey(b) && [a.url, (a.form || {}).url].filter(isPage).some((p) => [b.url, (b.form || {}).url].filter(isPage).some((q) => plain(p) === plain(q)));
+// The same page, under whatever title and company name: a company is stored under more than one.
+// gh_jid is kept: on an employer's own page it names the job.
+export const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
+const pageKey = (page) => {
+  const u = new URL(page);
+  for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
+  return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '').replace(/\/apply$/i, '')}${u.search}`.toLowerCase();
+};
+export const samePlainPage = (a, b) => [a.url, (a.form || {}).url].filter(isPage).some((p) => [b.url, (b.form || {}).url].filter(isPage).some((q) => pageKey(p) === pageKey(q)));
 
 const LEGAL = ['inc', 'llc', 'ltd', 'limited', 'corp', 'co', 'company', 'plc', 'gmbh', 'ag', 'sa', 'bv', 'oy', 'ab', 'pte'];
 export const onlyLegalForm = (name) => { const w = words(name); return !w.length || (w.length === 1 && LEGAL.includes(w[0])); };

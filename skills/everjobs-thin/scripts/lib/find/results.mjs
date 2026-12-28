@@ -1,7 +1,7 @@
 // A hand-in of results to stored jobs and waiting posts: the cut of the old ingest and merge. It drops no job for a word, its age, place or pay.
 import crypto from 'node:crypto';
 import { contentHash } from '../content.mjs';
-import { isNever, isPage } from '../sites.mjs';
+import { isNever, isPage, TRACKING } from '../sites.mjs';
 import { Refused } from '../store.mjs';
 import { ALL_SYSTEMS, boardTarget, fetchBoard, parseBoardUrl } from './boards.mjs';
 import { isFakeJob, noteFoundBoards, pool } from './boardsearch.mjs';
@@ -14,8 +14,6 @@ export const CAREERS = 'The company\'s careers page';
 const HN = { job: 'Hacker News jobs', comment: 'Hacker News, Who is hiring' };
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
-// gh_jid is kept: on an employer's own page it names the job.
-const TRACKING = /^(utm_.*|gh_src|lever-source|lever-origin|ref|source|src|gclid|fbclid|mc_.*)$/i;
 export const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export function normalizeUrl(u) {
   let url;
