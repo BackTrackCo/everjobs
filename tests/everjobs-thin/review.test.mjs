@@ -234,3 +234,11 @@ test('U4 --kind counts only with stopped', () => {
   h.result(step.step, 'not_sent', '--kind', 'upload');
   assert.equal(h.show('a').stop.kind, 'not_sent');
 });
+test('U5 only the answer, or a writing of it that is no other option, passes', () => {
+  const h = home({ document: doc({ text: 'I like small teams. My phone is in Canada.' }) });
+  const fields = [...FIELDS, field('code', 'Phone country', { type: 'multi_value_single_select', options: ['Canada (+1)', 'France (+33)'] })];
+  h.ready('a', { fields, answers: [...ANSWERS, words('code', 'Canada (+1)', { words: 'My phone is in Canada' })] });
+  const step = h.begin('a');
+  for (const wrong of ['+33', 'Select...', 'France (+33)']) assert.equal(h.check('a', step, { fields, over: { code: wrong } }).why, 'form', wrong);
+  assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).ok, true);
+});
