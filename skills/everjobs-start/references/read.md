@@ -12,7 +12,7 @@ You read the application form of one job. You fill nothing, submit nothing and c
    - `parent`: the question that a field follows ("If yes, please explain").
    - `text`, for every single checkbox and every `legal` or `attest` field: all the words on the page that it stands for, word for word, also the paragraph above or below it. A heading or a short label is not the text.
    - `number`: true for a field that takes only an amount or a count, such as pay or years, false where words fit too. Always say it for a pay field.
-   - `note` in the job tells what ended the last try. A field that it names shows only after another answer: add it to the list, with its options when the note has them.
+   - `note` in the job tells what ended the last try. A field that it names shows only after another answer: add it to the list, with its options when the note has them. A list that it names gets the options that it offered.
    - fields in a frame that the script missed.
 4. Name the `kind` of these fields, by what they mean and not by their label. Read the small text beside each box:
    - `ai_use`: says that the person did not use AI, or how they used it

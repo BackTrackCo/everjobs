@@ -284,3 +284,22 @@ test('a drawn list comes with its options or as a long one, and its answer is co
   assert.deepEqual(h.check('a', s, { page: h.filled(s, fields, { country: 'Canada', school: '' }) }).problems.map((p) => p.label), ['Country', 'School']);
   assert.equal(h.check('a', s, { page }).ok, true);
 });
+test('an answer that a list does not offer goes back once with what it offered, and then to the person as a question', () => {
+  const h = home({ document: doc({ text: 'I studied at Example State University.' }) });
+  const school = (more) => field('school', 'School', { type: 'multi_value_single_select', drawn: true, ...more });
+  const says = (value) => [...ANSWERS, { id: 'school', kind: 'fact', by: 'words', value, words: 'I studied at Example State University.' }];
+  const note = 'School: Example State University is not in the list. It offers "Other, not listed".';
+  h.ready('a', { fields: [...FIELDS, school({ many: true })], answers: says('Example State University') });
+  stopWith(h, 'a', 'new_field', note);
+  assert.equal(next(h).jobs[0].note, `new_field: ${note}`);
+  h.form('a', [...FIELDS, school({ options: ['Other, not listed'] })]);
+  assert.equal(h.must('show', 'a', '--to-write').jobs[0].back.words, note); // the writer sees it too
+  const bad = h.answers('a', says('Example State University'));
+  no(bad, 'refused');
+  assert.match(bad.bad[0].problem, /use none and ask/);
+  const ask = 'Your school is not in the list of this form. May I pick "Other, not listed"?';
+  assert.equal(h.answers('a', [...ANSWERS, { id: 'school', kind: 'fact', by: 'none', ask }]).next, 'question');
+  const [q] = h.must('status').questions;
+  assert.deepEqual([q.ask, q.label, q.options], [ask, 'School', ['Other, not listed']]);
+  no(h.start('a'), 'question');
+});
