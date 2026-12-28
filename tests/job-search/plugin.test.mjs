@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const json = (...p) => JSON.parse(read(...p));
 
-test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, hooks, agents or servers', () => {
+test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, and a plugin with no version, settings hooks, agents or servers', () => {
   const m = json('.claude-plugin', 'marketplace.json');
   assert.equal(m.name, 'everjobs-dev');
   assert.ok(m.owner && m.owner.name);
@@ -25,17 +25,19 @@ test('the manifests: marketplace everjobs-dev with one plugin everjobs at ./, an
   assert.match(read('LICENSE'), /^MIT License\n\nCopyright \(c\) 2026 BackTrack PBC\n/);
 });
 
-test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; no hooks, no agents', () => {
+test('the skill is skills/everjobs-start with name: everjobs-start, and it is the only skill; one hooks module that only draws, no agents', () => {
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'skills')), ['everjobs-start']);
   assert.match(read('skills', 'everjobs-start', 'SKILL.md'), /^---\nname: everjobs-start\n/);
-  for (const d of ['hooks', 'agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
+  for (const d of ['agents', '.mcp.json']) assert.equal(fs.existsSync(path.join(ROOT, d)), false, d);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'hooks')).sort(), ['hooks.json', 'register.js', 'state.d.ts']);
+  assert.deepEqual(json('hooks', 'hooks.json'), { modules: ['./register.js'] });
 });
 
 test('a release holds only what the plugin needs, and the skill runs from it', () => {
   const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
   const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.test', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.test' };
   const commit = execFileSync('sh', ['scripts/release.sh', 'HEAD'], { cwd: ROOT, encoding: 'utf8', env }).trim();
-  assert.deepEqual(git('ls-tree', '-r', '--name-only', commit).trim().split('\n').filter((f) => !f.startsWith('skills/')), ['.claude-plugin/plugin.json', 'LICENSE', 'package.json']);
+  assert.deepEqual(git('ls-tree', '-r', '--name-only', commit).trim().split('\n').filter((f) => !f.startsWith('skills/')), ['.claude-plugin/plugin.json', 'LICENSE', 'hooks/hooks.json', 'hooks/register.js', 'hooks/state.d.ts', 'package.json']);
   assert.equal(git('rev-parse', `${commit}:skills`), git('rev-parse', 'HEAD:skills'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
   execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit], { cwd: ROOT, maxBuffer: 1 << 26 }) });

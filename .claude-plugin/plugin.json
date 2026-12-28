@@ -2,6 +2,7 @@
   "name": "everjobs",
   "description": "Job Search: finds jobs that fit you and fills out or sends applications the way you say. By default nothing goes out without your yes.",
   "license": "MIT",
+  "types": "./hooks/state.d.ts",
   "author": {
     "name": "BackTrack PBC"
   }
