@@ -271,7 +271,7 @@ test('a drawn list comes with its options or as a long one, and its answer is co
   h.add('a');
   const bare = h.j('form', 'a', h.file(seen([...FIELDS, list('country', 'Country')])), '--url', h.url.a);
   no(bare, 'options_not_said');
-  assert.equal(bare.label, 'Country');
+  assert.deepEqual(bare.labels, ['Country']);
   h.form('a', fields);
   const own = (id, value, words) => ({ id, kind: 'fact', by: 'words', value, words });
   const school = own('school', 'Example State University', 'I studied at Example State University.');

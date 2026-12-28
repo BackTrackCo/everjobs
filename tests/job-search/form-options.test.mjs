@@ -1,0 +1,51 @@
+// The options of drawn lists from the public job data, with a fake network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { file, home, J, jobs, network } from './helpers/find.mjs';
+import { field, seen } from './helpers/env.mjs';
+
+const PAGE = 'https://job-boards.greenhouse.io/acme/jobs/4001';
+const DATA = 'https://boards-api.greenhouse.io/v1/boards/acme/jobs/4001?questions=true';
+const list = (id, label, more = {}) => field(id, label, { type: 'multi_value_single_select', drawn: true, shows: 'Select...', ...more });
+const values = (...labels) => labels.map((label, value) => ({ label, value }));
+const KNOWN = {
+  questions: [{ label: 'Name', required: true, fields: [{ name: 'name', type: 'input_text', values: [] }] }, { label: 'Which tools?', required: true, fields: [{ name: 'question_7[]', values: values('Go', 'Rust') }] }],
+  location_questions: [{ label: 'Location', required: true, fields: [{ name: 'location', values: [] }] }],
+  compliance: [{ questions: [{ label: 'Veteran', fields: [{ name: 'veteran_status', values: values('Yes', 'No') }] }] }],
+  demographic_questions: { questions: [{ id: 4033, label: 'Gender', answer_options: values('Woman', 'Man', 'I do not wish to answer') }] },
+};
+const FORM = [field('name', 'Name'), list('question_7', 'Which tools?'), list('veteran_status', 'Veteran'), list('4033', 'Gender'), list('city', 'City', { many: true })];
+const stored = () => Object.fromEntries(jobs()[0].form.fields.map((f) => [f.id, f.options]));
+async function start(url = PAGE) {
+  home();
+  await J('add', file([{ key: 'a', company: 'Acme', title: 'Engineer', url, desc: 'Go services.', fit: 8, mark: 'fit', action: 'send', line: 'Go' }]));
+}
+const hand = (fields, url = PAGE) => J('form', 'a', file(seen(fields)), '--url', url);
+
+test('a drawn list on Greenhouse gets its options from the public job data, by its id, and what the reader said stays', async () => {
+  for (const [job, page] of [[PAGE, PAGE], [PAGE, 'https://acme.example.org/careers?gh_jid=4001']]) { // also a form on the employer's own page
+    await start(job);
+    const net = network([[DATA, KNOWN]]);
+    assert.equal((await hand(FORM, page)).ok, true);
+    assert.deepEqual(stored(), { name: [], question_7: ['Go', 'Rust'], veteran_status: ['Yes', 'No'], 4033: ['Woman', 'Man', 'I do not wish to answer'], city: [] });
+    assert.deepEqual(net.calls, [DATA]);
+  }
+  await start();
+  network([[DATA, KNOWN]]);
+  await hand([field('name', 'Name'), list('question_7', 'Which tools?', { options: ['Only this'] })]);
+  assert.deepEqual(stored().question_7, ['Only this']);
+});
+test('a list that the job data does not know is named for the page, and a failed read changes nothing', async () => {
+  await start();
+  network([[DATA, KNOWN]]);
+  const more = [...FORM, list('location', 'Location'), list('consent', 'I agree')];
+  const left = await hand(more);
+  assert.deepEqual([left.why, left.labels], ['options_not_said', ['Location', 'I agree']]);
+  for (const body of [500, '<html>', () => { throw new Error('no network'); }]) {
+    network([[DATA, body]]);
+    assert.deepEqual((await hand(more)).labels, ['Which tools?', 'Veteran', 'Gender', 'Location', 'I agree']);
+    assert.equal(jobs()[0].form, undefined);
+  }
+  const read = more.map((f) => (f.drawn && !f.many ? { ...f, options: ['A', 'B'] } : f));
+  assert.equal((await hand(read)).ok, true);
+});

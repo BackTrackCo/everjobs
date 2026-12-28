@@ -42,6 +42,22 @@ function parseBoardUrlRaw(raw) {
   return null;
 }
 
+// The options of the lists that a Greenhouse form draws itself, from the public data of the job, by the id of the field. Only options: a list that
+// this does not know, and each one after a failed read, is read on the page. Null when there is nothing to ask for.
+export function listOptions(urls, fields) {
+  const at = urls.map(parseBoardUrl).find((p) => p?.ats === 'greenhouse' && p.token && p.jobId);
+  const bare = fields.filter((f) => f?.drawn && f.id && !f.many && !f.options?.length);
+  if (!at || !bare.length) return null;
+  const idOf = (v) => String(v ?? '').replace(/\[\]$/, '');
+  return guardedFetch(`https://boards-api.greenhouse.io/v1/boards/${at.token}/jobs/${at.jobId}?questions=true`).then((r) => (r.ok ? r.json() : {})).then((d) => {
+    const known = new Map();
+    for (const q of [...(d.questions || []), ...(d.compliance || []).flatMap((c) => c.questions || []), ...(d.demographic_questions?.questions || [])]) {
+      for (const f of q.fields || [{ name: q.id, values: q.answer_options }]) known.set(idOf(f.name), (f.values || []).map((v) => v.label));
+    }
+    for (const f of bare) if (known.get(idOf(f.id))?.length) f.options = known.get(idOf(f.id));
+  }).catch(() => {});
+}
+
 // Is this page the posting `ep` (job.employerPosting)? Its job id, and its board where both name one: a Greenhouse id is one job on every
 // board, and Greenhouse's embed and a company page with `gh_jid` can leave the board out. Null for a posting on no known board: its host decides.
 export function samePosting(ep, page) {
