@@ -216,3 +216,13 @@ test('U2 a change of `Send` keeps the yes, and the reason says what the new word
   h.write(doc({ send: 'on my own' }));
   assert.equal(h.start('a').ok, true);
 });
+test('U3 a job that was left out is no twin', () => {
+  const h = home();
+  h.ready('a', { company: 'Acme', title: 'Engineer' });
+  h.ready('b', { company: 'Acme', title: 'Engineer' });
+  const step = h.begin('a');
+  h.check('a', step);
+  h.result(step.step, 'not_sent');
+  h.must('leave', 'a', '--why', 'not now');
+  assert.equal(h.start('b', 't2').ok, true);
+});
