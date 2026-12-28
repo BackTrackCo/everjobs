@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, hasWords, readBlock, sources } from './block.mjs';
+import { blockSay, flat, hasWords, readBlock, sources, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
@@ -69,6 +69,7 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
   // A send that never passed the last check: nobody knows what went out, so nothing more does until the person has looked.
   if (outcome === 'sent' && !step.checkedAt && by !== 'person') state.halt = { step: step.id, key: job.key, company: job.company, at: new Date(now).toISOString() };
   job.end = { step: step.id, at: step.at, checkedAt: step.checkedAt || null, outcome, words, by };
+  if (job.filled) { unstage(job.filled.upload); delete job.filled; }
   if (job.step) unstage(job.step.file);
   job.step = null;
 }
@@ -108,12 +109,14 @@ export function mayGo(state, job, ctx, step = null) {
   if (block.send === 'paused') return no('paused', 'Sending is paused in the document.');
   if (job.left) return no('left_out', `This job was left out: ${job.left.why}`);
   if (job.end && ['sent', 'unknown'].includes(job.end.outcome)) return no(job.end.outcome, job.end.outcome === 'sent' ? 'This application went out already.' : 'Nobody can tell if this application went out, so it is not sent again.');
+  if (job.filled) return no('filled', 'This one is filled and waits in its tab for the person. J ok --again puts it back when the tab is gone.');
   if (job.stop) return no('stopped', `This job stopped: ${job.stop.kind}. ${job.stop.words}`);
   if (log.some((s) => s.key === job.key && s.outcome !== 'not_sent' && !(step && s.step === step.id))) return no('sent', 'A send of this job is on file.');
   if (log.some((s) => s.outcome !== 'not_sent' && s.key !== job.key && onePosting(job, s))) return no('sent', 'This same posting had an application under another name.');
   if (ordered.some((j) => j !== job && onePosting(j, job))) return no('stopped', 'The page of this posting gives orders to an AI. It stopped under another name.');
   if (!step && job.step) return no('out', 'A helper has this job now.');
-  const twin = out.find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
+  const filled = Object.values(state.jobs).filter((j) => j.filled);
+  const twin = [...out, ...filled].find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
@@ -126,6 +129,12 @@ export function mayGo(state, job, ctx, step = null) {
   const gone = wordsGone(job.answers.items, { ...text, found: flat(job.found) });
   if (gone.length) return no('words_gone', 'Answers rest on words that are no longer in their source. Write them again.', { words: gone });
   if (job.answers.items.some((x) => x.by === 'resume') && !(state.resume && state.resume.sha === job.answers.resume && shaFile(resumeFile(state.resume)) === state.resume.sha)) return no('resume_changed', 'The resume changed after these answers were written. Hand the answers in again.');
+  // Nothing goes out in this mode: a step never gets an ok, and a start needs no yes.
+  if (block.send === 'you press submit' && (step || wantsForm(job))) {
+    if (step) return no('you_press_submit', 'The person presses submit. Do not click it.');
+    const { shown, why } = needsYes(job, ctx);
+    return { ok: true, asked: false, fillOnly: true, tell: [...shown, ...why] };
+  }
   // A yes lifts what the person was told with it, not what came up later.
   const { shown, why } = needsYes(job, ctx);
   const open = yes(job) ? why.filter((w) => !job.ok.told.includes(w)) : [...shown, ...why];
@@ -140,6 +149,7 @@ export function mayGo(state, job, ctx, step = null) {
 // What a job needs next, for `J next`, `J status` and the workflow. No gate: `J start` decides again.
 export function stageOf(state, job, ctx) {
   if (job.step) return 'out';
+  if (job.filled) return 'filled';
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);

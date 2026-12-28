@@ -115,7 +115,8 @@ test('terms only, and every way that sending on its own is off', () => {
   for (const setup of limited) {
     const h = old(setup);
     h.move();
-    assert.equal(h.block().send, 'show you first', JSON.stringify(setup));
+    const fills = setup.rules?.some((r) => r.effect === 'fill_only') || setup.profile?.applyMode === 'fill_only';
+    assert.equal(h.block().send, fills ? 'you press submit' : 'show you first', JSON.stringify(setup));
   }
   const paused = old({ st: state({ sendPause: { at: AT } }) });
   paused.move();

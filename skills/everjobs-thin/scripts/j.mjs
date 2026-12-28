@@ -123,6 +123,7 @@ const commands = {
       jobs: stages, found: foundCounts(state, ctx.block), unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
+      filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), ...j.stop })),
@@ -200,7 +201,7 @@ const commands = {
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     return { ok: true, send: block.ok ? block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
@@ -289,6 +290,7 @@ const commands = {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
       if (o.withdraw) { delete j.ok; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
       if (o.again) {
+        if (j.filled) { unstage(j.filled.upload); delete j.filled; return { key: j.key, again: true }; } // the tab is gone
         if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };
         if (j.stop.kind === ORDERS.why) (j.heard ||= []).push({ quote: flat(j.stop.words) || NO_QUOTE, words: o.words }); // the same words on the page do not stop it again
         goBack(j);
@@ -316,7 +318,7 @@ const commands = {
     if (letter) step.letter = stageLetter(step.id, letter);
     j.step = step;
     const items = j.form.fields.map((f) => ({ f, x: j.answers.items.find((i) => i.id === f.id) }));
-    const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000 };
+    const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000, ...(go.fillOnly ? { fillOnly: true, ...(go.tell.length ? { tell: go.tell } : {}) } : {}) };
     if (email) return { ...base, to: email, ...Object.fromEntries(items.map(({ f, x }) => [f.id, x.value])) };
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file ? { file: step.file } : {}),
       fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
@@ -330,9 +332,10 @@ const commands = {
     if (step.checkedAt) return { ok: false, why: 'checked_before', say: 'This step had its one "ok". Never submit twice: report what the page shows with J result.' };
     const quote = j.form.email ? null : ordersIn(j, read);
     if (quote) { end(state, j, { outcome: 'stopped', kind: ORDERS.why, words: quote, now }); return { ...ORDERS, quote, over: true }; }
-    const go = mayGo(state, j, ctx, step);
-    if (go.ok && step.hash !== j.answers.hash) Object.assign(go, { ok: false, why: 'answers_changed', say: 'The answers changed after this step began.' });
-    if (!go.ok) { // the step is over and nothing went out: the job waits for what stopped it, no more
+    let go = mayGo(state, j, ctx, step);
+    const fillOnly = () => go.why === 'you_press_submit'; // the page is read back all the same
+    if ((go.ok || fillOnly()) && step.hash !== j.answers.hash) go = { ok: false, why: 'answers_changed', say: 'The answers changed after this step began.' };
+    if (!go.ok && !fillOnly()) { // the step is over and nothing went out: the job waits for what stopped it, no more
       end(state, j, { outcome: 'stopped', kind: go.why, words: go.say, now });
       delete j.stop;
       return { ...go, over: true, next: 'Do not submit. Close the tab and return.' };
@@ -351,6 +354,13 @@ const commands = {
       const back = readBack(j, j.answers.items, read.fields, step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
       if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
+    }
+    if (fillOnly()) { // no send record and no place of `Most`: the files stay for the person's submit
+      const { shown, why } = needsYes(j, ctx);
+      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why] };
+      j.step = null;
+      delete j.stop;
+      return { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
     }
     step.checkedAt = iso(now);
     writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: state.resume.sha } : {}), sendIt: go.asked ? j.ok.words : null });
@@ -378,6 +388,8 @@ const commands = {
       if (outcome === 'stopped' && ONCE.includes(o.kind) && !j.back) goBack(j);
       return done(j);
     }
+    // A helper that clicked submit on a filled page all the same: it went out without an ok.
+    for (const x of jobs) if (x.filled?.step === id && !person && ['sent', 'unknown'].includes(said)) { x.end = { step: id, at: x.filled.at, checkedAt: null }; end(state, x, { outcome: said, words, now }); return done(x); }
     j = jobs.find((x) => x.end && x.end.step === id && !x.step);
     if (j) {
       const was = j.end.outcome;
@@ -393,8 +405,8 @@ const commands = {
     }
     if (!person || said !== 'sent') throw new Refused('no_such_step', `There is no step ${id}.`);
     j = jobOf(state, id); // the person applied on their own
-    if (j.step || (j.end && j.end.outcome === 'sent')) return { ok: false, why: 'recorded', say: 'This job is in work or sent already.' };
-    j.end = { step: newId(), at: iso(now), checkedAt: null };
+    if (j.end && j.end.outcome === 'sent') return { ok: false, why: 'recorded', say: 'This job is sent already.' };
+    if (!j.step && !(j.end && j.end.outcome === 'unknown')) j.end = { step: j.filled?.step || newId(), at: iso(now), checkedAt: null };
     delete j.stop;
     end(state, j, { outcome: 'sent', words, by: 'person', now });
     return done(j);

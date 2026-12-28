@@ -1,0 +1,84 @@
+// "you press submit": the page is filled, the tab stays open, and the person presses submit.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+import { doc, home } from './helpers.mjs';
+
+const fill = (more = {}) => home({ document: doc({ send: 'you press submit', ...more }) });
+const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
+const filled = (h, key) => {
+  const step = h.begin(key);
+  return { step, r: h.check(key, step) };
+};
+
+test('J start needs no yes, J check reads the page back and never says ok', () => {
+  const h = fill({ most: '1 a day' });
+  h.ready('a', { fit: 80, action: 'prepare' });
+  h.ready('b');
+  const step = h.begin('a');
+  assert.deepEqual([step.fillOnly, step.tell], [true, ['they want to see this kind before it goes out']]);
+  const bad = h.check('a', step, { over: { email: '' } });
+  assert.deepEqual([bad.ok, bad.why], [false, 'form']);
+  const r = h.check('a', step);
+  assert.deepEqual([r.ok, r.why, r.over], [false, 'filled', true]);
+  assert.match(r.say, /leave the tab open/);
+  assert.equal(h.records().length, 0);
+  assert.equal(h.start('b').ok, true); // no place of `Most` is taken, and a next step can start
+  const s = h.must('status');
+  assert.deepEqual(s.filled.map((j) => [j.key, j.company, j.title, j.page, j.tab]), [['a', 'Company a', 'Backend Engineer', h.url.a, step.tab]]);
+  assert.equal(s.sent.today, 0);
+  assert.ok(step.file && fs.existsSync(step.file), 'the file stays for their submit');
+});
+test('a yes does not make J check say ok', () => {
+  const h = fill();
+  h.ok(h.ready('a'));
+  assert.equal(filled(h, 'a').r.why, 'filled');
+  assert.equal(h.records().length, 0);
+});
+test('a page started under another value and checked under this one gets no ok', () => {
+  const h = home({ document: doc({ send: 'on my own' }) });
+  h.ready('a');
+  const step = h.begin('a');
+  h.write(doc({ send: 'you press submit' }));
+  assert.equal(h.check('a', step).why, 'filled');
+});
+test('Never and an application there before still stop it', () => {
+  const h = fill({ never: 'Company a' });
+  h.ready('a');
+  assert.equal(h.start('a').why, 'never');
+});
+test('a filled job is not offered again, and J ok --again puts it back', () => {
+  const h = fill();
+  h.ready('a');
+  assert.equal(h.must('next').jobs[0].fillOnly, true);
+  const { step } = filled(h, 'a');
+  assert.deepEqual(h.must('next').jobs, []);
+  assert.equal(h.start('a').why, 'filled');
+  assert.deepEqual(listed(h, 'a').alone, ['filled, waits for you in its tab']);
+  h.write(doc({ send: 'on my own' }));
+  assert.equal(h.start('a').why, 'filled');
+  h.must('ok', 'a', '--again', '--words', 'the tab is gone');
+  assert.equal(fs.existsSync(step.file), false);
+  assert.equal(h.start('a').ok, true);
+});
+test('"I sent that one" is recorded for a filled job and for one with no form, and neither goes out again', () => {
+  const h = fill();
+  h.ready('a');
+  h.add('b');
+  const { step } = filled(h, 'a');
+  for (const key of ['a', 'b']) assert.equal(h.must('result', key, 'sent', '--person', 'I sent it').recorded, 'sent');
+  assert.equal(h.records().length, 2);
+  assert.deepEqual([h.must('status').filled, h.must('status').sent.all, h.must('status').sent.today], [[], 2, 0]);
+  assert.equal(fs.existsSync(step.file), false);
+  assert.equal(h.start('a').why, 'sent');
+  h.ready('c', { company: 'Company a' });
+  assert.ok(h.begin('c').tell.includes('the same company and title had an application in the last 90 days'));
+});
+test('a helper that clicked all the same is recorded, and sending stops', () => {
+  const h = fill();
+  h.ready('a');
+  const { step } = filled(h, 'a');
+  const r = h.result(step.step, 'sent');
+  assert.equal(r.recorded, 'sent');
+  assert.match(r.halt, /without its last check/);
+});

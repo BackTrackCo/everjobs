@@ -10,10 +10,10 @@ const report = {}
 const say = (key, state, detail = '') => { report[key] = `${state}${detail ? `: ${detail}` : ''}` }
 const WRITTEN = { type: 'object', required: ['jobs'], properties: { jobs: { type: 'array', items: { type: 'object', required: ['key', 'next'], properties: { key: { type: 'string' }, next: { type: 'string' }, detail: { type: 'string' } } } } } }
 const READ = { type: 'object', required: ['ready'], properties: { ready: { type: 'boolean' }, detail: { type: 'string' } } }
-const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' } } }
+const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, filled, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' } } }
 const checks = {}
 const systemOf = (j) => ((/^https:\/\/([^/]+)/.exec(j.url || '') || [])[1] || '').split('.').slice(-2).join('.')
-const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note })}`
+const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note, fillOnly: j.fillOnly })}`
 
 async function read(j) {
   if (j.need !== 'form') return j
@@ -23,10 +23,11 @@ async function read(j) {
   return null
 }
 async function fill(j) {
-  if (j.email) return say(j.key, 'answers ready', 'an email job, the main session sends it with the mail tool')
+  if (j.email) return say(j.key, 'answers ready', j.fillOnly ? 'an email job, for the person to send' : 'an email job, the main session sends it with the mail tool')
   if ((checks[systemOf(j)] || 0) >= (args.botChecks || 2)) return say(j.key, 'ready, waits', 'two bot checks on its hiring system')
   // The first line says what this helper is asked to do. Without it Claude Code's own permission check refused most submit clicks.
-  const r = await agent(`${J}Your task: fill in the application form of the one job below for the person, and submit it once when J check says ok.\n${guide('fill.md')}${job(j)}${rules}`, { ...small, schema: FILLED, label: `fill ${j.company}`, phase: 'Fill' })
+  const task = j.fillOnly ? 'fill in the application form of the one job below for the person, and leave the page open for them' : 'fill in the application form of the one job below for the person, and submit it once when J check says ok'
+  const r = await agent(`${J}Your task: ${task}.\n${guide('fill.md')}${job(j)}${rules}`, { ...small, schema: FILLED, label: `fill ${j.company}`, phase: 'Fill' })
   if (r && r.outcome === 'bot_check') checks[systemOf(j)] = (checks[systemOf(j)] || 0) + 1
   say(j.key, r ? r.outcome : 'form', r ? r.words : 'the helper stopped, J status tells what is known')
 }

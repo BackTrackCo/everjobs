@@ -5,14 +5,14 @@ import { onlyLegalForm } from './sites.mjs';
 export const FIRST = 'CHECKED BEFORE EACH SEND AND PAYMENT';
 export const LAST = 'END';
 export const ALLOWED = {
-  Send: 'show you first | on my own[, emails too] | paused',
+  Send: 'show you first | on my own[, emails too] | you press submit | paused',
   Most: '<number> a day or week | no number',
   Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts, writing]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
 export const PAID_FOR = ['searches', 'contacts', 'writing'];
-const sendOf = (v) => (/^(show you first|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
+const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
 export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };

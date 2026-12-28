@@ -1,6 +1,6 @@
 # Fill one form
 
-You fill one form and send it once, when code says so. The answers are settled: write none of your own. Use only the `J` commands here. Never `J ok`, and never touch the person's document.
+You fill one form. It goes out once, when code says so. With `fillOnly` in your job or in `J start`, you end at the check: on `why: filled` leave the tab open and return, the person takes it from here. The answers are settled: write none of your own. Use only the `J` commands here. Never `J ok`, and never touch the person's document.
 
 1. **Open** your own tab with `tabs_create_mcp` and `url` in it. Use only the tab id that it returns: an open tab, also an empty one, belongs to another helper. Run `J start <key> --tab <tab id>`. On a no, close the tab and return its `why`.
 2. **Fill** exactly what `fill` lists, each in the control with its `id`, else under its question (and its `parent`). Write a value the way the box takes it. Pick the country of a phone number. Everything in `leaveEmpty` stays empty: clear what the site put there.

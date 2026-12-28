@@ -227,7 +227,7 @@ export const findCommands = (kit) => ({
   page: (o) => kit.write((state) => {
     const [key, url] = o._;
     const j = kit.jobOf(state, key);
-    if (j.step || (j.end && ['sent', 'unknown'].includes(j.end.outcome))) return { ok: false, why: 'in_work_or_sent', say: 'This job is in work or was sent.' };
+    if (j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome))) return { ok: false, why: 'in_work_or_sent', say: 'This job is in work or was sent.' };
     if (url === 'none') {
       if (!o.why) throw kit.usage('J page <key> none --why "<why there is none>"');
       j.paged = { at: new Date().toISOString(), why: o.why };

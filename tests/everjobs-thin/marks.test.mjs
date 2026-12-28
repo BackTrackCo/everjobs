@@ -57,7 +57,7 @@ test('the reason of each action, and a job with no action never goes alone', () 
   assert.equal(h.start('none').why, 'needs_yes');
 });
 test('the hint of the template stays readable, and other words make the line unreadable', () => {
-  const h = home({ document: doc({ send: 'on my own, emails too   (show you first | on my own[, emails too] | paused)' }) });
+  const h = home({ document: doc({ send: 'on my own, emails too   (show you first | on my own[, emails too] | you press submit | paused)' }) });
   assert.equal(h.must('status').block.send, 'on my own, emails too');
   for (const send of ['on my own, every job', 'on my own, only the sure ones']) {
     h.write(doc({ send }));

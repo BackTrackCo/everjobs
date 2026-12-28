@@ -305,14 +305,15 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   }
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
-  const send = state.sendPause ? 'paused' : auto && !why.length ? 'on my own' : 'show you first';
+  const fillOnly = profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
+  const send = state.sendPause ? 'paused' : fillOnly ? 'you press submit' : auto && !why.length ? 'on my own' : 'show you first';
 
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
   const block = { Send: send, Most: most.line, Paid: limit ? `at most ${limit} USD a day on ${on.join(', ')}` : 'free only', Never: neverLine.line, 'Ask first': askLine.line };
 
   const goal = [
-    ...(profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all')) ? ['Fill the forms and do not send them: I press submit myself.'] : []),
+    ...(fillOnly ? ['Fill the forms and do not send them: I press submit myself.'] : []),
     ...(auto && !allow.includes('answers') ? [SHOW_WRITTEN] : []),
   ];
   const words = (effects) => rules.filter((r) => effects.includes(r.effect) && str(r.words)).map((r) => item(r.words));

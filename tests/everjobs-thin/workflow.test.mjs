@@ -65,3 +65,12 @@ test('a slice helper gets its command in the first words of its task', async () 
   await new Fn('agent', 'parallel', 'phase', 'log', 'args', fs.readFileSync(find, 'utf8').replace('export const meta', 'const meta'))(async (p) => { prompts.push(p); }, parallel, () => {}, () => {}, { skillDir: '/s', agents: [{ kind: 'slice', file: '/f.json' }] });
   assert.match(prompts[0], /^J is node .*\nRun this command to get your jobs, and judge them: J read --file \/f\.json\n/);
 });
+test('a fill helper in "you press submit" gets no task to submit or send, and the guide ends it at the check', async () => {
+  const prompts = [];
+  await run([{ ...job(1, 'fill'), fillOnly: true }], async (p) => { prompts.push(p); return { outcome: 'filled' }; });
+  const task = prompts[0].split('\n').find((l) => l.startsWith('Your task:'));
+  assert.match(task, /leave the page open for them/);
+  assert.doesNotMatch(task, /submit|send/i);
+  assert.match(prompts[0], /"fillOnly":true/);
+  assert.match(fs.readFileSync(new URL('../../skills/everjobs-thin/references/fill.md', import.meta.url), 'utf8'), /`fillOnly`.*you end at the check/);
+});

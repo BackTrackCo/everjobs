@@ -21,7 +21,7 @@ const REVIEW_READ = 'Read this whole file before you judge any job: the person\'
 
 // The person as the main session read them out of the document: it is read again when a section that it came from changed.
 export const personKey = () => hashOf([noteText(), sectionText('Answers I give')]);
-const gone = (j) => Boolean(j.left || j.step || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
+const gone = (j) => Boolean(j.left || j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
 const never = (j, block) => block.ok && block.never.some((e) => companyMatch(e, j) === 'same');
 const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
 const due = (j, wants) => j.fit === undefined || Boolean(j.reread) || j.wants !== wants || textLost(j);
@@ -41,6 +41,7 @@ function alone(j, ctx) {
   const { block } = ctx;
   if (j.end && ['sent', 'unknown'].includes(j.end.outcome)) return [j.end.outcome === 'sent' ? 'sent' : 'nobody can tell if it went out'];
   if (j.left) return [`left out: ${j.left.why}`];
+  if (j.filled) return ['filled, waits for you in its tab'];
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
   if (!block.ok) return [blockSay(block)];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
