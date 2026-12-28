@@ -79,7 +79,7 @@ const USAGE = {
     ['`J page <key> <https url>` or `none --why "<w>"`', 'The page to apply on, or that there is none. A job with `none` is not handed out again', '`key`, `page`'],
   ],
   searches: [
-    ['`J searches`', 'Facts for planning the next search', '`person`, `note`, `history` (30 days, each with `kind`, `at`, `fit`, `possible`, `waiting`, and `open` when it began and never ran to its end), `boards`, `waiting`, `paid` (with `left`, `now`, and `readFree`: the hiring systems that are read for nothing). A paid search has its whole `input`, its `outcome`, and the `answer` of a count'],
+    ['`J searches`', 'Facts for planning the next search', '`tell` (before the first search: say it to the person, with the brackets filled in), `person`, `note`, `history` (30 days, each with `kind`, `at`, `fit`, `possible`, `waiting`, and `open` when it began and never ran to its end), `boards`, `waiting`, `paid` (with `left`, `now`, and `readFree`: the hiring systems that are read for nothing). A paid search has its whole `input`, its `outcome`, and the `answer` of a count'],
   ],
   read: [
     ['`J read --person <file>`', 'Saves `{role, roleWords, remote, freelance: "off", "also" or "only", places, facts}`, read from the document. `remote` and `freelance` are `null` when they did not say. `facts`: short texts copied from the document, with `location` and `work_status` when they are there', '`saved`'],

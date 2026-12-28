@@ -41,9 +41,7 @@ When your list of skills has one of theirs for a job search, ask here whether to
 
 A number that they pick is their own sentence about sending. A mix is fine too ("send corporate roles yourself, show me startups first"). No clear answer is the default. For way 4 see 6.
 
-**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer start the search at once, and in that same turn say this fifth text:
-
-> Looking now for (the roles) in (the places). A first search often takes 10 to 25 minutes, and nothing gets sent. You can step away, but keep the computer awake and this session open.
+**4. The paid extras, then the search.** Write the document from the `template`, with their words in "What fits me" and "Answers I give". Then the offer of `references/paid.md`, 1. After the answer run `J searches`, say its `tell` to the person as the fifth text, with their roles and places filled in, and in that same turn start the search.
 
 When you are not the largest model that `/model` offers, add once that the largest one plans and writes better.
 
