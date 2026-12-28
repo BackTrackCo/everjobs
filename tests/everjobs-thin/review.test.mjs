@@ -187,3 +187,15 @@ test('T7 a choice that the page writes its own way passes', () => {
   assert.equal(h.check('a', step, { fields, over: { code: 'France (+33)' } }).why, 'form');
   assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).ok, true);
 });
+test('L1 a job that brings nothing gives its place to the next job of the company', () => {
+  const h = home();
+  h.add('a', { company: 'Acme', fit: 90 });
+  h.add('b', { company: 'Acme', title: 'Platform Engineer', fit: 80 });
+  const next = () => h.must('next');
+  assert.deepEqual([next(), next()].map((r) => r.jobs[0].key), ['a', 'a']);
+  const r = next();
+  assert.equal(r.jobs[0].key, 'b');
+  assert.deepEqual(r.noResult.map((j) => [j.key, j.need, j.times]), [['a', 'form', 2]]);
+  h.form('a');
+  assert.equal(next().jobs[0].key, 'a'); // its need changed
+});
