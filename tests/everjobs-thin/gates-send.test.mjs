@@ -310,3 +310,15 @@ test('G72 a removed send record does not un-send a job', () => {
   fs.rmSync(h.record(s.step));
   no(h.start('a'), 'sent');
 });
+
+test('applications from before the skill, with or without a link, hold a second one for the same job and no other job there', () => {
+  const h = home();
+  const day = new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10);
+  h.must('add', h.file([{ key: 'before:acme', company: 'Acme', title: 'Backend Engineer', sentAt: day }, { company: 'Initech', title: 'Data Engineer', url: 'https://initech.com/jobs/1', sentAt: day }]));
+  assert.deepEqual(h.must('sent', '--days', '60').sends.map((s) => [s.company, s.by]).sort(), [['Acme', 'before'], ['Initech', 'before']]);
+  h.ready('b', { company: 'Acme', title: 'Backend Engineer' });
+  h.ready('c', { company: 'Acme', title: 'Designer' });
+  const again = h.j('start', 'b', '--tab', '1');
+  assert.deepEqual([again.ok, again.why, again.reasons], [false, 'needs_yes', ['the same company and title had an application in the last 90 days']]);
+  h.must('start', 'c', '--tab', '2');
+});
