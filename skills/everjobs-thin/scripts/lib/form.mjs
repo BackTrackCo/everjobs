@@ -93,7 +93,7 @@ function answerOne(f, a, text) {
   const by = a.by;
   if (!KINDS[kind].includes(by)) return { bad: `a field of the kind ${kind} takes only ${KINDS[kind].join(', ')}` };
   const base = { id: f.id, kind, by };
-  if (by === 'none') return f.required ? { wait: { id: f.id, label: f.label, kind, ...(f.parent ? { parent: f.parent } : {}), ...(f.options.length ? { options: f.options } : {}), ...(f.text ? { text: f.text } : {}), ask: String(a.ask || f.label) } } : { item: base };
+  if (by === 'none') return f.required && !(kind === 'private' && f.required !== true) ? { wait: { id: f.id, label: f.label, kind, ...(f.parent ? { parent: f.parent } : {}), ...(f.options.length ? { options: f.options } : {}), ...(f.text ? { text: f.text } : {}), ask: String(a.ask || f.label) } } : { item: base };
   if (by === 'letter') { // a written text that goes up as a file
     const letter = String(a.value ?? '').trim(), name = flat(a.name);
     if (!letter) return { bad: 'the value is empty' };

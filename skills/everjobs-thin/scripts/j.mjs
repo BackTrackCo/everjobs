@@ -232,7 +232,7 @@ const commands = {
     if (o.place) j.place = o.place;
     j.form = form;
     delete j.stop;
-    const hard = form.fields.filter((f) => f.kind === 'private' && f.required).map((f) => f.label);
+    const hard = form.fields.filter((f) => f.kind === 'private' && f.required === true).map((f) => f.label);
     if (hard.length) { j.stop = { kind: 'private_data', words: hard.join(', '), at: iso(now) }; return { ok: false, why: 'private_data', say: 'The form requires something I never fill. The job is stopped.', labels: hard }; }
     return { ok: true, key: j.key, fields: form.fields.length, next: stageOf(state, j, ctx) };
   }); },
