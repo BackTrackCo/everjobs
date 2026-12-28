@@ -1,7 +1,7 @@
 // Results to stored jobs: what a second read keeps and changes, where a job was found, posts, pages and the searches. All invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeJobs, needsPage, takeResults } from '../../skills/everjobs-start/scripts/lib/find/results.mjs';
+import { mergeJobs, needsPage, takeResults } from '../../skills/everjobs-start/scripts/lib/results.mjs';
 import { emailForm } from '../../skills/everjobs-start/scripts/lib/form.mjs';
 import { change, file, home, J, jobs, network, state } from './helpers/find.mjs';
 

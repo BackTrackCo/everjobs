@@ -31,9 +31,9 @@ export const STORE_BATCH = 50;
 // whose words are too wide before it reads, and a flag goes past it. At the measured rate of 215 to 650 boards a minute, 13,000 boards
 // are 20 to 60 minutes of reads (the slow end is the first measure).
 export const SWEEP_BOARD_LIMIT = 13000;
-// The limit is the one constant. The variable JOB_SEARCH_SWEEP_LIMIT can only lower it (a test does), it never raises it.
+// The limit is the one constant. The variable JOB_SEARCH_SWEEP_LIMIT can only lower it (a test does); it never raises it.
 export const sweepLimit = () => Math.min(SWEEP_BOARD_LIMIT, Number(process.env.JOB_SEARCH_SWEEP_LIMIT) || SWEEP_BOARD_LIMIT);
-export const SWEEP_BOARDS_PER_MINUTE = [215, 650]; // the slow end is the first measure, a timed run read 1,807 boards in under 167 seconds (650 a minute or more)
+export const SWEEP_BOARDS_PER_MINUTE = [215, 650]; // the slow end is the first measure; a timed run read 1,807 boards in under 167 seconds (650 a minute or more)
 // A board read for these words is not read again in the same period: a sweep that was stopped goes on where it stopped.
 export const wordsKey = (w) => sha(JSON.stringify(w)).slice(0, 12);
 export const sweepEstimate = (n) => ({ boards: n, minutes: [Math.ceil(n / SWEEP_BOARDS_PER_MINUTE[1]), Math.ceil(n / SWEEP_BOARDS_PER_MINUTE[0])] });
@@ -371,7 +371,7 @@ export async function runBoxSweep({ state, profile, overlay, words, fetch, now =
   };
 }
 
-// Writes one batch of a box sweep. It stores jobs and notes boards, it never closes or removes a job.
+// Writes one batch of a box sweep. It stores jobs and notes boards; it never closes or removes a job.
 export function persistBox(state, part) {
   const added = mergeJobs(state, part.jobs.map((j) => ({ ...j, foundBy: part.foundBy || 'sweep' })), part.at);
   const list = boardsOf(state);

@@ -4,7 +4,7 @@ import { graph } from './graph.mjs';
 // (news.ycombinator.com and workatastartup.com included). Nothing here is ever opened by the browser or fetched.
 // Hacker News is read only through its official API host, hacker-news.firebaseio.com (see hn.mjs).
 export const HN_API_HOST = 'hacker-news.firebaseio.com';
-// Only shown to the person as a post author's source link, never fetched or opened.
+// Only shown to the person as a post author's source link; never fetched or opened.
 export const HN_SITE = 'news.ycombinator.com';
 
 export function hostOf(url) {
@@ -23,7 +23,7 @@ export const isYc = (url) => {
   return Boolean(h && (/(^|\.)ycombinator\.com$/.test(h) || /(^|\.)workatastartup\.com$/.test(h)));
 };
 // The job sites: the never-automated sites where a job can be applied to. A job's link on one is shown and opened in the
-// person's own browser for them, the skill does nothing on the page. One link per site, in the order the job's links came
+// person's own browser for them; the skill does nothing on the page. One link per site, in the order the job's links came
 // (the site it was found on first).
 const JOB_SITES = [['linkedin.com', 'LinkedIn'], ['indeed.com', 'Indeed'], ['glassdoor.com', 'Glassdoor'], ['ziprecruiter.com', 'ZipRecruiter'], ['monster.com', 'Monster'], ['simplyhired.com', 'SimplyHired'], ['careerbuilder.com', 'CareerBuilder'], ['dice.com', 'Dice'], ['wellfound.com', 'Wellfound'], ['upwork.com', 'Upwork'], ['fiverr.com', 'Fiverr'], ['freelancer.com', 'Freelancer'], ['toptal.com', 'Toptal'], ['contra.com', 'Contra'], ['guru.com', 'Guru'], ['peopleperhour.com', 'PeoplePerHour']];
 export function jobSiteOf(url) {

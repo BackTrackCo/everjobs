@@ -22,7 +22,7 @@ const SYSTEM = /^[a-z0-9_]+$/;
 export const FOOTER_FETCH = 65536;
 export const INDEX_COLUMNS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'posted_at', 'is_stale'];
 
-// Node 20 has no ZSTD in node:zlib, so there the copy of fzstd (vendor/fzstd) gives the same bytes. It is loaded only then. A test sets
+// Node 20 has no ZSTD in node:zlib, so there the copy of fzstd (lib/vendor/fzstd) gives the same bytes. It is loaded only then. A test sets
 // `zstdIn.zlib` to false to read the fzstd way on a newer Node.
 export const zstdIn = { zlib: typeof zlib.zstdDecompressSync === 'function' };
 const fzstd = () => import('./vendor/fzstd/index.mjs');

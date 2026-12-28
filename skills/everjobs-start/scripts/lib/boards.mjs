@@ -108,7 +108,7 @@ const code = (n) => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : null);
 const decodeOnce = (t) => t.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi, (m, hex, dec, name) => (hex ? code(parseInt(hex, 16)) : dec ? code(Number(dec)) : ENTITY[name]) ?? m);
 const decode = (t) => decodeOnce(decodeOnce(t));
 // The pay line of a long posting. Many boards put the pay above a long legal and benefits text, so the end alone misses it (on six
-// large Greenhouse boards, the cut lost the salary of most postings that named one). An amount carries a currency sign or code, one
+// large Greenhouse boards, the cut lost the salary of most postings that named one). An amount carries a currency sign or code; one
 // after a pay word wins, so a training budget earlier in the text does not take the place of the salary. Else the first range. Any
 // ISO 4217 code in capitals before or after the amount stays with it ("CAD $181,000", "MXN $500,000", "$500,000 HKD"), and so do capitals
 // right before a dollar sign ("HK$500,000"), so the review does not read those dollars as US dollars. Only a sign or a common code makes
@@ -184,7 +184,7 @@ export const payOf = (raw) => {
 };
 export const strip = (h) => decode(String(h || '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 // Every job keeps the whole place text of the board as `rawLocation`: each place it lists, then the board's other place fields
-// (Greenhouse offices, Lever allLocations, Ashby secondaryLocations), joined by " | ". The review and the place checks read it, city
+// (Greenhouse offices, Lever allLocations, Ashby secondaryLocations), joined by " | ". The review and the place checks read it; city
 // and region are the first place, for display.
 const names = (xs, f = (x) => x) => (Array.isArray(xs) ? xs.map(f) : []);
 const withLoc = (...xs) => ({ rawLocation: [...new Set(xs.flat().map((x) => String(x || '').trim()).filter(Boolean))].join(' | ') });
@@ -236,7 +236,7 @@ export function normalizeGreenhouse(json, entry) {
 // A Lever posting is in parts: the intro, then lists (each with a heading `text` and an HTML `content`: the requirements), then the
 // closing text (pay, place and work terms). Joined in that order, so the kept start and end are the real start and end.
 const leverText = (j) => [j.descriptionPlain || j.openingPlain || j.description, ...(Array.isArray(j.lists) ? j.lists.flatMap((l) => [l && l.text, l && l.content]) : []), j.additionalPlain || j.additional].filter(Boolean).join(' ');
-// The pay period of a Lever range ("per-hour-wage" is " per hour"), a pay by the year has none, as before.
+// The pay period of a Lever range ("per-hour-wage" is " per hour"); a pay by the year has none, as before.
 const leverPeriod = (i) => { const p = String(i || '').replace(/-(?:salary|wage)$/, ''); return !p || p === 'per-year' ? '' : ` ${p === 'bi-week' ? 'per two weeks' : p.replace(/-/g, ' ')}`; };
 
 export function normalizeLever(json, entry) {
@@ -275,7 +275,7 @@ export function normalizeAshby(json, entry) {
     return {
       url, ats: 'ashby', board: `ashby:${entry.token}`, title: j.title, company: entry.name || entry.token,
       city: place.city, region: place.region, country: (j.address && j.address.postalAddress && j.address.postalAddress.addressCountry) || '',
-      // a hybrid or on-site job is not remote, whatever isRemote says, with no workplaceType and no isRemote, the place text decides
+      // a hybrid or on-site job is not remote, whatever isRemote says; with no workplaceType and no isRemote, the place text decides
       remote: j.workplaceType === 'Remote' || (j.isRemote === true && !['Hybrid', 'OnSite'].includes(j.workplaceType)) || (!j.workplaceType && isRemote(j.location)), posted: j.publishedAt || null, type: j.employmentType || '',
       salary: ashbyPay(j.compensation), applyLinks: [j.applyUrl || url], desc: strip(j.descriptionPlain || j.descriptionHtml), ...withLoc(j.location, names(j.secondaryLocations, (x) => (typeof x === 'string' ? x : x && x.location))),
       place: `${place.city}|${place.region}`, sourceId: String(j.id),

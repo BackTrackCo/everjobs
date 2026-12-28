@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertAllowed, guardedFetch } from '../../skills/everjobs-start/scripts/lib/find/net.mjs';
-import { jobMatches, parseWords, selectBoards } from '../../skills/everjobs-start/scripts/lib/find/boardsearch.mjs';
-import { normalizeBoard, parseBoardUrl } from '../../skills/everjobs-start/scripts/lib/find/boards.mjs';
-import { rowRule, fileSystems } from '../../skills/everjobs-start/scripts/lib/find/filejobs.mjs';
-import { runFreelance } from '../../skills/everjobs-start/scripts/lib/find/freelance.mjs';
-import { runYc } from '../../skills/everjobs-start/scripts/lib/find/yc.mjs';
+import { assertAllowed, guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
+import { jobMatches, parseWords, selectBoards } from '../../skills/everjobs-start/scripts/lib/boardsearch.mjs';
+import { normalizeBoard, parseBoardUrl } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
+import { rowRule, fileSystems } from '../../skills/everjobs-start/scripts/lib/filejobs.mjs';
+import { runFreelance } from '../../skills/everjobs-start/scripts/lib/freelance.mjs';
+import { runYc } from '../../skills/everjobs-start/scripts/lib/yc.mjs';
 import { change, dailyFiles, dir, file, home, J, jobs, network, saved, state } from './helpers/find.mjs';
 
 test('the web guard keeps its list of hosts and refuses all else', async () => {

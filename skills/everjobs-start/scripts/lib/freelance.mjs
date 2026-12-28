@@ -5,17 +5,17 @@ import { loadState } from './shim.mjs';
 import { normalizeUrl } from './results.mjs';
 import { iso, plainText } from './marketplace.mjs';
 
-// The free freelance readers, run by a search of a slice (`J freelance read`), only for a person whose `freelance` is `also` or `only`. Two
+// The free freelance readers, run by a search of a slice (`J find freelance`), only for a person whose `freelance` is `also` or `only`. Two
 // sources, each read through guardedFetch with the `freelance` option (one host and one path each, GET only, logged out, no redirect
 // followed): We Work Remotely's category feeds and Himalayas' jobs feed. Code drops no project by what it says: whether a project is a fit,
 // or contract work, is the review's call. Each run reads the whole look-back window again and skips the projects that are stored. Exact
-// fields of an API (Himalayas' employment type, the feed's job type) are still checked. Upwork is the one paid source (../paid/tools.mjs).
+// fields of an API (Himalayas' employment type, the feed's job type) are still checked. Code here reads nothing from Upwork.
 export const SOURCES = ['wwr', 'himalayas'];
 const NAMES = { wwr: 'We Work Remotely', himalayas: 'Himalayas' };
 const DAY = 86400000;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- the two readers: readWwr returns {items: [post], failed} and readHimalayas {items: [post]}, each throws a short reason when the source did not answer or changed shape ----
+// ---- the two readers: readWwr returns {items: [post], failed} and readHimalayas {items: [post]}; each throws a short reason when the source did not answer or changed shape ----
 
 async function get(url, fetch, accept) {
   return guardedFetch(url, { headers: { accept } }, fetch, { freelance: true });
