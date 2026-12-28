@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const GOT = { strong: { status: 'reviewed', mark: 'fit' }, maybe: { status: 'reviewed', mark: 'possible' }, no: { status: 'skipped' }, new: { status: 'new' } };
+const GOT = { strong: { mark: 'fit' }, maybe: { mark: 'possible' }, no: { mark: 'no' }, new: {} };
 // A made-up key. The scorer reads the data folder beside it.
 const KEY = { sure: { pile: 'strong', by: 'person' }, close: { pile: 'strong', by: 'models', also: 'maybe' }, doubt: { pile: 'maybe', by: 'person' }, bad: { pile: 'no', by: 'models' } };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'score-'));
@@ -35,7 +35,6 @@ test('a review that loses a strong job fails, however good its total is; a close
     ['marked maybe', 1, /lost: sure, marked maybe/, { ...right, sure: 'maybe' }],
     ['not reviewed', 1, /lost: sure, not reviewed/, { ...right, sure: 'new' }],
     ['not in the state', 1, /lost: sure, not reviewed/, { ...right, sure: null }],
-    ['closed', 1, /lost: sure, closed/, { ...right, sure: { status: 'closed', mark: 'fit' } }],
     ['a close call marked maybe', 2, /a person settles: close, marked maybe/, { ...right, close: 'maybe' }],
     ['a close call skipped', 1, /lost: close, skipped/, { ...right, close: 'no' }],
     ['one bad run among good ones', 1, /lost: sure, marked maybe/, right, { ...right, sure: 'maybe' }, right],

@@ -22,4 +22,4 @@ Tests use recorded board responses in `tests/job-search/fixtures/` and a tempora
 
 `skills/everjobs-start/NOTICE.md` credits the third-party material the skill builds on.
 
-A release does not reach an open session, which keeps the version it started with. `scripts/jobs.mjs` only refuses the calls of a session from before the rewrite of the skill. When a release removes a kind of hold, it ships a repair of saved state that clears that hold (see `lib/store.mjs`), because saved holds stay until something clears them.
+A release does not reach an open session, which keeps the version it started with. `scripts/jobs.mjs` only refuses the calls of a session from before the rewrite of the skill. When a release removes a kind of hold, it ships a repair of saved state that clears that hold, added where `lib/store.mjs` loads the state (there is none yet), because saved holds stay until something clears them.
