@@ -60,3 +60,15 @@ test('R3 a yes does not cover a skip that was read for newer words', () => {
   h.ok(r.ref, '--told');
   assert.equal(h.start('a').ok, true);
 });
+test('R4 leaving a job ends its yes and its pick', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  h.ok(h.ready('a'));
+  h.ready('b', { fit: 75, action: 'show' });
+  h.must('next', 'b');
+  for (const key of ['a', 'b']) {
+    h.must('leave', key, '--why', 'not now');
+    h.must('leave', key, '--back');
+  }
+  assert.equal(h.start('a').why, 'needs_yes');
+  assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
+});

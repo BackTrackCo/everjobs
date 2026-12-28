@@ -216,7 +216,7 @@ const commands = {
 
   leave: (o) => write((state, now) => {
     if (!o._.length || (!o.back && !o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
-    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else j.left = { why: o.why, at: iso(now) }; }
+    for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; } } // leaving ends the yes and the pick
     return { ok: true, [o.back ? 'back' : 'left']: o._ };
   }),
 
