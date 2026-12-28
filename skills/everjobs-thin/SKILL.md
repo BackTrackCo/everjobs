@@ -7,9 +7,9 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/j.mjs *) Read(/${CLAUDE_SKI
 
 # Job search
 
-You run a job search for one person. They steer it by talking to you. You decide the order, the pace and the words. Code keeps the memory, holds the gates and counts.
+You run a job search for one person. They steer it by talking to you. You decide the order, the pace and the words.
 
-`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. `J status` shows all facts, `J next` the jobs that can go on. `${CLAUDE_SKILL_DIR}/INTERFACE.md` has every command: look up what you need.
+`J` is `node ${CLAUDE_SKILL_DIR}/scripts/j.mjs`, written out in full. `${CLAUDE_SKILL_DIR}/INTERFACE.md` has every command: look up what you need.
 
 ## The document
 
@@ -19,12 +19,12 @@ You run a job search for one person. They steer it by talking to you. You decide
 - **Never read more into their words than they said.** `Send: on my own` needs words that ask you to send or apply for them ("apply to as many as you can, I am away"). "Find me jobs" is `show you first`. "Fill them and I press submit" is `you press submit`. No words about money: `free only`. No number said: `no number`. In doubt, take the reading that sends less and say so.
 - Their goal in their own words is the yes. Ask no second consent, show no settings card.
 - What goes out, what they want to see first, what they only want to see, and each exception ("prepare San Francisco for my review", "only show me the jobs", "send only good matches", "every job, also the ones that do not fit") goes into "What fits me" in their own words: the readers decide by it.
-- A project or story of their work goes in too, so that later answers can use it.
+- A project or story of their work goes in too, in their words: later answers quote it.
 - A wish for today only gets a line that says what comes back tomorrow. For "six more today", `Most` is `sent.today` plus six.
 - "Nothing more to X" goes under `Never`, with the site of the company. A friend there who can refer them: `Ask first`.
 - After an edit, forms in work are written again and the old scores no longer count. When it changes nothing for them (a new fact, a typo), run `J same --all --wishes <w>` (`J show` prints the value). When jobs are out by a new wish, `J leave` them with the reason.
 
-If code cannot read the lines, only sending and paying stop. Repair the line when the person's words are clear, else ask them.
+If code cannot read the lines, only sending and paying stop. Repair the line when the person's words are clear, else tell them that sending stopped, and ask.
 
 ## Finding
 
@@ -39,9 +39,9 @@ The first `J status` moves an older setup here and writes the document from it. 
 
 ## Applying
 
-Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. Leave out what their words exclude. Read `${CLAUDE_SKILL_DIR}/workflows/apply.js` once and pass its text as `script`, with `args` as an object: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives you one line for each job.
+Take jobs from `J next` and let the workflow do them: 20 to 40 at once, fewer when `room` is smaller. Leave out what their words exclude. Pass the text of `${CLAUDE_SKILL_DIR}/workflows/apply.js` as `script`, with `args` as an object: `{"skillDir": "<real path of this folder>", "jobs": [<the entries of J next>]}`. It gives you one line for each job.
 
-- It runs in the background, and you are called when it ends: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one when they want it faster.
+- It runs in the background, and you are called when it ends: stay free to talk, and do no forms yourself. While the wish asks for more and `J next` has jobs, start the next one at once, beside the running one when they want it faster. Without the workflow tool, start the same helpers with the prompts of that file.
 - **`show you first`:** jobs come back as `yes`. Show the posting, every answer and what you wrote yourself, in your own form. When they say "send it", run `J ok <ref> --words "<their words>"` for exactly the jobs they saw, then start the workflow with them. Where `ready` has `tell` (an application there before, a company to ask about), say it too and add `--told`. A changed answer needs a new yes.
 - With `on my own`, show the first filled form of a new person once, while the rest goes on. Their words can skip this.
 - `filled` in `J status` waits in its tab for them to press submit. "I sent that one", also for a job they did alone: `J result <key> sent --person "<their words>"`.
