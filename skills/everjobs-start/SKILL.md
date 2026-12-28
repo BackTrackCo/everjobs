@@ -54,7 +54,7 @@ Shown: `J shown <key>`. If `notify` is set, send PushNotification as given, then
 
 ## Sending automatically (opt-in)
 
-Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). A job goes out on its own, in the chat or away, when the review's answer is `send` and no warning holds it. Every other form waits for a yes, and so does a new answer, except a clear pay, unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
+Needs consent (`J start record --mode auto_no_new`; `references/setup.md`) and a confirmed dry run (`J dryrun confirm`, or 3 okayed sends). A job goes out on its own, in the chat or away, when the review's answer is `send` and no warning holds it. Every other form waits for a yes, and so does a new answer, except a clear pay, visa or work permit answer, unless `J ask auto` allowed answers (`J writing approve <key>`). `J consent revoke unattended|email`.
 
 ## Report, rules and data
 

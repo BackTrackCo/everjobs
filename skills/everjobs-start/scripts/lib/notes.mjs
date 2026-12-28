@@ -1,4 +1,4 @@
-import { PAY_SENDS } from './modes.mjs';
+import { FROM_THEIR_WORDS } from './modes.mjs';
 
 // What changed in an update, for a person whose state is older than it. `J report` and `J work` in the person's turn show them until
 // the agent runs `J notes seen`; an unattended run gets none, so they wait for the person. A new state starts with every note seen (store.mjs). When an update changes what a person should
@@ -44,7 +44,6 @@ export const NOTES = [
     'Before I send a form, I now read it back and fix what is wrong. If a required field is still blank, I do not send it.',
     'The pay you want now lives in your note. If a form requires pay, I follow your instructions for that job. By default I use your target or the midpoint of the posted range for that office, whichever is higher, staying within the advertised limits. With only a starting rate or a ceiling, I respect that limit. You can tell me to handle any job, company or location differently. I keep a private minimum private unless you ask me to share it. The writer (Claude Opus or, with paid writing, Tenjin’s writer) now gets your whole note about the search with every form.',
     'My report now shows the values I chose or wrote on each form that went out. Ask me what an application said, and I show every field and where it came from. If I cannot tell whether one went out, I say so and never send it again on my own. Say "pause" and nothing goes out, no form and no intro email, until you tell me to start again.',
-    `If I send automatically for you, this is new: ${PAY_SENDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
   ] },
   { id: 11, lines: [
     'With no saved job count, I look for up to 20 jobs in the first round and 5 each round after that. If you saw 24 and 8 before, that default is 20 and 5 again. These numbers also limit how many applications I can send automatically. A number you saved, or your choice of no limit, stays in place.',
@@ -54,6 +53,7 @@ export const NOTES = [
   { id: 12, lines: [
     'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply on my own to a job I saved earlier, I read it again with your words.',
     'If I send automatically for you, I now do it while we talk too, not only when you are away. Say "pause" to stop, or "show me every one first" to go back to a yes for each.',
+    `If I send automatically for you, this is new: ${FROM_THEIR_WORDS} Tell me if you want me to ask you first. Nothing changes for the other answers I write.`,
     'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',
   ] },
 ];

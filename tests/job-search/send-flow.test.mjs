@@ -89,7 +89,7 @@ test('with more than 4 ready, the one page shows what goes out: shared answers o
     ready(1, { fit: 99, sheet: sheet(1, [start('In 2 weeks')]) }),
     ready(2, { fit: 98, sheet: sheet(2, [start('Right away')]) }),
     ready(3, { fit: 97, sheet: sheet(3, [start('In 2 weeks')]) }),
-    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks')]) }),
+    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks'), { label: 'Need a visa?', value: 'No', tag: 'fact', src: 'work', required: true }]) }),
     ready(5, { fit: 91, sheet: sheet(5, [start('In 2 weeks'), { label: 'Why us?', value: 'Your inference work.', tag: 'new_writing', required: true }]) }),
   ];
   reset(jobs);
@@ -100,7 +100,8 @@ test('with more than 4 ready, the one page shows what goes out: shared answers o
   assert.ok(text.indexOf('Co5 · Software Engineer') < text.indexOf('Co1 · Software Engineer'), 'the one with an answer it wrote comes first');
   assert.match(text, /Co5 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Why us\? "Your inference work\."/);
   assert.match(text, /Co2 · Software Engineer\n.*Start date: Right away/, 'an answer that differs is on its own job\'s line');
-  assert.match(text, /\n4 use only answers you've okayed:/);
+  assert.match(text, /Co4 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Need a visa\? "No"/, 'a visa answer the writer worked out was never okayed');
+  assert.match(text, /\n3 use only answers you've okayed:/);
   const yes = card.questions[0].options[0].label;
   assert.equal(yes, 'Send all 5');
   assert.equal(card.record[yes], 'J approve --all');

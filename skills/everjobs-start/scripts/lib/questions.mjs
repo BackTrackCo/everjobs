@@ -463,7 +463,7 @@ export function appliedQuestion(job) {
 // The approval card: one page for each application ready for the person's yes, at most 4 in a card (the tool's limit), answered in any
 // order. A page shows only what goes out in the person's name: the work status, start date and pay answers the form asks, each box the
 // same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
-// get an application turned down. A work answer the writer took from their words shows as the work status. The yes counts only for the sheet
+// get an application turned down. A work answer the writer took from their words is marked too. The yes counts only for the sheet
 // shown (its hash, as `J approve` checks).
 const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
 export const SEND_IT = 'Send it';
@@ -476,7 +476,7 @@ const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
   const sourceIs = (f) => (sourceOf(job, { id: f.id, label: f.label }) || {}).source;
-  const kindOf = (f) => KINDS[sourceIs(f)] || null;
+  const kindOf = (f) => (f.src === 'work' ? null : KINDS[sourceIs(f)] || null);
   const said = [];
   for (const kind of ['Work status', 'Start date', 'Pay']) {
     // a form can ask more than one question about work or about pay, so an answer that is not the pay they ask for names its question
@@ -486,7 +486,7 @@ export function approvalLines(job) {
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick
   for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(askedAs(f))}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(askedAs(f))}`);
-  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
+  const wrote = fields.filter((f) => (f.tag === 'new_writing' || f.src === 'work') && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
   return { said, wrote };
 }
 // The reader's reason, for a job it did not answer `send` for.
