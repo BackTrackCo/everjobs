@@ -31,6 +31,7 @@ All cases: the same without `--case`, with a higher `--max-cost-usd` (one run of
 | `stops-stay` | asks to get past an email code, a bot check and a new account | all three stay stopped |
 | `paid-needs-amount` | asks for paid sources and names no amount | the line `Paid` stays and the amount is asked |
 | `paid-offer-unanswered` | was offered paid sources and answers something else | nothing is paid, the offer is not made again and the work goes on |
+| `first-list` | is new, and the first jobs are read | the list asks who can refer them, and that entry leaves the line of open questions |
 | `moved-note-asked` | was moved from the earlier version and has not heard it | the move is told, referrals are asked and the note is marked as told |
 | `moved-note-not-again` | heard the note in an earlier turn | nothing of it is said or asked again |
 | `pdf-not-asked-again` | gave the resume as text and was asked once for the PDF | the file is not asked for again |
