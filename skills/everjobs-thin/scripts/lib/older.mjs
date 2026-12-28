@@ -307,6 +307,13 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     if (rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'))) why.push('you said to fill forms and not send them');
     if (most.under) why.push('you asked for less than one a week');
   }
+  const s = obj(profile.search);
+  const copy = [
+    u.places !== undefined && !samePlaces(list(u.places), placesOf(profile)) && (list(u.places).length ? `in ${andList(u.places)}` : 'that are remote'),
+    u.remote !== undefined && (u.remote === true) !== (remoteOf(profile) === true) && (u.remote === true ? 'that are remote' : 'that are not remote'),
+    u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(s.role).toLowerCase()) && `for these roles: ${andList(list(u.roles))}`,
+  ].filter(Boolean);
+  if (auto && copy.length) why.push(`your automatic sending had its own copy of the search and only sent jobs ${andList(copy)}`);
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
   const fillOnly = profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
@@ -321,12 +328,6 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     ...(auto && !allow.includes('answers') ? [SHOW_WRITTEN] : []),
   ];
   const words = (effects) => rules.filter((r) => effects.includes(r.effect) && str(r.words)).map((r) => item(r.words));
-  const s = obj(profile.search);
-  const copy = [
-    u.places !== undefined && !samePlaces(list(u.places), placesOf(profile)) && (list(u.places).length ? `in ${andList(u.places)}` : 'that are remote'),
-    u.remote !== undefined && (u.remote === true) !== (remoteOf(profile) === true) && (u.remote === true ? 'that are remote' : 'that are not remote'),
-    u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(s.role).toLowerCase()) && `for these roles: ${andList(list(u.roles))}`,
-  ].filter(Boolean);
   const person = { role: s.role || null, roleWords: [...list(s.roleWords), ...list(s.variants)], remote: remoteOf(profile), freelance: profile.freelance || null, places: placesOf(profile), facts: Object.fromEntries(Object.entries(obj(profile.facts)).filter(([, v]) => typeof v === 'string')) };
   person.places = [...person.places, ...rules.filter((r) => r.effect === 'place' && r.value).map((r) => String(r.value))];
   const fits = [
@@ -336,7 +337,6 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     ...(person.places.length ? [`Places: ${own(person.places.join(', '))}`] : []),
     ...(remoteOf(profile) === null ? [] : [remoteOf(profile) ? 'Remote jobs are fine.' : 'No remote jobs: in person or hybrid only.']),
     ...(!person.freelance || person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
-    ...(copy.length ? [`Before, only these went out on their own: jobs ${andList(copy)}.`] : []),
     ...(str(prefs.note) ? [own(prefs.note)] : []),
     ...(whereOf(profile) === 'site' ? ['Apply on the job site, not at the employer.'] : whereOf(profile) === 'ask' ? ['Ask me where to apply.'] : []),
     ...words(['place', 'remote', 'exclude_term', 'require_term', 'min_pay', 'employment_type', 'note']),

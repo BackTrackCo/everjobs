@@ -127,11 +127,11 @@ test('terms only, and every way that sending on its own is off', () => {
   assert.match(older.doc(), /Decline to answer every voluntary/);
 });
 
-test('a copy of the search that differs keeps sending on and goes into the words', () => {
+test('a copy of the search that differs ends sending on its own, and the note says why', () => {
   const h = old({ profile: { ...PROFILE, unattended: { places: ['Berlin'], remote: false, roles: ['SRE'] } } });
-  h.move();
-  assert.equal(h.block().send, 'on my own');
-  assert.match(h.doc(), /in Berlin, that are not remote and for these roles: SRE/);
+  assert.match(h.move().note.text, /had its own copy of the search and only sent jobs in Berlin, that are not remote and for these roles: SRE/);
+  assert.equal(h.block().send, 'show you first');
+  assert.doesNotMatch(h.doc(), /Before, only these/);
 });
 
 test('round sizes and frequencies', () => {
