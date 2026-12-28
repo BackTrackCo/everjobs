@@ -1,13 +1,13 @@
-CHECKED BEFORE EACH SEND AND PAYMENT
+CHECKED BEFORE EACH SEND
 Send: show you first   (show you first | on my own[, emails too] | you press submit | paused)
 Most: 5 a day          (<number> an hour, a day or a week | no number)
-Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts])
+Paid: free only        (free only | searches, contacts [, at most <n> USD a day, week or month])
 Never:
 Ask first:
 First list: you pick   (you pick, or no such line)
 END
 
-<!-- The lines above are read by code before each send. The rest is for people and for Claude. Text in these marks is a hint, not your words: replace it or leave it. Leave out a heading that has nothing yet. -->
+<!-- The lines above are read by code before each send. `Paid` is for Claude to follow: no code checks it. The rest is for people and for Claude. Text in these marks is a hint, not your words: replace it or leave it. Leave out a heading that has nothing yet. -->
 
 ## My goal and pace
 

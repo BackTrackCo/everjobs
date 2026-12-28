@@ -35,7 +35,7 @@ Read `references/search.md` before the first search. `J list` has what was found
 - Search at a start when the last one in `J searches` is older than their pace. With them away: `references/wake.md`. Speak of jobs a day, never of rounds or waves.
 - "I have an account there now": `J ok --site <host> --again --words "<their words>"` brings back all jobs that a sign-in stopped on that site.
 
-When `J status` shows `older`, do `references/older.md` first: nothing is sent or paid until then. Its `notes`: in the next turn that the person started, `J told <id>` prints what to tell them, and in `ask` what to ask.
+When `J status` shows `older`, do `references/older.md` first: nothing is sent until then. Pay for nothing before it. Its `notes`: in the next turn that the person started, `J told <id>` prints what to tell them, and in `ask` what to ask.
 
 ## Applying
 

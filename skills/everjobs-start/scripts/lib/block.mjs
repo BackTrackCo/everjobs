@@ -2,12 +2,13 @@
 import { documentFile, hashOf, readOr, resumeText } from './store.mjs';
 import { onlyLegalForm } from './sites.mjs';
 
-export const FIRST = 'CHECKED BEFORE EACH SEND AND PAYMENT';
+export const FIRST = 'CHECKED BEFORE EACH SEND';
+const isFirst = (l) => l.trim() === FIRST || l.trim() === `${FIRST} AND PAYMENT`; // how earlier documents have it
 export const LAST = 'END';
 export const ALLOWED = {
   Send: 'show you first | on my own[, emails too] | you press submit | paused',
   Most: '<number> an hour, a day or a week | no number',
-  Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts]',
+  Paid: 'free only | searches, contacts [, at most <n> USD a day, week or month]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'First list': 'you pick, or no such line',
@@ -51,7 +52,7 @@ const no = (line, problem, name) => ({ ok: false, line, problem, allowed: name ?
 // A block that cannot be read is an error and never a guess: no older block and no default stands in for it.
 export function parseBlock(text) {
   const lines = String(text).split(/\r?\n/).map((l) => l.trim());
-  const starts = lines.flatMap((l, i) => (l === FIRST ? [i] : []));
+  const starts = lines.flatMap((l, i) => (isFirst(l) ? [i] : []));
   if (!starts.length) return no(null, 'the block is missing');
   if (starts.length > 1) return no(FIRST, 'the block is there twice');
   const end = lines.indexOf(LAST, starts[0]);
@@ -64,7 +65,7 @@ export function parseBlock(text) {
     if (seen.has(name)) return no(line, 'this line is there twice', name);
     seen.add(name);
     // The template shows the allowed forms beside a line. Only that exact hint is dropped: any other words in brackets may change the meaning.
-    const value = rest.replace('contacts, writing])', 'contacts])').replace(`(${ALLOWED[name]})`, '').trim();
+    const value = rest.replace(/\(free only \| at most <n>[^)]*\)/, '').replace(`(${ALLOWED[name]})`, '').trim();
     const got = READ[name](value);
     if (!got) return no(line, 'I cannot read this value', name);
     Object.assign(out, got);
@@ -75,7 +76,7 @@ export function parseBlock(text) {
 // Lines that look like those of the block but stand outside the block: they do nothing, and `J status` names them.
 export function strayLines() {
   const lines = (readOr(documentFile()) || '').split(/\r?\n/).map((l) => l.trim());
-  const first = lines.indexOf(FIRST);
+  const first = lines.findIndex(isFirst);
   const end = lines.indexOf(LAST, first);
   return lines.filter((l, i) => (first < 0 || end < 0 || i < first || i > end) && Object.keys(READ).some((n) => l.toLowerCase().startsWith(`${n.toLowerCase()}:`)));
 }
@@ -96,7 +97,7 @@ const REPORT = /^(?:#+ since you were here|(?=[-* ]*>)(?:[-*> ]*claude:|[> ]+$))
 export const theirLines = () => (readOr(documentFile()) || '').replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, ' ').split(/\r?\n/).filter((l) => !REPORT.test(l.trim()));
 export function sources() {
   const lines = theirLines();
-  const first = lines.findIndex((l) => l.trim() === FIRST);
+  const first = lines.findIndex(isFirst);
   const end = first < 0 ? -1 : lines.findIndex((l, i) => i > first && l.trim() === LAST);
   const document = flat(first < 0 ? lines.join('\n') : [...lines.slice(0, first), ...(end < 0 ? [] : lines.slice(end + 1))].join('\n'));
   // `wishes` names the person's words as they are now, without the block: answers made for other words are written again.

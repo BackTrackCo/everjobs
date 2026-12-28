@@ -35,7 +35,7 @@ export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wa
 // A hold that came with the reader's answer lasts until its next answer. Every other hold stays.
 export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
 
-const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent or paid. Run J older and follow references/older.md.' };
+const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent. Run J older and follow references/older.md.' };
 export const OLD_BATCH = 'A session from before the update still has applications in work, so nothing goes out here until it is done or was still for two hours. Tell the person to close that session now.';
 export function look(state, now = Date.now()) {
   const log = sends();
@@ -47,7 +47,7 @@ export function look(state, now = Date.now()) {
     if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
-  // Until the document of a moved setup is checked, no line of it counts for a send or a payment.
+  // Until the document of a moved setup is checked, no line of it counts.
   const block = state.older ? { ...OLDER, pick: state.older.pick } : readBlock(any);
   return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }

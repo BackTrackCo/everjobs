@@ -7,7 +7,7 @@ The job search is rebuilt. It keeps its name and the command `/everjobs-start`.
 When you update:
 
 - A session that was open during the update stops its job search. Start a new session. Applications that the old session has in work are waited for.
-- Your jobs, your resume and what you sent come over, and the old files stay as they are. Nothing is sent or paid until your moved settings are checked.
+- Your jobs, your resume and what you sent come over, and the old files stay as they are. Nothing is sent until your moved settings are checked.
 - If it sent applications on its own before, it still does, at the same pace, and shows you first what it showed you first before. It stops and shows you each form when you never confirmed a first one, when you apply on job sites yourself, or when your earlier limits did not match your search. One sentence from you changes that. Emails are shown to you first.
 - Saved jobs are read and scored again, and forms that waited are made new and need a new yes.
 - A search that ran by itself has ended. everjobs offers to set it up again.
@@ -15,12 +15,12 @@ When you update:
 
 What is different:
 
-- What you want is one document in your own words. There are no settings cards and no consent card. Five lines at its top (how to send, how many, what to pay, who never, who to ask about) are checked by code before each send and payment.
+- What you want is one document in your own words. There are no settings cards and no consent card. Lines at its top (how to send, how many, who never, who to ask about) are checked by code before each send.
 - The first time is four short messages. Then the best jobs are shown and you pick the ones it goes after, unless you ask it to fill or send from the start. The default is 5 jobs a day.
 - To search while you are away, tell it when, and it sets up a wake on your computer. There is no background watcher.
 - A form is checked before and after it is filled, and each send keeps a record of what went out.
 - More company boards: Teamtailor, Workable, Recruitee and Pinpoint, and public daily job files of other hiring systems.
-- Paid sources are offered once. A LinkedIn profile link can be read as your resume, after your yes to its price.
+- Paid sources are offered once, and EverVerb's own spending limits hold for them. What you paid for before stays on. A LinkedIn profile link can be read as your resume, after your yes to its price.
 - A second resume can serve one kind of job, and a form that asks for a cover letter file gets one.
 - Referral follow-up and the paid writer are gone. Text samples go into your document as examples of how you write.
 

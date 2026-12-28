@@ -123,10 +123,17 @@ test('the first list still waits when its line cannot be read, and with no docum
   assert.deepEqual(h.must('next').jobs, []);
 });
 
+test('a document with the earlier first line, which named payments too, is still read', () => {
+  const h = home();
+  h.write(doc({ most: '3 a day' }).replace('EACH SEND\n', 'EACH SEND AND PAYMENT\n'));
+  const { block, notRead } = h.must('status');
+  assert.deepEqual([block.most, notRead], ['3 a day', undefined]);
+});
+
 test('the line Paid is handed on as it is written, never stops a send, and says free only when it is empty or gone', () => {
   const h = home(); h.ready('a');
   const says = (paid) => { h.write(doc({ paid })); return h.must('status').block.paid; };
-  for (const words of ['at most 2 USD a month on searches, writing', '10 euros in January, and ask me above that']) assert.equal(says(words), words);
+  for (const words of ['searches, contacts', 'at most 2 USD a month on searches, writing', '10 euros in January, and ask me above that']) assert.equal(says(words), words);
   for (const none of ['', 'Free only', 'free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])']) assert.equal(says(none), 'free only');
   h.write(doc({ paid: 'x' }).replace('Paid: x\n', ''));
   assert.equal(h.must('status').block.paid, 'free only');

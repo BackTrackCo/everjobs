@@ -117,7 +117,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
 
 test('paid: what the earlier setup paid for is named, with no amount', () => {
   const paid = (money) => { const h = old({ st: state({ money }) }); h.move(); return [h.widest().paid, h.widest().why]; };
-  assert.deepEqual(paid({ features: ['sources', 'writing'] }), [{ on: ['searches'] }, ['paid writing was on, and it no longer exists: I write the texts myself', 'paid work was on for searches, and the amount did not come over: tell me how much I may spend to turn it on']]);
+  assert.deepEqual(paid({ features: ['sources', 'writing'] }), [{ on: ['searches'] }, ['paid writing was on, and it no longer exists: I write the texts myself', 'paid searches stay on, as before, within the limits that EverVerb holds for a call and for a day']]);
   for (const m of [undefined, { features: ['sources'], sourcesOff: true }, { features: [], answer: 'add10' }]) assert.deepEqual(paid(m), [{ on: [] }, []]);
 });
 

@@ -1,6 +1,6 @@
 // The one move of an older setup (the folder job-search) into this skill. The old files are only read, and the old folder is the copy.
 // Code brings what cannot be taken back: the sends, the jobs with their holds, and the resume. The model writes the person's
-// document from `J older`. Until `J older --done` finds it no wider than the old setup, nothing is sent or paid. The old skill's code is
+// document from `J older`. Until `J older --done` finds it no wider than the old setup, nothing is sent. The old skill's code is
 // not used: the few rules needed are here.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -236,7 +236,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   const alone = auto ? aloneText(state, profile, off) : null;
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
   const on = paidOn(state);
-  if (on.length) why.push(`paid work was on for ${on.join(', ')}, and the amount did not come over: tell me how much I may spend to turn it on`);
+  if (on.length) why.push(`paid ${on.join(' and ')} stay on, as before, within the limits that EverVerb holds for a call and for a day`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];

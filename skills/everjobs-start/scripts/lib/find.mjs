@@ -9,6 +9,8 @@ import { runFileSweep } from './filejobs.mjs';
 import { runFreelance } from './freelance.mjs';
 import { cleanWords, DEFAULT_BUDGET_MS, runHn } from './hn.mjs';
 import { mergeJobs, needsPage, takeResults } from './results.mjs';
+import { ownIn } from './own.mjs';
+import { documentFile, readOr, Refused, resumeText } from './store.mjs';
 import { loadState, normLabel, profileOf, updateState, YC_ROLES } from './shim.mjs';
 import { isFakeJob } from './sweep.mjs';
 import { DEFAULT_YC_BUDGET_MS, runYc } from './yc.mjs';
@@ -129,11 +131,18 @@ const freelance = () => search('freelance', {}, async (id) => {
   return { found: r.fetched, new: r.kept, notes: r.lines };
 });
 
+// A paid search names no one.
+function unnamed(input) {
+  const facts = Object.entries(loadState().person?.facts || {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`);
+  const own = ownIn(input, readOr(resumeText()) || '', [readOr(documentFile()) || '', ...facts].join('\n'));
+  if (own) throw new Refused('own_data', `The input holds the person's ${own}. A paid call never does: take it out, and make no call with it.`);
+}
 async function web(o, { input, usage }) {
   const slice = String(o.slice || '').trim();
   if (!slice) throw usage('J find web <file> --slice "<what was searched>"');
   const given = input(o._[1]);
   const obj = given && typeof given === 'object' ? { raw: given.raw, results: given.results, postings: given.postings } : {};
+  if (/^paid\b/i.test(slice)) { unnamed(slice); unnamed([].concat(obj.raw || []).map((r) => r?.query)); }
   return search('web', { slice }, async (id) => {
     const r = await takeResults({ obj, foundBy: id });
     return { found: r.items, new: r.added, posts: r.posts, notes: r.notes, ...(r.refused.length ? { refused: r.refused.slice(0, 50) } : {}), ...(r.dropped ? { unusable: r.dropped } : {}) };
@@ -225,6 +234,13 @@ export const findCommands = (kit) => ({
     if (!obj || obj.batch === undefined) throw kit.usage('J posts <file>: {"batch": [...], "outcomes": [{"url", "outcome"}], "postings": [...]}');
     const r = await takeResults({ obj });
     return { ok: true, new: r.added, keys: r.keys, waiting: loadState().posts.length, notes: r.notes, ...(r.refused.length ? { refused: r.refused.slice(0, 50) } : {}) };
+  },
+
+  paid: (o) => {
+    const given = kit.input(o._[0]);
+    if (!given || typeof given !== 'object' || !Object.keys(given).length) throw kit.usage('J paid <file>: the whole input of the call, as JSON');
+    unnamed(given);
+    return { ok: true, clear: true };
   },
 
   page: (o) => kit.write((state) => {

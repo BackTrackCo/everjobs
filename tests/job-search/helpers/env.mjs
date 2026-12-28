@@ -56,7 +56,7 @@ export const FREE = 'I like small teams. I want to work on developer tools.';
 export const WHY = 'I like small teams and developer tools.';
 
 export const doc = ({ send = 'on my own', most = 'no number', paid = 'free only', never = '', ask = '', extra = null, end = true, text = FREE } = {}) =>
-  ['CHECKED BEFORE EACH SEND AND PAYMENT', `Send: ${send}`, `Most: ${most}`, `Paid: ${paid}`, `Never: ${never}`, `Ask first: ${ask}`, ...(extra ? [extra] : []), ...(end ? ['END'] : []), '', text, ''].join('\n');
+  ['CHECKED BEFORE EACH SEND', `Send: ${send}`, `Most: ${most}`, `Paid: ${paid}`, `Never: ${never}`, `Ask first: ${ask}`, ...(extra ? [extra] : []), ...(end ? ['END'] : []), '', text, ''].join('\n');
 
 export const field = (id, label, more = {}) => ({ id, label, required: true, type: 'input_text', ...(more.type === 'checkbox' || ['legal', 'attest'].includes(more.kind) ? { text: `${label}, in full.` } : {}), ...more });
 export const seen = (fields, more = {}) => ({ orders: 'no', fields, ...more }); // what a reader hands in

@@ -21,7 +21,7 @@ const USAGE = {
     ['`J told <id>`', 'The last command before the reply in which the person hears the note. It closes the note', '`told`, `note`: what to tell them'],
   ],
   older: [
-    ['`J older`', 'After a move: the settings of the earlier setup as plain data, read from its folder each time. `widest` is the stricter of what the move kept and what the folder says now', '`widest` {`send`, `alone` (what went out alone before, as the person hears it), `showFirst` and `limits` (what the document has to say when `Send` is `on my own`), `most`, `paid` {`on`: what they paid for}, `never`, `askFirst`, `why`, `pick` (their pick from the first list still waits)} or `null` once checked, `profile`, `rules`, `lessons`, `note`, `answers` [{`q`, `answer`, `how`, `perJob`, `company`, `firstOption`}], `writing` (files), `contacts`, `events`, `counts`, `toWrite` (contacts and events that you write into `tools/people.md`), `notMoved`, `resume`: `missing`, `document`'],
+    ['`J older`', 'After a move: the settings of the earlier setup as plain data, read from its folder each time. `widest` is the stricter of what the move kept and what the folder says now', '`widest` {`send`, `alone` (what went out alone before, as the person hears it), `showFirst` and `limits` (what the document has to say when `Send` is `on my own`), `most`, `paid` {`on`: what they pay for}, `never`, `askFirst`, `why`, `pick` (their pick from the first list still waits)} or `null` once checked, `profile`, `rules`, `lessons`, `note`, `answers` [{`q`, `answer`, `how`, `perJob`, `company`, `firstOption`}], `writing` (files), `contacts`, `events`, `counts`, `toWrite` (contacts and events that you write into `tools/people.md`), `notMoved`, `resume`: `missing`, `document`'],
     ['`J older --done`', 'Checks the document against `widest`', '`note`. Or `why`: `wider` (`say`: each line that allows more), `block`, `no_document`'],
   ],
   show: [
@@ -69,11 +69,14 @@ const USAGE = {
     ['`J find boards --words <file> [--only <file>] [--count] [--past-limit]`', 'The company boards, then the daily files of the hiring systems, for `{"title": [...], "place": [...], "remote"}`. `--only`: these companies. `--count`: only how many boards and minutes. `leftOut`: what the words left out of the daily board lists, as counts and the most frequent titles and places. A board read today for the same words is skipped', 'as below, `boardsRead`, `noBoard`, `files`. `why: "too_wide"`'],
     ['`J find companies <file>`', 'Adds the boards of `["name" or {"name", "board"}]`', '`added`, `already`, `noBoard`, `boards`'],
     ['`J find hn --words "<w>, <w>"`, `J find yc --role <r> [--place <p>]`, both `[--budget <seconds>]`, `J find freelance`', 'Hacker News, the YC job pages, two freelance feeds', 'as below'],
-    ['`J find web <file> --slice "<what>"`', 'What a web search or a bought answer gave: `{raw, results, postings}`', 'as below, `refused`, `unusable`'],
+    ['`J find web <file> --slice "<what>"`', 'What a web search or a bought answer gave: `{raw, results, postings}`. A slice that begins with `paid` is refused when it holds the name, email, phone or profile link of the person', 'as below, `refused`, `unusable`'],
     ['`J find pages`', "Looks for the employer's board of fitting jobs with no page to apply on. Free", 'as below, `pages` (keys)'],
   ],
   posts: [
     ['`J posts <file>`', 'The hand-in of the post review: `{"batch", "outcomes": [{url, outcome}], "postings"}`', '`new`, `keys`, `waiting`, `notes`, `refused`'],
+  ],
+  paid: [
+    ['`J paid <file>`', 'Before a paid call: looks whether its input holds the name, email, phone or profile link of the person. The file is the whole input as JSON. It pays nothing, and it checks no price', '`clear`. Or `why`: `own_data`'],
   ],
   page: [
     ['`J page <key> <https url>` or `none --why "<w>"`', 'The page to apply on, or that there is none. A job with `none` is not handed out again', '`key`, `page`'],
