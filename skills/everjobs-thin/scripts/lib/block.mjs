@@ -12,15 +12,17 @@ export const ALLOWED = {
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
 export const PAID_FOR = ['searches', 'contacts', 'writing'];
-// The person's words choose which marks go out alone. A score under 50 that stays `possible` for the work on file (`sunk`) counts as `no`.
-const ALONE = { ', only the sure ones': ['fit'], ', every job': ['fit', 'possible', 'no'] };
+// What the person asked for, in the line `Send`, says how far the reader's `action` for a job counts.
+const ALONE = { ', only the sure ones': 'sure', ', every job': 'every' };
 function sendOf(v) {
-  if (v === 'show you first' || v === 'paused') return { send: v, alone: ['fit'] };
+  if (v === 'show you first' || v === 'paused') return { send: v };
   const m = /^on my own(, only the sure ones|, every job)?(, emails too)?$/.exec(v);
-  return m && { send: `on my own${m[2] || ''}`, sendAs: v, alone: ALONE[m[1]] || ['fit', 'possible'] };
+  return m && { send: `on my own${m[2] || ''}`, sendAs: v, alone: ALONE[m[1]] };
 }
-export const goesAlone = (block, job) => (block.alone || ['fit']).includes(job.sunk ? 'no' : job.mark);
-export const DEFAULTS = { send: 'show you first', alone: ['fit'], most: null, paid: null, never: [], askFirst: [] };
+// The one rule for what goes out with no yes, and the jobs that a form is written for. A job with no action never goes alone.
+export const goesAlone = (block, job) => (block.alone === 'every' ? Boolean(job.action) && !['prepare', 'show'].includes(job.action) : job.action === 'send' && (block.alone !== 'sure' || job.mark === 'fit'));
+export const wantsForm = (block, job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action) || (job.action === 'skip' && block.alone === 'every');
+export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };
 
 const isSite = (s) => /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(s);
 // "Acme (acme.com), Globex": commas inside brackets do not split. A site in the brackets is the company's, anything else there is a reason.

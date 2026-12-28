@@ -13,7 +13,6 @@ import { ANSWERS, FIELDS, seen } from './helpers.mjs';
 const BUILD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const J = path.join(BUILD, 'skills/everjobs-thin/scripts/j.mjs');
 const OLD_J = path.join(BUILD, 'skills/everjobs-start/scripts/jobs.mjs');
-const SURE = 'on my own, only the sure ones';
 const homes = [];
 process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 
@@ -24,13 +23,13 @@ const PROFILE = {
   places: ['Toronto'], applyMode: 'auto_no_new', autoAllow: ['terms', 'answers'], frequency: 'daily',
   facts: { first_name: 'Robin' }, resumeText: RESUME,
 };
-const WANTS = crypto.createHash('sha256').update(canonical({ note: 1, person: { role: 'Backend Engineer', roleWords: ['platform'], remote: true, freelance: 'off', places: ['Toronto'], resumeStart: RESUME } })).digest('hex').slice(0, 12);
+const WANTS = crypto.createHash('sha256').update(canonical({ note: 1, person: { role: 'Backend Engineer', roleWords: ['platform'], remote: true, freelance: null, applying: 'automatic', places: ['Toronto'], resume: RESUME, location: null, work: null } })).digest('hex').slice(0, 12);
 const YES = { unattended: { at: '2026-01-01T00:00:00Z' }, dryRun: { records: [], confirmedAt: '2026-01-02T00:00:00Z' } };
 const AT = '2026-03-01T10:00:00.000Z';
 const now = () => new Date().toISOString();
 
 const url = (n) => `https://jobs.ashbyhq.com/co${n}/11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
-const job = (n, more = {}) => ({ key: url(n), url: url(n), company: `Company ${n}`, title: 'Backend Engineer', desc: `Company ${n} hires for Go services.`, ats: 'ashby', board: `co${n}`, openConfirmed: true, status: 'reviewed', fit: 80, mark: 'fit', fitLine: 'Go services', placeFit: 'yes', wantsFor: WANTS, ...more });
+const job = (n, more = {}) => ({ key: url(n), url: url(n), company: `Company ${n}`, title: 'Backend Engineer', desc: `Company ${n} hires for Go services.`, ats: 'ashby', board: `co${n}`, openConfirmed: true, status: 'reviewed', fit: 80, mark: 'fit', fitLine: 'Go services', action: 'send', wantsFor: WANTS, ...more });
 const jobs = (...list) => Object.fromEntries(list.map((j) => [j.key, j]));
 const state = (more = {}) => ({ schemaVersion: 1, jobs: {}, applications: [], consent: YES, start: { pick: { status: 'done', shownAt: AT } }, ...more });
 
@@ -66,7 +65,7 @@ function old({ profile = PROFILE, st = state(), rules = [], lessons = [], note =
     old: () => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])),
     // a job with a form and answers, so that only the gates stand between it and a send
     ready(key, more = {}) {
-      must('add', file([{ key, company: `Company ${key}`, title: 'Backend Engineer', url: `https://jobs.ashbyhq.com/${key}co/11111111-2222-4333-8444-999999999999`, desc: 'Go services.', place: 'Toronto', fit: 90, mark: 'fit', placeFit: 'yes', line: 'x', ...more }]));
+      must('add', file([{ key, company: `Company ${key}`, title: 'Backend Engineer', url: `https://jobs.ashbyhq.com/${key}co/11111111-2222-4333-8444-999999999999`, desc: 'Go services.', place: 'Toronto', fit: 90, mark: 'fit', line: 'x', ...more }]));
       return h.formed(key, more.url || `https://jobs.ashbyhq.com/${key}co/11111111-2222-4333-8444-999999999999`);
     },
     formed(key, page) {
@@ -80,9 +79,9 @@ function old({ profile = PROFILE, st = state(), rules = [], lessons = [], note =
   return h;
 }
 
-test('S41 only the old "send automatically" sends on its own, and only the sure ones', () => {
+test('S41 only the old "send automatically" sends on its own', () => {
   const sends = (applyMode) => { const h = old({ profile: { ...PROFILE, applyMode } }); h.move(); return h.line('Send'); };
-  assert.deepEqual(['auto_no_new', 'attended', undefined, 'auto-ish'].map(sends), [SURE, 'show you first', 'show you first', 'show you first']);
+  assert.deepEqual(['auto_no_new', 'attended', undefined, 'auto-ish'].map(sends), ['on my own', 'show you first', 'show you first', 'show you first']);
 });
 
 test('S42 an old pause stays: Send is paused and no start is allowed', () => {
@@ -182,7 +181,7 @@ test('S50 a whole old setup is moved with no question, no stop and no new yes', 
   const h = old({ st: state({ jobs: jobs(job(1), job(2)) }) });
   const s = h.move();
   assert.deepEqual([s.questions, s.stopped, s.ready, s.halt], [[], [], [], undefined]);
-  assert.equal(s.block.send, SURE);
+  assert.equal(s.block.send, 'on my own');
   assert.deepEqual(Object.keys(s.jobs).filter((k) => ['needs_yes', 'question', 'stopped'].includes(k)), []);
   assert.equal(h.must('next').jobs.length, 2);
 });
@@ -225,7 +224,7 @@ test('S52 a move that is killed half way and run again holds each job, score and
     assert.deepEqual([1, 2, 3].map((n) => s.jobs[url(n)].fit), [80, 80, 80], part);
     assert.equal(h.must('sent').sends.length, 2, part);
     assert.equal(s.notes.length, 1, part);
-    assert.equal(h.line('Send'), SURE, part);
+    assert.equal(h.line('Send'), 'on my own', part);
   }
 });
 
@@ -243,13 +242,71 @@ test('S53 an old copy of the skill that differs in text leaves Send as it is and
   assert.deepEqual([s.block.send, s.questions, s.halt], ['on my own', [], undefined]);
 });
 
-test('S54 each old limit of own sending is written, and a job below them does not go without a yes', () => {
-  const h = old({ profile: { ...PROFILE, unattended: { minScore: 85, excludeLevels: ['staff'], hosts: ['greenhouse'] } } });
+const LIMITS = { minScore: 85, excludeLevels: ['staff', 'lead'], hosts: ['greenhouse'] };
+const SENTENCES = ['Ask me before you apply to a job that you score under 85.', 'Ask me before you apply to a job with "staff" or "lead" in the title.', 'Ask me before you apply to a job through a site other than greenhouse.', 'Ask me before you email a job that you score under 70.'];
+const limited = { ...PROFILE, unattended: LIMITS, emailMinScore: 70 };
+const fits = (h) => h.doc().split('## What fits me')[1].split('\n## ')[0];
+
+test('S54 automatic with no limit of their own: on my own, a lowest score of 0 and any site say nothing', () => {
+  const h = old({ st: state({ jobs: jobs(job(1)) }), profile: { ...PROFILE, unattended: { minScore: 0, hosts: ['*'] } } });
   h.move();
-  for (const limit of ['score of 85 or more', 'levels: staff', 'hiring systems: greenhouse']) assert.ok(h.doc().includes(limit), limit);
-  assert.equal(h.line('Send'), 'show you first');
-  h.ready('a', { fit: 72 });
-  assert.equal(h.start('a').why, 'needs_yes');
+  assert.equal(h.line('Send'), 'on my own');
+  assert.doesNotMatch(h.doc(), /Ask me before/);
+  assert.equal(h.state().jobs[url(1)].fit, 80);
+  assert.equal(h.must('list').jobs[0].action, 'send');
+  assert.equal(h.state().openLimits, undefined);
+  assert.equal(h.note().match(/Your own words now decide what I do with each job/g).length, 1);
+});
+
+test('S54 a setup of the new version brings the office, a job picked and a job they want to see first', () => {
+  const h = old({ st: state({ notesSeen: 12, jobs: jobs(job(1, { office: 'Toronto', kept: true, askFirst: true, action: 'show', readHolds: ['unnamed company'] })) }) });
+  h.move();
+  const j = h.state().jobs[url(1)];
+  assert.deepEqual([j.action, j.office, j.kept, j.askFirst, j.readHolds], ['show', 'Toronto', true, true, ['unnamed company']]);
+  assert.doesNotMatch(h.note(), /Your own words now decide/);
+  assert.equal(h.must('next').jobs.length, 1);
+  assert.deepEqual(h.must('list').jobs[0].alone.filter((r) => /see/.test(r)), ['they only want to see this kind', 'you said to see this one before it goes out']);
+});
+
+test('S54 each limit of their own is one sentence of theirs under "What fits me", and no score comes over without it', () => {
+  const h = old({ st: state({ jobs: jobs(job(1)) }), profile: limited });
+  h.move();
+  assert.equal(h.line('Send'), 'on my own');
+  for (const sentence of SENTENCES) assert.ok(fits(h).includes(sentence), sentence);
+  assert.equal(h.state().jobs[url(1)].fit, undefined);
+  h.ready('a');
+  assert.equal(h.start('a').ok, true); // the sentences are there: the answer of a reader decides
+});
+
+test('S54 a document of their own: nothing goes alone until the limits are in it, and each job is then read with them', () => {
+  const h = old({ profile: limited });
+  const page = (more) => ['CHECKED BEFORE EACH SEND AND PAYMENT', 'Send: on my own', 'Most: no number', 'Paid: free only', 'Never:', 'Ask first:', 'END', '', '## What fits me', '', 'Go work.', ...more, ''].join('\n');
+  fs.mkdirSync(h.thin, { recursive: true });
+  fs.writeFileSync(path.join(h.thin, 'how-i-apply.md'), page([]));
+  h.move();
+  assert.equal(h.doc(), page([]));
+  for (const sentence of SENTENCES) assert.ok(h.note().includes(sentence), sentence);
+  h.ready('a');
+  assert.deepEqual(h.start('a').reasons, ['your earlier limits are not in the document yet']);
+  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: null, places: [] }));
+  const [{ file }] = h.must('read', '--again').calls[0];
+  const { jobs: [seen] } = JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8'));
+  h.must('score', h.file([{ op: 'rank', key: 'a', rev: seen.rev, fit: 90, line: 'ok', action: 'send' }]));
+  fs.writeFileSync(path.join(h.thin, 'how-i-apply.md'), page(SENTENCES));
+  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: null, places: [] }));
+  h.must('same', '--all', '--wishes', h.must('show', 'a').wishes);
+  assert.equal(h.state().openLimits, undefined);
+  assert.equal(h.start('a').ok, false);
+  assert.ok(h.must('list').jobs.find((j) => j.key === 'a').alone.includes('its score is for older words'));
+});
+
+test('S54 a move with limits that is cut off after the document writes them once and holds as before', () => {
+  const h = old({ st: state({ jobs: jobs(job(1)) }), profile: limited });
+  const code = "import fs from 'node:fs';const r=fs.renameSync;fs.renameSync=(a,b)=>{r(a,b);if(String(b).includes('how-i-apply.md'))process.exit(9)};";
+  assert.equal(h.run([J, 'status'], { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` }).status, 9);
+  h.move();
+  for (const sentence of SENTENCES) assert.equal(h.doc().split(sentence).length, 2, sentence);
+  assert.equal(h.state().jobs[url(1)].fit, undefined);
 });
 
 test('S56 an order in the old note adds no block and allows no sending', () => {
@@ -274,7 +331,7 @@ test('S57 a setup that is moved and told prints no item and changes no file', ()
 });
 
 test('S39 each saved score, verdict and reason comes over as it was, and none is unread again', () => {
-  const list = [job(1, { fit: 91, mark: 'fit', fitLine: 'Go services' }), job(2, { fit: 60, mark: 'possible', fitLine: 'level one step off' }), job(3, { fit: 20, mark: null, status: 'skipped', fitLine: 'other work', skipReason: 'other work' })];
+  const list = [job(1, { fit: 91, mark: 'fit', fitLine: 'Go services' }), job(2, { fit: 60, mark: 'possible', fitLine: 'level one step off' }), job(3, { fit: 20, mark: null, status: 'skipped', action: 'skip', fitLine: 'other work', skipReason: 'other work' })];
   const h = old({ st: state({ jobs: jobs(...list) }) });
   const s = h.move();
   const moved = h.state().jobs;
@@ -284,7 +341,7 @@ test('S39 each saved score, verdict and reason comes over as it was, and none is
 
 test('S40 the reader gets the same bytes of a saved job as the old skill gave, with no cut end', () => {
   const desc = `Инженер 後端 ${'We build billing services. '.repeat(1500)}Requirements: five years of Go, café.`;
-  const full = job(1, { status: 'new', fit: undefined, mark: undefined, fitLine: undefined, placeFit: undefined, wantsFor: undefined, desc, rawLocation: 'Toronto | Remote', city: 'Toronto', country: 'CA', salary: '150000 CAD/year', posted: '2026-03-01', warnings: ['not confirmed open'] });
+  const full = job(1, { status: 'new', fit: undefined, mark: undefined, fitLine: undefined, action: undefined, wantsFor: undefined, desc, rawLocation: 'Toronto | Remote', city: 'Toronto', country: 'CA', salary: '150000 CAD/year', posted: '2026-03-01', warnings: ['not confirmed open'] });
   const h = old({ st: state({ jobs: jobs(full) }) });
   // the old state gets no hash of its own here, so both sides make it
   const before = h.run([OLD_J, 'review', 'show', url(1)]);

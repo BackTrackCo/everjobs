@@ -14,7 +14,7 @@ END
 
 ## What fits me
 
-<!-- Roles, level, places, remote or not, pay, companies you like, what to skip. -->
+<!-- Roles, level, places, remote or not, pay, companies you like, what to skip. Say what you want to see before it goes out, and what you only want to see. -->
 
 ## Answers I give
 

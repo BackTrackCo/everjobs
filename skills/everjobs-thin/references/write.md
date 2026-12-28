@@ -27,7 +27,7 @@ Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, 
 
 A sentence that rests on nothing is worse than an empty field.
 
-**3. Hand in:** `J answers <key> - --wishes <the value from J show> --place "<the one place you answered for>"`, all fields as a JSON array on stdin. `bad` names what to put right. At `read_again`, go on with the next job. If the words changed since you read them, read the document again.
+**3. Hand in:** `J answers <key> - --wishes <the value from J show> --place "<the one place you answered for>"`, all fields as a JSON array on stdin. A job with an `office` is answered for that place. `bad` names what to put right. At `read_again`, go on with the next job. If the words changed since you read them, read the document again.
 
 ## Your own text
 

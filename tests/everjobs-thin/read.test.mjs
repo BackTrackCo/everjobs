@@ -9,7 +9,7 @@ import { updateState } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
 const WANT = 'Backend work in Go. No managing.';
 const PERSON = { role: 'backend engineer', roleWords: ['golang'], remote: true, freelance: 'off', places: ['Toronto'] };
 const fitting = (want = WANT) => doc({ text: `## My goal and pace\n\nFive a day.\n\n## What fits me\n\n<!-- a hint -->\n${want}\n\n## Answers I give\n\nNone yet.` });
-const fresh = { fit: undefined, mark: undefined, line: undefined, placeFit: undefined };
+const fresh = { fit: undefined, mark: undefined, line: undefined, action: undefined };
 const setup = ({ document = fitting() } = {}) => {
   const h = home({ document });
   h.person = (p = PERSON) => h.must('read', '--person', h.file(p));
@@ -28,7 +28,7 @@ const readJobs = (keys, more = {}) => {
   for (const s of h.slices(h.read())) h.body(s.file);
   return h;
 };
-const rank = (key, fit, more = {}) => ({ op: 'rank', key, fit, line: 'a doubt', placeFit: 'yes', ...more });
+const rank = (key, fit, more = {}) => ({ op: 'rank', key, fit, line: 'a doubt', action: 'send', ...more });
 
 test('J read asks for the person, and again when the section changed', () => {
   const h = setup();
@@ -47,11 +47,11 @@ test('the reader file holds the note, the person and each job with its text', ()
   const body = h.body(slice.file);
   assert.deepEqual(Object.keys(body), ['read', 'note', 'person', 'jobs']);
   assert.equal(body.note, WANT);
-  assert.deepEqual(body.person, { ...PERSON, resumeStart: RESUME.trim() });
+  assert.deepEqual(body.person, { ...PERSON, applying: 'automatic', facts: {}, resume: RESUME.trim() });
   const [job] = body.jobs;
   assert.deepEqual([job.status, job.place, job.pay, job.open, job.remote], ['new', 'Toronto, Canada', '150000 CAD/year', 'yes', false]);
   assert.ok(job.text.length > 1 && job.text.every((l) => l.length <= 160));
-  assert.equal(job.rev, h.job('a').hash);
+  assert.ok(job.rev.startsWith(`${h.job('a').hash}.`));
 });
 test('with no heading the note is all the text outside the block', () => {
   const h = setup({ document: doc({ text: 'I like small teams.' }) });
@@ -74,10 +74,10 @@ test('a left job and a job at a Never company are not read', () => {
   h.person();
   assert.equal(h.read().jobs, 1);
 });
-test('a score: the mark from the number, and the line that it needs', () => {
+test('a score: the mark from the number and the action, and what a rank needs', () => {
   const h = readJobs(['a', 'b', 'c']);
   assert.equal(h.score([{ op: 'rank', key: 'a', fit: 60 }]).ok, false);
-  assert.equal(h.score([rank('a', 70), rank('b', 50), rank('c', 49, { contactTitles: ['Head of Engineering'] })]).ranked, 3);
+  assert.equal(h.score([rank('a', 70), rank('b', 50), rank('c', 49, { action: 'skip', contactTitles: ['Head of Engineering'] })]).ranked, 3);
   assert.deepEqual(['a', 'b', 'c'].map((k) => h.job(k).mark), ['fit', 'possible', 'no']);
   assert.deepEqual(h.job('c').contactTitles, ['Head of Engineering']);
 });
@@ -96,7 +96,7 @@ test('one bad op lands nothing', () => {
 test('a warning with hold stays with the job', () => {
   const h = readJobs(['a']);
   h.score([rank('a', 80), { op: 'warn', key: 'a', warning: 'recruiter post', hold: true }]);
-  assert.deepEqual([h.job('a').warnings, h.job('a').holdWarnings], [['recruiter post'], ['recruiter post']]);
+  assert.deepEqual([h.job('a').warnings, h.job('a').readHolds, h.must('list').jobs[0].warnings], [undefined, ['recruiter post'], ['recruiter post']]);
 });
 test('after a changed wish the job is read again, is held in J next, and counts as older', () => {
   const h = readJobs(['a']);
@@ -108,14 +108,14 @@ test('after a changed wish the job is read again, is held in J next, and counts 
   assert.deepEqual(h.must('next').waiting, { 'its score is for older words': 1 });
   assert.equal(h.read().jobs, 1);
 });
-test('under 50, a job with a form stays possible', () => {
+test('a skip for a job with a form stays possible', () => {
   const h = readJobs(['a']);
   h.score([rank('a', 80)]);
   h.form('a');
   h.write(fitting('Only remote work.'));
   h.person();
   h.body(h.slices(h.read())[0].file);
-  h.score([rank('a', 30)]);
+  h.score([rank('a', 30, { action: 'skip' })]);
   assert.equal(h.job('a').mark, 'possible');
 });
 test('posts and jobs with no page to apply on get files of their own', () => {

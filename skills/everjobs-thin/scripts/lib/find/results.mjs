@@ -67,11 +67,9 @@ export function setFound(job, found) {
 // ---- merge -----------------------------------------------------------------------------------------------------------------------
 // What a job from the daily files is marked with, and a board read of it takes back.
 export const FILE_WARNINGS = ['not confirmed open', 'short posting text'];
-// A posting whose text changed: the verdict and the hold warnings judged the old text, and a job that was read is read again.
+// A posting whose text changed: the reader's holds judged the old text, and a job that was read is read again.
 function changedText(job) {
-  delete job.placeFit;
-  job.warnings = (job.warnings || []).filter((w) => !(job.holdWarnings || []).includes(w));
-  delete job.holdWarnings;
+  delete job.readHolds;
   if (job.fit !== undefined || job.form) job.reread = 'posting changed after it was read';
 }
 export function storeText(job, desc) {

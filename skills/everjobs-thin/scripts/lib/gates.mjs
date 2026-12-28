@@ -1,8 +1,9 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, goesAlone, readBlock, sources } from './block.mjs';
+import { blockSay, flat, goesAlone, hasWords, readBlock, sources } from './block.mjs';
+import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
-import { sends, writeRecord } from './store.mjs';
+import { hashOf, readOr, resumeText, sends, writeRecord } from './store.mjs';
 
 export const STEP_MS = 20 * 60000;
 const AGAIN_MS = 90 * 86400000;
@@ -17,7 +18,27 @@ export const periodStart = (now, per) => {
 export const placesTaken = (log, per, now) => log.filter((s) => s.outcome !== 'not_sent' && !['person', 'before'].includes(s.by) && Date.parse(s.at) >= periodStart(now, per)).length;
 const running = (state) => Object.values(state.jobs).filter((j) => j.step);
 // The document, the sends and the quoted words as they are at this moment. Made new for each command, never kept.
+// What a read is judged against. `applying` follows the line `Send`, and a pause or an unreadable block keeps the one from before.
+export const applyingOf = (state, block) => (block.ok && block.send !== 'paused' ? (block.send.startsWith('on my own') ? 'automatic' : 'ask') : state.applying || 'ask');
+export function personNow(state, block) {
+  if (!state.person) return null;
+  const { role, roleWords, remote, freelance, places, facts = {} } = state.person;
+  return { role, roleWords, remote, freelance, applying: applyingOf(state, block), places, facts, resume: (readOr(resumeText()) || '').trim() || null };
+}
+// Of the saved facts only where they live and their words on the right to work count, so a new form answer sends no job back.
+export const wantsOf = (note, { facts, ...person }) => hashOf({ note, person: { ...person, location: facts.location || null, work: facts.work_status || null } });
+export const wantsNow = (state, block) => { const person = personNow(state, block); return person ? wantsOf(noteText(), person) : undefined; };
+// A score that was made for older words of "What fits me" or for an older person. A job stored with a score has no `wants`.
+export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wants);
+// A hold that came with the reader's answer lasts until its next answer. Every other hold stays.
+export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
+
 export function look(state, now = Date.now()) {
+  // Limits of an earlier setup that are not in "What fits me" yet. Once they are, each job is read again with them, also after a J same.
+  if (state.openLimits?.every((words) => hasWords(noteText(), words))) {
+    delete state.openLimits;
+    for (const j of Object.values(state.jobs)) if (j.wants) j.wants = 'before the limits';
+  }
   const log = sends();
   // The state knows its sends too, so a record that is gone still counts.
   for (const j of Object.values(state.jobs)) {
@@ -27,7 +48,8 @@ export function look(state, now = Date.now()) {
     if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
-  return { now, log, block: readBlock(any), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
+  const block = readBlock(any);
+  return { now, log, block, wants: wantsNow(state, block), openLimits: state.openLimits, text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
 export const blockError = (b) => ({ ok: false, why: 'block', say: blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
@@ -52,7 +74,7 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 }
 
 // What needs a "send it" from the person, tied to the exact answers they saw.
-export function needsYes(job, { block, log, now }) {
+export function needsYes(job, { block, log, now, wants, openLimits }) {
   const why = [];
   const shown = [];
   const email = Boolean(job.form && job.form.email);
@@ -63,9 +85,12 @@ export function needsYes(job, { block, log, now }) {
   if (first) why.push(`"Ask first" names ${first.name}`);
   const like = block.never.find((e) => companyMatch(e, job) === 'like');
   if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
-  if (!goesAlone(block, job)) why.push('it is not marked as a job that fits');
-  if (job.placeFit !== 'yes') why.push('the reader did not confirm the place');
-  if ((job.holdWarnings || []).length) why.push(job.holdWarnings.join('; '));
+  if (!goesAlone(block, job)) why.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
+  if (job.askFirst) why.push('you said to see this one before it goes out');
+  if (holdsOf(job).length) why.push(holdsOf(job).join('; '));
+  // Both hold only what goes out with no word from them: their yes covers it.
+  if (oldScore(job, wants)) shown.push('its score is for older words');
+  if (openLimits) shown.push('your earlier limits are not in the document yet');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
   if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
@@ -73,7 +98,7 @@ export function needsYes(job, { block, log, now }) {
   return { shown, why };
 }
 export const yes = (job) => Boolean(job.ok && job.answers && job.ok.hash === job.answers.hash);
-export const outdated = (job) => (job.reread ? 'posting' : !job.form || job.form.posting !== job.hash ? 'form' : job.answers && job.answers.jobPlace !== (job.place || null) ? 'answers' : !job.answers || job.answers.form !== job.form.hash || job.answers.posting !== job.hash ? 'answers' : null);
+export const outdated = (job) => (job.reread ? 'posting' : !job.form || job.form.posting !== job.hash ? 'form' : job.answers && (job.answers.jobPlace !== (job.place || null) || (job.answers.office || null) !== (job.office || null)) ? 'answers' : !job.answers || job.answers.form !== job.form.hash || job.answers.posting !== job.hash ? 'answers' : null);
 
 export function mayGo(state, job, ctx, step = null) {
   const no = (why, say, more = {}) => ({ ok: false, why, say, ...more });

@@ -62,7 +62,7 @@ export function home({ document = doc(), resume = true } = {}) {
 
     add(key, { company = `Company ${key}`, title = 'Backend Engineer', ...more } = {}) {
       const slug = company.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const job = { key, company, title, url: `https://jobs.ashbyhq.com/${slug}/11111111-2222-4333-8444-${String(++n).padStart(12, '0')}`, desc: `${company} hires a ${title}. Go services.`, place: 'Toronto', website: `https://${slug}.com`, fit: 8, mark: 'fit', placeFit: 'yes', line: 'Go services', holdWarnings: [], ...more };
+      const job = { key, company, title, url: `https://jobs.ashbyhq.com/${slug}/11111111-2222-4333-8444-${String(++n).padStart(12, '0')}`, desc: `${company} hires a ${title}. Go services.`, place: 'Toronto', website: `https://${slug}.com`, fit: 8, mark: 'fit', line: 'Go services', holdWarnings: [], ...more };
       must('add', file([job]));
       h.url ??= {};
       h.url[key] = job.url;

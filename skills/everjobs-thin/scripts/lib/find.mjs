@@ -1,5 +1,6 @@
 // The search: the free reads, the hand-ins of the finders and of the post review, and the pages to apply on. INTERFACE.md has each command.
 import { noteText } from './content.mjs';
+import { wantsForm } from './block.mjs';
 import { look, periodStart } from './gates.mjs';
 import { companyKey, isNever, isPage } from './sites.mjs';
 import { fetchBoard, parseBoardUrl } from './find/boards.mjs';
@@ -174,9 +175,10 @@ async function pages() {
   const state = loadState();
   const tried = state.search.pagesTried || {};
   const byCompany = new Map();
+  const { block } = look(state);
   for (const j of Object.values(state.jobs)) {
     const c = companyKey(j);
-    if (['fit', 'possible'].includes(j.mark) && !j.step && needsPage(j) && c && !tried[c]) byCompany.set(c, [...(byCompany.get(c) || []), j]);
+    if (wantsForm(block, j) && !j.step && needsPage(j) && c && !tried[c]) byCompany.set(c, [...(byCompany.get(c) || []), j]);
   }
   return search('pages', { companies: byCompany.size }, async () => {
     const set = [];

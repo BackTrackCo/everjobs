@@ -9,15 +9,15 @@ const NOW = '2026-12-01T10:00:00.000Z';
 const board = (more = {}) => ({ url: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', board: 'ashby:acme', sourceId: '1', title: 'Backend Engineer', company: 'Acme', city: 'Berlin', region: '', country: 'DE', rawLocation: 'Berlin | Remote', remote: false, desc: 'Go services.', place: 'Berlin|', applyLinks: ['https://jobs.ashbyhq.com/acme/1'], ...more });
 const merge = (list) => change((s) => mergeJobs(s, list, NOW));
 
-test('a second read keeps the key, and a changed text is read again with its hold warnings gone', () => {
+test('a second read keeps the key, and a changed text is read again with the holds of the reader gone', () => {
   home();
   const [key] = merge([board()]);
-  change((s) => Object.assign(s.jobs[key], { fit: 80, mark: 'fit', placeFit: 'yes', holdWarnings: ['visa'], warnings: ['visa', 'kept'] }));
+  change((s) => Object.assign(s.jobs[key], { fit: 80, mark: 'fit', holdWarnings: ['visa'], readHolds: ['unnamed company'], warnings: ['visa', 'kept'] }));
   assert.deepEqual(merge([board()]), []);
   assert.equal(state().jobs[key].reread, undefined);
   merge([board({ url: 'https://jobs.ashbyhq.com/acme/1?utm_source=x', desc: 'Rust services.' })]);
   const j = state().jobs[key];
-  assert.deepEqual([jobs().length, j.key, j.desc, j.reread, j.warnings, j.holdWarnings, j.placeFit], [1, key, 'Rust services.', 'posting changed after it was read', ['kept'], undefined, undefined]);
+  assert.deepEqual([jobs().length, j.key, j.desc, j.reread, j.warnings, j.holdWarnings, j.readHolds], [1, key, 'Rust services.', 'posting changed after it was read', ['visa', 'kept'], ['visa'], undefined]);
 });
 
 test('twins are compared by city and region, not by the words of the place', () => {
@@ -91,7 +91,7 @@ test('J page gives a page or ends it for good, and a later read keeps it', async
 test('J find pages takes the same title on the board of the company, once for a company', async () => {
   home();
   merge([board({ url: 'https://www.linkedin.com/jobs/view/1', company: 'Zeta', ats: null, board: null, sourceId: undefined }), board({ url: 'https://www.linkedin.com/jobs/view/2', company: 'Zeta', title: 'Designer', ats: null, board: null, sourceId: undefined })]);
-  change((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { fit: 80, mark: 'fit' }); });
+  change((s) => { for (const j of Object.values(s.jobs)) Object.assign(j, { fit: 80, mark: 'fit', action: 'send' }); });
   const net = network([['https://api.ashbyhq.com/posting-api/job-board/zeta', { jobs: [{ id: 'aa', title: 'Backend  Engineer', location: 'Berlin' }] }]]);
   const r = await J('find', 'pages');
   assert.deepEqual([r.ok, r.found, r.remaining], [true, 1, 1], JSON.stringify(r));

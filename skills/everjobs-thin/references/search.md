@@ -6,7 +6,7 @@ You plan, helpers find and read. Read `J searches` first: the person, their word
 
 ## Before the first search
 
-Write the person from the document: `J read --person -` with `{"role", "roleWords", "remote", "freelance": "off" | "also" | "only", "places"}`. Do it again when `J read` says so: it means that "What fits me" changed, and then old scores no longer count.
+Write the person from the document: `J read --person -` with `{"role", "roleWords", "remote", "freelance": "off" | "also" | "only", "places", "facts"}`. `remote` and `freelance` are `null` when they did not say. `facts` is an object of short texts copied from the document, with `location` and `work_status` when they are there. Do it again when `J read` says so: "What fits me" or "Answers I give" changed. Old scores stop counting when the words, the person, where they live or their right to work changed.
 
 ## One wave
 

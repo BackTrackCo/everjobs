@@ -2,52 +2,42 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { blockSay, goesAlone } from './block.mjs';
-import { noteText } from './content.mjs';
+import { blockSay, wantsForm } from './block.mjs';
+import { noteText, sectionText } from './content.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
-import { look, needsYes, periodStart, yes } from './gates.mjs';
+import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
 import { companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
-const RESUME_EXCERPT = 1500;
 const OPEN_MS = 30 * 60000; // a job in an open slice is not handed out again
-const FIT = 70, POSSIBLE = 50;
+const FIT = 70;
+const ACTIONS = ['skip', 'show', 'prepare', 'send'];
 const SLICE_MAX = 20, POST_BATCH = 100, PAGE_GROUP = 5, PER_CALL = 8;
 const LINE = 160;
 const TITLES_MAX = 4;
 const POSTS_READ = 'Read this whole file: each post\'s `text` is its lines in order. If the Read tool says the file is too long, read it in parts with offset and limit until its last line.';
-const REVIEW_READ = 'Read this whole file before you mark any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
+const REVIEW_READ = 'Read this whole file before you judge any job: the person\'s part, then each job with its whole posting in `text` (one line after another). If the Read tool says the file is too long, read it in parts with offset and limit until its last line (`lines`). A job with `textCutAt` has more text than the file holds: judge it on the text you have.';
 
-// What a read is judged against now, and its short hash. Null before the session handed in the person.
-function present(state) {
-  if (!state.person) return null;
-  const { fits, ...person } = state.person;
-  const resume = (readOr(resumeText()) || '').trim();
-  const head = { note: noteText(), person: { ...person, resumeStart: resume ? resume.slice(0, RESUME_EXCERPT) : null } };
-  return { head, wants: hashOf(head) };
-}
-
-// A score that was made for older words of "What fits me" or for an older person. A job stored with a score has no `wants`.
-export const wantsNow = (state) => present(state)?.wants;
-export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wants);
+// The person as the main session read them out of the document: it is read again when a section that it came from changed.
+export const personKey = () => hashOf([noteText(), sectionText('Answers I give')]);
 const gone = (j) => Boolean(j.left || j.step || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
 const never = (j, block) => block.ok && block.never.some((e) => companyMatch(e, j) === 'same');
 const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
 const due = (j, wants) => j.fit === undefined || Boolean(j.reread) || j.wants !== wants || textLost(j);
 const waits = (j, wants, block) => Boolean(j.text || j.url) && !gone(j) && !never(j, block) && due(j, wants);
-// A fitting job with no page to apply on, and no word yet from a helper who looked for one.
-const needsPage = (j, block) => (j.mark === 'fit' || goesAlone(block, j)) && !j.step && noPage(j) && !never(j, block);
+// A job that a form would be written for, with no page to apply on, and no word yet from a helper who looked for one.
+const needsPage = (j, block) => wantsForm(block, j) && !j.step && noPage(j) && !never(j, block);
 
 const marks = (jobs) => jobs.reduce((n, j) => { n[j.fit === undefined ? 'unread' : j.mark] += 1; return n; }, { fit: 0, possible: 0, no: 0, unread: 0 });
 export function foundCounts(state, block) {
   const jobs = Object.values(state.jobs).filter((j) => !j.left);
-  const now = present(state);
-  return { ...marks(jobs), olderWishes: now ? jobs.filter((j) => j.fit !== undefined && j.wants !== now.wants).length : 0, posts: (state.posts || []).filter((p) => p.status === 'new').length, noPage: jobs.filter((j) => needsPage(j, block)).length };
+  const wants = wantsNow(state, block);
+  return { ...marks(jobs), olderWishes: wants ? jobs.filter((j) => j.fit !== undefined && j.wants !== wants).length : 0, posts: (state.posts || []).filter((p) => p.status === 'new').length, noPage: jobs.filter((j) => needsPage(j, block)).length };
 }
 
 // Would this job go out with no word from the person? True, or what holds it.
-function alone(j, ctx, wants) {
+function alone(j, ctx) {
   const { block } = ctx;
   if (j.end && ['sent', 'unknown'].includes(j.end.outcome)) return [j.end.outcome === 'sent' ? 'sent' : 'nobody can tell if it went out'];
   if (j.left) return [`left out: ${j.left.why}`];
@@ -56,7 +46,7 @@ function alone(j, ctx, wants) {
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
   const { shown, why } = needsYes(j, ctx);
-  const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(oldScore(j, wants) && !yes(j) ? ['its score is for older words'] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
+  const open = [...(block.send === 'paused' ? ['sending is paused'] : []), ...(j.reread ? [j.reread] : []), ...(yes(j) ? why.filter((w) => !j.ok.told.includes(w)) : [...shown, ...why])];
   return open.length ? open : true;
 }
 
@@ -69,8 +59,12 @@ const wrap = (t) => {
   }
   return line ? [...out, line] : out;
 };
+// A long fact or resume goes into the file in short lines, as a posting does.
+const inLines = (v) => (typeof v === 'string' && v.length > LINE ? v.split('\n').flatMap(wrap) : v);
+// The text and the words that a read judges. The answer brings it back, so a late reply never counts for what it did not read.
+const readRev = (hash, wants) => `${hash}.${wants}`;
 // One job as the reader sees it. The text is read first: a text that is gone changes the job.
-const view = (j) => {
+const view = (j, wants) => {
   const text = j.desc || '';
   return {
     key: j.key,
@@ -79,6 +73,7 @@ const view = (j) => {
     company: j.company,
     place: [j.rawLocation || [j.city, j.region].filter(Boolean).join(', '), j.country].filter(Boolean).join(', ') || j.place || null,
     remote: j.remote === true,
+    ...(j.office ? { officeLastTime: j.office } : {}),
     pay: j.salary || null,
     posted: j.posted || null,
     open: j.stop?.kind === 'closed' ? 'no' : j.openConfirmed === true ? 'yes' : 'unknown',
@@ -86,7 +81,7 @@ const view = (j) => {
     text: wrap(text.slice(0, READ_POST_MAX)),
     url: j.url,
     ...(text.length > READ_POST_MAX ? { textCutAt: READ_POST_MAX, textChars: text.length } : {}),
-    rev: j.hash || null,
+    rev: readRev(j.hash, wants),
   };
 };
 export const short = (s) => String(s ?? '').slice(0, 200); // a title or a company name in printed output
@@ -95,21 +90,21 @@ const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size
 const words = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 export const readCommands = ({ write, input, usage, jobOf, iso }) => {
-  const ready = (state) => {
-    const now = present(state);
-    if (!now || state.person.fits !== hashOf(noteText())) throw new Refused('person', 'Read what fits the person from this text, then hand it in with J read --person.', { section: noteText() });
-    return now;
+  const ready = (state, block) => {
+    const person = personNow(state, block);
+    if (!person || state.person.fits !== personKey()) throw new Refused('person', 'Read who the person is from these texts, then hand it in with J read --person.', { section: noteText(), answers: sectionText('Answers I give') });
+    return { head: { note: noteText(), person }, wants: wantsOf(noteText(), person) };
   };
   const count = (v, name) => { const n = Number(v); if (!Number.isInteger(n) || n < 1) throw usage(`--${name} is a whole number.`); return n; };
 
   function person(where) {
-    const { role, roleWords, remote, freelance, places } = input(where) || {};
-    if (!(role === null || typeof role === 'string') || !words(roleWords) || typeof remote !== 'boolean' || !['off', 'also', 'only'].includes(freelance) || !words(places)) throw usage('J read --person takes {"role": "...", "roleWords": [], "remote": true or false, "freelance": "off", "also" or "only", "places": []}.');
-    return write((state) => { state.person = { role, roleWords, remote, freelance, places, fits: hashOf(noteText()) }; return { ok: true, saved: true }; });
+    const { role, roleWords, remote, freelance, places, facts = {} } = input(where) || {};
+    if (!(role === null || typeof role === 'string') || !words(roleWords) || ![true, false, null].includes(remote) || !['off', 'also', 'only', null].includes(freelance) || !words(places) || !facts || !words(Object.values(facts))) throw usage('J read --person takes {"role": "...", "roleWords": [], "remote": true, false or null, "freelance": "off", "also", "only" or null, "places": [], "facts": {"location": "...", "work_status": "..."}}.');
+    return write((state) => { state.person = { role, roleWords, remote, freelance, places, facts, fits: personKey() }; return { ok: true, saved: true }; });
   }
 
   const cut = (o) => write((state, now, { block }) => {
-    const { head, wants } = ready(state);
+    const { head, wants } = ready(state, block);
     const dir = o.dir ? path.resolve(o.dir) : newDir('everjobs-read-');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };
@@ -138,16 +133,21 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
   function show(file) {
     const given = input(file);
     if (!words(given) || !given.length || given.length > SLICE_MAX) throw usage(`A slice file is a JSON list of 1 to ${SLICE_MAX} job keys.`);
-    return write((state, now) => {
-      const { head, wants } = ready(state);
+    return write((state, now, { block }) => {
+      const { head, wants } = ready(state, block);
       const keys = [...new Set(given)].filter((k) => Object.hasOwn(state.jobs, k));
       const unknown = given.filter((k) => !Object.hasOwn(state.jobs, k));
       if (!keys.length) jobOf(state, unknown[0]);
       // A job that is not due gets no mark, so a second run of a slice cannot roll its result again.
-      for (const k of keys) if (due(state.jobs[k], wants)) state.jobs[k].reviewRead = { wants, at: iso(now) };
-      const jobs = keys.map((k) => view(state.jobs[k]));
+      for (const k of keys) {
+        const j = state.jobs[k];
+        const rev = readRev(j.hash, wants);
+        if (due(j, wants)) j.reviewRead = { rev, hash: j.hash, wants, at: iso(now), ...(j.reviewRead && (j.reviewRead.again || j.reviewRead.rev !== rev) ? { again: true } : {}) };
+      }
+      const jobs = keys.map((k) => view(state.jobs[k], wants));
+      const person = { ...head.person, facts: Object.fromEntries(Object.entries(head.person.facts).map(([k, v]) => [k, inLines(v)])), resume: inLines(head.person.resume) };
       const to = path.join(newDir('everjobs-review-'), 'review.json');
-      const body = JSON.stringify({ read: REVIEW_READ, ...head, jobs }, null, 2);
+      const body = JSON.stringify({ read: REVIEW_READ, ...head, person, jobs }, null, 2);
       fs.writeFileSync(to, body, { mode: 0o600 });
       return { ok: true, file: to, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })).map((j) => ({ ...j, title: short(j.title), company: short(j.company) })) };
     });
@@ -158,22 +158,27 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const job = jobOf(state, op.key);
     if (op.op === 'warn') {
       if (op.hold !== undefined && typeof op.hold !== 'boolean') throw usage('warn hold is true or false.');
-      const warning = String(op.warning).slice(0, 120);
-      job.warnings = [...new Set([...(job.warnings || []), warning])];
-      if (op.hold) job.holdWarnings = [...new Set([...(job.holdWarnings || []), warning])];
+      const add = (list) => [...new Set([...(list || []), String(op.warning).slice(0, 120)])];
+      // `ofRead`: it came with a second answer of one read, which does not count. It holds the job until the next answer.
+      if (op.ofRead) { job.readHolds = add(job.readHolds); return; }
+      job.warnings = add(job.warnings);
+      if (op.hold) job.holdWarnings = add(job.holdWarnings);
       return;
     }
     if (typeof op.fit !== 'number' || op.fit < 0 || op.fit > 100) throw usage('rank needs fit from 0 to 100.');
-    // Under the line, a job with work of its own on file stays possible, and the person decides.
-    const mark = op.fit >= FIT ? 'fit' : op.fit >= POSSIBLE || job.form || job.answers || job.ok ? 'possible' : 'no';
-    if (mark !== 'fit' && !String(op.line || '').trim()) throw usage(`rank of ${op.key} names its doubts or its reason in line.`);
+    if (!ACTIONS.includes(op.action)) throw usage(`rank of ${op.key} needs an action: one of ${ACTIONS.join(', ')}.`);
+    if (!String(op.line || '').trim()) throw usage(`rank of ${op.key} names its doubts or its reason in line.`);
+    if (op.office != null && !(typeof op.office === 'string' && op.office.trim() && op.office.trim().length <= 80)) throw usage('rank office is the one place the answer is about, at most 80 characters, or null.');
     const titles = op.contactTitles;
     if (titles !== undefined && !(words(titles) && titles.length <= TITLES_MAX && titles.every((x) => x.trim() && x.trim().length <= 60))) throw usage(`rank contactTitles is up to ${TITLES_MAX} job titles of up to 60 characters.`);
-    if (op.placeFit !== undefined && !['yes', 'no', 'unsure'].includes(op.placeFit)) throw usage('rank placeFit is yes, no or unsure.');
     if (op.rev !== undefined && !(typeof op.rev === 'string' && op.rev.trim())) throw usage('rank rev is the rev that J read --file gave.');
-    if (op.rev === undefined && job.reread && job.fit !== undefined) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting changed since its last score.`);
-    Object.assign(job, { fit: op.fit, mark, line: String(op.line || '').slice(0, 200), placeFit: op.placeFit || null, contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
-    if (mark === 'possible' && op.fit < POSSIBLE) job.sunk = true; else delete job.sunk;
+    if (op.rev === undefined && (job.reviewRead.again || (job.reread && job.fit !== undefined))) throw usage(`rank of ${op.key} needs the rev that J read --file gave: its posting or their words changed since a read.`);
+    // A job with work of its own on file is never a `no`: the person decides.
+    const mark = op.action === 'skip' && !(job.form || job.answers || job.ok) ? 'no' : op.fit >= FIT ? 'fit' : 'possible';
+    const office = op.office?.trim() || null;
+    // What is on the form was written for one office: another one sends it back to the writer, and the yes for it ends.
+    if (job.answers && (job.answers.office || null) !== office) delete job.ok;
+    Object.assign(job, { fit: op.fit, mark, action: op.action, office, line: String(op.line).slice(0, 200), readHolds: (op.holds || []).map((w) => String(w).slice(0, 120)), contactTitles: titles && titles.length ? [...new Set(titles.map((x) => x.trim()))] : null, wants: job.reviewRead.wants });
     delete job.reviewRead;
     delete job.handed;
     delete job.handedOut;
@@ -184,12 +189,13 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     let ops = input(o._[0]);
     if (ops && !Array.isArray(ops) && typeof ops === 'object' && 'op' in ops) ops = [ops];
     if (!Array.isArray(ops)) throw usage('J score takes a JSON array of rank and warn ops.');
-    return write((state) => {
+    return write((state, now, { wants }) => {
       const ranks = (x) => Boolean(x && x.op === 'rank' && Object.hasOwn(state.jobs, x.key));
-      // The reader itself fetched the whole text after the file was written: its score of the older rev still holds.
-      const readSince = (j, rev) => Boolean(j.reviewRead?.readFrom && j.reviewRead.readFrom.from === rev && j.reviewRead.readFrom.to === j.hash);
-      // A score of a text that changed since it was read: nothing of that job in this hand-in is saved.
-      const superseded = [...new Set(ops.filter((x) => ranks(x) && typeof x.rev === 'string' && x.rev.trim() && x.rev !== state.jobs[x.key].hash && !readSince(state.jobs[x.key], x.rev)).map((x) => x.key))];
+      // Whether the answer is of the newest read, and of the text and the words as they are now. A paid read by the reader itself moves the
+      // text on (`readFrom`). With no read open, it is a second answer of a read that counted.
+      const readsNow = ({ reviewRead: r, hash }, rev) => (r ? (rev === undefined || rev === r.rev) && (r.readFrom?.to ?? r.hash) === hash && r.wants === wants : rev === undefined || rev === readRev(hash, wants));
+      // A score of a text or of words that changed since: nothing of that job in this hand-in is saved.
+      const superseded = [...new Set(ops.filter((x) => ranks(x) && !readsNow(state.jobs[x.key], x.rev)).map((x) => x.key))];
       const seen = new Set(), ignored = new Set(), unread = new Set();
       const live = ops.filter((x) => {
         if (x && superseded.includes(x.key)) return false;
@@ -200,12 +206,19 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
         if (drop) (j.fit === undefined && !j.reviewRead ? unread : ignored).add(x.key);
         return !drop;
       });
-      for (const x of live) apply(state, x); // one bad op throws, and then nothing is saved
+      // A hold that comes with a rank is part of that answer. When the rank does not count, a scam sign in it still does.
+      const holds = (x) => Boolean(x && x.op === 'warn' && x.hold === true);
+      const keysOf = (list) => new Set(list.filter(ranks).map((x) => x.key));
+      const counted = keysOf(live), ranked = keysOf(ops.filter((x) => !superseded.includes(x?.key)));
+      for (const x of live) { // one bad op throws, and then nothing is saved
+        if (holds(x) && counted.has(x.key)) continue;
+        apply(state, x?.op === 'rank' ? { ...x, holds: live.filter((w) => holds(w) && w.key === x.key).map((w) => w.warning) } : holds(x) && ranked.has(x.key) ? { ...x, ofRead: true } : x);
+      }
       return {
         ok: true, applied: live.length, ranked: live.filter((x) => x.op === 'rank').length,
         ...(ignored.size ? { ignored: [...ignored] } : {}),
         ...(unread.size ? { needsFullRead: [...unread], readNext: 'These jobs were not read in full, so no score of theirs was saved. Read them with J read --file, then send their ranks again.' } : {}),
-        ...(superseded.length ? { superseded, next: 'These jobs changed after they were read, so nothing of theirs was saved. J read --again hands them out.' } : {}),
+        ...(superseded.length ? { superseded, next: 'These jobs or their words changed after they were read, so nothing of theirs was saved. J read --again hands them out.' } : {}),
       };
     });
   }
@@ -215,10 +228,9 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const from = o.days === undefined ? null : periodStart(Date.now(), 'day') - (count(o.days, 'days') - 1) * 86400000;
     const state = loadState();
     const ctx = look(state);
-    const wants = wantsNow(state);
     const all = Object.values(state.jobs).filter((j) => from === null || Date.parse(j.firstSeen) >= from);
     const match = all.filter((j) => o.mark === undefined || j.mark === o.mark).sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
-    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, placeFit: j.placeFit, alone: alone(j, ctx, wants), ...(oldScore(j, wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: j.warnings || [], found: j.found }));
+    const jobs = (o.count === undefined ? match : match.slice(0, count(o.count, 'count'))).map((j) => ({ key: j.key, mark: j.mark, action: j.action, office: j.office, alone: alone(j, ctx), ...(oldScore(j, ctx.wants) ? { olderWishes: true } : {}), company: short(j.company), title: short(j.title), place: j.place, pay: j.salary, posted: j.posted, url: j.url, fit: j.fit, line: j.line, warnings: [...new Set([...(j.warnings || []), ...holdsOf(j)])], found: j.found }));
     return { ok: true, jobs, counts: { ...marks(all.filter((j) => !j.left)), shown: jobs.length, more: match.length - jobs.length } };
   }
 

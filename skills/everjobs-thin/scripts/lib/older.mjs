@@ -10,9 +10,10 @@ import { ALLOWED, parseBlock } from './block.mjs';
 import { contentHash } from './content.mjs';
 import { resumeFile, shaFile } from './form.mjs';
 import { companyMatch, hostOf } from './sites.mjs';
-import { documentFile, hashOf, home, loadState, newId, readOr, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './store.mjs';
+import { periodStart, wantsNow } from './gates.mjs';
+import { personKey } from './read.mjs';
+import { documentFile, home, loadState, newId, readOr, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './store.mjs';
 import { graph } from './find/graph.mjs';
-import { periodStart } from './gates.mjs';
 
 export const SHOW_WRITTEN = 'Show me a form first when you wrote an answer on it yourself.';
 const SHOW_TERMS = 'Show me required terms before you accept them.';
@@ -118,11 +119,12 @@ function moveJob(o, key, { state, counts, wants }) {
   j.place = o.rawLocation || [o.city, o.region, o.country].filter(Boolean).join(', ') || (o.remote ? 'Remote' : undefined);
   if (o.employerWebsite) j.website = o.employerWebsite;
   if (o.via === 'web') j.snippet = true;
+  for (const f of ['kept', 'askFirst', 'readHolds']) if (o[f] !== undefined) j[f] = o[f];
   const found = foundOf({ ...o, key }, list(state.posts));
   if (found) j.found = found;
 
-  const counted = wants !== null && typeof o.fit === 'number' && counts(o);
-  if (counted) Object.assign(j, { fit: o.fit, mark: o.mark || 'no', line: o.fitLine || '', wants, ...(o.mark === 'possible' && o.fit < 50 ? { sunk: true } : {}), ...(o.placeFit ? { placeFit: o.placeFit } : {}), ...(o.contactTitles ? { contactTitles: o.contactTitles } : {}) });
+  const counted = wants !== null && typeof o.fit === 'number' && Boolean(o.action) && counts(o); // a score with no action is read again
+  if (counted) Object.assign(j, { fit: o.fit, mark: o.mark || 'no', action: o.action, office: o.office || null, line: o.fitLine || '', wants, ...(o.contactTitles ? { contactTitles: o.contactTitles } : {}) });
   const declined = Object.keys(obj(o.declined)).length;
   const hold = [...list(o.holdWarnings), ...(o.fillOnly ? ['you said to fill this one and not to send it'] : []), ...(list(o.warnings).includes('injection_suspected') ? ['the posting has text aimed at AI tools'] : []), ...(declined ? ['you declined a legal box on this form'] : [])];
   if (hold.length) j.holdWarnings = hold;
@@ -132,7 +134,7 @@ function moveJob(o, key, { state, counts, wants }) {
   const stop = (kind, words) => { j.stop = { kind, words, at: o.statusAt || new Date().toISOString() }; };
   const pick = obj(obj(state.start).pick);
   const shown = Date.parse(pick.shownAt || pick.doneAt);
-  const lowScore = typeof o.fit === 'number' && o.fit < 50 && str(o.skipReason) === str(String(o.fitLine || '').slice(0, 160));
+  const lowScore = typeof o.fit === 'number' && (o.action === 'skip' || o.fit < 50) && str(o.skipReason) === str(String(o.fitLine || '').slice(0, 160));
   const leftAs = obj(o.left).reason;
   const parked = list(obj(o.parked).reasons);
   if (o.status === 'closed') leave('the posting closed');
@@ -154,16 +156,13 @@ function moveJob(o, key, { state, counts, wants }) {
 const placesOf = (p) => (Array.isArray(p.places) ? p.places : obj(p.search).place ? [p.search.place] : []);
 const remoteOf = (p) => (typeof obj(p.search).remote === 'boolean' ? p.search.remote : typeof p.remote === 'boolean' ? p.remote : null);
 const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
-const personOf = (p, resume) => ({ role: obj(p.search).role || null, roleWords: [...list(obj(p.search).roleWords), ...list(obj(p.search).variants)], remote: remoteOf(p) === true, freelance: p.freelance || 'off', places: placesOf(p), resumeStart: resume ? resume.slice(0, 1500) : null });
 const samePlaces = (a, b) => JSON.stringify(a.map(String).sort()) === JSON.stringify(b.map(String).sort());
-// Does the old verdict still count: it judged the wants and the text as they are now.
+// Does the old score still count: it judged the person and the text as they are now.
 function verdictTest(profile, prefs) {
-  const now = sha(canonical({ note: prefs.wantsRev || 0, person: personOf(profile, str(profile.resumeText)) })).slice(0, 12);
-  return (j) => {
-    if (j.reviewAgain === true || (j.reviewedHash && j.reviewedHash !== j.hash)) return false;
-    // With no stamp the old version counted it as current, unless it was judged against other places.
-    return j.wantsFor === undefined ? !Array.isArray(j.placeFitFor) || samePlaces(j.placeFitFor, placesOf(profile)) : j.wantsFor === now;
-  };
+  const facts = obj(profile.facts);
+  const person = { role: obj(profile.search).role || null, roleWords: [...list(obj(profile.search).roleWords), ...list(obj(profile.search).variants)], remote: remoteOf(profile), freelance: profile.freelance || null, applying: { auto_no_new: 'automatic', open_only: 'never' }[profile.applyMode] || 'ask', places: placesOf(profile), resume: str(profile.resumeText).trim() || null, location: facts.location || null, work: facts.work_status || null };
+  const now = sha(canonical({ note: prefs.wantsRev || 0, person })).slice(0, 12);
+  return (j) => j.reviewAgain !== true && !(j.reviewedHash && j.reviewedHash !== j.hash) && j.wantsFor === now;
 }
 const INTERVALS = { daily: 1440, twice_daily: 720, weekly: 10080 };
 // The size of a round and how often, as a number a day or a week. `under`: fewer than one a week, which no line can hold.
@@ -289,23 +288,24 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   const neverLine = companyLine('Never', never);
   const askLine = companyLine('Ask first', ask);
 
+  // Each limit of their own as one sentence of theirs. The reader answers by it.
   const limits = [];
   if (auto) {
-    if (typeof u.minScore === 'number') limits.push(`Send on your own only a job with a score of ${u.minScore} or more.`);
-    if (list(u.excludeLevels).length) limits.push(`Do not send on your own a job at these levels: ${andList(u.excludeLevels)}.`);
-    if (list(u.hosts).length && !u.hosts.includes('*')) limits.push(`Send on your own only through these hiring systems: ${andList(u.hosts)}.`);
+    if (u.minScore > 0) limits.push(`Ask me before you apply to a job that you score under ${u.minScore}.`);
+    if (list(u.excludeLevels).length) limits.push(`Ask me before you apply to a job with ${list(u.excludeLevels).map((x) => `"${x}"`).join(' or ')} in the title.`);
+    if (list(u.hosts).length && !u.hosts.includes('*')) limits.push(`Ask me before you apply to a job through a site other than ${u.hosts.join(' or ')}.`);
+    if (profile.emailMinScore > 0) limits.push(`Ask me before you email a job that you score under ${profile.emailMinScore}.`);
     if (bad.length) why.push('a part of your earlier setup could not be read');
     if (!obj(state.consent).unattended) why.push('sending on its own was not switched on with your yes');
     else if (!obj(obj(state.consent).dryRun).confirmedAt) why.push('you had not yet said yes to a first filled form');
     if (pick.status === 'pending') why.push('you had not yet picked from the first list of jobs');
     if (unanswered && pick.status !== 'done') why.push('you had not yet said who can refer you');
     if (rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'))) why.push('you said to fill forms and not send them');
-    if (limits.length) why.push('you set a limit on what goes out on its own that only your own words can hold');
     if (most.under) why.push('you asked for less than one a week');
   }
   if (neverLine.failed.length + askLine.failed.length) why.push('the block cannot hold the name of a company that you named');
   if (bad.includes('state.json')) why.push('the record of what went out could not be read');
-  const send = state.sendPause ? 'paused' : auto && !why.length ? 'on my own, only the sure ones' : 'show you first'; // the earlier version sent only those
+  const send = state.sendPause ? 'paused' : auto && !why.length ? 'on my own' : 'show you first';
 
   const on = paidOn(state);
   const limit = on.length ? dailyLimit() : null;
@@ -314,7 +314,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   const goal = [
     ...(profile.applyMode === 'open_only' ? ['Find the jobs and show them to me. Do not fill or send one unless I ask.'] : []),
     ...(profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all')) ? ['Fill the forms and do not send them: I press submit myself.'] : []),
-    ...(auto && !allow.includes('answers') ? [SHOW_WRITTEN] : []), ...limits,
+    ...(auto && !allow.includes('answers') ? [SHOW_WRITTEN] : []),
   ];
   const words = (effects) => rules.filter((r) => effects.includes(r.effect) && str(r.words)).map((r) => item(r.words));
   const s = obj(profile.search);
@@ -323,18 +323,19 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     u.remote !== undefined && (u.remote === true) !== (remoteOf(profile) === true) && (u.remote === true ? 'that are remote' : 'that are not remote'),
     u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(s.role).toLowerCase()) && `for these roles: ${andList(list(u.roles))}`,
   ].filter(Boolean);
-  const person = personOf(profile, '');
+  const person = { role: s.role || null, roleWords: [...list(s.roleWords), ...list(s.variants)], remote: remoteOf(profile), freelance: profile.freelance || null, places: placesOf(profile), facts: Object.fromEntries(Object.entries(obj(profile.facts)).filter(([, v]) => typeof v === 'string')) };
   person.places = [...person.places, ...rules.filter((r) => r.effect === 'place' && r.value).map((r) => String(r.value))];
   const fits = [
     ...(person.role ? [`Role: ${own(person.role)}`] : []),
     ...(person.roleWords.length ? [`Words in the titles I look for: ${own(person.roleWords.join(', '))}`] : []),
     ...(person.places.length ? [`Places: ${own(person.places.join(', '))}`] : []),
     ...(remoteOf(profile) === null ? [] : [remoteOf(profile) ? 'Remote jobs are fine.' : 'No remote jobs: in person or hybrid only.']),
-    ...(person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
+    ...(!person.freelance || person.freelance === 'off' ? [] : [person.freelance === 'only' ? 'Freelance and contract work only.' : 'Freelance and contract work too.']),
     ...(copy.length ? [`Before, only these went out on their own: jobs ${andList(copy)}.`] : []),
     ...(str(prefs.note) ? [own(prefs.note)] : []),
     ...words(['place', 'remote', 'exclude_term', 'require_term', 'min_pay', 'employment_type', 'note']),
     ...[...neverLine.failed, ...askLine.failed].map((n) => item(`Do not apply without asking me: ${n}`)),
+    ...limits.map(item),
   ];
   const eeo = eeoOf(profile);
   const boxes = [
@@ -351,7 +352,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   for (const [name, value] of Object.entries(block)) head = head.replace(new RegExp(`^${name}:.*$`, 'm'), () => `${name}: ${value}`.trimEnd() + (['Send', 'Most', 'Paid'].includes(name) ? `   (${ALLOWED[name]})` : ''));
   const text = `${head}${sections.map(([title, body]) => `## ${title}\n\n${body}\n`).join('\n')}`;
   if (!parseBlock(text).ok) throw new Error('the new document does not read back, so nothing was moved');
-  return { text, send, why, noLimit: on.length && !limit ? on : null, excluded: never, person: person.role ? { ...person, resumeStart: undefined } : null, fitsText: sections.find(([t]) => t === 'What fits me')?.[1] || '' };
+  return { text, send, why, limits, noLimit: on.length && !limit ? on : null, excluded: never, person: person.role ? person : null };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -376,6 +377,12 @@ function moveResume(state, profile) {
   return false;
 }
 
+// What the person is told once about how their words count now.
+const CHANGE = [
+  'Your own words now decide what I do with each job: apply on my own, get it ready for your review, only show it to you, or skip it. Say it as you would to a person, such as "apply in Toronto, prepare San Francisco for my review, just show me New York". Before I apply on my own to a job I saved earlier, I read it again with your words.',
+  'If I send automatically for you, I now do it while we talk too, not only when you are away. Say "pause" to stop, or "show me every one first" to go back to a yes for each.',
+  'If I only find jobs for you, I now list each one with its link and my reason. I write no answers and open no page for a job unless you pick it.',
+];
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 function noteOf({ doc, kept, jobs, sent, unknown, held, bad, noResume, old }) {
   const { corrupt } = oldRecords();
@@ -383,7 +390,8 @@ function noteOf({ doc, kept, jobs, sent, unknown, held, bad, noResume, old }) {
   return [
     `I moved your earlier setup into this version of EverVerb: ${count(jobs, 'job')}, ${sent} sent and ${unknown} that may have been sent. None of those goes out again. Old forms, drafts and approvals did not come over.`,
     kept ? `You already had a document, so I did not change it.${doc.excluded.length ? ` Before, you excluded ${andList([...new Set(doc.excluded.map((e) => e.name))])}: add them under "Never" if you still mean it.` : ''}` : `Your settings are now in ${documentFile()}. Sending is "${doc.send}"${doc.why.length && doc.send !== 'paused' ? ` because ${andList(doc.why)}` : ''}.`,
-    !kept && doc.send.startsWith('on my own') ? 'A job that only may fit waits for your yes. Tell me if those should go out on their own too.' : '',
+    ...((old.notesSeen || 0) < 12 ? CHANGE : []),
+    doc.limits.length ? `Your earlier limits stand under "What fits me" in your words. Nothing goes out on its own until they are there: ${doc.limits.map((l) => `"${l}"`).join(' ')}` : '',
     !kept && doc.noLimit ? `Paid work was on for ${andList(doc.noLimit)}, but I found no daily limit, so it is "free only". Name an amount a day to switch it on.` : '',
     held ? `${count(held, 'saved answer')} stayed behind, because I cannot tell that you chose ${held === 1 ? 'it' : 'them'} for every form. A form will ask again.` : '',
     extra.length ? `Not moved: ${andList(extra.map(([w, n]) => (w === 'scheduled search' ? 'your scheduled search' : count(n, w))))}.` : '',
@@ -419,14 +427,12 @@ export function moveOlder() {
     const kept = have !== null && have !== doc.text;
     if (have === null) writeAtomic(documentFile(), doc.text);
     const noResume = moveResume(state, profile);
-    // A score comes over only when the new document says what the old setup wanted.
+    if (doc.limits.length) state.openLimits = doc.limits;
+    // A score comes over only when the new document says what the old setup wanted, and no limit was added to it by this move.
     let wants = null;
     if (!kept && doc.person && !bad.includes('profile.json') && !bad.includes('prefs.json')) {
-      const note = doc.fitsText.replace(/<!--[\s\S]*?-->/g, '').trim();
-      const resume = str(readOr(resumeText()));
-      const { resumeStart, ...person } = doc.person;
-      wants = hashOf({ note, person: { ...person, resumeStart: resume ? resume.slice(0, 1500) : null } });
-      state.person ||= { ...person, fits: hashOf(note) };
+      state.person ||= { ...doc.person, fits: personKey() };
+      if (!doc.limits.length) wants = wantsNow(state, parseBlock(doc.text));
     }
     const counts = verdictTest(profile, prefs);
     let jobs = 0;

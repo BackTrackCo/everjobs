@@ -1,4 +1,5 @@
-// Which marks go out alone, by the person's words in the line `Send`, and what holds a job. The paid read runs against a stand-in seller.
+// What goes out alone, by the reader's action and the person's words in the line `Send`, and what holds a job. The paid read runs against a
+// stand-in seller.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,120 +9,201 @@ import { test } from 'node:test';
 import { doc, home } from './helpers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const marked = { fit: { fit: 85, mark: 'fit' }, possible: { fit: 60, mark: 'possible' }, no: { fit: 20, mark: 'no' } };
-const three = (send, more = {}) => {
+const ACTIONS = ['send', 'prepare', 'show', 'skip'];
+const PERSON = { role: null, roleWords: [], remote: null, freelance: null, places: [] };
+const fitting = (want) => `## What fits me\n\n${want}`;
+// Five jobs: a send that is sure, a send that only may fit, and one of each other action.
+const jobs = { sure: { fit: 85, action: 'send' }, may: { fit: 60, mark: 'possible', action: 'send' }, prepare: { fit: 80, action: 'prepare' }, show: { fit: 75, action: 'show' }, skip: { fit: 20, mark: 'no', action: 'skip' } };
+const all = Object.keys(jobs);
+const five = (send, more = {}) => {
   const h = home({ document: doc({ send, ...more }) });
-  for (const [k, m] of Object.entries(marked)) h.ready(k, m);
+  for (const [k, m] of Object.entries(jobs)) h.ready(k, m);
   return h;
 };
-const started = (h) => ['fit', 'possible', 'no'].filter((k) => h.start(k).ok);
-const nexts = (h, ...flags) => h.must('next', ...flags).jobs.map((j) => j.key);
+const started = (h) => all.filter((k) => h.start(k).ok);
+const nexts = (h, ...args) => h.must('next', ...args).jobs.map((j) => j.key);
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
-const fitting = (want) => `## What fits me\n\n${want}`;
+const alone = (h) => all.filter((k) => listed(h, k).alone === true);
+// One read of the waiting jobs, and the ops that the test hands in for them.
+function read(h, ...flags) {
+  const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files'), ...flags).calls[0];
+  return { file, body: JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8')) };
+}
+const score = (h, key, op, ...more) => h.j('score', h.file([{ op: 'rank', key, rev: read(h, '--again').body.jobs.find((j) => j.key === key).rev, fit: 80, line: 'ok', action: 'send', ...op }, ...more.map((o) => ({ ...o, key }))]));
+const unread = { fit: undefined, mark: undefined, action: undefined, line: undefined };
 
-for (const [send, alone] of [
-  ['show you first', []], ['on my own', ['fit', 'possible']], ['on my own, only the sure ones', ['fit']], ['on my own, every job', ['fit', 'possible', 'no']],
-  ['on my own, emails too', ['fit', 'possible']], ['on my own, only the sure ones, emails too', ['fit']], ['on my own, every job, emails too', ['fit', 'possible', 'no']],
+for (const [send, goes] of [
+  ['show you first', []], ['on my own', ['sure', 'may']], ['on my own, only the sure ones', ['sure']], ['on my own, every job', ['sure', 'may', 'skip']],
+  ['on my own, emails too', ['sure', 'may']], ['on my own, only the sure ones, emails too', ['sure']], ['on my own, every job, emails too', ['sure', 'may', 'skip']],
 ]) {
-  test(`"${send}" lets ${alone.join(', ') || 'nothing'} go alone`, () => {
-    const h = three(send);
+  test(`"${send}" lets ${goes.join(', ') || 'nothing'} go alone`, () => {
+    const h = five(send);
     assert.equal(h.must('status').block.send, send);
-    assert.deepEqual(h.must('list').jobs.map((j) => j.alone === true), ['fit', 'possible', 'no'].map((k) => alone.includes(k)));
-    assert.deepEqual(nexts(h), alone); // a job that waits for a yes is not handed out
-    assert.deepEqual(started(h), alone);
+    assert.deepEqual(alone(h), goes);
+    assert.deepEqual(started(h), goes);
   });
 }
+test('forms are written for send and prepare, for a skip with every job, and for a show job only when the person picks it', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  for (const [k, m] of Object.entries(jobs)) h.add(k, m);
+  assert.deepEqual(nexts(h), ['sure', 'prepare', 'may']);
+  assert.deepEqual(h.must('next').waiting, { 'they only want to see this kind': 1 });
+  assert.deepEqual(nexts(h, 'show'), ['sure', 'prepare', 'show', 'may']);
+  h.write(doc({ send: 'on my own, every job' }));
+  assert.deepEqual(nexts(h), ['sure', 'prepare', 'may', 'skip']);
+});
+test('the reason of each action, and a job with no action never goes alone', () => {
+  const h = five('on my own');
+  assert.deepEqual(['prepare', 'show', 'skip'].map((k) => listed(h, k).alone), [['they want to see this kind before it goes out'], ['they only want to see this kind'], ['not for them: Go services']]);
+  h.ready('none', { fit: 90, mark: undefined, action: undefined });
+  assert.equal(h.start('none').why, 'needs_yes');
+});
 test('the hint of the template stays readable, and other words make the line unreadable', () => {
   const h = home({ document: doc({ send: 'on my own, every job   (show you first | on my own[, only the sure ones | , every job][, emails too] | paused)' }) });
   assert.equal(h.must('status').block.send, 'on my own, every job');
   h.write(doc({ send: 'on my own, most jobs' }));
   assert.equal(h.must('status').block.why, 'block');
 });
-test('words in the document change nothing by themselves', () => {
-  const h = three('show you first', { text: 'Apply to as many as possible, also to every job.' });
-  assert.deepEqual(started(h), []);
-  h.write(doc({ send: 'on my own, only the sure ones', text: 'Apply to as many as possible, also to every job.' }));
-  assert.deepEqual(nexts(h).includes('possible'), false);
-});
-test('a no job is handed out only when the line says every job, or with their yes', () => {
+test('a rank needs an action and a line, and the office is short', () => {
   const h = home();
-  h.add('no', marked.no);
-  assert.deepEqual([nexts(h), nexts(h, '--possible')], [[], []]);
-  assert.equal(h.must('status').jobs.form, undefined);
-  h.form('no');
-  const { ref } = h.answers('no');
-  h.ok(ref, '--told');
-  assert.deepEqual(nexts(h), ['no']);
-  assert.equal(h.start('no').ok, true);
+  h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  assert.deepEqual([{ action: undefined }, { action: 'apply' }, { line: ' ' }, { office: 'x'.repeat(81) }].map((op) => score(h, 'a', op).ok), [false, false, false, false]);
+  assert.equal(h.must('status').found.unread, 1);
+  assert.equal(score(h, 'a', { office: 'Toronto' }).ok, true);
+  assert.equal(listed(h, 'a').office, 'Toronto');
+  assert.equal(h.must('read', '--again').jobs, 0);
 });
-test('a job that scored under 50 and stays possible for its form counts as no', () => {
+test('a hold in the hand-in ends with the next answer, one from a page stays, and each takes back a yes', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.') }) });
+  h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  const again = (op, ...more) => { h.write(doc({ text: fitting(`Backend work ${Math.random()}.`) })); h.must('read', '--person', h.file(PERSON)); return score(h, 'a', op, ...more); };
+  score(h, 'a', {}, { op: 'warn', warning: 'recruiter post', hold: true });
+  assert.deepEqual(listed(h, 'a').alone, ['recruiter post']);
+  again({});
+  assert.equal(listed(h, 'a').alone, true);
+  h.form('a');
+  h.ok(h.answers('a').ref);
+  h.must('score', h.file([{ op: 'warn', key: 'a', warning: 'asks for money', hold: true }]));
+  assert.equal(h.start('a').why, 'needs_yes');
+  again({});
+  assert.deepEqual(listed(h, 'a').alone, ['asks for money']);
+});
+test('an answer for older words is superseded, and its score stops a send with no yes until it is read again', () => {
   const h = home({ document: doc({ text: fitting('Backend work.') }) });
   h.ready('a');
-  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: [] }));
-  const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files')).calls[0];
-  const [seen] = h.must('read', '--file', file).jobs;
-  h.must('score', h.file([{ op: 'rank', key: 'a', rev: seen.rev, fit: 30, line: 'work: other', placeFit: 'yes' }]));
-  assert.equal(listed(h, 'a').mark, 'possible');
-  assert.deepEqual(listed(h, 'a').alone, ['it is not marked as a job that fits']);
-  assert.deepEqual([nexts(h), h.start('a').why], [[], 'needs_yes']);
-  h.write(doc({ send: 'on my own, every job', text: fitting('Backend work.') }));
-  assert.deepEqual([listed(h, 'a').alone, h.start('a').ok], [true, true]);
+  h.add('b', unread);
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'a', {});
+  h.add('b', unread);
+  const rev = read(h, '--again').body.jobs[0].rev;
+  h.write(doc({ text: fitting('Only remote work.') }));
+  h.must('read', '--person', h.file(PERSON));
+  assert.deepEqual(h.must('score', h.file([{ op: 'rank', key: 'b', rev, fit: 80, line: 'ok', action: 'send' }])).superseded, ['b']);
+  assert.deepEqual(listed(h, 'a').alone.includes('its score is for older words'), true);
+  const { ref } = h.answers('a');
+  assert.deepEqual(h.start('a').reasons, ['its score is for older words']);
+  h.ok(ref);
+  assert.equal(h.start('a').ok, true);
 });
-test('the other gates still hold for a no job: Never, Most, twice', () => {
-  const h = three('on my own, every job');
-  h.write(doc({ send: 'on my own, every job', never: 'Company no' }));
-  assert.equal(h.start('no').why, 'never');
-  assert.deepEqual(listed(h, 'no').alone, ['"Never" names Company no']);
+test('the last check stops a send with no yes when the words changed after its start', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.') }) });
+  h.ready('a');
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'a', {});
+  h.answers('a');
+  const step = h.begin('a');
+  h.must('read', '--person', h.file({ ...PERSON, remote: true }));
+  assert.equal(h.check('a', step).ok, false);
+});
+test('another office sends the form back to the writer and ends the yes', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.') }) });
+  h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'a', { office: 'Toronto' });
+  h.form('a');
+  h.ok(h.answers('a').ref);
+  h.write(doc({ text: fitting('Backend work, in Montreal too.') }));
+  h.must('read', '--person', h.file(PERSON));
+  assert.equal(read(h).body.jobs[0].officeLastTime, 'Toronto');
+  score(h, 'a', { office: 'Montreal' });
+  assert.deepEqual([h.start('a').why, h.must('next').jobs[0].need], ['no_answers', 'answers']);
+  h.answers('a');
+  assert.equal(h.start('a').why, undefined);
+});
+test('a pause reads nothing again, and on my own after "show you first" does', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.') }) });
+  h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'a', {});
+  h.write(doc({ send: 'paused', text: fitting('Backend work.') }));
+  assert.equal(h.must('read').jobs, 0);
+  assert.equal(h.must('status').found.olderWishes, 0);
+  h.write(doc({ send: 'show you first', text: fitting('Backend work.') }));
+  assert.equal(h.must('read').jobs, 1);
+});
+test('of the facts only where they live and the right to work send a job back', () => {
+  const h = home({ document: doc({ text: fitting('Backend work.') }) });
+  h.add('a', unread);
+  const person = (facts) => h.must('read', '--person', h.file({ ...PERSON, facts }));
+  person({ location: 'Toronto', phone: '1' });
+  score(h, 'a', {});
+  person({ location: 'Toronto', phone: '2' });
+  assert.equal(h.must('read').jobs, 0);
+  person({ location: 'Toronto', work_status: 'citizen' });
+  assert.equal(h.must('read').jobs, 1);
+  h.write(doc({ text: `${fitting('Backend work.')}\n\n## Answers I give\n\nPhone: 3` }));
+  assert.equal(h.j('read').why, 'person');
+});
+test('the other gates still hold for a skip job with every job: Never, Most, twice', () => {
+  const h = five('on my own, every job');
+  h.write(doc({ send: 'on my own, every job', never: 'Company skip' }));
+  assert.equal(h.start('skip').why, 'never');
+  assert.deepEqual(listed(h, 'skip').alone, ['"Never" names Company skip']);
   h.write(doc({ send: 'on my own, every job', most: '1 a day' }));
-  h.send('fit');
-  assert.equal(h.start('no').why, 'most');
+  h.send('sure');
+  assert.equal(h.start('skip').why, 'most');
   h.write(doc({ send: 'on my own, every job' }));
-  h.send('no');
-  assert.equal(h.start('no').why, 'sent');
-  assert.deepEqual(listed(h, 'no').alone, ['sent']);
+  h.send('skip');
+  assert.equal(h.start('skip').why, 'sent');
 });
 test('J list says why a job is held, also with no answers, and a left or stopped job says that', () => {
   const h = home();
-  h.add('a'); h.add('b', { ...marked.possible, placeFit: 'unsure', holdWarnings: ['unnamed company'] }); h.add('c'); h.add('d');
+  h.add('a'); h.add('b', { fit: 60, mark: 'possible', action: 'prepare', holdWarnings: ['unnamed company'] }); h.add('c'); h.add('d');
   h.must('leave', 'c', '--why', 'not for me');
   h.must('form', 'd', '--stop', 'sign_in', '--words', 'Sign in');
   assert.equal(listed(h, 'a').alone, true);
-  assert.deepEqual(listed(h, 'b').alone, ['the reader did not confirm the place', 'unnamed company']);
+  assert.deepEqual(listed(h, 'b').alone, ['they want to see this kind before it goes out', 'unnamed company']);
   assert.deepEqual([listed(h, 'c').alone, listed(h, 'd').alone], [['left out: not for me'], ['stopped: sign_in. Sign in']]);
   h.write(doc({ send: 'paused' }));
   assert.deepEqual(listed(h, 'a').alone, ['sending is paused']);
 });
 test('a helper that ended with no score: the job is counted, named and handed out again', () => {
   const h = home({ document: doc({ text: fitting('Backend work.') }) });
-  h.add('a', { fit: undefined, mark: undefined });
-  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: [] }));
-  const read = (...flags) => h.must('read', '--dir', path.join(h.root, 'files'), ...flags);
-  assert.equal(read().noScore, undefined);
-  assert.deepEqual(read().noScore, undefined);
-  const again = read('--again');
+  h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  const cut = (...flags) => h.must('read', '--dir', path.join(h.root, 'files'), ...flags);
+  assert.equal(cut().noScore, undefined);
+  assert.equal(cut().noScore, undefined);
+  const again = cut('--again');
   assert.deepEqual([again.jobs, again.noScore], [1, [{ key: 'a', company: 'Company a', title: 'Backend Engineer', times: 2 }]]);
   assert.equal(h.must('status').found.unread, 1);
-  const [{ file }] = read('--again').calls[0];
-  const [seen] = h.must('read', '--file', file).jobs;
-  h.must('score', h.file([{ op: 'rank', key: 'a', rev: seen.rev, fit: 80, line: 'ok', placeFit: 'yes' }]));
-  assert.equal(read().noScore, undefined);
+  score(h, 'a', {});
+  assert.equal(cut().noScore, undefined);
 });
 
 // A text that nobody could read holds the job, and the hold goes when the text arrives.
 function held(more = {}) {
   const h = home({ document: doc({ text: fitting('Backend work.'), ...more }) });
-  h.must('add', h.file([{ key: 'https://jobs.example.invalid/9', company: 'Example Widgets', title: 'Backend Engineer', city: 'Toronto', url: 'https://jobs.example.invalid/9', desc: 'A snippet', snippet: true }]));
-  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: ['Toronto'] }));
-  const score = (...ops) => {
-    const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files'), '--again').calls[0];
-    const [seen] = h.must('read', '--file', file).jobs;
-    h.must('score', h.file([{ op: 'rank', key: seen.key, rev: seen.rev, fit: 80, line: 'ok', placeFit: 'yes' }, ...ops.map((o) => ({ ...o, key: seen.key }))]));
-  };
-  score({ op: 'warn', warning: 'posting not read', hold: true });
+  const key = 'https://jobs.example.invalid/9';
+  h.must('add', h.file([{ key, company: 'Example Widgets', title: 'Backend Engineer', city: 'Toronto', url: key, desc: 'A snippet', snippet: true }]));
+  h.must('read', '--person', h.file(PERSON));
+  score(h, key, {}, { op: 'warn', warning: 'posting not read', hold: true });
   assert.deepEqual(h.must('list').jobs[0].alone, ['posting not read']);
   const ends = () => {
     assert.equal(h.must('list').jobs[0].alone.includes('posting not read'), false);
-    score();
+    score(h, key, {});
     assert.equal(h.must('list').jobs[0].alone, true);
   };
   return { h, ends };
@@ -149,31 +231,16 @@ test('a hold for a text that was not read ends when the paid read brings the tex
     for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
-test('an older setup gets only the sure ones, and its possible jobs wait', () => {
-  const h = home({ document: null, resume: false });
-  const old = path.join(path.dirname(h.dir), 'job-search');
-  fs.mkdirSync(old);
-  const job = (key, fit, mark) => ({ key, url: `https://example.org/${key}`, company: `Company ${key}`, title: 'Engineer', desc: `${key} hires.`, status: 'reviewed', fit, mark, placeFit: 'yes' });
-  fs.writeFileSync(path.join(old, 'profile.json'), JSON.stringify({ search: { role: 'Backend Engineer' }, places: ['Toronto'], applyMode: 'auto_no_new', autoAllow: ['terms', 'answers'] }));
-  const consent = { unattended: { at: '2026-01-01T00:00:00Z' }, dryRun: { confirmedAt: '2026-01-02T00:00:00Z' } };
-  fs.writeFileSync(path.join(old, 'state.json'), JSON.stringify({ schemaVersion: 1, applications: [], consent, start: { pick: { status: 'done', shownAt: '2026-01-02T00:00:00Z' } }, jobs: { a: job('a', 80, 'fit'), b: job('b', 60, 'possible'), c: job('c', 30, 'possible') } }));
-  const status = h.must('status');
-  assert.equal(status.block.send, 'on my own, only the sure ones');
-  assert.equal(status.notes[0].text.match(/only may fit waits for your yes/g).length, 1);
-  const alone = Object.fromEntries(h.must('list').jobs.map((j) => [j.key, j.alone === true]));
-  assert.deepEqual(alone, { a: true, b: false, c: false });
-  h.write(fs.readFileSync(path.join(h.dir, 'how-i-apply.md'), 'utf8').replace('on my own, only the sure ones', 'on my own'));
-  assert.deepEqual(h.must('list').jobs.map((j) => j.alone === true), [true, true, false]);
-});
-test('J same --all makes the scores good for new words, so a typo costs nothing', () => {
+test('J same --all stamps only the scores that were good for the version just before', () => {
   const h = home({ document: doc({ text: fitting('Backend wrok.') }) });
-  h.add('a', { fit: undefined, mark: undefined });
-  h.must('read', '--person', h.file({ role: null, roleWords: [], remote: true, freelance: 'off', places: [] }));
-  const [{ file }] = h.must('read', '--dir', path.join(h.root, 'files')).calls[0];
-  const [seen] = h.must('read', '--file', file).jobs;
-  h.must('score', h.file([{ op: 'rank', key: 'a', rev: seen.rev, fit: 80, line: 'ok', placeFit: 'yes' }]));
-  h.write(doc({ text: fitting('Backend work.') }));
-  assert.deepEqual([nexts(h), listed(h, 'a').olderWishes, listed(h, 'a').alone], [[], true, ['its score is for older words']]);
+  h.add('old', unread); h.add('a', unread);
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'old', {});
+  h.write(doc({ text: fitting('Frontend wrok.') }));
+  h.must('read', '--person', h.file(PERSON));
+  score(h, 'a', {});
+  h.write(doc({ text: fitting('Frontend work.') }));
+  assert.deepEqual([listed(h, 'a').olderWishes, listed(h, 'a').alone], [true, ['its score is for older words']]);
   h.must('same', '--all', '--wishes', h.wishes('a'));
-  assert.deepEqual([nexts(h), listed(h, 'a').olderWishes, h.must('read').jobs], [['a'], undefined, 0]);
+  assert.deepEqual([listed(h, 'a').olderWishes, listed(h, 'old').olderWishes], [undefined, true]);
 });

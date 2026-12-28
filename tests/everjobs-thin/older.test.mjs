@@ -23,12 +23,12 @@ const PROFILE = {
   places: ['Toronto'], applyMode: 'auto_no_new', autoAllow: ['terms', 'answers'], frequency: 'daily',
   facts: { first_name: 'Robin', phone: '416 555 0100' }, resumeText: RESUME,
 };
-const WANTS = crypto.createHash('sha256').update(canonical({ note: 1, person: { role: 'Backend Engineer', roleWords: ['platform'], remote: true, freelance: 'off', places: ['Toronto'], resumeStart: RESUME } })).digest('hex').slice(0, 12);
+const WANTS = crypto.createHash('sha256').update(canonical({ note: 1, person: { role: 'Backend Engineer', roleWords: ['platform'], remote: true, freelance: null, applying: 'automatic', places: ['Toronto'], resume: RESUME, location: null, work: null } })).digest('hex').slice(0, 12);
 const YES = { unattended: { at: '2026-01-01T00:00:00Z' }, dryRun: { records: [], confirmedAt: '2026-01-02T00:00:00Z' } };
 const AT = '2026-03-01T10:00:00.000Z';
 
 const url = (n) => `https://jobs.ashbyhq.com/co${n}/11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
-const job = (n, more = {}) => ({ key: url(n), url: url(n), company: `Company ${n}`, title: 'Backend Engineer', desc: `Company ${n} hires for Go services.`, ats: 'ashby', board: `co${n}`, openConfirmed: true, status: 'reviewed', fit: 80, mark: 'fit', fitLine: 'Go services', placeFit: 'yes', wantsFor: WANTS, ...more });
+const job = (n, more = {}) => ({ key: url(n), url: url(n), company: `Company ${n}`, title: 'Backend Engineer', desc: `Company ${n} hires for Go services.`, ats: 'ashby', board: `co${n}`, openConfirmed: true, status: 'reviewed', fit: 80, mark: 'fit', fitLine: 'Go services', action: 'send', wantsFor: WANTS, ...more });
 const jobs = (...list) => Object.fromEntries(list.map((j) => [j.key, j]));
 const state = (more = {}) => ({ schemaVersion: 1, jobs: {}, applications: [], consent: YES, start: { pick: { status: 'done', shownAt: AT } }, ...more });
 
@@ -93,7 +93,7 @@ test('automatic with both permissions: on my own, the score counts, a second run
   assert.deepEqual(h.mtimes(), files);
 });
 
-test('terms only, and every limit that no line holds', () => {
+test('terms only, and every way that sending on its own is off', () => {
   const terms = old({ profile: { ...PROFILE, autoAllow: ['terms'] } });
   terms.move();
   assert.equal(terms.block().send, 'on my own');
@@ -103,9 +103,6 @@ test('terms only, and every limit that no line holds', () => {
   none.move();
   assert.match(none.doc(), /## Boxes I tick\n\nShow me required terms before you accept them\./);
   const limited = [
-    { profile: { ...PROFILE, unattended: { minScore: 85 } } },
-    { profile: { ...PROFILE, unattended: { excludeLevels: ['staff'] } } },
-    { profile: { ...PROFILE, unattended: { hosts: ['greenhouse'] } } },
     { st: state({ consent: { unattended: null, dryRun: YES.dryRun } }) },
     { st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) },
     { st: state({ start: { pick: { status: 'pending' } } }) },
@@ -219,7 +216,7 @@ test('sent, imported, unknown and in flight never go out again, and jobs keep th
       job(5, { status: 'apply_ready', fillReady: { at: AT, tab: '7' } }),
       job(6, { status: 'apply_ready', mayAt: null, send: { step: 's6', at: AT, outcome: 'not_sent' } }),
       job(7, { status: 'skipped', skipReason: 'the person skipped it' }),
-      job(8, { status: 'skipped', fit: 20, mark: null, skipReason: 'Go services' }),
+      job(8, { status: 'skipped', fit: 20, mark: null, action: 'skip', skipReason: 'Go services' }),
       job(9, { status: 'reviewed', openedAt: AT }),
       job(10, { status: 'reviewed', checkedAt: '2026-02-01T00:00:00Z' }),
       job(11, { status: 'stopped', kept: true }),

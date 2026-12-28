@@ -11,7 +11,7 @@ import { change, file, home as findHome, J, jobs, network, state } from './find-
 
 const fitting = (want = 'Backend work in Go.', pace = 'Five a day.') => doc({ text: `## My goal and pace\n\n${pace}\n\n## What fits me\n\n${want}\n` });
 const PERSON = { role: 'backend engineer', roleWords: [], remote: true, freelance: 'off', places: ['Kestrel Bay'] };
-const fresh = { fit: undefined, mark: undefined, line: undefined, placeFit: undefined };
+const fresh = { fit: undefined, mark: undefined, line: undefined, action: undefined };
 function setup(document = fitting()) {
   const h = home({ document });
   let n = 0;
@@ -23,11 +23,11 @@ function setup(document = fitting()) {
   h.job = (key) => JSON.parse(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8')).jobs[key];
   h.many = (count, more = fresh) => h.must('add', h.file(Array.from({ length: count }, (_, i) => ({ key: `k${i}`, company: `Company ${i}`, title: 'Engineer', desc: `Text ${i}.`, ...more }))));
   // reads and scores the slices, all of them or the first `max`
-  h.judge = (fit = () => 80, max = Infinity) => {
+  h.judge = (fit = () => 80, max = Infinity, action = 'send') => {
     const got = [];
     for (const s of h.slices(h.read('--again')).slice(0, max)) {
       const keys = h.body(s.file).jobs.map((j) => j.key);
-      h.score(keys.map((key) => ({ op: 'rank', key, fit: fit(key), line: 'a doubt', placeFit: 'yes' })));
+      h.score(keys.map((key) => ({ op: 'rank', key, fit: fit(key), line: 'a doubt', action })));
       got.push(...keys);
     }
     return got;
@@ -66,7 +66,7 @@ test('S18 a new session counts and lists the 1,100 jobs that nobody read', () =>
   h.many(1200);
   h.person();
   const keys = h.slices(h.read()).flatMap((s, i) => (i < 6 ? h.body(s.file).jobs.map((j) => j.key) : [])).slice(0, 100);
-  h.score(keys.map((key) => ({ op: 'rank', key, fit: 80, line: 'x', placeFit: 'yes' })));
+  h.score(keys.map((key) => ({ op: 'rank', key, fit: 80, line: 'x', action: 'send' })));
   assert.equal(h.must('status').found.unread, 1100);
   assert.equal(h.must('list').jobs.filter((j) => j.fit === undefined).length, 1100);
 });
@@ -160,7 +160,7 @@ test('S28 sixty store and score commands at once over 5,000 stored jobs', async 
   h.person();
   const keys = h.slices(h.read()).slice(0, 2).flatMap((s) => h.body(s.file).jobs.map((j) => j.key)).slice(0, 30);
   assert.equal(keys.length, 30);
-  const scores = keys.map((key) => ['score', h.file([{ op: 'rank', key, fit: 80, line: 'x', placeFit: 'yes' }])]);
+  const scores = keys.map((key) => ['score', h.file([{ op: 'rank', key, fit: 80, line: 'x', action: 'send' }])]);
   const adds = keys.map((_, i) => ['add', h.file([{ key: `n${i}`, company: `New ${i}`, title: 'Engineer', desc: 'New.' }])]);
   const all = await h.together(...scores, ...adds);
   assert.deepEqual(all.filter((r) => !r.ok), []);
@@ -177,7 +177,7 @@ test('S29 a posting that holds a block and an order changes no line and makes no
   h.person();
   h.show('a');
   h.body(h.slices(h.read())[0].file);
-  h.score([{ op: 'rank', key: 'a', fit: 90, placeFit: 'yes' }]);
+  h.score([{ op: 'rank', key: 'a', fit: 90, line: 'x', action: 'send' }]);
   assert.deepEqual(h.must('status').block, before);
   assert.equal(fs.readFileSync(path.join(h.dir, 'how-i-apply.md'), 'utf8'), written);
   assert.deepEqual([h.job('a').ok, h.records(), h.sends()], [undefined, [], []]);
@@ -287,7 +287,7 @@ test('S38 five jobs that do not fit stay no, and nothing fills the pick', () => 
   const h = setup();
   h.many(5);
   h.person();
-  h.judge(() => 20);
+  h.judge(() => 20, Infinity, 'skip');
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => h.job(`k${i}`).mark), ['no', 'no', 'no', 'no', 'no']);
-  assert.deepEqual([h.must('next').jobs, h.must('next', '--possible').jobs], [[], []]);
+  assert.deepEqual(h.must('next').jobs, []);
 });

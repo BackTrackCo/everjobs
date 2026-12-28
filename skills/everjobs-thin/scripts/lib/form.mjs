@@ -151,7 +151,7 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
   const items = got.flatMap((g) => (g.item ? [g.item] : []));
   if (!resume && items.some((x) => x.by === 'resume')) throw new Refused('no_resume', 'There is no resume on file yet (J resume).');
   // The place, the hold and what the answers were made from are part of what the person says yes to.
-  const from = { posting: job.hash, form: job.form.hash, resume: resume ? resume.sha : null, place: place || job.place || null, jobPlace: job.place || null, showFirst };
+  const from = { posting: job.hash, form: job.form.hash, resume: resume ? resume.sha : null, place: place || job.place || null, jobPlace: job.place || null, office: job.office || null, showFirst };
   return { bad, again: Object.assign({}, ...got.map((g) => g.again)), answers: { items, waits: got.flatMap((g) => (g.wait ? [g.wait] : [])), ...from, wishes: text.wishes, hash: hashOf([from, items]) } };
 }
 // The words that an answer rests on are looked up again before each send: an edit of the document takes back what was built on it.

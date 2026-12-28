@@ -52,11 +52,11 @@ test('J add keeps what a board said, and names the place for people', () => {
   assert.equal(j.place, 'Toronto, ON, Canada');
   assert.deepEqual([j.city, j.remote, j.board, Boolean(j.firstSeen), Boolean(j.lastSeen)], ['Toronto', true, 'ashby:a', true, true]);
 });
-test('a changed text drops the hold warnings that judged the old one', () => {
+test('a changed text keeps the holds that are not the answer of a reader', () => {
   const h = home();
   h.add('a', { warnings: ['recruiter post', 'not confirmed open'], holdWarnings: ['recruiter post'] });
   assert.deepEqual(changed(h, 'a', { desc: 'Another text.' }).changed, ['a']);
-  assert.deepEqual([stored(h, 'a').warnings, stored(h, 'a').holdWarnings], [['not confirmed open'], undefined]);
+  assert.deepEqual([stored(h, 'a').warnings, stored(h, 'a').holdWarnings], [['recruiter post', 'not confirmed open'], ['recruiter post']]);
 });
 test('where a job was found is set once, and answers that wait go with its first arrival', () => {
   const h = home();
@@ -69,8 +69,8 @@ test('where a job was found is set once, and answers that wait go with its first
   changed(h, 'a', { found: 'A web search' });
   assert.equal(stored(h, 'a').found, 'LinkedIn');
 });
-test('a no job never stands in J next, also not with --possible', () => {
+test('a job that is not for them never stands in J next', () => {
   const h = home();
   h.add('a', { fit: 20, mark: 'no' });
-  assert.deepEqual(h.must('next', '--possible').jobs, []);
+  assert.deepEqual(h.must('next').jobs, []);
 });
