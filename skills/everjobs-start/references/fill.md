@@ -46,7 +46,7 @@ A handout with `fromFilled` is filled already, in `tab`: do step 1 there, change
 
 `J stop <key> --step <step> --kind <kind>` (no `--step` on a first read), then return.
 - Gates 3, 6 and 8 name the kinds. A redirect to a host that is not in `hosts` is `no_apply`; Chrome that stops answering is `chrome_disconnected`.
-- **Bot check, or a code by email or phone:** a frame that `read_page` names and the script's `frames` does not is hidden, and a small badge wants nothing: neither is a check. Never touch a check. Never read the code field, treat it as a missing answer or look for the code in messages. Before the fill: `--kind captcha|email_code`, with `--url <that page>` for a bot check when a first read followed a link. Once the form is filled, also at or after submit: add `--filled` and leave the tab open.
+- **Bot check, or a code by email or phone:** a bot check is a puzzle or an "I am not a robot" box that wants an answer, as a screenshot shows it. A frame that `read_page` names and the script's `frames` does not is hidden, and a small badge wants nothing: neither is a check. Never touch the check. Never read the code field, treat it as a missing answer or look for the code in messages. Before the fill: `--kind captcha|email_code`, with `--url <that page>` for a bot check when a first read followed a link. Once the form is filled, also at or after submit: add `--filled` and leave the tab open.
 - **A page you do not trust:** fill nothing. `<kind>` is your reason, as `asks_for_money`. Return its words.
 
 After the click record nothing else yourself.
