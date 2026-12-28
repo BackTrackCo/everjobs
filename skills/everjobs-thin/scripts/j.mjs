@@ -24,16 +24,24 @@ const OPTIONS = {
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
 };
+// Words that count as the person's, or as the page's, have to be words. A forgotten value would else take the next flag or job for a yes.
+const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'] };
+function said(command, name, value) {
+  if (command === 'result' && name === 'words' && !value.trim()) return; // a page that said nothing: nobody can tell
+  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value) || /^\S+#[0-9a-f]{6,}$/.test(value.trim())) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
+}
+const notKey = (state, ...values) => { for (const v of values) if (v !== undefined && Object.hasOwn(state.jobs, v.trim())) throw usage(`"${short(v)}" is a job, not what was said. Put the words right after their option.`); };
 function parse(argv, command) {
   const takes = new Map((OPTIONS[command] || '').split(' ').map((f) => [f.replace('=', ''), f.endsWith('=')]));
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const f = argv[i].startsWith('--') ? argv[i].slice(2) : null;
-    if (f === null) o._.push(argv[i]);
+    if (f === null && /^-./.test(argv[i])) throw usage(`\`J ${command}\` takes no ${argv[i]}.`);
+    else if (f === null) o._.push(argv[i]);
     else if (!takes.has(f)) throw usage(`\`J ${command}\` takes no option --${f}.`);
     else if (!takes.get(f)) o[f] = true;
     else if (argv[i + 1] === undefined || (argv[i + 1].startsWith('--') && takes.has(argv[i + 1].slice(2)))) throw usage(`--${f} needs a value.`);
-    else o[f] = argv[++i];
+    else { o[f] = argv[++i]; if (SAID[command]?.includes(f)) said(command, f, o[f]); }
   }
   return o;
 }
@@ -243,6 +251,7 @@ const commands = {
 
   leave: (o) => write((state, now) => {
     if (!o._.length || (!o.back && !o.why)) throw usage('J leave <key> ... --why "<reason>", or --back');
+    notKey(state, o.why);
     for (const j of o._.map((k) => jobOf(state, k))) { if (o.back) delete j.left; else { j.left = { why: o.why, at: iso(now) }; delete j.ok; delete j.kept; } } // leaving ends the yes and the pick
     return { ok: true, [o.back ? 'back' : 'left']: o._ };
   }),
@@ -308,6 +317,7 @@ const commands = {
 
   ok: (o) => write((state, now, ctx) => {
     if (!o.words) throw usage('Give the words of the person (--words "...").');
+    notKey(state, o.words);
     if (o['go-on']) { const { halt } = state; state.halt = null; return { ok: true, wentOn: halt }; }
     if (o.site !== undefined) { // the person has an account there now: only the stops that asked for one end
       const bare = (v) => (hostOf(/^https?:/i.test(v) ? v : `https://${v}`) || '').replace(/^www\./, '');
@@ -407,7 +417,7 @@ const commands = {
     if (said === 'stopped') kindOk(o.kind);
     const person = o.person !== undefined;
     const words = String(person ? o.person : o.words || '').trim();
-    if (person && !words) throw usage('--person takes the words of the person.');
+    notKey(state, words);
     const jobs = Object.values(state.jobs);
     const done = (x, more = {}) => ({ ok: true, key: x.key, recorded: x.end.outcome, ...(state.halt && state.halt.step === x.end.step ? { halt: 'This went out without its last check. All sending stops until the person has looked.' } : {}), ...more });
     let j = jobs.find((x) => x.step && x.step.id === id);
@@ -479,7 +489,7 @@ function help(name, sub) {
 // Runs one command. Gives its answer, or a promise of it when the command waits.
 export function run(argv) {
   const [name, ...rest] = argv;
-  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ...help(name, rest[0]) }; // before anything is read or written
+  if (!name || argv.includes('--help') || argv.slice(0, 2).includes('-h')) return { ok: true, ran: false, ...help(name, rest[0]) }; // before anything is read or written
   oldOpen = oldBatch();
   const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? { ...(e.out.why === 'usage' ? help(name, rest[0]) : {}), ...e.out } : { ok: false, why: 'error', say: e.message }; };
   try {

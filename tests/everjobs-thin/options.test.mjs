@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { run } from '../../skills/everjobs-thin/scripts/j.mjs';
-import { home, tmp, within } from './helpers/env.mjs';
+import { doc, home, tmp, within } from './helpers/env.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-thin');
 
@@ -81,6 +81,24 @@ test('a value is never the next option of the command, and may start with two da
   assert.equal(h.j('form', 'a', '--stop', 'closed', '--words', '-- This job is closed --').stopped, 'closed');
   h.ready('b');
   assert.equal(h.j('form', 'b', '--stop', 'closed', '--words', '--tab').stopped, 'closed'); // no option of this command
+});
+
+test('a slip in the command line is never the word of the person, and nothing is written', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const a = h.ready('a'), b = h.ready('b');
+  const { step } = (h.ok(b), h.begin('b'));
+  h.add('c'); h.must('form', 'c', '--stop', 'bot_check', '--words', 'no');
+  const before = tree(h.dir);
+  const slips = ['', ' ', '-', '--', '-x', '--file', '--tab', '...', '\u200b', 'a', a];
+  for (const slip of slips) {
+    for (const args of [['ok', a, '--words', slip], ['ok', 'c', '--again', '--words', slip], ['ok', '--go-on', '--words', slip], ['ok', '--site', 'x.example', '--again', '--words', slip], ['result', step, 'sent', '--person', slip], ['leave', 'a', '--why', slip]]) {
+      assert.deepEqual([h.j(...args).why], ['usage'], args.join(' '));
+    }
+  }
+  assert.equal(h.j('result', step, 'sent', '--words', '--tab').why, 'usage');
+  assert.equal(h.j('status', 'x', '-h').why, 'usage');
+  assert.deepEqual(tree(h.dir), before);
+  for (const words of ['-- yes, send it --', '--yes send it', '1', '\u{1F44D}', '\u0434\u0430']) assert.ok(h.must('ok', a, '--words', words).jobs[0].ok, words);
 });
 
 test('every command with an option that the guides and the code write takes it', () => {
