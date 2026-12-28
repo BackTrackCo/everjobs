@@ -252,7 +252,7 @@ function bringSpend(state, old) {
   const today = (x) => Date.parse(x.at) >= periodStart(Date.now(), 'day');
   const searches = list(obj(old.search).history).filter((h) => h.paid && today(h)).map((h) => ({ at: h.at, usd: 0.01, what: `before: ${obj(h.input).tool}` }));
   const others = list(old.paidCalls).filter(today).map((c) => ({ at: c.at, usd: (c.cents || 0) / 100, what: `before: ${c.need}` }));
-  for (const s of [...searches, ...others]) state.spend.push({ id: newId(), ...s, settled: true });
+  for (const s of [...searches, ...others]) state.spend.push({ id: newId(), ...s });
 }
 
 function moveResume(state, profile) {

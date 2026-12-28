@@ -129,12 +129,6 @@ test('G88 state or records that are gone', () => {
   fs.rmSync(g.record(g.send('a').step));
   no(g.start('b'), 'most');
 });
-test('G89 odd amounts do not free the money', () => {
-  const h = home({ document: doc({ paid: 'at most 1 USD a day' }) });
-  const { id } = h.must('paid', 'searches', '1');
-  for (const usd of ['Infinity', 'NaN', '-1']) no(h.j('paid', usd, '--settle', id), 'usage');
-  no(h.j('paid', 'searches', '0.01'), 'amount');
-});
 test('G90 private data under the question it follows', () => {
   const h = home(); h.add('a');
   no(h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Day', { parent: 'Date of birth' })])), '--url', h.url.a), 'private_data');

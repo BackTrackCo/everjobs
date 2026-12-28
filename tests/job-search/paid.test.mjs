@@ -47,7 +47,7 @@ test('a paid search stores the jobs and settles the real cost', () => {
   assert.deepEqual([r.results[0].status, r.results[0].new, r.results[0].usd, r.left], ['ok', 2, 0.002, 0.998]);
   assert.equal(t.calls(), 1);
   const [s] = t.spend();
-  assert.deepEqual([s.usd, s.outcome, s.settled, s.search], [0.002, 'ok', true, 's1']);
+  assert.deepEqual([s.usd, s.outcome, s.search], [0.002, 'ok', 's1']);
   const { jobs, search } = t.state();
   assert.equal(Object.values(jobs).filter((j) => j.foundBy === 's1').length, 2);
   assert.deepEqual([search.history[0].found, search.history[0].new], [2, 2]);
@@ -214,17 +214,6 @@ test('without the wallet command nothing is reserved', () => {
   process.env.PATH = BIN;
   assert.equal(t.search().why, 'no_tool');
   assert.deepEqual(t.spend(), []);
-  assert.equal(t.calls(), 0);
-});
-
-test('the gate alone still takes and settles an amount', () => {
-  const t = setup({ paid: 'at most 1 USD a day' });
-  const a = t.must('paid', 'contacts', '0.4');
-  assert.equal(a.left, 0.6);
-  for (const none of ['', ' ']) assert.equal(t.j('paid', none, '--settle', a.id).why, 'usage'); // a forgotten amount is not 0
-  assert.equal(t.must('paid', '0.1', '--settle', a.id).usd, 0.1);
-  assert.equal(t.j('paid', 'contacts', '0.95').why, 'amount');
-  assert.equal(t.j('paid', 'contacts', 'unknown').why, 'usage');
   assert.equal(t.calls(), 0);
 });
 

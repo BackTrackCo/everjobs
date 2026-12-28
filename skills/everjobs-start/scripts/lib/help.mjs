@@ -6,7 +6,7 @@ export const OPTIONS = {
   resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
   show: 'to-write', ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
-  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
+  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= id=',
 };
 
 // One row for each way to call a command: the call, what it does, what it prints beside `ok`.
@@ -98,7 +98,6 @@ const USAGE = {
     ['`J paid searches --page <key> <file>`', '`links` for a page to apply on, once for a job, with one call'],
     ['`J paid tools "<need>"`, `J paid tools --id <id>`', 'Free: the tools for a need, or the inputs of one', '`tools` [{`id`, `does`, `price`}], or `text`'],
     ['`J paid contacts <file>`', '`[{"tool", "input"}]` as above. No paid input holds a name, email, phone or profile link of the person. The answer is in `file`, or in `result` when it may not be kept'],
-    ['`J paid <searches or contacts> <USD>`, then `J paid <USD it cost> --settle <id>`', 'Only the check and the record, for a paid call made in another way'],
   ],
 };
 // The parts that explain the fields of a command, after its rows.

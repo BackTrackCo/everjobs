@@ -36,6 +36,7 @@ function setup({ paid = 'at most 1 USD a day', document, ...scene } = {}) {
     calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').length : 0),
     spend: () => (fs.existsSync(path.join(h.dir, 'state.json')) ? JSON.parse(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8')).spend : []),
     search: (query) => h.j('paid', 'searches', h.file(SEARCH(query))),
+    spent: (usd) => h.change((s) => { s.spend.push({ id: 'before', at: new Date().toISOString(), for: 'searches', usd, outcome: 'ok' }); }),
     line: (next) => h.write(doc({ paid: next })),
   };
 }
@@ -52,12 +53,12 @@ test('S2 and S3 an unreadable Paid line stops the paid call, and the older reada
 
 test('S6 the last allowed cent is allowed and the next is refused', () => {
   const t = setup({ price: 'Price: $0.10 per call', run: paidOk(0.1) });
-  t.must('paid', 'searches', '0.9');
+  t.spent(0.9);
   assert.equal(t.search().ok, true);
   assert.equal(total(t), 1);
   const r = t.must('status');
   assert.equal(r.spentThisMonth, 1);
-  assert.equal(t.j('paid', 'searches', '0.01').why, 'amount');
+  assert.equal(t.search('platform engineer').why, 'amount');
   assert.equal(t.calls(), 1);
 });
 
@@ -96,8 +97,8 @@ test('S12 killed after the amount is reserved and before the seller is called: i
 test('S13 a day starts at midnight, and the same spend still counts under a week line', () => {
   // a Wednesday, so that yesterday is in the same week
   clock(new Date(2026, 11, 22, 23, 59));
-  const t = setup({ price: 'Price: $0.20 per call', run: paidOk(0.2) });
-  t.must('paid', 'searches', '1');
+  const t = setup({ price: 'Price: $1 per call', run: paidOk(1) });
+  assert.equal(t.search('data engineer').ok, true);
   clock(new Date(2026, 11, 23, 0, 1));
   const later = setup({ price: 'Price: $0.20 per call', run: paidOk(0.2) });
   fs.cpSync(t.dir, later.dir, { recursive: true });
@@ -110,7 +111,7 @@ test('S13 a day starts at midnight, and the same spend still counts under a week
 
 test('S14 a change from a month line to a day line does not reset what was spent today', () => {
   const t = setup({ paid: 'at most 10 USD a month' });
-  t.must('paid', 'searches', '3');
+  t.spent(3);
   t.line('at most 2 USD a day');
   assert.equal(t.search().why, 'amount');
   assert.equal(t.calls(), 0);

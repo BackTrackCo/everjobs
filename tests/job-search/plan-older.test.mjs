@@ -15,8 +15,7 @@ test('S44 what the old skill spent still counts after the move', () => {
   const h = old({ wallet: '{"ok":true,"data":{"value":4}}', st: state({ money: { features: ['sources'] }, paidCalls: [{ need: 'contacts', cents: 390, n: 1, at: now() }] }) });
   h.move();
   assert.equal(h.check({ paid: 'at most 4 USD a day on searches' }).ok, true);
-  const r = h.j('paid', 'searches', '0.2');
-  assert.equal(r.ok, false, `0.20 is allowed after 3.90 of 4 was spent: ${JSON.stringify(r)}`);
+  assert.equal(h.must('searches').paid.left, 0.1);
 });
 
 test('a paid search of today in the old setup counts at its price, and a cost that is no number stops the payment', () => {
@@ -24,11 +23,9 @@ test('a paid search of today in the old setup counts at its price, and a cost th
   const paid = (h) => { h.move(); assert.equal(h.check({ paid: 'at most 0.025 USD a day on searches' }).ok, true); return h; };
   const h = paid(searched({ search: { history: [1, 2].map(() => ({ paid: true, at: now(), input: { tool: 'exa-search' } })) } }));
   assert.deepEqual(h.state().spend.map((x) => x.usd), [0.01, 0.01]);
-  assert.equal(h.j('paid', 'searches', '0.006').why, 'amount');
-  assert.equal(h.j('paid', 'searches', '0.005').ok, true);
+  assert.equal(h.must('searches').paid.left, 0.005);
   const bad = paid(searched({ paidCalls: [{ need: 'contacts', cents: 'a few', at: now() }] }));
-  assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
-  assert.equal(bad.j('paid', 'searches', '0.001').why, 'amount');
+  assert.equal(bad.j('paid', 'searches', '-').why, 'amount');
 });
 
 test('S45 old sends, unknown sends and a send 89 days ago refuse every start', () => {
@@ -282,7 +279,6 @@ test('while the gate stands, nothing is sent or paid, with a yes in hand and wit
   h.must('ok', ref, '--words', 'send it');
   fs.renameSync(aside, h.dir);
   // no J status yet: J paid and J start see the older setup themselves
-  assert.equal(h.j('paid', 'searches', '0.01').why, 'older_setup');
   const r = h.start('a');
   assert.deepEqual([r.ok, r.why], [false, 'older_setup']);
   assert.match(r.say, /J older/);
@@ -315,7 +311,7 @@ test('a move that is killed half way leaves the gate shut, and run again holds e
     const killed = h.run([J, 'status'], { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` });
     assert.equal(killed.status, 9, `${part}: ${killed.stdout}${killed.stderr}`);
     assert.equal(h.state().older.send, 'show you first', part);
-    assert.equal(h.j('paid', 'searches', '0.01').why, 'older_setup', part);
+    assert.equal(h.j('paid', 'searches', '-').why, 'older_setup', part);
     h.move();
     assert.deepEqual(h.old(), before);
     const s = h.state();
