@@ -13,9 +13,8 @@ import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './shim.mjs';
 
 // The board read as a tool: a list of boards in the state a search box of title and place words, and
-// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that this module
-// stores comes from the employer's own board, so its text and its open state are the board's. The data set's postings for the systems
-// that are not read live are filejobs.mjs.
+// a daily public data set (Stapply, `kalil0321/ats-scrapers`) that tells which boards are worth a live read. Every job that is stored
+// comes from the employer's own board, so its text and its open state are the board's.
 export const READ_AT_ONCE = 10;
 export const LISTS_BASE = 'https://raw.githubusercontent.com/kalil0321/ats-scrapers/main/ats-companies';
 const DAY = 86400000;
@@ -44,9 +43,8 @@ const fresh = (e, now) => Boolean(e && e.at && now - Date.parse(e.at) < DAY);
 const retryLater = (e, now) => Boolean(e && e.failedAt && now - Date.parse(e.failedAt) < RETRY_AFTER_MS);
 
 // ---- the search box ----------------------------------------------------------------------------------------------------------
-// {"title": [...], "place": [...], "remote": true, "text": [...], "country": ["US"], "days": 30}. Title words are required. See
-// `jobMatches` for the place rule of a live board and filejobs.mjs `rowRule` for a daily file row. On a live board `country` only adds
-// matches and `days` does nothing: a live board often names no country, and the review gives the place verdict.
+// {"title": [...], "place": [...], "remote": true, "text": [...]}. Title words are required. See `jobMatches` for the
+// place rule. No country is judged here.
 export function parseWords(raw) {
   const list = (k) => {
     const v = raw[k];
@@ -184,7 +182,8 @@ export async function loadLists({ fetch, now = Date.now() }) {
   return { lists: Object.fromEntries(graph().hosts.map((h) => [h, (saved[h] || {}).rows || []])), notes };
 }
 
-// Returns {rows: {host: [row]}, notes, bytes}. A host with no file and no copy has no rows, and the note says so.
+// Returns {rows: {host: [row]}, notes, bytes}. With no ZSTD in this Node no request is made for the files. A host with no file and
+// no copy has no rows, and the note says so.
 export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex, zstd = hasZstd() }) {
   const rows = {};
   const notes = [];
@@ -212,7 +211,7 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
     }
   }
   if (dirty) writeJsonAtomic(statusFile(), status);
-  // Hosts that failed for the same reason are told once ("the ashby and lever job files (http 500), no copy").
+  // Hosts that failed for the same reason are told once ("the ashby and lever job files (no ZSTD), no copy").
   const groups = new Map();
   for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
   for (const g of groups.values()) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);

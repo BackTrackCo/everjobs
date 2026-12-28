@@ -79,8 +79,8 @@ export function boardApiUrl({ ats, region = 'us', token }) {
   throw new Error(`unsupported ats: ${ats}`);
 }
 
-// Where does an apply link lead? Only a link of a system that is read, with a token and a job id, counts.
-export function boardTarget(links, hosts = ALL_SYSTEMS) {
+// Where does an apply link lead? Only a Greenhouse, Lever or Ashby link with a token and a job id counts.
+export function boardTarget(links, hosts = ['greenhouse', 'lever', 'ashby']) {
   for (const l of links) {
     const p = parseBoardUrl(l.url);
     if (p && hosts.includes(p.ats) && p.token && p.jobId && /^[A-Za-z0-9._-]+$/.test(p.token)) return { ...p, url: hostedUrl(p) };
