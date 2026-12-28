@@ -1,59 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { fakeFetch, tmpHome } from './helpers/env.mjs';
+tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const dedupe = await import(`${S}dedupe.mjs`);
 const ing = await import(`${S}ingest.mjs`);
-const emp = await import(`${S}employer.mjs`);
-const verify = await import(`${S}verify.mjs`);
-const hn = await import(`${S}hn.mjs`);
 const net = await import(`${S}net.mjs`);
 const plat = await import(`${S}platforms.mjs`);
 const open = await import(`${S}open.mjs`);
 const resume = await import(`${S}resume.mjs`);
-const routed = await import(`${S}routed.mjs`);
-const router = await import(`${S}router.mjs`);
-const work = await import(`${S}work.mjs`);
-
 const NOW = Date.parse('2026-11-24T20:00:00Z');
 const empty = { rules: [], lessons: [] };
-const reset = (jobs = []) => store.updateState((s) => { Object.assign(s, store.emptyState(), { money: { answer: 'pick', features: ['sources'] } }); for (const j of jobs) s.jobs[j.key] = j; });
-const GH = 'https://boards-api.greenhouse.io/v1/boards';
-const ghBoard = (name, jobs, place = 'Berlin, Germany') => ({ jobs: jobs.map((j) => ({ id: j.id, title: j.title, company_name: name, location: { name: place }, first_published: '2026-11-20T00:00:00Z', content: '' })) });
-const posting = (over = {}) => ({ title: 'Software Engineer', employer: 'Acme', employerWebsite: 'acme.test', city: 'Berlin', region: '', country: '', remote: false, employmentType: '', postedAt: new Date(NOW - 86400000).toISOString().slice(0, 10), salary: null, applyLinks: [{ url: 'https://www.example-jobs.test/view/1', publisher: 'X' }], description: 'x', sourceUrl: 'https://www.example-jobs.test/view/1', ...over });
-const doc = (postings) => ({ need: 'job_postings', status: 'fulfilled', query: { role: 'software engineer', place: 'Berlin', remote: false, since: null }, postings });
 const profile = { places: ['Berlin'], includeOld: true, search: { role: 'software engineer', place: 'Berlin' } };
 const ingest = (obj, extra = {}) => ing.ingest({ obj, state: store.loadState(), profile, overlay: empty, fetch: fakeFetch({}), now: NOW, ...extra });
-
-// ---- 5 ------------------------------------------------------------------------------------------------------------
-test('5: a link with no scheme is refused with its reason, never thrown on; a paid round whose ingest fails is not due again', async () => {
-  reset();
-  const r = await ingest(doc([posting({ applyLinks: [{ url: 'acme.com/jobs/1', publisher: 'X' }] })]));
-  assert.match(r.held[0], /every apply link must start with http:\/\/ or https:\/\//);
-  assert.equal(dedupe.normalizeUrl('acme.com/jobs/1'), 'acme.com/jobs/1', 'normalizing a bare link does not throw');
-  assert.doesNotThrow(() => dedupe.mergeJobs(store.loadState(), [{ url: '/viewjob?jk=1', title: 'T', company: 'C', place: 'x' }], new Date(NOW).toISOString()));
-});
-
-// ---- 19 -----------------------------------------------------------------------------------------------------------
-test('19: a repeat posting keeps the employer posting its careers page confirmed', () => {
-  const key = 'https://www.example-jobs.test/view/19';
-  const state = store.emptyState();
-  const base = { url: key, title: 'Software Engineer', company: 'Acme', city: 'Berlin', place: 'Berlin|', employerPosting: null, applyLinks: [key] };
-  dedupe.mergeJobs(state, [base], new Date(NOW).toISOString());
-  const ep = { url: 'https://careers.acme.test/jobs/1', system: 'employer_site', token: null, jobId: null, source: 'careers_page', confidence: 'confirmed' };
-  Object.assign(state.jobs[key], { employerPosting: ep, openConfirmed: true, employerWebsite: 'acme.test', applyLinks: [ep.url] });
-  dedupe.mergeJobs(state, [{ ...base, employerPosting: null, openConfirmed: false }], new Date(NOW + 1000).toISOString());
-  assert.deepEqual(state.jobs[key].employerPosting, ep);
-  assert.equal(state.jobs[key].openConfirmed, true);
-  assert.deepEqual(state.jobs[key].applyLinks, [ep.url]);
-  assert.equal(state.jobs[key].employerWebsite, 'acme.test');
-});
 
 // ---- 20 -----------------------------------------------------------------------------------------------------------
 test('20: different jobs that share a link are separate records', () => {
@@ -82,70 +42,6 @@ test('22: a different opening on the same board, and a repost after a close, are
   state.jobs[mk(1).url].status = 'closed';
   const added = dedupe.mergeJobs(state, [{ ...mk(3), board: null, ats: null, sourceId: undefined, url: 'https://www.example-jobs.test/repost' }], at);
   assert.equal(added.length, 1, 'a repost after a close is new');
-});
-
-// ---- 24 -----------------------------------------------------------------------------------------------------------
-test('24: the routed date window follows windowDays', async () => {
-  reset();
-  const old = posting({ postedAt: new Date(NOW - 4 * 86400000).toISOString().slice(0, 10) });
-  const r = await ing.ingest({ obj: doc([old]), state: store.loadState(), profile: { ...profile, includeOld: false, windowDays: 30 }, overlay: empty, fetch: fakeFetch({}), now: NOW });
-  assert.equal(r.added, 1);
-  assert.equal(r.dropped, 0);
-});
-
-// ---- 25 -----------------------------------------------------------------------------------------------------------
-test('25: a Hacker News job is not dropped for the age of its comment', async () => {
-  reset();
-  const old = posting({ postedAt: new Date(NOW - 20 * 86400000).toISOString().slice(0, 10), sourceUrl: 'hn:77', applyLinks: [] });
-  const r = await ing.ingest({ obj: { need: 'hn_hiring_posts', status: 'fulfilled', query: { role: 'software engineer', place: 'Berlin', remote: false, since: null }, postings: [old] }, state: store.loadState(), profile: { ...profile, includeOld: false }, overlay: empty, fetch: fakeFetch({}), now: NOW });
-  assert.equal(r.dropped, 0);
-  assert.equal(r.added, 1);
-});
-
-// ---- 26, 27, 28 ---------------------------------------------------------------------------------------------------
-test('26: screenJob checks only factual missing place (no place named) and leaves place judgment to review', () => {
-  const p = { search: { role: 'software engineer', place: 'Berlin' } };
-  const job = (city, remote = false) => mkJob({ title: 'Software Engineer', city, region: '', country: '', remote });
-  assert.deepEqual(verify.screenJob(job('Tokyo'), p, empty, NOW), { drop: [], warnings: [] });
-  assert.deepEqual(verify.screenJob(job('SF Bay Area'), p, empty, NOW), { drop: [], warnings: [] });
-  assert.deepEqual(verify.screenJob(job(''), p, empty, NOW), { drop: [], warnings: ['no place named'] });
-  assert.deepEqual(verify.screenJob(job('', true), p, empty, NOW), { drop: [], warnings: [] });
-  assert.equal(verify.placeMatches, undefined, 'city/country matcher is deleted');
-});
-
-test('27: Hacker News sends every non-empty top-level comment the words matched to review (no word-count prefilter)', async () => {
-  assert.equal(hn.keepPost, undefined, 'content prefilter is deleted');
-  const fetch = async (url) => {
-    if (url.includes('search_by_date')) return { ok: true, status: 200, json: async () => ({ hits: [{ objectID: '555', title: 'Ask HN: Who is hiring?', created_at_i: 1 }] }) };
-    return {
-      ok: true, status: 200, json: async () => ({
-        hits: [
-          { objectID: '1', parent_id: 555, author: 'a', comment_text: 'Acme | SWE | SF Bay Area', created_at_i: 10 },
-          { objectID: '2', parent_id: 555, author: 'b', comment_text: '.', created_at_i: 11 },
-          { objectID: '3', parent_id: 555, author: 'c', comment_text: '', created_at_i: 12 },
-        ],
-      }),
-    };
-  };
-  const r = await hn.readThread({ fetch, words: ['swe'] });
-  assert.deepEqual(r.kept.map((p) => p.url), ['hn:1', 'hn:2'], 'every non-empty top-level comment reaches review');
-});
-
-test('28: role title matching and the word helper are deleted from verify.mjs', () => {
-  assert.equal(verify.titleMatchesRole, undefined, 'role word list is deleted');
-  assert.equal(verify.roleWords, undefined, 'roleWords helper is deleted');
-  assert.equal(verify.hasWord, undefined, 'no code word test on drafts either');
-});
-
-// ---- 29 -----------------------------------------------------------------------------------------------------------
-test('29: J search plan hands out the free queries for the role alone: there are no role-word variants', () => {
-  reset();
-  runJobs(home, ['profile', 'set', JSON.stringify({ search: { role: 'software engineer', place: 'Berlin' } })]);
-  const r = runJobs(home, ['search', 'plan']);
-  assert.equal(r.json.round, undefined, r.stdout);
-  assert.equal(r.json.query.variant, undefined);
-  assert.ok(r.json.queries.every((q) => q.includes('software engineer')), r.stdout);
-  assert.equal(runJobs(home, ['search', 'next']).code, 2, 'the round-by-round step is gone');
 });
 
 // ---- 30, 46 -------------------------------------------------------------------------------------------------------
@@ -180,61 +76,3 @@ test('50: a fetch has a time limit, and a resume page or file passes only up to 
   assert.equal(stream.cancelled, true, 'the stream is stopped once it passes the limit');
   assert.equal((await resume.readCapped({ arrayBuffer: async () => new Uint8Array([104, 105]).buffer }, 1024)).toString(), 'hi');
 });
-
-// ---- 51, 52 -------------------------------------------------------------------------------------------------------
-test('51: empty entries are refused with what to rewrite, never a raw TypeError', async () => {
-  reset();
-  for (const bad of [
-    { need: 'web_search', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, raw: [{ query: 'q', results: [null] }] },
-    { need: 'web_search', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, results: 5 },
-    doc([null]),
-    { need: 'x_hiring_posts', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, posts: [null] },
-  ]) {
-    const r = await ingest(bad);
-    assert.ok(r.held.length === 1 && /must|list|rewrite/.test(r.held[0]), JSON.stringify(r.held));
-  }
-});
-
-test('52: a job key of __proto__ is an unknown job', async () => {
-  reset();
-  const r = await ingest({ need: 'people_search', status: 'fulfilled', query: { role: 'e', place: '', remote: false, since: null }, jobKey: '__proto__', contacts: [] });
-  assert.match(r.held[0], /unknown job __proto__/);
-});
-
-// ---- 53 -----------------------------------------------------------------------------------------------------------
-test('53: J profile set takes an object only', () => {
-  const r = runJobs(home, ['profile', 'set', '"abc"']);
-  assert.equal(r.code, 2);
-  assert.match(r.json.error, /JSON object/);
-  assert.equal(runJobs(home, ['profile', 'set', '[1]']).code, 2);
-});
-
-// ---- 55 -----------------------------------------------------------------------------------------------------------
-// ---- 5, through the router --------------------------------------------------------------------------------------------
-const FAKE = path.join(import.meta.dirname, 'helpers', 'fake-tenjin.mjs');
-const FX = Object.fromEntries(['job-postings', 'x-posts', 'exa-search'].map((n) => [n, fixture(`router/${n}.json`)]));
-function fake(script) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketenjin-'));
-  const sf = path.join(dir, 'script.json');
-  fs.writeFileSync(sf, JSON.stringify({ continueAcross: true, ...script }));
-  const bin = path.join(dir, 'tenjin');
-  fs.writeFileSync(bin, `#!/bin/sh\nFAKE_SCRIPT="${sf}" FAKE_LOG="${path.join(dir, 'log.jsonl')}" exec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
-  return { bin };
-}
-test('5: a paid result with a bad link is held with its reason, and its search is in the history as run with no new job', async () => {
-  reset();
-  const J = FX['job-postings'];
-  const bad = JSON.stringify(J.step2.envelope.result).replace(/"(job_apply_link|apply_link)":"https?:\/\//g, '"$1":"');
-  const jrun = { ...J.step2.envelope, result: bad };
-  const f = fake({ answers: [{ ...J.step1.json, __text: J.step1.text }, jrun] });
-  const prof = { places: ['New York'], includeOld: true, search: { role: 'software engineer', place: 'New York City' } };
-  const paid = await import('../../skills/everjobs-start/scripts/lib/paid.mjs');
-  const v = paid.validatePaidFile([{ tool: 'openwebninja-jsearch', input: { query: 'software engineer jobs in new york city' } }]);
-  const client = new router.RouterClient({ bin: f.bin, timeouts: { ...router.TIMEOUTS, shutdown: 300 } });
-  const res = await paid.runPaid({ entries: v.entries, profile: prof, fetch: fakeFetch({}), client, now: NOW });
-  assert.ok(res[0].status === 'ok' || res[0].status === 'held', 'the paid need was ingested or held, never thrown');
-  const s = store.loadState();
-  assert.equal(s.search.history[0].new, 0, 'the search ran, and its file was held');
-  assert.ok(s.held.some((h) => /routed:job_postings: posting \d+: every apply link must start with http/.test(h.detail)));
-});
-

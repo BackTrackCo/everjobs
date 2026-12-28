@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-- Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links. Picking a job opens its page, and no form is written.
 - The search of company boards also reads Teamtailor, Workable, Recruitee and Pinpoint.
-- With more job sources on, a paid search also reads companies' own career sites on many more hiring systems, such as Workday, iCIMS and SmartRecruiters. The first search buys the postings that are open now, later ones only what is new. It costs 0.75 cents for each posting and 0.2 cents to count them, so the first search is often a few dollars. It stays within your spending limits and says when a limit left postings for the next run.
-- A job that comes with no posting text is scored more often: the reader reads its link with the web fetch tool first.
+- Say in your own words what to do with each kind of job: "apply in Toronto, prepare San Francisco for my review, just show me New York". Sending automatically now also works while you chat. Your old limits (title words, sites, lowest score) go into your note, and saved jobs are read again before anything goes out on its own. Picking a job means you want it: it goes out on its own only when the review says send, and otherwise it waits for your yes. Newly found recruiter posts and unnamed companies no longer wait for you unless you ask for that. With "Find the jobs", you get a list with links. Picking a job opens its page, and no form is written.
+- When you review intro emails, you can choose none. Drafts you leave unchecked stay skipped even if you turn on automatic sending later.
+- Say what you want in your own words, at any time. When your words can be read two ways, everjobs asks. When it cannot do what you want, it says so and names the closest thing it can do.
 - A job that your search stored is read before it is set aside, also when its title looks wrong.
 - Correct what you said about your work permit, and every form that is not sent yet gets the new answer first.
 - Two changes to your profile at the same moment are both kept: a fact you give while your resume link loads is no longer lost.
+- Ask for "6 jobs for now" and only this round changes: later rounds keep your number, or the usual 5.
 - With no saved number, the first round takes up to 20 jobs and each round after it up to 5 (not 24 and 8), and hiring managers start at the 5 best jobs each week (not 8). The setup choices are 20 and 5, 40 and 10, and 80 and 20. A saved number stays. Applications still go in sets of 8.
 - While you wait for a search, see good matches with their links as each group of jobs is checked, before the full list.
 - A form that is filled, or that stopped for you (a login, a missing fact), no longer uses up a place in the next rounds, so new forms keep being prepared, and sending automatically keeps going until your number is sent.

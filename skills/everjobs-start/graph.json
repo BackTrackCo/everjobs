@@ -198,8 +198,7 @@
       "openwebninja-jsearch": {"kind": "job_postings", "fixed": {"num_pages": 20}, "maxQuery": 300},
       "anyapi-x-search": {"kind": "job_posts_x", "fixed": {"queryType": "Latest"}, "maxQuery": 500},
       "anyapi-linkedin-search-posts": {"kind": "job_posts_linkedin", "fixed": {}, "maxQuery": 300, "emptyOn404": true},
-      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100},
-      "career-sites": {"kind": "job_postings", "perPosting": true, "countTool": "career-site-job-count", "searchTool": "career-site-job-search", "countUsd": 0.002, "rowUsd": 0.0075, "batchRows": 100, "maxQuery": 400, "firstDays": 180, "skillsFirstDays": 31, "sourceNames": {"lever": "lever.co"}, "remoteValues": "Remote OK,Remote Solely", "filters": {"level": ["0-2", "2-5", "5-10", "10+"], "arrangement": ["On-site", "Hybrid", "Remote OK", "Remote Solely"]}}
+      "anyapi-upwork-jobs": {"kind": "freelance_jobs", "fixed": {"sort": "newest", "preferQuality": "best_quality", "limit": 25}, "maxQuery": 100}
     },
     "postingRead": {"tool": "exa-contents", "kind": "posting_read", "fixed": {"text": true}, "warning": "posting not read"}
   },
@@ -308,12 +307,6 @@
       "allJobsPerDay": {
         "value": 20,
         "basis": "assumed: new fit jobs a day when no number caps the search"
-      },
-      "careerSites": {
-        "stockPostings": 380,
-        "postingsPerDay": 4.6,
-        "countsPerRound": 4,
-        "basis": "measured 2026-12-27 for six invented profiles, a title search and a skills search, each for the city and for remote work, in a holiday week. New in 7 days: 4.6 a day each. Open at the first search: 380 each as a mean, from 70 to 1,000, about 150 for the middle person"
       },
       "upworkSearchesPerRound": {
         "value": 2,

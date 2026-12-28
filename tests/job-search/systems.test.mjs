@@ -1,40 +1,121 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SYSTEMS, inTurn, resetSystems } from '../../skills/everjobs-start/scripts/lib/systems/index.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, fixture } from './helpers/env.mjs';
+import { boardTarget, fetchBoard, parseBoardUrl, samePosting } from '../../skills/everjobs-start/scripts/lib/boards.mjs';
 import { guardedFetch } from '../../skills/everjobs-start/scripts/lib/net.mjs';
+import { SYSTEMS, inTurn, resetSystems } from '../../skills/everjobs-start/scripts/lib/systems/index.mjs';
+import teamtailor from '../../skills/everjobs-start/scripts/lib/systems/teamtailor.mjs';
 
-test('every system has the parts the board read uses, and allows its own read address and no other', () => {
-  for (const s of SYSTEMS) {
-    const url = new URL(s.apiUrl('acme'));
-    assert.equal(s.allows(url), true, s.name);
-    assert.equal(s.allows(new URL(`http://${url.host}${url.pathname}${url.search}`)), false, `${s.name} http`);
-    assert.equal(s.allows(new URL(`https://${url.host}/admin`)), false, `${s.name} other path`);
-    assert.equal(s.allows(new URL(`https://${url.host}.example.com${url.pathname}${url.search}`)), false, `${s.name} other domain`);
-    assert.equal(s.allows(new URL(`https://user@${url.host}${url.pathname}${url.search}`)), false, `${s.name} user in the address`);
-    for (const bad of ['../x', 'a.b.c', 'x/y', '', 'evil.com#']) assert.throws(() => s.apiUrl(bad), /bad board token/, `${s.name} ${bad}`);
+// The hiring systems of lib/systems/. The fixtures are public answers recorded on 2026-12-28, cut to one posting, the fields that are read and a short text.
+const FEED = fs.readFileSync(path.join(ROOT, 'tests', 'job-search', 'fixtures', 'teamtailor-feed.rss'), 'utf8');
+const answer = (body, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => body });
+const read = async (ats, token, fetch, opts) => { resetSystems(); return fetchBoard({ ats, token, name: '' }, fetch, opts); };
+
+const RECORDED = [
+  ['teamtailor', 'polestar', FEED, { company: 'Polestar', rawLocation: 'Oslo, Norway', remote: false }],
+  ['workable', 'huggingface', fixture('workable-widget.json'), { company: 'Hugging Face', rawLocation: 'Paris, Île-de-France, France | Remote', remote: true }],
+  ['recruitee', 'bunq', fixture('recruitee-offers.json'), { company: 'bunq', rawLocation: 'Paris, Île-de-France, France', remote: false }],
+  ['pinpoint', 'workwithus', fixture('pinpoint-postings.json'), { company: 'workwithus', rawLocation: 'London, London | Remote', remote: true }],
+];
+
+test('a recorded answer of each system becomes stored jobs, and each job link names its board', async () => {
+  assert.deepEqual(RECORDED.map((r) => r[0]).sort(), SYSTEMS.map((s) => s.name));
+  for (const [ats, token, body, first] of RECORDED) {
+    const { jobs } = await read(ats, token, async () => answer(body));
+    assert.equal(jobs.length, 1, ats);
+    const j = jobs[0];
+    assert.deepEqual({ company: j.company, rawLocation: j.rawLocation, remote: j.remote }, first, ats);
+    assert.ok(j.title && j.desc, ats);
+    assert.deepEqual([parseBoardUrl(j.url).jobId, boardTarget([{ url: j.url }]).token], [j.sourceId, token], ats);
   }
 });
 
-test('a system read is a logged out GET that follows no redirect, whatever the caller asks', async () => {
-  for (const s of SYSTEMS) {
-    let seen = null;
-    await guardedFetch(s.apiUrl('acme'), { redirect: 'follow', method: 'POST', headers: { cookie: 'a=1' } }, async (u, o) => { seen = o; return { ok: true }; });
-    assert.equal(seen.method, 'GET');
-    assert.equal(seen.redirect, 'manual');
-    assert.equal(seen.headers.cookie, undefined);
+test('pay that a system gives as fields is kept', async () => {
+  const offer = { ...fixture('recruitee-offers.json').offers[0], salary: { min: 4000, max: 5000, currency: 'EUR', period: 'month' } };
+  assert.equal((await read('recruitee', 'bunq', async () => answer({ offers: [offer] }))).jobs[0].salary, '4000-5000 EUR per month');
+});
+
+test('a failed read, another shape or a redirect is never a board with no jobs', async () => {
+  const why = async (ats, body, status) => (await read(ats, 'acme', async () => answer(body, status))).reason;
+  for (const [ats, empty] of [['workable', { jobs: [] }], ['recruitee', { offers: [] }], ['pinpoint', { data: [] }], ['teamtailor', '<rss><channel></channel></rss>']]) {
+    assert.equal(await why(ats, empty), 'no postings returned', ats);
+    assert.equal(await why(ats, ats === 'teamtailor' ? '<html></html>' : { error: 'x' }), 'unexpected answer shape', ats);
+    assert.equal(await why(ats, '', 404), 'http 404', ats);
   }
-  await assert.rejects(guardedFetch('https://careers.example.com/jobs.rss', {}, async () => ({})), /host not allowed/);
+  assert.match(await why('teamtailor', '', 301), /redirects, which is not followed/);
+});
+
+test('each system allows its own read address and no other, as a logged out GET that follows no redirect', async () => {
+  for (const s of SYSTEMS) {
+    const url = new URL(s.apiUrl('acme'));
+    assert.equal(s.allows(url), true, s.name);
+    for (const bad of [`http://${url.host}${url.pathname}${url.search}`, `https://${url.host}/admin`, `https://${url.host}.example.com${url.pathname}${url.search}`, `https://user@${url.host}${url.pathname}${url.search}`]) assert.equal(s.allows(new URL(bad)), false, bad);
+    for (const bad of ['../x', 'a.b.c', 'x/y', '', 'evil.com#']) assert.throws(() => s.apiUrl(bad), /bad board token/, `${s.name} ${bad}`);
+    let seen = null;
+    await guardedFetch(url.href, { redirect: 'follow', method: 'POST', headers: { cookie: 'a=1' } }, async (u, o) => { seen = o; return { ok: true }; });
+    assert.deepEqual([seen.method, seen.redirect, seen.headers.cookie], ['GET', 'manual', undefined], s.name);
+  }
 });
 
 test('after a 429 or a 403 a system is not asked again in the command', async () => {
   for (const status of [429, 403]) {
     resetSystems();
-    const s = { name: 'fake', pauseMs: 0 };
     let calls = 0;
-    const get = () => inTurn(s, async () => { calls++; return { status }; });
+    const get = () => inTurn({ name: 'fake', pauseMs: 0 }, async () => { calls++; return { status }; });
     await get();
     await assert.rejects(get(), new RegExp(`not read: fake answered ${status}`));
     assert.equal(calls, 1);
   }
   resetSystems();
+});
+
+// Teamtailor: a feed of 100 jobs a page, also on an employer's own host.
+const item = (id, host = 'careers.acme.example') => `<item><title>Engineer ${id}</title><link>https://${host}/jobs/${id}-engineer</link></item>`;
+const rss = (items, mark = 'https://teamtailor.com/locations') => `<rss xmlns:tt="${mark}"><channel><title>Acme</title>${items.join('')}</channel></rss>`;
+const OWN = 'host_careers.acme.example';
+const publicName = async () => [{ address: '93.184.216.34', family: 4 }];
+const redirect = (to) => ({ ok: false, status: 301, headers: { get: () => to }, text: async () => '' });
+const counting = (answers) => { const urls = []; return { urls, fetch: async (u, o) => { urls.push(u); assert.equal(o.redirect, 'manual'); return answers(u); } }; };
+
+test('every page of a feed is read', async () => {
+  const c = counting((u) => answer(rss(u.includes('offset=100') ? [item(20000001)] : Array.from({ length: 100 }, (_, i) => item(1000 + i)))));
+  const res = await read('teamtailor', 'acme', c.fetch);
+  assert.deepEqual(c.urls, ['https://acme.teamtailor.com/jobs.rss', 'https://acme.teamtailor.com/jobs.rss?offset=100']);
+  assert.deepEqual([res.jobs.length, res.jobs.at(-1).url], [101, 'https://acme.teamtailor.com/jobs/20000001-engineer']);
+});
+
+test('an employer own host is read with a Teamtailor feed only, and its job links stay on it', async () => {
+  const c = counting(() => answer(rss([item(1), item(2, 'evil.example'), item(3).replace('https://', 'http://')])));
+  const res = await read('teamtailor', OWN, c.fetch, { lookup: publicName });
+  assert.deepEqual(c.urls, ['https://careers.acme.example/jobs.rss']);
+  assert.deepEqual(res.jobs.map((j) => [j.url, j.board]), [['https://careers.acme.example/jobs/1-engineer', `teamtailor:${OWN}`]]);
+  assert.equal((await read('teamtailor', OWN, async () => answer(rss([item(1)], 'x')), { lookup: publicName })).reason, 'unexpected answer shape');
+  assert.equal(teamtailor.rowToken('https://careers.acme.example/jobs/7-engineer'), OWN);
+  const ep = { url: 'https://careers.acme.example/jobs/7-engineer', system: 'teamtailor', token: OWN, jobId: '7' };
+  assert.equal(samePosting(ep, `${ep.url}/applications/new`), true);
+  assert.equal(samePosting(ep, 'https://elsewhere.example/jobs/7-engineer'), false);
+});
+
+test('a subdomain redirect is followed one time, over https, to the same feed path only', async () => {
+  const c = counting((u) => (u.startsWith('https://acme.') ? redirect('https://careers.acme.example/jobs.rss') : answer(rss([item(1)]))));
+  assert.equal((await read('teamtailor', 'acme', c.fetch, { lookup: publicName })).jobs.length, 1);
+  assert.deepEqual(c.urls, ['https://acme.teamtailor.com/jobs.rss', 'https://careers.acme.example/jobs.rss']);
+  for (const to of ['http://careers.acme.example/jobs.rss', 'https://careers.acme.example/login', 'https://careers.acme.example/jobs.rss?x=1', 'https://a:b@careers.acme.example/jobs.rss', 'https://careers.acme.example:8443/jobs.rss', 'https://127.0.0.1/jobs.rss', 'https://localhost/jobs.rss']) {
+    const bad = counting(() => redirect(to));
+    assert.match((await read('teamtailor', 'acme', bad.fetch, { lookup: publicName })).reason, /not followed/, to);
+    assert.equal(bad.urls.length, 1, to);
+  }
+  const twice = counting(() => redirect('https://careers.acme.example/jobs.rss'));
+  assert.match((await read('teamtailor', 'acme', twice.fetch, { lookup: publicName })).reason, /not followed/);
+  assert.equal(twice.urls.length, 2);
+});
+
+test('an address literal, a local name or a name that resolves inside is never read', async () => {
+  const none = async () => assert.fail('not read');
+  const why = async (host, lookup = publicName) => (await read('teamtailor', `host_${host}`, none, { lookup })).reason;
+  for (const h of ['127.0.0.1', 'localhost', 'intranet', 'printer.local', '[::1]']) assert.match(await why(h), /bad board token/, h);
+  for (const address of ['127.0.0.1', '10.1.2.3', '169.254.169.254', 'fd00::1']) assert.match(await why('careers.acme.example', async () => [{ address }]), /local or private address/, address);
+  assert.match(await why('www.linkedin.com'), /never-automated/);
 });

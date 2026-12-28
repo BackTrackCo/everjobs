@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Polestar</title>
+    <description>Our job openings</description>
+    <link>https://polestar.teamtailor.com/jobs</link>
+    <item>
+      <title>Order to Delivery Intern | Norway</title>
+      <description>&lt;p&gt;The opportunity We are looking for a motivated and detail-oriented Order to Delivery Intern to join our team at Polestar&lt;/p&gt;</description>
+      <pubDate>Wed, 23 Dec 2026 11:24:50 +0100</pubDate>
+      <link>https://polestar.teamtailor.com/jobs/8939630-order-to-delivery-intern-norway</link>
+      <remoteStatus>none</remoteStatus>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Oslo, Norway</tt:name>
+          <tt:city>Oslo</tt:city>
+          <tt:country>Norway</tt:country>
+        </tt:location>
+      </tt:locations>
+    </item>
+  </channel>
+</rss>

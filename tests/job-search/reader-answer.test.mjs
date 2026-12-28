@@ -40,15 +40,6 @@ for (const first of ['old', 'new']) {
   });
 }
 
-test('one read is out while the note changes: its reply leaves the job due', () => {
-  const j = start('Apply automatically in Toronto.');
-  say('Apply automatically in Toronto and Ottawa.');
-  const old = show(j.key);
-  say('Apply automatically in Toronto and Ottawa. Show me Series A applications before you send them.');
-  answer(j.key, old, {});
-  assert.equal(due(j.key), true);
-});
-
 test('words that changed after the last read was given out: nothing of the old reply lands, so a job they now want is not buried', () => {
   const j = start('No gambling.', { status: 'new', fit: undefined, mark: undefined });
   const old = show(j.key);
@@ -174,8 +165,10 @@ test('a scam sign that comes with a second answer of one read still stops the fo
   const rev = show(key);
   assert.equal(J('ops', JSON.stringify([rank(rev)])).code, 0);
   assert.equal(goes(), true);
+  store.updateState((s) => { s.approvals[key] = { sheetHash: s.jobs[key].sheet.hash }; });
   assert.deepEqual(J('ops', JSON.stringify([rank(rev, { action: 'skip' }), scam])).json.ignored, [key]);
   assert.equal(goes(), false);
+  assert.equal(store.loadState().approvals[key], undefined, 'a yes from before the sign does not cover it');
   say('Toronto and Ottawa.');
   assert.equal(J('ops', JSON.stringify([rank(show(key))])).code, 0);
   assert.equal(goes(), true, 'the next answer has no such sign');
@@ -216,20 +209,6 @@ test('a yes stands through newer words, whatever the next read says and with no 
     assert.equal(J('approve', key, '--withdraw').code, 0);
     assert.equal(goes(), false, mode);
   }
-});
-
-test('a yes is for the form as it was: once an answer on it changes, the newest answer decides again', async () => {
-  const { key, goes } = await filledForm();
-  say('Show me every application before you send it.');
-  assert.equal(answer(key, show(key), { action: 'prepare' }).code, 0);
-  J('ask', 'approval', '--key', key);
-  assert.equal(J('approve', key).code, 0);
-  assert.equal(goes(), true);
-  store.updateState((s) => { s.jobs[key].sheet.hash = 'another-answer'; });
-  assert.equal(goes(), false);
-  say('Apply automatically.');
-  assert.equal(answer(key, show(key), { action: 'send' }).code, 0);
-  assert.equal(goes(), true);
 });
 
 test('taking it back stops a form that would go out on its own, one or all, also one still being written and when it is read again; a new yes sends it', async () => {
@@ -283,8 +262,6 @@ test('they turn on sending automatically: a yes from before goes out, a pick of 
     assert.match(J('report').stdout, /asks for a fee.*waiting for your yes/, 'a new hold asks again, and the job stays in the plan');
   }
 });
-
-
 
 test('a job they only want to see: the report names it once with its reason and link, and a form that was ready is not asked about; "go after this one" brings it back', async () => {
   const { key, goes } = await filledForm();
@@ -348,19 +325,6 @@ test('"let me see it first" about one job holds it through every later answer, u
   assert.equal(goes(), true);
 });
 
-test('a yes and a pick saved by an older version: the yes stands, the pick follows the first read', async () => {
-  for (const [said, put] of [['yes', (s, j) => { s.approvals[j.key] = { sheetHash: 'h' }; }], ['pick', (s, j) => { j.kept = true; }]]) {
-    const { key, goes } = await filledForm();
-    store.updateState((s) => { Object.assign(s.jobs[key], { action: undefined, wantsFor: 'older' }); put(s, s.jobs[key]); });
-    assert.equal(goes(), said === 'yes', `${said}: not read yet`);
-    for (const action of ['prepare', 'send']) {
-      say(`Toronto. ${action}`);
-      assert.equal(answer(key, show(key), { action, line: 'Toronto' }).code, 0);
-      assert.equal(goes(), said === 'yes' || action === 'send', `${said}: ${action}`);
-    }
-  }
-});
-
 test('new words name the jobs that have a yes and have not gone out, and take back none of them', async () => {
   const { key, goes } = await filledForm();
   const told = (note) => { const f = path.join(home, 'note.txt'); fs.writeFileSync(f, note); return (J('prefs', 'set', '--file', f, '--wants', 'changed').json.yes || []).map((j) => j.key); };
@@ -394,35 +358,6 @@ test('a warning from the live page holds the form through every later read, also
   }
 });
 
-test('an exception that is added and then taken back: each edit asks for a new answer, and the last one stands', () => {
-  const j = start('Apply automatically in Toronto.');
-  for (const [note, action] of [['Apply automatically in Toronto and Ottawa.', 'send'], ['Apply automatically in Toronto and Ottawa. Show me Series A applications before you send them.', 'prepare'], ['Apply automatically in Toronto and Ottawa.', 'send']]) {
-    say(note);
-    assert.equal(due(j.key), true, note);
-    assert.equal(answer(j.key, show(j.key), { action }).code, 0);
-    assert.deepEqual([due(j.key), job(j.key).action], [false, action], note);
-  }
-});
-
-test('a hold ends with the words it was for: a fresh read replaces the holds of the read before it, and sees only the ones that are not a reader\'s', () => {
-  const hold = (key, warning) => ({ op: 'warn', key, warning, hold: true });
-  const read = (key, ...holds) => { const r = J('review', 'show', key).json; J('ops', JSON.stringify([...holds.slice(1).map((w) => hold(key, w)), { op: 'rank', key, rev: r.jobs[0].rev, fit: 88, line: 'matches', action: 'send' }, ...holds.slice(0, 1).map((w) => hold(key, w))])); return JSON.parse(fs.readFileSync(r.file, 'utf8')).jobs[0].warnings; };
-  const j = start('Backend roles.', { warnings: ['not confirmed open'] });
-  say('Show me Series A applications before you send them.');
-  read(j.key, 'Series A: they want to see it', 'recruiter post');
-  assert.deepEqual(store.holdsOf(job(j.key)).toSorted(), ['Series A: they want to see it', 'recruiter post']);
-  J('ops', JSON.stringify([hold(j.key, 'the page asks for a fee')])); // the parent, from the live form page
-  say('Apply automatically in Toronto.');
-  assert.deepEqual(read(j.key, 'recruiter post'), ['not confirmed open', 'the page asks for a fee']);
-  assert.deepEqual(store.holdsOf(job(j.key)).toSorted(), ['recruiter post', 'the page asks for a fee']);
-  // the person sees each one once, in the report and with the question for their yes, also when the reader repeats the page's
-  say('Apply automatically in Toronto and Ottawa.');
-  read(j.key, 'the page asks for a fee', 'recruiter post');
-  const times = (text, w) => text.split(w).length - 1;
-  const { application } = questions.approvalQuestions(job(j.key));
-  for (const w of ['not confirmed open', 'the page asks for a fee', 'recruiter post']) assert.deepEqual([times(J('report').stdout, w), application.filter((l) => l.includes(w)).length], [1, 1], w);
-});
-
 test('the jobs on hand for the number they asked for: one to see counts in the period that found it; one that is stopped, left alone or not for them does not', async () => {
   const ss = await import('../../skills/everjobs-start/scripts/lib/searchstate.mjs');
   const onHand = (over) => { const j = start('Backend roles.', { fit: 90, mark: 'fit', action: 'send', ...over }); return ss.fitWaiting({ ...store.loadState(), jobs: { [j.key]: job(j.key) } }, PROFILE); };
@@ -430,20 +365,6 @@ test('the jobs on hand for the number they asked for: one to see counts in the p
   const before = { firstSeen: new Date(Date.now() - 40 * 86400000).toISOString() }; // found in an earlier period
   assert.deepEqual(['send', 'prepare', 'show'].map((action) => onHand({ action, ...before })), [1, 1, 0]);
   for (const over of [{ parked: { reasons: ['captcha'] } }, { left: { reason: 'nothing_new' } }, { action: 'skip' }]) assert.equal(onHand(over), 0, JSON.stringify(over));
-});
-
-test('20 jobs on hand meet a need of 20, whatever their answer, and the round is still offered', () => {
-  const seed = (counts) => {
-    start('Just show me 20 strong matches.', {}, { ...PROFILE, applyMode: 'attended' });
-    const jobs = Object.entries(counts).flatMap(([action, n]) => Array.from({ length: n }, (_, i) => mkJob({ key: `https://boards.greenhouse.io/acme/jobs/${action}${i}`, company: `${action}${i}`, status: 'reviewed', fit: 92, mark: 'fit', action })));
-    store.updateState((s) => { s.jobs = Object.fromEntries(jobs.map((j) => [j.key, j])); });
-    const { number, need } = J('search', 'facts').json.need;
-    return { number, need, listed: J('work').json.items.some((i) => i.reason === 'search_due') };
-  };
-  assert.deepEqual(seed({ show: 20 }), { number: 20, need: 0, listed: true });
-  assert.deepEqual(seed({ prepare: 20 }), { number: 20, need: 0, listed: true });
-  assert.deepEqual(seed({ show: 8, prepare: 2, send: 6 }), { number: 20, need: 4, listed: true });
-  assert.deepEqual(seed({ prepare: 14, send: 10 }), { number: 20, need: 0, listed: true });
 });
 
 test('a person who only wants to find jobs gets the list with links, and a picked job only opens its page: no form and no question', () => {

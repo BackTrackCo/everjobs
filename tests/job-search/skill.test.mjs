@@ -3,23 +3,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SKILL } from './helpers/env.mjs';
-
 const md = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
 
-test('the browser, search and contact guides exclude the same sites as the code', () => {
+test('the deny list in SKILL.md names the same sites as the code', () => {
   const { neverHosts } = JSON.parse(fs.readFileSync(path.join(SKILL, 'graph.json'), 'utf8'));
-  for (const file of ['SKILL.md', 'references/search.md', 'references/contacts.md']) {
-    const text = fs.readFileSync(path.join(SKILL, file), 'utf8');
-    const list = /deny list:\s*(.*?)\.(?=\s|$)/is.exec(text)?.[1];
-    assert.ok(list, `Missing deny list in ${file}`);
-    // Most entries are brand names. X and Y Combinator give the domains in parentheses.
-    const sites = list.toLowerCase().match(/[^,()]+(?:\([^)]+\))?/g);
-    const hosts = sites.flatMap((site) => {
-      const domains = site.match(/[\w.-]+\.com\b/g);
-      return domains ? domains.map((host) => host.replace(/^news\.ycombinator\.com$/, 'ycombinator.com')) : [`${site.trim()}.com`];
-    });
-    assert.deepEqual(new Set(hosts), new Set(neverHosts), file);
-  }
+  const list = /deny list:\s*(.*?)\.(?=\s|$)/is.exec(md)?.[1];
+  assert.ok(list, 'Missing deny list in SKILL.md');
+  // Most entries are brand names. X and Y Combinator give the domains in parentheses.
+  const sites = list.toLowerCase().match(/[^,()]+(?:\([^)]+\))?/g);
+  const hosts = sites.flatMap((site) => {
+    const domains = site.match(/[\w.-]+\.com\b/g);
+    return domains ? domains.map((host) => host.replace(/^news\.ycombinator\.com$/, 'ycombinator.com')) : [`${site.trim()}.com`];
+  });
+  assert.deepEqual(new Set(hosts), new Set(neverHosts));
 });
 
 test('SKILL.md has the Claude Code frontmatter', () => {

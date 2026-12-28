@@ -24,7 +24,7 @@ import { watcherStatus } from './lib/lease.mjs';
 import { runWatcher } from './lib/watcher.mjs';
 import { applyLinkOf, applySystemOf, isNeverAutomated } from './lib/platforms.mjs';
 import { samePosting } from './lib/boards.mjs';
-import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
+import { STOPS, applyNext, applyPathOf, consentStatus, hasYes, inFlight, periodLimit, confirmDryRun, dryRunDone, toFill, keepTestFill, recordConsent, recordDryRun, referralHeld, revokeConsent, testFormWaiting, unattendedProblems, yesNeeded } from './lib/apply.mjs';
 import { addAnswer, approveWriting, loadAnswers } from './lib/answers.mjs';
 import * as batch from './lib/batch.mjs';
 import { hintState, cliName, readSessionBudgetUsd, readPerCallUsd } from './lib/tenjin.mjs';
@@ -550,7 +550,7 @@ const TENJIN_ASK_USAGE = 'tenjin ask-done yes|no --kind runway|limit';
 const commands = {
   // Reads the Tenjin state that the money code reads. It never stops the start, and asks nothing but the runway and limit asks of a person whose
   // features run on Tenjin.
-  async tenjin([sub, answer], flags = {}) {
+  tenjin([sub, answer], flags = {}) {
     if (sub === 'ask-done') {
       // The answer to the runway or the limit ask goes in the ask ledger (lib/money.mjs). A limit "Not now" keeps what the limit was short of,
       // so the report can say the limit held the features back.
@@ -604,7 +604,7 @@ const commands = {
 
   // The paid extras and their ledger. `J ask money` is the card at setup (and the runway ask); `J money pick` records the picked features.
   // Nothing here installs or funds anything: the parent runs the install command it prints, in an attended turn, after the pick.
-  async money([sub, ...words], flags = {}) {
+  money([sub, ...words], flags = {}) {
     if (sub === 'pick') {
       if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'no money pick in an unattended turn: nobody can answer' }, 4);
       // Only feature IDs, or an empty answer, "none" or "free" (the free path). Other words are refused and nothing is recorded: a
@@ -658,9 +658,9 @@ const commands = {
 
   // The features and their own switches. Off keeps the budget as it is; on, with Tenjin not ready, starts the install or the funding with that
   // feature's amount (attended only); on, with Tenjin ready, only turns the feature on and prints a budget raise if one is due.
-  async sources([sub]) { return featureSwitch('sources', sub); },
+  sources([sub]) { return featureSwitch('sources', sub); },
 
-  async profile([sub, arg]) {
+  profile([sub, arg]) {
     if (sub === 'get') return out(readProfile());
     if (sub === 'set') {
       const given = readJsonArg(arg);
@@ -676,7 +676,7 @@ const commands = {
     return out({ error: 'profile get | set <json>' }, 2);
   },
 
-  async batch([sub], flags) {
+  batch([sub], flags) {
     if (sub === 'open') {
       const profile = readProfile();
       // Only the resume the person named is ever uploaded: a path of its own must be that file.
@@ -693,7 +693,7 @@ const commands = {
   },
 
 
-  async ops([arg]) {
+  ops([arg]) {
     let ops = readJsonArg(arg);
     if (ops && typeof ops === 'object' && !Array.isArray(ops) && 'op' in ops) ops = [ops]; // one bare op is a list of one
     if (Array.isArray(ops) && ops.some((o) => o && o.op === 'approve')) return out({ error: 'a yes is recorded only with J approve, for the form a card showed' }, 4);
@@ -717,7 +717,7 @@ const commands = {
     return out(r);
   },
 
-  async rules([sub, ...rest], flags) {
+  rules([sub, ...rest], flags) {
     // The person's answer to a near-match hold: is the job's company the guarded one? "same" adds its name as an alias of the guard, so the
     // guard applies to it from now on and every posting there. "other" saves that exact name on the guard as not covered. Said back.
     if (sub === 'cover') {
@@ -767,7 +767,7 @@ const commands = {
     return out(notice ? { rules: liveRules(o), oldRules: o.rules.filter(isOldRule), notice } : o.rules);
   },
   // What the check reads: each job's own text and facts, the person's facts and their note. Nothing is judged in code.
-  async review([sub, ...args], flags = {}) {
+  review([sub, ...args], flags = {}) {
     if (sub !== 'show') return out({ error: 'review show <key...> | <JSON list of keys> | --file <file with a JSON list>: up to 20 job keys' }, 2);
     // the keys as separate arguments, as one JSON list, or in a file as a JSON list
     let keys;
@@ -810,7 +810,7 @@ const commands = {
     return out({ file, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })) });
   },
   // The person's note: what they want and what they refuse, read by the check with each job. Rewritten whole, with the old version kept.
-  async prefs([sub], flags) {
+  prefs([sub], flags) {
     if (sub === 'show') { const p = loadPrefs(); return out({ note: p.note, updatedAt: p.updatedAt, words: p.note ? p.note.trim().split(/\s+/).length : 0, cap: NOTE_WORD_CAP, versions: p.history.length + (p.note ? 1 : 0) }); }
     if (sub === 'history') return out({ versions: noteHistory() });
     if (sub === 'set') {
@@ -827,14 +827,14 @@ const commands = {
 
   // Arm: say what to start (`J watch` reclaims a stale lease). The watcher itself is `J watch`, started with the Bash tool's
   // run_in_background and started again after each round; its exit is what wakes the session.
-  async arm() {
+  arm() {
     const ws = watcherStatus(loadState());
     if (ws.running) return out({ armed: false, running: true, heldBy: ws.holder, note: 'a watcher is already running (this session after a compaction, or another session); if it is another, work attended' });
     updateState((s) => { s.watcherEver = true; });
     return out({ armed: true, watch: 'start J watch with the Bash tool, run_in_background true; start it again after each round and whenever a J command reports watcher: stopped', view: view(loadState(), { limit: 10 }) });
   },
   // The usage of the commands that the skill's "Every start" line names, so nobody reads this file to learn them.
-  async help([name]) {
+  help([name]) {
     const use = {
       tenjin: `tenjin checks status and prints the next step. ${TENJIN_ASK_USAGE} records the answer.`,
       start: 'start status: what setup still needs (next says it); start record --mode m --frequency f ... saves the start answers (a bad call prints the flags)',
@@ -885,7 +885,7 @@ const commands = {
       const groups = chunks.map((c, n) => {
         const file = path.join(dir, `slice-${n + 1}.json`);
         fs.writeFileSync(file, JSON.stringify(c));
-        return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run exactly: J review show --file ${file}` };
+        return { path: file, count: c.length, prompt: `J is node ${path.join(SKILL_DIR, 'scripts', 'jobs.mjs')}. Read ${path.join(SKILL_DIR, 'references', 'slice.md')} and follow it. Run this command to get your jobs, and judge them: J review show --file ${file}` };
       });
       wl.groups = groups;
       wl.wave = graph().search.harness.subagentsAtOnce; // the maximum number of concurrent subagents, including those in Workflow calls
@@ -893,7 +893,7 @@ const commands = {
       const grouped = new Set(waiting);
       wl.items = wl.items.filter((i) => !((i.reason === 'new_job' || i.reason === 'review_due') && grouped.has(i.key)));
     }
-    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file with its gate (and the freelance check, until the person answers it), and the item names the file:
+    // Each post review batch (up to 100 whole posts, fewer when they are long) goes to a file (with the freelance check, until the person answers it), and the item names the file:
     // the output stays small enough to be read whole, and the Agent prompt of a post review subagent is one line.
     if (wl.items.some((i) => i.reason === 'post_review')) {
       if (!dir) dir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-search-posts-'));
@@ -903,7 +903,7 @@ const commands = {
         const { posts, freelanceCheck, ...rest } = it;
         const file = path.join(dir, `post-review-${++n}.json`);
         // in lines, each post's text too, so that a large batch can be read in parts (the Read tool splits a file by lines)
-        const body = JSON.stringify({ read: POSTS_READ, gate: it.gate, person: roleOf(readProfile()), ...(freelanceCheck ? { freelanceCheck } : {}), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
+        const body = JSON.stringify({ read: POSTS_READ, person: roleOf(readProfile()), ...(freelanceCheck ? { freelanceCheck } : {}), posts: posts.map((p) => ({ ...p, text: wrapText(p.text) })) }, null, 2);
         fs.writeFileSync(file, body);
         return { ...rest, file, lines: body.split('\n').length, count: posts.length };
       });
@@ -922,7 +922,7 @@ const commands = {
     return out(flags.commit === true ? { ...printed, then: 'start J watch last, with run_in_background, after every item is handed out or done' } : printed);
   },
 
-  async sheet([sub, key], flags) {
+  sheet([sub, key], flags) {
     const profile = readProfile();
     const fromResume = (sub === 'build' || sub === 'check') ? takeResumeFacts(profile) : null;
     if (sub === 'build') {
@@ -1012,7 +1012,7 @@ const commands = {
     return out({ error: 'sheet build <key> --questions f [--url page] | check <key> [--live f [--step s --tab t]]' }, 2);
   },
 
-  async apply([sub], flags) {
+  apply([sub], flags) {
     if (sub !== 'next') return out({ error: 'apply next [--unattended] [--all]' }, 2);
     const mode = flags.unattended ? 'unattended' : 'attended';
     // A staging folder left by a crash is removed first, by its exact name; nothing else in the working folder is touched.
@@ -1076,7 +1076,7 @@ const commands = {
 
   // The person's yes, recorded per job and exact sheet hash. Many at once: `--all` (every listed sheet) or `--no-new` (only
   // those with no new answer); or the keys they ticked.
-  async approve(keys, flags) {
+  approve(keys, flags) {
     let st = loadState();
     let list = keys;
     // Withdraw: the first step whenever the person says stop or don't apply. The yes goes back to waiting for its approval.
@@ -1223,7 +1223,7 @@ const commands = {
   },
 
   // Consent is recorded or revoked only by the person's yes, in an attended session. Recording is refused while a batch is open.
-  async consent([sub, which], flags) {
+  consent([sub, which], flags) {
     if (sub === 'revoke') {
       return out(updateState((s) => {
         revokeConsent(s, which);
@@ -1245,7 +1245,7 @@ const commands = {
     }));
   },
   // The person read the draft: approve it as it is or edited. Each new-writing field becomes an earlier answer.
-  async writing([sub, key], flags) {
+  writing([sub, key], flags) {
     if (sub === 'on' || sub === 'off') return featureSwitch('writing', sub);
     if (sub === 'rules') {
       // The person's own writing rules, the file the writer prompt reads: `rules show`, `rules add --words "<one rule>"`. A writing limit from
@@ -1357,7 +1357,7 @@ const commands = {
       return { approved: approved.length, tags: sheet.fields.filter((f) => f.tag === 'new_writing').length, passed: j.sheet.passed };
     }));
   },
-  async answer([sub], flags) {
+  answer([sub], flags) {
     if (sub !== 'add') return out({ error: 'answer add --label <the question, or its field id> --value V [--key jobkey]' }, 2);
     const job = flags.key ? loadState().jobs[flags.key] : null;
     const q = (job && fieldOf(job, flags.label)) || { label: flags.label };
@@ -1369,14 +1369,14 @@ const commands = {
     if (job) updateState((s) => refreshSheets(s, readProfile(), [flags.key], { always: true }));
     return out(entry);
   },
-  async dryrun([sub, step], flags) {
+  dryrun([sub, step], flags) {
     // The test fill is done and read back: the job is no longer handed out, and waits for the person's first look (J ask dryrun).
     if (sub === 'record') return filledStep(step, flags, (s, job) => { job.inFlight = null; recordDryRun(s, { key: job.key, at: new Date().toISOString() }); return { recorded: job.key }; });
     if (sub === 'confirm') return out(updateState((s) => confirmDryRun(s)) || { ok: true });
     return out({ error: `dryrun record <step> ${READ_BACK} | confirm` }, 2);
   },
 
-  async stop([key], flags) {
+  stop([key], flags) {
     const kind = flags.kind || 'unknown_field';
     const step = stepFlag(flags);
     let closed = false;
@@ -1444,7 +1444,7 @@ const commands = {
     releaseStage(key);
     return out({ ...r, batchClosed: closed });
   },
-  async unpark([key]) {
+  unpark([key]) {
     return out(updateState((s) => {
       if (s.jobs[key].unknownSend) markNotSent(s.jobs[key]); // the person looked: it did not go out
       unpark(s.jobs[key]);
@@ -1496,7 +1496,7 @@ const commands = {
     }));
   },
 
-  async 'write-prompt'([key], flags) {
+  'write-prompt'([key], flags) {
     // Consent to a style summary never authorizes sharing the actual words. Woken turns can always proceed without them.
     const current = loadState();
     const review = !pickPending(current) && !['skipped', 'removed'].includes(current.writingSample?.status) && !samplePreview(current).approved;
@@ -1560,7 +1560,7 @@ const commands = {
     const questions = withIds(loadQuestions(flags.questions), fieldsOf(job));
     return chosen(buildWritingRequest({ job, profile, questions, companyContext: companyContextFor(s, job) }), { applications: 1, forms: formFormats(questions) });
   },
-  async 'write-result'([key], flags) {
+  'write-result'([key], flags) {
     if (flags.round) {
       const profile = readProfile();
       // Who wrote the part (`neon` or the Opus call, the default), what a paid writer job settled at (`--spent`, in atomic USDC units, even on a job that
@@ -1647,7 +1647,7 @@ const commands = {
 
   // The default report is short: one count line, the jobs planned, and what needs the person now. `--all` is the full report.
   // The full report is always saved to the reports folder.
-  async report(_, flags) {
+  report(_, flags) {
     const s = loadState();
     const all = flags.all === true;
     // While the first-run pick waits for the person, the report is the pick and nothing else rides on it: the jobs, how many more are
@@ -1698,7 +1698,7 @@ const commands = {
     const testForm = attendedTurn(flags) && readProfile().applyMode === 'auto_no_new' ? testFormWaiting(s) : null;
     if (testForm) process.stdout.write(`\ntest form (for you, not the person): ${testForm.company} is filled and waits for a first look. Ask J ask dryrun after this reply's report, as its only question.\n`);
     // The offer to send on their own, when the person's setup words left room for it: the agent judges from their words and the counts
-    // whether the time has come (references/questions.md), until J start later done. Never before 3 applications in a row went out after
+    // whether the time has come (references/apply.md, "Sending automatically"), until J start later done. Never before 3 applications in a row went out after
     // a yes with nothing changed, never in a woken turn, and never in a turn that asks anything else: the update question, a money line,
     // an application or a fact waiting for the person, a referral follow-up, the pick or the card after it (asked in this turn, or still
     // to come in this turn), the first form, or the contacts offer just made.
@@ -1747,7 +1747,7 @@ const commands = {
     return out(r, r.held.length && !r.added && !r.noBoardLink && !r.posts ? 4 : 0);
   },
   // The routed search did not run: no Tenjin, or no request tool before the next session.
-  async routed([sub, ...reason]) {
+  routed([sub, ...reason]) {
     if (sub !== 'skip') return out({ error: 'routed skip <reason>' }, 2);
     return out(updateState((s) => {
       s.routed = { ...s.routed, skipReason: reason.join(' ') || 'not run', lastSearchAt: new Date().toISOString() };
@@ -1755,7 +1755,7 @@ const commands = {
     }));
   },
   // Reach-out leads: hiring posts with no job posting. The intro is a draft the person sends themselves.
-  async leads([sub, ...rest], flags) {
+  leads([sub, ...rest], flags) {
     if (sub === 'save') {
       const wf = writerFlags(flags);
       if (wf.error) return out({ error: wf.error }, 2);
@@ -1814,7 +1814,7 @@ const commands = {
   // with J open (Chrome, the operating system's open command), prints the prepared answers and lists the job's other job-site
   // links; it never reads, fetches, fills or clicks anything on the site. A turn the watcher woke opens nothing: the job holds as
   // open_ready. `applied` is recorded only on the person's word.
-  async site([sub, key, answer]) {
+  site([sub, key, answer]) {
     const profile = readProfile();
     if (sub === 'show') {
       const woken = batch.isActive() && batch.batchMode() === 'unattended';
@@ -1866,7 +1866,7 @@ const commands = {
     return out({ error: 'site show <key> | applied <key> yes|not_yet|skip' }, 2);
   },
   // The last check right before the submit click: the browser subagent presses submit only on yes.
-  async 'may-submit'([step, hash], flags) {
+  'may-submit'([step, hash], flags) {
     if (!step || !hash) return out({ error: `may-submit <step> <sheet hash> ${READ_BACK}` }, 2);
     const filled = readBackOf(step, flags);
     const r = updateState((s) => {
@@ -1886,7 +1886,7 @@ const commands = {
   },
   // What went out: every send with its outcome, or, for one job, each field of the form with its value and where it came from (`mine`: the
   // skill chose or wrote it), the file and the employer's confirmation.
-  async sent([key]) {
+  sent([key]) {
     const s = loadState();
     if (!key) return out({ sent: sentList(s), next: 'one application in full: J sent <key>' });
     const { step, outcome, outcomeAt = null, confirmation = null } = (s.jobs[key] || {}).send || {};
@@ -1894,7 +1894,7 @@ const commands = {
     return rec ? out({ ...rec, outcome, outcomeAt, confirmation }) : out({ error: 'no form of this job passed the last check, so there is no record of one' }, 2);
   },
   // The person's "pause" and "go on", in their words. A pause works at any moment, also while a form is filled: its last check then says no.
-  async sending([sub, ...words]) {
+  sending([sub, ...words]) {
     if (sub === 'pause') return out({ paused: updateState((s) => pauseSends(s, { why: 'person', words: words.join(' ') || null })).at, note: 'no form and no email is handed out, and a form that is being filled stops at its last check. An email that was handed out and is not sent yet stays unsent' });
     if (sub === 'resume') return out(updateState((s) => { const was = s.sendPause || null; s.sendPause = null; if (was) (s.consentLog ||= []).push({ at: new Date().toISOString(), what: 'sending is on again' }); return { resumed: Boolean(was) }; }));
     return out({ error: 'sending pause ["<their words>"] | resume' }, 2);
@@ -1905,7 +1905,7 @@ const commands = {
   // `chrome set`. Code never reads Claude Code's config file.
   // The file a form takes is copied into the working folder just before each upload and deleted right after (no folder grant is
   // ever asked for). `stage <key>` copies it; `unstage <key>` deletes the copy, and so does every later step of the job.
-  async uploads([sub, key]) {
+  uploads([sub, key]) {
     const profile = readProfile();
     if (sub === 'stage') {
       // The skip check, the copy and its record are one step under the state lock: a skip lands either before it (no copy) or after
@@ -1940,11 +1940,11 @@ const commands = {
     }
     return out({ error: 'uploads stage <key> | unstage <key>' }, 2);
   },
-  async rc([sub, v]) {
+  rc([sub, v]) {
     if (sub !== 'set' || !['on', 'unknown'].includes(v)) return out({ error: 'rc set on|unknown' }, 2);
     return out(updateState((s) => { s.rc = v; return { rc: v, reminder: qs.rcReminder({ rc: v, pushSent: s.pushSent === true, settings: pushSettings() }) }; }));
   },
-  async chrome([sub, v]) {
+  chrome([sub, v]) {
     if (sub !== 'set' || !['on', 'off'].includes(v)) return out({ error: 'chrome set on|off' }, 2);
     return out(updateState((s) => {
       s.chrome = v;
@@ -1959,7 +1959,7 @@ const commands = {
     }));
   },
   // J open: the OS's own open command, in the person's Chrome (the default browser only as the fallback), with the job's exact URL. Attended turns only.
-  async open(keys) {
+  open(keys) {
     if (!keys.length) return out({ error: 'open <key...>' }, 2);
     if (batch.isActive() && batch.batchMode() === 'unattended') return out({ error: 'pages open only in an attended turn' }, 4);
     const st = loadState();
@@ -1980,7 +1980,7 @@ const commands = {
   // The voluntary demographic fields are never a choice question. `question` builds the one plain question that names this form's
   // fields; `set` and `add` save the person's own words as text; `answer` records, per job and field, which of the form's own options
   // the saved text means (that match is judgment in the skill; code keeps it and checks the value is one of the options).
-  async eeo([sub, ...rest], flags) {
+  eeo([sub, ...rest], flags) {
     const profile = readProfile();
     if (sub === 'question') {
       const job = flags.key ? loadState().jobs[flags.key] : null;
@@ -2028,7 +2028,7 @@ const commands = {
     }
     return out({ error: 'eeo question [--key job] | set <text> | add <text> | skip <key> <optional field id> | answer <key> <field id> <option>' }, 2);
   },
-  async fillonly([key, onoff]) {
+  fillonly([key, onoff]) {
     return out(updateState((s) => {
       if (!s.jobs[key]) throw new Error(`unknown job: ${key}`);
       if (onoff === 'off' && s.jobs[key].fillOnly) delete s.approvals[key]; // a yes to fill it is no yes to send it
@@ -2041,7 +2041,7 @@ const commands = {
   },
   // The person's own yes to a form's legal acknowledgment (or, in fill-only, its attestation): the fill ticks it. `--decline`: the person
   // declined it, so it takes the form's own decline option; an optional one with no such option stays empty.
-  async agree([key, ...label], flags = {}) {
+  agree([key, ...label], flags = {}) {
     if (!key || !label.length) return out({ error: 'agree <key> <the acknowledgment\'s field id, or its label> [--decline]' }, 2);
     return out(updateState((s) => {
       const job = s.jobs[key];
@@ -2062,12 +2062,12 @@ const commands = {
       return { [flags.decline === true ? 'declined' : 'acknowledged']: field.label, next: `rebuild and check the sheet against the live form: J sheet build ${key} --questions <live file>, then J sheet check ${key} --live <file>` };
     }));
   },
-  async fill([sub, step], flags) {
+  fill([sub, step], flags) {
     if (sub !== 'done' || !step) return out({ error: `fill done <step> ${READ_BACK}` }, 2);
     return filledStep(step, flags, (s, job) => markFillReady(s, job.key));
   },
   // The person says they submitted it.
-  async submitted([key], flags) {
+  submitted([key], flags) {
     releaseStage(key);
     if (flags && flags['referral-link'] === true) {
       // The person applied through a link their referrer sent: recorded on their word, whatever the job's status was.
@@ -2155,7 +2155,7 @@ const commands = {
 
   // The start: the resume (a file, a link or the text), then two plain messages (`J ask plan`: the quick questions, then what the skill
   // can do and how many jobs), then `J start record`. Its `say` is the message after setup, with the `/rc` tip. Remote Control is not a question.
-  async start([sub, ...rest], flags) {
+  start([sub, ...rest], flags) {
     const profile = readProfile();
     const st = loadState();
     if (sub === 'status' || !sub) {
@@ -2215,13 +2215,14 @@ const commands = {
     // a switch, which then saves nothing.
     const switching = mode === 'auto_no_new' && profile.applyMode !== 'auto_no_new';
     const needs = switching ? unattendedProblems(profile) : [];
-    if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/setup.md step 4), then record again.' }, 4);
+    if (needs.length) return out({ error: `nothing is saved: sending automatically finds ${needs.join('; ')} in the search`, needs, next: 'Finish the search (a place or remote: references/preferences.md), then record again.' }, 4);
     const frequency = parsedEvery || profile.frequency || 'daily';
     // No answer to the count saves nothing (the default is read from graph.json). A catch-up and the number for each round are one rule.
     let positions = 'skip';
     const perRoundFlag = flags['per-round'] !== undefined ? flags['per-round'] : flags['per-day']; // --per-day is the older name of the same number
     if (perRoundFlag !== undefined || flags['catch-up'] !== undefined) {
-      const perRound = perRoundFlag === undefined ? 'none' : coerce(perRoundFlag);
+      // A number for now only changes this round: each later one keeps the saved number, or the default.
+      const perRound = perRoundFlag === undefined ? periodLimit(loadOverlay(), { profile, ignoreCatchUp: true }) ?? 'none' : coerce(perRoundFlag);
       const catchUp = flags['catch-up'] === undefined ? null : coerce(flags['catch-up']);
       positions = `${catchUp === null ? '' : `${catchUp} now, `}${perRound === 'none' ? 'no limit for each round' : `${perRound} each round`}`;
       addRule({ effect: 'period_max', value: { catchUp, perRound, at: new Date().toISOString() }, words: String(flags.words || `positions: ${positions}`) });
@@ -2276,14 +2277,14 @@ const commands = {
     const testForm = auto && !dryRunDone(stAfter);
     const say = fromOffer ? MODES.auto.back({ pick: null, testForm, allow: nextProfile.autoAllow }) : qs.planSay({ profile: nextProfile, overlay, first, pick: first ? !noPick : null, testForm, reminder: first ? qs.rcReminder({ rc: st.rc || 'unknown', pushSent: st.pushSent === true, settings: pushSettings() }) : null });
     // An auto mode whose consent is off (taken back) sends nothing on its own until the rules are shown back.
-    const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes (references/setup.md step 8): nothing goes out on its own until then' : '';
+    const rulesBack = auto && !consentNow.ok ? ', then show back what sending automatically does for a clear yes, then J consent record unattended (references/apply.md, "Sending automatically"): nothing goes out on its own until then' : '';
     const next = (first
       ? `Do not stop after recording start choices: make the money choice if it is unanswered (J ask money), then say the \`say\` text as printed${rulesBack}, run the first search and J report, start J watch last (or state manual / schedule loop status in Codex), and end the report reply with one Loop status line.`
       : `The change is saved. Say the \`say\` line${rulesBack}.`) + (first && noPick ? " There is no pick: mark the task 'You pick the jobs' done." : '');
     return out({ ...budgetNote(), recorded: { mode, frequency, positions, where, ...(nextProfile.freelance !== undefined ? { freelance: nextProfile.freelance } : {}), ...(auto ? { also: nextProfile.autoAllow || [] } : {}) }, ...(consent ? { consent } : {}), say, loop, next, note: !auto ? 'no consent is needed for this mode' : consentNow.ok ? 'sending automatically is on: the first form it fills on its own waits for the person\'s yes unless 3 applications they okayed already went out (J ask dryrun)' : `sending automatically is off until the rules are shown back and J consent record unattended (${consentNow.reason})` });
   },
   // The payload for Claude Code's question tool, so the questions are asked as choices, never as a list in prose.
-  async ask([kind], flags) {
+  ask([kind], flags) {
     const arg = flags.json ? readJsonArg(flags.json) : {};
     if (kind === 'approval') {
       if (!attendedTurn(flags)) return out({ error: 'no questions in an unattended turn: nobody can answer; the job waits for the person' }, 4);
@@ -2479,7 +2480,7 @@ const commands = {
     const bad = qs.validateAsk(p);
     return bad.length ? out({ error: bad.join('; ') }, 2) : out(p);
   },
-  async frequency([sub, ...rest]) {
+  frequency([sub, ...rest]) {
     const every = sub === 'set' ? parseInterval(rest.join(' ')) : null;
     if (!every) return out({ error: 'frequency set daily|twice_daily|weekly|<an interval from every hour to every 30 days, for example "every 3 hours">' }, 2);
     saveProfile((cur) => ({ ...cur, frequency: every, frequencySource: 'person' }));
@@ -2592,7 +2593,7 @@ const commands = {
   },
   // The person's referral list, kept in the profile by company: set once from their answer on the card after the pick, changed only
   // from their own message. The skill never reads LinkedIn connections and never contacts the referrer.
-  async referral([sub, id, ...rest], flags) {
+  referral([sub, id, ...rest], flags) {
     const profile = readProfile();
     const nowIso = new Date().toISOString();
     // One state lock holds the batch check, the save and the sheets it changes.
@@ -2718,7 +2719,7 @@ const commands = {
     return out({ saved: true, draft: text, next: 'show it as a draft; it replaces the built message (J referral message <company>) while the job it names is still planned. The person sends it themselves, in any channel (LinkedIn, a text, Slack, email). The skill never sends it.' });
   },
   // The answer to one merged fact question, recorded for every job it names (and as the profile fact when it is one).
-  async facts([sub, id, ...rest], flags = {}) {
+  facts([sub, id, ...rest], flags = {}) {
     if (sub === 'merge') {
       // The model's grouping of open questions by meaning: ask each meaning once. Code checks that every id is an open question.
       if (flags.json === undefined || flags.json === true) return out({ error: 'facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' ([] when none ask the same thing)' }, 2);
@@ -2774,7 +2775,7 @@ const commands = {
     });
     return out({ recorded: r.jobs.length, jobs: left, ...(except.length ? { except } : {}), needsMapping: r.needsMapping, ...(r.needsMapping.length ? { note: 'these forms do not offer that option word for word: the browser step maps the answer to the form\'s own options, or ask them on their own' } : {}) });
   },
-  async fact([sub, name, ...rest]) {
+  fact([sub, name, ...rest]) {
     if (sub === 'unset' && name) return out({ removed: name, facts: Object.keys(saveProfile((cur) => { const { [name]: gone, ...facts } = cur.facts || {}; return { ...cur, facts }; }).facts) });
     if (sub !== 'set' || !name || !rest.length) return out({ error: 'fact set <name> <value> | unset <name>' }, 2);
     if (['salary_expectation', WANTED_PAY].includes(name)) return out({ error: PAY_IN_NOTE }, 2);
@@ -2854,7 +2855,7 @@ const commands = {
     return out({ error: 'boards list | add --file <file> | sweep --words <file>' }, 2);
   },
   // Example intros: one writer call per job, for the contacts with a channel. Never sent.
-  async intros([sub, key], flags) {
+  intros([sub, key], flags) {
     if (sub !== 'save') return out({ error: 'intros save <key> --result file' }, 2);
     const wf = writerFlags(flags);
     if (wf.error) return out({ error: wf.error }, 2);
@@ -2888,7 +2889,7 @@ const commands = {
 
   // "Leave it": the item stays in the report but is not due work until there is news about the job or an answer from
   // the person. Every handled item ends with its J outcome command, or the watcher shows it again.
-  async leave(keys, flags) {
+  leave(keys, flags) {
     const jobs = keys.filter((k) => itemKind(k) === 'job');
     const allowed = [...LEAVE_REASONS, ...Object.values(ITEM_LEAVE_REASONS).flat()];
     if (!keys.length || !allowed.includes(flags.reason)) return out({ error: `leave <key...> --reason <${LEAVE_REASONS.join('|')}> for jobs; ${Object.entries(ITEM_LEAVE_REASONS).map(([k, v]) => `${k === 'search' ? 'search, web' : 'contacts:<key>'}: ${v.join('|')}`).join('; ')}` }, 2);
@@ -2908,7 +2909,7 @@ const commands = {
     }));
   },
   // The person said "try again" about a job: it is due work again.
-  async retry(keys) {
+  retry(keys) {
     return out(updateState((s) => {
       const restarted = [];
       const unknown = [];
@@ -2930,7 +2931,7 @@ const commands = {
   },
 
   // Email goes out through the person's Gmail connector, which only the model can call. Code hands out only what may go.
-  async email([sub, ...rest], flags) {
+  email([sub, ...rest], flags) {
     const profile = readProfile();
     const overlay = loadOverlay();
     if (sub === 'batch') {
@@ -2940,7 +2941,11 @@ const commands = {
         const e = em.emailState(s);
         return { drafts: list.map((c) => ({ id: c.id, to: c.to, subject: c.subject, text: c.text, employer: c.employer, role: c.role })), mode: em.emailConsentCurrent(s) ? 'auto' : 'ask', askMode: !e.modeAsked && !em.emailConsentCurrent(s), connector: e.connector };
       });
-      return out({ ...r, next: r.drafts.length ? (r.askMode ? 'J ask email-mode first ("Ask me each batch": J email mode ask; "Send without asking": J consent record email), then J ask email, then J email approve <ids>' : r.mode === 'auto' ? 'J email next --unattended' : 'J ask email, then J email approve <ids> --skip-rest') : 'no drafts' });
+      const review = 'J ask email. Wait for all answers (J ask email --group 0, 1, ... if grouped). Record the whole batch once: J email approve <selected ids> --skip-rest, or J email approve --skip-rest for an explicit "none".';
+      const next = r.askMode
+        ? `J ask email-mode first. ${review} After recording the selection, run J email mode ask for "Ask me each batch" or J consent record email for "Send without asking".`
+        : r.mode === 'auto' ? 'J email next --unattended' : review;
+      return out({ ...r, next: r.drafts.length ? next : 'no drafts' });
     }
     if (sub === 'mode') {
       if (rest[0] !== 'ask') return out({ error: 'email mode ask (the person picked "Ask me each batch"); "send without asking" is J consent record email' }, 2);
@@ -2951,8 +2956,9 @@ const commands = {
       return out(updateState((s) => { em.emailState(s).connector = rest[0]; return { connector: rest[0] }; }));
     }
     if (sub === 'approve') {
-      if (!rest.length) return out({ error: 'email approve <id...> [--skip-rest]' }, 2);
-      return out(updateState((s) => em.approve(s, rest, { skipRest: flags['skip-rest'] === true })));
+      const skipRest = flags['skip-rest'] === true;
+      if (!rest.length && !skipRest) return out({ error: 'email approve <id...> [--skip-rest] | email approve --skip-rest' }, 2);
+      return out(updateState((s) => em.approve(s, rest, { skipRest })));
     }
     if (sub === 'next') {
       const unattended = flags.unattended === true;
@@ -2965,7 +2971,7 @@ const commands = {
       const how = flags.drafted === true ? 'drafted' : flags.shown === true ? 'shown' : 'sent';
       return out(updateState((s) => { logRun(s, 'email', 1); return em.markSent(s, id, { messageId: messageId || null, how }); }));
     }
-    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> | next [--unattended] | sent <id> [message id]' }, 2);
+    return out({ error: 'email batch | mode ask | connector send|drafts|none | approve <id...> [--skip-rest] | approve --skip-rest | next [--unattended] | sent <id> [message id]' }, 2);
   },
 
   // The resume, in any form: a file, a link or the text. Read once; a link is not read again unless a new one is given.
@@ -2973,7 +2979,7 @@ const commands = {
   // person's own job skills and writes the note, rules and answers through the commands that exist; the person's yes on the summary
   // is what lets it write them. `import applied --file <json>` takes [{company, title, url?, appliedAt?}] and prints an import id;
   // `import undo <id>` removes what that import added.
-  async import([sub, id], flags) {
+  import([sub, id], flags) {
     if (sub === 'applied') {
       if (!flags.file || flags.file === true) return out({ error: 'import applied --file <file>: [{"company", "title", "url", "appliedAt"}]' }, 2);
       let rows;
@@ -3033,26 +3039,26 @@ const commands = {
   },
 
   // The person's answer to `J ask old-copy`: yes prints the removal commands, no is remembered for 7 days. Refused in an unattended run.
-  async 'old-copy'([sub, answer], flags) {
+  'old-copy'([sub, answer], flags) {
     if (sub !== 'answer' || !['yes', 'no'].includes(answer)) return out({ error: 'old-copy answer yes|no' }, 2);
     if (!attendedTurn(flags)) return out({ error: 'old-copy answer is recorded in an attended turn only' }, 4);
     return out(oldCopyAnswer(answer));
   },
   // The person's answer to `J ask auto-update`: yes prints the one command that turns the catalog's auto-update on, no is final (kept in Job Search's own state, nothing written to settings).
-  async 'auto-update'([sub, answer], flags) {
+  'auto-update'([sub, answer], flags) {
     if (sub !== 'answer' || !['yes', 'no'].includes(answer)) return out({ error: 'auto-update answer yes|no' }, 2);
     if (!attendedTurn(flags)) return out({ error: 'auto-update answer is recorded in an attended turn only' }, 4);
     return out(autoUpdateAnswer(answer));
   },
   // The agent said the update notes in the chat: they are not shown again, and `J watch` starts.
-  async notes([sub]) {
+  notes([sub]) {
     if (sub !== 'seen') return out({ error: 'notes seen' }, 2);
     return out(updateState((s) => { s.notesSeen = LATEST_NOTE; delete s.upkeepSaid; return { seen: LATEST_NOTE }; }));
   },
   // The person's answer to the first-run pick: the keys of the jobs they mean, read from their words (J report gives every key the pick
   // counts), or none (--none). Only the kept jobs are worked on. A job that closed since is left out and named; the others are kept.
   // `--ask-first`: they want to see these forms before they go out.
-  async keep(keys, flags) {
+  keep(keys, flags) {
     const none = flags.none === true;
     if (Boolean(keys.length) === none || ![undefined, true].includes(flags['ask-first'])) return out({ error: 'keep <key...> [--ask-first] | --none' }, 2);
     const profile = readProfile();
@@ -3081,10 +3087,10 @@ const commands = {
     });
   },
   // Items shown to the person in a reply: they leave the notify set until their version changes.
-  async shown(keys, flags) {
+  shown(keys, flags) {
     return out(updateState((s) => ({ shown: markShown(s, flags.all === true || !keys.length ? null : keys) })));
   },
-  async notify([sub, result], flags) {
+  notify([sub, result], flags) {
     // The model records each push's answer. A "not sent" notify-only push stops further notify-only wakes until the person's
     // next turn; an answer that cannot tell sent from not sent allows them only for items that block work.
     if (sub !== 'result' || !['sent', 'not_sent', 'unknown'].includes(result)) return out({ error: 'notify result sent|not_sent|unknown [--reason off|present|none]' }, 2);
@@ -3145,19 +3151,25 @@ function coerce(v) {
 
 // An older version's `J` passes the call to the version that took over, unless a batch of applications is open: the old version finishes
 // the batch first. An unreadable state counts as open. The new version asks for the same commands and prints its own output.
-async function handedOver() {
-  if (process.env.JOB_SEARCH_HANDED_OVER) return undefined;
+function handedOver() {
+  if (process.env.JOB_SEARCH_HANDED_OVER) return null;
   try {
     const h = handover();
-    if (h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere())) return undefined;
-    const code = await passCall(h.target.script, process.argv.slice(2));
-    return code === null ? undefined : code;
-  } catch { return undefined; }
+    return h.state !== 'replaced' || (batch.isActive() && batch.batchOwnedHere()) ? null : h.target.script;
+  } catch { return null; }
 }
 
-async function main() {
-  const passed = await handedOver();
-  if (passed !== undefined) { process.exitCode = passed; return; }
+// Only a command that waits for something (the network, the watcher) gives a promise. Every other one is done when this returns, so the tests
+// can run it without starting a process.
+export function main() {
+  upkeepChecked = false;
+  costStart = undefined;
+  const newer = handedOver();
+  if (!newer) return run();
+  return passCall(newer, process.argv.slice(2)).catch(() => null).then((code) => { if (code === null) return run(); process.exitCode = code; });
+}
+
+function run() {
   let [cmd, ...rest] = process.argv.slice(2);
   if (cmd === undefined || cmd === '--help' || cmd === '-h') { cmd = 'help'; rest = []; }
   const { pos, flags } = parseArgs(rest);
@@ -3170,14 +3182,19 @@ async function main() {
   if (sendsToSettle(st)) updateState((s) => settleSends(s)); // a send with no result in time
   if (batch.isBatchDenied(cmd, pos[0], batch.batchMode(st), flags) && batch.isActive(Date.now(), st)) return out({ error: `${cmd} ${pos[0] || ''} is refused while a batch is open; close it in an attended session first`.replace('  ', ' ') }, 4);
   if (!['watch', 'arm'].includes(cmd)) costStart = costBefore(st);
-  try {
-    await commands[cmd](pos, flags);
+  const done = () => {
     // The person's next turn lifts the "not sent" stop on notify-only wakes (only a person runs these).
     if (['report', 'approve', 'submitted', 'ask', 'answer', 'fact', 'start', 'resume', 'consent', 'fill', 'keep'].includes(cmd)) updateState((st) => { if (st.watcher && st.watcher.notifyResult === 'not_sent') st.watcher.notifyResult = null; });
     // The person's answer is news: items left alone come back for it.
     if (!process.exitCode && (['fact set', 'profile set', 'answer add', 'writing approve'].includes(`${cmd} ${pos[0]}`) && !(cmd === 'fact' && pos[1] === 'account'))) updateState((st) => { st.answerV = (st.answerV || 0) + 1; });
+  };
+  const failed = (e) => out({ error: e.message }, 2);
+  try {
+    const r = commands[cmd](pos, flags);
+    if (r instanceof Promise) return r.then(done).catch(failed);
+    done();
   } catch (e) {
-    out({ error: e.message }, 2);
+    failed(e);
   }
 }
 

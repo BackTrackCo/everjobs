@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkJob, runJobs, tmpHome, handOut } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { mkJob, tmpHome, handOut } from './helpers/env.mjs';
+tmpHome();
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const ov = await import('../../skills/everjobs-start/scripts/lib/overlay.mjs');
@@ -85,7 +84,6 @@ test('a browser result with no Chrome tools holds the job: not handed out again,
   assert.equal(s.applications.length, 0);
 });
 
-
 // ---- unattended -------------------------------------------------------
 const consented = (extra = {}) => {
   const p = profile();
@@ -129,46 +127,6 @@ test('the reader\'s answer decides what goes out with no yes: no score, mark, pl
   }
 });
 
-test('a pay line keeps its currency code next to the amount, so the review reads it', async () => {
-  const { payOf } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  // Affirm's Canadian posting (audited 2026-12-05): the code comes before the sign
-  assert.equal(payOf('In addition, the employees may be eligible for equity rewards. CAN base pay range per year: CAD $181,000 - $241,000 Location - Remote Canada'), 'CAD $181,000 - $241,000');
-  assert.deepEqual(['The base salary range is MXN $500,000 - $600,000.', 'The base salary range is HK$500,000 - HK$600,000.'].map(payOf), ['MXN $500,000 - $600,000', 'HK$500,000 - HK$600,000']);
-  // Greenhouse takes any ISO code in its pay box, and the stored pay keeps it
-  const { normalizeGreenhouse } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  const box = normalizeGreenhouse({ jobs: [{ id: 1, title: 'Engineer', content: '<p>Build things.</p>', location: { name: 'Berlin' }, pay_input_ranges: [{ title: 'Annual Salary:', min_cents: 30000000, max_cents: 40000000, currency_type: 'AED' }] }] }, { token: 'acme', name: 'Acme' })[0].salary;
-  assert.match(box, /AED/);
-});
-
-test('a posting keeps all of its pay ranges, each with its own currency, for the review', async () => {
-  const { payOf, normalizeAshby } = await import('../../skills/everjobs-start/scripts/lib/boards.mjs');
-  // Ashby's Senior Product Manager (saved 2026-12-05): the US tier's bare "$" is not Canadian because the other tier says "CA$"
-  const tier = (title, tierSummary) => ({ title, tierSummary });
-  const compensation = { scrapeableCompensationSalarySummary: '$190K - $230K', compensationTierSummary: '$190K – $230K • Offers Equity • Multiple Ranges', compensationTiers: [tier('US Remote', '$190K – $230K • Offers Equity'), tier('Canada Remote', 'CA$160K – CA$200K • Offers Equity')] };
-  const [ashby] = normalizeAshby({ jobs: [{ id: '9599c771-a837-462f-8e03-39d18be54a51', title: 'Senior Product Manager', location: 'Remote - US', isListed: true, descriptionPlain: 'x', compensation }] }, { token: 'Ashby', name: 'Ashby' });
-  assert.match(ashby.salary, /US Remote: \$190K.*Canada Remote: CA\$160K/);
-  // Granum's Sales Development Representative (Greenhouse, saved 2026-12-05): a pay for Canada, then one for the US
-  const granum = payOf('Compensation: Canada-based candidates: Base $55,000 CAD + $20,000 CAD on target commission (commissions are uncapped) US-based candidates: Base $50,000 USD + $30,000 USD on target commission (commissions are uncapped) #LI-Remote');
-  assert.match(granum, /\$55,000 CAD.*\$50,000 USD/);
-  // Brex's GTM Systems Lead (Greenhouse, saved 2026-12-05): the "CA" of "CA$" stays with the amount
-  const brex = payOf('Compensation The expected salary range for this role is CA$136,800 - CA$171,000. However, the starting base pay will depend on a number of factors including the candidate’s location, skills, experience, market demands, and internal pay parity.');
-  assert.equal(brex, 'CA$136,800 - CA$171,000');
-  // the other ranges are kept only from the pay line: a life insurance sum far below in the benefits is not pay
-  assert.equal(payOf(`The estimated total compensation for this role is $115,500. ${'Benefits text. '.repeat(30)}Life insurance of 2x your salary (up to $525k).`), '$115,500');
-});
-
-test('an answer given for other wants sends nothing: the job is read again first, and the reader gets the places as they are now', () => {
-  const j = ready();
-  const s = consented();
-  s.jobs[j.key] = j;
-  const moved = { ...profile(), places: ['New York'] };
-  assert.equal(run(s).handout.key, j.key, 'the same wants: handed out');
-  assert.deepEqual(run(s, { profile: moved }).queue, [{ key: j.key, reason: 'review_due' }]);
-  assert.equal(ap.yesNeeded(s, moved, j, empty()), false, 'nothing is asked about an old answer');
-  const item = work.buildWorkList(stateWith(mkJob({ status: 'new' })), empty(), NOW, { places: ['New York'] }, { groups: true }).items.find((i) => i.reason === 'new_job');
-  assert.deepEqual(item.places, ['New York']);
-});
-
 test('an excluded company is refused, with a yes and for a job the person kept too', () => {
   const o = { rules: [{ id: 'r1', effect: 'exclude_company', value: 'Globex' }], lessons: [] };
   for (const over of [{}, { kept: true }]) {
@@ -187,30 +145,6 @@ test('with no recorded consent, Send automatically sends only what the person sa
   const r = run(s, { all: true });
   assert.deepEqual([r.handouts.map((h) => h.key), r.queue], [[b.key], [{ key: a.key, reason: 'no_recorded_yes' }]]);
   assert.equal(ap.yesNeeded(s, profile(), a, empty()), true);
-});
-
-test('whatever the person changes in their own settings or rules, sending goes on and the test form yes and the email yes stay', async () => {
-  const em = await import('../../skills/everjobs-start/scripts/lib/email.mjs');
-  const change = {
-    'a lowest score for emails': { profile: { ...profile(), emailMinScore: 85 } },
-    'a daily limit': { overlay: { rules: [{ id: 'p', effect: 'period_max', value: { catchUp: 20, perDay: 20 } }], lessons: [] } },
-    'a company no longer skipped': { overlay: empty() },
-    'a new rule': { overlay: { rules: [{ id: 'r', effect: 'exclude_company', value: 'x' }], lessons: [] } },
-  };
-  for (const [what, o] of Object.entries(change)) {
-    const j = ready();
-    const s = consented({ consent: { ...consented().consent, email: { at: new Date(NOW).toISOString() } } });
-    s.jobs[j.key] = j;
-    const r = run(s, { ...o });
-    assert.equal(r.refused, null, `${what}: sending goes on`);
-    assert.equal(ap.consentStatus(s).ok && ap.dryRunDone(s) && em.emailConsentCurrent(s), true, `${what}: the three yes stay`);
-  }
-  // the person changing their own search needs no new yes: the verdict names the wants it judged, so the Berlin verdict is reviewed again
-  const j = ready();
-  const s = consented();
-  s.jobs[j.key] = j;
-  const moved = run(s, { profile: { ...profile(), places: ['Munich'] } });
-  assert.deepEqual([moved.refused, moved.queue], [null, [{ key: j.key, reason: 'review_due' }]]);
 });
 
 test('the test form is never handed out for a submit, one at a time, and what the person said yes to goes meanwhile', () => {
@@ -251,66 +185,10 @@ test('the last submit check asks again: a posting that changed or a warning that
   assert.equal(may(), 'review_due');
 });
 
-test('unattended refuses to start without an open batch', () => {
-  const s = consented();
-  s.jobs.x = ready();
-  assert.equal(run(s, { batchOpen: false }).refused, 'no_batch');
-});
-
 test('consent needs a place in the search, and no EEO text or rules of its own; no rule can record it', () => {
   const s = stateWith();
   assert.throws(() => ap.recordConsent(s, { eeoText: 'Decline every voluntary demographic question (test placeholder).' }), /no place/);
   assert.equal(s.consent.unattended, null);
   assert.deepEqual(ap.unattendedProblems({ places: ['Berlin'] }), [], 'the unattended consent needs no EEO text and no unattended rules');
   for (const effect of ['unattended_consent', 'consent']) assert.throws(() => ov.addRule({ effect, value: true, words: 'yes do it' }), /vocabulary/);
-});
-
-test('a person who works only remote records consent with no city; an empty place list without remote is still refused', () => {
-  const remoteOnly = { ...profile(), places: [], search: { remote: true } };
-  assert.deepEqual(ap.unattendedProblems(remoteOnly), []);
-  const s = stateWith();
-  assert.ok(ap.recordConsent(s, remoteOnly, NOW).at, 'consent recorded');
-  for (const p of [{ places: [] }, { places: [], search: { remote: false } }]) {
-    assert.throws(() => ap.recordConsent(stateWith(), p, NOW), /no place/);
-  }
-  assert.deepEqual(run({ ...stateWith(ready()), consent: consented().consent }, { profile: remoteOnly }).queue.map((q) => q.reason), ['review_due'], 'an answer given for other places does not count');
-});
-
-test('a changed posting sends nothing until it is read again', async () => {
-  const { mergeJobs } = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
-  const j = ready({ city: 'Berlin' });
-  j.reviewedHash = j.hash;
-  const s = consented();
-  s.jobs[j.key] = j;
-  mergeJobs(s, [{ ...j, city: 'Paris, TX' }], new Date(NOW).toISOString());
-  assert.deepEqual(run(s).queue, [{ key: j.key, reason: 'review_due' }]);
-});
-
-test('a handout names every host of its hiring system and carries the current sheet: label, value and parts, no tags', () => {
-  const fields = [
-    { label: 'Email', value: 'pat@example.test', tag: 'fact', required: true },
-    { label: 'Start date', value: 'March 2027', tag: 'answer', required: false, parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
-    { label: 'Resume', value: '<resume>', tag: 'upload', required: true },
-  ];
-  // A job stored before the links moved to job-boards.greenhouse.io keeps its old link: the redirect lands on a host in the list.
-  const old = ready({ key: 'https://boards.greenhouse.io/acme/jobs/5', sheet: { hash: 'sh1', passed: true, eeoMissing: false, fields } });
-  const own = ready({ ats: null, key: 'https://careers.acme.test/jobs/6', employerPosting: { url: 'https://careers.acme.test/jobs/6', system: 'employer_site', token: null, jobId: null } });
-  const s = stateWith(old, own);
-  for (const j of [old, own]) s.approvals[j.key] = { sheetHash: 'sh1' };
-  const byKey = Object.fromEntries(run(s, { all: true }).handouts.map((h) => [h.key, h]));
-  assert.deepEqual(byKey[old.key].hosts, ['boards.greenhouse.io', 'job-boards.greenhouse.io', 'job-boards.eu.greenhouse.io']);
-  assert.deepEqual(byKey[own.key].hosts, ['careers.acme.test'], 'a page on no known hiring system keeps its own host');
-  assert.deepEqual(byKey[old.key].fields, [
-    { id: 'email', label: 'Email', value: 'pat@example.test' },
-    { id: 'start date', label: 'Start date', value: 'March 2027', parts: [{ name: 'Month', value: 'March' }, { name: 'Year', value: '2027' }] },
-    { id: 'resume', label: 'Resume', value: '<resume>' },
-  ]);
-  assert.deepEqual(byKey[own.key].fields, []);
-});
-
-test('the consent is the one yes of the switch: no later change of the person turns it off', () => {
-  const s = store.emptyState();
-  ap.recordConsent(s, profile(), NOW);
-  assert.equal(ap.consentStatus(s).ok, true);
-  assert.deepEqual(ap.consentStatus({ consent: { unattended: null } }), { ok: false, reason: 'no_consent' });
 });

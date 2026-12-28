@@ -202,15 +202,6 @@ function renderShort(state, overlay, { since, now, profile, moneyText = [] }) {
     const since = periodStart(now, frequencyOf(profile || {}));
     const paid = ((state.search || {}).history || []).filter((h) => h.paid && Date.parse(h.at) >= since);
     if (paid.length) L.push(`${paid.length} paid search${paid.length === 1 ? '' : 'es'} in this period, about ${fmt(searchCostCents(paid))}.`);
-    // Postings that are not bought, or that got too old to buy: said, never dropped without a word. The latest entry of each search holds its count.
-    const latest = [...new Map(paid.filter((h) => h.rows !== undefined).map((h) => [JSON.stringify(h.input && [h.input.query, h.input.skills, h.input.level, h.input.arrangement, h.input.place, h.input.remote]), h])).values()];
-    const unbought = latest.reduce((n, h) => n + (h.left || 0), 0);
-    if (unbought) {
-      const why = latest.find((h) => h.left && h.approval);
-      L.push(`${unbought} posting${unbought === 1 ? '' : 's'} of the company career site search ${unbought === 1 ? 'is' : 'are'} not bought yet, about ${fmt(unbought * graph().rows.tools['career-sites'].rowUsd * 100)}.${why ? ` ${why.approval}` : ''} The next run of that search buys them.`);
-    }
-    const old = paid.reduce((n, h) => n + (h.expired || 0), 0);
-    if (old) L.push(`${old} posting${old === 1 ? '' : 's'} of the company career site search got too old to buy.`);
   }
   // A job whose posting or whose person's words changed since its read is read again before anything more happens to it on its own.
   const wv = wantsVersion(profile);

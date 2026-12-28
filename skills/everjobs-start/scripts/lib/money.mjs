@@ -1,6 +1,6 @@
 import { graph } from './graph.mjs';
 import { cliName, cliAfterInstall } from './tenjin.mjs';
-import { dollars, fmt, searchCostCents, featureMonths, featureDays, firstSearchCents, withContacts, writerJobCents } from './prices.mjs';
+import { dollars, fmt, searchCostCents, featureMonths, featureDays, withContacts, writerJobCents } from './prices.mjs';
 
 // Money: the paid extras card at setup, the report lines and the runway.
 // One tested place decides every money ask and every money line, from the ask ledger in `state.money`. A person without Tenjin is asked
@@ -95,8 +95,7 @@ export function setupDue(state, { attended = true } = {}) {
 export function fundAmount(profile, overlay, features, now = Date.now()) {
   const months = featureMonths(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now);
   const sum = features.reduce((n, f) => n + (months[f] || 0), 0);
-  const once = features.includes('sources') ? firstSearchCents() : 0;
-  return Math.max(MIN_FUND, Math.ceil(Math.round((sum * AMOUNT_MONTHS + once) * 10) / 10 / 100));
+  return Math.max(MIN_FUND, Math.ceil(Math.round(sum * AMOUNT_MONTHS * 10) / 10 / 100));
 }
 // What a fund ask adds. `target` is fundAmount (about 3 months of the picked features, never below $5). With a known balance below the target the
 // ask is for the difference, in whole dollars and never below $5; a balance at or above the target adds nothing; an unknown balance adds the target.
@@ -126,9 +125,7 @@ export const MAX_AUTO_SPEND = 1;
 export function budgetFor(profile, overlay, features, now = Date.now()) {
   if (!features.length) return null;
   const days = featureDays(profile, features.includes('contacts') ? withContacts(overlay) : overlay, now);
-  // the first career-site search is paid once, so it is added to the day and not doubled
-  const once = features.includes('sources') ? firstSearchCents() : 0;
-  return Math.max(1, Math.ceil((2 * features.reduce((n, f) => n + (days[f] || 0), 0) + once) / 100));
+  return Math.max(1, Math.ceil((2 * features.reduce((n, f) => n + (days[f] || 0), 0)) / 100));
 }
 // The installer from tenjin.sh ends in the CLI's own `install "$@"`, so the installer run is itself the install: one command carries the flags.
 // sh takes them after `sh -s --`; the PowerShell installer ends in `@args`, so a script block made from it takes them directly.
@@ -288,7 +285,7 @@ export function moneyQuestion({ profile = {}, overlay = { rules: [] }, status, v
   const needsInstallNow = status === 'missing' || status === 'outdated';
   const update = status === 'outdated' ? `Your Tenjin${version ? ` (${version})` : ''} is out of date, so I update it first. ` : '';
   const options = [
-    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed, other job boards and more company career sites, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. The first search costs a few dollars more, once. ${month('sources')}` },
+    { label: 'More job sources (Recommended)', description: `Listings from LinkedIn, Indeed and other job boards, plus new "we're hiring" posts on X and LinkedIn. I still apply on the company's own site. ${month('sources')}` },
     { label: 'Hiring managers', description: `Someone to write to at your ${graph().contacts.recommended} best jobs each week, with a message drafted for you to send. ${month('contacts')}` },
     { label: 'Better writing', description: `A separate model writes your answers and intros, so less of your Claude usage goes to writing. It gets your whole note about the search with every form. ${month('writing')}` },
   ];
