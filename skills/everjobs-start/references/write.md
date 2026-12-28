@@ -19,7 +19,7 @@ For each job:
 
 Name the `kind` when a field is `ai_use`, `legal`, `demographic`, `work_right`, `pay` or `attest`, also when the reader missed it:
 - **"I did not use AI"** is often untrue here. Only the document's own words answer it.
-- **Legal:** only from the document's words. They allow required terms: agree to those that the form requires, never to one that they declined. No such words: `none`, and the job waits. Leave every optional one empty, marketing too.
+- **Legal** is what they agree to on this form. Whether another agreement binds them (a non-compete, an earlier employer) is a `fact`. Legal answers come only from the document's words. They allow required terms: agree to those that the form requires, never to one that they declined. No such words: `none`, and the job waits. Leave every optional one empty, marketing too.
 - **Demographic:** only from the document's words, an answer or "decline these". No such words: `none`. Never decline on your own.
 - **Right to work, visa:** for the country of this job. A quote about another country does not answer it.
 - **How they heard about the job:** from the person's words for this job, else from `found`. Pick the option that says the same, or the form's "Other". Never one that says something else, never a guess. No option fits, or neither words nor `found`: `none` and ask.
