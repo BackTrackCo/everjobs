@@ -176,7 +176,10 @@ export function readBack(job, items, list, file, letter) {
     if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page');
     else if (must && !guarded && blank(x.value)) add(f, 'blank');
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
-    if (item && item.by === 'decline' && x && x.value && ![].concat(x.value).every((v) => [].concat(item.value).includes(v))) add(f, `must say ${item.value}`);
+    // A choice has to show the option that is the answer. Text boxes stay with the helper: sites write them their own way.
+    const low = (v) => [].concat(v ?? []).map((s) => flat(String(s)).toLowerCase());
+    const want = item && item.by !== 'none' && f.options.length ? low(item.value) : [];
+    if (want.length && x && x.value && want.every((v) => low(f.options).includes(v)) && (low(x.value).some((v) => !want.includes(v)) || want.some((v) => !low(x.value).includes(v)))) add(f, `must say ${item.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }

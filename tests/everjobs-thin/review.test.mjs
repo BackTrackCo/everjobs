@@ -72,3 +72,11 @@ test('R4 leaving a job ends its yes and its pick', () => {
   assert.equal(h.start('a').why, 'needs_yes');
   assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
 });
+test('R5 the last check sees a choice that is not the answer', () => {
+  const h = home({ document: doc({ text: 'I like small teams. I need no visa.' }) });
+  const fields = [...FIELDS, field('visa', 'Do you need a visa?', { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
+  h.ready('a', { fields, answers: [...ANSWERS, words('visa', 'No', { words: 'I need no visa' })] });
+  const step = h.begin('a');
+  for (const wrong of ['Yes', ['Yes'], ['Yes', 'No']]) assert.equal(h.check('a', step, { fields, over: { visa: wrong } }).why, 'form', String(wrong));
+  assert.equal(h.check('a', step, { fields, over: { visa: ['no'] } }).ok, true);
+});
