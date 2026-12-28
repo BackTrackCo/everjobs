@@ -50,6 +50,7 @@ function alone(j, ctx) {
   if (j.left) return [`left out: ${j.left.why}`];
   if (j.filled) return ['filled, waits for you in its tab'];
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
+  if (j.pick?.hold) return [`held: ${j.pick.hold}`];
   if (!block.ok) return [block.say || blockSay(block)];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
@@ -193,6 +194,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     delete job.handed;
     delete job.handedOut;
     delete job.reread;
+    delete job.pick; // a pick rests on the answer before
   }
 
   function score(o) {

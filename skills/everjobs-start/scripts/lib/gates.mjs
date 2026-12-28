@@ -129,6 +129,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
   const never = block.never.find((e) => companyMatch(e, job) === 'same');
   if (never) return no('never', `"Never" names ${never.name}.`);
+  if (job.pick?.hold) return no('held', `Held until the person asks for it: ${job.pick.hold}`);
   if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
   const old = outdated(job);
   if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
@@ -161,6 +162,7 @@ export function stageOf(state, job, ctx) {
   if (job.step) return 'out';
   if (job.filled) return 'filled';
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
+  if (job.pick?.hold && !over) return 'held'; // before mayGo, where a pause would hide it
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);
   if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'older_batch', 'unchecked_send'].includes(go.why)) return old;
