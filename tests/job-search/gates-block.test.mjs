@@ -16,7 +16,7 @@ for (const [name, bad] of Object.entries(BROKEN)) {
     const h = home(); h.ready('a'); h.ready('b');
     const s = h.begin('a'); // G48: this read a good block, and it is not used again
     h.write(bad);
-    const calls = { start: h.start('b', 't2'), check: h.check('a', s), paid: h.j('paid', 'searches', '0.05') };
+    const calls = { start: h.start('b', 't2'), check: h.check('a', s), paid: h.j('paid', 'searches', '-') };
     for (const [call, r] of Object.entries(calls)) {
       assert.equal(r.ok, false, `${call} ${JSON.stringify(r)}`);
       assert.equal(r.why, 'block', `${call} ${JSON.stringify(r)}`);
@@ -60,28 +60,6 @@ test('G52 sends on file and no document: nothing goes out', () => {
   assert.equal(check.ok, false, JSON.stringify(check));
   assert.equal(h.records().length, 1);
 });
-
-// [name, Paid line, spent before, call, allowed]
-const PAID = [
-  ['G53 paid: free only', 'free only', 0, [['searches', 0.01]], false],
-  ['G54 paid: amount reached', 'at most 2 USD a month', 2, [['searches', 0.01]], false],
-  ['G55 paid: amount would be passed', 'at most 2 USD a month', 1.99, [['searches', 0.05]], false],
-  ['G56 paid: outside the scope', 'at most 2 USD a month on searches', 0, [['contacts', 0.05]], false],
-  ['G57 paid: inside the scope', 'at most 2 USD a month on searches', 0, [['searches', 0.05]], true],
-];
-for (const [name, paid, before, calls, allowed] of PAID) {
-  test(name, () => {
-    const h = home({ document: doc({ paid }) });
-    if (before) h.must('paid', 'searches', String(before));
-    const spent = () => h.must('status').spentThisMonth;
-    assert.equal(spent(), before);
-    for (const [kind, usd] of calls) {
-      const r = h.j('paid', kind, String(usd));
-      assert.equal(r.ok, allowed, `${kind}: ${JSON.stringify(r)}`);
-      assert.equal(spent(), allowed ? before + usd : before);
-    }
-  });
-}
 
 test('G70 a dated copy of each version of the document', () => {
   const versions = ['one', 'two', 'three'].map((t) => doc({ text: `${FREE} Version ${t}.` }));

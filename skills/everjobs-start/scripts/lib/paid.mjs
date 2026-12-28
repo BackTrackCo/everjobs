@@ -24,21 +24,6 @@ function refusal(state, block, what, usd, now) {
 }
 const left = (state, block, now) => Number((block.paid.usd - spent(state, block.paid.per, now)).toFixed(4));
 
-// The gate and the record alone, for a paid call that is made elsewhere.
-function record(o, { write, usage }) {
-  return write((state, now, { block }) => {
-    if (o.settle) { const s = state.spend.find((x) => x.id === o.settle && !x.settled); const usd = o._[0]?.trim() ? Number(o._[0]) : NaN; if (!s || !(usd >= 0) || !Number.isFinite(usd)) throw usage('J paid <USD it cost> --settle <id>, once'); Object.assign(s, { usd, settled: true }); return { ok: true, id: s.id, usd }; }
-    const [what, price] = o._;
-    const usd = Number(price);
-    if (!PAID_FOR.includes(what) || !(usd > 0) || !Number.isFinite(usd)) throw usage(`J paid ${PAID_FOR.join('|')} <price in USD>. Without a known price nothing is paid.`);
-    const no = refusal(state, block, what, usd, now);
-    if (no) return no;
-    const s = { id: newId(), at: new Date(now).toISOString(), for: what, usd };
-    state.spend.push(s);
-    return { ok: true, id: s.id, left: left(state, block, now) };
-  });
-}
-
 // ---- the answers on disk ----
 const folder = (name) => path.join(home(), 'paid', name);
 const keep = (c, env) => writeAtomic(folder(`pending/${c.id}.json`), JSON.stringify({ ...c, pid: process.pid, env: noSave(c.tool) ? { ...env, result: undefined } : env }));
@@ -57,7 +42,7 @@ async function finish(kit, c, env) {
   const usd = kit.write((state) => {
     const s = state.spend.find((x) => x.id === c.id);
     if (!s) return money.usd;
-    if (env.status !== 'running') Object.assign(s, { usd: money.usd ?? s.usd, outcome: money.outcome, settled: true });
+    if (env.status !== 'running') Object.assign(s, { usd: money.usd ?? s.usd, outcome: money.outcome });
     if (money.usd === 0 && money.outcome !== 'empty' && c.search) state.search.history = state.search.history.filter((h) => h.id !== c.search);
     Object.assign((state.search?.history || []).find((h) => h.id === c.search) || {}, { outcome: s.outcome });
     return s.usd;
@@ -165,7 +150,7 @@ async function buy(kit, client, c) {
     if (last && c.once) return again('This was paid for this job already.');
     const no = refusal(state, block, c.for, usd, now);
     if (no) return { no, stop: true };
-    const s = { id: newId(), at: new Date(now).toISOString(), for: c.for, usd, what: c.what, sig: c.sig, search: null, outcome: 'pending', settled: false };
+    const s = { id: newId(), at: new Date(now).toISOString(), for: c.for, usd, what: c.what, sig: c.sig, search: null, outcome: 'pending' };
     if (c.kind === 'search') {
       const search = (state.search ||= {});
       search.history ||= [];
@@ -240,9 +225,7 @@ async function paid(o, kit) {
   const [what, where] = o._;
   if (what === 'tools') return tools(o, kit);
   const one = o.read !== undefined || o.page !== undefined;
-  const file = where === '-' || (Boolean(where) && Number.isNaN(Number(where)) && fs.existsSync(where));
-  if (o.settle || (!one && !file)) return record(o, kit);
-  if (!PAID_FOR.includes(what) || (one && what !== 'searches')) throw kit.usage('J paid searches <file>, J paid searches --read <key> <file>, J paid searches --page <key> <file>, J paid contacts <file>, J paid tools "<need>"');
+  if (!PAID_FOR.includes(what) || (one ? what !== 'searches' : !where)) throw kit.usage('J paid searches <file>, J paid searches --read <key> <file>, J paid searches --page <key> <file>, J paid contacts <file>, J paid tools "<need>"');
   const bin = findCli();
   const client = bin && wallet(bin);
   try {
