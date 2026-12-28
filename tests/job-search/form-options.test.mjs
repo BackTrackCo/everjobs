@@ -14,7 +14,7 @@ const KNOWN = {
   compliance: [{ questions: [{ label: 'Veteran', fields: [{ name: 'veteran_status', values: values('Yes', 'No') }] }] }],
   demographic_questions: { questions: [{ id: 4033, label: 'Gender', answer_options: values('Woman', 'Man', 'I do not wish to answer') }] },
 };
-const FORM = [field('name', 'Name'), list('question_7', 'Which tools?'), list('veteran_status', 'Veteran'), list('4033', 'Gender'), list('city', 'City', { many: true })];
+const FORM = [field('name', 'Name'), list('question_7', 'Which tools?'), list('veteran_status', 'Veteran'), list('4033', 'Gender'), list('city', 'City')];
 const stored = () => Object.fromEntries(jobs()[0].form.fields.map((f) => [f.id, f.options]));
 async function start(url = PAGE) {
   home();
@@ -26,7 +26,8 @@ test('a list with no options on Greenhouse gets its options from the public job 
   for (const [job, page] of [[PAGE, PAGE], [PAGE, 'https://acme.example.org/careers?gh_jid=4001']]) { // also a form on the employer's own page
     await start(job);
     const net = network([[DATA, KNOWN]]);
-    assert.equal((await hand(FORM, page)).ok, true);
+    const done = await hand(FORM, page);
+    assert.deepEqual([done.ok, done.labels], [true, ['City']]);
     assert.deepEqual(stored(), { name: [], question_7: ['Go', 'Rust'], veteran_status: ['Yes', 'No'], 4033: ['Woman', 'Man', 'I do not wish to answer'], city: [] });
     assert.deepEqual(net.calls, [DATA]);
   }
@@ -40,13 +41,13 @@ test('a list that the job data does not know is named for the page, and a failed
   network([[DATA, KNOWN]]);
   const more = [...FORM, list('location', 'Location'), list('consent', 'I agree')];
   const left = await hand(more);
-  assert.deepEqual([left.ok, left.labels], [true, ['Location', 'I agree']]);
+  assert.deepEqual([left.ok, left.labels], [true, ['City', 'Location', 'I agree']]);
   for (const body of [500, '<html>', () => { throw new Error('no network'); }]) {
     network([[DATA, body]]);
-    assert.deepEqual((await hand(more)).labels, ['Which tools?', 'Veteran', 'Gender', 'Location', 'I agree']);
+    assert.deepEqual((await hand(more)).labels, ['Which tools?', 'Veteran', 'Gender', 'City', 'Location', 'I agree']);
     assert.ok(Object.values(stored()).every((options) => !options.length));
   }
-  const read = more.map((f) => (f.type === 'multi_value_single_select' && !f.many ? { ...f, options: ['A', 'B'] } : f));
+  const read = more.map((f) => (f.type === 'multi_value_single_select' ? { ...f, options: ['A', 'B'] } : f));
   const done = await hand(read);
   assert.deepEqual([done.ok, done.labels], [true, undefined]);
 });

@@ -40,15 +40,6 @@ function whole(list) {
     return { ...g, nth: n[asked(g)] };
   });
 }
-// The page script numbers its fields, "3/57". A number that nobody handed in is a field that the browser tool cut off or that a helper left out.
-export function complete({ fields, leftOut = [] }) {
-  const numbers = (Array.isArray(fields) ? fields : []).map((f) => /^(\d{1,4})\/(\d{1,4})$/.exec(f?.n)).filter(Boolean);
-  if (new Set(numbers.map((m) => m[2])).size > 1) throw new Refused('fields_missing', 'These fields come from two runs of the page script. Run it once more and hand in the fields of that run.');
-  const have = new Set([...numbers.map((m) => m[1]), ...[].concat(leftOut).map((n) => String(n).split('/')[0])]);
-  const missing = Array.from({ length: Number(numbers[0]?.[2] || 0) }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
-  if (missing.length) throw new Refused('fields_missing', 'The page script found more fields than these. Add the ones in `missing`, each with its `n`. Where the output of the script was cut, read them on the page. One that is no part of the application goes into `leftOut` by its number.', { missing });
-  return fields;
-}
 const kindIn = (kinds) => ORDER.find((k) => kinds.includes(k));
 
 export function makeForm(job, url, list) {
@@ -69,7 +60,7 @@ export function makeForm(job, url, list) {
     // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
     if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
     if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
-    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.many ? { many: f.many } : {}), ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
+    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
   });
   return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
 }
@@ -174,7 +165,7 @@ export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWor
 // ---- the read-back ----
 // An optional list that does not offer the answer stays empty, and the person is told.
 const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
-export function readBack(job, items, list, file, letter, seen = {}) {
+export function readBack(job, items, list, file, letter) {
   const live = whole(list);
   const used = new Set();
   const pairs = job.form.fields.map((f) => {
@@ -197,8 +188,6 @@ export function readBack(job, items, list, file, letter, seen = {}) {
     // A form read without its options still has a choice when the answer is one that the page lists.
     const choice = item && (f.options.length || (x && [].concat(item.value).every((v) => x.options.includes(String(v)))));
     if (item && item.by !== 'none' && choice && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(item.value)) add(f, `must say ${item.value}, the page shows ${x.value}`);
-    // What the pass before left in a long list, which may be the option that the question names for an answer that is not listed.
-    if (f.many && f.id in seen && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(seen[f.id])) add(f, `must say ${seen[f.id]}, the page shows ${x.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }

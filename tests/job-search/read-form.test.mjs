@@ -11,7 +11,7 @@ test('the script lists a plain form with its marks, options and values', () => {
     box('name', 'Full name *', { $: { value: 'Robin Vale' } }), box('site', 'Website', { maxlength: '100' }),
     h('div', {}, h('label', { for: 'heard' }, 'How did you hear?'), h('select', { id: 'heard' }, h('option', { value: '' }, 'Select...'), h('option', { $: { checked: true } }, 'A friend'), h('option', {}, 'A meetup'))),
     h('fieldset', {}, h('legend', {}, 'Do you need a visa? *'), ...['Yes', 'No'].map((x) => h('label', {}, h('input', { type: 'radio', name: 'visa', $: { checked: x === 'No' } }), x)))));
-  assert.deepEqual(fields.map(({ n, ...f }) => f), [
+  assert.deepEqual(fields, [
     { id: 'name', label: 'Full name', required: true, type: 'input_text', value: 'Robin Vale' },
     { id: 'site', label: 'Website', required: false, type: 'input_text', maxLength: 100, value: '' },
     { id: 'heard', label: 'How did you hear?', required: false, type: 'multi_value_single_select', options: ['A friend', 'A meetup'], value: 'A friend' },
@@ -26,10 +26,4 @@ test('of the frames only those on show are named: a check that a site loads hidd
     frame('Widget containing checkbox for hCaptcha security challenge', { size: [1200, 646], invisible: true }), frame('', { hidden: true, size: [0, 0] }), frame('far off', { size: [300, 300], at: [0, -9999] }), frame('see-through', { size: [300, 300], clear: true })];
   assert.deepEqual(readForm(form, ...hidden).frames, []);
   assert.deepEqual(readForm(form, ...hidden, frame('recaptcha challenge expires in two minutes', { size: [400, 580], at: [10, 10] })).frames, [{ title: 'recaptcha challenge expires in two minutes', size: '400x580' }]);
-});
-test('a list of thousands leaves room for the fields after it, and a short list keeps its options', () => {
-  const list = (id, label, names) => h('div', {}, h('label', { for: id }, label), h('select', { id }, h('option', { value: '' }, 'Select...'), ...names.map((x) => h('option', {}, x))));
-  const { text, fields } = readForm(h('form', {}, box('name', 'Full name *'), list('uni', 'University *', Array.from({ length: 3302 }, (_, i) => `University of Example ${i}`)), list('years', 'Years of work *', ['0 to 2', '3 or more']), box('why', 'Why us? *')));
-  assert.ok(text.length < 50000, `${text.length} characters`);
-  assert.deepEqual(fields.map((f) => [f.n, f.id, f.options?.length, f.many]), [['1/4', 'name', undefined, undefined], ['2/4', 'uni', undefined, 3302], ['3/4', 'years', 2, undefined], ['4/4', 'why', undefined, undefined]]);
 });
