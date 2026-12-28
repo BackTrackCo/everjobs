@@ -255,3 +255,23 @@ test('V1 and V2 a ticked box with one option passes, and a part of a word does n
   for (const ticked of [false, 'off']) assert.equal(h.check('a', step, { fields, over: { ok: ticked, move: 'No' } }).why, 'form', String(ticked));
   assert.equal(h.check('a', step, { fields, over: { ok: true, move: 'No' } }).ok, true);
 });
+test('the last check never takes an option for its opposite', async () => {
+  const { readBack } = await import('../../skills/everjobs-thin/scripts/lib/form.mjs');
+  const yn = ['Yes', 'No'], hl = ['Hispanic or Latino', 'Not Hispanic or Latino'], au = ['Authorized to work', 'Not authorized to work'];
+  const pay = ['< $100k', '> $100k'], range = ['$100,000 - $120,000', '$120,000 - $140,000'], abc = ['A1', 'B1', 'C1'];
+  const codes = ['Canada (+1)', 'United States (+1)', 'France (+33)'];
+  const cases = [
+    [hl, hl[0], 'Not Hispanic or Latino ×', false], [hl, hl[1], 'Not Hispanic or Latino ×', true], [hl, hl[0], 'Hispanic or Latino.', true],
+    [au, au[0], 'Not authorized to work ×', false], [pay, pay[0], '>$100k', false], [pay, pay[0], '<$100k', true], [range, range[0], '$120,000', false],
+    [['C', 'C#'], 'C', 'C# ×', false], [['No, I need', 'No, I do not need'], 'No, I do not need', 'No', false],
+    [abc, ['A1', 'B1'], 'A1, B1, C1', false], [abc, ['A1', 'B1'], 'A1, B1', true], [abc, ['A1', 'B1'], ['B1', 'A1'], true],
+    [yn, 'Yes', 'Yes, No', false], [yn, 'Yes', 'Yes ×', true], [yn, 'No', 'Not now', false], [yn, 'No', 'Select...', false],
+    [codes, 'Canada (+1)', '+1', true], [['Canada (+1)', 'France (+33)'], 'Canada (+1)', '+33', false],
+    [['I confirm'], 'I confirm', true, true], [['Yes'], 'Yes', true, false, yn],
+  ];
+  for (const [options, value, shown, passes, live] of cases) {
+    const f = { id: 'c', label: 'Choice', required: true, options, kind: 'fact', nth: 1 };
+    const { problems } = readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value }], [{ ...f, options: live || options, value: shown }]);
+    assert.equal(problems.length === 0, passes, JSON.stringify([value, shown, problems]));
+  }
+});
