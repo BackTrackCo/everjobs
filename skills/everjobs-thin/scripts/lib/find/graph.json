@@ -1,0 +1,10 @@
+{
+  "hosts": ["greenhouse", "lever", "ashby"],
+  "fileJobBoards": ["arbetsformedlingen", "brightermonday", "builtin", "bundesagentur", "edjoin", "emploitic", "eures", "getonbrd", "jobbankca", "jobberman", "jobs_cz", "jobsch", "manfred", "mercor", "programathor", "taiwanjobs", "teaching_vacancies", "wanted", "weworkremotely", "wellfound", "ycombinator"],
+  "demoBoards": ["leverdemo-8", "leverdemo-60", "olympicagency"],
+  "nonJobBoards": ["prolificacademicltd"],
+  "ycRead": {"host": "www.ycombinator.com", "paceMs": 5000},
+  "freelanceRead": {"paceMs": 3000, "himalayasPages": 3, "wwrCategories": ["remote-programming-jobs", "remote-full-stack-programming-jobs", "remote-back-end-programming-jobs", "remote-front-end-programming-jobs", "remote-design-jobs", "remote-devops-sysadmin-jobs", "remote-product-jobs", "remote-customer-support-jobs", "remote-sales-and-marketing-jobs", "remote-management-and-finance-jobs", "all-other-remote-jobs"]},
+  "staleListingDays": 60,
+  "paidSearches": {"exa-search": 0.004, "openwebninja-jsearch": 0.003, "anyapi-x-search": 0.002, "anyapi-linkedin-search-posts": 0.003, "anyapi-upwork-jobs": 0.008}
+}

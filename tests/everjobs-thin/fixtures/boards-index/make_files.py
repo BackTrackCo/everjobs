@@ -1,0 +1,61 @@
+# Makes the tiny Parquet fixtures for the postings that the sweep takes from the daily files themselves (filejobs.mjs), and for the
+# reader of their pages (jobindex.mjs). Run: python3 -I make_files.py   (needs pyarrow, which writes the page index that the real files
+# have). The column names are the ones of the real files; only the rows are made up.
+import os
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+here = os.path.dirname(os.path.abspath(__file__))
+COLS = ['url', 'title', 'company', 'location', 'country_iso', 'is_remote', 'description', 'posted_at', 'is_stale']
+TYPES = [pa.string()] * 5 + [pa.bool_(), pa.string(), pa.string(), pa.bool_()]
+PAY = 'Salary: $150,000 - $180,000. '
+TEXT = 'You own the roadmap of a payments product with a small team of engineers and designers. ' * 3
+
+# (url, title, company, location, country_iso, is_remote, description, posted_at, is_stale)
+ROWS = {
+  # one posting under two spellings of the employer's name, and two postings that share one page
+  'sharedlink': [
+    ('https://page.example.com/jobs/1', 'Product Manager', 'Iota', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/jobs/1', 'Product Manager', 'Iota UK', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/openings#a', 'Product Manager', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://page.example.com/openings#b', 'Product Manager, Ads', 'Kappa', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+  ],
+  # rows that carry another country's code: only the remote one that names the listed country is taken
+  'abroad': [
+    ('https://abroad.example.com/jobs/1', 'Product Manager', 'Lambda', 'Remote - US or Canada', 'US', True, TEXT, '2026-11-20T00:00:00', False),
+    ('https://abroad.example.com/jobs/2', 'Product Manager', 'Mu', 'Boston, US or Canada', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://abroad.example.com/jobs/3', 'Product Manager', 'Nu', 'Remote - Americas', 'US', True, TEXT, '2026-11-20T00:00:00', False),
+  ],
+  # `workday` holds its text in a dictionary page, `personio` in plain pages, as the real files do in one or the other way
+  'workday': [
+    ('https://alpha.wd1.myworkdayjobs.com/careers/job/1', 'Product Manager', 'Alpha', 'Austin, TX', 'US', False, PAY + TEXT + 'Alpha in Austin.', '2026-11-28T00:00:00', False),
+    ('https://beta.wd1.myworkdayjobs.com/careers/job/2', 'Product Manager', 'Beta', 'Remote, US', 'US', True, TEXT + 'Beta, remote.', '2026-11-20T00:00:00', False),
+    ('https://gamma.wd1.myworkdayjobs.com/careers/job/3', 'Product Manager', 'Gamma', 'Boston, MA', 'US', False, TEXT + 'Gamma in Boston.', '2026-11-20T00:00:00', False),
+    ('https://delta.wd1.myworkdayjobs.com/careers/job/4', 'Product Manager', 'Delta', 'United States', 'US', None, 'Short text.', '2026-08-01T00:00:00', False),
+    ('https://eps.wd1.myworkdayjobs.com/careers/job/5', 'Product Manager', 'Eps', 'Remote', None, True, TEXT + 'Eps, no country.', None, False),
+    ('https://alpha.wd1.myworkdayjobs.com/careers/job/6', 'Backend Engineer', 'Alpha', 'Austin, TX', 'US', False, TEXT, '2026-11-28T00:00:00', False),
+  ],
+  'personio': [
+    ('https://alpha.jobs.personio.com/job/7', 'Product Manager', 'Alpha', 'Remote - US', 'US', True, TEXT + 'Alpha again.', '2026-11-20T00:00:00', False),
+    ('https://zeta.jobs.personio.com/job/8', 'Product Manager', 'Zeta', 'Austin', 'US', False, TEXT + 'Zeta.', '2026-11-20T00:00:00', False),
+    ('https://old.jobs.personio.com/job/9', 'Product Manager', 'Old', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', True),
+    ('https://www.linkedin.com/jobs/view/10', 'Product Manager', 'Site', 'Austin', 'US', False, TEXT, '2026-11-20T00:00:00', False),
+    ('https://eta.jobs.personio.com/job/11', 'Product Manager', 'Eta', 'Austin', 'US', False, 'A role in logistics, with no other word of note. ' * 6, '2026-11-20T00:00:00', False),
+    ('https://theta.jobs.personio.com/job/12', 'Product Manager', 'Theta', 'Berlin', 'DE', False, TEXT, '2026-11-20T00:00:00', False),
+  ],
+}
+
+def table(rows):
+  return pa.table({c: pa.array([r[i] for r in rows], TYPES[i]) for i, c in enumerate(COLS)})
+
+for codec in ('zstd', 'uncompressed'):
+  for host, rows in ROWS.items():
+    pq.write_table(table(rows), os.path.join(here, f'{host}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
+                   row_group_size=2, write_page_index=True, use_dictionary=True if host == 'workday' else ['company'])
+
+# Two row groups of 30 rows with several pages each, with empty values, for the page reader: the text in a dictionary page or in plain pages.
+many = [(f'https://x.test/{i}', f'Title {i}', f'Company {i // 7}', 'Here', 'US', False, None if i % 11 == 3 else f'text {i % 40} ' + 'é' * (i % 5) + ' word' * 20, None, False) for i in range(60)]
+for codec in ('zstd', 'uncompressed'):
+  for name, dictionary in (('dict', True), ('plain', ['company'])):
+    pq.write_table(table(many), os.path.join(here, f'pages_{name}.{codec}.parquet'), compression='none' if codec == 'uncompressed' else codec,
+                   row_group_size=30, write_page_index=True, use_dictionary=dictionary, data_page_size=300, write_batch_size=4)
