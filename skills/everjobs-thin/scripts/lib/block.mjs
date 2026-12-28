@@ -6,13 +6,14 @@ export const FIRST = 'CHECKED BEFORE EACH SEND AND PAYMENT';
 export const LAST = 'END';
 export const ALLOWED = {
   Send: 'show you first | on my own[, emails too] | you press submit | paused',
-  Most: '<number> a day or week | no number',
+  Most: '<number> an hour, a day or a week | no number',
   Paid: 'free only | at most <n> USD a day, week or month [on searches, contacts, writing]',
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
 };
 export const PAID_FOR = ['searches', 'contacts', 'writing'];
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
+export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
 export const wantsForm = (job) => Boolean(job.ok || job.kept) || ['send', 'prepare'].includes(job.action);
 export const DEFAULTS = { send: 'show you first', most: null, paid: null, never: [], askFirst: [] };
@@ -36,7 +37,7 @@ function companies(text) {
 }
 const READ = {
   Send: (v) => sendOf(v.toLowerCase()),
-  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) a (day|week)$/i.exec(v); return m && { most: { n: Number(m[1]), per: m[2].toLowerCase() } }; },
+  Most: (v) => { if (/^no number$/i.test(v)) return { most: null }; const m = /^(\d+) (?:a (day|week)|an (hour))$/i.exec(v); return m && { most: { n: Number(m[1]), per: (m[2] || m[3]).toLowerCase() } }; },
   Paid: (v) => {
     if (/^free only$/i.test(v)) return { paid: null };
     const m = /^at most (\d+(?:\.\d+)?) USD a (day|week|month)(?: on ([a-z, ]+))?$/i.exec(v);

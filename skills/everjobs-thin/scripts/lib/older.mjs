@@ -169,16 +169,16 @@ function verdictTest(profile, prefs) {
   return (j) => j.reviewAgain !== true && !(j.reviewedHash && j.reviewedHash !== j.hash) && j.wantsFor === now;
 }
 const INTERVALS = { daily: 1440, twice_daily: 720, weekly: 10080 };
-// The size of a round and how often, as a number a day or a week. `under`: fewer than one a week, which no line can hold.
+// The size of a round and how often, as a number an hour, a day or a week. `under`: fewer than one a week, which no line can hold.
 function mostOf(rules, frequency) {
   const rule = rules.filter((r) => r.effect === 'period_max').pop();
   const v = rule ? rule.value : 5; // 5 is the size the old setup recommended and used when none was set
   const each = v && typeof v === 'object' ? v.perRound ?? v.perDay : v;
   if (!(Number(each) >= 0)) return { line: 'no number' };
   const minutes = INTERVALS[frequency] || Number((/^every_(\d+)m$/.exec(frequency) || [])[1]) || 1440;
-  const per = minutes <= 1440 ? 1440 : 10080;
+  const per = minutes <= 60 ? 60 : minutes <= 1440 ? 1440 : 10080;
   const n = Math.floor((Number(each) * per) / minutes);
-  return { line: `${Math.max(1, n)} a ${per === 1440 ? 'day' : 'week'}`, under: n < 1 };
+  return { line: `${Math.max(1, n)} ${{ 60: 'an hour', 1440: 'a day', 10080: 'a week' }[per]}`, under: n < 1 };
 }
 const FEATURES = { sources: 'searches', contacts: 'contacts', writing: 'writing' };
 function paidOn(state) {

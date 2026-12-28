@@ -1,6 +1,6 @@
 CHECKED BEFORE EACH SEND AND PAYMENT
 Send: show you first   (show you first | on my own[, emails too] | you press submit | paused)
-Most: no number        (<number> a day or week | no number)
+Most: no number        (<number> an hour, a day or a week | no number)
 Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])
 Never:
 Ask first:

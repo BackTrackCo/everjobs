@@ -19,7 +19,7 @@ END
 | Line | Forms |
 | --- | --- |
 | `Send` | `show you first`, `on my own`, `you press submit`, `paused`. `on my own` also with `, emails too`. With `you press submit`, `J start` needs no yes and `J check` never says ok. What goes out alone follows the reader's `action`: `send`. A job with no action, or one they want to see first (`askFirst`), never does |
-| `Most` | `<whole number> a day`, `<whole number> a week`, `no number` |
+| `Most` | `<whole number> an hour`, `a day` or `a week`, `no number`. It counts what the skill sends, not filled pages |
 | `Paid` | `free only`, `at most <n> USD a day`, `week` or `month`, then nothing or `on` with some of `searches, contacts, writing` |
 | `Never` | companies and sites with commas between: `Acme (acme.com), Globex, initech.com`. Empty means nobody. Only a comma separates |
 | `Ask first` | the same. Words in brackets that are no site are a reason: `Initech (a friend refers me)` |
@@ -28,7 +28,7 @@ The hint in brackets that the template shows beside a line can stay, word for wo
 
 Missing, double, an unknown line, a wrong value, no `END`: `start`, `check` and `paid` refuse with `why: "block"`, `line`, `problem`, `allowed`. Everything else works. With no document: the values above, or a refusal when anything has gone out before. Text outside the marks never changes a gate. It has two mechanical uses: an answer quotes it word for word, and its check value (`wishes`) tells if it changed. Closed HTML comments count for neither. `J status` names lines outside the block that look like one of the five (`notRead`).
 
-A day starts at midnight, a week on Monday, a month on the first, in the time of this computer.
+An hour starts on the hour, a day at midnight, a week on Monday, a month on the first, in the time of this computer.
 
 ## Commands
 

@@ -372,3 +372,12 @@ test('no referral question holds anything, and a pending referral stays', () => 
   assert.deepEqual(h.block().askFirst.map((e) => e.name), ['Globex']);
   assert.doesNotMatch(h.move()?.note.text || h.doc(), /who can refer you/);
 });
+
+test('a limit for each hour stays a limit for each hour', () => {
+  const h = old({ profile: { ...PROFILE, frequency: 'every_60m' }, rules: [{ effect: 'period_max', value: 3, words: 'three an hour' }] });
+  h.move();
+  assert.deepEqual(h.block().most, { n: 3, per: 'hour' });
+  const s = loadState();
+  const hour = new Date('2026-01-01T10:59:00').getTime();
+  assert.equal(placesTaken([{ outcome: 'sent', by: 'skill', at: new Date('2026-01-01T09:59:00').toISOString() }, { outcome: 'sent', by: 'skill', at: new Date('2026-01-01T10:01:00').toISOString() }], 'hour', hour), 1);
+});

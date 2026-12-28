@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, hasWords, readBlock, sources, wantsForm } from './block.mjs';
+import { blockSay, flat, hasWords, perText, readBlock, sources, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
@@ -9,6 +9,7 @@ export const STEP_MS = 20 * 60000;
 const AGAIN_MS = 90 * 86400000;
 export const periodStart = (now, per) => {
   const d = new Date(now);
+  if (per === 'hour') return d.setMinutes(0, 0, 0);
   d.setHours(0, 0, 0, 0);
   if (per === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   if (per === 'month') d.setDate(1);
@@ -145,7 +146,7 @@ export function mayGo(state, job, ctx, step = null) {
   if (open.length) return no('needs_yes', 'This one waits for the person\'s "send it", or something changed since they said it.', { reasons: open, ...(why.length ? { tell: why } : {}), ref: `${job.key}#${job.answers.hash}` });
   if (block.most) {
     const taken = placesTaken(log.filter((s) => !(step && s.step === step.id)), block.most.per, now) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
-    if (taken >= block.most.n) return no('most', `The document says at most ${block.most.n} a ${block.most.per}, and ${taken} are taken.`);
+    if (taken >= block.most.n) return no('most', `The document says at most ${perText(block.most)}, and ${taken} are taken.`);
   }
   return { ok: true, asked: yes(job) };
 }
