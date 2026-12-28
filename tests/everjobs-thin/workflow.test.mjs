@@ -58,3 +58,10 @@ test('G117 every helper is told: one plain call, no script, no second way after 
   await run([job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return { outcome: 'sent' }; });
   for (const phase of ['Read', 'Write', 'Fill']) assert.match(prompts[phase], /Write no script.*do not reach it in another form/s);
 });
+test('a slice helper gets its command in the first words of its task', async () => {
+  const find = new URL('../../skills/everjobs-thin/workflows/find.js', import.meta.url);
+  const Fn = Object.getPrototypeOf(async () => {}).constructor;
+  const prompts = [];
+  await new Fn('agent', 'parallel', 'phase', 'log', 'args', fs.readFileSync(find, 'utf8').replace('export const meta', 'const meta'))(async (p) => { prompts.push(p); }, parallel, () => {}, () => {}, { skillDir: '/s', agents: [{ kind: 'slice', file: '/f.json' }] });
+  assert.match(prompts[0], /^J is node .*\nRun this command to get your jobs, and judge them: J read --file \/f\.json\n/);
+});
