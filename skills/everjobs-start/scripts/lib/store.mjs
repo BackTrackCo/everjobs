@@ -78,7 +78,7 @@ function save(text) {
   writeAtomic(at('state.seal'), mac(text, true));
   writeAtomic(at('state.json'), text);
 }
-export function loadState({ locked = false, seen = () => {} } = {}) {
+export function loadState({ locked = false, wait = true, seen = () => {} } = {}) {
   const [text, copy, seal] = ['state.json', 'state.copy.json', 'state.seal'].map((f) => readOr(at(f)));
   // A copy alone is a first save that was cut off: it runs again. With the key there and the rest gone, what went out is not known any more:
   // every command that needs the state stops.
@@ -88,6 +88,7 @@ export function loadState({ locked = false, seen = () => {} } = {}) {
     if (locked && text !== null) fs.renameSync(at('state.json'), at(`state.refused-${Date.now()}.json`));
     return opened(copy);
   }
+  if (!locked && !wait) throw new Refused('busy', 'A write is in work. Ask again.');
   if (!locked) return withLock(() => loadState({ locked: true })); // a reader that met a write half-way looks again
   throw new Refused('state_changed_outside', 'My record of your jobs was changed by something other than my own commands, and the copy too. I stopped everything that writes to it, sending included.');
 }

@@ -6,7 +6,7 @@ export const OPTIONS = {
   resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
   show: 'to-write', ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
-  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=',
+  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count= keys',
 };
 
 // One row for each way to call a command: the call, what it does, what it prints beside `ok`.
@@ -91,6 +91,7 @@ const USAGE = {
   ],
   list: [
     ['`J list [--mark <m>] [--days n] [--count n]`', 'Jobs by score. `olderWishes`: true on a score for older words. `alone`: `true` when it would go out with no word from the person, else what holds it: sent, left out, stopped, under `Never`, paused, posting changed, or why it waits for a yes', '`jobs` [{`key`, `mark`, `action`, `office`, `alone`, `company`, `title`, `place`, `pay`, `posted`, `url`, `fit`, `line`, `warnings`, `found`}], `counts` (without the left ones)'],
+    ['`J list --keys <key> ...`', 'Only the stage of these jobs, for the progress line in the chat. It takes no lock and writes nothing. `why: "busy"` during a write', '`jobs` [{`key`, `stage`}]'],
   ],
 };
 // The parts that explain the fields of a command, after its rows.

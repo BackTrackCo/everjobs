@@ -132,6 +132,24 @@ test('posts and jobs with no page to apply on get files of their own', () => {
   assert.equal(file('pages').paid, 'at most 1 USD a week on searches');
   assert.deepEqual([h.must('status').found.posts, h.must('status').found.noPage], [1, 1]);
 });
+test('J list --keys gives the stage of these jobs, writes nothing, takes no lock and says busy on a half-written record', () => {
+  const h = setup();
+  h.add('a', fresh); h.add('b,c', fresh); h.add('d', fresh); h.add('other', fresh);
+  h.must('result', 'd', 'sent', '--person', 'I applied');
+  h.change((s) => { s.jobs['b,c'].stop = { kind: 'closed', words: 'gone' }; });
+  const files = () => fs.readdirSync(h.dir, { recursive: true }).sort().map((f) => [f, fs.statSync(path.join(h.dir, f)).isFile() ? fs.readFileSync(path.join(h.dir, f), 'base64') : null]);
+  const before = files();
+  const stages = () => h.must('list', '--keys', 'a', 'b,c', 'd', 'gone').jobs.map((j) => `${j.key}: ${j.stage}`);
+  assert.deepEqual(stages(), ['a: can go', 'b,c: stopped', 'd: sent']);
+  fs.writeFileSync(path.join(h.dir, 'state.lock'), String(process.pid)); // a writer holds it
+  assert.equal(stages().length, 3);
+  fs.rmSync(path.join(h.dir, 'state.lock'));
+  assert.deepEqual(files(), before);
+  for (const f of ['state.json', 'state.copy.json']) fs.appendFileSync(path.join(h.dir, f), ' ');
+  const half = files();
+  assert.equal(h.j('list', '--keys', 'a').why, 'busy');
+  assert.deepEqual(files(), half);
+});
 test('J list gives the best first, with counts and what is not shown', () => {
   const h = setup();
   h.add('a', { fit: 55, mark: 'possible' }); h.add('b', { fit: 90, found: 'LinkedIn' }); h.add('c', fresh);

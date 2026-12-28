@@ -7,7 +7,7 @@ import { noteText, sectionText } from './content.mjs';
 import { dropPages } from './find/filejobs.mjs';
 import { evenGroups, packGroups, postFacts, postTextOf, READ_POST_MAX } from './find/postinfo.mjs';
 import { needsPage as noPage } from './find/results.mjs';
-import { holdsOf, look, needsYes, oldScore, periodStart, personNow, wantsNow, wantsOf, yes } from './gates.mjs';
+import { holdsOf, look, needsYes, oldScore, periodStart, personNow, stageOf, wantsNow, wantsOf, yes } from './gates.mjs';
 import { companyMatch, NEVER_HOSTS } from './sites.mjs';
 import { documentFile, hashOf, loadState, readOr, Refused, resumeText, textFile } from './store.mjs';
 
@@ -23,6 +23,14 @@ const REVIEW_READ = 'Read this whole file before you judge any job: the person\'
 
 // The person as the main session read them out of the document: it is read again when a section that it came from changed.
 export const personKey = () => hashOf([noteText(), sectionText('Answers I give')]);
+// What is over stays over, whatever the document says now.
+const stageWord = (state, j, ctx) => {
+  if (j.step) return 'in work';
+  if (['sent', 'unknown'].includes(j.end?.outcome)) return j.end.outcome;
+  if (j.left || j.stop) return j.left ? 'left_out' : 'stopped';
+  const stage = stageOf(state, j, ctx);
+  return ['form', 'answers', 'fill'].includes(stage) ? 'can go' : stage;
+};
 const gone = (j) => Boolean(j.left || j.stop?.kind === 'closed' || j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
 const never = (j, block) => block.ok && block.never.some((e) => companyMatch(e, j) === 'same');
 const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
@@ -234,6 +242,11 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
   }
 
   function list(o) {
+    if (o.keys) { // for the progress line in the chat: no lock, and nothing is written
+      const state = loadState({ wait: false });
+      const ctx = look(state);
+      return { ok: true, jobs: o._.filter((key) => Object.hasOwn(state.jobs, key)).map((key) => ({ key, stage: stageWord(state, state.jobs[key], ctx) })) };
+    }
     if (o.mark !== undefined && !['fit', 'possible', 'no'].includes(o.mark)) throw usage('--mark is fit, possible or no.');
     const from = o.days === undefined ? null : periodStart(Date.now(), 'day') - (count(o.days, 'days') - 1) * 86400000;
     const state = loadState();
