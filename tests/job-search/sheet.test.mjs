@@ -21,7 +21,7 @@ test('a sheet comes from a Greenhouse questions=true response', () => {
   assert.equal(qs.find((q) => q.label.startsWith('Why')).maxLength, 400);
   const sheet = s.buildSheet({ job: mkJobM(), questions: qs, profile, drafts: d('I like building tools that people use every day.') });
   assert.deepEqual(sheet.unanswered, []);
-  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { id: normLabel(WORK), label: WORK, value: 'Yes', tag: 'fact', required: true, src: 'work' }, 'the writer took it from the person\'s own words');
+  assert.deepEqual(sheet.fields.find((f) => f.label === WORK), { id: normLabel(WORK), label: WORK, value: 'Yes', tag: 'fact', required: true, src: 'said' }, 'the writer took it from the person\'s own words');
   assert.equal(sheet.fields.find((f) => f.label === 'Email').value, 'ada@example.com');
   assert.equal(sheet.fields.find((f) => f.label === 'Gender').value, 'Female');
   assert.equal(sheet.fields.find((f) => f.label === 'Why do you want to work here?').tag, 'new_writing');

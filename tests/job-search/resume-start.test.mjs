@@ -151,25 +151,17 @@ test('with Tenjin a LinkedIn link is the linkedin_profile need and never goes to
   assert.match(bad.ask, /PDF export/);
 });
 
-test('a LinkedIn link gives a thin profile: the role is confirmed with the guess first, and a form that needs more holds only that job', () => {
+test('a LinkedIn link gives a thin profile: the role is confirmed with the guess first, and a form that needs a file holds only that job', () => {
   const p = qs.resumeChoiceQuestion({ header: 'Role', question: 'Which role should I look for?', guess: 'Engineering leader', next: 'Product manager', source: 'LinkedIn' });
   assert.equal(p.questions[0].options[0].label, 'Engineering leader (from your LinkedIn)');
   assert.deepEqual(qs.validateAsk(p), []);
   assert.match(qs.resumeChoiceQuestion({ header: 'Role', question: 'q', guess: 'g', next: 'n' }).questions[0].options[0].label, /\(from your resume\)$/);
   const upload = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Resume', value: '<resume>', tag: 'upload', required: true }] } });
-  const history = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }], unanswered: [{ label: 'Work history with job titles', why: 'no fact' }] } });
   const plain = mkJob({ status: 'apply_ready', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact', required: true }] } });
   const call = (job, profile) => ap.jobFailure({ job, state: { approvals: { [job.key]: { sheetHash: 'h' } }, applications: [], consent: {} }, profile: { eeoText: 'Decline every voluntary demographic question (test placeholder).', ...profile }, overlay: empty, now: Date.now() });
-  const thin = { resumeSource: 'link', resumeThin: true };
+  const thin = { resumeSource: 'link' };
   assert.equal(call(upload, thin), 'needs_resume_file');
-  assert.equal(call(history, thin), 'needs_resume_file');
   assert.equal(call(plain, thin), null, 'a form the profile can fill is not held');
-  assert.equal(call(history, { resumeSource: 'file', resumePath: __filename }), null, 'with a file the work-history rule does not apply');
-  // the sheet check parks the same way
-  const job = { ...history, sheet: { ...history.sheet, unanswered: [], forbidden: [], fields: [{ label: 'Previous employers and job titles', value: 'x', tag: 'fact', required: true }] } };
-  const r = prep.checkJobSheet(job, null, thin);
-  assert.equal(r.ok, false);
-  assert.deepEqual(job.parked.reasons, ['needs_resume_file']);
 });
 
 test('a ready Tenjin reads a LinkedIn resume link once through the router even after a free pick: the read is part of the resume step, not a picked feature', async () => {

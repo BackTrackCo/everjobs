@@ -1,20 +1,18 @@
 import { applyOp, bump, loadState, updateState } from './store.mjs';
 import { byId } from './fields.mjs';
 import { filledCheck } from './fillonly.mjs';
-import { NEEDS_HISTORY, buildSheet, checkSheet, isFile, isWork, normMap, parseGreenhouseQuestions, sourceOf } from './sheet.mjs';
+import { buildSheet, checkSheet, normMap, parseGreenhouseQuestions, sourceOf, takesAnswer } from './sheet.mjs';
 import { dropAnswers, loadAnswers } from './answers.mjs';
 import { guardedFetch } from './net.mjs';
 import { questionsUrl } from './platforms.mjs';
 import { park, plannedJobs, unpark } from './work.mjs';
 import { loadOverlay } from './overlay.mjs';
-import { mapNoneNeedsAnswer, parseWritingResult } from './writing.mjs';
+import { parseWritingResult } from './writing.mjs';
 import { referralHold } from './referral.mjs';
 import { nextSet } from './sets.mjs';
 
 // The sheet check, shared by `J sheet check` and the prepare step: a passing sheet moves a prepared job to apply_ready; a
 // failing one parks the job with the reason and the names of what is missing.
-// A LinkedIn profile is thin: employers with dates and no job titles. A form that needs a file, or work history with titles,
-// holds only that job and asks once for a resume file or the text.
 export const SHEET_HOLDS = ['needs_facts', 'unknown_field', 'forbidden_field', 'ai_use_never', 'same_label', 'form_changed', 'eeo_missing', 'needs_resume_file'];
 // The holds the sheet did not cause (a login, an assessment or a bot check from `J stop`, a referral): a new sheet keeps them.
 const otherHolds = (job) => (job.parked ? job.parked.reasons.filter((x) => !SHEET_HOLDS.includes(x)) : []);
@@ -35,11 +33,6 @@ export function checkJobSheet(job, live = null, profile = {}) {
     return { ok: false, problems: ['an answer on this form is worked out again: what it rests on changed'] };
   }
   const { unclear, ...r } = checkSheet(job.sheet, live);
-  if (profile.resumeThin && [...(job.sheet.fields || []), ...(job.sheet.unanswered || [])].some((f) => NEEDS_HISTORY.test(f.label))) {
-    job.sheet.passed = false;
-    park(job, [...otherHolds(job), 'needs_resume_file']);
-    return { ok: false, problems: ['the form needs work history with job titles and the resume is a LinkedIn profile: a file or the text is needed'] };
-  }
   job.sheet.passed = r.ok;
   if (r.ok) {
     job.awaitingApproval = false;
@@ -174,16 +167,12 @@ export function applyRoundDrafts(state, answers, profile, maps = {}, saw = {}, n
       res.mapped++;
     }
     const mapped = buildSheet({ job: j, questions: j.questions, profile, answers: known, drafts: j.drafts || {} });
-    // The required free text, an optional free-text field mapped to none, and a work field (the right to work, a visa, relocation), which
-    // the writer answers in the same call for this job's place: a checked draft for any of them is kept, so an optional field gets filled
-    // too.
+    // An answer is kept for each field that takes one and that no stored value fills, an optional one too. On a second read (after the note
+    // changed) an answer from the first one stays.
     const filled = new Set(mapped.fields.map((f) => f.id));
-    const optional = j.questions.filter((q) => !q.required && !filled.has(q.id) && !isFile(q) && (sourceOf(j, q) || {}).source === 'none' && mapNoneNeedsAnswer(q));
-    const work = j.questions.filter((q) => isWork(j, q));
-    // On a second read (the pay alone, after the note changed) an answer from the first one stays.
     const asked = new Set([...before.unmapped, ...writableFields(before)].map((u) => u.id));
-    const want = new Set([...writableFields(mapped), ...[...optional, ...work].filter((q) => asked.has(q.id) || !Object.hasOwn(j.drafts || {}, q.id))].map((u) => u.id));
-    const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), j.questions.filter((q) => want.has(q.id)), profile);
+    const want = j.questions.filter((q) => takesAnswer(j, q) && !filled.has(q.id) && (asked.has(q.id) || !Object.hasOwn(j.drafts || {}, q.id)));
+    const r = parseWritingResult(JSON.stringify((answers || {})[key] || {}), want, profile);
     const accepted = Object.keys(r.drafts).length;
     res.acceptedAnswers += accepted;
     if (accepted) res.applications++;

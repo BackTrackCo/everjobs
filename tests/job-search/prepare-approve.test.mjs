@@ -146,8 +146,9 @@ test('attended: an answer to a field the writer left blank is on the next approv
 });
 
 test('in an auto mode nobody is asked: a missing fact holds the job as needs_facts', async () => {
+  const profile = reset([], { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new' });
   const j = planned(5, { questions: [...plain, student], fit: 95 });
-  const profile = reset([j], { facts: { first_name: 'Ada', email: 'ada@example.test' }, eeoText: 'Decline every voluntary demographic question (test placeholder).', applyMode: 'auto_no_new' });
+  store.updateState((s) => { s.jobs[j.key] = j; });
   await prep.prepareInCode({ fetch: null, profile });
   const held = store.loadState().jobs[j.key];
   assert.deepEqual(held.parked.reasons, ['needs_facts']);

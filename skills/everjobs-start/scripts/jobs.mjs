@@ -18,7 +18,7 @@ import { applyRoundDrafts, checkJobSheet, keptDrafts, prepareInCode, rereadForms
 import { logRun } from './lib/runlog.mjs';
 import * as em from './lib/email.mjs';
 import * as rs from './lib/resume.mjs';
-import { buildRoundRequest, formFormats, mapNoneNeedsAnswer, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
+import { buildRoundRequest, formFormats, parseRoundResult, posting, roundLimitCents, splitRound } from './lib/writing.mjs';
 import { webPlan } from './lib/websearch.mjs';
 import { watcherStatus } from './lib/lease.mjs';
 import { runWatcher } from './lib/watcher.mjs';
@@ -51,7 +51,7 @@ import { ingest, joinLeads, leadKey } from './lib/ingest.mjs';
 import { addAndStore, boardsOf, persistBox, runBoxSweep } from './lib/boardsearch.mjs';
 import { candidateEvents, clearEventPages, confirmedEvents, dedupeEvents, eventsDue, eventsRouteDue, filterEvents, matchTargets, pendingEventPages, planTargets, runEvents, saveEvents, windowDays } from './lib/events.mjs';
 import { MESSAGE_MAX, bestJobAt, delayDays, followUpQuestion, mayBeRecordOf, messageOf, referralEntry, referralKey, referralListAnswered, referralListOf, referralNote, referralWaiting } from './lib/referral.mjs';
-import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable, workingNow } from './lib/facts.mjs';
+import { CARD_PAGES, applyFactAnswer, cardsOf, collectFacts, factPages, factValueOf, mergeFacts, openToGroup, referralPages, splitByOptions, splitShowable } from './lib/facts.mjs';
 import { changeProfile, eeoTextOf, oldFieldError, oldFields, placesOf, readProfile, saveProfile } from './lib/profile.mjs';
 import { AUTO_ALLOW, AUTO_DEFAULT, MODES, allows } from './lib/modes.mjs';
 import { routeContacts, routeEvents, routePage, routeRead, routeWarmPaths } from './lib/routed.mjs';
@@ -274,9 +274,8 @@ function roundGaps(st, r, work) {
     const mp = byId(r.map[x.key], asked);
     for (const q of x.map) if (!Object.hasOwn(mp, q.id)) gaps.push(`${name(x.key)}: "${q.label}" is not mapped`);
     for (const q of x.map) if (q.required && (mp[q.id] === WANTED_PAY || ((mp[q.id] || {}).source === WANTED_PAY && mp[q.id].pay === undefined))) gaps.push(`${name(x.key)}: "${q.label}" is required, so wanted_pay needs its "pay"`);
-    // a field mapped to `none` that the prompt asked to write as free text, or to `work`, needs its answer (null says it cannot answer); a
-    // dropdown left for the person needs none
-    for (const q of x.map) if (((mp[q.id] === 'none' && q.needsAnswer) || mp[q.id] === 'work') && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
+    // null says that the writer cannot answer
+    for (const q of x.map) if (['none', 'work'].includes(mp[q.id]) && q.required && !Object.hasOwn(ans, q.id)) gaps.push(`${name(x.key)}: no answer for "${q.label}"`);
   }
   for (const url of work.leads) if (!r.leads[url]) gaps.push(`no intro for the lead ${url}`);
   for (const x of work.intros) for (const n of x.names) if (!(r.intros[x.key] && r.intros[x.key][n])) gaps.push(`${name(x.key)}: no intro for ${n}`);
@@ -287,7 +286,7 @@ function roundGaps(st, r, work) {
 // prompt showed it (sheet.mjs mapContext).
 function partRecord(w) {
   return {
-    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.mapContext, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false, needsAnswer: mapNoneNeedsAnswer(q) })) })),
+    sheets: w.sheets.map((x) => ({ key: x.job.key, saw: x.mapContext, fields: x.fields.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })), map: x.map.map((q) => ({ id: q.id, label: q.label, required: q.required !== false })) })),
     leads: w.leads.map((l) => l.url),
     intros: w.intros.map((x) => ({ key: x.job.key, names: x.contacts.map((c) => c.name) })),
   };
@@ -390,8 +389,8 @@ function releaseStage(key) {
 }
 
 const PAY_IN_NOTE = 'the pay the person wants lives in the note, in their words: J prefs set --wants <changed|same> --file <file>. A pay for one job only: J answer add --key <job> --label <the question> --value V';
-// What they say about the right to work, a visa or relocation is kept once, as the words the main model writes. The writer answers every form from it.
-const workInWords = () => ({ recorded: 0, work_status: (readProfile().facts || {}).work_status || null, next: 'nothing is saved yet. work_status holds what the person says about the right to work, a visa or relocation. Save it again whole, with what they just said and the place that is about: J fact set work_status "<their words>"' });
+// What they say about where they can and will work is kept once, as the words the main model writes. The writer answers every form from it.
+const workInWords = () => ({ recorded: 0, work_status: (readProfile().facts || {}).work_status || null, next: 'nothing is saved yet. work_status holds what the person says about where they can and will work. Save it again whole, with what they just said and the place that is about: J fact set work_status "<their words>"' });
 const READ_NEXT = 'the writer reads these forms again. First hand in every writer part that is still out, since a new prompt orders its forms again. Then run J write-prompt --round and follow its next';
 const NO_PAY = `a form needs the pay they want, and the note gives none, or only a minimum, or no clear currency. When only the currency is missing, put its code beside their words in the note (J prefs set --wants same --file <file>). Else the person answers once (J ask facts), and with nobody there the form waits`;
 const YES_NEXT = 'these jobs have the person\'s yes and have not gone out. Take back each one their new words rule out: J approve <key> --withdraw --skip "<reason>". Ask only when it is unclear';
@@ -1641,6 +1640,7 @@ const commands = {
       noteWriter(s, wf, { answers: Object.values(r.drafts || {}).filter((v) => typeof v === 'string' && v.trim()).length, applications: 1 });
       const job = s.jobs[key];
       job.drafts = keptDrafts(job.drafts, r);
+      refreshSheets(s, profile, [key], { always: true }); // the form shows the new text as ours
     });
     return out({ ...r, ok: true });
   },
@@ -2331,7 +2331,7 @@ const commands = {
           next: `group the questions that ask the same thing, by meaning: [id, companies] for each open question. Run J facts merge --json \'[{"label":"<one question for all of them>","ids":["<id>","<id>"]}]\' (a file path works too; [] when none ask the same thing), then J ask ${kind} again (the same call). A question that differs in meaning stays out of every group.`,
         });
       }
-      const answers = factPages(collectFacts(st), { working: workingNow(givenResumeText(profile), profile.facts || {}) });
+      const answers = factPages(collectFacts(st));
       const ready = kind === 'after-pick' ? gettingReady(st, profile, overlay) : [];
       const companies = [...new Set(ready.map((j) => j.company).filter(Boolean))];
       const referrals = kind === 'after-pick' && !referralListAnswered(profile) && companies.length ? referralPages(companies, { sends: !['fill_only', 'open_only'].includes(profile.applyMode) }) : [];
@@ -3018,7 +3018,7 @@ const commands = {
     // The file a form takes: a copy in the uploads folder (a link's PDF is saved there directly); the original is not touched.
     const upload = r.resumeUploadPath || (r.source === 'file' && r.resumePath ? copyToUploads(r.resumePath) : null);
     const next = saveProfile((cur) => {
-      const p = { ...cur, resumeSource: r.source, resumeText: r.resumeText !== undefined ? r.resumeText : r.keepFile ? cur.resumeText : undefined, resumeNeedsText: Boolean(r.needsText), resumeThin: r.thin === true };
+      const p = { ...cur, resumeSource: r.source, resumeText: r.resumeText !== undefined ? r.resumeText : r.keepFile ? cur.resumeText : undefined, resumeNeedsText: Boolean(r.needsText) };
       // The person's own titles and dates, when the profile read gave them: the warm-path overlap check uses them.
       const from = { resumeHistory: r.history && r.history.length ? r.history : null, resumePath: r.resumePath, resumeUploadPath: upload, resumeUrl: r.url };
       for (const [k, v] of Object.entries(from)) { if (v) p[k] = v; else if (!r.keepFile) delete p[k]; }
@@ -3029,7 +3029,7 @@ const commands = {
       const keys = Object.values(s.jobs).filter((j) => !j.resumeFile && asksForResumeText(j)).map((j) => j.key);
       if (keys.length) refreshSheets(s, readProfile(), keys, { always: true });
     });
-    return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : next.resumeThin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that needs more asks for a file or the text' : 'read the name, the role and the role words from the resume, then go on with references/setup.md step 3' });
+    return out({ read: true, ...(r.roleHint ? { roleHint: r.roleHint } : {}), source: next.resumeSource, saved: r.resumeTextFile || r.resumePath || null, needsText: next.resumeNeedsText, next: next.resumeNeedsText ? 'read the file with your file reader, then save its text: J resume set --text' : r.roleHint ? 'the profile has job titles: take the role and role words from roleHint (the current position first), save them with J profile set (search.sources: linkedin), and confirm the role with a choice question, your guess first (J ask resume)' : r.thin ? 'a LinkedIn profile has employers but no job titles: confirm the target role with a choice question, your guess first (J ask resume --json {header,question,guess,next,source:"LinkedIn"}); a form that takes a resume file asks for one' : 'read the name, the role and the role words from the resume, then go on with references/setup.md step 3' });
   },
 
   // The person's answer to `J ask old-copy`: yes prints the removal commands, no is remembered for 7 days. Refused in an unattended run.

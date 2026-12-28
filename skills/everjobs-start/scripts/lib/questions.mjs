@@ -189,12 +189,12 @@ export function planSay({ profile = {}, overlay = { rules: [] }, pick = null, te
   return first ? `${line}\n\n${SEARCHING_LINE}${reminder ? ` ${reminder}` : ''}` : line;
 }
 // After the person picks Send automatically (in setup or as a later change): one short card. Its default answer ticks the legal checkboxes and
-// holds new answers; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
+// holds texts the writer wrote; the other two picks change one each and go together. `also` is the `J start record --also` value for each answer.
 export function autoQuestion() {
   return {
     questions: [q('On my own', `By default, I tick the legal checkboxes on forms for you. ${permits(AUTO_DEFAULT).rest} Want to change that?`, [
-      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes. Other new answers wait.' },
-      { label: 'Also send my answers', description: 'No yes for new answers.' },
+      { label: 'Keep that (Recommended)', description: 'I tick the legal checkboxes. Texts I write wait.' },
+      { label: 'Also send my answers', description: 'No yes for texts I write.' },
       { label: 'Ask me about terms too', description: 'Legal checkboxes wait for your approval.' },
     ], true)],
     also: { 'Keep that': 'terms', 'Also send my answers': 'terms,answers', 'Ask me about terms too': 'none', 'Also send my answers + Ask me about terms too': 'answers' },
@@ -461,11 +461,11 @@ export function appliedQuestion(job) {
 }
 
 // The approval card: one page for each application ready for the person's yes, at most 4 in a card (the tool's limit), answered in any
-// order. A page shows only what goes out in the person's name: the work status, start date and pay answers the form asks, each box the
-// same yes ticks, and every new answer the writer drafted, marked "I wrote this, check it", because answers that sound written by AI can
-// get an application turned down. A work answer the writer took from their words is marked too. The yes counts only for the sheet
-// shown (its hash, as `J approve` checks).
-const KINDS = { work: 'Work status', start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
+// order. A page shows only what goes out in the person's name: the answers the writer took from what they said, the start date and pay the form
+// asks, each box the same yes ticks, and every new text the writer drafted, marked "I wrote this, check it", because answers that sound
+// written by AI can get an application turned down. The yes counts only for the sheet shown (its hash, as `J approve` checks).
+const SAID = 'From what you told me';
+const KINDS = { work: SAID, start_date: 'Start date', notice_period: 'Start date', [WANTED_PAY]: 'Pay', [OTHER_PAY]: 'Pay' };
 export const SEND_IT = 'Send it';
 const PAGE_OPTIONS = [
   { label: SEND_IT, description: 'I send it as shown, on the company\'s own site.' },
@@ -476,17 +476,17 @@ const oneLine = (v) => String(v).replace(/\s+/g, ' ').trim();
 export function approvalLines(job) {
   const fields = (job.sheet && job.sheet.fields) || [];
   const sourceIs = (f) => (sourceOf(job, { id: f.id, label: f.label }) || {}).source;
-  const kindOf = (f) => (f.src === 'work' ? null : KINDS[sourceIs(f)] || null);
+  const kindOf = (f) => (f.src === 'said' ? SAID : KINDS[sourceIs(f)] || null);
   const said = [];
-  for (const kind of ['Work status', 'Start date', 'Pay']) {
-    // a form can ask more than one question about work or about pay, so an answer that is not the pay they ask for names its question
+  for (const kind of [SAID, 'Start date', 'Pay']) {
+    // a form can ask more than one such question, or more than one about pay, so an answer that is not the pay they ask for names its question
     for (const f of fields.filter((x) => kindOf(x) === kind)) {
-      said.push(kind === 'Work status' || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
+      said.push(kind === SAID || sourceIs(f) === OTHER_PAY ? `${kind}, "${oneLine(askedAs(f))}": ${oneLine(f.value)}` : `${kind}: ${oneLine(f.value)}${f.from ? ` (${f.from})` : ''}`);
     }
   }
   // a box is ticked; a list gets one of its own answers, named, so a decline ("No") never reads as a tick
   for (const f of fields.filter((x) => x.tag === 'ack')) said.push(f.value === 'checked' ? `Your yes also ticks: ${oneLine(askedAs(f))}` : `Your yes also answers "${oneLine(f.value)}" to: ${oneLine(askedAs(f))}`);
-  const wrote = fields.filter((f) => (f.tag === 'new_writing' || f.src === 'work') && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
+  const wrote = fields.filter((f) => f.tag === 'new_writing' && !kindOf(f)).map((f) => `${oneLine(askedAs(f))} "${oneLine(f.value)}"`);
   return { said, wrote };
 }
 // The reader's reason, for a job it did not answer `send` for.
@@ -510,21 +510,21 @@ const pageRecord = (key) => ({ [SEND_IT]: `J approve ${key}`, 'Change something'
 const AFTER_CARD = 'Only their answer to this card counts: a yes from before it ("send them all") covers no form they had not seen.';
 const PAGE_NEXT = 'say `say` if printed, then ask this card with the question tool as printed. ' + AFTER_CARD + ' Record each page\'s answer as `record` says: every "Send it" of the card in one J approve call with those keys. Say the state line J approve prints as given.';
 // More than 4 ready: one page lists them all and shows what the pages would, so the yes to all is a yes to what it shows. An answer every
-// one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with answers the writer
-// drafted come first, marked, and the rest are counted as using only answers the person okayed.
+// one gives is said once; each job's line starts with the company and the role, then only what differs; the ones with text the writer
+// drafted come first, marked, and the rest are counted as using only what the person said.
 function listPage(jobs, chromeOff) {
   const n = jobs.length;
   const all = jobs.map((j) => ({ j, ...approvalLines(j) }));
   const shared = all[0].said.filter((l) => all.every((x) => x.said.includes(l)));
   const entry = ({ j, said, wrote }) => [`- ${j.company} · ${j.title}`, ...reasonOf(j).map((l) => `  ${l}`), ...said.filter((l) => !shared.includes(l)).map((l) => `  ${l}`), ...(wrote.length ? ['  I wrote this, check it:', ...wrote.map((l) => `  ${l}`)] : [])];
   const written = all.filter((x) => x.wrote.length);
-  const okayed = all.filter((x) => !written.includes(x));
-  const okayedLine = okayed.length === n ? `All ${n} use only answers you've okayed:` : okayed.length === 1 ? 'One uses only answers you\'ve okayed:' : `${okayed.length} use only answers you've okayed:`;
+  const theirs = all.filter((x) => !written.includes(x));
+  const theirsLine = `${theirs.length === n ? `All ${n} use` : theirs.length === 1 ? 'One uses' : `${theirs.length} use`} only what you told me:`;
   const text = [
     `${n} applications are ready.`,
     ...(shared.length ? ['', `In all ${n}:`, ...shared] : []),
     ...(written.length ? ['', ...written.flatMap(entry)] : []),
-    ...(okayed.length ? ['', okayedLine, ...okayed.flatMap(entry)] : []),
+    ...(theirs.length ? ['', theirsLine, ...theirs.flatMap(entry)] : []),
     '',
     `Send all ${n}?`,
   ].join('\n');

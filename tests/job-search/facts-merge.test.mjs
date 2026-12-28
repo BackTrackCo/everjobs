@@ -97,7 +97,7 @@ test('more than 4 pages give a second card right after the first, and many jobs 
   assert.ok(r.json.cards[0].questions[0].question.length <= 300);
 });
 
-test('a typed question offers the likely answers first: working now puts two weeks first, else right away', () => {
+test('a typed question offers likely answers, one page for each question over all jobs, and the pick is saved', () => {
   reset();
   prepared(20, 'Acme Placeholder', [q('Earliest start date'), q('Notice period')]);
   prepared(21, 'Beta Placeholder', [q('When can you start?'), q('Notice period')]);
@@ -105,18 +105,14 @@ test('a typed question offers the likely answers first: working now puts two wee
   assert.equal(r.json.count, 2, 'one page each, merged across the jobs');
   const start = pagesOf(r).find((x) => x.header === 'Start date');
   assert.match(start.question, /^When can you start\? Acme Placeholder and Beta Placeholder ask\.$/);
-  assert.equal(start.options[0].label, 'Right away', 'nothing says they work now');
+  assert.equal(start.options[0].label, 'Right away');
   assert.equal(pagesOf(r).find((x) => x.header === 'Notice').options[0].label, 'None');
   reset({ facts: { first_name: 'Pat', last_name: 'Example', email: 'pat@example.test', current_company: 'Placeholder Corp' } });
   prepared(22, 'Acme Placeholder', [q('Earliest start date')]);
-  const working = J('ask', 'facts');
-  assert.equal(pagesOf(working)[0].options[0].label, 'In 2 weeks', 'working now: notice first');
+  J('ask', 'facts');
   const done = J('facts', 'answer', 'fact:start_date', 'In 2 weeks');
   assert.deepEqual(done.json.jobs.map((x) => x.missing), [0]);
   assert.equal(profileNow().facts.start_date, 'In 2 weeks', 'saved and used again');
-  reset({ resumeText: 'Engineer, Acme Placeholder, 2022 - Present. Engineer, Beta Placeholder, 2019 - 2022.' });
-  prepared(25, 'Acme Placeholder', [q('Earliest start date')]);
-  assert.equal(pagesOf(J('ask', 'facts'))[0].options[0].label, 'In 2 weeks', 'a role on the resume that runs to the present');
 });
 
 // ---- an answer given for one job never fills another job's form ---------------------------------------------------------------

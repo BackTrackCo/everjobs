@@ -104,9 +104,9 @@ function sourceWords(f) {
   if (f.tag === 'answer') return f.how === 'approved' ? 'written for this job, with your yes' : 'your answer';
   if (f.tag === 'record') return f.src === 'referral' ? 'your referral' : 'where I found the job';
   if (f.tag === 'ack') return ACK_FROM[f.src] || 'your yes';
-  return f.src === 'referral' ? 'your referral' : f.src === 'resume' ? 'your resume' : 'your profile';
+  return f.src === 'referral' ? 'your referral' : f.src === 'resume' ? 'your resume' : f.src === 'said' ? 'what you told me' : 'your profile';
 }
-const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || ['wanted_pay', 'work'].includes(f.src);
+const chosen = (f) => f.tag === 'new_writing' || f.tag === 'record' || f.how === 'approved' || ['wanted_pay', 'said'].includes(f.src);
 
 function record(job, { by, at, outcome }) {
   const { step, file = null, form = [] } = job.inFlight;

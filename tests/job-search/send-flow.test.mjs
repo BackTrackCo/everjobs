@@ -49,7 +49,8 @@ const laterOf = () => { const m = J('report').stdout.match(/^later \(for you, no
 test('the approval page shows what goes out in the person\'s name, and its yes counts only for the form shown', () => {
   const fields = [
     { label: 'Email', value: 'a@b.test', tag: 'fact', required: true },
-    { label: 'Work authorization', value: 'Canadian, needs TN for the US', tag: 'new_writing', required: true },
+    { label: 'Work authorization', value: 'Canadian, needs TN for the US', tag: 'fact', src: 'said', required: true },
+    { label: 'Pick one', value: 'Evenings', tag: 'fact', src: 'said', required: true },
     { label: 'When can you start?', value: 'In 2 weeks', tag: 'answer', required: true },
     { label: 'Expected salary in euros', value: '90000', tag: 'answer', required: true },
     { label: 'Why us?', value: 'Your inference work is the next step for me.', tag: 'new_writing', required: true },
@@ -59,10 +60,11 @@ test('the approval page shows what goes out in the person\'s name, and its yes c
   const card = J('ask', 'approve').json;
   assert.equal(card.questions.length, 1);
   const page = card.questions[0].question;
-  assert.match(page, /Work status, "Work authorization": Canadian, needs TN for the US/);
+  assert.match(page, /From what you told me, "Work authorization": Canadian, needs TN for the US/);
+  assert.match(page, /From what you told me, "Pick one": Evenings/, 'also an answer that no topic names');
   assert.match(page, /Start date: In 2 weeks/);
   assert.match(page, /Pay: 90000/);
-  assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'the writer\'s answer is marked; the work answer shows as the work status');
+  assert.match(page, /I wrote this, check it:\nWhy us\? "Your inference work is the next step for me\."/, 'only the text the writer wrote is marked as ours');
   assert.doesNotMatch(page, /a@b\.test/, 'a fact from the profile is not what the page asks about');
   // "Change something": the answer changes (the sheet is built again), the old page no longer counts, and the page is shown again
   store.updateState((s) => { s.jobs[a.key].sheet = { ...s.jobs[a.key].sheet, hash: 'h1b', fields: s.jobs[a.key].sheet.fields.map((f) => (f.label === 'Why us?' ? { ...f, value: 'I like fast models.' } : f)) }; });
@@ -89,19 +91,19 @@ test('with more than 4 ready, the one page shows what goes out: shared answers o
     ready(1, { fit: 99, sheet: sheet(1, [start('In 2 weeks')]) }),
     ready(2, { fit: 98, sheet: sheet(2, [start('Right away')]) }),
     ready(3, { fit: 97, sheet: sheet(3, [start('In 2 weeks')]) }),
-    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks'), { label: 'Need a visa?', value: 'No', tag: 'fact', src: 'work', required: true }]) }),
+    ready(4, { fit: 96, sheet: sheet(4, [start('In 2 weeks'), { label: 'Visa?', value: 'No', tag: 'fact', src: 'said', required: true }]) }),
     ready(5, { fit: 91, sheet: sheet(5, [start('In 2 weeks'), { label: 'Why us?', value: 'Your inference work.', tag: 'new_writing', required: true }]) }),
   ];
   reset(jobs);
   const card = J('ask', 'approve').json;
   assert.deepEqual(qs.validateAsk(card), []);
   const text = card.questions[0].question;
-  assert.equal(text.split('Work status, "Work authorization": EU citizen').length, 2, 'an answer every one gives is said once');
+  assert.equal(text.split('From what you told me, "Work authorization": EU citizen').length, 2, 'an answer every one gives is said once');
   assert.ok(text.indexOf('Co5 · Software Engineer') < text.indexOf('Co1 · Software Engineer'), 'the one with an answer it wrote comes first');
   assert.match(text, /Co5 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Why us\? "Your inference work\."/);
   assert.match(text, /Co2 · Software Engineer\n.*Start date: Right away/, 'an answer that differs is on its own job\'s line');
-  assert.match(text, /Co4 · Software Engineer\n( {2}.*\n)* {2}I wrote this, check it:\n {2}Need a visa\? "No"/, 'a visa answer the writer worked out was never okayed');
-  assert.match(text, /\n3 use only answers you've okayed:/);
+  assert.match(text, /\n4 use only what you told me:/);
+  assert.match(text, /Co4 · Software Engineer\n.*From what you told me, "Visa\?": No/, 'an answer worked out from their words shows on its own job\'s line');
   const yes = card.questions[0].options[0].label;
   assert.equal(yes, 'Send all 5');
   assert.equal(card.record[yes], 'J approve --all');

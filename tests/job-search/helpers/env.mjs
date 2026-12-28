@@ -66,7 +66,7 @@ export const TEST_SOURCES = {
   'Referred by': 'referral', 'How did you hear about this role?': 'heard_about', 'How did you hear about this job?': 'heard_about',
   'Why us?': 'none', 'Why do you want to work here?': 'none', 'Tell us': 'none', 'Anything else?': 'none', 'Pick one': 'none', 'Status?': 'none',
   'Current company': 'current_company', 'Current employer': 'current_company', School: 'school', 'Earliest start date': 'start_date', 'Notice period': 'notice_period',
-  'Export control?': 'none', 'Work history with job titles': 'none', 'Previous employers and job titles': 'none', 'Favourite colour': 'none',
+  'Export control?': 'none', 'Favourite colour': 'none',
 };
 const normLabel = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const fieldMapOf = (sources = TEST_SOURCES) => Object.fromEntries(Object.entries(sources).map(([k, v]) => [normLabel(k), typeof v === 'string' ? { source: v } : v]));
@@ -80,8 +80,8 @@ const byLabel = (map) => Object.fromEntries(Object.entries(map || {}).map(([l, v
 export const formOf = ({ questions, drafts, ...rest }) => ({ ...rest, questions: (questions || []).map((f) => ({ ...f, id: normLabel(f.label) })), drafts: byLabel(drafts) });
 
 export const byLabelSheet = (lib) => ({ ...lib, buildSheet: (o) => lib.buildSheet(formOf({ ...o, job: readNow(o.job, o.profile) })) });
-// The writer read the job's work questions from what the profile says now.
-const readNow = (job, profile) => ({ ...job, fieldMap: Object.fromEntries(Object.entries(job.fieldMap || {}).map(([id, m]) => [id, m.source === 'work' ? { ...m, by: mapContext(job, profile).work } : m])) });
+// The writer read the job's form from what the profile says now.
+const readNow = (job, profile) => ({ ...job, fieldMap: Object.fromEntries(Object.entries(job.fieldMap || {}).map(([id, m]) => { const by = m.source !== 'wanted_pay' && mapContext(job, profile)[m.source]; return [id, by ? { ...m, by } : m]; })) });
 
 // The profile saved in this test's state folder: a job the test ranks carries the wants version a review of it would name.
 function savedProfile() {

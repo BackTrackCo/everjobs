@@ -612,21 +612,18 @@ async function roundWorkOf() {
   return { sheets, leads: [], intros: [] };
 }
 
-test('a required dropdown mapped to none needs no answer; a required free-text field mapped to none still does (one function for the prompt and the check)', async () => {
-  const dropdown = { label: 'Which office would you prefer?', required: true, type: 'select', options: ['Berlin', 'London'] };
-  const j = await fresh('ready', ['writing']);
-  assert.equal(writing.mapNoneNeedsAnswer(dropdown), false);
-  assert.equal(writing.mapNoneNeedsAnswer(text('Why this team?', { type: 'textarea' })), true);
-  const k = await round(7, { questions: [text('First name'), dropdown, text('Why this team?', { type: 'textarea', maxLength: 300 })] });
+test('a required dropdown mapped to none needs an answer too: the round is incomplete without one, and null leaves it to the person', async () => {
+  const dropdown = { id: 'office', label: 'Which office would you prefer?', required: true, type: 'select', options: ['Berlin', 'London'] };
+  const j = await round(7, { questions: [text('First name'), dropdown] });
   const prompt = J('write-prompt', '--round').json;
-  const body = JSON.stringify(prompt.parts ? prompt.parts : prompt);
-  const full = prompt.parts && prompt.parts[0].prompt ? prompt.parts[0].prompt : prompt.prompt;
-  assert.match(full, /Which office would you prefer\?/);
+  assert.match(prompt.parts && prompt.parts[0].prompt ? prompt.parts[0].prompt : prompt.prompt, /"options":\["Berlin","London"\]/);
   const file = path.join(home, 'map-only.json');
-  fs.writeFileSync(file, JSON.stringify({ map: { [k.key]: { 'Which office would you prefer?': 'none', 'Why this team?': 'none' }, [j.key]: { 'Why this team?': 'none' } }, answers: { [k.key]: { 'Why this team?': 'I like compilers.' }, [j.key]: { 'Why this team?': 'I like compilers.' } } }));
-  const r = J('write-result', '--round', '--result', file, ...partId(home), '--writer', 'neon', '--spent', '244059');
-  assert.equal(r.code, 0, r.stdout);
-  assert.ok(body.length > 0);
+  const send = (answers) => { fs.writeFileSync(file, JSON.stringify({ map: { [j.key]: { office: 'none' } }, answers: { [j.key]: answers } })); return J('write-result', '--round', '--result', file, ...partId(home), '--writer', 'neon', '--spent', '244059'); };
+  const gap = send({});
+  assert.notEqual(gap.code, 0);
+  assert.match(gap.stdout, /no answer for \\"Which office would you prefer\?\\"/);
+  assert.equal(send({ office: null }).code, 0);
+  assert.deepEqual(store.loadState().jobs[j.key].sheet.unanswered.map((u) => u.label), ['Which office would you prefer?']);
 });
 
 // ---- review round 4: issued parts keep their id and their work across a refresh and a replay ----------------------------------------------

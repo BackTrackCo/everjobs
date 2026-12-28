@@ -46,6 +46,23 @@ test('a mapped fact key fills the exact stored value; a key the profile lacks, o
   assert.deepEqual(sh.unanswered.map((u) => [u.label, u.factKey || null, Boolean(u.ask)]), [['Notice period', 'notice_period', false], ['Do you live in Toronto?', null, true]]);
 });
 
+test('the writer answers from what the person said what no stored value fills; a text it wrote for no fact stays new writing', () => {
+  const pick = (label, options) => ({ label, required: true, type: 'multi_value_single_select', options });
+  const qs = [pick('Years of Python', ['0-2 years', '3+ years']), pick('Notice period', ['None', '2 weeks']), pick('Current location', ['Canada', 'US']), text('School'), text('Why us?'), text('Current company')];
+  const map = { 'years of python': 'none', 'notice period': 'notice_period', 'current location': 'location', school: 'school', 'why us': 'none', 'current company': 'current_company' };
+  const job = mkJob({ status: 'shortlisted', mappedAt: '2026-11-30T00:00:00Z', fieldMap: Object.fromEntries(Object.entries(map).map(([k, source]) => [k, { source }])) });
+  const drafts = { 'Years of Python': '3+ Years', 'Notice period': 'In a month', 'Current location': 'Canada', School: 'Another University', 'Why us?': 'I like compilers.', 'Current company': 'Placeholder Corp' };
+  const sh = sheet.buildSheet({ job, questions: qs, profile, drafts });
+  assert.deepEqual(sh.fields.map((f) => [f.label, f.value, f.tag, f.src]), [
+    ['Years of Python', '3+ years', 'fact', 'said'],
+    ['Current location', 'Canada', 'fact', 'said'], // "Toronto" is saved, and the form has no such option
+    ['School', 'Example University', 'fact', undefined], // the saved fact comes first
+    ['Why us?', 'I like compilers.', 'new_writing', undefined],
+    ['Current company', 'Placeholder Corp', 'fact', 'said'],
+  ]);
+  assert.deepEqual(sh.unanswered.map((u) => u.label), ['Notice period'], 'an answer that is none of the form\'s options is asked');
+});
+
 test('the writer\'s map is checked in code: an unknown key, or an option the form does not offer, is no mapping; sensitive stops the job', () => {
   const qs = [text('Hometown'), { label: 'Source', required: true, type: 'multi_value_single_select', options: ['Web', 'Friend'] }, text('Mother\'s maiden name')];
   const ctx = sheet.mapContext(mkJob(), profile);

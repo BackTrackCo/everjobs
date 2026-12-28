@@ -11,7 +11,7 @@ import { loadState, normLabel, stateFile, updateState } from './store.mjs';
 import { addRule, isOldRule, loadOverlay, removeRule } from './overlay.mjs';
 import { guardOf, isResolved } from './guards.mjs';
 import { missingFromResume, takeResumeFacts } from './personal.mjs';
-import { answersFile, loadAnswers } from './answers.mjs';
+import { loadAnswers } from './answers.mjs';
 import { unclearLabels, withIds } from './fields.mjs';
 import { markUnknown } from './sends.mjs';
 import { questionsUrl, siteLinksOf } from './platforms.mjs';
@@ -138,9 +138,6 @@ function rebuildForm(s, j, profile, answers) {
   if (j.status !== 'shortlisted' || j.sheet.readAgain) checkJobSheet(j, null, profile);
   if (said(j.sheet) !== filled) j.fillReady = null;
 }
-
-const WORK_Q = /\b(visa|sponsor|work permit|authori[sz]ed to work|right to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|relocat|citizen|clearance)/i;
-const reusedWork = (store) => ((store && store.entries) || []).filter((e) => e && !e.perJob && WORK_Q.test(String(e.q || '')));
 
 export const ITEMS = [
   {
@@ -294,19 +291,6 @@ export const ITEMS = [
         return yeses;
       });
       return n ? `I built the forms that wait to go out again, with a stricter last check. ${n === 1 ? 'One you had said yes to needs' : `${n} you had said yes to need`} your yes again.` : null;
-    },
-  },
-  {
-    // Before update note 1 a saved answer about the right to work, a visa or sponsorship was reused for every job. Now each job's own answer
-    // holds for that job only, so a reused entry is removed and the next sheet asks again, with the job's place.
-    id: 'reused_work_answers', kind: 'code',
-    needed: () => reusedWork(readJson(answersFile(), { entries: [] })).length > 0,
-    run: () => {
-      const store = readJson(answersFile(), { entries: [] });
-      const bad = new Set(reusedWork(store));
-      if (!bad.size) return null;
-      writeJsonAtomic(answersFile(), { ...store, entries: store.entries.filter((e) => !bad.has(e)) });
-      return `I removed ${bad.size} saved ${bad.size === 1 ? 'answer' : 'answers'} about the right to work or a visa that were reused across jobs; each job gets its own answer now.`;
     },
   },
   {

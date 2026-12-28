@@ -111,7 +111,7 @@ test('a missing form fact holds only its job as needs_facts, names what is missi
   runJobs(home, ['fact', 'set', 'work_status', 'I can work in the US.']);
   const right = held.questions.at(-1).id;
   runJobs(home, ['write-prompt', '--round']);
-  fs.writeFileSync(path.join(home, 'round.json'), JSON.stringify({ map: { [j.key]: { [right]: 'work' } }, answers: { [j.key]: { [right]: 'Yes' } } }));
+  fs.writeFileSync(path.join(home, 'round.json'), JSON.stringify({ map: { [j.key]: { [right]: 'work', phone: 'phone' } }, answers: { [j.key]: { [right]: 'Yes', phone: null } } }));
   assert.equal(runJobs(home, ['write-result', '--round', '--result', path.join(home, 'round.json'), ...partId(home)]).code, 0);
   assert.equal(runJobs(home, ['fact', 'set', 'phone', '(416) 555-0123']).json.resumed, 1);
   assert.equal(store.loadState().jobs[j.key].parked, null);

@@ -225,19 +225,6 @@ test('old rules are an agent item, not a notice in the report', () => {
   assert.doesNotMatch(rep.stdout, /Old rules/);
 });
 
-test('saved work answers reused across jobs are removed by code', () => {
-  reset();
-  writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera' } });
-  fs.writeFileSync(path.join(dir, 'answers.json'), JSON.stringify({ entries: [
-    { q: 'are you legally authorized to work in the united states', answer: 'Yes', how: 'typed', type: 'input_text' },
-    { q: 'are you legally authorized to work in the united states', answer: 'No', how: 'approved', type: 'input_text', perJob: true, source: 'k1' },
-    { q: 'favourite colour', answer: 'Blue', how: 'typed', type: 'input_text' },
-  ] }));
-  J('start', 'status');
-  const kept = JSON.parse(fs.readFileSync(path.join(dir, 'answers.json'), 'utf8')).entries;
-  assert.deepEqual(kept.map((e) => e.answer).sort(), ['Blue', 'No']);
-});
-
 test('an install from before answers were kept per job: the main session is told the saved pay was typed on one form, and a ready form filled from another job is built again', () => {
   reset();
   writeProfile({ facts: { first_name: 'Ana', last_name: 'Rivera', salary_expectation: '90000' } });
