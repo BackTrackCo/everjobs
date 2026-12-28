@@ -178,21 +178,51 @@ test('T6 a closed stop gets no page helper, and an http link is not handed to a 
   const r = h.must('next');
   assert.deepEqual([r.jobs, r.waiting['its link is not https']], [[], 1]);
 });
-test('L1 a job that brings nothing gives its place to the next job of the company', () => {
+const later = (h) => h.change((s) => { for (const j of Object.values(s.jobs)) if (j.given?.at) j.given.at = new Date(Date.parse(j.given.at) - 3_600_000).toISOString(); });
+test('L1 a job that brings nothing two times gives its place to the next job of the company', () => {
   const h = home();
   h.add('a', { company: 'Acme', fit: 90 });
   h.add('b', { company: 'Acme', title: 'Platform Engineer', fit: 80 });
-  const next = () => h.must('next');
-  const later = () => { h.change((s) => { for (const j of Object.values(s.jobs)) if (j.given) j.given.at = new Date(Date.parse(j.given.at) - 3_600_000).toISOString(); }); };
-  assert.deepEqual([next(), next(), next()].map((r) => r.jobs[0].key), ['a', 'a', 'a']); // looks while the helpers run count nothing
-  later();
-  assert.equal(next().jobs[0].key, 'a');
-  later();
-  const r = next();
+  for (const n of [1, 2, 3]) h.add(`other-${n}`, { fit: 70 - n });
+  const first = () => h.must('next').jobs[0].key;
+  assert.equal(first(), 'a');
+  for (const n of [1, 4, 5]) { h.form(`other-${n}`); h.add(`other-${Math.max(n, 3) + 1}`, { fit: 50 - n }); assert.equal(first(), 'a', 'looks while the helpers run count nothing'); }
+  later(h);
+  assert.deepEqual([first(), first(), first()], ['a', 'a', 'a']);
+  h.form('other-2');
+  later(h);
+  const r = h.must('next');
   assert.equal(r.jobs[0].key, 'b');
   assert.deepEqual(r.noResult.map((j) => [j.key, j.need, j.times]), [['a', 'form', 2]]);
   h.form('a');
-  assert.equal(next().jobs[0].key, 'a'); // its need changed
+  assert.equal(first(), 'a'); // its need changed
+});
+test('L1 a job that was printed and not worked on keeps its place', () => {
+  const h = home();
+  const keys = Array.from({ length: 60 }, (_, i) => `j${String(i).padStart(2, '0')}`);
+  h.must('add', h.file(keys.map((key, i) => ({ key, company: `Company ${key}`, title: 'Engineer', url: `https://acme.example.org/${key}`, desc: 'Go services.', fit: 99 - i, mark: 'fit' }))));
+  h.url = Object.fromEntries(keys.map((k) => [k, `https://acme.example.org/${k}`]));
+  const day = () => { later(h); return h.must('next').jobs.map((j) => j.key); };
+  for (let n = 0; n < 4; n++) assert.deepEqual(day(), keys.slice(0, 30), `day ${n}, only looked at`);
+  // five a day: the third never comes to a result, and the person picks two from far down
+  for (const batch of [[0, 1, 3, 4, 25], [5, 6, 7, 8, 26]]) {
+    h.must('next', keys[batch.at(-1)]);
+    for (const i of batch) h.form(keys[i]);
+    later(h);
+    h.must('next');
+  }
+  const all = day();
+  assert.ok(!all.includes(keys[2]), 'it stands behind the others');
+  assert.deepEqual(all.filter((k) => keys.indexOf(k) > 8).slice(0, 5), keys.slice(9, 14));
+  assert.deepEqual(h.must('next').noResult.map((j) => j.key), [keys[2]]);
+});
+test('L1 a form that is ready keeps its place while others are only read', () => {
+  const h = home();
+  h.ready('a', { fit: 90 });
+  for (const n of [1, 2, 3]) h.add(`other-${n}`, { fit: 80 - n });
+  for (const n of [1, 2, 3]) { later(h); assert.equal(h.must('next').jobs[0].key, 'a'); h.form(`other-${n}`); }
+  later(h);
+  assert.equal(h.must('next').noResult, undefined);
 });
 test('E1 an email form says what to do when the post gives orders to an AI', () => {
   const h = home();

@@ -111,6 +111,9 @@ const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.
 const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Refused('stopped', `This job stopped: ${j.stop.kind}. Only the person's word starts it again.`); };
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show --to-write prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
+// What a job has after a helper did what it needed, or found that it cannot.
+const DONE = { form: ['form', 'stop'], answers: ['answers', 'stop'], fill: ['step', 'filled', 'end', 'stop'] };
+
 const commands = {
   status: () => { moveOlder(); const copy = oldCopy(); return write((state, now, ctx) => {
     const jobs = Object.values(state.jobs);
@@ -224,11 +227,19 @@ const commands = {
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
     for (const k of o._) jobOf(state, k).kept = true; // a job that they pick gets a form, and J status shows it
-    // A job that was handed out twice with the same need and brought nothing stands behind the other jobs. A look within a step's time counts nothing, as
-    // its helpers may still run. A count of 3 stands for more.
-    const noResult = Object.values(state.jobs).filter((j) => !j.left && j.given?.n >= 2 && j.given.need === stageOf(state, j, ctx)).map((j) => ({ ...line(j), need: j.given.need, times: j.given.n }));
-    const idle = new Set(noResult.map((j) => j.key));
     const ranked = Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit);
+    const place = new Map(ranked.map((j, i) => [j.key, i]));
+    // A session prints more jobs than it works on, best first. So a job was tried and brought nothing only when one below it in the same print, with the
+    // same need, came further. One that the person picked says nothing of those above it. A step's time has to be over, as its helper may still run.
+    const print = (j) => `${j.given.at} ${j.given.need}`;
+    const reached = new Map(ranked.filter((j) => j.given && !j.kept && DONE[j.given.need].some((f) => j[f]?.at > j.given.at)).map((j) => [print(j), place.get(j.key)])); // the last one of each print
+    for (const j of ranked) {
+      if (j.given?.need !== stageOf(state, j, ctx) || !(j.given.passed || reached.get(print(j)) > place.get(j.key))) continue;
+      if (now - Date.parse(j.given.at) >= STEP_MS) j.given = { need: j.given.need, n: j.given.n + 1 }; else j.given.passed = true;
+    }
+    // After two times it stands behind the other jobs.
+    const noResult = ranked.filter((j) => !j.left && j.given?.n >= 2 && j.given.need === stageOf(state, j, ctx)).map((j) => ({ ...line(j), need: j.given.need, times: j.given.n }));
+    const idle = new Set(noResult.map((j) => j.key));
     for (const j of [...ranked].sort((a, b) => idle.has(a.key) - idle.has(b.key))) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
@@ -238,9 +249,8 @@ const commands = {
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { if (j.given?.need !== need || now - Date.parse(j.given.at) >= STEP_MS) j.given = { need, n: j.given?.need === need ? Math.min(3, j.given.n + 1) : 1, at: iso(now) }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { if (j.given?.need !== need || !(now - Date.parse(j.given.at) < STEP_MS)) j.given = { need, n: j.given?.need === need ? j.given.n : 0, at: iso(now) }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
-    const place = new Map(ranked.map((j, i) => [j.key, i]));
     jobs.sort((a, b) => place.get(a.key) - place.get(b.key));
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     const left = unread(state, block);
