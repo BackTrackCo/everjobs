@@ -21,7 +21,7 @@ const REVIEW_READ = 'Read this whole file before you judge any job: the person\'
 
 // The person as the main session read them out of the document: it is read again when a section that it came from changed.
 export const personKey = () => hashOf([noteText(), sectionText('Answers I give')]);
-const gone = (j) => Boolean(j.left || j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
+const gone = (j) => Boolean(j.left || j.stop?.kind === 'closed' || j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome)));
 const never = (j, block) => block.ok && block.never.some((e) => companyMatch(e, j) === 'same');
 const textLost = (j) => Boolean(j.text) && !fs.existsSync(textFile(j.text));
 const due = (j, wants) => j.fit === undefined || Boolean(j.reread) || j.wants !== wants || textLost(j);
@@ -30,10 +30,15 @@ const waits = (j, wants, block) => Boolean(j.text || j.url) && !gone(j) && !neve
 const needsPage = (j, block) => wantsForm(j) && !j.step && noPage(j) && !never(j, block);
 
 const marks = (jobs) => jobs.reduce((n, j) => { n[j.fit === undefined ? 'unread' : j.mark] += 1; return n; }, { fit: 0, possible: 0, no: 0, unread: 0 });
+// What still waits for a read: the jobs that J read hands out, open slice or not, and the posts. Before anyone read who the person is, no score is for older words.
+export function waiting(state, block) {
+  const wants = wantsNow(state, block);
+  return { jobs: Object.values(state.jobs).filter((j) => waits(j, wants || j.wants, block)), posts: (state.posts || []).filter((p) => p.status === 'new') };
+}
 export function foundCounts(state, block) {
   const jobs = Object.values(state.jobs).filter((j) => !j.left);
   const wants = wantsNow(state, block);
-  return { ...marks(jobs), olderWishes: wants ? jobs.filter((j) => j.fit !== undefined && j.wants !== wants).length : 0, posts: (state.posts || []).filter((p) => p.status === 'new').length, noPage: jobs.filter((j) => needsPage(j, block)).length };
+  return { ...marks(jobs), unread: waiting(state, block).jobs.filter((j) => j.fit === undefined).length, olderWishes: wants ? jobs.filter((j) => j.fit !== undefined && j.wants !== wants).length : 0, posts: waiting(state, block).posts.length, noPage: jobs.filter((j) => needsPage(j, block)).length };
 }
 
 // Would this job go out with no word from the person? True, or what holds it.
@@ -109,14 +114,13 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
     const dir = o.dir ? path.resolve(o.dir) : newDir('everjobs-read-');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };
-    const waiting = Object.values(state.jobs).filter((j) => waits(j, wants, block));
-    const open = waiting.filter((j) => o.again || !(now - Date.parse(j.handedOut) < OPEN_MS));
+    const { jobs: due, posts: fresh } = waiting(state, block);
+    const open = due.filter((j) => o.again || !(now - Date.parse(j.handedOut) < OPEN_MS));
     const size = new Map(open.map((j) => [j.key, String(j.desc || '').length]));
     const slices = evenGroups(open.map((j) => j.key), SLICE_MAX).flatMap((g) => packGroups(g, (k) => size.get(k), SLICE_MAX)).map((keys, n) => put('slice', n, keys, keys.length));
     for (const j of open) Object.assign(j, { handedOut: iso(now), handed: (j.handed || 0) + 1 });
     // A helper can end with no score. The job stays waiting, and from the second time it is named.
-    const noScore = waiting.filter((j) => j.handed > 1).map((j) => ({ key: j.key, company: j.company, title: j.title, times: j.handed }));
-    const fresh = (state.posts || []).filter((p) => p.status === 'new');
+    const noScore = due.filter((j) => j.handed > 1).map((j) => ({ key: j.key, company: j.company, title: j.title, times: j.handed }));
     const role = { role: head.person.role, roleWords: head.person.roleWords };
     const posts = packGroups(fresh, (p) => postTextOf(p).length, POST_BATCH).map((batch, n) => put('posts', n, { read: POSTS_READ, person: role, posts: batch.map(postFacts).map((p) => ({ ...p, text: wrap(p.text) })) }, batch.length));
     const lost = Object.values(state.jobs).filter((j) => needsPage(j, block)).map((j) => ({ key: j.key, title: j.title, company: j.company, place: j.place || null, website: j.website || null, url: j.url || null, ...(j.stop ? { stoppedAs: j.stop.kind } : {}) }));
@@ -126,7 +130,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
       ok: true,
       calls: chunks([...slices, ...posts, ...pages], PER_CALL),
       jobs: open.length, slices: slices.length, posts: fresh.length, pages: lost.length,
-      ...(open.length < waiting.length ? { inOpenSlice: waiting.length - open.length } : {}),
+      ...(open.length < due.length ? { inOpenSlice: due.length - open.length } : {}),
       ...(noScore.length ? { noScore } : {}),
     };
   });

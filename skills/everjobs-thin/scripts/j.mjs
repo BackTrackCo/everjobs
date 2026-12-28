@@ -11,7 +11,7 @@ import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated,
 import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
-import { foundCounts, personKey, readCommands, short } from './lib/read.mjs';
+import { foundCounts, personKey, readCommands, short, waiting as unread } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
 import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
@@ -130,7 +130,7 @@ const commands = {
       ...(state.halt ? { halt: state.halt } : {}),
       ...(state.older ? { older: 'write' } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
-      jobs: stages, found: foundCounts(state, ctx.block), unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
+      jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
       filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}) })),
@@ -222,7 +222,8 @@ const commands = {
     const place = new Map(ranked.map((j, i) => [j.key, i]));
     jobs.sort((a, b) => place.get(a.key) - place.get(b.key));
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
-    return { ok: true, send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
+    const left = unread(state, block);
+    return { ok: true, ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
   }); },
 
   show: (o) => {

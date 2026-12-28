@@ -277,3 +277,21 @@ test('a job that they pick with J next stays picked, and its ready form shows in
   h.must('next', 'a');
   assert.deepEqual(h.must('status').ready.map((j) => j.key), ['a']);
 });
+
+test('J next says what still waits for a read, with the count that J read and J status use', () => {
+  const h = home();
+  h.must('read', '--person', h.file(PERSON));
+  assert.equal(h.must('next').unread, undefined);
+  h.add('done');
+  for (const k of ['a', 'left', 'sent', 'closed']) h.add(k, unread);
+  h.must('leave', 'left', '--why', 'no');
+  h.must('result', 'sent', 'sent', '--person', 'I applied');
+  h.must('form', 'closed', '--stop', 'closed');
+  const read = h.must('read', '--dir', path.join(h.root, 'files'));
+  const n = h.must('next');
+  assert.deepEqual(n.unread, { jobs: read.jobs, posts: read.posts });
+  assert.equal(read.jobs, 2); // 'done' too: its score names no words of theirs
+  assert.deepEqual(n.jobs.map((j) => j.key), ['done']); // no gate
+  const s = h.must('status');
+  assert.deepEqual([s.unread, s.found.unread], [2, 1]);
+});
