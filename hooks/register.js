@@ -91,8 +91,10 @@ export const register = (on) => {
   on('turn.complete', async ($, e, next) => {
     for (const [id, run] of Object.entries(await read($, runs))) {
       if (e.agentId ? !run.live.includes(e.agentId) : run.over || !run.ended || run.live.length) continue
-      await change($, id, (r) => (e.agentId ? { ...r, live: r.live.filter((a) => a !== e.agentId), ended: r.ended + 1 } : { ...r, over: true }))
+      if (e.agentId) await change($, id, (r) => ({ ...r, live: r.live.filter((a) => a !== e.agentId), ended: r.ended + 1 }))
       await refresh($, id)
+      // over only after the read: the result line is written from what it found
+      if (!e.agentId) await change($, id, (r) => ({ ...r, over: true }))
     }
     return next(e)
   })
@@ -102,8 +104,8 @@ export const register = (on) => {
     if (e.origin?.kind === 'task-notification') {
       for (const [id, run] of Object.entries(await read($, runs))) {
         if (run.over || !run.task || !e.text.includes(run.task)) continue
-        await change($, id, (r) => ({ ...r, live: [], over: true }))
         await refresh($, id)
+        await change($, id, (r) => ({ ...r, live: [], over: true }))
       }
     }
     return next(e)

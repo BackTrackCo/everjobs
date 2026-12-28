@@ -9,13 +9,14 @@ const band = (surface: 'terminal' | 'desktop') =>
 
 // The engine under the mod: a workflow launches, each helper gets an id, and `J list --keys` answers `record.stages`.
 function world(on: any) {
-  const record = { stages: {} as Record<string, string>, reads: [] as string[][], broken: false }
+  const record = { stages: {} as Record<string, string>, reads: [] as string[][], broken: false, hold: undefined as undefined | (() => Promise<void>) }
   let helpers = 0
   on('tool.call', (_: unknown, e: any) => (e.script.includes('broken') ? { result: { error: 'syntax' } } : { result: { status: 'async_launched', taskId: 'task7' } }))
   on('agent.spawn', () => ({ model: 'm', agentId: `h${++helpers}` }))
   on('turn.complete', () => ({ text: '' }))
   on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }))
-  on('process.run', (_: unknown, e: any) => {
+  on('process.run', async (_: unknown, e: any) => {
+    await record.hold?.()
     if (record.broken) return { deny: 'no node' }
     const keys = e.argv.slice(e.argv.indexOf('--keys') + 1)
     record.reads.push(keys)
@@ -70,6 +71,24 @@ test('a search counts its helpers, the notice of its end closes it, and it reads
   await $.prompt.submit({ text: '<task-notification><task-id>task7</task-id></task-notification>', wait: false, origin: { kind: 'task-notification' } })
   expect(await text($, row('s', 'terminal'))).toBe('EverVerb | Looking for jobs: 1 of 2 searches done')
   expect(record.reads.length).toBe(0)
+})
+test('the result is written from the read made at the end, never from an older one', async ($, on) => {
+  const record = world(on)
+  await workflow($, 'w', 'everjobs-apply', { jobs: [{ key: 'a' }] })
+  await spawn($, 'w')
+  await end($, 'h1') // the helper ended and the record still says the job can go
+  let asked = () => {}
+  let answer = () => {}
+  const reading = new Promise<void>((r) => (asked = r))
+  const answered = new Promise<void>((r) => (answer = r))
+  record.hold = () => (asked(), answered)
+  record.stages = { a: 'sent' }
+  const notice = $.prompt.submit({ text: '<task-notification><task-id>task7</task-id></task-notification>', wait: false, origin: { kind: 'task-notification' } })
+  await reading
+  expect(await text($, row('w', 'desktop'))).not.toContain('not finished')
+  answer()
+  await notice
+  expect(await text($, row('w', 'desktop'))).toBe('EverVerb | 1 application: 1 sent')
 })
 test('another workflow, a failed one and an unknown helper leave the plain row', async ($, on) => {
   const record = world(on)
