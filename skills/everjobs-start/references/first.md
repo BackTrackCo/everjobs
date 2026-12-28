@@ -53,7 +53,7 @@ When you are not the largest model that `/model` offers, add under it once that 
 > (4 more strong fits and 9 possible ones) are saved. Ask to see them anytime.
 
 Each reason is one that they can correct ("they want one more year of backend work than your resume shows"). Nothing waits for an answer, so never ask which ones to get ready: say how to steer ("drop the third", "more like the first"). What they like or dislike changes the document, said back in one line, and the next jobs.
-- **Once, under this list,** together with the request for the resume file when that is open: "Can you get a referral at any of these? A referral often helps most. I'll wait for it before I send that one. Or type the companies, with who can refer you." Put each company that they name into the line `Ask first`, with who can refer them in brackets. No form waits for the answer.
+- **Under this list, only while "who can refer them" stands in the line "Not asked yet":** take it out as you ask, whatever they answer. A document with no such line was asked before. Together with the request for the resume file when that is open: "Can you get a referral at any of these? A referral often helps most. I'll wait for it before I send that one. Or type the companies, with who can refer you." Put each company that they name into the line `Ask first`, with who can refer them in brackets. No form waits for the answer.
 - **Nothing fits:** "I found no good fits yet. Most of what I saw was (what most of the skipped jobs were). Want me to (one change that would find more)?"
 - Someone who only asked to see jobs gets the list without "I'm getting these ready", no form and no search that comes back.
 - Pay and missing facts are asked when a form needs them.

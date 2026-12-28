@@ -397,7 +397,7 @@ export function noteFoundBoards(state, jobs) {
   }
 }
 
-// ---- J boards add, read, list --------------------------------------------------------------------------------------------------
+// ---- J find companies --------------------------------------------------------------------------------------------------
 const FIRST_SYSTEMS = ['greenhouse', 'lever', 'ashby'];
 // A company name to a board: the employer's own board when its name matches (Greenhouse names its boards), or the one board that
 // answers alone. Up to nine free requests. Returns {pick: {ats, token, name}} or {reason: 'none' | 'ambiguous'}.
@@ -448,7 +448,7 @@ export async function addBoards(entries, state, { fetch }) {
   return { added, already, noBoard };
 }
 
-// `J boards add` for the CLI and for the engine: tries each entry, stores the boards that answered (from: model), returns the lists.
+// `J find companies`: tries each entry, stores the boards that answered (from: model), returns the lists.
 export async function addAndStore(entries, { fetch, load, update }) {
   const r = await addBoards(entries, load(), { fetch });
   const boards = update((st) => { const keep = boardsOf(st); for (const b of r.added) if (!keep.some((x) => x.ats === b.ats && x.token === b.token && x.region === b.region)) keep.push({ name: b.name, ats: b.ats, token: b.token, region: b.region, from: 'model', lastRead: null }); return keep.length; });
