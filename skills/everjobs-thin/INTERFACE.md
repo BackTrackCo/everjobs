@@ -72,6 +72,16 @@ Every `J find` gives `search`, `found`, `new`, `posts`, `notes`, `remaining`.
 
 ## Paid
 
+| Command | Does |
+| --- | --- |
+| `J paid searches <file>` | `[{"tool", "input": {"query", "host", "remote", "country", "days"}}]`, one after the other. `results` [{`tool`, `query`, `status`, `found`, `new`, `posts`, `usd`, `reason`}], `left` |
+| `J paid searches --read <key>` | The text of a posting that no free read gives, once for a job. Refused when the text came from the employer |
+| `J paid searches --page <key>` | `links` for a page to apply on, once for a job |
+| `J paid contacts <file>`, `J paid writing <file>` | The same call. The answer is in `file`, or in `result` when it may not be kept |
+| `J paid <searches, contacts or writing> <USD>`, then `J paid <USD it cost> --settle <id>` | Only the check and the record, for a paid call made in another way |
+
+`status`: `ok`, `empty`, `not_run` (nothing was paid), `held` (it may have been paid, so it is not sent again), `needs_approval` (nothing was paid, the wallet asks the person). `recovered`: answers of an earlier run that were paid and are stored now. The full price is on the record before the call. A call with no known price is not made. The same call again on the same day is refused.
+
 `why` of `start` and `check`: `block`, `unchecked_send`, `paused`, `left_out`, `stopped`, `sent`, `unknown`, `out`, `never`, `posting_changed`, `no_form`, `no_answers`, `site_not_allowed`, `question`, `words_changed`, `words_gone`, `resume_changed`, `needs_yes` (with `reasons` and `ref`), `most`. Only `check`: `no_such_step`, `checked_before`, `answers_changed`, `other_tab`, `other_page`, `other_file`, `other_email`, `form`.
 
 ## A form field and an answer

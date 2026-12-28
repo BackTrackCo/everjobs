@@ -3,20 +3,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, hasWords, PAID_FOR, strayLines } from './lib/block.mjs';
+import { flat, hasWords, strayLines } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { setFound } from './lib/find/results.mjs';
 import { blockError, end, look, mayGo, needsYes, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, writeSend } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
+import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, readCommands } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
 import { documentFile, hashOf, historyFile, loadState, newId, readOr, Refused, resumeText, sends, sha, toolsDir, updateState, writeAtomic, writeRecord } from './lib/store.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
-const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, file: 1, dir: 1, only: 1, budget: 1, role: 1, slice: 1, site: 1, 'past-limit': 0, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
+const FLAGS = { url: 1, email: 1, stop: 1, words: 1, tab: 1, kind: 1, why: 1, count: 1, days: 1, text: 1, settle: 1, person: 1, wishes: 1, place: 1, 'show-first': 1, mark: 1, read: 1, page: 1, file: 1, dir: 1, only: 1, budget: 1, role: 1, slice: 1, site: 1, 'past-limit': 0, told: 0, again: 0, back: 0, possible: 0, withdraw: 0, 'go-on': 0, all: 0 };
 function parse(argv, name) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -79,7 +80,6 @@ function ordersIn(j, read) {
 }
 const NO_QUOTE = 'the helper gave no quote';
 const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orders to an AI. The job is stopped, and the person is told. Close the tab.' };
-const spent = (state, per, now) => state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, per)).reduce((n, s) => n + s.usd, 0);
 // These stops end only by the person's word (J ok --again), and private data never does.
 const KINDS = ['closed', 'other_job', 'no_form', 'new_field', 'other_site', 'upload', 'browser', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders'];
 const kindOk = (kind) => { if (!KINDS.includes(kind)) throw usage(`The kind of a stop is one of ${KINDS.join(', ')}.`); };
@@ -399,26 +399,9 @@ const commands = {
     const from = o.days === undefined ? 0 : periodStart(Date.now(), 'day') - (Number(o.days) - 1) * 86400000;
     return { ok: true, sends: log.filter((s) => Date.parse(s.at) >= from).map((s) => ({ step: s.step, key: s.key, company: s.company, title: s.title, at: s.at, outcome: s.outcome, page: s.page, by: s.by, ...wrote(s), ...(s.changedOutside ? { changedOutside: true } : {}) })) };
   },
-
-  // The money gate alone: it takes the amount from the line "Paid" before a paid call. The call itself comes with the second build.
-  paid: (o) => write((state, now, { block }) => {
-    if (o.settle) { const s = state.spend.find((x) => x.id === o.settle && !x.settled); const usd = Number(o._[0]); if (!s || !(usd >= 0) || !Number.isFinite(usd)) throw usage('J paid <USD it cost> --settle <id>, once'); Object.assign(s, { usd, settled: true }); return { ok: true, id: s.id, usd }; }
-    const [what, price] = o._;
-    const usd = Number(price);
-    if (!PAID_FOR.includes(what) || !(usd > 0) || !Number.isFinite(usd)) throw usage(`J paid ${PAID_FOR.join('|')} <price in USD>. Without a known price nothing is paid.`);
-    if (!block.ok) return blockError(block);
-    if (!block.paid) return { ok: false, why: 'free_only', say: 'The document says free only.' };
-    if (!block.paid.on.includes(what)) return { ok: false, why: 'not_for_this', say: `The document pays for ${block.paid.on.join(', ')} only.` };
-    const had = spent(state, block.paid.per, now);
-    if (had + usd > block.paid.usd + 1e-9) return { ok: false, why: 'amount', say: `This would pass ${block.paid.usd} USD a ${block.paid.per}: ${had.toFixed(4)} is spent.` };
-    const s = { id: newId(), at: iso(now), for: what, usd };
-    state.spend.push(s);
-    return { ok: true, id: s.id, left: Number((block.paid.usd - had - usd).toFixed(4)) };
-  }),
 };
 const kit = { write, input, usage, jobOf, line, iso, SKILL };
-Object.assign(commands, readCommands(kit), findCommands(kit));
-// The command group of the paid calls is merged here, the same way.
+Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit));
 
 let out;
 try {

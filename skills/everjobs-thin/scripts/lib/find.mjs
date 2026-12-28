@@ -247,7 +247,7 @@ export const findCommands = (kit) => ({
     let paid = null;
     if (block.ok && block.paid) {
       const spent = state.spend.filter((s) => Date.parse(s.at) >= periodStart(now, block.paid.per)).reduce((n, s) => n + s.usd, 0);
-      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent).toFixed(4)), ...(block.paid.on.includes('searches') ? { tools: Object.entries(graph().paidSearches).map(([id, usd]) => ({ id, usd })) } : {}) };
+      paid = { ...block.paid, left: Number(Math.max(0, block.paid.usd - spent).toFixed(4)), ...(block.paid.on.includes('searches') ? { tools: Object.entries(graph().paidSearches).map(([id, t]) => ({ id, ...t })) } : {}) };
     }
     const { fits, ...person } = state.person || {};
     return { ok: true, person: state.person ? person : null, note: noteText(), history, boards: boardsOf(state).length, waiting: { jobs: jobs.filter(unread).length, posts: state.posts.length }, paid };

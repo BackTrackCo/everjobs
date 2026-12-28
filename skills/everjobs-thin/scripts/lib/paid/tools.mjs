@@ -20,7 +20,7 @@ export const noSave = (tool) => tool === POSTING_READ.tool || tool.startsWith('c
 // The price from the tool's own spec, else the table. A spec that prices another way than by the call gives no price: nothing is paid.
 export function priceOf(tool, spec) {
   if (/Price:/i.test(spec.text || '')) return Number((/Price:\s*\$\s*(\d+(?:\.\d+)?) per call/i.exec(spec.text) || [])[1]) || null;
-  return (tool === POSTING_READ.tool ? POSTING_READ.usd : graph().paidSearches[tool]) || null;
+  return (tool === POSTING_READ.tool ? POSTING_READ.usd : graph().paidSearches[tool]?.usd) || null;
 }
 
 // ---- nothing is paid for what a free read gives ----
