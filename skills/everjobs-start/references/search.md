@@ -19,11 +19,11 @@ When the person is there, say one line per wave, and show the matches worth thei
 
 ## Plan a wave
 
-- Put all the useful finders in the first wave, up to `harness.subagentsAtOnce` (a limit for all running helpers together, not a target). A wave takes as long as its slowest finder, so split a wide title such as "engineer" into groups.
+- Put all the useful finders in the first wave, up to `harness.subagentsAtOnce` (a limit for all running helpers together, not a target). A wave takes as long as its slowest finder.
 - In a new period, first repeat what found good jobs (`J search input <id>` prints the whole search), then try new ones. In the same period a repeat finds nothing: change titles, companies or words. Never resend a search whose status is `held`.
-- **Company boards** are free. A sweep with many title variants and the city or country gives volume. A list of companies you name gives the best share of fits, and only `--only <file>` narrows a sweep to it. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
+- **Company boards** are free. `--only <file>` narrows a sweep to a list of companies you name. A sweep of more than 13,000 boards needs `--past-limit`: narrow the words first.
 - **Hacker News and Y Combinator** are free. Run each again while its `remaining` is above 0. They are off with `hn` or `yc` false.
-- **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The X and LinkedIn post searches pay off for startups and freelance only. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.
+- **Paid searches** reach jobs that are not on Greenhouse, Lever or Ashby. The LinkedIn post search is worth it for startups, the X post search for startups and freelance. When a finder reports `needs_approval`, tell the person and start no other paid search until they answer.
 
 ### What you write for a finder
 
@@ -35,13 +35,12 @@ Give a finder one or two lines: what to run, and the path of the file you wrote.
 
 ### Freelance and contract (`person.freelance` is `also` or `only`)
 
-One finder runs `J freelance read`, which covers We Work Remotely and Himalayas, so never pay to search those. With `only`, skip board sweeps and searches for permanent roles, and stop on a low yield even with a need left.
+One finder runs `J freelance read`, which covers We Work Remotely and Himalayas, so never pay to search those. With `only`, skip board sweeps and searches for permanent roles.
 
 - **JSearch:** keep the role and contract terms short; the place goes in `"jobs in <city>"`, `remote` or `country`.
 - **Exa:** name the hosts that hold open contract work in their field, or no host for smaller sites. Leave out the three board hosts, Reddit and `upwork.com`.
 - **Upwork:** the cost estimate assumes one or two searches per round. Search by skill.
-- **X:** keep to one or two searches per round. Use a client request such as `"looking for" (freelance OR contractor) "product designer"`. A query such as `hiring <skill> contractor` finds little, and so do LinkedIn posts.
-- **Hacker News:** combine the role and contract term in one query, such as `"contract designer"`.
+- **X:** keep to one or two searches per round.
 
 ## Helpers
 

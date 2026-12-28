@@ -26,7 +26,7 @@ Planned jobs are the ones the review answered `send` or `prepare`, and the ones 
 
 `J ask facts` builds the card from every prepared job, so never write your own list. Yours to judge:
 
-- When it prints `group`, which questions ask the same thing ("Have you ever worked at Acme?" and "... at Beta?").
+- When it prints `group`, which questions ask the same thing.
 - An answer with an exception: `J facts answer <id> <answer> --except <company>[,...]` asks those jobs on their own.
 - A question with `parts`, such as a month and a year: read their date in any form, and add `--parts '[{"name":"Month","value":"March"},{"name":"Year","value":"2027"}]'`, each value one of that part's own options.
 
@@ -34,7 +34,7 @@ Planned jobs are the ones the review answered `send` or `prepare`, and the ones 
 
 ## The writer
 
-Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it names. Let the writer choose the angle and write in one pass. Never draft or shorten a resume. When you show or review a text, check the company, the role, the reason they give for wanting it, and every claim about a result: a feature that reaches many people does not say how many used it. When a personal reason is missing, ask which part of the work they want to do and why.
+Pass the printed `prompt` unchanged. For Opus, only the writer reads the file it names. Let the writer choose the angle and write in one pass. Never draft or shorten a resume. When you show or review a text, check the company, the role, the reason they give for wanting it, and every claim about a result. When a personal reason is missing, ask for it.
 
 | Prompt | Its answer goes to |
 | --- | --- |

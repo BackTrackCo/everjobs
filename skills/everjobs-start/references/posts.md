@@ -7,9 +7,9 @@ You judge one thing: is there an opening for the kind of work in `person`? Place
 ## One outcome for each post
 
 - **`job`**: an opening with an apply link on its site. Keep it when it is not clear whether it is their kind of work.
-- **`lead`**: an opening that asks for a message or an email, or gives only a handle. Only when it clearly is their kind of work, because a lead gets a message with no job check in between. An address written to fool bots (`name [at] site [dot] com`) is still a lead.
+- **`lead`**: an opening that asks for a message or an email, or gives only a handle. Only when it clearly is their kind of work, because a lead gets a message with no job check in between.
 - **`not_hiring`**: it hires nobody, or cannot be read (reason `unreadable`).
-- **`no_fit`**: no opening for their kind of work (reason `other_role`), a copy of an opening you kept (reason `duplicate`), someone who offers their own services, or a list page with openings of many employers. A missing apply link is never the reason.
+- **`no_fit`**: no opening for their kind of work (reason `other_role`), a copy of an opening you kept (reason `duplicate`), someone who offers their own services, or a list page with openings of many employers.
 
 One employer's post with several of its own openings is not a list page: write one posting for each opening that fits. Two openings with the same title stay two. A post with `textCutAt` is longer than the file: judge what is there.
 
