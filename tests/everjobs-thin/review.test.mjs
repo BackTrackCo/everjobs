@@ -39,3 +39,24 @@ test('R2 a failed send and every sticky stop stay through J form, J answers and 
   h.must('ok', 'a', '--again', '--words', 'try it again');
   h.form('a');
 });
+test('R3 a yes does not cover a skip that was read for newer words', () => {
+  const h = home({ document: doc({ send: 'show you first', text: '## What fits me\n\nBackend work.' }) });
+  const PERSON = { role: null, roleWords: [], remote: null, freelance: null, places: [] };
+  const read = (want, action) => {
+    h.write(doc({ send: 'show you first', text: `## What fits me\n\n${want}` }));
+    h.must('read', '--person', h.file(PERSON));
+    const [{ file }] = h.must('read', '--dir', `${h.root}/files`, '--again').calls[0];
+    const body = JSON.parse(fs.readFileSync(h.must('read', '--file', file).file, 'utf8'));
+    h.must('score', h.file([{ op: 'rank', key: 'a', rev: body.jobs[0].rev, fit: 80, line: 'no Go wanted', action }]));
+  };
+  h.add('a', { fit: undefined, mark: undefined, action: undefined, line: undefined });
+  read('Backend work.', 'send');
+  h.form('a');
+  h.ok(h.answers('a').ref);
+  read('Only design work now.', 'skip');
+  h.answers('a');
+  const r = h.start('a');
+  assert.deepEqual([r.why, r.tell], ['needs_yes', ['a newer read says it is not for them: no Go wanted']]);
+  h.ok(r.ref, '--told');
+  assert.equal(h.start('a').ok, true);
+});

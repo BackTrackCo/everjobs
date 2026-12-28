@@ -270,7 +270,7 @@ const commands = {
     // The scores are good for these words too, so a typo costs no new read.
     // Only a score that was good for the version just before: one for older words stays so.
     const wants = o.all && state.person ? (state.person.fits = personKey(), wantsNow(state, block)) : null;
-    for (const j of wants ? Object.values(state.jobs) : []) if (j.wants && j.wants === state.doc.wantsWas) j.wants = wants;
+    for (const x of wants ? Object.values(state.jobs).flatMap((j) => [j, j.ok]) : []) if (x?.wants && x.wants === state.doc.wantsWas) x.wants = wants;
     return { ok: true, kept: kept.map((j) => j.key) };
   }),
 
@@ -300,7 +300,7 @@ const commands = {
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };
-      j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now) };
+      j.ok = { hash: j.answers.hash, words: o.words, told: why, at: iso(now), wants: ctx.wants }; // the words that this yes was given under
       delete j.askFirst;
       return { key: j.key, ok: true, ...(why.length ? { told: why } : {}) };
     }) };
