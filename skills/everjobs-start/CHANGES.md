@@ -11,7 +11,7 @@ When you update:
 - Nothing goes out on its own after the update, also when it did before. One sentence from you turns that on again, and you are told the limits you had.
 - Saved jobs are read and scored again, and forms that waited are made new and need a new yes.
 - A search that ran by itself has ended. everjobs offers to set it up again.
-- Saved contacts, leads and events are not carried into the new search.
+- Saved contacts and events are written into your list of people. Saved leads are not carried over.
 
 What is different:
 
