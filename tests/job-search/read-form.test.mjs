@@ -164,7 +164,7 @@ test('a list of thousands leaves room for the fields after it, and a short list 
   const list = (id, label, names) => `<label for="${id}">${label}</label><select id="${id}"><option value="">Select...</option>${names.map((x) => `<option>${x}</option>`).join('')}</select>`;
   const result = read(`<form><label for="name">Name *</label><input id="name">${list('uni', 'University *', Array.from({ length: 3302 }, (_, i) => `University of Example ${i}`))}${list('years', 'Years *', ['0 to 2', '3 or more'])}<label for="why">Why us? *</label><input id="why"></form>`).result;
   assert.ok(JSON.stringify(result).length < 50000, `${JSON.stringify(result).length} characters`);
-  assert.deepEqual(result.fields.map((f) => [f.n, f.id, f.options?.length, f.many]), [['1/4', 'name', undefined, undefined], ['2/4', 'uni', undefined, 3302], ['3/4', 'years', 2, undefined], ['4/4', 'why', undefined, undefined]]);
+  assert.deepEqual(result.fields.map((f) => [f.n, f.id, f.options?.length, f.many, f.value]), [['1/4', 'name', undefined, undefined, ''], ['2/4', 'uni', undefined, 3302, ''], ['3/4', 'years', 2, undefined, ''], ['4/4', 'why', undefined, undefined, '']]); // an unpicked long list reads as blank, so the last check holds it
 });
 
 test('a list that the page draws itself is named as one, and what stands in it is never given as its value', { skip }, () => {
