@@ -1,6 +1,7 @@
 // The sending path, after a review: each case is a way that a form went out twice, on an old yes, or with a wrong choice.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
 import { ANSWERS, doc, field, FIELDS, home, seen, words } from './helpers.mjs';
@@ -156,4 +157,17 @@ test('T3 a yes for older words covers the job only after a new read says to send
   assert.equal(why({ wants: 'new', action: 'show' }).length, 1);
   assert.deepEqual(why({ wants: 'new', action: 'send' }), []);
   assert.deepEqual(why({ wants: 'old', action: 'send', ok: { wants: 'new', told: [] } }), []);
+});
+test('T4 and T5 a filled page keeps its files, and a second check says filled again', () => {
+  const h = home({ document: doc({ send: 'you press submit' }) });
+  const fields = [...FIELDS, field('cl', 'Cover letter', { type: 'input_file' })];
+  h.ready('a', { fields, answers: [...ANSWERS, { id: 'cl', kind: 'file', by: 'letter', value: 'Dear team, I build Go services.', name: 'Robin Vale' }] });
+  const step = h.begin('a');
+  const letter = step.fill.find((f) => f.id === 'cl').file;
+  const over = { cl: [path.basename(letter)] };
+  assert.equal(h.check('a', step, { fields, over }).why, 'filled');
+  h.must('status');
+  assert.deepEqual([fs.existsSync(step.file), fs.existsSync(letter)], [true, true]);
+  const again = h.check('a', step, { fields, over });
+  assert.deepEqual([again.why, again.over], ['filled', true]);
 });

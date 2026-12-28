@@ -63,7 +63,7 @@ const write = (fn) => updateState((state) => {
   state.applying = applyingOf(state, ctx.block);
   const out = fn(state, now, ctx);
   state.doc.wants = wantsNow(state, ctx.block);
-  for (const [j, file] of letters) if (!j.step) unstage(file);
+  for (const [j, file] of letters) if (!j.step && !j.filled) unstage(file); // a filled page still holds its files
   return out;
 });
 const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid ? `at most ${b.paid.usd} USD a ${b.paid.per} on ${b.paid.on.join(', ')}` : 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
@@ -80,6 +80,7 @@ function ordersIn(j, read) {
   // The words the person heard, or a good half of them: a helper does not always quote the same length.
   return orders === 'no' || (j.heard || []).some((h) => letters(h.quote).includes(now) && now.length * 2 >= letters(h.quote).length) ? null : words || NO_QUOTE;
 }
+const FILLED = { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
 const NO_QUOTE = 'the helper gave no quote';
 const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orders to an AI. The job is stopped, and the person is told. Close the tab.' };
 // These stops end only by the person's word (J ok --again).
@@ -327,6 +328,7 @@ const commands = {
 
   check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {
     const j = Object.values(state.jobs).find((x) => x.step && x.step.id === o._[0]);
+    if (!j && Object.values(state.jobs).some((x) => x.filled?.step === o._[0])) return FILLED;
     if (!j) return { ok: false, why: 'no_such_step', over: true, say: 'This step is over. Do not submit. Close the tab.' };
     const { step } = j;
     if (step.checkedAt) return { ok: false, why: 'checked_before', say: 'This step had its one "ok". Never submit twice: report what the page shows with J result.' };
@@ -360,7 +362,7 @@ const commands = {
       j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why] };
       j.step = null;
       delete j.stop;
-      return { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
+      return FILLED;
     }
     step.checkedAt = iso(now);
     writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: state.resume.sha } : {}), sendIt: go.asked ? j.ok.words : null });
