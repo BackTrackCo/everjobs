@@ -118,7 +118,12 @@ export const register = (on) => {
     if (!run.over) {
       const value = run.kind === 'find' ? run.ended : run.stages && count(run, ['sent', 'unknown', ...WAIT, ...STOP])
       const sent = run.kind === 'find' ? ` ${run.label === 'Looking for jobs' ? 'searches' : 'parts'} done` : `, ${count(run, ['sent'])} sent`
-      line = value === undefined ? h(Text, null, run.label) : h(Progress, { label: run.label, value, max: run.total, valueText: `${value} of ${run.total}${sent}` })
+      const valueText = `${value} of ${run.total}${sent}`
+      const filled = Math.round((10 * value) / run.total)
+      if (value === undefined) line = h(Text, null, run.label)
+      // A row of the terminal draws a Progress as words only, so the bar is drawn here.
+      else if (e.surface === 'terminal') line = h(Text, null, `${run.label}  ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)}  ${valueText}`)
+      else line = h(Progress, { label: run.label, value, max: run.total, valueText })
     }
     return h(Box, { gap: 1 }, h(Text, { bold: true }, 'EverVerb'), line)
   })
