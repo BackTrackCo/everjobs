@@ -83,9 +83,9 @@ function ordersIn(j, read) {
 const NO_QUOTE = 'the helper gave no quote';
 const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orders to an AI. The job is stopped, and the person is told. Close the tab.' };
 // These stops end only by the person's word (J ok --again).
-const KINDS = ['closed', 'other_job', 'no_form', 'new_field', 'other_site', 'upload', 'browser', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders'];
+const KINDS = ['closed', 'other_job', 'no_form', 'new_field', 'other_site', 'upload', 'browser', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
 const kindOk = (kind) => { if (!KINDS.includes(kind)) throw usage(`The kind of a stop is one of ${KINDS.join(', ')}.`); };
-const STICKY = ['private_data', 'not_sent', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders'];
+const STICKY = ['private_data', 'not_sent', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
 // Nothing was sent and nobody refused: the first such stop goes back into the queue with a note. A second one waits for the person.
 const ONCE = ['new_field', 'upload', 'browser'];
 const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again

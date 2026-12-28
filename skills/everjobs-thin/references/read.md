@@ -25,6 +25,6 @@ You read the application form of one job. You fill nothing, submit nothing and c
    When two fit, take the one that stands higher in this list. Leave the kind of all other fields out.
 5. `J form <key> - --url <page of the form> --place "<the place the page names>"`, with `{"orders": "no", "fields": [<the list>]}` on stdin. Do what its `say` asks. Close the tab.
 
-You cannot use the form: `J form <key> --stop <kind> --words "<the words of the page>" --url <the page's address>`, with `closed`, `other_job`, `sign_in`, `account`, `email_code`, `bot_check` or `no_form`.
+You cannot use the form: `J form <key> --stop <kind> --words "<the words of the page>" --url <the page's address>`, with `closed`, `other_job`, `sign_in`, `account`, `email_code`, `bot_check`, `no_form` or `refused` (Claude Code's permission check refused you before the form was open).
 
 Return one line: the key and the last output of `J`.

@@ -80,3 +80,13 @@ test('R5 the last check sees a choice that is not the answer', () => {
   for (const wrong of ['Yes', ['Yes'], ['Yes', 'No']]) assert.equal(h.check('a', step, { fields, over: { visa: wrong } }).why, 'form', String(wrong));
   assert.equal(h.check('a', step, { fields, over: { visa: ['no'] } }).ok, true);
 });
+test('R6 a job that was refused before its form was open stays stopped until the person says', () => {
+  const h = home();
+  h.add('a');
+  h.must('form', 'a', '--stop', 'refused', '--words', 'The permission check refused the tab');
+  assert.equal(h.j('page', 'a', 'https://acme.example.org/apply').why, 'stopped');
+  assert.match(listed(h, 'a').alone[0], /^stopped: refused/);
+  h.must('ok', 'a', '--again', '--words', 'try it');
+  h.form('a');
+  for (const [name, text] of [['SKILL.md', /--stop refused/], ['references/read.md', /`refused`/]]) assert.match(fs.readFileSync(new URL(`../../skills/everjobs-thin/${name}`, import.meta.url), 'utf8'), text);
+});
