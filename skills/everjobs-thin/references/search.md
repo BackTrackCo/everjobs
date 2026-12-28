@@ -12,7 +12,7 @@ Write the person from the document: `J read --person -` with `{"role", "roleWord
 
 1. Hand out what waits already: `J read` cuts it into files and prints `calls`.
 2. Write the words files and queries for the finders and start them all at once: `workflows/find.js`, passed as `apply.js` is, with `{"skillDir": "..", "agents": [{"kind": "finder", "task": "<one or two lines, with the paths of its files>"}]}`. Up to 8 helpers in one call, several calls at once.
-3. When finders are back, run `J find pages` (free, in code), then `J read`, and pass each list of `calls` as `args.agents` of one call. `J read --again` once at the end hands out what no helper gave back.
+3. When finders are back, run `J find pages` (free, in code), then `J read`, and pass each list of `calls` as `args.agents` of one call. A helper can end without a score, so run `J read --again` at the end until it hands out no job. A job in `noScore` failed twice or more: read it yourself, or tell the person that it could not be read. Never leave one out in silence.
 4. Show the person the fits that are worth their time now, as each call comes back.
 
 After a wave look at `J searches`. When the wave brought fewer jobs than they want, plan another with new words and new sources. Stop when a wave brings little that is new, or when it brought what they asked for today. "Nothing fits" is a real answer: say it, say how many you read and what was closest and why, and ask what may give. Never call a `possible` job a fit to fill a number.
