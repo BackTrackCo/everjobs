@@ -245,9 +245,13 @@ const commands = {
     sticky(j);
     if (o.stop) kindOk(o.stop);
     if (o.stop) { j.stop = { kind: o.stop, words: o.words || '', at: iso(now), ...(o.url ? { host: hostOf(o.url) } : {}) }; return { ok: true, stopped: o.stop }; }
-    if (!wantsForm(j)) throw new Refused('not_wanted', j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J next ${j.key} records their pick.`);
     const quote = o.email ? null : ordersIn(j, list);
-    if (quote) { j.stop = { kind: ORDERS.why, words: quote, at: iso(now) }; return { ...ORDERS, quote }; }
+    if (quote) j.stop = { kind: ORDERS.why, words: quote, at: iso(now) }; // stored first, also for a job that gets no form
+    if (!wantsForm(j)) { // returned, not thrown, so that the stop above is saved
+      process.exitCode = 2;
+      return { ok: false, why: 'not_wanted', say: j.fit === undefined ? 'Nobody read this job for the person yet: read it first (J read).' : `The person's words rule this job out, or it is only to be shown. When they want it, J next ${j.key} records their pick.` };
+    }
+    if (quote) return { ...ORDERS, quote };
     const form = { ...(o.email ? emailForm(j, o.email) : makeForm(j, o.url, list.fields)), posting: j.hash, at: iso(now) };
     if (o.place) j.place = o.place;
     j.form = form;
