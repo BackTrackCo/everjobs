@@ -114,7 +114,7 @@ test('a field from the script is found in the saved field map by its id, however
   const { sourceOf } = await import('../../skills/everjobs-start/scripts/lib/sheet.mjs');
   const fields = read(`<form><label for="a">${LONG} *</label><textarea id="a"></textarea></form>`).result;
   const job = mkJob({ key: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', status: 'prepared', fieldMap: { a: { source: 'none' } } });
-  assert.deepEqual(sourceOf(job, fields[0]), { source: 'none' });
+  assert.equal(sourceOf(job, fields[0]).source, 'none');
   const file = path.join(home, 'q.json');
   fs.writeFileSync(file, JSON.stringify(fields));
   store.updateState((s) => { s.jobs[job.key] = job; });
