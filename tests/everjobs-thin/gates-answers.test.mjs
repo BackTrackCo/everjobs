@@ -194,6 +194,7 @@ test('a second resume goes only to the job that names it, with its own words, an
   const plain = `${RESUME.replace('Backend engineer. Built billing services in Go.', 'Support lead. Ran a help desk of nine.')}`;
   const second = h.must('resume', pdf, '--text', h.file(plain, 'txt'), '--for', 'support jobs').resume;
   assert.deepEqual(h.must('show', 'b').resumes.map((r) => [r.name, r.for]), [[second, 'support jobs']]);
+  assert.match(h.must('show', 'b').resumeFile, /\.pdf$/); // the main file by name, not its text
   const { wishes } = h.must('show', 'b');
   const list = h.show('b').form.fields.map((f) => ANSWERS.find((x) => x.id === f.id));
   const quoted = (words) => h.file(list.map((x) => (x.id === 'why' ? { id: 'why', kind: 'open', by: 'words', value: words, words } : x)));

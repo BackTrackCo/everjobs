@@ -238,7 +238,7 @@ const commands = {
     if (!o._.length) throw usage('J show <key> ...');
     const state = loadState();
     const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
-    return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), ...(state.resumes ? { resumes: others(state) } : {}), jobs };
+    return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs };
   },
 
   leave: (o) => write((state, now) => {
