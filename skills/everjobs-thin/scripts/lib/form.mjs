@@ -157,27 +157,6 @@ export function makeAnswers(job, given, text, resume, { place = null, showFirst 
 // The words that an answer rests on are looked up again before each send: an edit of the document takes back what was built on it.
 export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWords(text[x.in], x.words)).map((x) => x.words);
 
-// The words of an option, with the signs that change what it says.
-const spaced = (s) => ` ${flat(String(s)).toLowerCase().split(/[^\p{L}\p{N}+#<>]+/u).filter(Boolean).join(' ').replace(/([<>])(?=\S)/g, '$1 ')} `;
-// A page writes an option its own way. So the field's options that the shown text names are found: each must be an answer, and each answer
-// must be named.
-function shows(options, want, x) {
-  const [all, answers] = [options.map(spaced), want.map(spaced)];
-  const named = (v) => {
-    const t = spaced(v);
-    if (!t.trim()) return [];
-    if (all.includes(t)) return [t];
-    const inside = all.filter((o) => t.includes(o)).filter((o, _, found) => !found.some((q) => q !== o && q.includes(o)));
-    if (inside.length) return inside;
-    const around = all.filter((o) => o.includes(t));
-    return /\p{L}/u.test(t) || /^ \d/.test(t) ? around : around.filter((o) => answers.includes(o)); // a sign as "+1" fits many options
-  };
-  // The one option of a box can read as ticked, when the page shows no other.
-  const box = options.length < 2 && !(x.options?.length > 1);
-  const found = [].concat(x.value).map((v) => (box && [true, 'true', 'on'].includes(v) ? answers : named(v)));
-  return found.every((f) => f.length && f.every((o) => answers.includes(o))) && answers.every((a) => found.flat().includes(a));
-}
-
 // ---- the read-back ----
 export function readBack(job, items, list, file, letter) {
   const live = whole(list);
@@ -197,10 +176,9 @@ export function readBack(job, items, list, file, letter) {
     if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page');
     else if (must && !guarded && blank(x.value)) add(f, 'blank');
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
-    // A choice has to show the option that is the answer. Text boxes stay with the helper: sites write them their own way.
-    const low = (v) => [].concat(v ?? []).map((s) => flat(String(s)).toLowerCase());
-    const want = item && item.by !== 'none' && f.options.length ? low(item.value) : [];
-    if (want.length && x && x.value && want.every((w) => low(f.options).includes(w)) && !shows(f.options, want, x)) add(f, `must say ${item.value}`);
+    // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
+    const same = (v) => JSON.stringify([].concat(v).map((s) => String(s).trim()).sort());
+    if (item && item.by !== 'none' && f.options.length && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(item.value)) add(f, `must say ${item.value}, the page shows ${x.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }
