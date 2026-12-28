@@ -199,6 +199,33 @@ test('G24 last place of the day, two helpers at once', async () => {
   }
 });
 
+test('a form in work takes the last place of the day before it is sent', () => {
+  const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
+  h.begin('a');
+  no(h.start('b', 't2'), 'most');
+});
+test('a form filled with answers that were replaced since is not sent', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  h.change((state) => { state.jobs.a.answers.hash = 'other'; });
+  no(h.check('a', s), 'answers_changed');
+});
+test('a saved form on a site where none is opened does not start', () => {
+  const h = home(); h.ready('a');
+  h.change((state) => { state.jobs.a.form.url = 'https://www.linkedin.com/jobs/view/123'; });
+  no(h.start('a'), 'site_not_allowed');
+});
+test('a posting that changed after it was read is read again before its form goes on', () => {
+  const h = home(); h.ready('a');
+  h.must('add', h.file([{ key: 'a', company: 'Company a', title: 'Backend Engineer', url: h.url.a, desc: 'Now a sales job.' }]));
+  no(h.start('a'), 'posting_changed');
+});
+test('a yes to answers that were replaced since does not count for the new ones', () => {
+  const h = home(); const old = h.ready('a');
+  h.answers('a', [...ANSWERS.slice(0, 3), { ...ANSWERS[3], value: 'I like small teams.' }]);
+  assert.equal(h.ok(old).why, 'other_answers');
+});
+
 for (const [id, most, count] of [['G25 number for a day', '2 a day', 2], ['G26 number for a week', '3 a week', 3]]) {
   test(id, () => {
     const h = home({ document: doc({ most }) });
