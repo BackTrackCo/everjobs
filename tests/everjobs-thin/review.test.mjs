@@ -171,3 +171,11 @@ test('T4 and T5 a filled page keeps its files, and a second check says filled ag
   const again = h.check('a', step, { fields, over });
   assert.deepEqual([again.why, again.over], ['filled', true]);
 });
+test('T6 a closed stop gets no page helper, and an http link is not handed to a form helper', async () => {
+  const { needsPage } = await import('../../skills/everjobs-thin/scripts/lib/find/results.mjs');
+  for (const kind of ['refused', 'not_sent', 'bot_check']) assert.equal(needsPage({ url: 'http://acme.example.org/1', stop: { kind } }), false, kind);
+  const h = home();
+  h.add('a', { url: 'http://acme.example.org/jobs/1' });
+  const r = h.must('next');
+  assert.deepEqual([r.jobs, r.waiting['its link is not https']], [[], 1]);
+});

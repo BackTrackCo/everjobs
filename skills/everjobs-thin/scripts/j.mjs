@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { flat, hasWords, perText, strayLines, wantsForm } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
-import { setFound } from './lib/find/results.mjs';
+import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
 import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
 import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
@@ -86,7 +86,7 @@ const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orde
 // These stops end only by the person's word (J ok --again).
 const KINDS = ['closed', 'other_job', 'no_form', 'new_field', 'other_site', 'upload', 'browser', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
 const kindOk = (kind) => { if (!KINDS.includes(kind)) throw usage(`The kind of a stop is one of ${KINDS.join(', ')}.`); };
-const STICKY = ['private_data', 'not_sent', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders', 'refused'];
+const STICKY = [...CLOSED_STOPS, 'sign_in', 'account'];
 // Nothing was sent and nobody refused: the first such stop goes back into the queue with a note. A second one waits for the person.
 const ONCE = ['new_field', 'upload', 'browser'];
 const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again
@@ -200,6 +200,7 @@ const commands = {
       else if (oldScore(j, ctx.wants) && !j.ok) wait('its score is for older words');
       else if (!wantsForm(j)) wait(j.action === 'show' ? 'they only want to see this kind' : 'not for them');
       else if (need === 'form' && isNever(j.url)) wait('only on a site I never open');
+      else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
       else { taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
