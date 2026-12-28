@@ -274,9 +274,7 @@ const commands = {
       const j = known(key);
       if (!j) continue;
       if (j.kept || j.ok) skip(key, 'they asked for this job');
-      else if (j.reread) skip(key, j.reread);
       else if (j.action !== 'send') skip(key, 'it is not a send');
-      else if (oldScore(j, ctx.wants)) skip(key, 'its score is for older words');
       else if (typeof why !== 'string' || !why.trim()) skip(key, 'a hold needs a few words of reason');
       else { j.hold = flat(why).slice(0, 120); held++; }
     }

@@ -373,13 +373,10 @@ test('a new score ends a hold, and words that change nothing for them keep it', 
   assert.equal(h.show('a').hold, 'asks 12+ years');
   h.write(doc({ text: fitting('Only remote work.') }));
   h.must('read', '--person', h.file(PERSON));
-  assert.deepEqual(pick(h, { hold: { a: 'again' } }).skipped, [{ key: 'a', why: 'its score is for older words' }]);
   score(h, 'a', {});
   assert.equal(h.show('a').hold, undefined);
   h.add('b', { fit: 70, action: 'send', desc: 'A new text.' });
   assert.equal(h.show('b').hold, undefined);
-  h.must('add', h.file([{ key: 'b', company: 'Company b', title: 'Backend Engineer', url: h.url.b, desc: 'A text that nobody read.' }]));
-  assert.deepEqual(pick(h, { hold: { b: 'x' } }).skipped, [{ key: 'b', why: 'posting changed after it was read' }]);
 });
 test('their word takes a hold off and lets a show job go, a pick of the model does neither', () => {
   const h = home();
