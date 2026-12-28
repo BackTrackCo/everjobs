@@ -352,3 +352,15 @@ test('a job that the old setup left to the person on a job site is held, and the
   h.move();
   assert.equal(h.job(1).askFirst, true);
 });
+
+test('J next, J start and J check bring a send that an old session made after the move', () => {
+  for (const args of [['next'], ['start', url(1)], ['check', 'x', '-']]) {
+    const st = state({ jobs: jobs(job(1), job(2)) });
+    const h = old({ st });
+    h.move();
+    st.jobs[url(1)] = { ...st.jobs[url(1)], status: 'submitted', send: { at: AT, outcome: 'sent' } };
+    h.put('state.json', st);
+    spawnSync(process.execPath, [path.join(SKILL, 'scripts/j.mjs'), ...args], { env: h.env, input: '{}' });
+    assert.equal(h.job(1).end?.outcome, 'sent', args[0]);
+  }
+});

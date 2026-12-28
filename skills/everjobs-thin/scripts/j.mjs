@@ -183,7 +183,7 @@ const commands = {
     return { ok: true, resume: state.resume.name };
   }),
 
-  next: (o) => write((state, now, ctx) => {
+  next: (o) => { moveOlder(); return write((state, now, ctx) => {
     const { block, log } = ctx;
     const out = Object.values(state.jobs).filter((j) => j.step);
     const taken = new Set(out.map(companyKey));
@@ -205,7 +205,7 @@ const commands = {
     }
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     return { ok: true, send: block.ok ? block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })) };
-  }),
+  }); },
 
   show: (o) => {
     if (!o._.length) throw usage('J show <key> ...');
@@ -306,7 +306,7 @@ const commands = {
     }) };
   }),
 
-  start: (o) => write((state, now, ctx) => {
+  start: (o) => { moveOlder(); return write((state, now, ctx) => {
     const j = jobOf(state, o._[0]);
     const go = mayGo(state, j, ctx);
     if (!go.ok) return go;
@@ -323,9 +323,9 @@ const commands = {
     return { ...base, url: j.form.url, tab: step.tab, ...(step.file ? { file: step.file } : {}),
       fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), value: x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
       leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
-  }),
+  }); },
 
-  check: (o) => { const read = input(o._[1]); return write((state, now, ctx) => {
+  check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {
     const j = Object.values(state.jobs).find((x) => x.step && x.step.id === o._[0]);
     if (!j) return { ok: false, why: 'no_such_step', over: true, say: 'This step is over. Do not submit. Close the tab.' };
     const { step } = j;

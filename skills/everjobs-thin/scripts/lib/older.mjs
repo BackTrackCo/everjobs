@@ -410,13 +410,14 @@ function noteOf({ doc, kept, jobs, sent, unknown, held, bad, noResume, old }) {
 export function moveOlder() {
   if (![oldFile('state.json'), oldFile('profile.json')].some(mtime)) return null;
   const from = mtime(oldFile('state.json'));
+  const size = from === null ? null : fs.statSync(oldFile('state.json')).size;
   const mine = loadState();
-  if (mine.moved && (from === null || mine.moved.from === from)) return null;
+  if (mine.moved && (from === null || (mine.moved.from === from && mine.moved.size === size))) return null;
   const bad = [];
   const old = readOld('state.json', bad);
   if (mine.moved) { // a session of the earlier version still ran: only what went out since comes over
     if (bad.length) return null;
-    return updateState((state) => { state.moved.from = from; return { brought: bringSends(state, oldSends(old)) }; });
+    return updateState((state) => { Object.assign(state.moved, { from, size }); return { brought: bringSends(state, oldSends(old)) }; });
   }
   const profile = readOld('profile.json', bad);
   const overlay = readOld('rules.json', bad);
@@ -458,7 +459,7 @@ export function moveOlder() {
     const at = new Date().toISOString();
     const note = { id: newId(), at, text: noteOf({ doc, kept, jobs, sent: coming.filter((s) => s.outcome === 'sent').length, unknown: coming.filter((s) => s.outcome === 'unknown').length, held: answers.held, bad, noResume, old }) };
     (state.notes ||= []).push(note);
-    state.moved = { at, from };
+    state.moved = { at, from, size };
     delete state.moving;
     return { note };
   });
