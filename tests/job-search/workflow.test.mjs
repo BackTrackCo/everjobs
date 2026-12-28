@@ -45,6 +45,9 @@ test('after two bot checks on one hiring system its other forms wait, and other 
   });
   assert.deepEqual(filled, ['fill C1', 'fill C2', 'fill C4']);
   assert.match(out[2], /waits/);
+  // no other stop makes a hiring system wait
+  const all = await run([1, 2, 3].map((n) => at(n, 'one.example')), async () => ({ outcome: 'harmful_page', words: '' }));
+  assert.ok(all.every((x) => /harmful_page/.test(x)));
 });
 test('a note travels with the job, and an email job gets no form helper', async () => {
   const prompts = {};

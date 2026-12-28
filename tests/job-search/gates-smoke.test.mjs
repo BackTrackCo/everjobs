@@ -223,6 +223,20 @@ test('G114 the stops that only the person ends are never given back, and their w
   assert.deepEqual(next(h).stopped, []);
   no(h.start('a'), 'unknown');
 });
+test('a page that asks for what no application needs is held with its words and its link, and comes back on the person\'s yes', () => {
+  const FEE = 'Pay a 50 USD deposit to submit';
+  const h = home(); h.ready('a'); h.add('b'); h.ready('c', { company: 'Company a', title: 'Designer' });
+  assert.equal(h.j('form', 'b', '--stop', 'harmful_page').why, 'usage'); // never without what the page says
+  h.must('form', 'b', '--stop', 'harmful_page', '--words', FEE);
+  stopWith(h, 'a', 'harmful_page', FEE);
+  assert.deepEqual([h.records(), next(h).jobs.map((j) => j.key)], [[], ['c']]); // no send, no retry of its own, and the company goes on
+  assert.deepEqual(h.must('status').stopped.map((x) => [x.key, x.kind, x.words, x.url]), ['a', 'b'].map((k) => [k, 'harmful_page', FEE, h.url[k]]));
+  no(h.start('a'), 'stopped');
+  no(h.j('form', 'b', h.file(seen(FIELDS)), '--url', h.url.b), 'stopped');
+  h.must('ok', 'a', 'b', '--again', '--words', 'I know, send it');
+  assert.deepEqual(next(h).jobs.filter((j) => j.key !== 'c').map((j) => [j.key, j.need, j.note]), [['a', 'fill', `harmful_page: ${FEE}`], ['b', 'form', `harmful_page: ${FEE}`]]);
+  h.send('a');
+});
 test('G116 "how did you hear" is answered from the record of where the job was found, and only from it', () => {
   const FOUND = 'Hacker News, Who is hiring (December 2026)';
   const fields = [...FIELDS, field('hear', 'How did you hear about us?')];
