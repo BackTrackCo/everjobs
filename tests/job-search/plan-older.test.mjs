@@ -103,8 +103,8 @@ test('J older prints the old settings as data, read anew each time', () => {
   assert.deepEqual([r.rules.length, r.lessons.map((l) => l.text), r.note], [1, ['holds'], 'No ad tech.']);
   assert.deepEqual(r.answers, [{ q: 'notice', answer: 'Two weeks' }, { q: 'level', answer: 'Junior', firstOption: true }, { q: 'met before', answer: 'No', perJob: true, givenFor: 'Company 1' }]);
   assert.deepEqual(r.writing, [path.join(h.own.TENJIN_SKILLS_DIR, 'writing/rules.md')]);
-  assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, unreadableRecords: 1, unreadableFiles: [] });
-  assert.deepEqual(r.notMoved, { leads: 2, contacts: 0, events: 0, scheduledSearch: true });
+  assert.deepEqual(r.counts, { jobs: 2, sent: 1, mayHaveBeenSent: 1, waitingForms: 0, unreadableRecords: 1, unreadableFiles: [] });
+  assert.deepEqual(r.notMoved, { leads: 2, scheduledSearch: true });
   assert.deepEqual([r.widest.send, r.widest.paid], ['show you first', { on: ['searches'], limit: 2 }]);
   assert.equal(r.resume, undefined);
   h.put('prefs.json', { note: 'Changed.' });
@@ -233,6 +233,16 @@ test('the sites of a company where they only fill are held under Ask first', () 
   assert.deepEqual(h.must('older').widest.askFirst, [{ name: 'Hooli', sites: ['hooli.com'] }]);
   assert.match(h.check({ ask: 'Hooli' }).say, /"Ask first".*hooli\.com/);
   assert.equal(h.check({ ask: 'Hooli (hooli.com)' }).ok, true);
+});
+
+test('the note tells that waiting forms are made new and their yes is gone, and counts no form that went out', () => {
+  const waiting = [job(1, { status: 'apply_ready' }), job(2, { status: 'approved' }), job(3, { status: 'submitted' }), job(4, { status: 'apply_ready', unknownSend: AT })];
+  const note = (st) => { const h = old({ st: state(st) }); h.move(); return h.check({}).note; };
+  const moved = note({ jobs: jobs(...waiting), approvals: { [url(2)]: { at: AT } } });
+  assert.equal(moved.counts.waitingForms, 2);
+  assert.ok(moved.tell.some((t) => /waited for you: 2\b.*made new.*yes.*no longer counts/.test(t)), JSON.stringify(moved.tell));
+  assert.ok(moved.tell.some((t) => /referrals.*paid writer/.test(t)));
+  assert.ok(!note({ jobs: jobs(job(3, { status: 'submitted' })) }).tell.some((t) => /waited/.test(t)));
 });
 
 test('a name with no letter or digit is dropped, and a bare legal form is told the way out', () => {
@@ -465,6 +475,7 @@ test('the old contacts and events come with J older, so nobody is written to twi
   h.move();
   const r = h.must('older');
   assert.deepEqual([r.contacts.a[0].name, r.events.e.name], ['Ada Example', 'Meetup']);
+  assert.deepEqual([r.toWrite, r.notMoved.contacts, r.notMoved.events], [{ contacts: 1, events: 1 }, undefined, undefined], 'they are not counted as left behind');
 });
 
 test('an old session with no usable time of its last step counts from the last change of its file', () => {

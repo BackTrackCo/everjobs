@@ -223,6 +223,8 @@ function aloneText(state, profile) {
   return `Before, ${confirmed ? 'I could send on my own' : 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way'}. Among the limits were: ${limits.join('. ')}. `
     + `They hold now only as far as your document says them, so please look: ${documentFile()}`;
 }
+// What the person has to hear after the move, for their note.
+const changes = (forms) => ['Your saved jobs came over and are read and scored again.', ...(forms ? [`Forms that waited for you: ${forms}. They are made new, and a yes that you gave for one no longer counts.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
 const NOW = { paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
@@ -278,10 +280,13 @@ function readAll() {
 }
 function summary({ bad, state }) {
   const coming = oldSends(state);
+  const gone = new Set(coming.map((s) => s.key));
+  const waiting = Object.entries(obj(state.jobs)).filter(([key, j]) => j && ['approved', 'apply_ready'].includes(j.status) && !gone.has(key)).length;
   const count = (outcome) => coming.filter((s) => s.outcome === outcome).length;
   return {
-    counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },
-    notMoved: { leads: list(state.leads).length, contacts: Object.values(obj(state.contacts)).flat().length, events: Object.keys(obj(obj(state.events).items)).length, scheduledSearch: Boolean(state.watcherEver) },
+    counts: { jobs: Object.values(obj(state.jobs)).filter((j) => j && typeof j === 'object').length, sent: count('sent'), mayHaveBeenSent: count('unknown'), waitingForms: waiting, unreadableRecords: oldRecords().corrupt, unreadableFiles: bad },
+    toWrite: { contacts: Object.values(obj(state.contacts)).flat().length, events: Object.keys(obj(obj(state.events).items)).length }, // the model writes them into tools/people.md
+    notMoved: { leads: list(state.leads).length, scheduledSearch: Boolean(state.watcherEver) },
   };
 }
 
@@ -392,8 +397,8 @@ function done() {
     if (!block.ok) return { ok: false, why: 'block', say: `The block cannot be read: ${block.problem}.`, line: block.line, allowed: block.allowed };
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
-    const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
-    const note = { id: newId(), at: new Date().toISOString(), counts, why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const { counts, toWrite, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
+    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms), why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };
