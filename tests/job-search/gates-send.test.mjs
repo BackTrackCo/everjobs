@@ -337,7 +337,7 @@ test('an application the person made before holds the same job at any age and wi
     const ref = h.ready('b', { company: 'ACME, Inc.', title: 'Backend  Engineer' });
     const held = h.start('b');
     assert.deepEqual([held.why, held.reasons], ['needs_yes', ['you applied to the same company and title before']], String(sentAt));
-    h.show('b');
+    h.printed('b');
     assert.equal(h.j('ok', ref, '--words', 'send it').jobs[0].why, 'tell_first', 'a yes that did not hear of it does not count');
     h.ok(ref, '--told');
     assert.equal(h.start('b').ok, true, `${sentAt}: their word for this one job releases it`);

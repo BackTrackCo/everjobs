@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIELDS, J, seen, SKILL } from './helpers/env.mjs';
+import { updateState } from '../../skills/everjobs-start/scripts/lib/store.mjs';
+import { FIELDS, J, seen, SKILL, within } from './helpers/env.mjs';
 import { AT, job, jobs, now, old as setup, PROFILE, state, url, YES } from './helpers/older.mjs';
 
 // Here the move is made by a command, as in a session.
@@ -273,6 +274,7 @@ test('while the gate stands, nothing is sent or paid, with a yes in hand and wit
   fs.renameSync(h.dir, aside);
   h.write({ paid: 'at most 1 USD a day' }).ready('a');
   const { ref } = h.must('show', 'a').jobs[0];
+  within(h.own, () => updateState((s) => { s.jobs.a.shown.at = AT; }));
   h.must('ok', ref, '--words', 'send it');
   fs.renameSync(aside, h.dir);
   // no J status yet: J paid and J start see the older setup themselves

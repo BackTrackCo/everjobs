@@ -121,7 +121,9 @@ export function home({ document = doc(), resume = true } = {}) {
       const answered = h.answers(key, [{ id: 'subject', kind: 'open', by: 'written', value: 'Backend Engineer application', gap: '' }, { id: 'text', kind: 'open', by: 'written', value: WHY, gap: '' }]);
       return { formed, answered };
     },
-    ok: (ref, ...flags) => h.show(ref.replace(/#[^#]*$/, '')) && must('ok', ref, '--words', 'send it', ...flags).jobs[0],
+    // printed, and the person took their time to answer
+    printed: (...keys) => { must('show', ...keys); h.change((s) => { for (const k of keys) s.jobs[k].shown.at = '2026-01-01T00:00:00.000Z'; }); },
+    ok: (ref, ...flags) => (h.printed(ref.replace(/#[^#]*$/, '')), must('ok', ref, '--words', 'send it', ...flags)).jobs[0],
     start: (key, tab = 't1') => j('start', key, '--tab', tab),
     begin: (key, tab = 't1') => must('start', key, '--tab', tab),
     // the page after the helper filled it as `start` said; `over` changes values by field id

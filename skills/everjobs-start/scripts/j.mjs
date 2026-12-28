@@ -17,10 +17,12 @@ import { documentFile, historyFile, loadState, newId, readOr, Refused, resumeTex
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const usage = (say) => new Refused('usage', say);
+const WHOLE = 28000; // Claude Code gives a session the first 2 KB of an output over 30,000 characters
+const ANSWER_MS = 5000; // no person reads a form and answers in less: J show and J ok ran in one go
 // The options that each command takes, and no other. A "=" marks one that takes a value.
 const OPTIONS = {
   resume: 'text= for=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first= resume=', same: 'wishes= all',
-  ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
+  show: 'to-write', ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
   older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle= id=',
 };
@@ -248,14 +250,21 @@ const commands = {
     return { ok: true, ...(oldOpen ? { waits: OLD_BATCH } : {}), ...(left.jobs.length || left.posts.length ? { unread: { jobs: left.jobs.length, posts: left.posts.length } } : {}), send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
   }); },
 
+  // A yes counts only for answers that this printed (J ok). Code knows what was printed, not what the person read. The writer's own look
+  // (--to-write) does not count, and one call prints only what a session gets whole.
   show: (o) => {
     if (!o._.length) throw usage('J show <key> ...');
-    let state = loadState();
-    // A yes counts only for answers that were printed for the person (J ok).
-    const fresh = (s) => o._.map((k) => jobOf(s, k)).filter((j) => j.answers && j.shown !== j.answers.hash);
-    if (fresh(state).length) state = updateState((s) => { for (const j of fresh(s)) j.shown = j.answers.hash; return s; });
-    const jobs = o._.map((k) => { const j = jobOf(state, k); return { ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null }; });
-    return { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs };
+    const state = loadState();
+    const row = (j) => ({ ...j, shown: undefined, desc: j.desc, ref: refOf(j), ...upload(state, j), ok: undefined, sendIt: j.ok && j.answers && j.ok.hash === j.answers.hash ? j.ok.words : null });
+    const out = { ok: true, document: documentFile(), wishes: look(state).text.wishes, resume: resumeText(), resumeFile: state.resume?.name || null, ...(state.resumes ? { resumes: others(state) } : {}), jobs: o._.map((k) => row(jobOf(state, k))) };
+    if (o['to-write']) return out;
+    const rest = [];
+    while (out.jobs.length > 1 && Buffer.byteLength(JSON.stringify(out, null, 1)) > WHOLE) rest.unshift(out.jobs.pop().key);
+    const over = Buffer.byteLength(JSON.stringify(out, null, 1)) - WHOLE;
+    if (over > 0) { const [j] = out.jobs; j.desc = j.desc.slice(0, Math.max(0, j.desc.length - over - 100)); j.descCut = true; } // a long posting gives way to the answers
+    const fresh = (s) => out.jobs.map((j) => jobOf(s, j.key)).filter((j) => j.answers && j.shown?.hash !== j.answers.hash);
+    if (fresh(state).length) updateState((s) => { for (const j of fresh(s)) j.shown = { hash: j.answers.hash, at: iso(Date.now()) }; });
+    return { ...out, ...(rest.length ? { notPrinted: rest, next: 'One call prints no more than this. Run J show again for the jobs in notPrinted.' } : {}) };
   },
 
   leave: (o) => write((state, now) => {
@@ -349,7 +358,8 @@ const commands = {
       }
       if (!ctx.block.ok) return { key: j.key, ...blockError(ctx.block) }; // no yes is taken while no line counts
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
-      if (j.shown !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'Nobody has seen these answers. Print them with J show, show the person the job and every answer, and take their yes then.' };
+      if (j.shown?.hash !== j.answers.hash) return { key: j.key, ok: false, why: 'not_shown', say: 'J show has not printed these answers. Print them, show the person the job and every answer, and end your turn: their yes comes after that.' };
+      if (now - Date.parse(j.shown.at) < ANSWER_MS) return { key: j.key, ok: false, why: 'not_shown', say: 'These answers were printed only now, so the person has not seen them. Show them the job and every answer and end your turn: their yes comes after that.' };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
       if (why.length && !o.told) return { key: j.key, ok: false, why: 'tell_first', tell: why, say: 'Tell the person this too. If they still want it, add --told.' };

@@ -100,7 +100,7 @@ test('a slip in the command line is never the word of the person, and nothing is
   assert.equal(h.j('leave', 'a', '--why', 'x', '--back').why, 'usage');
   for (const none of ['', ' ']) assert.equal(h.j('resume', 'x.pdf', '--text', 'x.txt', '--for', none).why, 'usage'); // it would replace the main resume
   assert.deepEqual(tree(h.dir), before);
-  h.show('a');
+  h.printed('a');
   for (const words of ['-- yes, send it --', '--yes send it', '1', '\u{1F44D}', '\u0434\u0430']) assert.ok(h.must('ok', a, '--words', words).jobs[0].ok, words);
 });
 
