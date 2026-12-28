@@ -154,9 +154,11 @@ const commands = {
 
   told: (o) => write((state) => {
     const [id] = o._;
-    if (!(state.notes || []).some((n) => n.id === id)) throw new Refused('no_such_note', `There is no note ${id}.`);
+    const note = (state.notes || []).find((n) => n.id === id);
+    if (!note) throw new Refused('no_such_note', `There is no note ${id}.`);
     state.notes = state.notes.filter((n) => n.id !== id);
-    return { ok: true, told: id };
+    // The note is closed here, so its words go out with this answer and cannot be lost with it.
+    return { ok: true, told: id, say: `Now end your turn with a reply that tells the person this${note.ask ? ' and asks them `ask`' : ''}. Text before another tool call may reach them cut.`, note };
   }),
 
   // Stores jobs and what a reader said of them.

@@ -251,8 +251,16 @@ test('the note comes with --done, J told ends it, and a second --done changes no
   assert.equal(more.length, 0);
   assert.deepEqual([note.counts.jobs, note.counts.sent, note.notMoved.leads, note.notMoved.resume, note.why], [1, 1, 1, 'missing', []]);
   assert.equal(h.must('older', '--done').older, 'done');
-  h.must('told', note.id);
+  const told = h.must('told', note.id); // closes the note, so it hands out all of it
+  assert.deepEqual(told.note, note);
+  assert.match(told.say, /asks them/);
   assert.equal(h.must('status').notes, undefined);
+});
+
+test('the note asks who can refer them, unless the document or their earlier answer has it', () => {
+  const note = (profile, lines = {}) => { const h = old({ profile: { ...PROFILE, ...profile } }); h.move(); const r = h.check(lines); assert.equal(r.ok, true, JSON.stringify(r)); return h.must('told', r.note.id); };
+  assert.match(note({}).note.ask, /refer/);
+  for (const r of [note({ referralList: { answeredAt: AT, words: 'nobody' } }), note({}, { ask: 'Globex (Sam can refer me)' })]) assert.deepEqual([r.note.ask, /asks them/.test(r.say)], [undefined, false]);
 });
 
 test('while the gate stands, nothing is sent, with a yes in hand', () => {
