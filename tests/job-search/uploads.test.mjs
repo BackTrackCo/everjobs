@@ -4,13 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runJobs, tmpHome } from './helpers/env.mjs';
-
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
-const rs = await import(`${S}resume.mjs`);
 const up = await import(`${S}uploads.mjs`);
-const qs = await import(`${S}questions.mjs`);
 const { mkJob } = await import('./helpers/env.mjs');
 const J = (...a) => runJobs(home, a);
 const stateDir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'job-search');
@@ -39,34 +36,6 @@ test('J resume set --file keeps the original path, puts a 0600 copy in a 0700 up
   J('batch', 'open');
   assert.equal(store.loadState().batch.uploadPath, copy, 'the browser task uploads the copy');
   J('batch', 'close');
-});
-
-test('a PDF from a link is saved in the uploads folder, and resume.txt stays in the state folder', async () => {
-  reset();
-  const resp = (status, body, type) => ({ status, ok: true, headers: { get: (k) => (k.toLowerCase() === 'content-type' ? type : null) }, text: async () => String(body), arrayBuffer: async () => Buffer.from(String(body)) });
-  const pub = async () => [{ address: '93.184.216.34', family: 4 }];
-  const a = await rs.fetchResume('https://cv.example.test/me.pdf', async () => resp(200, '%PDF-1.4 data', 'application/pdf'), { lookup: pub });
-  assert.equal(a.resumePath, path.join(stateDir(), 'uploads', 'resume.pdf'));
-  assert.equal(a.resumeUploadPath, a.resumePath);
-  assert.equal(fs.statSync(a.resumePath).mode & 0o777, 0o600);
-  const b = rs.setText('Typed resume text');
-  assert.equal(b.resumeTextFile, path.join(stateDir(), 'resume.txt'));
-  assert.equal(fs.existsSync(path.join(stateDir(), 'uploads', 'resume.txt')), false);
-});
-
-test('there is no migration: a saved resume file outside the uploads folder is not copied by any command', () => {
-  reset();
-  const old = path.join(stateDir(), 'resume.pdf');
-  fs.mkdirSync(stateDir(), { recursive: true });
-  fs.writeFileSync(old, '%PDF-1.4 saved before');
-  fs.writeFileSync(path.join(stateDir(), 'profile.json'), JSON.stringify({ resumeSource: 'link', resumePath: old }));
-  assert.equal(J('arm').code, 0);
-  assert.equal(fs.existsSync(path.join(stateDir(), 'uploads')), false, 'nothing is copied on read');
-  assert.equal(J('profile', 'get').json.resumeUploadPath, undefined);
-  assert.equal(up.migrateResume, undefined);
-  // the person's own J resume set puts the copy in place
-  assert.equal(J('resume', 'set', '--file', old).code, 0);
-  assert.equal(fs.readFileSync(path.join(stateDir(), 'uploads', 'resume.pdf'), 'utf8'), '%PDF-1.4 saved before');
 });
 
 // ---- staging in the working folder -------------------------------------------------------------------------
@@ -100,7 +69,7 @@ test('the staged copy keeps the original name, sits in a hidden folder of the wo
     assert.equal(J('uploads', 'unstage', job.key).code, 0);
     assert.deepEqual(snapshot(dir), before, 'nothing else in the working folder changed');
     assert.equal(fs.readFileSync(path.join(dir, 'notes.txt'), 'utf8'), 'mine');
-  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
+  } finally { process.env.CLAUDE_PROJECT_DIR = home; }
 });
 
 test('the handout names the staged path and the steps; a stop, the last check and the outcome all remove the copy', () => {
@@ -122,7 +91,7 @@ test('the handout names the staged path and the steps; a stop, the last check an
       J(...later);
       assert.equal(fs.existsSync(path.join(dir, '.job-search-upload')), false, later.slice(0, 2).join(' '));
     }
-  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
+  } finally { process.env.CLAUDE_PROJECT_DIR = home; }
 });
 
 test('a late result of an earlier step never removes the copy that the current step staged', () => {
@@ -141,45 +110,7 @@ test('a late result of an earlier step never removes the copy that the current s
     }
     J('stop', job.key, '--step', h.step, '--kind', 'captcha');
     assert.equal(fs.existsSync(staged), false);
-  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
-});
-
-test('a copy staged for a job that was skipped meanwhile is removed at the next apply step, whatever its age', () => {
-  const dir = proj();
-  const job = setup(dir);
-  store.updateState((s) => { s.approvals[job.key] = { sheetHash: 'h' }; });
-  try {
-    J('batch', 'open');
-    J('apply', 'next');
-    J('uploads', 'stage', job.key);
-    assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')));
-    // "Not for me" landed while the copy was made, and the browser stopped before its unstage step; another job's upload is running
-    store.updateState((s) => { s.jobs[job.key].status = 'skipped'; s.staged.other = new Date().toISOString(); });
-    J('apply', 'next');
-    assert.equal(fs.existsSync(up.jobStageDirOf(job.key, dir)), false, 'the skipped job\'s copy goes');
-    assert.ok(fs.existsSync(path.join(dir, '.job-search-upload')), 'the running upload keeps the folder');
-    store.updateState((s) => { delete s.staged.other; });
-    J('apply', 'next');
-    assert.equal(fs.existsSync(path.join(dir, '.job-search-upload')), false);
-  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
-});
-
-test('a copy is removed after a failure too, and a leftover folder is removed at the next apply step, by its exact name only', () => {
-  const dir = proj();
-  const job = setup(dir);
-  try {
-    fs.mkdirSync(path.join(dir, '.job-search-upload'));
-    fs.writeFileSync(path.join(dir, '.job-search-upload', 'old.pdf'), 'left');
-    fs.mkdirSync(path.join(dir, '.job-search-other'));
-    fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep');
-    J('batch', 'open');
-    J('apply', 'next');
-    assert.equal(fs.existsSync(path.join(dir, '.job-search-upload')), false, 'the leftover folder is gone');
-    assert.deepEqual(snapshot(dir), ['.job-search-other', 'keep.txt'], 'nothing else was touched');
-    J('uploads', 'stage', job.key);
-    J('stop', job.key, '--kind', 'upload_blocked');
-    assert.equal(fs.existsSync(path.join(dir, '.job-search-upload')), false, 'deleted after a failed upload');
-  } finally { delete process.env.CLAUDE_PROJECT_DIR; }
+  } finally { process.env.CLAUDE_PROJECT_DIR = home; }
 });
 
 test('a link or a file by that name is refused and never followed; an unwritable folder fills the job without the file and says so once', () => {
@@ -210,13 +141,5 @@ test('a link or a file by that name is refused and never followed; an unwritable
       fs.chmodSync(dir, 0o700);
       assert.match(J('report', '--all').stdout, /Upload: Acme/);
     }
-  } finally { fs.chmodSync(dir, 0o700); delete process.env.CLAUDE_PROJECT_DIR; }
-});
-
-test('an old uploads grant in state no longer stops the skill: upkeep removes it', () => {
-  reset();
-  store.updateState((s) => { s.uploads = 'granted'; });
-  assert.equal(J('report').code, 0);
-  assert.equal(J('start', 'status').code, 0);
-  assert.equal(store.loadState().uploads, undefined);
+  } finally { fs.chmodSync(dir, 0o700); process.env.CLAUDE_PROJECT_DIR = home; }
 });

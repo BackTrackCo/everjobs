@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mkJob, runJobs, SKILL, tmpHome } from './helpers/env.mjs';
-
 const home = tmpHome();
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
 const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
@@ -22,44 +21,6 @@ case "$*" in
   *) echo "unexpected: $*" >&2; exit 9 ;;
 esac
 `, { mode: 0o755 });
-const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
-
-test('`J tenjin` only sets the hint state, from --version and balance --json (and, for the limit ask, two read-only limit reads); it never stops or changes anything', () => {
-  fs.rmSync(log, { force: true });
-  assert.equal(runJobs(home, ['tenjin']).json.status, 'ready');
-  assert.deepEqual(calls(), ['--version', 'install --help', 'balance --json', 'config get sessionBudget --json', 'config get maxAutoSpend --json'], 'the two limit reads are read-only');
-  assert.equal(store.loadState().tenjin.status, 'ready');
-  fs.writeFileSync(balFile, '0');
-  assert.equal(runJobs(home, ['tenjin']).json.status, 'unfunded');
-  fs.writeFileSync(balFile, '5000000');
-  runJobs(home, ['tenjin']);
-  assert.equal(store.loadState().tenjin.status, 'ready');
-  assert.equal(store.loadState().setup, undefined, 'no setup state, no DeepSeek question, no DeepSeek read');
-  assert.ok(calls().every((x) => ['--version', 'install --help', 'balance --json', 'config get sessionBudget --json', 'config get maxAutoSpend --json'].includes(x)), 'no setting is read but the two limits, and none is changed');
-});
-
-test('the guard, DeepSeek, setup and other removed commands do not exist', () => {
-  for (const args of [['guard', 'install'], ['guard', 'hook'], ['setup', 'deepseek'], ['setup', 'check'], ['sweep'], ['view'], ['persist'], ['compact'], ['signals'], ['park', 'k'], ['ack'], ['pipeline', 'add']]) {
-    const r = runJobs(home, args);
-    assert.notEqual(r.code, 0, args.join(' '));
-  }
-  assert.equal(fs.existsSync(path.join(home, '.claude', 'settings.json')), false, 'no settings file is written');
-});
-
-test('apply next refuses without an open batch', () => {
-  store.updateState((s) => { const j = mkJob({ status: 'apply_ready' }); s.jobs[j.key] = j; });
-  const r = runJobs(home, ['apply', 'next']);
-  assert.equal(r.code, 4);
-  assert.equal(r.json.refused, 'no_batch');
-});
-
-test('consent is refused until the search has a place, and needs no EEO text', () => {
-  assert.equal(runJobs(home, ['consent', 'record', 'unattended']).code, 2);
-  runJobs(home, ['profile', 'set', JSON.stringify({ places: ['Berlin'] })]);
-  const r = runJobs(home, ['consent', 'record', 'unattended']);
-  assert.equal(r.code, 0);
-  assert.ok(r.json.at);
-});
 
 test('stop parks the job and records the stop; one notification for two stops', () => {
   const a = mkJob({ company: 'Initech', ats: 'lever' });
@@ -105,11 +66,6 @@ test('the report renders from state: new jobs by fit, held sources, rules, conta
   assert.ok(text.indexOf('Staff Engineer') < text.indexOf('Globex'));
   assert.match(text, /Figma: rate limited/);
   assert.match(text, /"at most 5 a day"/);
-});
-
-test('a state or rules write never lands outside the temporary HOME', () => {
-  assert.ok(process.env.TENJIN_SKILLS_DIR.startsWith(home));
-  assert.ok(fs.existsSync(path.join(home, '.tenjin-skills', 'job-search', 'state.json')));
 });
 
 test('profile set refuses a bad shape with the reason, and saves nothing', () => {

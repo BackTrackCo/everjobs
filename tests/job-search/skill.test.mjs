@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SKILL } from './helpers/env.mjs';
-
 const md = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
 
 test('the browser, search and contact guides exclude the same sites as the code', () => {

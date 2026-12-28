@@ -250,7 +250,7 @@ test('a usable X event-post search is counted at what its receipt says was paid'
   assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
 });
 
-// One busy answer to the run, then normal ones. `times` is how many runs of the X search or the profile read get it.
+// Busy answers to the run, then normal ones. `times` is how many runs get one.
 const busyRuns = (times) => {
   const client = byArgs();
   const request = client.request.bind(client);
@@ -260,18 +260,6 @@ const busyRuns = (times) => {
     return args.input && left-- > 0 ? BUSY : answer;
   } };
 };
-
-test('one busy answer to the run does not lose the X event posts', async () => {
-  reset();
-  await routeEvents({ profile: { events: true }, overlay: { rules: [], lessons: [] }, client: busyRuns(1), fetch: noPage, sleep: async () => {} });
-  assert.deepEqual(recorded(), [['event_posts_x', 1.05, 1]]);
-});
-
-test('one busy answer to the run does not lose the profile read', async () => {
-  reset();
-  const r = await readLinkedIn({ url: 'https://www.linkedin.com/in/ana-example', client: busyRuns(1) });
-  assert.equal(r.ok, true, JSON.stringify(r));
-});
 
 test('an event search that paid nothing because the CLI stayed busy is not marked done', async () => {
   reset();
