@@ -174,3 +174,13 @@ test('G96 a changed date in a send record does not free a place', () => {
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(/"at": "\d{4}/g, '"at": "2020'));
   no(h.start('b'), 'most');
 });
+test('G125 a private data stop comes back on their word, the form is read again, and the field still stops it', () => {
+  const h = home(); h.add('a');
+  const form = () => h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Date of birth')])), '--url', h.url.a);
+  no(form(), 'private_data');
+  assert.deepEqual(h.must('ok', 'a', '--again', '--words', 'it was a phone number').jobs[0], { key: 'a', again: true });
+  assert.equal(h.show('a').form, undefined);
+  assert.equal(h.show('a').stop, undefined);
+  no(form(), 'private_data');
+  assert.match(fs.readFileSync(new URL('../../skills/everjobs-thin/references/read.md', import.meta.url), 'utf8'), /`private`:.*not name, email, phone, address, links or resume/);
+});

@@ -21,7 +21,7 @@ You read the application form of one job. You fill nothing, submit nothing and c
    - `work_right`: right to work, visa, sponsorship, citizenship, clearance
    - `pay`: any question about pay
    - `attest`: only that the information in this application is true
-   - `private`: ID number, birth date, bank, password
+   - `private`: ID number, birth date, bank, password (not name, email, phone, address, links or resume)
    When two fit, take the one that stands higher in this list. Leave the kind of all other fields out.
 5. `J form <key> - --url <page of the form> --place "<the place the page names>"`, with `{"orders": "no", "fields": [<the list>]}` on stdin. Do what its `say` asks. Close the tab.
 

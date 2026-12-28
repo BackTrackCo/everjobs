@@ -88,7 +88,7 @@ const kindOk = (kind) => { if (!KINDS.includes(kind)) throw usage(`The kind of a
 const STICKY = ['private_data', 'sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders'];
 // Nothing was sent and nobody refused: the first such stop goes back into the queue with a note. A second one waits for the person.
 const ONCE = ['new_field', 'upload', 'browser'];
-const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (j.stop.kind === 'new_field') delete j.form; delete j.stop; };
+const goBack = (j) => { if (ONCE.includes(j.stop.kind)) j.back = { kind: j.stop.kind, words: j.stop.words }; if (['new_field', 'private_data'].includes(j.stop.kind)) delete j.form; delete j.stop; }; // the page is read again
 const sticky = (j) => { if (j.stop && STICKY.includes(j.stop.kind)) throw new Refused('stopped', `This job stopped: ${j.stop.kind}. Only the person's word starts it again.`); };
 const sameWishes = (o, text) => { if (o.wishes !== text.wishes) throw new Refused('words_changed', 'Read the document now, then give the `wishes` that J show prints: the person\'s words changed, or you did not say which you read.', { wishes: text.wishes }); };
 
@@ -289,7 +289,7 @@ const commands = {
       const j = jobOf(state, Object.hasOwn(state.jobs, ref) ? ref : ref.replace(/#[^#]*$/, ''));
       if (o.withdraw) { delete j.ok; j.askFirst = true; return { key: j.key, withdrawn: true }; } // it does not go alone after they took the yes back
       if (o.again) {
-        if (!j.stop || j.stop.kind === 'private_data') return { key: j.key, ok: false, why: 'private_data_or_no_stop' };
+        if (!j.stop) return { key: j.key, ok: false, why: 'no_stop' };
         if (j.stop.kind === ORDERS.why) (j.heard ||= []).push({ quote: flat(j.stop.words) || NO_QUOTE, words: o.words }); // the same words on the page do not stop it again
         goBack(j);
         return { key: j.key, again: true };
