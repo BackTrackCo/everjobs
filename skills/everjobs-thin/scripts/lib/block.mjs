@@ -90,8 +90,10 @@ export const blockSay = (b) => `I stopped sending and paying. ${b.line ? `I cann
 // ---- quoted words ----
 // Comments of the template are ours, not the person's words. The block is for the gates, never a source for an answer.
 export const flat = (s) => String(s || '').normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim();
+// The report of a session that ran while they were away (references/wake.md) is not theirs either.
+export const theirLines = () => (readOr(documentFile()) || '').replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, ' ').replace(/^## Since you were here[^\n]*\n(?:(?!## |CHECKED BEFORE).*(?:\n|$))*/m, '').split(/\r?\n/);
 export function sources() {
-  const lines = (readOr(documentFile()) || '').replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, ' ').split(/\r?\n/);
+  const lines = theirLines();
   const first = lines.findIndex((l) => l.trim() === FIRST);
   const end = first < 0 ? -1 : lines.findIndex((l, i) => i > first && l.trim() === LAST);
   const document = flat(first < 0 ? lines.join('\n') : [...lines.slice(0, first), ...(end < 0 ? [] : lines.slice(end + 1))].join('\n'));

@@ -91,7 +91,8 @@ const view = (j, wants) => {
   };
 };
 export const short = (s) => String(s ?? '').slice(0, 200); // a title or a company name in printed output
-const newDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), name));
+// A new folder under one that is named `everjobs`: the skill's rule for reading files matches that name.
+const newDir = (name) => { const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-')), 'everjobs', name); fs.mkdirSync(dir, { recursive: true }); return dir; };
 const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const words = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
@@ -111,7 +112,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
 
   const cut = (o) => write((state, now, { block }) => {
     const { head, wants } = ready(state, block);
-    const dir = o.dir ? path.resolve(o.dir) : newDir('everjobs-read-');
+    const dir = o.dir ? path.resolve(o.dir) : newDir('read');
     fs.mkdirSync(dir, { recursive: true });
     const put = (kind, n, body, size) => { const file = path.join(dir, `${kind}-${n + 1}.json`); fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 }); return { kind, file, count: size }; };
     const { jobs: due, posts: fresh } = waiting(state, block);
@@ -151,7 +152,7 @@ export const readCommands = ({ write, input, usage, jobOf, iso }) => {
       }
       const jobs = keys.map((k) => view(state.jobs[k], wants));
       const person = { ...head.person, facts: Object.fromEntries(Object.entries(head.person.facts).map(([k, v]) => [k, inLines(v)])), resume: inLines(head.person.resume) };
-      const to = path.join(newDir('everjobs-review-'), 'review.json');
+      const to = path.join(newDir('review'), 'review.json');
       const body = JSON.stringify({ read: REVIEW_READ, ...head, person, jobs }, null, 2);
       fs.writeFileSync(to, body, { mode: 0o600 });
       return { ok: true, file: to, lines: body.split('\n').length, read: REVIEW_READ, ...(unknown.length ? { unknown } : {}), jobs: jobs.map((j) => ({ key: j.key, title: j.title, company: j.company, rev: j.rev })).map((j) => ({ ...j, title: short(j.title), company: short(j.company) })) };

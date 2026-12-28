@@ -108,6 +108,13 @@ test('G60 a wish on a half-filled form ends the step', () => {
   assert.equal(h.start('a').why, 'words_changed');
 });
 
+test('the report of a session that ran while they were away changes no answer', () => {
+  const h = home({ document: wishDoc() }); h.ready('a');
+  const was = h.wishes('a');
+  edit(h, '\n## Since you were here\n\n28 December, 7:00: 40 new jobs, 3 fit.');
+  assert.equal(h.wishes('a'), was);
+  assert.ok(h.begin('a').step);
+});
 test('G61 a wish taken back word for word', () => {
   const h = home({ document: wishDoc() }); h.ready('a');
   edit(h, A); edit(h);
