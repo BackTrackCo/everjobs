@@ -6,8 +6,8 @@ import { YC_ROLES, placesOf, remoteOf } from './shim.mjs';
 export const FOUND = "Y Combinator's job pages";
 
 // The public Y Combinator job pages, read in code for discovery only, logged out, through guardedFetch and nothing else:
-// the role page (and its place page) and the company page. The paths were checked against YC's robots.txt when they were chosen
-// (a recorded copy is in the tests); robots.txt is never fetched at run time. The browser never opens a YC host and nothing is filled
+// the role page (and its place page) and the company page. The paths were checked against YC's robots.txt when they were chosen;
+// robots.txt is never fetched at run time. The browser never opens a YC host and nothing is filled
 // or applied there. A job found here goes through the employer-posting steps like any posting; the pages' relative dates are
 // never used, and the employer's board says whether the job is open.
 const ORIGIN = () => `https://${graph().ycRead.host}`;
