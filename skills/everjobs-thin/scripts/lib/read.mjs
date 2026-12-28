@@ -43,7 +43,7 @@ function alone(j, ctx) {
   if (j.left) return [`left out: ${j.left.why}`];
   if (j.filled) return ['filled, waits for you in its tab'];
   if (j.stop) return [`stopped: ${j.stop.kind}. ${j.stop.words}`];
-  if (!block.ok) return [blockSay(block)];
+  if (!block.ok) return [block.say || blockSay(block)];
   const named = block.never.find((e) => companyMatch(e, j) === 'same');
   if (named) return [`"Never" names ${named.name}`];
   const { shown, why } = needsYes(j, ctx);

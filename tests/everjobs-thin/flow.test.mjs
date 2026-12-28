@@ -49,6 +49,6 @@ test('J status moves an older setup in a copy of the skill folder alone', () => 
   const env = { TENJIN_SKILLS_DIR: path.dirname(h.dir), CLAUDE_PROJECT_DIR: h.root, HOME: h.root, PATH: path.join(h.root, 'none') };
   const r = spawnSync(process.execPath, [path.join(alone, 'scripts', 'j.mjs'), 'status'], { env, encoding: 'utf8' });
   const out = JSON.parse(r.stdout);
-  assert.deepEqual([out.ok, out.notes.length, out.sent.all], [true, 1, 1]);
+  assert.deepEqual([out.ok, out.older, out.sent.all], [true, 'write', 1]);
   assert.equal(h.show('k').desc, 'Acme hires.');
 });

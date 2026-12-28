@@ -1,5 +1,5 @@
 // What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
-import { blockSay, flat, hasWords, perText, readBlock, sources, wantsForm } from './block.mjs';
+import { blockSay, flat, perText, readBlock, sources, wantsForm } from './block.mjs';
 import { noteText } from './content.mjs';
 import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
 import { companyMatch, isNever, isPage, onePosting, sameJobKey, samePlainPage } from './sites.mjs';
@@ -36,12 +36,8 @@ export const oldScore = (j, wants) => Boolean(wants && j.wants && j.wants !== wa
 // A hold that came with the reader's answer lasts until its next answer. Every other hold stays.
 export const holdsOf = (j) => [...new Set([...(j.holdWarnings || []), ...(j.readHolds || [])])];
 
+const OLDER = { ok: false, error: 'older_setup', say: 'Your earlier setup is not written into the document yet, so nothing is sent or paid. Run J older and follow references/older.md.' };
 export function look(state, now = Date.now()) {
-  // Limits of an earlier setup that are not in "What fits me" yet. Once they are, each job is read again with them, also after a J same.
-  if (state.openLimits?.every((words) => hasWords(noteText(), words))) {
-    delete state.openLimits;
-    for (const j of Object.values(state.jobs)) if (j.wants) j.wants = 'before the limits';
-  }
   const log = sends();
   // The state knows its sends too, so a record that is gone still counts.
   for (const j of Object.values(state.jobs)) {
@@ -51,10 +47,11 @@ export function look(state, now = Date.now()) {
     if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
   }
   const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
-  const block = readBlock(any);
-  return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), openLimits: state.openLimits, text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
+  // Until the document of a moved setup is checked, no line of it counts for a send or a payment.
+  const block = state.older ? OLDER : readBlock(any);
+  return { now, log, block, wants: wantsNow(state, block), yesWants: yesNow(state, block), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
 }
-export const blockError = (b) => ({ ok: false, why: 'block', say: blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
+export const blockError = (b) => ({ ok: false, why: b.error || 'block', say: b.say || blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
 
 // A step with no result after 20 minutes: nobody can tell, so the job is never started again on its own.
 export function settle(state, now) {
@@ -80,7 +77,7 @@ export function end(state, job, { outcome, words = '', kind = null, by = 'skill'
 }
 
 // What needs a "send it" from the person, tied to the exact answers they saw.
-export function needsYes(job, { block, log, now, wants, yesWants, openLimits }) {
+export function needsYes(job, { block, log, now, wants, yesWants }) {
   const why = [];
   const shown = [];
   const email = Boolean(job.form && job.form.email);
@@ -99,7 +96,6 @@ export function needsYes(job, { block, log, now, wants, yesWants, openLimits }) 
   if (job.action !== 'send') shown.push(job.action === 'prepare' ? 'they want to see this kind before it goes out' : job.action === 'show' ? 'they only want to see this kind' : job.action === 'skip' ? `not for them: ${job.line}` : 'it is not marked as a job that fits');
   if (job.askFirst) shown.push('you said to see this one before it goes out');
   if (oldScore(job, wants)) shown.push('its score is for older words');
-  if (openLimits) shown.push('your earlier limits are not in the document yet');
   const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
   const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
   if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
@@ -162,6 +158,6 @@ export function stageOf(state, job, ctx) {
   const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
   const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
   const go = mayGo(state, job, ctx);
-  if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'unchecked_send'].includes(go.why)) return old;
+  if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'older_setup', 'unchecked_send'].includes(go.why)) return old;
   return go.ok ? 'fill' : ['words_gone', 'resume_changed'].includes(go.why) ? 'answers' : go.why;
 }

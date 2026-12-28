@@ -3,13 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat, hasWords, perText, strayLines, wantsForm } from './lib/block.mjs';
+import { flat, perText, strayLines, wantsForm } from './lib/block.mjs';
 import { emailForm, labelKey, makeAnswers, makeForm, readBack, resumeFile, shaFile, stage, stageLetter, unstage } from './lib/form.mjs';
 import { contentHash } from './lib/content.mjs';
 import { CLOSED_STOPS, setFound } from './lib/find/results.mjs';
 import { applyingOf, blockError, end, look, mayGo, needsYes, oldScore, outdated, periodStart, placesTaken, settle, stageOf, STEP_MS, wantsNow, writeSend, yesNow } from './lib/gates.mjs';
 import { findCommands } from './lib/find.mjs';
-import { moveOlder, oldCopy, SHOW_WRITTEN } from './lib/older.mjs';
+import { moveOlder, oldCopy, olderCommand } from './lib/older.mjs';
 import { paidCommands, spent } from './lib/paid.mjs';
 import { foundCounts, personKey, readCommands, short } from './lib/read.mjs';
 import { companyKey, hostOf, isNever, samePage } from './lib/sites.mjs';
@@ -22,7 +22,7 @@ const OPTIONS = {
   resume: 'text=', next: 'count=', leave: 'why= back', form: 'url= email= stop= words= place=', answers: 'wishes= place= show-first=', same: 'wishes= all',
   ok: 'words= go-on site= again withdraw told', start: 'tab=', check: 'tab= url=', result: 'words= kind= url= person=', sent: 'days=',
   'find boards': 'words= only= count past-limit', 'find hn': 'words= budget=', 'find yc': 'role= place= budget=', 'find web': 'slice=',
-  page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
+  older: 'done', page: 'why=', read: 'person= dir= again file=', list: 'mark= days= count=', paid: 'read= page= settle=',
 };
 function parse(argv, command) {
   const takes = new Map((OPTIONS[command] || '').split(' ').map((f) => [f.replace('=', ''), f.endsWith('=')]));
@@ -128,6 +128,7 @@ const commands = {
       sent: { today: placesTaken(ctx.log, 'day', now), week: placesTaken(ctx.log, 'week', now), all: ctx.log.filter((s) => s.outcome === 'sent').length },
       agreedToday: [...new Set(ctx.log.filter((s) => Date.parse(s.at) >= periodStart(now, 'day')).flatMap((s) => boxes(s.fields)))],
       ...(state.halt ? { halt: state.halt } : {}),
+      ...(state.older ? { older: 'write' } : {}),
       ...(state.notes?.length ? { notes: state.notes } : {}), ...(copy ? { oldCopy: copy } : {}),
       jobs: stages, found: foundCounts(state, ctx.block), unread: jobs.filter((j) => j.fit === undefined && !j.left).length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
@@ -221,7 +222,7 @@ const commands = {
     const place = new Map(ranked.map((j, i) => [j.key, i]));
     jobs.sort((a, b) => place.get(a.key) - place.get(b.key));
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
-    return { ok: true, send: block.ok ? block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
+    return { ok: true, send: block.ok ? block.send : block.error ? 'stopped: do J older first' : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
   }); },
 
   show: (o) => {
@@ -260,9 +261,7 @@ const commands = {
     if (!j.form || j.form.posting !== j.hash) throw new Refused('no_form', 'The form was not read yet, or the posting changed since. Read it first.');
     sticky(j);
     sameWishes(o, ctx.text);
-    const own = [].concat(given).some((a) => OWN_TEXT.includes(a?.by));
-    const showFirst = o['show-first'] ?? (own && hasWords(ctx.text.document, SHOW_WRITTEN) ? SHOW_WRITTEN : undefined);
-    const { bad, again, answers } = makeAnswers(j, given, ctx.text, state.resume, { place: o.place, showFirst });
+    const { bad, again, answers } = makeAnswers(j, given, ctx.text, state.resume, { place: o.place, showFirst: o['show-first'] });
     if (Object.keys(again).length) { // the reader missed what these are: the next reading must give their text
       j.named = { ...j.named, ...again };
       delete j.form;
@@ -280,10 +279,7 @@ const commands = {
     sameWishes(o, text);
     const jobs = o.all ? Object.values(state.jobs).filter((j) => j.answers && !j.step && j.answers.wishes === state.doc.was) : o._.map((k) => jobOf(state, k));
     const kept = jobs.filter((j) => !outdated(j) && !j.step);
-    for (const j of kept) {
-      j.answers.wishes = text.wishes;
-      if (hasWords(text.document, SHOW_WRITTEN) && j.answers.items.some((x) => OWN_TEXT.includes(x.by))) j.answers.showFirst ||= SHOW_WRITTEN;
-    }
+    for (const j of kept) j.answers.wishes = text.wishes;
     // The scores are good for these words too, so a typo costs no new read.
     // Only a score that was good for the version just before: one for older words stays so.
     const wants = o.all && state.person ? (state.person.fits = personKey(), wantsNow(state, block)) : null;
@@ -316,6 +312,7 @@ const commands = {
         goBack(j);
         return { key: j.key, again: true };
       }
+      if (!ctx.block.ok) return { key: j.key, ...blockError(ctx.block) }; // no yes is taken while no line counts
       if (ref !== refOf(j)) return { key: j.key, ok: false, why: 'other_answers', say: 'This names no answers, or not the ones on file now. Show them, then use their ref.', ref: refOf(j) };
       if (j.answers.waits.length) return { key: j.key, ok: false, why: 'question', waits: j.answers.waits.map((w) => w.ask) };
       const { why } = needsYes({ ...j, ok: null }, ctx);
@@ -447,7 +444,9 @@ const commands = {
   },
 };
 const kit = { write, input, usage, jobOf, line, iso, SKILL, sticky };
-Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit));
+Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit), { older: olderCommand });
+const { paid } = commands;
+commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
 
 let out;
 try {

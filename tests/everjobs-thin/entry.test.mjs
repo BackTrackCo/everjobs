@@ -1,10 +1,9 @@
-// The entry script: the search commands, the move's note, the holds on written answers, a host with an account, and the cover letter.
+// The entry script: the search commands, the move's note, a host with an account, and the cover letter.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { ANSWERS, doc, field, FIELDS, home, PERSON, WHY } from './helpers.mjs';
-import { SHOW_WRITTEN } from '../../skills/everjobs-thin/scripts/lib/older.mjs';
 
 const stored = (h, key) => JSON.parse(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8')).jobs[key];
 const letter = field('cl', 'Cover letter', { type: 'input_file' });
@@ -25,27 +24,14 @@ test('J status shows the note of a move until J told, and an old copy that is st
   const copy = path.join(h.root, '.claude', 'skills', 'job-search', 'scripts', 'lib');
   fs.mkdirSync(copy, { recursive: true });
   fs.writeFileSync(path.join(copy, 'move.mjs'), '');
+  assert.equal(h.must('status').older, 'write');
+  h.write(doc({ send: 'show you first', most: '5 a day' }));
+  h.must('older', '--done');
   const r = h.must('status');
-  assert.equal(r.notes.length, 1);
-  assert.equal(r.oldCopy.length, 1);
+  assert.deepEqual([r.older, r.notes.length, r.oldCopy.length], [undefined, 1, 1]);
   h.must('told', r.notes[0].id);
   assert.equal(h.must('status').notes, undefined);
   assert.equal(h.j('told', r.notes[0].id).why, 'no_such_note');
-});
-test('while the document holds the sentence, a form with a written answer waits for a yes', () => {
-  const h = home({ document: doc({ text: `I like small teams.\n\n${SHOW_WRITTEN}` }) });
-  h.ready('a');
-  assert.equal(h.start('a').why, 'needs_yes');
-  h.add('b'); h.form('b');
-  assert.equal(h.answers('b', ANSWERS.map((a) => (a.id === 'why' ? { id: 'why', kind: 'open', by: 'none', ask: 'Why?' } : a))).waits.length, 1);
-  assert.equal(stored(h, 'b').answers.showFirst, null);
-});
-test('J same keeps the answers, and they wait for a yes once the sentence is there', () => {
-  const h = home();
-  h.ready('a');
-  h.write(doc({ text: `I like small teams. I want to work on developer tools.\n\n${SHOW_WRITTEN}` }));
-  h.must('same', 'a', '--wishes', h.wishes('a'));
-  assert.equal(h.start('a').why, 'needs_yes');
 });
 test('an account on a host lifts the sign in and account stops there, and no other stop', () => {
   const h = home();
