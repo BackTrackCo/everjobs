@@ -194,10 +194,12 @@ const commands = {
     const max = o.count === undefined ? 30 : Number(o.count);
     if (!Number.isInteger(max) || max < 1) throw usage('--count is a whole number.');
     for (const k of o._) jobOf(state, k).kept = true; // a job that they pick gets a form, and J status shows it
-    // A job that was handed out twice with the same need and brought nothing stands behind the other jobs.
+    // A job that was handed out twice with the same need and brought nothing stands behind the other jobs. A count of 3 stands for more,
+    // so that a later look writes nothing.
     const noResult = Object.values(state.jobs).filter((j) => !j.left && j.given?.n >= 2 && j.given.need === stageOf(state, j, ctx)).map((j) => ({ ...line(j), need: j.given.need, times: j.given.n }));
     const idle = new Set(noResult.map((j) => j.key));
-    for (const j of Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort((a, b) => idle.has(a.key) - idle.has(b.key) || byFit(a, b))) {
+    const ranked = Object.values(state.jobs).filter((x) => x.fit !== undefined && (x.mark !== 'no' || wantsForm(x))).sort(byFit);
+    for (const j of [...ranked].sort((a, b) => idle.has(a.key) - idle.has(b.key))) {
       const need = stageOf(state, j, ctx);
       if (!['form', 'answers', 'fill'].includes(need)) wait(need);
       else if (oldScore(j, ctx.wants) && !j.ok) wait('its score is for older words');
@@ -206,8 +208,10 @@ const commands = {
       else if (need === 'form' && /^http:/i.test((j.form || {}).url || j.url)) wait('its link is not https'); // J form takes no such page
       else if (taken.has(companyKey(j))) wait('one form at a time for a company');
       else if (jobs.length >= max) wait('more');
-      else { j.given = { need, n: j.given?.need === need ? j.given.n + 1 : 1 }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
+      else { j.given = { need, n: j.given?.need === need ? Math.min(3, j.given.n + 1) : 1 }; taken.add(companyKey(j)); jobs.push({ ...line(j), url: (j.form || {}).url || j.url, ...(j.form && j.form.email ? { email: j.form.email } : {}), need, ...(block.ok && block.send === 'you press submit' ? { fillOnly: true } : {}), ...(j.back ? { note: `${j.back.kind}: ${j.back.words}` } : {}) }); }
     }
+    const place = new Map(ranked.map((j, i) => [j.key, i]));
+    jobs.sort((a, b) => place.get(a.key) - place.get(b.key));
     const room = block.ok && block.most ? Math.max(0, block.most.n - placesTaken(log, block.most.per, now) - out.filter((j) => !j.step.checkedAt).length) : null;
     return { ok: true, send: block.ok ? block.send : 'stopped: the block cannot be read', ...(room === null ? {} : { room }), jobs, waiting, stopped: Object.values(state.jobs).filter((j) => j.stop && !j.left && !(j.end && j.end.outcome === 'unknown') && [...ONCE, 'not_sent'].includes(j.stop.kind)).map((j) => ({ ...line(j), kind: j.stop.kind, words: j.stop.words })), ...(noResult.length ? { noResult } : {}) };
   }); },
