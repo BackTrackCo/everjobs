@@ -12,7 +12,7 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
   assert.equal(fs.existsSync(h.document), false);
-  assert.deepEqual(h.widest(), { send: 'show you first', alone: h.widest().alone, most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
+  assert.deepEqual(h.widest(), { send: 'on my own', alone: h.widest().alone, showFirst: [], limits: [], most: { n: 5, per: 'day' }, paid: { on: [] }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
@@ -25,13 +25,18 @@ test('the move writes no document, keeps the widest, brings no verdict, and a se
   assert.deepEqual(h.mtimes(), files);
 });
 
-test('never on my own, and stricter where the old setup was', () => {
+test('on my own only for a person who had it, and stricter where the old setup was', () => {
   const widest = (setup) => { const h = old(setup); h.move(); return h.widest(); };
-  assert.equal(widest({ profile: { ...PROFILE, applyMode: 'auto_write' } }).send, 'show you first');
+  assert.equal(widest({ profile: { ...PROFILE, applyMode: 'auto_write' } }).send, 'on my own');
   const off = [
     [{ st: state({ consent: { unattended: null, dryRun: YES.dryRun } }) }, 'show you first'],
     [{ st: state({ consent: { ...YES, dryRun: { records: [], confirmedAt: null } } }) }, 'show you first'],
-    [{ st: state({ start: { pick: { status: 'pending' } } }) }, 'show you first'],
+    [{ st: state({ consent: { ...YES, unattended: null } }) }, 'show you first'],
+    [{ profile: { ...PROFILE, unattended: { places: ['Berlin'] } } }, 'show you first'],
+    [{ profile: { ...PROFILE, unattended: { remote: false } } }, 'show you first'],
+    [{ profile: { ...PROFILE, unattended: { roles: ['Designer'] } } }, 'show you first'],
+    [{ profile: { ...PROFILE, unattended: { places: ['Toronto'], remote: true, roles: ['backend engineer'] } } }, 'on my own'],
+    [{ st: state({ start: { pick: { status: 'pending' } } }) }, 'on my own'], // the line First list holds that one
     [{ profile: { ...PROFILE, apply: { where: 'site' } } }, 'show you first'],
     [{ profile: { ...PROFILE, apply: { where: 'ask' } } }, 'show you first'],
     [{ profile: { ...PROFILE, applyMode: 'attended' } }, 'show you first'],
@@ -86,12 +91,12 @@ test('round sizes and frequencies', () => {
     const { most: m, send } = h.widest();
     return [m ? `${m.n} a ${m.per}` : 'no number', send];
   };
-  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['20 a day', 'show you first']);
-  assert.deepEqual(most(3, 'weekly'), ['3 a week', 'show you first']);
-  assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'show you first']);
-  assert.deepEqual(most('none', 'daily'), ['no number', 'show you first']);
-  assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'show you first']);
-  assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'show you first']);
+  assert.deepEqual(most({ catchUp: 40, perRound: 10 }, 'twice_daily'), ['20 a day', 'on my own']);
+  assert.deepEqual(most(3, 'weekly'), ['3 a week', 'on my own']);
+  assert.deepEqual(most(undefined, 'every_2880m'), ['17 a week', 'on my own']);
+  assert.deepEqual(most('none', 'daily'), ['no number', 'on my own']);
+  assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'on my own']);
+  assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'on my own']);
   // an hour starts on the hour
   const sent = ['09:59', '10:01'].map((t) => ({ outcome: 'sent', by: 'skill', at: new Date(`2026-01-01T${t}:00`).toISOString() }));
   assert.equal(placesTaken(sent, 'hour', new Date('2026-01-01T10:59:00').getTime()), 1);
@@ -105,7 +110,7 @@ test('the names to never apply to, with their sites, and the names to ask first 
   });
   h.move();
   const { never, askFirst, send } = h.widest();
-  assert.equal(send, 'show you first');
+  assert.equal(send, 'on my own');
   assert.deepEqual(never, [{ name: 'Initech', sites: ['initech.com'] }, { name: 'Initech Labs', sites: [] }, { name: 'Salt and Pine, Inc.', sites: [] }, { name: 'AG', sites: [] }]);
   assert.deepEqual(askFirst, ['Hooli', 'Globex', 'Vandelay'].map((name) => ({ name, sites: [] })));
 });
@@ -215,7 +220,7 @@ test('a job that they chose to apply for on a job site is shown first', () => {
   for (const [own, held] of [[{ applyVia: 'site' }, true], [{ applyVia: 'linkedin' }, true], [{ linkedinUrl: 'https://jobs.example.org/1' }, undefined]]) {
     const h = old({ st: state({ jobs: jobs(job(1, own), job(2)) }) });
     h.move();
-    assert.equal(h.widest().send, 'show you first', JSON.stringify(own));
+    assert.equal(h.widest().send, 'on my own', JSON.stringify(own));
     assert.deepEqual([h.job(1).askFirst, h.job(2).askFirst], [held, undefined], JSON.stringify(own));
   }
 });

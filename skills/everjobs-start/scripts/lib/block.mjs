@@ -11,7 +11,9 @@ export const ALLOWED = {
   Never: '<company> (<its site>), <company>, <site>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'Ask first': '<company> (<reason>), <company>, or nothing. Only commas separate, and a name with "and" takes "&"',
   'First list': 'you pick, or no such line',
+  'Show first': 'legal boxes, written answers, or no such line',
 };
+const SHOW_FIRST = ['legal boxes', 'written answers']; // what goes out only after their yes, also with "on my own"
 const sendOf = (v) => (/^(show you first|you press submit|paused|on my own(, emails too)?)$/.test(v) ? { send: v } : null);
 export const perText = ({ n, per }) => `${n} ${per === 'hour' ? 'an' : 'a'} ${per}`;
 // The jobs that a form is written for.
@@ -42,6 +44,7 @@ const READ = {
   Never: (v) => { const never = companies(v); return never && { never }; },
   'Ask first': (v) => { const askFirst = companies(v); return askFirst && { askFirst }; },
   'First list': (v) => (/^you pick$/i.test(v) ? { pick: true } : null),
+  'Show first': (v) => { const showFirst = v.toLowerCase().split(',').map((x) => x.trim()); return showFirst.every((x) => SHOW_FIRST.includes(x)) ? { showFirst } : null; },
 };
 const no = (line, problem, name) => ({ ok: false, line, problem, allowed: name ? { [name]: ALLOWED[name] } : { first: FIRST, ...ALLOWED, last: LAST } });
 
@@ -66,7 +69,7 @@ export function parseBlock(text) {
     if (!got) return no(line, 'I cannot read this value', name);
     Object.assign(out, got);
   }
-  const missing = Object.keys(READ).find((n) => !['Paid', 'First list'].includes(n) && !seen.has(n));
+  const missing = Object.keys(READ).find((n) => !['Paid', 'First list', 'Show first'].includes(n) && !seen.has(n));
   return missing ? no(null, `the line "${missing}:" is missing`, missing) : { ok: true, ...out };
 }
 // Lines that look like those of the block but stand outside the block: they do nothing, and `J status` names them.
@@ -76,9 +79,8 @@ export function strayLines() {
   const end = lines.indexOf(LAST, first);
   return lines.filter((l, i) => (first < 0 || end < 0 || i < first || i > end) && Object.keys(READ).some((n) => l.toLowerCase().startsWith(`${n.toLowerCase()}:`)));
 }
-// Does a job wait for the person's pick from the first list? The line goes when they picked. Their own sentence about sending or pressing submit needs no pick, and
-// with a block that cannot be read the pick stands.
-export const waitsForPick = (job, block) => (block.ok ? Boolean(block.pick) && ['show you first', 'paused'].includes(block.send) : block.pick || theirLines().some((l) => /^\W*first list\b/i.test(l))) && wantsForm(job) && !job.kept && !job.ok;
+// Does a job wait for the person's pick from the first list? The line goes when they picked. With a block that cannot be read the pick stands.
+export const waitsForPick = (job, block) => (block.ok ? Boolean(block.pick) : block.pick || theirLines().some((l) => /^\W*first list\b/i.test(l))) && wantsForm(job) && !job.kept && !job.ok;
 export function readBlock(anySends) {
   const text = readOr(documentFile());
   if (text !== null) return parseBlock(text);

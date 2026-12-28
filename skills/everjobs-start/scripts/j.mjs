@@ -83,7 +83,7 @@ const write = (fn) => updateState((state) => {
   for (const [j, file] of letters) if (!j.step && !j.filled) unstage(file); // a filled page still holds its files
   return out;
 });
-const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid || 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.pick ? { firstList: 'you pick' } : {}), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
+const lines = (b) => (b.ok ? { send: b.send, most: b.most ? perText(b.most) : 'no number', paid: b.paid || 'free only', never: b.never.map((e) => e.name), askFirst: b.askFirst.map((e) => e.name), ...(b.pick ? { firstList: 'you pick' } : {}), ...(b.showFirst ? { showFirst: b.showFirst } : {}), ...(b.defaults ? { from: 'defaults: there is no document yet' } : {}) } : blockError(b));
 const upload = (state, j) => (j.answers?.items.some((x) => x.value === '<resume>') ? { upload: resumeOf(state, j)?.name || null } : {}); // the resume file that goes up
 const others = (state) => state.resumes.map((r) => ({ name: r.name, for: r.for, text: textFile(r) }));
 const boxes = (fields) => (fields || []).filter((f) => f.by !== 'none' && ['legal', 'attest'].includes(f.kind)).map((f) => `${f.label}: ${f.by === 'words' ? [].concat(f.answer ?? f.value).join(', ') : f.by}. "${f.text}"`);

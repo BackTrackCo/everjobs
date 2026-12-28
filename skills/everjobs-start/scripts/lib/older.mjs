@@ -192,34 +192,48 @@ function exclusions(rules, profile) {
 }
 
 // ---- the widest that the old setup allowed ----
-// What the earlier setup could send alone, with the limits that stand in its own files. Whether the document has them is for the model and the person.
-function aloneText(state, profile) {
-  const { minScore, excludeLevels, hosts, emailMinScore } = obj(profile.unattended);
-  const allowed = profile.applyMode === 'auto_write' ? ['terms', 'answers'] : list(profile.autoAllow);
-  const limits = ['only a job that clearly fits, never one marked "possible"',
-    typeof minScore === 'number' && `only from a score of ${minScore}`,
-    list(excludeLevels).length && `no job at the level ${list(excludeLevels).join(', ')}`,
-    list(hosts).length && !list(hosts).includes('*') && `only forms on ${list(hosts).join(', ')}`,
-    typeof emailMinScore === 'number' && `emails only from a score of ${emailMinScore}`,
-    !allowed.includes('terms') && 'a form with legal terms to agree to was shown to you first',
-    !allowed.includes('answers') && 'a form with an answer that I wrote was shown to you first'].filter(Boolean);
-  const confirmed = obj(obj(state.consent).dryRun).confirmedAt;
-  return `Before, ${confirmed ? 'I could send on my own' : 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way'}. Among the limits were: ${limits.join('. ')}. `
-    + `They hold now only as far as your document says them, so please look: ${documentFile()}`;
+// What the earlier version held in code when it sent on its own, beside the lines that the block has for everyone.
+const allowed = (profile) => (profile.applyMode === 'auto_write' ? ['terms', 'answers'] : list(profile.autoAllow));
+const SHOWN = { 'legal boxes': 'a form with legal terms to agree to', 'written answers': 'a form with an answer that I wrote' };
+const showFirstOf = (profile) => [['terms', 'legal boxes'], ['answers', 'written answers']].filter(([k]) => !allowed(profile).includes(k)).map(([, line]) => line);
+// Their own limits from a still older setup. The earlier version sent nothing alone until they stood in the person's words, so the document needs them too.
+const limitsOf = ({ minScore, excludeLevels, hosts }) => [
+  ...(minScore > 0 ? [{ word: String(minScore), say: `only from a score of ${minScore}` }] : []),
+  ...list(excludeLevels).filter(str).map((x) => ({ word: x, say: `no job at the level ${x}` })),
+  ...(list(hosts).includes('*') ? [] : list(hosts).filter(str).map((x) => ({ word: x, say: `forms on ${x}` }))),
+];
+// Why sending alone does not go on, as the person hears it. The earlier version held these too.
+function notAlone(state, profile) {
+  const u = obj(profile.unattended), search = obj(profile.search);
+  const same = (a, b) => JSON.stringify([...list(a)].sort()) === JSON.stringify([...b].sort());
+  const places = Array.isArray(profile.places) ? profile.places : search.place ? [search.place] : [];
+  const remote = typeof search.remote === 'boolean' ? search.remote : profile.remote;
+  if (!obj(obj(state.consent).dryRun).confirmedAt) return 'you had allowed me to send on my own, but the first form was never confirmed, so no form went out that way';
+  if (['site', 'ask'].includes(obj(profile.apply).where)) return `I sent on my own only where a job had no page on a job site${profile.apply.where === 'site' ? ', and you applied there yourself' : ', and asked you about the others'}. I cannot tell them apart any more`;
+  if ((u.places !== undefined && !same(u.places, places)) || (u.remote !== undefined && (u.remote === true) !== (remote === true)) || (u.roles !== undefined && !list(u.roles).some((r) => str(r).toLowerCase() === str(search.role).toLowerCase()))) return 'I sent on my own only for places or roles that are not the ones of your search now';
+  return null;
+}
+function aloneText(state, profile, off) {
+  const first = showFirstOf(profile), limits = limitsOf(obj(profile.unattended)), floor = profile.emailMinScore ?? obj(profile.unattended).emailMinScore;
+  return [`Before, ${off || 'I sent on my own what fits you'}.`,
+    first.length && `Shown to you first, before and now: ${first.map((x) => SHOWN[x]).join(', and ')}.`,
+    limits.length && `Your own limits for it: ${limits.map((x) => x.say).join(', ')}. I go by them as your document says them, so please look: ${documentFile()}`,
+    obj(state.consent).email && `Emails could go out while you were away${typeof floor === 'number' ? ` from a score of ${floor}` : ''}. Now I show you each one until you say that emails go out too.`].filter(Boolean).join(' ');
 }
 // What the person has to hear after the move, for their note.
 const changes = (forms) => ['Your saved jobs came over and are read and scored again.', ...(forms ? [`Forms that waited for you: ${forms}. They are made new, and a yes that you gave for one no longer counts.`] : []), 'Two things are gone: the follow-up on referrals and the paid writer.'];
-const NOW = { paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
+const NOW = { 'on my own': 'I still send on my own', paused: 'Sending is paused', 'you press submit': 'I fill the forms and you press submit', 'show you first': 'I show you each form until you tell me to send on my own' }; // by the line "Send" of the document
 const fillsAll = (rules) => rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'));
 function widest({ bad, state, profile, rules, lessons }) {
   const { most, under } = mostOf(rules, profile.frequency);
   const why = bad.length ? ['a part of your earlier setup could not be read'] : [];
   if (under) why.push('you asked for less than one a week');
-  // The old setup held jobs that no line of the block can hold (a doubt about the fit, a legal box, a text that it wrote), so nobody comes over as "on my own".
   // "open_only" filled no form at all, so it never becomes "you press submit", which fills without a yes.
   const fills = profile.applyMode === 'fill_only' || (fillsAll(rules) && profile.applyMode !== 'open_only');
-  const send = state.sendPause ? 'paused' : fills ? 'you press submit' : 'show you first';
-  const alone = obj(state.consent).unattended && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills ? aloneText(state, profile) : null;
+  const auto = Boolean(obj(state.consent).unattended) && ['auto_no_new', 'auto_write'].includes(profile.applyMode) && !fills;
+  const off = auto && notAlone(state, profile);
+  const send = state.sendPause ? 'paused' : fills ? 'you press submit' : auto && !off && !bad.length ? 'on my own' : 'show you first';
+  const alone = auto ? aloneText(state, profile, off) : null;
   if (list(obj(state.money).features).includes('writing')) why.push('paid writing was on, and it no longer exists: I write the texts myself');
   const on = paidOn(state);
   if (on.length) why.push(`paid work was on for ${on.join(', ')}, and the amount did not come over: tell me how much I may spend to turn it on`);
@@ -228,7 +242,7 @@ function widest({ bad, state, profile, rules, lessons }) {
   const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
   const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
   const pick = obj(obj(state.start).pick).status === 'pending' && profile.applyMode !== 'open_only'; // their pick from the first list still waits
-  return { send, alone, ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
+  return { send, alone, showFirst: auto ? showFirstOf(profile) : [], limits: auto ? limitsOf(obj(profile.unattended)).map((x) => x.word) : [], ...(pick ? { pick } : {}), most, paid: { on }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 function moveResume(state, profile) {
@@ -331,7 +345,7 @@ function bothWays(was, all) {
   const [slow, fast] = [was.most, now.most].filter(Boolean).sort((a, b) => rate(a) - rate(b));
   const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
   return {
-    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
+    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], alone: now.alone, showFirst: [...new Set([...list(was.showFirst), ...now.showFirst])], limits: now.limits, most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
     pick: Boolean(was.pick && now.pick), paid: { on: was.paid.on.filter((k) => now.paid.on.includes(k)) }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
   };
 }
@@ -339,12 +353,16 @@ function bothWays(was, all) {
 function wider(block, was) {
   const out = [];
   const add = (line, stands, most) => out.push(`"${line}" is "${stands}". The most is "${most}".`);
-  if (!['paused', was.send].includes(block.send)) add('Send', block.send, was.send);
-  if (was.pick && !block.pick && ['show you first', 'paused'].includes(block.send)) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
+  if (!(was.send === 'on my own' ? RANK : ['paused', was.send]).includes(block.send)) add('Send', block.send, was.send);
+  const shown = list(was.showFirst).filter((x) => !list(block.showFirst).includes(x));
+  if (shown.length && block.send !== 'you press submit') out.push(`"Show first" does not name: ${shown.join(', ')}. The earlier version sent no such form on its own.`);
+  if (was.pick && !block.pick) out.push('Their pick from the first list still waits, and the line "First list: you pick" is missing.');
   const { most } = block;
   // Neither a faster rate nor a bigger lot at once.
   if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
   const text = sources().document.toLowerCase();
+  const unsaid = list(was.limits).filter((x) => !text.includes(x.toLowerCase()));
+  if (unsaid.length && block.send === 'on my own') out.push(`The words below the block do not say their own limits for sending alone: ${unsaid.join(', ')}.`);
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
   const named = (entries, name) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase()) : entries.some((e) => companyMatch(e, { company: name }) === 'same'));
   const sited = (entries, sites) => sites.every((d) => entries.some((e) => e.sites.some((s) => d === s || d.endsWith(`.${s}`))));
@@ -352,7 +370,7 @@ function wider(block, was) {
     const lost = names.filter((e) => !(named(entries, e.name) && sited(entries, e.sites)));
     if (!lost.length) continue;
     out.push(`"${line}" does not hold: ${lost.map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name)).join('; ')}.`);
-    for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${was.send}".`);
+    for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${was.send === 'on my own' ? 'show you first' : was.send}".`);
   }
   return out;
 }
@@ -372,7 +390,7 @@ function done() {
     const { counts, toWrite, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
     // Asked here once, unless the document or their earlier answer has it already. A job there waits for them before it is sent.
     const ask = !block.askFirst.length && !obj(obj(all.profile).referralList).answeredAt;
-    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone}. ${NOW[block.send]}`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
+    const note = { id: newId(), at: new Date().toISOString(), counts, tell: changes(counts?.waitingForms), ...(ask ? { ask: 'Which companies do you know someone at who can refer you, or none? I ask you before I send there.' } : {}), why: [...was.why, ...(was.alone ? [`${was.alone} ${NOW[block.send]}.`] : [])], toWrite, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
     return { ok: true, note };

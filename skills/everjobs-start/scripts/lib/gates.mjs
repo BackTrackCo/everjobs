@@ -85,6 +85,11 @@ export function needsYes(job, { block, log, now, wants, yesWants }) {
   const email = Boolean(job.form && job.form.email);
   if (block.send === 'show you first') shown.push('you want to see each one first');
   if (email && block.send === 'on my own') shown.push('emails are shown first');
+  if (block.showFirst && block.send.startsWith('on my own')) {
+    const items = (job.answers?.items || []).filter((x) => x.by !== 'none');
+    if (block.showFirst.includes('legal boxes') && items.some((x) => x.kind === 'legal')) shown.push('it has legal terms to agree to');
+    if (block.showFirst.includes('written answers') && items.some((x) => ['written', 'letter'].includes(x.by) || (x.own && ['open', 'fact'].includes(x.kind)))) shown.push('it has an answer that I wrote');
+  }
   if (job.answers?.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
   const first = block.askFirst.find((e) => companyMatch(e, job));
   if (first) why.push(`"Ask first" names ${first.name}`);

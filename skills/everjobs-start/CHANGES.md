@@ -8,7 +8,7 @@ When you update:
 
 - A session that was open during the update stops its job search. Start a new session. Applications that the old session has in work are waited for.
 - Your jobs, your resume and what you sent come over, and the old files stay as they are. Nothing is sent or paid until your moved settings are checked.
-- Nothing goes out on its own after the update, also when it did before. One sentence from you turns that on again, and you are told the limits you had.
+- If it sent applications on its own before, it still does, at the same pace, and shows you first what it showed you first before. It stops and shows you each form when you never confirmed a first one, when you apply on job sites yourself, or when your earlier limits did not match your search. One sentence from you changes that. Emails are shown to you first.
 - Saved jobs are read and scored again, and forms that waited are made new and need a new yes.
 - A search that ran by itself has ended. everjobs offers to set it up again.
 - Saved contacts and events are written into your list of people. Saved leads are not carried over.

@@ -101,13 +101,14 @@ test('the first list waits for the pick: no job of it is handed out, prepared or
   assert.equal(h.start('a').why, 'first_pick', 'the pick of one job is no pick of the other');
 });
 
-test('no pick is asked once the line First list is gone, or when their words send or have them press submit', () => {
+test('no pick is asked once the line First list is gone, and while it stands it holds with every way to send', () => {
   const h = home(); h.ready('a'); h.add('b');
-  for (const lines of [{ send: 'show you first' }, { extra: LIST }, { send: 'on my own, emails too', extra: LIST }, { send: 'you press submit', extra: LIST }]) {
+  for (const lines of [{ send: 'show you first' }, {}, { send: 'you press submit' }]) {
     h.write(doc(lines));
     assert.ok(h.must('next').jobs.some((x) => x.key === 'b'), JSON.stringify(lines));
   }
-  h.write(doc({ extra: LIST }));
+  for (const send of ['on my own', 'you press submit']) { h.write(doc({ send, extra: LIST })); assert.deepEqual(h.must('next').jobs, [], send); }
+  h.write(doc({}));
   h.begin('a');
 });
 
