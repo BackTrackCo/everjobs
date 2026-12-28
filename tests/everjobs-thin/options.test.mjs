@@ -39,6 +39,18 @@ test('an option that no command has, or that only another command has, is refuse
   assert.deepEqual(tree(path.dirname(h.dir)), before);
 });
 
+test('a value is never the next option of the command, and may start with two dashes otherwise', () => {
+  const h = home();
+  h.ready('a');
+  for (const [args, say] of [[['check', 'x', '-', '--tab', '--url'], '--tab needs a value.'], [['form', 'a', '-', '--words', '--stop', 'closed'], '--words needs a value.']]) {
+    const r = h.j(...args);
+    assert.deepEqual([r.code, r.say], [2, say], args.join(' '));
+  }
+  assert.equal(h.j('form', 'a', '--stop', 'closed', '--words', '-- This job is closed --').stopped, 'closed');
+  h.ready('b');
+  assert.equal(h.j('form', 'b', '--stop', 'closed', '--words', '--tab').stopped, 'closed'); // no option of this command
+});
+
 test('every command with an option that the guides and the code write takes it', () => {
   const files = (dir, ends) => fs.readdirSync(path.join(SKILL, dir), { recursive: true }).filter((f) => ends.test(f) && !f.includes('vendor')).map((f) => path.join(SKILL, dir, f));
   const texts = [path.join(SKILL, 'SKILL.md'), path.join(SKILL, 'INTERFACE.md'), ...files('references', /\.md$/), ...files('workflows', /\.js$/), ...files('scripts', /\.mjs$/)];

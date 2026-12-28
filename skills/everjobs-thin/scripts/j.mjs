@@ -32,7 +32,7 @@ function parse(argv, command) {
     if (f === null) o._.push(argv[i]);
     else if (!takes.has(f)) throw usage(`\`J ${command}\` takes no option --${f}.`);
     else if (!takes.get(f)) o[f] = true;
-    else if (argv[i + 1] === undefined) throw usage(`--${f} needs a value.`);
+    else if (argv[i + 1] === undefined || (argv[i + 1].startsWith('--') && takes.has(argv[i + 1].slice(2)))) throw usage(`--${f} needs a value.`);
     else o[f] = argv[++i];
   }
   return o;
