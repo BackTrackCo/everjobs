@@ -8,7 +8,7 @@ import { candidates, employerName, employerWords } from './employer.mjs';
 import { mergeJobs, sha } from './results.mjs';
 import { effectiveProfile } from './shim.mjs';
 import { guardedFetch } from './net.mjs';
-import { INDEX_HOSTS, NO_ZSTD, hasZstd, readJobIndex } from './jobindex.mjs';
+import { INDEX_HOSTS, readJobIndex } from './jobindex.mjs';
 import { isFakeBoard, isFakeJob } from './sweep.mjs';
 import { screenJob } from './verify.mjs';
 import { readJson, stateDir, writeJsonAtomic } from './shim.mjs';
@@ -204,9 +204,8 @@ export async function loadLists({ fetch, now = Date.now() }) {
   return { lists: Object.fromEntries(hostNames().map((h) => [h, (saved[h] || {}).rows || []])), notes };
 }
 
-// Returns {rows: {host: [row]}, notes, bytes}. With no ZSTD in this Node no request is made for the files. A host with no file and
-// no copy has no rows, and the note says so.
-export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex, zstd = hasZstd() }) {
+// Returns {rows: {host: [row]}, notes, bytes}. A host with no file and no copy has no rows, and the note says so.
+export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex }) {
   const rows = {};
   const notes = [];
   const failed = [];
@@ -218,7 +217,6 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
     if (fresh(copy, now)) { rows[host] = copy.rows; continue; }
     rows[host] = copy ? copy.rows : [];
     const copyAt = copy ? copy.at : null;
-    if (!zstd) { failed.push({ host, reason: NO_ZSTD, copy: copyAt }); continue; }
     if (retryLater(status[host], now)) { failed.push({ host, reason: status[host].reason, copy: copyAt }); continue; }
     const r = await read(host, { fetch });
     if (r.ok) {
@@ -233,7 +231,7 @@ export async function loadIndexes({ fetch, now = Date.now(), read = readJobIndex
     }
   }
   if (dirty) writeJsonAtomic(statusFile(), status);
-  // Hosts that failed for the same reason are told once ("the ashby and lever job files (no ZSTD), no copy").
+  // Hosts that failed for the same reason are told once ("the ashby and lever job files (http 500), no copy").
   const groups = new Map();
   for (const f of failed) { const k = `${f.reason}|${f.copy}`; groups.set(k, [...(groups.get(k) || []), f]); }
   for (const g of groups.values()) notes.push(`the ${g.map((x) => x.host).join(' and ')} job file${g.length > 1 ? 's' : ''} (${g[0].reason})${copyNote(g[0].copy, ', no copy')}`);
@@ -298,10 +296,10 @@ async function readOneBoard(b, { w, eff, overlay, fetch, now }) {
 
 // `onBatch(part)` is called after each STORE_BATCH boards with {at, jobs, entries, ...}: the caller stores it, so a stopped command
 // keeps what it already read. The return value has the sums, and only the boards that have a match in `counts`.
-export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, zstd = hasZstd(), onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
+export async function runBoxSweep({ state, profile, overlay, words, fetch, now = Date.now(), readIndex = readJobIndex, onBatch = null, batchSize = STORE_BATCH, limit = sweepLimit(), pastLimit = false, onSelected = null, skipReadSince = null, only = null }) {
   const w = parseWords(words);
   // `only` is a list of boards (the boards of named companies): the sweep reads those boards and no others, with no index read.
-  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex, zstd })]);
+  const [{ lists, notes: listNotes }, idx] = only ? [{ lists: {}, notes: [] }, { rows: {}, notes: [], bytes: 0 }] : await Promise.all([loadLists({ fetch, now }), loadIndexes({ fetch, now, read: readIndex })]);
   const sel = only ? { boards: new Map(), matched: 0, unmapped: 0 } : selectBoards(idx.rows, lists, w);
   const boards = new Map(sel.boards);
   if (only) for (const b of only) boards.set(boardId(b), { ...b, region: apiRegion(b.ats, b.region) });
