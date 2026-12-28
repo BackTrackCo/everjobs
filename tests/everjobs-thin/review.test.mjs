@@ -179,3 +179,11 @@ test('T6 a closed stop gets no page helper, and an http link is not handed to a 
   const r = h.must('next');
   assert.deepEqual([r.jobs, r.waiting['its link is not https']], [[], 1]);
 });
+test('T7 a choice that the page writes its own way passes', () => {
+  const h = home({ document: doc({ text: 'I like small teams. My phone is in Canada.' }) });
+  const fields = [...FIELDS, field('code', 'Phone country', { type: 'multi_value_single_select', options: ['Canada (+1)', 'France (+33)'] })];
+  h.ready('a', { fields, answers: [...ANSWERS, words('code', 'Canada (+1)', { words: 'My phone is in Canada' })] });
+  const step = h.begin('a');
+  assert.equal(h.check('a', step, { fields, over: { code: 'France (+33)' } }).why, 'form');
+  assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).ok, true);
+});
