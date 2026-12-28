@@ -39,17 +39,17 @@ const text = async ($: any, what: any) => {
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`a batch of forms on ${surface}: the row counts, what waits is above the prompt, and the result stays`, async ($, on) => {
+  test(`a batch of forms on ${surface}: the row says what went out and what waits, what waits is above the prompt, and the result stays`, async ($, on) => {
     const record = world(on)
     await workflow($, 'w', 'everjobs-apply', { jobs: [{ key: 'a' }, { key: 'b,c' }, { key: 'd' }] })
-    const bar = (cells: string) => (surface === 'terminal' ? `  ${cells} ` : '')
-    expect(await text($, row('w', surface))).toContain(`EverVerb | 3 applications${bar('▱▱▱▱▱▱▱▱▱▱')} 0 of 3, 0 sent`)
+    // the host draws the bar and the count of helpers, so the row has neither
+    expect(await text($, row('w', surface))).toBe('EverVerb | 3 applications: 0 sent')
     expect(await text($, band(surface))).toBe('engine')
     await spawn($, 'w')
     await spawn($, 'w')
     record.stages = { a: 'sent', 'b,c': 'needs_yes', d: 'question' }
     await end($, 'h1')
-    expect(await text($, row('w', surface))).toContain(`EverVerb | 3 applications${bar('▰▰▰▰▰▰▰▰▰▰')} 3 of 3, 1 sent`)
+    expect(await text($, row('w', surface))).toBe('EverVerb | 3 applications: 1 sent, 2 waiting for you')
     expect(await text($, band(surface))).toContain('EverVerb, waiting for you: 1 to approve, 1 with a question')
     await end($)
     expect(await text($, band(surface))).toMatch(/waiting for you/) // a helper is still at work
@@ -62,12 +62,12 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await text($, row('w', surface, { isExpanded: true }))).toBe('engine')
   })
 }
-test('a search counts its helpers, the notice of its end closes it, and it reads no record', async ($, on) => {
+test('a search row has its title while it runs, the notice of its end closes it, and it reads no record', async ($, on) => {
   const record = world(on)
   await workflow($, 's', 'everjobs-find', { agents: [{ kind: 'finder' }, { kind: 'finder' }] })
   await spawn($, 's')
   await end($, 'h1')
-  expect(await text($, row('s', 'terminal'))).toContain('EverVerb | Looking for jobs  ▰▰▰▰▰▱▱▱▱▱  1 of 2 searches done')
+  expect(await text($, row('s', 'terminal'))).toBe('EverVerb | Looking for jobs')
   await $.prompt.submit({ text: '<task-notification><task-id>task7</task-id></task-notification>', wait: false, origin: { kind: 'task-notification' } })
   expect(await text($, row('s', 'terminal'))).toBe('EverVerb | Looking for jobs: 1 of 2 searches done')
   expect(record.reads.length).toBe(0)

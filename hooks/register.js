@@ -1,4 +1,4 @@
-// The progress line of a search or a batch of forms, and one line above the prompt while something waits. It only draws: it answers no
+// The row of a search or a batch of forms, and one line above the prompt while something waits. It only draws: it answers no
 // question, gives no yes, adds no text for the model, and reads the record through `J list --keys`, which writes nothing.
 import { atom, read, update } from 'claude-code'
 
@@ -53,15 +53,18 @@ function refresh($, id) {
 }
 
 const count = (run, stages) => (run.stages || []).filter((s) => stages.includes(s)).length
-function result(run) {
+// What only the skill knows. The host shows its own bar and count of helpers for a workflow, so the row has neither while the run
+// goes on, and the hook data does not tell where the host shows none.
+function said(run) {
   if (run.kind === 'find') {
+    if (!run.over) return run.label
     const what = run.total === 1 ? 'search' : 'searches'
     return `${run.label}: ${run.ended} of ${run.total} ${run.label === 'Looking for jobs' ? what : 'parts'} done`
   }
   if (!run.stages) return run.label
   const [sent, wait, stop, unknown] = [['sent'], WAIT, STOP, ['unknown']].map((s) => count(run, s))
   const open = run.total - sent - wait - stop - unknown
-  const parts = [`${sent} sent`, wait && `${wait} waiting for you`, stop && `${stop} stopped`, unknown && `${unknown} may or may not have gone out`, open && `${open} not finished`]
+  const parts = [`${sent} sent`, wait && `${wait} waiting for you`, stop && `${stop} stopped`, unknown && `${unknown} may or may not have gone out`, run.over && open && `${open} not finished`]
   return `${run.label}: ${parts.filter(Boolean).join(', ')}`
 }
 
@@ -115,19 +118,8 @@ export const register = (on) => {
     if (e.props.tool !== 'Workflow' || e.props.isExpanded || e.props.isErrored) return next(e)
     const run = (await read($, runs))[e.props.tool_use_id]
     if (!run) return next(e)
-    const { Box, Text, Progress } = $.ui.resolve(e)
-    let line = h(Text, null, result(run))
-    if (!run.over) {
-      const value = run.kind === 'find' ? run.ended : run.stages && count(run, ['sent', 'unknown', ...WAIT, ...STOP])
-      const sent = run.kind === 'find' ? ` ${run.label === 'Looking for jobs' ? 'searches' : 'parts'} done` : `, ${count(run, ['sent'])} sent`
-      const valueText = `${value} of ${run.total}${sent}`
-      const filled = Math.round((10 * value) / run.total)
-      if (value === undefined) line = h(Text, null, run.label)
-      // A row of the terminal draws a Progress as words only, so the bar is drawn here.
-      else if (e.surface === 'terminal') line = h(Text, null, `${run.label}  ${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)}  ${valueText}`)
-      else line = h(Progress, { label: run.label, value, max: run.total, valueText })
-    }
-    return h(Box, { gap: 1 }, h(Text, { bold: true }, 'EverVerb'), line)
+    const { Box, Text } = $.ui.resolve(e)
+    return h(Box, { gap: 1 }, h(Text, { bold: true }, 'EverVerb'), h(Text, null, said(run)))
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
