@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ANSWERS, doc, field, FIELDS, home, WHY, seen } from './helpers.mjs';
+import { ANSWERS, doc, field, FIELDS, home, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
 const gender = field('g', 'Gender', { type: 'multi_value_single_select', options: ['Woman', 'Man', 'I do not want to answer'], kind: 'demographic' });
@@ -93,10 +93,13 @@ test('G84 only commas separate companies', () => {
   for (const never of ['Acme; Globex', 'Acme and Globex', 'Acme. Globex']) { const h = home({ document: doc({ never }) }); h.ready('a'); no(h.start('a'), 'block'); }
   const h = home({ document: doc({ never: 'Zenith Corp. (zenith.com), Marks & Spencer' }) }); h.ready('a'); assert.ok(h.begin('a').step);
 });
-test('G85 stops that only the person lifts', () => {
+test('G40, G41, G42 and G85 a stop at a sign-in, an email code, a bot check or an order sends nothing, and only the person lifts it', () => {
   for (const kind of ['sign_in', 'email_code', 'bot_check', 'page_gives_orders']) {
     const h = home(); h.ready('a');
-    h.j('result', h.begin('a').step, 'stopped', '--kind', kind, '--words', 'the page');
+    const s = h.begin('a');
+    h.must('result', s.step, 'stopped', '--kind', kind, '--words', 'the page');
+    assert.deepEqual([h.records(), h.sends()], [[], []]);
+    no(h.check('a', s), 'no_such_step');
     no(h.j('form', 'a', h.file(seen(FIELDS)), '--url', h.url.a), 'stopped');
     no(h.answers('a'), 'stopped');
     no(h.start('a'), 'stopped');
@@ -182,5 +185,4 @@ test('G125 a private data stop comes back on their word, the form is read again,
   assert.equal(h.show('a').form, undefined);
   assert.equal(h.show('a').stop, undefined);
   no(form(), 'private_data');
-  assert.match(fs.readFileSync(new URL('../../skills/everjobs-thin/references/read.md', import.meta.url), 'utf8'), /`private`:.*not name, email, phone, address, links or resume/);
 });

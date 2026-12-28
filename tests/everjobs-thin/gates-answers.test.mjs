@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, doc, field, words, FIELDS, ANSWERS, FREE, PERSON, RESUME, seen } from './helpers.mjs';
+import { home, PERSON, doc, field, words, FIELDS, ANSWERS, FREE, RESUME, seen } from './helpers/env.mjs';
 
 const refused = (h, r, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -11,9 +11,13 @@ const refused = (h, r, label = '') => {
 const formed = (fields, opts) => { const h = home(opts); h.add('a'); h.form('a', fields); return h; };
 const Q = field('q', 'Tell us about yourself', { type: 'textarea' });
 
-test('G30 quoted words that are nowhere are refused', () => {
+test('G30 quoted words that are nowhere are refused, and pay or terms never rest on the resume', () => {
   const h = formed([Q]);
   refused(h, h.answers('a', [words('q', 'I have led a team of platform engineers')]));
+  for (const kind of ['pay', 'legal']) {
+    const g = formed([{ ...Q, kind, text: 'The full text.', number: false }]);
+    refused(g, g.answers('a', [{ ...words('q', 'Built billing services in Go.'), kind }]), kind);
+  }
 });
 
 test('G31 quoted words of the document or the resume are stored', () => {
@@ -28,17 +32,12 @@ test('G31 quoted words of the document or the resume are stored', () => {
 });
 
 const written = (kind) => [{ id: 'q', kind, by: 'written', value: 'I like small teams.', gap: '' }];
-test('G32 written text on a guarded field', () => {
+test('G32 and G33 written text on a guarded field, also when the writer calls it open', () => {
   for (const kind of ['legal', 'ai_use', 'demographic', 'pay', 'work_right']) {
     const h = formed([{ ...Q, kind, text: 'The full text.', number: false }]);
     refused(h, h.answers('a', written(kind)), kind);
     refused(h, h.answers('a', written('open')), `${kind}, writer says open`);
   }
-});
-
-test('G33 reader says pay, writer says open: pay counts', () => {
-  const h = formed([field('q', 'What are you looking for?', { type: 'textarea', kind: 'pay', number: false })]);
-  refused(h, h.answers('a', written('open')));
 });
 
 test('G34 a required field with no answer makes the job wait', () => {

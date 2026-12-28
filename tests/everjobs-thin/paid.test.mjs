@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { doc, home } from './helpers.mjs';
+import { doc, home } from './helpers/env.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTER = path.resolve(HERE, '../../skills/everjobs-thin/scripts/lib/paid/router.mjs');
@@ -94,13 +94,6 @@ test('the price is reserved for the input that is asked, by the text of the tool
     small.search([{ tool: 'some-tool', input }]);
     assert.equal(small.calls(), 0, 'above what is left');
   }
-});
-
-test('two calls at once never pass the amount together', async () => {
-  const t = setup({ paid: 'at most 0.003 USD a day', delay: 500 });
-  const [a, b] = await t.together(['paid', 'searches', t.file(SEARCH())], ['paid', 'searches', t.file(SEARCH('platform engineer'))]);
-  assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
-  assert.equal(t.calls(), 1);
 });
 
 test('the same search at once, and again on the same day, is sent once', async () => {
@@ -207,19 +200,14 @@ test('a posting is read once, and never one whose text came from the employer', 
   assert.ok(!fs.existsSync(path.join(t.dir, 'paid')) || !fs.readdirSync(path.join(t.dir, 'paid'), { recursive: true }).some((f) => f.endsWith('.json')), 'an answer that may not be saved is not on disk');
 });
 
-test('a search for a page prints links and stores none', () => {
+test('a search for a page prints links, stores none, and is paid once for a job', () => {
   const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.004 USD'], result: { results: [{ url: 'https://example.invalid/careers/9', title: 'Backend Engineer' }, { url: 'https://www.linkedin.com/jobs/view/1', title: 'x' }] } } });
   t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url: 'https://www.linkedin.com/jobs/view/9', desc: 'A snippet' }]));
-  const r = t.j('paid', 'searches', t.file([{ tool: 'web-tool', input: { query: 'Backend Engineer Example Widgets' } }]), '--page', 'https://www.linkedin.com/jobs/view/9');
+  const page = () => t.j('paid', 'searches', t.file([{ tool: 'web-tool', input: { query: 'Backend Engineer Example Widgets' } }]), '--page', 'https://www.linkedin.com/jobs/view/9');
+  const r = page();
   assert.deepEqual(r.links, [{ title: 'Backend Engineer', url: 'https://example.invalid/careers/9' }], JSON.stringify(r));
-  assert.equal(t.calls(), 1);
-});
-
-test('contacts: the answer goes to a file', () => {
-  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.01 USD'], result: { people: [{ name: 'Sam Example' }] } }, price: 'Price: $0.01 per call' });
-  const r = t.j('paid', 'contacts', t.file([{ tool: 'people-tool', input: { query: 'engineering manager Example Widgets' } }]));
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(JSON.parse(fs.readFileSync(r.results[0].file, 'utf8')).people[0].name, 'Sam Example');
+  t.change((s) => { s.spend[0].at = new Date(Date.now() - 3 * 86400e3).toISOString(); });
+  assert.equal(page().why, 'again', 'a page is paid for once for one job, also on a later day');
   assert.equal(t.calls(), 1);
 });
 

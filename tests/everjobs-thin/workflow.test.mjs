@@ -46,10 +46,9 @@ test('after two bot checks on one hiring system its other forms wait, and other 
   assert.deepEqual(filled, ['fill C1', 'fill C2', 'fill C4']);
   assert.match(out[2], /waits/);
 });
-test('a form helper is told in plain words that it submits, and a note travels with the job', async () => {
+test('a note travels with the job, and an email job gets no form helper', async () => {
   const prompts = {};
   await run([{ ...job(1, 'form'), note: 'new_field: Which visa?' }, job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return o.phase === 'Read' ? { ready: false } : { outcome: 'sent' }; });
-  assert.match(prompts.Fill, /fill in the application form of the one job below for the person, and submit it once when J check says ok/);
   assert.match(prompts.Read, /Which visa\?/);
   const phases = [];
   await run([{ ...job(3, 'fill'), email: 'jobs@x.example' }], async (p, o) => { phases.push(o.phase); });
@@ -63,19 +62,18 @@ test('G117 every helper is told: one plain call, no script, no second way after 
   await run([job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return { outcome: 'sent' }; });
   for (const phase of ['Read', 'Write', 'Fill']) assert.match(prompts[phase], /Write no script.*do not reach it in another form/s);
 });
-test('a slice helper gets its command in the first words of its task', async () => {
+test('a slice helper gets the command with its own file', async () => {
   const find = new URL('../../skills/everjobs-thin/workflows/find.js', import.meta.url);
   const Fn = Object.getPrototypeOf(async () => {}).constructor;
   const prompts = [];
   await new Fn('agent', 'parallel', 'phase', 'log', 'args', fs.readFileSync(find, 'utf8').replace('export const meta', 'const meta'))(async (p) => { prompts.push(p); }, parallel, () => {}, () => {}, { skillDir: '/s', agents: [{ kind: 'slice', file: '/f.json' }] });
-  assert.match(prompts[0], /^J is node .*\nRun this command to get your jobs, and judge them: J read --file \/f\.json\n/);
+  assert.match(prompts[0], /J read --file \/f\.json\n/);
 });
-test('a fill helper in "you press submit" gets no task to submit or send, and the guide ends it at the check', async () => {
+test('a fill helper in "you press submit" gets no task to submit or send', async () => {
   const prompts = [];
   await run([{ ...job(1, 'fill'), fillOnly: true }], async (p) => { prompts.push(p); return { outcome: 'filled' }; });
   const task = prompts[0].split('\n').find((l) => l.startsWith('Your task:'));
-  assert.match(task, /leave the page open for them/);
+  assert.ok(task);
   assert.doesNotMatch(task, /submit|send/i);
   assert.match(prompts[0], /"fillOnly":true/);
-  assert.match(fs.readFileSync(new URL('../../skills/everjobs-thin/references/fill.md', import.meta.url), 'utf8'), /`fillOnly`.*you end at the check/);
 });

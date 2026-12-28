@@ -1,44 +1,29 @@
-// The search commands with a fresh home in the system's temp folder, a kit like the one of the entry script, and a fake network.
+// The search commands with a fresh home and a fake network.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findCommands } from '../../skills/everjobs-thin/scripts/lib/find.mjs';
-import { loadState, Refused, updateState } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { run } from '../../../skills/everjobs-thin/scripts/j.mjs';
+import { loadState, updateState } from '../../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { tmp } from './env.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const SAVED = path.join(HERE, '../job-search/fixtures');
-export const FILES = path.join(HERE, 'fixtures/boards-index');
+export const SAVED = path.join(HERE, '../../job-search/fixtures');
+export const FILES = path.join(HERE, '../fixtures/boards-index');
 export const saved = (name) => fs.readFileSync(path.join(SAVED, name), 'utf8');
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-find-'));
-process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 export const dir = () => path.join(process.env.TENJIN_SKILLS_DIR, 'everjobs');
-let n = 0;
+let root = null, n = 0;
 export function home({ document } = {}) {
-  process.env.TENJIN_SKILLS_DIR = fs.mkdtempSync(path.join(root, 'h-'));
-  process.env.CLAUDE_PROJECT_DIR = process.env.TENJIN_SKILLS_DIR;
+  root = tmp('everjobs-find-');
+  Object.assign(process.env, { TENJIN_SKILLS_DIR: path.join(root, 'skills'), CLAUDE_PROJECT_DIR: root, HOME: root });
   if (document !== undefined) { fs.mkdirSync(dir(), { recursive: true }); fs.writeFileSync(path.join(dir(), 'how-i-apply.md'), document); }
 }
 export const file = (value) => { const f = path.join(root, `in-${++n}.json`); fs.writeFileSync(f, JSON.stringify(value)); return f; };
-
-const kit = {
-  input: (where) => JSON.parse(fs.readFileSync(where, 'utf8')),
-  usage: (say) => new Refused('usage', say),
-  sticky: () => {},
-  jobOf: (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw new Refused('no_such_job', key); return state.jobs[key]; },
-  write: (fn) => updateState((s) => fn(s, Date.now(), {})),
-};
-const commands = findCommands(kit);
-export const J = async (name, ...words) => {
-  const o = { _: [] };
-  for (let i = 0; i < words.length; i++) {
-    if (!words[i].startsWith('--')) o._.push(words[i]);
-    else if (words[i + 1] === undefined || words[i + 1].startsWith('--')) o[words[i].slice(2)] = true;
-    else o[words[i].slice(2)] = words[++i];
-  }
-  return commands[name](o);
-};
+// In this process, so that a search meets the network of the test.
+export async function J(...args) {
+  const { exitCode } = process;
+  try { return JSON.parse(JSON.stringify(await run(args))); } finally { process.exitCode = exitCode; }
+}
 export const state = () => loadState();
 export const jobs = () => Object.values(loadState().jobs);
 export const change = (fn) => updateState(fn);

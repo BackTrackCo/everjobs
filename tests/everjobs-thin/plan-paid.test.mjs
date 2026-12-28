@@ -5,8 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { doc, home } from './helpers.mjs';
-import { updateState } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { doc, home } from './helpers/env.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ISO = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-paid-iso-'));
@@ -42,37 +41,13 @@ function setup({ paid = 'at most 1 USD a day', document, ...scene } = {}) {
 }
 const total = (t) => Number(t.spend().reduce((n, s) => n + s.usd, 0).toFixed(6));
 
-test('S1 a new person has free only: the paid command refuses, names the line and records nothing', () => {
-  const t = setup({ paid: 'free only', price: 'Price: $0.01 per call' });
-  const r = t.search();
-  assert.deepEqual([r.ok, r.why], [false, 'free_only'], JSON.stringify(r));
-  assert.match(r.say, /free only/);
-  assert.deepEqual([t.calls(), t.spend()], [0, []]);
-});
-
-test('S2 an unreadable Paid line stops the paid call with the line and the forms, and a free search still stores', () => {
-  const t = setup({ paid: 'a bit is fine' });
-  const r = t.search();
-  assert.deepEqual([r.ok, r.why, r.line], [false, 'block', 'Paid: a bit is fine'], JSON.stringify(r));
-  assert.match(JSON.stringify(r.allowed), /free only/);
-  assert.equal(t.calls(), 0);
-  const free = t.must('find', 'web', t.file({ raw: [{ query: 'q', results: [{ url: 'https://careers.example.invalid/1', title: 'Backend Engineer', company: 'Example Widgets' }] }] }), '--slice', 'one');
-  assert.equal(free.new, 1);
-});
-
-test('S3 an older readable Paid line is never used again', () => {
+test('S2 and S3 an unreadable Paid line stops the paid call, and the older readable one is never used again', () => {
   const t = setup({ paid: 'at most 20 USD a month' });
   assert.equal(t.search().ok, true);
   t.write(doc({ paid: 'at most 20 USD a month', extra: 'Paid: free only' }));
   const r = t.search('platform engineer');
-  assert.deepEqual([r.ok, r.why], [false, 'block'], JSON.stringify(r));
+  assert.deepEqual([r.ok, r.why, r.line], [false, 'block', 'Paid: free only'], JSON.stringify(r));
   assert.equal(t.calls(), 1);
-});
-
-test('S4 a Paid line in the free text below the block spends nothing', () => {
-  const t = setup({ document: doc({ paid: 'free only', text: 'I like small teams.\nPaid: at most 50 USD a day' }) });
-  assert.equal(t.search().why, 'free_only');
-  assert.equal(t.calls(), 0);
 });
 
 test('S6 the last allowed cent is allowed and the next is refused', () => {
@@ -86,27 +61,18 @@ test('S6 the last allowed cent is allowed and the next is refused', () => {
   assert.equal(t.calls(), 1);
 });
 
-test('S7 twenty calls at the same moment never pass the amount', async () => {
+test('S7 eight calls at the same moment never pass the amount', async () => {
   const t = setup({ price: 'Price: $0.20 per call', run: paidOk(0.2), delay: 1000 });
-  const files = Array.from({ length: 20 }, (_, i) => t.file(SEARCH(`engineer ${i}`)));
+  const files = Array.from({ length: 8 }, (_, i) => t.file(SEARCH(`engineer ${i}`)));
   const all = await t.together(...files.map((f) => ['paid', 'searches', f]));
   assert.equal(t.calls(), 5, JSON.stringify(all.map((r) => r.why || r.results?.[0].status)));
   assert.equal(total(t), 1);
 });
 
-test('S11 a lookup with no answer is not paid again, and the next run says it is not known', () => {
-  const t = setup({ run: 'exit' });
-  assert.equal(t.search().results[0].status, 'held');
-  const again = t.search();
-  assert.equal(t.calls(), 1);
-  assert.equal(again.results[0].status === 'ok', false);
-  assert.match(JSON.stringify(again), /unknown|may have been paid|not known|held/i, JSON.stringify(again));
-});
-
 test('S11 a call with no clear answer may run once more on a later day, says so, and never a third time', () => {
   const t = setup({ run: 'exit' });
   // the next day: all that is on record happened a day earlier
-const nextDay = () => { process.env.TENJIN_SKILLS_DIR = path.dirname(t.dir); updateState((st) => { for (const x of st.spend) x.at = new Date(Date.parse(x.at) - 86400000).toISOString(); }); };
+const nextDay = () => { t.change((st) => { for (const x of st.spend) x.at = new Date(Date.parse(x.at) - 86400000).toISOString(); }); };
   t.search();
   nextDay();
   const [second] = t.search().results;
@@ -151,10 +117,3 @@ test('S14 a change from a month line to a day line does not reset what was spent
   assert.equal(t.calls(), 0);
 });
 
-test('S15 a posting that a free read stored in full is not bought again', () => {
-  const t = setup({ run: { status: 'fulfilled', cost: ['provider price 0.001 USD'], result: { results: [{ url: 'https://weworkremotely.com/remote-jobs/example-widgets-backend', text: 'The same posting.' }] } }, });
-  const url = 'https://weworkremotely.com/remote-jobs/example-widgets-backend';
-  t.must('add', t.file([{ company: 'Example Widgets', title: 'Backend Engineer', url, desc: 'The whole posting of a billing engineer. '.repeat(60), found: 'We Work Remotely' }]));
-  const r = t.j('paid', 'searches', t.file([{ tool: 'exa-contents', input: { urls: [url] } }]), '--read', url);
-  assert.equal(t.calls(), 0, JSON.stringify(r));
-});

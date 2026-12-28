@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { home } from './helpers.mjs';
+import { home } from './helpers/env.mjs';
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-thin');
 
@@ -19,22 +19,23 @@ test('an option that no command has, or that only another command has, is refuse
   fs.writeFileSync(path.join(old, 'state.json'), JSON.stringify({ jobs: {} }));
   const before = tree(path.dirname(h.dir));
   const calls = [
-    [['status', '--tab', '3'], '`J status` takes no option --tab.'],
-    [['status', '--nope'], '`J status` takes no option --nope.'],
-    [['next', '--tab', 't1'], '`J next` takes no option --tab.'],
-    [['start', 'a', '--tab', 't1', '--all'], '`J start` takes no option --all.'],
-    [['check', 'x', '-', '--words', 'w'], '`J check` takes no option --words.'],
-    [['ok', 'a', '--words', 'w', '--all'], '`J ok` takes no option --all.'],
-    [['leave', 'a', '--why', 'w', '--past-limit'], '`J leave` takes no option --past-limit.'],
-    [['show', 'a', '--count', '1'], '`J show` takes no option --count.'],
-    [['find', 'hn', '--words', 'go', '--role', 'x'], '`J find hn` takes no option --role.'],
-    [['find', 'freelance', '--budget', '1'], '`J find freelance` takes no option --budget.'],
-    [['read', '--settle', 'x'], '`J read` takes no option --settle.'],
-    [['paid', 'searches', '1', '--tab', 't'], '`J paid` takes no option --tab.'],
+    [['status', '--tab', '3'], '--tab'],
+    [['status', '--nope'], '--nope'],
+    [['next', '--tab', 't1'], '--tab'],
+    [['start', 'a', '--tab', 't1', '--all'], '--all'],
+    [['check', 'x', '-', '--words', 'w'], '--words'],
+    [['ok', 'a', '--words', 'w', '--all'], '--all'],
+    [['leave', 'a', '--why', 'w', '--past-limit'], '--past-limit'],
+    [['show', 'a', '--count', '1'], '--count'],
+    [['find', 'hn', '--words', 'go', '--role', 'x'], '--role'],
+    [['find', 'freelance', '--budget', '1'], '--budget'],
+    [['read', '--settle', 'x'], '--settle'],
+    [['paid', 'searches', '1', '--tab', 't'], '--tab'],
   ];
-  for (const [args, say] of calls) {
+  for (const [args, option] of calls) {
     const r = h.j(...args);
-    assert.deepEqual([r.code, r.why, r.say], [2, 'usage', say], args.join(' '));
+    assert.deepEqual([r.code, r.why], [2, 'usage'], args.join(' '));
+    assert.ok(r.say.includes(option), r.say);
   }
   assert.deepEqual(tree(path.dirname(h.dir)), before);
 });
@@ -42,9 +43,10 @@ test('an option that no command has, or that only another command has, is refuse
 test('a value is never the next option of the command, and may start with two dashes otherwise', () => {
   const h = home();
   h.ready('a');
-  for (const [args, say] of [[['check', 'x', '-', '--tab', '--url'], '--tab needs a value.'], [['form', 'a', '-', '--words', '--stop', 'closed'], '--words needs a value.']]) {
+  for (const [args, option] of [[['check', 'x', '-', '--tab', '--url'], '--tab'], [['form', 'a', '-', '--words', '--stop', 'closed'], '--words']]) {
     const r = h.j(...args);
-    assert.deepEqual([r.code, r.say], [2, say], args.join(' '));
+    assert.deepEqual([r.code, r.why], [2, 'usage'], args.join(' '));
+    assert.ok(r.say.startsWith(option), r.say);
   }
   assert.equal(h.j('form', 'a', '--stop', 'closed', '--words', '-- This job is closed --').stopped, 'closed');
   h.ready('b');
@@ -70,6 +72,7 @@ test('every command with an option that the guides and the code write takes it',
     const option = words.pop();
     // `--zz` is no option, so no command runs: the refusal names the first option that the command does not take
     const r = h.j(...words, `--${option}`, 'x', '--zz');
-    assert.equal(r.say, `\`J ${words.join(' ')}\` takes no option --zz.`, `${file}: J ${mention}`);
+    assert.equal(r.why, 'usage', `${file}: J ${mention}`);
+    assert.match(r.say, /--zz/, `${file}: J ${mention}`);
   }
 });

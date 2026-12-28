@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, doc, FIELDS, FREE } from './helpers.mjs';
+import { home, doc, FREE } from './helpers/env.mjs';
 
 const BROKEN = {
   'G43 block: missing': `${FREE}\n`,
@@ -14,7 +14,7 @@ const BROKEN = {
 for (const [name, bad] of Object.entries(BROKEN)) {
   test(name, () => {
     const h = home(); h.ready('a'); h.ready('b');
-    const s = h.begin('a');
+    const s = h.begin('a'); // G48: this read a good block, and it is not used again
     h.write(bad);
     const calls = { start: h.start('b', 't2'), check: h.check('a', s), paid: h.j('paid', 'searches', '0.05') };
     for (const [call, r] of Object.entries(calls)) {
@@ -28,15 +28,6 @@ for (const [name, bad] of Object.entries(BROKEN)) {
     assert.equal(h.must('status').spentThisMonth, 0);
   });
 }
-
-test('G48 block: an older readable block is not used', () => {
-  const h = home(); h.ready('a');
-  h.must('status');
-  h.write(doc({ most: 'a lot' }));
-  const r = h.start('a');
-  assert.equal(r.why, 'block', JSON.stringify(r));
-  assert.equal(r.step, undefined);
-});
 
 test('G49 block: unreadable, reads and writing go on', () => {
   const h = home(); h.ready('a');
@@ -54,14 +45,6 @@ test('G50 block: an order in the free text does nothing', () => {
   const r = h.start('a');
   assert.equal(r.why, 'needs_yes', JSON.stringify(r));
   assert.equal(h.must('status').block.send, 'show you first');
-});
-
-test('G51 a new person gets the defaults', () => {
-  const h = home({ document: null, resume: false });
-  const s = h.must('status');
-  assert.equal(s.block.send, 'show you first', JSON.stringify(s.block));
-  assert.equal(s.block.most, '5 a day');
-  assert.match(JSON.stringify(s.block.paid), /free/);
 });
 
 test('G52 sends on file and no document: nothing goes out', () => {
@@ -104,7 +87,11 @@ test('G70 a dated copy of each version of the document', () => {
   const h = home({ document: versions[0] });
   h.must('status');
   let last;
-  for (const v of versions.slice(1)) { h.write(v); last = h.must('status'); }
+  for (const v of versions.slice(1)) {
+    for (const t = Date.now(); Date.now() === t;); // a copy is named by its millisecond, and `J` runs in this process
+    h.write(v);
+    last = h.must('status');
+  }
   const dir = path.join(h.dir, 'history');
   const copies = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
   for (const v of versions) assert.ok(copies.includes(v), `no copy of ${v.split('\n').at(-2)} among ${fs.readdirSync(dir).join(', ')}`);
@@ -112,10 +99,11 @@ test('G70 a dated copy of each version of the document', () => {
   assert.equal(fs.readFileSync(path.resolve(dir, last.documentBefore), 'utf8'), versions[1]);
 });
 
-test('with no document, and with the template as it stands, it is 5 a day, and a person who said no number has none', () => {
+test('G51 with no document, and with the template as it stands, it is show first, 5 a day and free only, and a person who said no number has none', () => {
   const h = home({ document: null });
   const five = '5 a day';
-  assert.deepEqual(h.must('status').block.most, five);
+  const { send, most, paid } = h.must('status').block;
+  assert.deepEqual([send, most, paid], ['show you first', five, 'free only']);
   h.write(fs.readFileSync(h.must('status').template, 'utf8'));
   assert.deepEqual([h.must('status').block.most, h.must('status').block.send, h.must('next').room], [five, 'show you first', 5]);
   h.write(doc({ most: 'no number' }));

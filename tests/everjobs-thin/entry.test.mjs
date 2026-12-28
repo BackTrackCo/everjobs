@@ -1,38 +1,15 @@
-// The entry script: the search commands, the move's note, a host with an account, and the cover letter.
+// A host with an account, and the cover letter.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ANSWERS, doc, field, FIELDS, home, PERSON, WHY } from './helpers.mjs';
+import { ANSWERS, field, FIELDS, home, PERSON, WHY } from './helpers/env.mjs';
 
 const stored = (h, key) => JSON.parse(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8')).jobs[key];
 const letter = field('cl', 'Cover letter', { type: 'input_file' });
 const LETTER = 'I like small teams and developer tools.';
 const lettered = (value = LETTER) => ({ id: 'cl', kind: 'file', by: 'letter', value, name: PERSON.name });
 
-test('for J find boards --count is a switch, and the other search options take a value', () => {
-  const h = home();
-  assert.match(h.j('find', 'boards', '--count', '--words', h.file({ title: ['engineer'] }), '--only', h.file(['Acme'])).say, /--count goes without --only/);
-  assert.match(h.j('find', 'yc', '--role', 'pilot', '--budget', '5').say, /J find yc --role/);
-  assert.equal(h.j('next', '--count', '1').ok, true);
-});
-test('J status shows the note of a move until J told, and an old copy that is still there', () => {
-  const h = home({ document: null });
-  const old = path.join(path.dirname(h.dir), 'job-search');
-  fs.mkdirSync(old);
-  fs.writeFileSync(path.join(old, 'profile.json'), JSON.stringify({ search: { role: 'Backend Engineer' } }));
-  const copy = path.join(h.root, '.claude', 'skills', 'job-search', 'scripts', 'lib');
-  fs.mkdirSync(copy, { recursive: true });
-  fs.writeFileSync(path.join(copy, 'move.mjs'), '');
-  assert.equal(h.must('status').older, 'write');
-  h.write(doc({ send: 'show you first', most: '5 a day' }));
-  h.must('older', '--done');
-  const r = h.must('status');
-  assert.deepEqual([r.older, r.notes.length, r.oldCopy.length], [undefined, 1, 1]);
-  h.must('told', r.notes[0].id);
-  assert.equal(h.must('status').notes, undefined);
-  assert.equal(h.j('told', r.notes[0].id).why, 'no_such_note');
-});
 test('an account on a host lifts the sign in and account stops there, and no other stop', () => {
   const h = home();
   for (const k of ['a', 'b', 'c', 'd']) h.add(k);
@@ -55,7 +32,11 @@ test('a cover letter goes up as a file of its own, and the send record keeps its
   assert.equal(path.dirname(entry.file), path.dirname(step.file));
   assert.equal(fs.readFileSync(entry.file, 'utf8'), LETTER);
   assert.deepEqual(h.check('a', step, { fields }).problems.map((p) => p.id), ['cl']); // the resume in the letter's box
-  assert.equal(h.check('a', step, { fields, over: { cl: [path.basename(entry.file)] } }).ok, true);
+  const check = () => h.check('a', step, { fields, over: { cl: [path.basename(entry.file)] } });
+  fs.writeFileSync(entry.file, 'Another letter.');
+  assert.equal(check().why, 'other_file');
+  fs.writeFileSync(entry.file, LETTER);
+  assert.equal(check().ok, true);
   h.result(step.step, 'sent');
   assert.equal(fs.existsSync(entry.file), false);
   assert.match(h.sends()[0].wrote.join(' '), new RegExp(LETTER));
@@ -76,9 +57,4 @@ test('a resume never goes into a letter field, a letter never into a resume fiel
   assert.deepEqual(bad({ ...lettered(), id: 'resume' }), ['resume']);
   assert.deepEqual(bad(lettered(`${WHY} I led 40 people.`)), ['cl']);
   assert.deepEqual(bad({ ...lettered(), name: 'Somebody Else' }), ['cl']);
-});
-test('J status counts no job that is marked no as waiting for work', () => {
-  const h = home();
-  h.add('a'); h.add('b', { fit: 20, mark: 'no' });
-  assert.deepEqual(h.must('status').jobs, { form: 1 });
 });

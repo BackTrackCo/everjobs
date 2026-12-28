@@ -1,17 +1,54 @@
-// Fresh isolated home per test, the real command as a child process, and short builders. All people and companies are invented.
+// Fresh isolated home per test, `J` as the agent runs it, and short builders. All people and companies are invented.
 import { spawn, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { updateState, writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { run } from '../../../skills/everjobs-thin/scripts/j.mjs';
+import { updateState, writeRecord } from '../../../skills/everjobs-thin/scripts/lib/store.mjs';
 
-const BUILD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const J = path.join(BUILD, 'skills/everjobs-thin/scripts/j.mjs');
+export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../skills/everjobs-thin');
+export const J = path.join(SKILL, 'scripts/j.mjs');
 // Each home is a fresh folder under the system's temp folder. All go when the test file ends, also after a failure.
 const homes = [];
 process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+export function tmp(name) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), name));
+  homes.push(root);
+  return root;
+}
+
+// Runs `fn` with the folders of one home, and puts back what was there. The variables are set one by one: os.homedir() does not follow a replaced object.
+export function within(own, fn) {
+  const was = Object.fromEntries(Object.keys(own).map((k) => [k, process.env[k]]));
+  const cwd = process.cwd();
+  const set = (vars) => { for (const [k, v] of Object.entries(vars)) if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  try {
+    set(own);
+    process.chdir(own.CLAUDE_PROJECT_DIR);
+    return fn();
+  } finally {
+    set(was);
+    process.chdir(cwd);
+  }
+}
+// The commands that may wait for a network or a seller run as the real process, with `env`. All others run in this one, which takes milliseconds.
+const WAITS = ['find', 'posts', 'paid'];
+export function runJ(own, args, env = own) {
+  const read = (code, out, err) => { try { return { ...JSON.parse(out), code }; } catch { return assert.fail(`J ${args.join(' ')} exit ${code}: ${out}${err}`); } };
+  if (WAITS.includes(args[0])) {
+    const r = spawnSync(process.execPath, [J, ...args], { env, cwd: own.CLAUDE_PROJECT_DIR, encoding: 'utf8' });
+    return read(r.status, r.stdout, r.stderr);
+  }
+  const { exitCode } = process;
+  try {
+    process.exitCode = undefined;
+    const out = within(own, () => run(args));
+    assert.ok(!(out instanceof Promise), `J ${args[0]} waits: add it to WAITS`);
+    return read(process.exitCode ?? 0, JSON.stringify(out), '');
+  } finally { process.exitCode = exitCode; }
+}
 
 export const PERSON = { name: 'Robin Vale', email: 'robin.vale@example.org' };
 export const RESUME = `${PERSON.name}\n${PERSON.email}\nBackend engineer. Built billing services in Go.\nBased in Toronto.\n`;
@@ -28,31 +65,27 @@ export const FIELDS = [field('name', 'Full name'), field('email', 'Email'), fiel
 export const ANSWERS = [words('name', PERSON.name), words('email', PERSON.email), { id: 'resume', kind: 'file', by: 'resume' }, { id: 'why', kind: 'open', by: 'written', value: WHY, gap: '' }];
 
 export function home({ document = doc(), resume = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-thin-'));
-  homes.push(root);
+  const root = tmp('everjobs-thin-');
   const skills = path.join(root, 'skills'), project = path.join(root, 'project');
   for (const d of [skills, project]) fs.mkdirSync(d);
-  const env = { ...process.env, TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project, HOME: root };
+  const own = { TENJIN_SKILLS_DIR: skills, CLAUDE_PROJECT_DIR: project, HOME: root, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: undefined };
+  const env = { ...process.env, ...own };
   const dir = path.join(skills, 'everjobs');
   let n = 0;
   const file = (v, ext = 'json') => { const f = path.join(root, `in-${++n}.${ext}`); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); return f; };
-  const parse = (args, code, out, err) => {
-    let json;
-    try { json = JSON.parse(out); } catch { assert.fail(`J ${args.join(' ')} exit ${code}: ${out}${err}`); }
-    return { ...json, code };
-  };
-  const j = (...args) => { const r = spawnSync(process.execPath, [J, ...args], { env, encoding: 'utf8' }); return parse(args, r.status, r.stdout, r.stderr); };
+  const j = (...args) => runJ(own, args, env);
   const together = (...calls) => Promise.all(calls.map((args) => new Promise((resolve, reject) => {
-    const p = spawn(process.execPath, [J, ...args], { env });
+    const p = spawn(process.execPath, [J, ...args], { env, cwd: project });
     let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { err += d; });
-    p.on('close', (code) => { try { resolve(parse(args, code, out, err)); } catch (e) { reject(e); } });
+    p.on('close', (code) => { try { resolve({ ...JSON.parse(out), code }); } catch { reject(new Error(`J ${args.join(' ')} exit ${code}: ${out}${err}`)); } });
   })));
   const must = (...args) => { const r = j(...args); assert.equal(r.ok, true, `J ${args.join(' ')} => ${JSON.stringify(r)}`); return r; };
 
   const h = {
-    root, dir, j, must, together, file,
+    root, dir, own, env, j, must, together, file,
+    change: (fn) => within(own, () => updateState(fn)), // what no command does: a time in the past, or another version's state
     write(d) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'how-i-apply.md'), d); },
     removeDocument() { fs.rmSync(path.join(dir, 'how-i-apply.md')); },
     record: (step) => path.join(dir, 'sent', `${step}.json`),
@@ -109,8 +142,7 @@ export function home({ document = doc(), resume = true } = {}) {
     },
     sends: () => must('sent').sends,
     // ---- moving times into the past (there is no clock option) ----
-    age(key, ms) {
-      process.env.TENJIN_SKILLS_DIR = skills;
+    age: (key, ms) => within(own, () => {
       const back = (v) => (typeof v === 'number' ? v - ms : new Date(Date.parse(v) - ms).toISOString());
       let id;
       updateState((s) => {
@@ -123,7 +155,7 @@ export function home({ document = doc(), resume = true } = {}) {
         const body = JSON.parse(fs.readFileSync(h.record(id), 'utf8')).body;
         writeRecord({ ...body, at: back(body.at) });
       }
-    },
+    }),
   };
   if (resume) must('resume', file('%PDF-1.4 invented resume', 'pdf'), '--text', file(RESUME, 'txt'));
   if (document !== null) h.write(document);

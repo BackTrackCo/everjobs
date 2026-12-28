@@ -1,14 +1,10 @@
-// From end to end on saved data: a search, the read and score, the list, a page to apply on, and a changed wish. Then the move of an
-// older setup in a copy of the skill folder alone.
+// From end to end on saved data: a search, the read and score, the list, a page to apply on, and a changed wish.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { doc, home } from './helpers.mjs';
+import { doc, home } from './helpers/env.mjs';
 
-const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-thin');
 const fitting = (want) => doc({ text: `## What fits me\n\n${want}` });
 const posting = (employer, link, more = {}) => ({ title: 'Backend Engineer', employer, city: 'Toronto', region: 'ON', country: 'Canada', employmentType: '', remote: false, postedAt: null, salary: null, applyLinks: link ? [{ url: link, publisher: '' }] : [], description: `${employer} builds developer tools in Go.`, sourceUrl: link || 'https://example.org/post', ...more });
 
@@ -37,18 +33,4 @@ test('a search, a read, a score, the list, no page, and a changed wish', () => {
   assert.equal(h.j('read').why, 'person');
   person();
   assert.equal(read().jobs, 2);
-});
-test('J status moves an older setup in a copy of the skill folder alone', () => {
-  const h = home({ document: null, resume: false });
-  const alone = path.join(h.root, 'alone');
-  fs.cpSync(SKILL, alone, { recursive: true });
-  const old = path.join(path.dirname(h.dir), 'job-search');
-  fs.mkdirSync(old);
-  fs.writeFileSync(path.join(old, 'profile.json'), JSON.stringify({ search: { role: 'Backend Engineer' } }));
-  fs.writeFileSync(path.join(old, 'state.json'), JSON.stringify({ schemaVersion: 1, jobs: { k: { key: 'k', url: 'https://example.org/k', company: 'Acme', title: 'Engineer', desc: 'Acme hires.', status: 'submitted' } } }));
-  const env = { TENJIN_SKILLS_DIR: path.dirname(h.dir), CLAUDE_PROJECT_DIR: h.root, HOME: h.root, PATH: path.join(h.root, 'none') };
-  const r = spawnSync(process.execPath, [path.join(alone, 'scripts', 'j.mjs'), 'status'], { env, encoding: 'utf8' });
-  const out = JSON.parse(r.stdout);
-  assert.deepEqual([out.ok, out.older, out.sent.all], [true, 'write', 1]);
-  assert.equal(h.show('k').desc, 'Acme hires.');
 });

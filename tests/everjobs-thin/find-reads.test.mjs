@@ -7,7 +7,7 @@ import { normalizeBoard, parseBoardUrl } from '../../skills/everjobs-thin/script
 import { rowRule, fileSystems } from '../../skills/everjobs-thin/scripts/lib/find/filejobs.mjs';
 import { runFreelance } from '../../skills/everjobs-thin/scripts/lib/find/freelance.mjs';
 import { runYc } from '../../skills/everjobs-thin/scripts/lib/find/yc.mjs';
-import { dailyFiles, file, home, J, jobs, network, saved, state } from './find-kit.mjs';
+import { dailyFiles, file, home, J, jobs, network, saved, state } from './helpers/find.mjs';
 
 test('the web guard keeps its list of hosts and refuses all else', async () => {
   for (const ok of ['https://boards-api.greenhouse.io/v1/boards/a/jobs', 'https://api.lever.co/v0/postings/a', 'https://api.ashbyhq.com/posting-api/job-board/a', 'https://acme.recruitee.com/api/offers/']) assert.doesNotThrow(() => assertAllowed(ok), ok);

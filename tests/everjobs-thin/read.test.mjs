@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { doc, home, RESUME } from './helpers.mjs';
-import { updateState } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { doc, home, RESUME } from './helpers/env.mjs';
 
 const WANT = 'Backend work in Go. No managing.';
 const PERSON = { role: 'backend engineer', roleWords: ['golang'], remote: true, freelance: 'off', places: ['Toronto'] };
@@ -41,7 +40,7 @@ test('J read asks for the person, and again when the section changed', () => {
 });
 test('the reader file holds the note, the person and each job with its text', () => {
   const h = setup();
-  h.add('a', { ...fresh, desc: 'Go services. '.repeat(40), city: 'Toronto', country: 'Canada', salary: '150000 CAD/year', openConfirmed: true });
+  h.add('a', { ...fresh, desc: `Инженер 後端 ${'We build billing services. '.repeat(1500)}Requirements: five years of Go, café.`, city: 'Toronto', country: 'Canada', salary: '150000 CAD/year', openConfirmed: true });
   h.person();
   const [slice] = h.slices(h.read());
   const body = h.body(slice.file);
@@ -51,6 +50,7 @@ test('the reader file holds the note, the person and each job with its text', ()
   const [job] = body.jobs;
   assert.deepEqual([job.status, job.place, job.pay, job.open, job.remote], ['new', 'Toronto, Canada', '150000 CAD/year', 'yes', false]);
   assert.ok(job.text.length > 1 && job.text.every((l) => l.length <= 160));
+  assert.ok(job.text.join(' ').endsWith('five years of Go, café.'), 'no cut end');
   assert.ok(job.rev.startsWith(`${h.job('a').hash}.`));
 });
 test('with no heading the note is all the text outside the block', () => {
@@ -122,8 +122,7 @@ test('posts and jobs with no page to apply on get files of their own', () => {
   const h = setup();
   h.add('a', { url: 'https://www.linkedin.com/jobs/view/1' });
   h.person();
-  process.env.TENJIN_SKILLS_DIR = path.dirname(h.dir);
-  updateState((s) => { s.posts = [{ url: 'https://news.ycombinator.com/item?id=1', author: 'someone', text: 'We hire a Go engineer. jobs@example.org', status: 'new', source: 'hn' }]; });
+  h.change((s) => { s.posts = [{ url: 'https://news.ycombinator.com/item?id=1', author: 'someone', text: 'We hire a Go engineer. jobs@example.org', status: 'new', source: 'hn' }]; });
   const agents = h.read().calls.flat();
   const file = (kind) => JSON.parse(fs.readFileSync(agents.find((a) => a.kind === kind).file, 'utf8'));
   assert.deepEqual(file('posts').posts[0].emails, ['jobs@example.org']);

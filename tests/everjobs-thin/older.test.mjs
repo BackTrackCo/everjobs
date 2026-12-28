@@ -1,96 +1,24 @@
-// What code brings of an older setup, and the widest that it lets the new document allow. Invented old states. Each run is a child process with its own folders, home and PATH.
+// What code brings of an older setup, and the widest that it lets the new document allow. Invented old states.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { look, mayGo, placesTaken } from '../../skills/everjobs-thin/scripts/lib/gates.mjs';
-import { foundCounts } from '../../skills/everjobs-thin/scripts/lib/read.mjs';
-import { loadState, sends } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
-
-const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../skills/everjobs-thin');
-const homes = [];
-process.on('exit', () => homes.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
-
-const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
-const RESUME = 'Robin Vale\nBackend engineer. Built billing services in Go.';
-const PROFILE = {
-  search: { role: 'Backend Engineer', roleWords: ['platform'], remote: true },
-  places: ['Toronto'], applyMode: 'auto_no_new', autoAllow: ['terms', 'answers'], frequency: 'daily',
-  facts: { first_name: 'Robin', phone: '416 555 0100' }, resumeText: RESUME,
-};
-const WANTS = crypto.createHash('sha256').update(canonical({ note: 1, person: { role: 'Backend Engineer', roleWords: ['platform'], remote: true, freelance: null, applying: 'automatic', places: ['Toronto'], resume: RESUME, location: null, work: null } })).digest('hex').slice(0, 12);
-const YES = { unattended: { at: '2026-01-01T00:00:00Z' }, dryRun: { records: [], confirmedAt: '2026-01-02T00:00:00Z' } };
-const AT = '2026-03-01T10:00:00.000Z';
-
-const PAGE = ['CHECKED BEFORE EACH SEND AND PAYMENT', 'Send: on my own', 'Most: no number', 'Paid: free only', 'Never:', 'Ask first:', 'END', ''].join('\n');
-const url = (n) => `https://jobs.ashbyhq.com/co${n}/11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
-const job = (n, more = {}) => ({ key: url(n), url: url(n), company: `Company ${n}`, title: 'Backend Engineer', desc: `Company ${n} hires for Go services.`, ats: 'ashby', board: `co${n}`, openConfirmed: true, status: 'reviewed', fit: 80, mark: 'fit', fitLine: 'Go services', action: 'send', wantsFor: WANTS, ...more });
-const jobs = (...list) => Object.fromEntries(list.map((j) => [j.key, j]));
-const state = (more = {}) => ({ schemaVersion: 1, jobs: {}, applications: [], consent: YES, start: { pick: { status: 'done', shownAt: AT } }, ...more });
-
-function old({ profile = PROFILE, st = state(), rules = [], lessons = [], note = 'No ad tech.', answers = [], files = {}, wallet = null } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'everjobs-older-'));
-  homes.push(root);
-  const env = { TENJIN_SKILLS_DIR: path.join(root, 'skills'), CLAUDE_PROJECT_DIR: path.join(root, 'project'), HOME: path.join(root, 'home'), PATH: path.join(root, 'bin') };
-  for (const d of Object.values(env)) fs.mkdirSync(d, { recursive: true });
-  if (wallet !== null) fs.writeFileSync(path.join(env.PATH, 'tenjin'), `#!/bin/sh\necho called >> '${root}/calls'\necho '${wallet}'\n`, { mode: 0o755 });
-  const dir = path.join(env.TENJIN_SKILLS_DIR, 'job-search');
-  const put = (name, v) => { if (v === null) return; const f = path.join(dir, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); };
-  put('profile.json', profile);
-  put('state.json', st);
-  put('rules.json', { rules, lessons });
-  put('prefs.json', { note, wantsRev: 1 });
-  put('answers.json', { entries: answers });
-  for (const [name, v] of Object.entries(files)) put(name, v);
-  const h = {
-    root, env, dir, put,
-    move(skill = SKILL) {
-      const lib = path.join(skill, 'scripts/lib/older.mjs');
-      const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { moveOlder } from ${JSON.stringify(lib)}; console.log(JSON.stringify(moveOlder()));`], { env, encoding: 'utf8' });
-      assert.equal(r.status, 0, r.stderr);
-      process.env.TENJIN_SKILLS_DIR = env.TENJIN_SKILLS_DIR; // for the reads of this test
-      return JSON.parse(r.stdout);
-    },
-    doc: () => fs.readFileSync(path.join(env.TENJIN_SKILLS_DIR, 'everjobs', 'how-i-apply.md'), 'utf8'),
-    widest: () => loadState().older,
-    job: (n) => loadState().jobs[url(n)],
-    // the gates as they stand once the document is checked: only the sends and the holds of the move decide
-    why: (j) => {
-      const file = path.join(env.TENJIN_SKILLS_DIR, 'everjobs', 'how-i-apply.md');
-      if (!fs.existsSync(file)) fs.writeFileSync(file, PAGE);
-      const s = loadState();
-      delete s.older;
-      return mayGo(s, j, look(s)).why;
-    },
-    calls: () => fs.existsSync(path.join(root, 'calls')),
-    mtimes: () => fs.readdirSync(env.TENJIN_SKILLS_DIR, { recursive: true }).sort().map((f) => `${f} ${fs.statSync(path.join(env.TENJIN_SKILLS_DIR, f)).mtimeMs}`),
-  };
-  return h;
-}
-
-test('nothing old: nothing to do, nothing written', () => {
-  const h = old({ profile: null, st: null });
-  fs.rmSync(h.dir, { recursive: true, force: true });
-  assert.equal(h.move(), null);
-  assert.equal(fs.existsSync(path.join(h.env.TENJIN_SKILLS_DIR, 'everjobs')), false);
-});
+import { placesTaken } from '../../skills/everjobs-thin/scripts/lib/gates.mjs';
+import { SKILL } from './helpers/env.mjs';
+import { AT, job, jobs, old, PROFILE, state, url, YES } from './helpers/older.mjs';
 
 test('the move writes no document, keeps the widest, brings no verdict, and a second run changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { office: 'Toronto', kept: true, askFirst: true, readHolds: ['unnamed company'] }), job(2)) }) });
   const before = fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8');
   assert.deepEqual(h.move(), { moved: true });
-  assert.equal(fs.existsSync(path.join(h.env.TENJIN_SKILLS_DIR, 'everjobs', 'how-i-apply.md')), false);
+  assert.equal(fs.existsSync(h.document), false);
   assert.deepEqual(h.widest(), { send: 'show you first', alone: h.widest().alone, most: { n: 5, per: 'day' }, paid: { on: [], limit: null }, never: [], askFirst: [], why: h.widest().why });
   const j = h.job(1);
   assert.deepEqual([j.fit, j.mark, j.action, j.line, j.office, j.wants], [undefined, undefined, undefined, undefined, undefined, undefined]);
   assert.deepEqual([j.kept, j.askFirst, j.readHolds], [true, true, ['unnamed company']]);
   assert.equal(j.desc, 'Company 1 hires for Go services.');
   assert.equal(j.found, "The company's careers page");
-  assert.equal(loadState().person, undefined);
+  assert.equal(h.stored().person, undefined);
   assert.equal(fs.readFileSync(path.join(h.dir, 'state.json'), 'utf8'), before);
   const files = h.mtimes();
   assert.equal(h.move(), null);
@@ -138,6 +66,9 @@ test('round sizes and frequencies', () => {
   assert.deepEqual(most('none', 'daily'), ['no number', 'show you first']);
   assert.deepEqual(most(3, 'every_60m'), ['3 a hour', 'show you first']);
   assert.deepEqual(most(1, 'every_43200m'), ['1 a week', 'show you first']);
+  // an hour starts on the hour
+  const sent = ['09:59', '10:01'].map((t) => ({ outcome: 'sent', by: 'skill', at: new Date(`2026-01-01T${t}:00`).toISOString() }));
+  assert.equal(placesTaken(sent, 'hour', new Date('2026-01-01T10:59:00').getTime()), 1);
 });
 
 test('the names to never apply to, with their sites, and the names to ask first about', () => {
@@ -156,8 +87,8 @@ test('the names to never apply to, with their sites, and the names to ask first 
 test('paid: only with paid work on and a daily limit of the wallet', () => {
   const money = state({ money: { features: ['sources', 'writing'] } });
   const gone = 'paid writing was on, and it no longer exists: I write the texts myself';
-  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why, h.calls()]; };
-  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}' }), [{ on: ['searches'], limit: 3 }, [gone], true]);
+  const paid = (setup) => { const h = old(setup); h.move(); return [h.widest().paid, h.widest().why, h.called()]; };
+  assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":{"usd":"3.00"}}}', bin: 'tenjin' }), [{ on: ['searches'], limit: 3 }, [gone], true]);
   const none = [{ on: [], limit: null }, [gone, 'paid work was on for searches, but I found no daily limit']];
   assert.deepEqual(paid({ st: money, wallet: '{"ok":true,"data":{"value":"none"}}' }).slice(0, 2), none);
   assert.deepEqual(paid({ st: money }).slice(0, 2), none);
@@ -198,7 +129,7 @@ test('sent, imported, unknown and in flight never go out again, and jobs keep th
   assert.match(h.job(10).left.why, /pick/);
   assert.equal(h.job(11).stop.kind, 'bot_check');
   assert.equal(h.job(12).holdWarnings.length, 1);
-  const log = sends();
+  const log = h.log();
   assert.ok(log.every((s) => !s.changedOutside));
   assert.equal(log.find((s) => s.company === 'company 20').by, 'before');
   assert.equal(log.find((s) => s.email === 'jobs@example.org').outcome, 'unknown');
@@ -221,8 +152,8 @@ test('sent, imported, unknown and in flight never go out again, and jobs keep th
 
 test('a job that was found again before the move keeps its text and still gets the send', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' }), job(2, { status: 'skipped', skipReason: 'the person skipped it' })) }) });
-  const script = `import { updateState } from ${JSON.stringify(path.join(SKILL, 'scripts/lib/store.mjs'))}; updateState((s) => { for (const k of ${JSON.stringify([url(1), url(2)])}) s.jobs[k] = { key: k, url: k, company: 'Found', title: 'Again', desc: 'new text' }; });`;
-  assert.equal(spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: h.env }).status, 0);
+  // a command that moves nothing stored it first
+  h.must('add', h.file([1, 2].map((n) => ({ key: url(n), url: url(n), company: 'Found', title: 'Again', desc: 'new text' }))));
   h.move();
   assert.equal(h.why(h.job(1)), 'sent');
   assert.equal(h.job(1).desc, 'new text');
@@ -236,7 +167,7 @@ test('what the old skill sent today counts toward the number a day, what the per
   const h = old({ st: state({ jobs: jobs(...sent, theirs), applications: [{ key: url(8), at, source: 'person' }, { key: 'import:x:0', companyKey: 'company 9|role', at, source: 'import' }] }), rules: [{ effect: 'period_max', value: 10, words: 'w' }], files: { 'sent/bad.json': '{' } });
   h.move();
   const { most } = h.widest();
-  assert.equal(most.n - placesTaken(sends(), most.per, Date.now()), 3);
+  assert.equal(most.n - placesTaken(h.log(), most.per, Date.now()), 3);
 });
 
 test('a broken old state: the old send records still hold', () => {
@@ -246,14 +177,14 @@ test('a broken old state: the old send records still hold', () => {
 });
 
 test('the new skill folder alone does the move, with the resume', () => {
-  const h = old({ st: state({ jobs: jobs(job(1)) }) });
+  const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })) }) });
   const alone = path.join(h.root, 'alone');
   fs.cpSync(SKILL, alone, { recursive: true });
   const resume = path.join(h.dir, 'resume.pdf');
   fs.writeFileSync(resume, '%PDF invented');
   h.put('profile.json', { ...PROFILE, resumePath: resume });
-  assert.deepEqual(h.move(alone), { moved: true });
-  assert.equal(loadState().resume.name, 'resume.pdf');
+  const r = JSON.parse(h.run([path.join(alone, 'scripts/j.mjs'), 'status']).stdout);
+  assert.deepEqual([r.ok, r.older, r.sent.all, r.resume.name], [true, 'write', 1, 'resume.pdf']);
   assert.equal(h.widest().noResume, undefined);
   const lost = old({ profile: { ...PROFILE, resumePath: path.join(h.root, 'gone.pdf') } });
   lost.move();
@@ -270,22 +201,14 @@ test('a job that they chose to apply for on a job site is shown first', () => {
 });
 
 test('J next, J start and J check bring a send that an old session made after the move', () => {
-  for (const args of [['next'], ['start', url(1)], ['check', 'x', '-']]) {
+  for (const args of [['next'], ['start', url(1)], ['check', 'x']]) {
     const st = state({ jobs: jobs(job(1), job(2)) });
     const h = old({ st });
     h.move();
     st.jobs[url(1)] = { ...st.jobs[url(1)], status: 'submitted', send: { at: AT, outcome: 'sent' } };
     h.put('state.json', st);
-    spawnSync(process.execPath, [path.join(SKILL, 'scripts/j.mjs'), ...args], { env: h.env, input: '{}' });
+    h.j(...args, ...(args[0] === 'check' ? [h.file({})] : []));
     assert.equal(h.job(1).end?.outcome, 'sent', args[0]);
   }
 });
 
-test('a limit for each hour stays a limit for each hour', () => {
-  const h = old({ profile: { ...PROFILE, frequency: 'every_60m' }, rules: [{ effect: 'period_max', value: 3, words: 'three an hour' }] });
-  h.move();
-  assert.deepEqual(h.widest().most, { n: 3, per: 'hour' });
-  const s = loadState();
-  const hour = new Date('2026-01-01T10:59:00').getTime();
-  assert.equal(placesTaken([{ outcome: 'sent', by: 'skill', at: new Date('2026-01-01T09:59:00').toISOString() }, { outcome: 'sent', by: 'skill', at: new Date('2026-01-01T10:01:00').toISOString() }], 'hour', hour), 1);
-});

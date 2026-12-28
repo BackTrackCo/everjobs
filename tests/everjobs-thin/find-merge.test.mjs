@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeJobs, needsPage, takeResults } from '../../skills/everjobs-thin/scripts/lib/find/results.mjs';
 import { emailForm } from '../../skills/everjobs-thin/scripts/lib/form.mjs';
-import { change, file, home, J, jobs, network, state } from './find-kit.mjs';
+import { change, file, home, J, jobs, network, state } from './helpers/find.mjs';
 
 const NOW = '2026-12-01T10:00:00.000Z';
 const board = (more = {}) => ({ url: 'https://jobs.ashbyhq.com/acme/1', ats: 'ashby', board: 'ashby:acme', sourceId: '1', title: 'Backend Engineer', company: 'Acme', city: 'Berlin', region: '', country: 'DE', rawLocation: 'Berlin | Remote', remote: false, desc: 'Go services.', place: 'Berlin|', applyLinks: ['https://jobs.ashbyhq.com/acme/1'], ...more });
@@ -57,7 +57,7 @@ test('a web hand-in: posts wait, platform results become jobs, and each says whe
   assert.deepEqual([r.ok, r.new, r.posts], [true, 2, 2]);
   assert.deepEqual(jobs().map((j) => j.found).sort(), ['A web search', 'LinkedIn']);
   assert.ok(jobs().every((j) => j.foundBy === r.search && j.warnings.includes('not confirmed open') && j.openConfirmed === false));
-  await assert.rejects(J('find', 'web', file({ raw: 'x' }), '--slice', 'bad'), /raw must be a list/);
+  assert.equal((await J('find', 'web', file({ raw: 'x' }), '--slice', 'bad')).ok, false);
   assert.equal(state().search.history.length, 1, 'a refused file leaves no entry');
 });
 
@@ -80,7 +80,7 @@ test('J page gives a page or ends it for good, and a later read keeps it', async
   home();
   merge([board({ url: 'https://www.linkedin.com/jobs/view/1', ats: null, board: null, sourceId: undefined }), board({ url: 'https://www.indeed.com/2', company: 'Bcme', ats: null, board: null, sourceId: undefined })]);
   const [a, b] = jobs().map((j) => j.key);
-  await assert.rejects(J('page', a, 'https://www.linkedin.com/jobs/view/1'), /site that I open/);
+  assert.equal((await J('page', a, 'https://www.linkedin.com/jobs/view/1')).ok, false);
   assert.equal((await J('page', a, 'https://acme.example/apply')).ok, true);
   assert.equal((await J('page', b, 'none', '--why', 'closed to outside people')).ok, true);
   merge([board({ url: 'https://www.linkedin.com/jobs/view/1', ats: null, board: null, sourceId: undefined })]);

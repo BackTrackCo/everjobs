@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { compressors, openJobFile, zstdIn, zstdPieces } from '../../skills/everjobs-thin/scripts/lib/find/jobindex.mjs';
-import { dailyFiles, FILES, network } from './find-kit.mjs';
+import { dailyFiles, FILES, network } from './helpers/find.mjs';
 
 const WAYS = typeof zlib.zstdDecompressSync === 'function' ? [true, false] : [false];
 async function each(run) {

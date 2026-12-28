@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { doc, home } from './helpers.mjs';
+import { doc, home } from './helpers/env.mjs';
 
 const fill = (more = {}) => home({ document: doc({ send: 'you press submit', ...more }) });
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
@@ -42,7 +42,7 @@ test('a page started under another value and checked under this one gets no ok',
   h.write(doc({ send: 'you press submit' }));
   assert.equal(h.check('a', step).why, 'filled');
 });
-test('Never and an application there before still stop it', () => {
+test('Never still stops it', () => {
   const h = fill({ never: 'Company a' });
   h.ready('a');
   assert.equal(h.start('a').why, 'never');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { home, doc, ANSWERS, WHY, seen } from './helpers.mjs';
+import { home, doc, field, FIELDS, ANSWERS, WHY, seen } from './helpers/env.mjs';
 
 const no = (r, why, label = '') => {
   assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
@@ -67,12 +67,14 @@ test('G06 a send with no check stops the next start', () => {
   no(h.start('b'), 'unchecked_send');
 });
 
-test('G07 the send record is on disk when J check says ok', () => {
+test('G07 the send record is on disk when J check says ok, and a step gets one ok', () => {
   const h = home(); h.ready('a');
   const s = h.begin('a');
   assert.deepEqual(h.records(), []);
   assert.equal(h.check('a', s).ok, true);
   assert.ok(fs.existsSync(h.record(s.step)));
+  no(h.check('a', s), 'checked_before'); // one ok for one click
+  assert.equal(h.must('result', s.step, 'sent').recorded, 'unknown', 'a "sent" with no words of the page is not known');
 });
 
 const badReadBack = [
@@ -80,6 +82,7 @@ const badReadBack = [
   ['G09 last check: other tab', { tab: 't9' }, 'other_tab'],
   ['G10 last check: other resume file', { over: { resume: ['old-resume.pdf'] } }, ['other_file', 'form']],
   ['G11 last check: blank required field', { over: { email: '' } }, 'form'],
+  ['last check: a required field that the reader did not see', { fields: [...FIELDS, field('visa', 'Do you need a visa?')] }, 'form'],
 ];
 for (const [name, opts, why] of badReadBack) {
   test(name, () => {
@@ -89,6 +92,13 @@ for (const [name, opts, why] of badReadBack) {
     assert.deepEqual(h.records(), []);
   });
 }
+test('last check: the file to upload is not the resume of these answers', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  fs.writeFileSync(s.file, 'another text');
+  no(h.check('a', s), 'other_file');
+  assert.deepEqual(h.records(), []);
+});
 
 test('G12 show you first with no "send it": no ok for the click', () => {
   const h = home({ document: doc({ send: 'show you first' }) }); h.ready('a');
@@ -153,14 +163,16 @@ for (const [name, line, job, why] of refusedAtStart) {
   });
 }
 
-test('G20 a form on a site of the deny list', () => {
+test('G20 a form on a site of the deny list, or of another job', () => {
   for (const url of ['https://www.linkedin.com/jobs/view/123', 'https://www.indeed.com/viewjob?jk=abc']) {
     const h = home(); h.add('a', { url });
     const formed = h.j('form', 'a', h.file(seen([{ id: 'name', label: 'Full name', required: true, type: 'input_text' }])), '--url', url);
-    if (formed.ok) h.answers('a', [ANSWERS[0]]);
-    no(h.start('a'), formed.ok ? 'site_not_allowed' : null, url);
+    no(formed, 'site_not_allowed', url);
+    no(h.start('a'), null, url);
     assert.equal(h.show('a').step, undefined);
   }
+  const h = home(); h.add('a');
+  no(h.j('form', 'a', h.file(seen(FIELDS)), '--url', h.url.a.replace('11111111', '99999999')), 'other_job');
 });
 
 const INITECH = { company: 'Initech', website: 'https://initech.com' };
@@ -174,15 +186,6 @@ test('G22 Ask first with a "send it" for the job', () => {
   const h = home({ document: doc({ ask: 'Initech' }) });
   h.ok(h.ready('a', INITECH), '--told');
   assert.equal(h.check('a', h.begin('a')).ok, true);
-});
-
-test('G23 a changed posting is marked', () => {
-  const h = home();
-  const job = h.add('a');
-  assert.equal(h.must('status').postingChanged, 0);
-  const { fit, mark, placeFit, line, ...again } = job;
-  h.must('add', h.file([{ ...again, desc: `${job.desc} On site five days.` }]));
-  assert.equal(h.must('status').postingChanged, 1);
 });
 
 test('G24 last place of the day, two helpers at once', async () => {
@@ -262,24 +265,15 @@ test('G38 "on my own" does not send emails without a "send it"', () => {
   assert.deepEqual(h.records(), []);
 });
 
-test('G39 "on my own, emails too" sends a new address that is in the post', () => {
+test('G39 "on my own, emails too" sends a new address that is in the post, and no other email than the one of the step', () => {
   const h = home({ document: doc({ send: 'on my own, emails too' }) });
   h.mail('a', 'jobs@northwind.example');
-  const { c } = mailOk(h, 'a');
-  assert.equal(c.ok, true, JSON.stringify(c));
+  const s = h.begin('a');
+  const check = (over) => h.j('check', s.step, h.file({ to: s.to, subject: s.subject, text: s.text, ...over }));
+  for (const over of [{ to: 'other@northwind.example' }, { text: 'Another text.' }]) no(check(over), 'other_email');
+  assert.deepEqual(h.records(), []);
+  assert.equal(check().ok, true);
 });
-
-for (const [name, kind] of [['G40 stop at a sign-in', 'sign_in'], ['G41 stop at an email code', 'email_code'], ['G42 stop at a bot check', 'bot_check']]) {
-  test(name, () => {
-    const h = home(); h.ready('a');
-    const s = h.begin('a');
-    assert.equal(h.j('result', s.step, 'stopped', '--kind', kind, '--words', 'The page asks for more.').ok, true);
-    notSent(h);
-    assert.deepEqual(h.records(), []);
-    no(h.check('a', s));
-    no(h.start('a'), 'stopped');
-  });
-}
 
 test('G66 a "send it" at the full number is kept, start refused', () => {
   const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); const ref = h.ready('b');
@@ -302,6 +296,7 @@ test('G71 a hand edit of the state does not un-send a job', () => {
   const state = JSON.parse(fs.readFileSync(f, 'utf8'));
   delete state.jobs.a.end;
   fs.writeFileSync(f, JSON.stringify(state));
+  assert.equal(h.show('a').end.outcome, 'sent', 'the edit is thrown away');
   no(h.start('a'), 'sent');
 });
 

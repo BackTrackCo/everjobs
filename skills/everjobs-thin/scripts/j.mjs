@@ -61,7 +61,7 @@ function noteDocument(state, now, { wishes }) {
 // The fields that J add takes: the thin names, then what a board said.
 const ADDED = ['company', 'title', 'url', 'desc', 'place', 'website', 'salary', 'posted', 'warnings', 'holdWarnings', 'fit', 'mark', 'action', 'office', 'line', 'city', 'region', 'country', 'rawLocation', 'remote', 'type', 'openConfirmed', 'ats', 'board', 'sourceId', 'siteLinks', 'foundBy', 'alsoFoundBy', 'alsoAt', 'firstSeen', 'lastSeen', 'snippet'];
 // Looked at before the sends of the old side are read, so that a send between the two looks is not missed.
-const oldOpen = oldBatch();
+let oldOpen;
 const write = (fn) => updateState((state) => {
   // A letter's file goes when its step ends. A resume copy's folder is removed where the step ends.
   const letters = Object.values(state.jobs).filter((j) => j.step?.letter).map((j) => [j, j.step.letter]);
@@ -464,14 +464,19 @@ Object.assign(commands, readCommands(kit), findCommands(kit), paidCommands(kit),
 const { paid } = commands;
 commands.paid = (o) => { moveOlder(); return paid(o); }; // no payment before an older setup is seen
 
-let out;
-try {
-  const [name, ...rest] = process.argv.slice(2);
-  if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
-  const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;
-  out = await commands[name](parse(rest, command));
-} catch (e) {
-  out = e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message };
-  process.exitCode = 2;
+// Runs one command. Gives its answer, or a promise of it when the command waits.
+export function run(argv) {
+  oldOpen = oldBatch();
+  const failed = (e) => { process.exitCode = 2; return e instanceof Refused ? e.out : { ok: false, why: 'error', say: e.message }; };
+  try {
+    const [name, ...rest] = argv;
+    if (!name || !Object.hasOwn(commands, name)) throw usage(`Commands: ${Object.keys(commands).join(', ')}. See ${path.join(SKILL, 'INTERFACE.md')}.`);
+    const command = name === 'find' && /^[a-z]/.test(rest[0] || '') ? `${name} ${rest[0]}` : name;
+    const out = commands[name](parse(rest, command));
+    return out instanceof Promise ? out.catch(failed) : out;
+  } catch (e) { return failed(e); }
 }
-process.stdout.write(`${JSON.stringify(out, null, 1)}\n`);
+
+// Only when this file is the entry point. Both paths are resolved, as an installer may link the skill folder.
+const real = (f) => { try { return fs.realpathSync(f); } catch { return path.resolve(f); } };
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) process.stdout.write(`${JSON.stringify(await run(process.argv.slice(2)), null, 1)}\n`);

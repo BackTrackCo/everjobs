@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { updateState, writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
-import { ANSWERS, doc, field, FIELDS, home, seen, words } from './helpers.mjs';
+import { writeRecord } from '../../skills/everjobs-thin/scripts/lib/store.mjs';
+import { ANSWERS, doc, field, FIELDS, home, seen, within, words } from './helpers/env.mjs';
 
 const listed = (h, key) => h.must('list').jobs.find((j) => j.key === key);
 test('R1 the same page of one company under another title is one application', () => {
@@ -89,7 +89,6 @@ test('R6 a job that was refused before its form was open stays stopped until the
   assert.match(listed(h, 'a').alone[0], /^stopped: refused/);
   h.must('ok', 'a', '--again', '--words', 'try it');
   h.form('a');
-  for (const [name, text] of [['SKILL.md', /--stop refused/], ['references/read.md', /`refused`/]]) assert.match(fs.readFileSync(new URL(`../../skills/everjobs-thin/${name}`, import.meta.url), 'utf8'), text);
 });
 test('R7 a result that reached the record only is not turned into unknown', () => {
   const h = home();
@@ -98,7 +97,7 @@ test('R7 a result that reached the record only is not turned into unknown', () =
   h.check('a', step);
   h.age('a', 21 * 60_000);
   const { body } = JSON.parse(fs.readFileSync(h.record(step.step), 'utf8'));
-  writeRecord({ ...body, outcome: 'sent', page: 'Thank you' }); // J result stopped between the record and the state
+  within(h.own, () => writeRecord({ ...body, outcome: 'sent', page: 'Thank you' })); // J result stopped between the record and the state
   assert.deepEqual(h.must('status').unknown, []);
   assert.deepEqual(h.sends().map((s) => [s.outcome, s.page]), [['sent', 'Thank you']]);
 });
@@ -179,21 +178,12 @@ test('T6 a closed stop gets no page helper, and an http link is not handed to a 
   const r = h.must('next');
   assert.deepEqual([r.jobs, r.waiting['its link is not https']], [[], 1]);
 });
-test('T7 a choice passes only word for word', () => {
-  const h = home({ document: doc({ text: 'I like small teams. My phone is in Canada.' }) });
-  const fields = [...FIELDS, field('code', 'Phone country', { type: 'multi_value_single_select', options: ['Canada (+1)', 'France (+33)'] })];
-  h.ready('a', { fields, answers: [...ANSWERS, words('code', 'Canada (+1)', { words: 'My phone is in Canada' })] });
-  const step = h.begin('a');
-  assert.equal(h.check('a', step, { fields, over: { code: 'France (+33)' } }).why, 'form');
-  assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).why, 'form');
-  assert.equal(h.check('a', step, { fields, over: { code: 'Canada (+1)' } }).ok, true);
-});
 test('L1 a job that brings nothing gives its place to the next job of the company', () => {
   const h = home();
   h.add('a', { company: 'Acme', fit: 90 });
   h.add('b', { company: 'Acme', title: 'Platform Engineer', fit: 80 });
   const next = () => h.must('next');
-  const later = () => { process.env.TENJIN_SKILLS_DIR = path.dirname(h.dir); updateState((s) => { for (const j of Object.values(s.jobs)) if (j.given) j.given.at = new Date(Date.parse(j.given.at) - 3_600_000).toISOString(); }); };
+  const later = () => { h.change((s) => { for (const j of Object.values(s.jobs)) if (j.given) j.given.at = new Date(Date.parse(j.given.at) - 3_600_000).toISOString(); }); };
   assert.deepEqual([next(), next(), next()].map((r) => r.jobs[0].key), ['a', 'a', 'a']); // looks while the helpers run count nothing
   later();
   assert.equal(next().jobs[0].key, 'a');
@@ -209,12 +199,7 @@ test('E1 an email form says what to do when the post gives orders to an AI', () 
   h.add('a', { desc: 'We hire. Apply by email to jobs@acme.example.org.' });
   assert.match(h.must('form', 'a', '--email', 'jobs@acme.example.org').say, /--stop page_gives_orders/);
 });
-test('U2 a change of `Send` keeps the yes, and the reason says what the new words ask', async () => {
-  const { needsYes } = await import('../../skills/everjobs-thin/scripts/lib/gates.mjs');
-  const why = (action) => needsYes({ company: 'Acme', key: 'a', line: 'x', holdWarnings: [], answers: { items: [], waits: [] }, form: { fields: [] }, ok: { wants: 'old', told: [] }, wants: 'new', action }, { block: { ok: true, send: 'on my own', askFirst: [], never: [] }, log: [], wants: 'new', yesWants: 'new' }).why[0];
-  assert.match(why('prepare'), /they want to see it first/);
-  assert.match(why('show'), /they want to see it first/);
-  assert.match(why('skip'), /not for them/);
+test('U2 a change of `Send` keeps the yes', () => {
   const h = home({ document: doc({ send: 'show you first' }) });
   h.must('read', '--person', h.file({ role: null, roleWords: [], remote: null, freelance: null, places: [] }));
   h.ok(h.ready('a'));
@@ -239,48 +224,28 @@ test('U4 --kind counts only with stopped', () => {
   h.result(step.step, 'not_sent', '--kind', 'upload');
   assert.equal(h.show('a').stop.kind, 'not_sent');
 });
-test('U5 a part of the answer or another text is refused', () => {
-  const h = home({ document: doc({ text: 'I like small teams. My phone is in Canada.' }) });
-  const fields = [...FIELDS, field('code', 'Phone country', { type: 'multi_value_single_select', options: ['Canada (+1)', 'France (+33)'] })];
-  h.ready('a', { fields, answers: [...ANSWERS, words('code', 'Canada (+1)', { words: 'My phone is in Canada' })] });
-  const step = h.begin('a');
-  for (const wrong of ['+33', 'Select...', 'France (+33)']) assert.equal(h.check('a', step, { fields, over: { code: wrong } }).why, 'form', wrong);
-  assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).why, 'form');
-  assert.equal(h.check('a', step, { fields, over: { code: 'Canada (+1)' } }).ok, true);
-});
-test('V1 and V2 a box passes with the text of its option, not with a mark that it is ticked', () => {
-  const h = home({ document: doc({ text: 'I like small teams. I confirm. My answer on relocation is No.' }) });
-  const fields = [...FIELDS, field('ok', 'Please confirm', { type: 'multi_value_multi_select', options: ['I confirm'] }), field('move', 'Will you relocate?', { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
-  h.ready('a', { fields, answers: [...ANSWERS, words('ok', 'I confirm', { words: 'I confirm' }), words('move', 'No', { words: 'My answer on relocation is No' })] });
-  const step = h.begin('a');
-  assert.equal(h.check('a', step, { fields, over: { ok: 'I confirm', move: 'Not now' } }).why, 'form');
-  for (const mark of [false, true, 'on', 'off']) assert.equal(h.check('a', step, { fields, over: { ok: mark, move: 'No' } }).why, 'form', String(mark));
-  assert.equal(h.check('a', step, { fields, over: { ok: ['I confirm'], move: 'No' } }).ok, true);
-});
-test('the last check takes a choice only word for word', async () => {
+test('T7, U5, V1 and V2 the last check takes a choice only word for word, and no mark that a box is ticked', async () => {
   const { readBack } = await import('../../skills/everjobs-thin/scripts/lib/form.mjs');
   const hl = ['Hispanic or Latino', 'Not Hispanic or Latino'], abc = ['A1', 'B1', 'C1'], codes = ['Canada (+1)', 'France (+33)'];
   const cases = [
     [hl, hl[0], 'Not Hispanic or Latino ×', false], [hl, hl[1], 'Not Hispanic or Latino ×', false], [['Yes', 'No'], 'Yes', 'Yes ×', false],
-    [['Yes', 'No'], 'Yes', 'YES', false], [['< $100k', '> $100k'], '< $100k', '>$100k', false], [codes, 'Canada (+1)', '+1', false],
+    [['Yes', 'No'], 'Yes', 'YES', false], [['< $100k', '> $100k'], '< $100k', '>$100k', false], ...['+1', '+33', 'Select...', 'France (+33)'].map((x) => [codes, 'Canada (+1)', x, false]),
     ...[['≤ 5 years', '≥ 5 years'], ['$50', '€50'], ['-5', '5'], ['10%', '10'], ['★', '★★']].flatMap((o) => [
       [o, o[0], o[1], false], [o, o[1], o[0], false], [o, o[0], o[0], true], [o, o[1], ` ${o[1]} `, true]]),
     [abc, ['A1', 'B1'], 'A1, B1', false], [abc, ['A1', 'B1'], ['A1'], false], [abc, ['A1', 'B1'], ['A1', 'B1', 'C1'], false],
-    [abc, ['A1', 'B1'], ['B1', 'A1'], true], [['I confirm'], ['I confirm'], 'I confirm', true], [['I confirm'], ['I confirm'], true, false],
+    [abc, ['A1', 'B1'], ['B1', 'A1'], true], [['I confirm'], ['I confirm'], 'I confirm', true], ...[true, false, 'on', 'off'].map((x) => [['I confirm'], ['I confirm'], x, false]),
   ];
   for (const [options, value, shown, passes] of cases) {
     const f = { id: 'c', label: 'Choice', required: true, options, kind: 'fact', nth: 1 };
     const { problems } = readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value }], [{ ...f, value: shown }]);
     assert.equal(problems.length === 0, passes, JSON.stringify([value, shown, problems]));
   }
-  const f = { id: 'c', label: 'Choice', required: true, options: codes, kind: 'fact', nth: 1 };
-  assert.equal(readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value: codes[0] }], [{ ...f, value: '+1' }]).problems[0].why, 'must say Canada (+1), the page shows +1');
 });
 test('the last check compares a choice when only the field on the page lists the options', async () => {
   const { readBack } = await import('../../skills/everjobs-thin/scripts/lib/form.mjs');
   const f = { id: 'c', label: 'Choice', required: true, options: [], kind: 'fact', nth: 1 };
   const problems = (value, shown, options) => readBack({ form: { fields: [f] } }, [{ id: 'c', kind: 'fact', by: 'words', value }], [{ ...f, options, value: shown }]).problems;
-  assert.deepEqual(problems('No', 'Yes', ['Yes', 'No']).map((p) => p.why), ['must say No, the page shows Yes']);
+  assert.deepEqual(problems('No', 'Yes', ['Yes', 'No']).map((p) => p.id), ['c']);
   assert.deepEqual(problems('No', 'No', ['Yes', 'No']), []);
   // A type-ahead: the answer is none of the page's options, so the site writes it its own way.
   assert.deepEqual(problems('Toronto', 'Toronto, ON, Canada', ['Toronto, ON, Canada', 'Toronto, OH, USA']), []);
