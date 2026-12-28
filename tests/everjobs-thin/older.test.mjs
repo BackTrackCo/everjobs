@@ -333,3 +333,9 @@ test('the new skill folder alone does the move, with the resume and the writing 
   assert.match(h.doc(), /Short sentences\./);
   assert.match(h.doc(), /Texts I gave as examples: read .*writing-samples\.md/);
 });
+
+test('a setup that only found jobs says so where the readers look', () => {
+  const h = old({ profile: { ...PROFILE, applyMode: 'open_only' } });
+  h.move();
+  assert.match(h.doc(), /## What fits me\n\nOnly show me the jobs\./);
+});

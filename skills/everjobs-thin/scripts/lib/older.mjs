@@ -312,7 +312,6 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   const block = { Send: send, Most: most.line, Paid: limit ? `at most ${limit} USD a day on ${on.join(', ')}` : 'free only', Never: neverLine.line, 'Ask first': askLine.line };
 
   const goal = [
-    ...(profile.applyMode === 'open_only' ? ['Find the jobs and show them to me. Do not fill or send one unless I ask.'] : []),
     ...(profile.applyMode === 'fill_only' || rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all')) ? ['Fill the forms and do not send them: I press submit myself.'] : []),
     ...(auto && !allow.includes('answers') ? [SHOW_WRITTEN] : []),
   ];
@@ -326,6 +325,7 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   const person = { role: s.role || null, roleWords: [...list(s.roleWords), ...list(s.variants)], remote: remoteOf(profile), freelance: profile.freelance || null, places: placesOf(profile), facts: Object.fromEntries(Object.entries(obj(profile.facts)).filter(([, v]) => typeof v === 'string')) };
   person.places = [...person.places, ...rules.filter((r) => r.effect === 'place' && r.value).map((r) => String(r.value))];
   const fits = [
+    ...(profile.applyMode === 'open_only' ? ['Only show me the jobs. Do not fill or send one unless I ask.'] : []),
     ...(person.role ? [`Role: ${own(person.role)}`] : []),
     ...(person.roleWords.length ? [`Words in the titles I look for: ${own(person.roleWords.join(', '))}`] : []),
     ...(person.places.length ? [`Places: ${own(person.places.join(', '))}`] : []),
