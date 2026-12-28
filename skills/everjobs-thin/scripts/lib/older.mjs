@@ -284,11 +284,9 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
   const pick = obj(obj(state.start).pick);
   const most = mostOf(rules, profile.frequency);
   const { never, fill } = exclusions(rules, profile);
-  const unanswered = auto && !obj(profile.referralList).answeredAt;
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => ({ name: r.company || k, sites: [], why: 'you wait for a referral' }));
   const ask = [...fill, ...pending,
-    ...lessons.filter((l) => l.effect === 'company_attended').map((l) => ({ name: l.subject, sites: [], why: 'a form broke there before' })),
-    ...(unanswered && pick.status === 'done' ? Object.values(obj(state.jobs)).filter((j) => j.kept && !['submitted', 'skipped', 'closed'].includes(j.status)).map((j) => ({ name: j.company, sites: [], why: 'you had not said who can refer you' })) : [])];
+    ...lessons.filter((l) => l.effect === 'company_attended').map((l) => ({ name: l.subject, sites: [], why: 'a form broke there before' })),];
   const neverLine = companyLine('Never', never);
   const askLine = companyLine('Ask first', ask);
 
@@ -303,7 +301,6 @@ function documentOf({ state, profile, prefs, rules, lessons, answers, bad }) {
     if (!obj(state.consent).unattended) why.push('sending on its own was not switched on with your yes');
     else if (!obj(obj(state.consent).dryRun).confirmedAt) why.push('you had not yet said yes to a first filled form');
     if (pick.status === 'pending') why.push('you had not yet picked from the first list of jobs');
-    if (unanswered && pick.status !== 'done') why.push('you had not yet said who can refer you');
     if (rules.some((r) => r.effect === 'fill_only' && (r.value === true || r.value === 'all'))) why.push('you said to fill forms and not send them');
     if (most.under) why.push('you asked for less than one a week');
   }

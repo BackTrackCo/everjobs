@@ -364,3 +364,11 @@ test('J next, J start and J check bring a send that an old session made after th
     assert.equal(h.job(1).end?.outcome, 'sent', args[0]);
   }
 });
+
+test('no referral question holds anything, and a pending referral stays', () => {
+  const h = old({ profile: { ...PROFILE, referrals: { globex: { company: 'Globex', status: 'pending' } } }, st: state({ start: { pick: { status: 'done', shownAt: AT } }, jobs: jobs(job(1, { kept: true })) }) });
+  h.move();
+  assert.equal(h.block().send, 'on my own');
+  assert.deepEqual(h.block().askFirst.map((e) => e.name), ['Globex']);
+  assert.doesNotMatch(h.move()?.note.text || h.doc(), /who can refer you/);
+});
