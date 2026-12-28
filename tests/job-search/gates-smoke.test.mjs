@@ -325,6 +325,29 @@ test('an optional list without the answer stays empty and the person is told, a 
     else { no(told, 'filled'); assert.deepEqual(h.must('status').filled[0].leftEmpty, left); }
   }
 });
+test('the pass after more fields showed up fills only what is missing, and a long list keeps what the first pass left', () => {
+  const h = home();
+  const known = [...FIELDS, field('school', 'Your school? Select "Other" if it is not listed.', { type: 'multi_value_single_select', many: 3301 })];
+  const own = (id, value) => ({ id, kind: 'fact', by: 'words', value, words: 'Robin Vale' });
+  h.ready('a', { fields: known, answers: [...ANSWERS, own('school', 'Robin Vale')] });
+  const s = h.begin('a', 't4');
+  const late = field('sign', 'Name');
+  no(h.check('a', s, { page: [...h.filled(s, known, { school: 'Other - Not Listed', email: 'robin.vale@example.org ' }), { ...late, value: '' }] }), 'more_fields');
+  // The writer may hand in an answer again: the same one stays on the page, a new one is typed.
+  assert.equal(h.answers('a', [own('sign', 'Robin Vale'), own('school', 'Robin Vale'), { id: 'why', kind: 'open', by: 'written', value: 'I like tools.', gap: '' }]).next, 'fill');
+  const t = h.begin('a', 't4');
+  assert.deepEqual([t.fill.map((f) => f.id), t.file], [['why', 'sign'], undefined]);
+  assert.equal(t.onPage.find((f) => f.id === 'school').value, 'Other - Not Listed');
+  const page = (school) => [...known, late].map((f) => ({ ...f, value: f.id === 'school' ? school : [...t.fill, ...t.onPage].find((x) => x.id === f.id).value }));
+  assert.match(h.check('a', t, { page: page('Excelsior College') }).problems[0].why, /must say Other - Not Listed/);
+  assert.equal(h.check('a', t, { page: page('Other - Not Listed') }).ok, true);
+  // In another tab nothing stands yet.
+  const g = home(); g.ready('a'); const u = g.begin('a', 't4');
+  g.check('a', u, { page: [...g.filled(u), { ...late, value: '' }] });
+  g.answers('a', [own('sign', 'Robin Vale')]);
+  const v = g.begin('a', 't5');
+  assert.deepEqual([v.fill.length, v.onPage, Boolean(v.file)], [5, undefined, true]);
+});
 test('fields that show up only after an answer are answered alone, and the form is finished in its tab, once for a job', () => {
   for (const send of ['on my own', 'you press submit']) {
     const h = home({ document: doc({ send }) }); const ref = h.ready('a');
@@ -346,7 +369,7 @@ test('fields that show up only after an answer are answered alone, and the form 
     const t = h.begin('a', 't4');
     const d = new Date();
     assert.equal(t.fill.find((f) => f.id === 'signed').value, [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'));
-    assert.equal(t.fill.find((f) => f.id === 'why').value, WHY);
+    assert.equal(t.onPage.find((f) => f.id === 'why').value, WHY);
     // A second field of this sort is for a stop.
     const all = [...FIELDS, ...late.slice(0, 2)];
     no(h.check('a', t, { page: [...h.filled(t, all), { ...field('third', 'Place'), value: '' }] }), 'form');

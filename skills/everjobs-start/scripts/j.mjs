@@ -326,6 +326,7 @@ const commands = {
       return { ok: false, why: 'read_again', next: 'form', say: 'Nothing was saved. The form is read again first, for the full text of these. Go on with the next job.', bad };
     }
     if (bad.length) return { ok: false, why: 'refused', say: 'Nothing was saved. Put these right and hand in the whole list again.', bad };
+    if (j.form.seen) for (const x of answers.items) if (JSON.stringify(x.value) !== JSON.stringify(j.answers?.items.find((w) => w.id === x.id)?.value)) delete j.form.seen[x.id]; // a new answer is typed
     j.answers = { ...answers, at: iso(now) };
     delete j.stop;
     const need = stageOf(state, j, ctx);
@@ -395,12 +396,16 @@ const commands = {
     if (!email && j.answers.items.some((x) => x.value === '<resume>')) step.file = stage(step.id, resumeOf(state, j));
     const letter = j.answers.items.find((x) => x.value === '<letter>');
     if (letter) step.letter = stageLetter(step.id, letter);
+    // The tab of the pass before: what stands there is not typed again.
+    if (j.form.seen && step.tab === j.form.tab) step.seen = j.form.seen;
+    const seen = step.seen || {};
     j.step = step;
     const items = j.form.fields.map((f) => ({ f, x: j.answers.items.find((i) => i.id === f.id) }));
     const base = { ok: true, step: step.id, key: j.key, company: j.company, title: j.title, minutes: STEP_MS / 60000, ...(go.fillOnly ? { fillOnly: true, ...(go.tell.length ? { tell: go.tell } : {}) } : {}) };
     if (email) return { ...base, to: email, ...Object.fromEntries(items.map(({ f, x }) => [f.id, x.value])) };
-    return { ...base, url: j.form.url, tab: step.tab, ...(step.file ? { file: step.file } : {}),
-      fill: items.filter(({ x }) => x.by !== 'none').map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
+    return { ...base, url: j.form.url, tab: step.tab, ...(step.file && items.some(({ f, x }) => x.value === '<resume>' && !(f.id in seen)) ? { file: step.file } : {}),
+      ...(step.seen ? { onPage: items.filter(({ f }) => f.id in seen).map(({ f }) => ({ id: f.id, label: f.label, value: seen[f.id] })) } : {}),
+      fill: items.filter(({ f, x }) => x.by !== 'none' && !(f.id in seen)).map(({ f, x }) => ({ id: f.id, label: f.label, ...(f.parent ? { parent: f.parent } : {}), ...(f.required === false ? { optional: true } : {}), value: x.by === 'today' ? today(now) : x.value, ...(x.value === '<letter>' ? { file: step.letter } : {}) })),
       leaveEmpty: items.filter(({ x }) => x.by === 'none').map(({ f }) => f.label) };
   }); },
 
@@ -432,12 +437,12 @@ const commands = {
       if (!samePage(j.form.url, o.url)) return { ok: false, why: 'other_page', say: `This page is not the form of this job (${j.form.url}).` };
       if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
-      const back = readBack(j, j.answers.items, complete(read), step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
+      const back = readBack(j, j.answers.items, complete(read), step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null, step.seen);
       if (back.fresh.length && !j.form.added && back.problems.every((p) => p.fresh || p.file)) { // they show only after an answer: the writer answers them, once for a job
         const labels = back.fresh.map((f) => f.label);
         const form = makeForm(j, j.form.url, [...j.form.fields, ...back.fresh]);
         end(state, j, { outcome: 'stopped', kind: 'new_field', words: labels.join(', '), now });
-        const never = takeForm(j, { ...form, posting: j.hash, at: iso(now), added: form.fields.slice(-labels.length).map((f) => f.id), tab: step.tab }, now);
+        const never = takeForm(j, { ...form, posting: j.hash, at: iso(now), added: form.fields.slice(-labels.length).map((f) => f.id), tab: step.tab, seen: back.onPage }, now);
         j.back = { kind: 'new_field', words: labels.join(', ') };
         return { ...(never || { ok: false, why: 'more_fields', say: 'These fields showed up after an answer. Do not submit. Leave the tab open and return: they get their answers, and the form is finished in this tab.', labels, tab: step.tab }), over: true };
       }

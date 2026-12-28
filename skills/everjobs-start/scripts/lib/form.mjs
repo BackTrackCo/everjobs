@@ -177,7 +177,7 @@ export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWor
 // ---- the read-back ----
 // An optional list that does not offer the answer stays empty, and the person is told.
 const skipped = (f, x) => Boolean(x && flat(x.notOffered) && blank(x.value) && f.required === false && x.required !== true);
-export function readBack(job, items, list, file, letter) {
+export function readBack(job, items, list, file, letter, seen = {}) {
   const live = whole(list);
   const used = new Set();
   const pairs = job.form.fields.map((f) => {
@@ -200,6 +200,8 @@ export function readBack(job, items, list, file, letter) {
     // A form read without its options still has a choice when the answer is one that the page lists.
     const choice = item && (f.options.length || (x && [].concat(item.value).every((v) => x.options.includes(String(v)))));
     if (item && item.by !== 'none' && choice && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(item.value)) add(f, `must say ${item.value}, the page shows ${x.value}`);
+    // What the pass before left in a long list, which may be the option that the question names for an answer that is not listed.
+    if (f.many && f.id in seen && x && x.value !== undefined && x.value !== null && !blank(x.value) && same(x.value) !== same(seen[f.id])) add(f, `must say ${seen[f.id]}, the page shows ${x.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
   }
@@ -209,7 +211,8 @@ export function readBack(job, items, list, file, letter) {
     else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
   }
   const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), ...(item && item.letter ? { letter: item.letter } : {}), ...(item && item.by !== 'none' && skipped(f, x) ? { notOffered: flat(x.notOffered) } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
-  return { problems, fresh, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
+  const onPage = Object.fromEntries(pairs.filter(({ item, x }) => item && item.by !== 'none' && x && x.value !== undefined && x.value !== null && !blank(x.value)).map(({ f, x }) => [f.id, x.value]));
+  return { problems, fresh, onPage, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
 }
 
 // ---- the resume file ----
