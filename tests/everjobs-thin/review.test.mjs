@@ -20,3 +20,22 @@ test('R1 the same page of one company under another title is one application', (
   h.ok(r.ref, '--told');
   assert.equal(h.start('b', 't2').ok, true);
 });
+test('R2 a failed send and every sticky stop stay through J form, J answers and J page', () => {
+  const h = home();
+  h.ready('a');
+  const step = h.begin('a');
+  h.check('a', step);
+  h.result(step.step, 'not_sent');
+  const held = (key) => {
+    const again = [h.j('form', key, h.file(seen(FIELDS)), '--url', h.url[key]), h.answers(key), h.j('page', key, 'https://acme.example.org/apply')];
+    assert.deepEqual(again.map((r) => r.why), ['stopped', 'stopped', 'stopped'], key);
+  };
+  held('a');
+  for (const kind of ['sign_in', 'account', 'email_code', 'bot_check', 'page_gives_orders']) {
+    h.ready(kind);
+    h.must('form', kind, '--stop', kind, '--words', 'stop');
+    held(kind);
+  }
+  h.must('ok', 'a', '--again', '--words', 'try it again');
+  h.form('a');
+});

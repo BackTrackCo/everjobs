@@ -143,7 +143,7 @@ function setPage(j, url) {
   j.url = url;
   const p = parseBoardUrl(url);
   if (p && p.token && p.jobId) Object.assign(j, { ats: p.ats, board: `${p.ats}:${p.token}`, sourceId: String(p.jobId) });
-  if (j.stop && ['sign_in', 'account', 'no_form'].includes(j.stop.kind)) delete j.stop;
+  if (j.stop && j.stop.kind === 'no_form') delete j.stop;
   delete j.form;
   j.paged = { at: new Date().toISOString(), url };
 }
@@ -228,6 +228,7 @@ export const findCommands = (kit) => ({
     const [key, url] = o._;
     const j = kit.jobOf(state, key);
     if (j.step || j.filled || (j.end && ['sent', 'unknown'].includes(j.end.outcome))) return { ok: false, why: 'in_work_or_sent', say: 'This job is in work or was sent.' };
+    kit.sticky(j);
     if (url === 'none') {
       if (!o.why) throw kit.usage('J page <key> none --why "<why there is none>"');
       j.paged = { at: new Date().toISOString(), why: o.why };

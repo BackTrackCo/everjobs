@@ -25,6 +25,7 @@ export const file = (value) => { const f = path.join(root, `in-${++n}.json`); fs
 const kit = {
   input: (where) => JSON.parse(fs.readFileSync(where, 'utf8')),
   usage: (say) => new Refused('usage', say),
+  sticky: () => {},
   jobOf: (state, key) => { if (!Object.hasOwn(state.jobs, key || '')) throw new Refused('no_such_job', key); return state.jobs[key]; },
   write: (fn) => updateState((s) => fn(s, Date.now(), {})),
 };
