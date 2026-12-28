@@ -17,7 +17,7 @@ import { graph } from './find/graph.mjs';
 const root = () => path.dirname(home());
 const oldDir = () => path.join(root(), 'job-search');
 const oldFile = (name) => path.join(oldDir(), name);
-const list = (v) => (Array.isArray(v) ? v : []);
+const list = (v) => (Array.isArray(v) ? v.filter(Boolean) : []); // an empty entry says nothing
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const str = (v) => String(v ?? '').trim();
 const mtime = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
@@ -70,7 +70,7 @@ function oldSends(state) {
   for (const r of oldRecords().records) if (r.key && !Object.hasOwn(jobs, r.key) && !out.some((s) => s.key === r.key)) add(r.key, r.company, r.title, r.url || null, when(r.checkedAt), 'unknown', { by: 'skill' });
   const emails = obj(state.emails);
   const addresses = { ...obj(emails.sent) };
-  for (const d of Object.values(obj(emails.drafts))) if (d.to && (d.handedAt || d.status === 'approved')) addresses[str(d.to).toLowerCase()] ||= d.handedAt || d.approvedAt || d.addedAt;
+  for (const d of Object.values(obj(emails.drafts))) if (obj(d).to && (d.handedAt || d.status === 'approved')) addresses[str(d.to).toLowerCase()] ||= d.handedAt || d.approvedAt || d.addedAt;
   for (const [to, at] of Object.entries(addresses)) add(`email:${to}`, '', '', null, when(at), list(emails.log).some((l) => str(l.to).toLowerCase() === to && l.how === 'sent') ? 'sent' : 'unknown', { email: to });
   return out;
 }
@@ -187,8 +187,8 @@ function exclusions(rules, profile) {
   const named = (effect) => rules.filter((r) => r.effect === effect).map((r) => guard(r.value)).filter((g) => str(g.name));
   const each = (g) => { const sites = [].concat(g.domains ?? g.domain ?? []).map(siteOf).filter(Boolean); return [g.name, ...list(g.aliases)].filter(str).map((name, i) => ({ name, sites: i ? [] : sites })); };
   const excluded = list(obj(profile.unattended).excludeCompanies).filter(str).map((name) => ({ name }));
-  const never = [...named('exclude_company'), ...excluded].flatMap(each).map((e) => ({ name: e.name, sites: e.sites.filter(isSite) }));
-  return { never, fill: named('fill_only').filter((g) => g.name !== 'all').flatMap((g) => [g.name, ...list(g.aliases)]) };
+  const held = (guards) => guards.flatMap(each).map((e) => ({ name: e.name, sites: e.sites.filter(isSite) }));
+  return { never: held([...named('exclude_company'), ...excluded]), fill: held(named('fill_only').filter((g) => g.name !== 'all')) };
 }
 
 // ---- the widest that the old setup allowed ----
@@ -211,8 +211,9 @@ function widest({ bad, state, profile, rules, lessons }) {
   if (on.length && !limit) why.push(`paid work was on for ${on.join(', ')}, but I found no daily limit`);
   const { never, fill } = exclusions(rules, profile);
   const pending = Object.entries(obj(profile.referrals)).filter(([, r]) => obj(r).status === 'pending').map(([k, r]) => r.company || k);
-  const askFirst = [...fill, ...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map(str).filter(Boolean);
-  return { send, most, paid: { on: limit ? on : [], limit }, never, askFirst, why };
+  const askFirst = [...fill, ...[...pending, ...lessons.filter((l) => l.effect === 'company_attended').map((l) => l.subject)].map((name) => ({ name, sites: [] }))];
+  const real = (e) => /[\p{L}\p{N}]/u.test(str(e.name)); // a name with no letter or digit names nobody
+  return { send, most, paid: { on: limit ? on : [], limit }, never: never.filter(real), askFirst: askFirst.filter(real), why };
 }
 
 // What the earlier setup paid today still counts. A search with no cost on record counts its full price.
@@ -225,16 +226,18 @@ function bringSpend(state, old) {
 
 function moveResume(state, profile) {
   if (state.resume) return false;
-  const text = str(profile.resumeText) || str(readOr(oldFile('resume.txt')));
   const file = str(profile.resumeUploadPath || profile.resumePath);
-  if (text) writeAtomic(resumeText(), text);
-  if (!file) return false;
-  if (!/\.(pdf|docx?|odt|rtf|txt)$/i.test(file) || !mtime(file)) return true;
-  const to = resumeFile({ name: path.basename(file) });
-  fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
-  fs.copyFileSync(file, to);
-  state.resume = { name: path.basename(to), sha: shaFile(to) };
-  return false;
+  try {
+    const text = str(profile.resumeText) || str(readOr(oldFile('resume.txt')));
+    if (text) writeAtomic(resumeText(), text);
+    if (!file) return false;
+    if (!/\.(pdf|docx?|odt|rtf|txt)$/i.test(file) || !mtime(file)) return true;
+    const to = resumeFile({ name: path.basename(file) });
+    fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+    fs.copyFileSync(file, to);
+    state.resume = { name: path.basename(to), sha: shaFile(to) };
+    return false;
+  } catch { return true; } // a resume that cannot be copied is missing, and the move goes on
 }
 
 // ---- all of the old setup, read anew each time ----
@@ -292,18 +295,33 @@ export function moveOlder() {
 function settings() {
   const all = readAll();
   const { resumeText: _, ...profile } = all.profile;
-  const older = loadState().older;
+  const kept = loadState().older;
+  const older = kept && bothWays(kept, all);
   const answers = all.answers.map((e) => {
     const job = obj(obj(all.state.jobs)[e.source]);
     const oneJob = e.how === 'approved' || e.perJob;
     return { q: e.q, answer: e.answer, how: e.how, ...(oneJob ? { perJob: true, ...(job.company ? { company: job.company } : {}) } : {}), ...(list(e.options).length && e.answer === e.options[0] ? { firstOption: true } : {}) };
   });
   const writing = ['rules', 'samples'].map((n) => path.join(root(), 'writing', `${n}.md`)).filter(mtime);
-  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, ...summary(all), ...(older?.noResume ? { resume: 'missing' } : {}) };
+  return { ok: true, document: documentFile(), widest: older || null, profile, rules: all.rules, lessons: all.lessons, note: str(all.prefs.note) || null, answers, writing, ...(hasOld() ? summary(all) : {}), ...(older?.noResume ? { resume: 'missing' } : {}) };
 }
 
 const RANK = ['paused', 'you press submit', 'show you first', 'on my own'];
 const PER_DAYS = { hour: 1 / 24, day: 1, week: 7 };
+const rate = (most) => most.n / PER_DAYS[most.per];
+// The stricter of what the move kept and what the old files say now, line by line. With the old folder gone, the kept one alone.
+function bothWays(was, all) {
+  if (!hasOld()) return was;
+  const now = widest(all);
+  const [slow, fast] = [was.most, now.most].filter(Boolean).sort((a, b) => rate(a) - rate(b));
+  const limit = was.paid.limit && now.paid.limit ? Math.min(was.paid.limit, now.paid.limit) : null;
+  const on = limit ? was.paid.on.filter((k) => now.paid.on.includes(k)) : [];
+  const union = (line) => [...new Map([...was[line], ...now[line]].map((e) => [JSON.stringify(e), e])).values()];
+  return {
+    ...was, send: RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf(now.send))], most: slow ? { ...slow, n: Math.min(slow.n, (fast || slow).n) } : null,
+    paid: { on, limit: on.length ? limit : null }, never: union('never'), askFirst: union('askFirst'), why: [...new Set([...was.why, ...now.why])],
+  };
+}
 const paidText = (paid) => (paid ? `at most ${paid.usd} USD a ${paid.per} on ${paid.on.join(', ')}` : 'free only');
 // One sentence for each line of the block that allows more than the old setup did.
 function wider(block, was) {
@@ -312,32 +330,35 @@ function wider(block, was) {
   if (block.send.includes('emails') || RANK.indexOf(block.send) > RANK.indexOf(was.send)) add('Send', block.send, was.send);
   const { most, paid } = block;
   // Neither a faster rate nor a bigger lot at once.
-  if (was.most && (!most || most.n > was.most.n || most.n / PER_DAYS[most.per] > was.most.n / PER_DAYS[was.most.per])) add('Most', most ? perText(most) : 'no number', perText(was.most));
+  if (was.most && (!most || most.n > was.most.n || rate(most) > rate(was.most))) add('Most', most ? perText(most) : 'no number', perText(was.most));
   const { on, limit } = was.paid;
   if (paid && (paid.on.some((k) => !on.includes(k)) || !(paid.usd <= limit))) add('Paid', paidText(paid), limit ? paidText({ usd: limit, per: 'day', on }) : 'free only');
   const text = sources().document.toLowerCase();
   // A name that no line can hold passes when it stands in the words and nothing goes out on its own.
   const named = (entries, name) => (onlyLegalForm(name) ? !block.send.startsWith('on my own') && hasWords(text, name.toLowerCase()) : entries.some((e) => companyMatch(e, { company: name }) === 'same'));
   const sited = (entries, sites) => sites.every((d) => entries.some((e) => e.sites.some((s) => d === s || d.endsWith(`.${s}`))));
-  const never = was.never.filter((e) => !(named(block.never, e.name) && sited(block.never, e.sites))).map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name));
-  const ask = was.askFirst.filter((name) => !named([...block.never, ...block.askFirst], name));
-  if (never.length) out.push(`"Never" does not hold: ${never.join('; ')}.`);
-  if (ask.length) out.push(`"Ask first" does not hold: ${ask.join('; ')}.`);
+  for (const [line, names, entries] of [['Never', was.never, block.never], ['Ask first', was.askFirst, [...block.never, ...block.askFirst]]]) {
+    const lost = names.filter((e) => !(named(entries, e.name) && sited(entries, e.sites)));
+    if (!lost.length) continue;
+    out.push(`"${line}" does not hold: ${lost.map((e) => (e.sites.length ? `${e.name} (${e.sites.join(', ')})` : e.name)).join('; ')}.`);
+    for (const e of lost.filter((x) => onlyLegalForm(x.name))) out.push(`No line can hold "${e.name}": write it below the block, and set "Send" to "${RANK[Math.min(RANK.indexOf(was.send), RANK.indexOf('show you first'))]}".`);
+  }
   return out;
 }
 
 function done() {
   const all = readAll();
+  const kept = loadState().older;
+  const was = kept && bothWays(kept, all); // outside the lock: it asks the wallet for its limit
   return updateState((state) => {
-    const was = state.older;
-    if (!was) return { ok: true, older: 'done' };
+    if (!state.older) return { ok: true, older: 'done' };
     const text = readOr(documentFile());
     if (text === null) return { ok: false, why: 'no_document', say: 'There is no document yet. Write it first.' };
     const block = parseBlock(text);
     if (!block.ok) return { ok: false, why: 'block', say: `The block cannot be read: ${block.problem}.`, line: block.line, allowed: block.allowed };
     const lines = wider(block, was);
     if (lines.length) return { ok: false, why: 'wider', say: lines.join(' ') };
-    const { counts, notMoved } = summary(all);
+    const { counts, notMoved } = hasOld() ? summary(all) : {}; // with the folder gone there is nothing to count
     const note = { id: newId(), at: new Date().toISOString(), counts, why: was.why, notMoved: { ...notMoved, ...(was.noResume && !state.resume ? { resume: 'missing' } : {}) } };
     (state.notes ||= []).push(note);
     delete state.older;
@@ -347,7 +368,7 @@ function done() {
 
 export function olderCommand(o) {
   moveOlder();
-  if (!hasOld()) return { ok: false, why: 'no_older', say: 'There is no older setup here.' };
+  if (!hasOld() && !loadState().older) return { ok: false, why: 'no_older', say: 'There is no older setup here.' };
   return o.done ? done() : settings();
 }
 

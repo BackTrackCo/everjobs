@@ -215,6 +215,73 @@ test('J older --done: no document, a block that cannot be read, and one sentence
   assert.equal(h.state().older.send, 'show you first');
 });
 
+test('the check also reads the old setup as it is now, and takes the stricter of both', () => {
+  const h = old();
+  h.move();
+  h.put('profile.json', { ...PROFILE, applyMode: 'attended', unattended: { excludeCompanies: ['Initech'] } });
+  h.put('rules.json', { rules: [{ effect: 'period_max', value: 2, words: 'two a day' }], lessons: [] });
+  const { widest } = h.must('older');
+  assert.deepEqual([widest.send, widest.most, widest.never], ['show you first', { n: 2, per: 'day' }, [{ name: 'Initech', sites: [] }]]);
+  assert.equal(h.check({ send: 'on my own', most: '5 a day' }).say, '"Send" is "on my own". The most is "show you first". "Most" is "5 a day". The most is "2 a day". "Never" does not hold: Initech.');
+  // the old setup as it is now binds too when it is the stricter one in one line only
+  h.put('profile.json', { ...PROFILE, applyMode: 'fill_only' });
+  assert.equal(h.check({ send: 'show you first', most: '2 a day', never: 'Initech' }).why, 'wider');
+  h.put('profile.json', PROFILE);
+  h.put('rules.json', { rules: [], lessons: [] });
+  assert.equal(h.check({ send: 'on my own' }).ok, true);
+});
+
+test('what the move kept still binds when the old setup allows more now', () => {
+  const h = old({ profile: { ...PROFILE, applyMode: 'attended' } });
+  h.move();
+  h.put('profile.json', PROFILE);
+  assert.equal(h.check({ send: 'on my own' }).why, 'wider');
+});
+
+test('with the old folder gone after the move, --done checks against what the move kept', () => {
+  const h = old({ profile: { ...PROFILE, applyMode: 'attended' } });
+  h.move();
+  fs.rmSync(h.dir, { recursive: true, force: true });
+  assert.equal(h.must('older').widest.send, 'show you first');
+  assert.equal(h.check({ send: 'on my own' }).why, 'wider');
+  const r = h.check({});
+  assert.deepEqual([r.ok, r.note.counts], [true, undefined]);
+  assert.equal(h.j('older').why, 'no_older');
+});
+
+test('a resume file that cannot be copied is missing, and the move goes on', () => {
+  for (const make of [(f) => fs.mkdirSync(f), (f) => fs.writeFileSync(f, '%PDF', { mode: 0 })]) {
+    const h = old();
+    const file = path.join(h.dir, 'resume.pdf');
+    h.put('profile.json', { ...PROFILE, resumePath: file });
+    make(file);
+    assert.equal(h.move().ok, true);
+    assert.equal(h.must('older').resume, 'missing');
+  }
+});
+
+test('empty entries in the old lists stop nothing', () => {
+  const h = old({ st: state({ jobs: jobs(job(1)), applications: [null], posts: [null], stops: [null], paidCalls: [null], search: { history: [null] }, emails: { log: [null], sent: {} } }) });
+  assert.equal(h.move().ok, true);
+  assert.equal(h.must('older').counts.jobs, 1);
+});
+
+test('the sites of a company where they only fill are held under Ask first', () => {
+  const h = old({ rules: [{ effect: 'fill_only', value: { name: 'Hooli', domains: ['www.hooli.com'] }, words: 'fill Hooli only' }] });
+  h.move();
+  assert.deepEqual(h.must('older').widest.askFirst, [{ name: 'Hooli', sites: ['hooli.com'] }]);
+  assert.match(h.check({ ask: 'Hooli' }).say, /"Ask first" does not hold: Hooli \(hooli\.com\)\./);
+  assert.equal(h.check({ ask: 'Hooli (hooli.com)' }).ok, true);
+});
+
+test('a name with no letter or digit is dropped, and a bare legal form is told the way out', () => {
+  const h = old({ profile: { ...PROFILE, unattended: { excludeCompanies: ['???', ' - ', 'AG'] } } });
+  h.move();
+  assert.deepEqual(h.must('older').widest.never.map((e) => e.name), ['AG']);
+  assert.match(h.check({ send: 'on my own' }).say, /No line can hold "AG": write it below the block, and set "Send" to "show you first"\./);
+  assert.equal(h.check({ send: 'show you first', text: 'Never AG.' }).ok, true);
+});
+
 test('the note comes with --done, J told ends it, and a second --done changes nothing', () => {
   const h = old({ st: state({ jobs: jobs(job(1, { status: 'submitted' })), leads: [{}] }), profile: { ...PROFILE, applyMode: 'attended', resumePath: '/nowhere/resume.pdf' } });
   h.move();
