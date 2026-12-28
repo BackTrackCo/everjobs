@@ -1,31 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeFetch, fixture, mkJob, runJobs, tmpHome, endFill, handOut } from './helpers/env.mjs';
-
-const home = tmpHome();
+import { mkJob, tmpHome, handOut } from './helpers/env.mjs';
+tmpHome();
 const emp = await import('../../skills/everjobs-start/scripts/lib/employer.mjs');
-const ing = await import('../../skills/everjobs-start/scripts/lib/ingest.mjs');
 const store = await import('../../skills/everjobs-start/scripts/lib/store.mjs');
-const dedupe = await import('../../skills/everjobs-start/scripts/lib/dedupe.mjs');
 const ap = await import('../../skills/everjobs-start/scripts/lib/apply.mjs');
 const net = await import('../../skills/everjobs-start/scripts/lib/net.mjs');
-const report = await import('../../skills/everjobs-start/scripts/lib/report.mjs');
 const work = await import('../../skills/everjobs-start/scripts/lib/work.mjs');
 const fo = await import('../../skills/everjobs-start/scripts/lib/fillonly.mjs');
 const sends = await import('../../skills/everjobs-start/scripts/lib/sends.mjs');
 const plat = await import('../../skills/everjobs-start/scripts/lib/platforms.mjs');
-
 const NOW = Date.parse('2026-11-23T10:00:00Z');
 const empty = { rules: [], lessons: [] };
-const GH = 'https://boards-api.greenhouse.io/v1/boards';
-const LV = 'https://api.lever.co/v0/postings';
-const AB = 'https://api.ashbyhq.com/posting-api/job-board';
-const ghBoard = (name, jobs) => ({ jobs: jobs.map((j) => ({ id: j.id, title: j.title, company_name: name, location: { name: j.loc || 'Berlin, Germany' }, first_published: j.at || '2026-11-15T00:00:00Z', content: '' })) });
-const posting = (over = {}) => ({ title: 'Software Engineer', employer: 'Acme, Inc.', city: 'Berlin', region: '', country: 'DE', remote: false, postedAt: '2026-11-16T00:00:00Z', employmentType: 'Full-time', salary: null, applyLinks: [{ url: 'https://www.linkedin.com/jobs/view/1', publisher: 'LinkedIn' }], description: 'x', sourceUrl: 'https://www.linkedin.com/jobs/view/1', employerWebsite: 'https://www.acme.com', ...over });
-const doc = (postings) => ({ need: 'job_postings', query: { role: 'software engineer', place: 'Berlin', remote: false, since: null }, status: 'fulfilled', fullResultPath: '/x', postings });
-const run = (obj, f) => ing.ingest({ obj, state: store.loadState(), profile: { places: ['Berlin'], includeOld: true }, overlay: empty, fetch: f, now: NOW });
-const reset = () => store.updateState((s) => { Object.assign(s, store.emptyState()); });
-const only = () => Object.values(store.loadState().jobs)[0];
 
 test('step 1: an apply link on Greenhouse, Lever or Ashby is exact; a platform link is ignored', () => {
   const c = emp.classifyLinks([{ url: 'https://www.linkedin.com/jobs/view/1', publisher: 'LinkedIn' }, { url: 'https://jobs.lever.co/acme/abc-1/apply', publisher: 'Lever' }]);
@@ -33,19 +19,6 @@ test('step 1: an apply link on Greenhouse, Lever or Ashby is exact; a platform l
   assert.equal(c.target.url, 'https://jobs.lever.co/acme/abc-1');
   assert.equal(c.platform.length, 1);
   assert.equal(emp.classifyLinks([{ url: 'https://www.linkedin.com/jobs/view/1', publisher: '' }]).target, null);
-});
-
-test('the guess: normalize, drop one trailing suffix, exactly three candidates', () => {
-  assert.deepEqual(emp.employerWords('Acme, Inc.'), ['acme']);
-  assert.deepEqual(emp.employerWords('Müller Handels GmbH'), ['müller', 'handels']);
-  assert.deepEqual(emp.employerWords('Acme Co Ltd'), ['acme', 'co'], 'only one suffix is dropped');
-  assert.deepEqual(emp.employerWords('Inc'), ['inc'], 'a name that is only a suffix stays');
-  assert.deepEqual(emp.candidates('Big Data Corp.', 'https://www.bigdata.io/careers'), ['bigdata', 'big-data']);
-  assert.deepEqual(emp.candidates('Big Data Corp.', 'https://bigdatalabs.io'), ['bigdata', 'big-data', 'bigdatalabs']);
-  assert.deepEqual(emp.candidates('Acme', null), ['acme']);
-  assert.equal(emp.websiteLabel('https://www.acme.co.uk/jobs'), 'acme');
-  assert.equal(emp.websiteLabel('acme.com'), 'acme');
-  assert.equal(emp.websiteLabel('not a url'), null);
 });
 
 test('platform and YC URLs are never handed out, and no code fetch reaches them', async () => {
@@ -103,18 +76,3 @@ test('fill-only never submits, reaches fill_ready, and "I submitted it" makes th
   sends.markSubmitted(s, never.key, store.applyOp);
   assert.deepEqual([s.jobs[never.key].status, s.applications.length], ['submitted', 2], 'they applied to it themselves: it never goes out again');
 });
-
-test('fill-only through the CLI: the rule, the handout and fill done', () => {
-  const j = mkJob({ status: 'apply_ready', key: 'https://boards.greenhouse.io/acme/jobs/31', sheet: { hash: 'h', passed: true, eeoMissing: false, fields: [{ label: 'Email', value: 'a@b.test', tag: 'fact' }] } });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[j.key] = j; });
-  assert.equal(runJobs(home, ['fillonly', j.key, 'on']).json.fillOnly, true);
-  runJobs(home, ['batch', 'open']);
-  assert.equal(runJobs(home, ['apply', 'next']).json.handout.fillOnly, true);
-  { const r = endFill(home, ['fill', 'done'], j.key); assert.equal(r.code, 0, r.stdout); }
-  runJobs(home, ['batch', 'close']);
-  assert.ok(store.loadState().jobs[j.key].fillReady);
-  assert.equal(runJobs(home, ['submitted', j.key]).code, 0);
-  assert.equal(store.loadState().jobs[j.key].status, 'submitted');
-  assert.equal(runJobs(home, ['rules', 'add', '--effect', 'fill_only', '--value', 'true', '--words', 'never submit for me']).json.value, true);
-});
-

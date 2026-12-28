@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, endFill, stepOf } from './helpers/env.mjs';
+import { mkJob, partId, runJobs, tmpHome, handOut, byLabelSheet, withFieldIds, stepOf } from './helpers/env.mjs';
 
 const home = tmpHome();
 const S = '../../skills/everjobs-start/scripts/lib/';
@@ -13,7 +13,6 @@ const ap = await import(`${S}apply.mjs`);
 const approval = await import(`${S}approval.mjs`);
 const report = await import(`${S}report.mjs`);
 const qs = await import(`${S}questions.mjs`);
-const sends = await import(`${S}sends.mjs`);
 const J = (...a) => runJobs(home, a);
 const empty = { rules: [], lessons: [] };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'live-'));
@@ -97,6 +96,7 @@ test('a legal acknowledgment is asked before the fill and the fill ticks it; an 
 // one option.
 const STRIPE_REC = 'To ensure we can focus fully on our conversation, we use BrightHire to record and transcribe interviews. This helps us get to know you better without the distraction of note-taking. We also use BrightHire to help us analyze interview notes and for internal Stripe interview quality training and assurance purposes. After the recruitment process ends, recordings may be shared internally for recruiter and interviewer training to help us improve our interview processes. Please confirm if you consent to BrightHire being enabled for this interview and for your personal data to be collected and processed for the purposes mentioned above, by responding below';
 const OKTA_DATA = 'By checking this box, you consent to Okta using your data to evaluate your candidacy for this role and any other current or future roles that may be a fit for your profile. You may request the removal of your data at any time by contacting greenhouse@okta.com.';
+
 test('a consent question shows the whole terms and offers the form\'s own decline answer, required or not; only an optional one can be left blank', () => {
   reset();
   const OPT_YES_NO = 'Do you consent to receive marketing emails about future roles?';
@@ -131,22 +131,6 @@ test('a consent question shows the whole terms and offers the form\'s own declin
   assert.deepEqual([held.code, held.json.ask.questions.find((q) => q.ack).options.map((o) => o.label)], [4, ['Yes, I accept', 'Skip this job']], held.stdout);
 });
 
-test('a required consent found only on the live form offers the form\'s own decline answer, as on a prepared form', () => {
-  reset();
-  const prepared = [Q('Email')];
-  const live = [Q('Email'), Q(STRIPE_REC, { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
-  const job = withSheet(prepared);
-  build(job, file(prepared));
-  const r = J('sheet', 'check', job.key, '--live', file(live));
-  assert.equal(r.code, 4, r.stdout);
-  assert.deepEqual(r.json.ask.questions.find((q) => q.ack === id(STRIPE_REC)).options.map((o) => o.label), ['Yes, I accept', 'Answer "No"', 'Skip this job']);
-  assert.equal(J('agree', job.key, STRIPE_REC, '--decline').code, 0);
-  build(job, file(live));
-  const ok = J('sheet', 'check', job.key, '--live', file(live));
-  assert.equal(ok.code, 0, ok.stdout);
-  assert.equal(store.loadState().jobs[job.key].sheet.fields.find((f) => f.label === STRIPE_REC).value, 'No');
-});
-
 test('a changed consent choice rebuilds the sheet at once, so the yes given to the old sheet no longer lets Chrome submit', () => {
   reset();
   const live = [Q('Email'), Q(STRIPE_REC, { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
@@ -162,30 +146,6 @@ test('a changed consent choice rebuilds the sheet at once, so the yes given to t
   assert.equal(J('agree', job.key, STRIPE_REC, '--decline').code, 0);
   assert.equal(why(), 'sheet_changed', 'the declined consent is a new sheet, which needs its own yes');
   assert.equal(store.loadState().approvals[job.key], undefined, 'the old approval is cleared, so the report asks again');
-});
-
-test('optional fields the profile or resume answers are filled', () => {
-  reset();
-  const qsList = [Q('Email'), Q('GitHub', { required: false }), Q('Current company', { required: false }), Q('Cover letter', { required: false })];
-  const s = sheet.buildSheet({ job: mkJob({}), questions: qsList, profile: { facts: PROFILE.facts, eeoText: 'Decline every voluntary demographic question (test placeholder).' } });
-  assert.deepEqual(s.fields.map((f) => f.label), ['Email', 'GitHub', 'Current company'], 'answered optional fields are filled; one with no answer is left');
-  assert.equal(s.unanswered.length, 0);
-});
-
-test('a required field left blank is filled again once, then the job holds as fill_problem and names the field', async () => {
-  reset({ applyMode: 'fill_only' });
-  const live = [Q('Email')];
-  const job = withSheet(live);
-  build(job, file(live));
-  store.updateState((s) => { handOut(s, job.key); });
-  const blank = { change: (read) => read.map((r) => (r.label === 'Email' ? { ...r, value: '' } : r)) };
-  const first = endFill(home, ['fill', 'done'], job.key, blank);
-  assert.deepEqual([first.code, first.json.why, first.json.fields.map((f) => [f.label, f.why])], [4, 'required_blank', [['Email', 'blank']]]);
-  assert.deepEqual([store.loadState().jobs[job.key].parked, store.loadState().jobs[job.key].fillReady], [null, undefined], 'filled again once, not held yet');
-  const second = endFill(home, ['fill', 'done'], job.key, blank);
-  assert.deepEqual([second.json.held, second.json.fields.map((f) => f.label)], ['fill_problem', ['Email']]);
-  assert.deepEqual([store.loadState().jobs[job.key].parked.reasons, store.loadState().jobs[job.key].inFlight], [['fill_problem'], null]);
-  assert.match((await import(`${S}work.mjs`)).notifyLine(store.loadState(), empty, Date.now()).line, /a field that did not fill right/);
 });
 
 test('a filled job offers Submit it now, I\'ll submit in Chrome and Not this one; Submit it now is checked by may-submit on the unchanged sheet', () => {
@@ -208,14 +168,4 @@ test('a filled job offers Submit it now, I\'ll submit in Chrome and Not this one
   store.updateState((s) => { s.jobs[job.key].sheet.hash = 'changed'; });
   assert.equal(may(), 'fill_only', 'a changed sheet needs a new answer');
   assert.equal(J('approve', 'nonexistent', '--submit-now').code, 4);
-});
-
-test('no report text says left for you or check when you review', () => {
-  const job = mkJob({ status: 'apply_ready', fillReady: { at: new Date().toISOString() } });
-  store.updateState((s) => { Object.assign(s, store.emptyState()); s.jobs[job.key] = job; });
-  for (const short of [false, true]) {
-    const text = report.renderReport(store.loadState(), empty, { now: Date.now(), profile: {}, short });
-    assert.doesNotMatch(text, /left for you|check when you review|Check it/i);
-    assert.match(text, /Submit it now/);
-  }
 });

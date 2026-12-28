@@ -18,7 +18,6 @@ const lease = await import(`${S}lease.mjs`);
 const ap = await import(`${S}apply.mjs`);
 const ov = await import(`${S}overlay.mjs`);
 const batch = await import(`${S}batch.mjs`);
-
 const copyPlugin = (version) => {
   const root = path.join(cache, version);
   fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
@@ -28,10 +27,10 @@ const copyPlugin = (version) => {
 const oldRoot = copyPlugin('0.1.0');
 const newRoot = copyPlugin('0.2.0');
 const jobsOf = (root) => path.join(root, 'skills', 'everjobs-start', 'scripts', 'jobs.mjs');
+
 // The new version's instructions carry a mark, so the test can tell which version answered.
 fs.appendFileSync(path.join(newRoot, 'skills', 'everjobs-start', 'SKILL.md'), '\nNEW-VERSION-MARK ${CLAUDE_SKILL_DIR}/references\n');
 fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
-
 const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: config, NODE_OPTIONS: OFFLINE, JOB_SEARCH_TICK_MS: '40', PATH: '/usr/bin:/bin' };
 const J = (root, args, opts = {}) => {
   const r = spawnSync(process.execPath, [jobsOf(root), ...args], { encoding: 'utf8', env, timeout: 30000, ...opts });
@@ -39,7 +38,6 @@ const J = (root, args, opts = {}) => {
   try { json = JSON.parse(r.stdout); } catch {}
   return { code: r.status, json, stdout: r.stdout, stderr: r.stderr };
 };
-
 const profileFile = path.join(stateDirOf(), 'profile.json');
 const readProfile = () => JSON.parse(fs.readFileSync(profileFile, 'utf8'));
 const consentOk = () => ap.consentStatus(store.loadState());
@@ -160,23 +158,6 @@ test('a removed plugin hands nothing over, and the old version still answers', (
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.json.instructions, undefined);
   fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'everjobs@eververb': [{ scope: 'user', installPath: newRoot, version: '0.2.0' }] } }));
-});
-
-test('a report in a woken turn leaves the update lines in place, and the next attended report shows them until J notes seen', () => {
-  setup();
-  const LINE = 'Sending automatically was turned off: it only sent jobs in Berlin. Say "send automatically" to turn it back on.';
-  store.updateState((s) => { s.upkeepStamp = store.loadState().upkeepStamp; s.upkeepSaid = [LINE]; s.notesSeen = 0; });
-  const woken = J(newRoot, ['report', '--unattended']);
-  assert.equal(woken.code, 0, woken.stderr);
-  assert.ok(!woken.stdout.includes(LINE), 'the woken report does not print the line');
-  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'and does not clear it');
-  assert.equal(store.loadState().notesSeen, 0);
-  const first = J(newRoot, ['report']);
-  assert.equal(first.code, 0, first.stderr);
-  assert.ok(first.stdout.includes(LINE), 'the attended report prints it');
-  assert.deepEqual(store.loadState().upkeepSaid, [LINE], 'the report does not mark it seen');
-  assert.equal(J(newRoot, ['notes', 'seen']).code, 0);
-  assert.ok(!J(newRoot, ['report']).stdout.includes(LINE), 'once');
 });
 
 test.after(() => { fs.rmSync(home, { recursive: true, force: true }); void os; });

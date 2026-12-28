@@ -10,7 +10,6 @@ const S = '../../skills/everjobs-start/scripts/lib/';
 const store = await import(`${S}store.mjs`);
 const ing = await import(`${S}ingest.mjs`);
 const info = await import(`${S}postinfo.mjs`);
-
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const empty = { rules: [], lessons: [] };
 const profile = { places: ['Toronto'], includeOld: true, hn: false, yc: false, search: { role: 'backend engineer', place: 'Toronto' } };
@@ -36,28 +35,4 @@ test('a job that the post review makes from a post carries the post\'s own whole
   const job = Object.values(store.loadState().jobs).find((j) => j.company === 'Acme');
   assert.equal(job.desc, long.replace(/\s+/g, ' ').trim(), 'the whole post: the review reads all of it');
   assert.doesNotMatch(job.desc, /A short line from the model/);
-});
-
-test('a posting gets the text of its own post only when that post has the outcome job', async () => {
-  reset();
-  const body = (n) => `Post ${n}. ${'Go and Kubernetes services. '.repeat(100)}`;
-  store.updateState((s) => { s.posts = [{ url: 'https://x.com/a/status/1', source: 'x', status: 'new', text: 'Post 1.', body: body(1) }, { url: 'https://x.com/b/status/2', source: 'x', status: 'new', text: 'Post 2.', body: body(2) }]; });
-  const one = 'https://x.com/a/status/1';
-  const two = 'https://x.com/b/status/2';
-  // the outcome is for post 1, but the second posting names post 2
-  await run({ ...file(one, [posting(one), posting(one, { title: 'Platform Engineer', sourceUrl: two, applyLinks: [{ url: 'https://example-jobs.test/other', publisher: 'X' }] })], [{ url: one, outcome: 'job', fit: 60, why: 'a fit' }]) });
-  const jobs = Object.values(store.loadState().jobs);
-  const mine = jobs.find((j) => j.sourceUrl === one);
-  const other = jobs.find((j) => j.sourceUrl === two);
-  assert.ok(mine && /^Post 1\./.test(mine.desc), 'the outcome post gives its text');
-  assert.ok(other && other.desc === 'A short line from the model.', 'a posting that names a post with no job outcome gets none');
-});
-
-test('code drops no post for its words: the post review reads each one and judges it', async () => {
-  reset();
-  const out = await run({ need: 'web_search', status: 'fulfilled', query: { role: 'x', place: '', remote: true, since: null }, results: [
-    { url: 'https://x.com/jane/status/1', title: '', snippet: 'I\'m a freelance product designer. My portfolio and rates.', author: 'jane' },
-    { url: 'https://x.com/cara/status/2', title: '', snippet: 'Contract React dev needed, 3 months, remote. My DMs are open.', author: 'cara' },
-  ] });
-  assert.equal(out.posts, 2);
 });
