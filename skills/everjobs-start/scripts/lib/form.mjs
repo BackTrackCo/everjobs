@@ -183,12 +183,12 @@ export function readBack(job, items, list, file, letter) {
   });
   const more = live.filter((x) => !used.has(x));
   const problems = [];
-  const add = (f, why) => problems.push({ id: f.id || null, label: f.label, why });
+  const add = (f, why, item) => problems.push({ id: f.id || null, label: f.label, why, ...(item && ['<resume>', '<letter>'].includes(item.value) ? { file: item.value === '<letter>' ? 'letter' : 'resume' } : {}) }); // `file`: only its file is missing
   for (const { f, item, x } of pairs) {
     const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
     const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && x);
-    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page');
-    else if (must && !guarded && blank(x.value)) add(f, 'blank');
+    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page', x && item);
+    else if (must && !guarded && blank(x.value)) add(f, 'blank', item);
     else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
     // A choice has to show its answer word for word. Text boxes stay with the helper: sites write them their own way.
     const same = (v) => JSON.stringify([].concat(v).map((s) => String(s).trim()).sort());

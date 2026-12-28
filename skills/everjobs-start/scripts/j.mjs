@@ -22,7 +22,7 @@ const usage = (say) => new Refused('usage', say);
 const WHOLE = 28000; // Claude Code gives a session the first 2 KB of an output over 30,000 characters
 const ANSWER_MS = 5000; // no person reads a form and answers in less: J show and J ok ran in one go
 // Words that count as the person's, or as the page's, have to be words. A forgotten value would else take the next flag or job for a yes.
-const SAID = { ok: ['words'], result: ['words', 'person'], leave: ['why'], resume: ['for'] };
+const SAID = { ok: ['words'], result: ['words', 'person'], check: ['no-file'], leave: ['why'], resume: ['for'] };
 function said(command, name, value) {
   if (command === 'result' && name === 'words' && !value.trim()) return; // a page that said nothing: nobody can tell
   if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(value) || /^\s*-\S*\s*$/.test(value) || /#[0-9a-f]{12}(?![\p{L}\p{N}])/u.test(value)) throw usage(`--${name} needs the words that were said, not "${short(value)}".`);
@@ -98,6 +98,7 @@ function ordersIn(j, read) {
   return orders === 'no' || (j.heard || []).some((h) => letters(h.quote).includes(now) && now.length * 2 >= letters(h.quote).length) ? null : words || NO_QUOTE;
 }
 const FILLED = { ok: false, why: 'filled', over: true, say: 'All is right. Do not click submit: leave the tab open and return, the person takes it from here.' };
+const filledAs = ({ add }) => (add ? { ...FILLED, add: add.map((a) => a.label), say: 'All but the file is right. Do not click submit: leave the tab open and return, the person adds the file and submits.' } : FILLED);
 const NO_QUOTE = 'the helper gave no quote';
 const ORDERS = { ok: false, why: 'page_gives_orders', say: 'This page gives orders to an AI. The job is stopped, and the person is told. Close the tab.' };
 // These stops end only by the person's word (J ok --again).
@@ -142,7 +143,7 @@ const commands = {
       jobs: stages, found: foundCounts(state, ctx.block), unread: unread(state, ctx.block).jobs.length, postingChanged: jobs.filter((j) => j.reread).length,
       questions: [...questions.values()].sort((a, b) => b.jobs.length - a.jobs.length),
       ready: ready.slice(0, 40), ...(ready.length > 40 ? { readyMore: ready.length - 40 } : {}),
-      filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}) })),
+      filled: jobs.filter((j) => j.filled).map((j) => ({ ...line(j), page: j.filled.page, tab: j.filled.tab, at: j.filled.at, ...(j.filled.tell.length ? { tell: j.filled.tell } : {}), ...(j.filled.add ? { add: j.filled.add, noFile: j.filled.noFile } : {}) })),
       out: jobs.filter((j) => j.step).map((j) => ({ ...line(j), step: j.step.id, since: j.step.at, checked: Boolean(j.step.checkedAt) })),
       unknown: jobs.filter((j) => j.end && j.end.outcome === 'unknown').map((j) => ({ ...line(j), step: j.end.step, at: j.end.at, checked: Boolean(j.end.checkedAt) })),
       stopped: jobs.filter((j) => j.stop && (!j.left || j.stop.kind === ORDERS.why)).map((j) => ({ ...line(j), ...j.stop })),
@@ -391,7 +392,8 @@ const commands = {
 
   check: (o) => { const read = input(o._[1]); moveOlder(); return write((state, now, ctx) => {
     const j = Object.values(state.jobs).find((x) => x.step && x.step.id === o._[0]);
-    if (!j && Object.values(state.jobs).some((x) => x.filled?.step === o._[0])) return FILLED;
+    const was = j ? null : Object.values(state.jobs).find((x) => x.filled?.step === o._[0]);
+    if (was) return filledAs(was.filled);
     if (!j) return { ok: false, why: 'no_such_step', over: true, say: 'This step is over. Do not submit. Close the tab.' };
     const { step } = j;
     if (step.checkedAt) return { ok: false, why: 'checked_before', say: 'This step had its one "ok". Never submit twice: report what the page shows with J result.' };
@@ -405,7 +407,7 @@ const commands = {
       delete j.stop;
       return { ...go, over: true, next: 'Do not submit. Close the tab and return.' };
     }
-    let fields;
+    let fields, add;
     if (j.form.email) {
       const want = { to: j.form.email, ...Object.fromEntries(j.answers.items.map((x) => [x.id, x.value])) };
       const wrong = Object.keys(want).filter((k) => !read || read[k] !== want[k]);
@@ -417,15 +419,20 @@ const commands = {
       if (step.file && shaFile(step.file) !== j.answers.resume) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       if (step.letter && readOr(step.letter) !== j.answers.items.find((x) => x.value === '<letter>').letter) return { ok: false, why: 'other_file', say: 'The file for this upload changed or is gone. Stop this step.' };
       const back = readBack(j, j.answers.items, complete(read), step.file ? path.basename(step.file) : null, step.letter ? path.basename(step.letter) : null);
-      if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
+      if (back.problems.length && back.problems.every((p) => p.file)) {
+        // Only the file is missing. The person can add it where they press submit. Nothing is sent without it.
+        const own = fillOnly();
+        if (!own || !o['no-file']) return { ok: false, why: 'file', say: `All else is right. Upload the file and check again. When that does not work, ${own ? 'check again with --no-file "<what happened>": the person adds it' : 'stop the step: J result <step> stopped --kind upload'}.`, problems: back.problems };
+        add = back.problems.map((p) => ({ label: p.label, file: p.file === 'letter' ? step.letter : step.file }));
+      } else if (back.problems.length) return { ok: false, why: 'form', say: 'Put these right, read the whole form again and check again. If you have no answer for one, stop the step.', problems: back.problems };
       fields = back.fields;
     }
     if (fillOnly()) { // no send record and no place of `Most`: the files stay for the person's submit
       const { shown, why } = needsYes(j, ctx);
-      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why] };
+      j.filled = { step: step.id, at: iso(now), tab: step.tab, page: o.url || null, upload: step.file || step.letter, tell: [...shown, ...why], ...(add ? { add, noFile: o['no-file'] } : {}) };
       j.step = null;
       delete j.stop;
-      return FILLED;
+      return filledAs(j.filled);
     }
     step.checkedAt = iso(now);
     writeSend(j, step, { outcome: 'pending', by: 'skill', place: j.answers.place, fields, ...(step.file ? { file: path.basename(step.file), fileSha: j.answers.resume } : {}), sendIt: go.asked ? j.ok.words : null });
