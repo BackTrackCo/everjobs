@@ -19,8 +19,13 @@ function runOf(e) {
     return { label, total: agents.length, live: [], ended: 0, over: false }
   } catch {}
 }
-// The host draws its own bar and count of helpers while a run goes on, so the row has its title until the end.
-const said = (run) => (run.over ? `${run.label}: ${run.ended} of ${run.total} ${run.label === 'Looking for jobs' ? (run.total === 1 ? 'search' : 'searches') : 'parts'} done` : run.label)
+// The host draws its own bar and count of helpers, during a run and for a while after it. So the row has its title, then "done", and a
+// count only when not every helper finished.
+function said({ label, total, ended, over }) {
+  if (!over) return label
+  if (ended === total) return `${label}: done`
+  return `${label}: ${ended} of ${total} ${label === 'Looking for jobs' ? 'searches' : 'parts'} done`
+}
 
 // One read at a time; a command that ends during a read is read after it.
 let again = false

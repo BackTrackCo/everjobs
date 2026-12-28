@@ -66,14 +66,14 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(record.reads).toBe(reads)
   })
 }
-test('a search row has its title while it runs and its count at the end; no other row is drawn', async ($, on) => {
+test('a search row has its title while it runs and says at the end how it went; no other row is drawn', async ($, on) => {
   world(on)
   await workflow($, 's', wave('finder', 'finder'))
   await spawn($, 's')
   await end($, 'h1')
   expect(await text($, row('s'))).toBe('EverVerb | Looking for jobs')
   await $.prompt.submit({ text: '<task-notification><task-id>task7</task-id></task-notification>', wait: false, origin: { kind: 'task-notification' } })
-  expect(await text($, row('s'))).toBe('EverVerb | Looking for jobs: 1 of 2 searches done')
+  expect(await text($, row('s'))).toBe('EverVerb | Looking for jobs: 1 of 2 searches done') // a count only when not all finished
   expect(await text($, row('s', { isExpanded: true }))).toBe('engine')
 })
 test('a later wave from its saved script file is a row too, and a turn that ends with no helper at work closes it', async ($, on) => {
@@ -84,7 +84,7 @@ test('a later wave from its saved script file is a row too, and a turn that ends
   expect(await text($, row('p'))).toBe('EverVerb | Reading what was found') // its helper is still at work
   await end($, 'h1')
   await end($)
-  expect(await text($, row('p'))).toBe('EverVerb | Reading what was found: 1 of 1 parts done')
+  expect(await text($, row('p'))).toBe('EverVerb | Reading what was found: done') // the host has the count
 })
 test('contacts, another workflow and a failed one keep the plain row', async ($, on) => {
   world(on)
