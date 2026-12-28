@@ -242,3 +242,12 @@ test('U5 only the answer, or a writing of it that is no other option, passes', (
   for (const wrong of ['+33', 'Select...', 'France (+33)']) assert.equal(h.check('a', step, { fields, over: { code: wrong } }).why, 'form', wrong);
   assert.equal(h.check('a', step, { fields, over: { code: '+1' } }).ok, true);
 });
+test('V1 and V2 a ticked box with one option passes, and a part of a word does not', () => {
+  const h = home({ document: doc({ text: 'I like small teams. I confirm. My answer on relocation is No.' }) });
+  const fields = [...FIELDS, field('ok', 'Please confirm', { type: 'multi_value_multi_select', options: ['I confirm'] }), field('move', 'Will you relocate?', { type: 'multi_value_single_select', options: ['Yes', 'No'] })];
+  h.ready('a', { fields, answers: [...ANSWERS, words('ok', 'I confirm', { words: 'I confirm' }), words('move', 'No', { words: 'My answer on relocation is No' })] });
+  const step = h.begin('a');
+  assert.equal(h.check('a', step, { fields, over: { ok: 'I confirm', move: 'Not now' } }).why, 'form');
+  for (const ticked of [false, 'off']) assert.equal(h.check('a', step, { fields, over: { ok: ticked, move: 'No' } }).why, 'form', String(ticked));
+  assert.equal(h.check('a', step, { fields, over: { ok: true, move: 'No' } }).ok, true);
+});

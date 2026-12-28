@@ -179,10 +179,13 @@ export function readBack(job, items, list, file, letter) {
     // A choice has to show the option that is the answer. Text boxes stay with the helper: sites write them their own way.
     const low = (v) => [].concat(v ?? []).map((s) => flat(String(s)).toLowerCase());
     const want = item && item.by !== 'none' && f.options.length ? low(item.value) : [];
-    // A page may write an option its own way: a part of it, or around it, that is no other option.
+    // A page may write an option its own way: some of its whole words, or more around them, that are no other option.
     const has = x && x.value ? low(x.value) : [];
     const options = low(f.options);
-    const is = (v, w) => v === w || (!options.includes(v) && v !== '' && (w.includes(v) || v.includes(w)));
+    const spaced = (s) => ` ${s.split(/[^\p{L}\p{N}+]+/u).filter(Boolean).join(' ')} `;
+    const part = (a, b) => spaced(a).trim() !== '' && spaced(b).includes(spaced(a));
+    // The one option of a box can read as ticked.
+    const is = (v, w) => v === w || (options.length === 1 && ['true', 'on'].includes(v)) || (!options.includes(v) && (part(v, w) || part(w, v)));
     if (want.length && x && x.value && want.every((w) => options.includes(w)) && (has.some((v) => !want.some((w) => is(v, w))) || want.some((w) => !has.some((v) => is(v, w))))) add(f, `must say ${item.value}`);
     if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
     if (item && item.value === '<letter>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === letter)) add(f, `another file than ${letter}`);
