@@ -54,7 +54,7 @@ async function boards(o, { input, usage }) {
     if (o.only) throw usage('--count goes without --only.');
     // a limit under zero stops the sweep before its first read of a board, with the number of boards
     const p = await runBoxSweep({ ...base, limit: -1 });
-    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, files: await files({ count: true }), notes: p.line ? [p.line] : [] };
+    return { ok: true, boards: p.estimate.boards, minutes: p.estimate.minutes, files: await files({ count: true }), leftOut: p.leftOut, notes: p.line ? [p.line] : [] };
   }
   let only = null;
   let noBoard = [];
@@ -82,7 +82,7 @@ async function boards(o, { input, usage }) {
     if (p.unread.length > failed.length) notes.push(`${p.unread.length - failed.length} boards have no open jobs`);
     const f = only ? {} : await files({ store: (jobs) => updateState((s) => mergeJobs(s, jobs.map((j) => ({ ...j, foundBy: id })), new Date().toISOString())) });
     notes.push(...(f.notes || []));
-    return { found: p.jobs.length + (f.added || 0) + (f.alreadyStored || 0), new: added + (f.added || 0), notes, boardsRead: p.boardsRead || 0, ...(noBoard.length ? { noBoard } : {}), ...(f.systems ? { files: { systems: f.systems, rows: f.rows, remoteNoCountry: f.remoteNoCountry, megabytes: f.megabytes } } : {}) };
+    return { found: p.jobs.length + (f.added || 0) + (f.alreadyStored || 0), new: added + (f.added || 0), notes, boardsRead: p.boardsRead || 0, ...(p.leftOut ? { leftOut: p.leftOut } : {}), ...(noBoard.length ? { noBoard } : {}), ...(f.systems ? { files: { systems: f.systems, rows: f.rows, remoteNoCountry: f.remoteNoCountry, megabytes: f.megabytes } } : {}) };
   });
 }
 

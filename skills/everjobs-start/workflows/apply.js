@@ -1,7 +1,8 @@
 export const meta = { name: 'everjobs-apply', description: 'Read, answer, fill and send 20 to 40 applications', phases: [{ title: 'Read' }, { title: 'Write' }, { title: 'Fill' }] }
 // args: { skillDir, jobs: [{ key, company, title, url, need }], words?: string for every helper, prepare?: true to read and answer the forms and fill none, botChecks?: bot checks on one hiring system before its other forms wait (2) }
 const dir = args.skillDir
-const J = `J is node ${dir}/scripts/j.mjs, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
+const script = `${dir}/scripts/j.mjs`
+const J = `J is node ${/\s/.test(script) ? `"${script}"` : script}, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
 const guide = (name) => `Read ${dir}/references/${name} and follow it for this work only.\n`
 // For every helper.
 const rules = `\nEach J call is one plain command for one job, with its JSON on stdin of that same call. Write no script, no wrapper and no file. When Claude Code's permission check refuses something, do not do it again and do not reach it in another form. Leave that job, say "refused" and the reason in what you return, and go on with your other jobs.`

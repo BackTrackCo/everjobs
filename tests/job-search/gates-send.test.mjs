@@ -367,6 +367,13 @@ test('a job with no posting text and no word on whether they applied is refused,
   assert.deepEqual(h.next().jobs, []);
 });
 
+test('a key with a line break is stored on one line, and names the same job the next time', () => {
+  const h = home();
+  const row = { key: 'acme\n  engineer', company: 'Acme', title: 'Engineer', desc: 'Go services.' };
+  assert.deepEqual([h.must('add', h.file([row])).added, h.must('add', h.file([row])).added], [1, 0]);
+  assert.equal(h.must('show', 'acme engineer').jobs[0].company, 'Acme');
+});
+
 test('two applications from before at one general link each hold their own job', () => {
   const h = home();
   const url = 'https://acme.com/apply';
