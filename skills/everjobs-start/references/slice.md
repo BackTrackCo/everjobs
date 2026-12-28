@@ -10,9 +10,9 @@ You judge the jobs of one slice, each one once, from its whole posting. `J` mean
 
 ## Your answer
 
-The person's words decide both. The score (`fit`, 0 to 100) decides the order. The action decides what happens to the job. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs).
+The person's words decide both. `fit` is a score from 0 to 100, higher is better. What they prefer, or call ideal, moves the score and never the action. `person.applying` is what they asked for: `automatic` (apply for them without asking each time), `ask` (fill in each form and wait for their yes) or `never` (only find the jobs).
 
-- **`send`:** a strong match, or a job that fits most of what they generally want, even when it misses some things they'd like. Only a strong preference of theirs holds it back.
+- **`send`:** Unless the user has specified a strong preference, we want to send strong matches as well as jobs that fit most of their general preferences.
 - **`prepare`:** only when they asked to see this kind of job before it goes out. The form is filled in and waits for their yes.
 - **`show`:** only when they asked just to see this kind of job. It goes in their list, and no form is written.
 - **`skip`:** the job is not for them.
