@@ -237,11 +237,14 @@ test('the sites of a company where they only fill are held under Ask first', () 
 });
 
 test('the note tells that waiting forms are made new and their yes is gone, and counts no form that went out', () => {
-  const waiting = [job(1, { status: 'apply_ready' }), job(2, { status: 'approved' }), job(3, { status: 'submitted' }), job(4, { status: 'apply_ready', unknownSend: AT })];
+  const sheet = { hash: 'h', passed: true, fields: [] };
+  const waiting = [job(1, { status: 'apply_ready', sheet }), job(2, { status: 'prepared', sheet, awaitingApproval: true, missingFacts: ['phone'] }), job(3, { status: 'prepared', sheet: { ...sheet, passed: false }, awaitingApproval: false }), job(5, { status: 'prepared', sheet, awaitingApproval: false })];
+  const others = [job(4, { status: 'apply_ready', sheet, unknownSend: AT }), job(6, { status: 'submitted', sheet }), job(7, { status: 'skipped', sheet })]; // may be out, went out, left out
   const note = (st) => { const h = old({ st: state(st) }); h.move(); return h.check({}).note; };
-  const moved = note({ jobs: jobs(...waiting), approvals: { [url(2)]: { at: AT } } });
-  assert.equal(moved.counts.waitingForms, 2);
-  assert.ok(moved.tell.some((t) => /waited for you: 2\b.*made new.*yes.*no longer counts/.test(t)), JSON.stringify(moved.tell));
+  for (const [n, count] of [[0, 1], [1, 1], [2, 0]]) assert.equal(note({ jobs: jobs(waiting[n]) }).counts.waitingForms, count, `shape ${n}`);
+  const moved = note({ jobs: jobs(...waiting, ...others), approvals: Object.fromEntries([1, 5, 7].map((n) => [url(n), { sheetHash: 'h', at: AT }])) });
+  assert.equal(moved.counts.waitingForms, 3, 'the finished one, the one that waits for a fact, and the one with their yes');
+  assert.ok(moved.tell.some((t) => /waited for you: 3\b.*made new.*yes.*no longer counts/.test(t)), JSON.stringify(moved.tell));
   assert.ok(moved.tell.some((t) => /referrals.*paid writer/.test(t)));
   assert.ok(!note({ jobs: jobs(job(3, { status: 'submitted' })) }).tell.some((t) => /waited/.test(t)));
 });
@@ -478,6 +481,20 @@ test('the old contacts and events come with J older, so nobody is written to twi
   const r = h.must('older');
   assert.deepEqual([r.contacts.a[0].name, r.events.e.name], ['Ada Example', 'Meetup']);
   assert.deepEqual([r.toWrite, r.notMoved.contacts, r.notMoved.events], [{ contacts: 1, events: 1 }, undefined, undefined], 'they are not counted as left behind');
+});
+
+test('an application brought into the earlier skill is taken back by their word, and stays so when that skill writes once more', () => {
+  const st = state({ applications: [{ key: 'import:x:0', companyKey: 'brindle works|field analyst', at: AT, source: 'import' }] });
+  const h = old({ st });
+  h.move();
+  assert.equal(h.check().ok, true); h.write({ send: 'on my own' });
+  h.ready('a', { company: 'Brindle Works', title: 'Field Analyst' });
+  const [{ step }] = h.must('sent').sends;
+  assert.equal(h.j('result', step, 'not_sent', '--words', 'no').ok, false, 'only their word does it');
+  h.must('result', step, 'not_sent', '--person', 'I never applied there');
+  h.put('state.json', { ...st, touched: 1 });
+  assert.equal(h.start('a').ok, true);
+  assert.deepEqual(h.must('sent').sends.filter((s) => s.step === step).map((s) => s.outcome), ['not_sent']);
 });
 
 test('an old session with no usable time of its last step counts from the last change of its file', () => {

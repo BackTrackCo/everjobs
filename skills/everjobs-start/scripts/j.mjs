@@ -164,13 +164,15 @@ const commands = {
   }),
 
   // Stores jobs and what a reader said of them.
-  add: (o) => { const list = input(o._[0]); return write((state, now) => {
-    if (!Array.isArray(list)) throw usage('Give a JSON array of jobs.');
+  add: (o) => { const given = input(o._[0]); return write((state, now) => {
+    if (!Array.isArray(given)) throw usage('Give a JSON array of jobs.');
+    const list = given.map((g) => (g && g.sentAt === undefined && g.appliedAt !== undefined ? { ...g, sentAt: g.appliedAt } : g)); // the name that the earlier version used
     const out = { ok: true, added: 0, changed: [] };
-    for (const g of list) {
-      if (!g || !g.company || !g.title || !(g.key || g.url)) throw usage('A job needs a company, a title and a url.');
-      if (g.sentAt === undefined && !g.desc) throw usage(`Did they apply to ${short(g.title)} at ${short(g.company)}? Then give sentAt: the date as they said it, or null when they do not know it. A job they did not apply to needs its posting as desc.`);
-    }
+    const rows = (bad) => list.flatMap((g, i) => (bad(g) ? [`${i + 1}${g?.company || g?.title ? ` (${short(g.title)}, ${short(g.company)})` : ''}`] : [])).join(', ');
+    const bare = rows((g) => !g || !g.company || !g.title || !(g.key || g.url));
+    if (bare) throw usage(`A job needs a company, a title and a url. Nothing was stored. Rows: ${bare}.`);
+    const open = rows((g) => g.sentAt === undefined && !g.desc);
+    if (open) throw usage(`Did they apply to these? Then give sentAt: the date as they said it, or null when they do not know it. A job they did not apply to needs its posting as desc. Nothing was stored. Rows: ${open}.`);
     for (const g of list) {
       let key = String(g.key || g.url);
       // Two applications can share one link, such as a general form: each stays a job and a record of its own.
@@ -474,6 +476,9 @@ const commands = {
       if (never && !j.desc) j.left = { why: 'you did not apply there', at: iso(now) };
       return done(j);
     }
+    // An application from before the move, with no job behind it: they did not make it after all.
+    const theirs = person && said === 'not_sent' && sends().find((s) => s.step === id && s.by === 'before' && !s.changedOutside);
+    if (theirs) { writeRecord({ ...theirs, outcome: 'not_sent', page: words, outcomeAt: iso(now) }); return { ok: true, key: theirs.key, recorded: 'not_sent' }; }
     if (!person || said !== 'sent') throw new Refused('no_such_step', `There is no step ${id}.`);
     j = jobOf(state, id); // the person applied on their own
     if (j.end && j.end.outcome === 'sent') return { ok: false, why: 'recorded', say: 'This job is sent already.' };

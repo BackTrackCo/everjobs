@@ -359,6 +359,14 @@ test('a job with no posting text and no word on whether they applied is refused,
   const r = h.j('add', h.file([{ company: 'Initech', title: 'Analyst', url: 'https://initech.com/jobs/1', sentAt: null }, { company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/1' }]));
   assert.equal(r.why, 'usage');
   assert.deepEqual(h.sends(), []);
+  const both = h.j('add', h.file([{ company: 'Acme', title: 'Engineer', url: 'https://acme.com/jobs/1' }, { company: 'Initech', title: 'Analyst', key: 'x', sentAt: null }, { company: 'Globex', title: 'Designer', url: 'https://globex.com/jobs/1' }]));
+  assert.match(both.say, /Rows: 1 \(Engineer, Acme\), 3 \(Designer, Globex\)/);
+});
+
+test('a date under the name that the earlier version used counts too, also beside a posting text', () => {
+  const h = home();
+  h.must('add', h.file([{ key: 'x', company: 'Acme', title: 'Backend Engineer', desc: 'Go services.', appliedAt: '2026-01-02' }]));
+  assert.deepEqual(h.sends().map((s) => [s.at, s.by]), [['2026-01-02', 'before']]);
 });
 
 test('two applications from before at one general link each hold their own job', () => {
