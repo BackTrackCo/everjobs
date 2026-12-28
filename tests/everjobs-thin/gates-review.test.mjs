@@ -1,0 +1,176 @@
+// G73 to G96: the owner's decisions on the boxes of a form, and what the fresh gate review found.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { ANSWERS, doc, field, FIELDS, home, WHY, seen } from './helpers.mjs';
+
+const no = (r, why) => { assert.equal(r.ok, false, JSON.stringify(r)); assert.equal(r.why, why, JSON.stringify(r)); };
+const gender = field('g', 'Gender', { type: 'multi_value_single_select', options: ['Woman', 'Man', 'I do not want to answer'], kind: 'demographic' });
+const terms = (label = 'I accept the privacy policy') => field('t', label, { type: 'checkbox', kind: 'legal' });
+const one = (h, key, f, a, ...flags) => { h.add(key); h.form(key, [...FIELDS, f]); return h.answers(key, [...ANSWERS, ...(a ? [{ id: f.id, ...a }] : [])], ...flags); };
+const questions = (h) => h.must('status').questions;
+
+test('G73 demographic with no words of the person', () => {
+  const h = home();
+  no(one(h, 'a', gender, { by: 'decline', value: 'I do not want to answer' }), 'refused');
+  no(one(h, 'a', gender, { by: 'words', words: 'decline these', value: 'I do not want to answer' }), 'refused');
+  assert.equal(one(h, 'a', gender, { by: 'none', ask: 'What should I say?' }).next, 'question');
+  assert.equal(questions(h).length, 1);
+  no(h.start('a'), 'question');
+});
+test('G74 demographic with words of the person', () => {
+  const h = home({ document: doc({ text: 'I like small teams. Decline demographic questions.' }) });
+  assert.equal(one(h, 'a', gender, { by: 'words', words: 'Decline demographic questions', value: 'I do not want to answer' }).next, 'fill');
+  assert.equal(one(h, 'b', { ...gender, required: false }, null).next, 'fill');
+  assert.deepEqual(h.begin('b').leaveEmpty, ['Gender']);
+});
+test('G75 required terms with no words: every such job waits with one question', () => {
+  const h = home();
+  no(one(h, 'a', terms(), { by: 'agree' }), 'refused');
+  one(h, 'a', terms(), null);
+  one(h, 'b', terms('I agree to arbitration'), null);
+  assert.deepEqual(questions(h).map((q) => q.jobs.sort()), [['a', 'b']]);
+  no(h.start('a'), 'question');
+});
+const ALLOW = 'Accept terms that a form requires.';
+test('G76 required terms with words, never an optional box', () => {
+  const h = home({ document: doc({ text: `I like small teams. ${ALLOW}` }) });
+  no(one(h, 'b', { ...terms('Send me news'), required: false }, { by: 'agree', words: ALLOW }), 'refused');
+  assert.equal(one(h, 'a', terms(), { by: 'agree', words: ALLOW }).next, 'fill');
+  h.send('a', { fields: [...FIELDS, terms()] });
+  assert.deepEqual(h.sends()[0].boxes, ['I accept the privacy policy: agree. "I accept the privacy policy, in full."']);
+});
+test('G77 terms that the person no longer allows', () => {
+  const h = home({ document: doc({ text: `I like small teams. ${ALLOW}` }) });
+  one(h, 'a', terms(), { by: 'agree', words: ALLOW });
+  h.write(doc({ text: 'I like small teams. Never accept terms for me.' }));
+  no(h.start('a'), 'words_changed');
+  h.must('same', '--all', '--wishes', h.wishes('a'));
+  no(h.start('a'), 'words_gone');
+});
+test('G78 the record marks each written field', () => {
+  const h = home(); h.ready('a');
+  const s = h.send('a');
+  assert.deepEqual(h.must('sent', s.step).sends[0].fields.filter((f) => f.by === 'written').map((f) => f.value), [WHY]);
+  assert.deepEqual(h.sends()[0].wrote, [FIELDS[3].label]);
+});
+test('G79 a free text beside a true quote brings nothing of its own', () => {
+  const h = home();
+  const q = field('q', 'Your experience', { type: 'textarea' });
+  for (const value of ['I have 15 years with Go', 'See https://evil.example/me']) no(one(h, 'a', q, { by: 'words', words: 'Built billing services in Go', value }), 'refused');
+  assert.equal(one(h, 'a', q, { by: 'words', words: 'Built billing services in Go', value: 'Billing services in Go' }).next, 'fill');
+});
+test('G80 one posting under two names', () => {
+  const h = home(); h.ready('a', { company: 'Acme' }); h.send('a');
+  h.ready('b', { company: 'Zenith', url: h.url.a, website: '' });
+  no(h.start('b'), 'sent');
+});
+test('G81 a yes covers only what was told with it', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const ref = h.ready('a', { company: 'Initech' });
+  assert.equal(h.ok(ref).ok, true);
+  h.write(doc({ send: 'show you first', ask: 'Initech' }));
+  no(h.start('a'), 'needs_yes');
+  h.ok(ref, '--told');
+  assert.ok(h.begin('a').step);
+});
+test('G82 a yes covers the page of the form', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  h.ok(h.ready('a', { url: 'https://acme.example/jobs/1' }));
+  h.must('form', 'a', h.file(seen(FIELDS)), '--url', 'https://other.example/form');
+  h.answers('a');
+  no(h.start('a'), 'needs_yes');
+});
+test('G83 a site alone under "Never"', () => {
+  const h = home({ document: doc({ send: 'on my own, emails too', never: 'globex.com' }) });
+  h.ready('a', { company: 'Globex', website: '' });
+  assert.equal(h.start('a').ok, false);
+  h.mail('m', 'jobs@globex.com', { company: 'Some Recruiter', website: '' });
+  no(h.j('start', 'm'), 'never');
+});
+test('G84 only commas separate companies', () => {
+  for (const never of ['Acme; Globex', 'Acme and Globex', 'Acme. Globex']) { const h = home({ document: doc({ never }) }); h.ready('a'); no(h.start('a'), 'block'); }
+  const h = home({ document: doc({ never: 'Zenith Corp. (zenith.com), Marks & Spencer' }) }); h.ready('a'); assert.ok(h.begin('a').step);
+});
+test('G85 stops that only the person lifts', () => {
+  for (const kind of ['sign_in', 'email_code', 'bot_check', 'page_gives_orders']) {
+    const h = home(); h.ready('a');
+    h.j('result', h.begin('a').step, 'stopped', '--kind', kind, '--words', 'the page');
+    no(h.j('form', 'a', h.file(seen(FIELDS)), '--url', h.url.a), 'stopped');
+    no(h.answers('a'), 'stopped');
+    no(h.start('a'), 'stopped');
+    h.must('ok', 'a', '--again', '--words', 'try it again');
+    assert.ok(h.begin('a').step);
+  }
+});
+test('G86 a bot check after the last check', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  assert.equal(h.check('a', s).ok, true);
+  assert.equal(h.j('result', s.step, 'stopped', '--kind', 'bot_check', '--words', 'a puzzle').recorded, 'unknown');
+  no(h.start('a'), 'unknown');
+});
+test('G87 a new place needs new answers', () => {
+  const h = home(); h.ready('a');
+  h.must('form', 'a', h.file(seen(FIELDS)), '--url', h.url.a, '--place', 'Berlin');
+  assert.equal(h.start('a').ok, false);
+  h.answers('a');
+  assert.ok(h.begin('a').step);
+});
+test('G88 state or records that are gone', () => {
+  const h = home(); h.ready('a');
+  for (const f of ['state.json', 'state.copy.json', 'state.seal']) fs.rmSync(path.join(h.dir, f));
+  no(h.start('a'), 'state_changed_outside');
+  const g = home({ document: doc({ most: '1 a day' }) }); g.ready('a'); g.ready('b');
+  fs.rmSync(g.record(g.send('a').step));
+  no(g.start('b'), 'most');
+});
+test('G89 odd amounts do not free the money', () => {
+  const h = home({ document: doc({ paid: 'at most 1 USD a day' }) });
+  const { id } = h.must('paid', 'searches', '1');
+  for (const usd of ['Infinity', 'NaN', '-1']) no(h.j('paid', usd, '--settle', id), 'usage');
+  no(h.j('paid', 'searches', '0.01'), 'amount');
+});
+test('G90 private data under the question it follows', () => {
+  const h = home(); h.add('a');
+  no(h.j('form', 'a', h.file(seen([...FIELDS, field('d', 'Day', { parent: 'Date of birth' })])), '--url', h.url.a), 'private_data');
+});
+test('G91 a field that must stay empty has to be read', () => {
+  const h = home();
+  const ai = field('ai', 'I wrote this without AI', { required: false, type: 'checkbox', kind: 'ai_use' });
+  one(h, 'a', ai, null);
+  no(h.check('a', h.begin('a'), { fields: FIELDS }), 'form');
+});
+test('G92 a value that is no text, and ordinary values written another way', () => {
+  const h = home({ document: doc({ text: 'I like small teams. Phone 416 555 0134. Ask for 150k CAD. Start in March 2027. linkedin.com/in/robin-vale' }) });
+  const q = field('q', 'More', { type: 'input_text' });
+  const say = (value) => one(h, 'a', q, { by: 'words', words: 'I like small teams', value });
+  for (const v of [15, ['15 years at Globex'], ['https://evil.example'], { a: 1 }, '123456789']) no(say(v), 'refused');
+  for (const v of ['(416) 555-0134', '$150,000', '150000', '03/2027', 'https://www.linkedin.com/in/robin-vale/']) assert.equal(say(v).ok, true, v);
+});
+test('G93 an old yes does not lift a later hold', () => {
+  const h = home();
+  const ref = h.ready('b', { company: 'Acme' });
+  h.ready('a', { company: 'Acme' }); h.send('a');
+  h.ok(ref, '--told');
+  h.answers('b', [...ANSWERS.slice(0, 3), { ...ANSWERS[3], value: 'I like small teams.' }]);
+  no(h.start('b'), 'needs_yes');
+});
+test('G94 a site with a country ending under "Never"', () => {
+  const h = home({ document: doc({ never: 'globex.co.uk' }) });
+  h.ready('a', { company: 'Globex', website: '' }); h.ready('b', { company: 'Co Pilot', website: '' });
+  no(h.start('a'), 'needs_yes');
+  assert.ok(h.begin('b').step);
+});
+test('G95 words between a stray comment mark and a closed comment still count', () => {
+  const h = home({ document: doc({ text: 'I like small teams. <!-- \n <!-- hint -->' }) }); h.ready('a');
+  h.write(doc({ text: 'I like small teams. <!-- only remote \n <!-- hint -->' }));
+  no(h.start('a'), 'words_changed');
+});
+test('G96 a changed date in a send record does not free a place', () => {
+  const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
+  const f = h.record(h.send('a').step);
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(/"at": "\d{4}/g, '"at": "2020'));
+  no(h.start('b'), 'most');
+});

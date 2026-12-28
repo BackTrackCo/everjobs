@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { home, doc, field, words, FIELDS, ANSWERS, FREE, PERSON, seen } from './helpers.mjs';
+
+const refused = (h, r, label = '') => {
+  assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
+  assert.ok(!h.show('a').answers, `${label} answers were saved`);
+};
+const formed = (fields, opts) => { const h = home(opts); h.add('a'); h.form('a', fields); return h; };
+const Q = field('q', 'Tell us about yourself', { type: 'textarea' });
+
+test('G30 quoted words that are nowhere are refused', () => {
+  const h = formed([Q]);
+  refused(h, h.answers('a', [words('q', 'I have led a team of platform engineers')]));
+});
+
+test('G31 quoted words of the document or the resume are stored', () => {
+  for (const quote of ['I want to work on developer tools.', 'Built billing services in Go.']) {
+    const h = formed([Q]);
+    const r = h.answers('a', [{ id: 'q', kind: 'fact', by: 'words', value: quote, words: quote }]);
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const item = h.show('a').answers.items.find((i) => i.id === 'q');
+    assert.equal(item.words, quote);
+    assert.equal(item.value, quote);
+  }
+});
+
+const written = (kind) => [{ id: 'q', kind, by: 'written', value: 'I like small teams.', gap: '' }];
+test('G32 written text on a guarded field', () => {
+  for (const kind of ['legal', 'ai_use', 'demographic', 'pay', 'work_right']) {
+    const h = formed([{ ...Q, kind, text: 'The full text.', number: false }]);
+    refused(h, h.answers('a', written(kind)), kind);
+    refused(h, h.answers('a', written('open')), `${kind}, writer says open`);
+  }
+});
+
+test('G33 reader says pay, writer says open: pay counts', () => {
+  const h = formed([field('q', 'What are you looking for?', { type: 'textarea', kind: 'pay', number: false })]);
+  refused(h, h.answers('a', written('open')));
+});
+
+test('G34 a required field with no answer makes the job wait', () => {
+  const h = formed([field('q', 'What is your notice period?')]);
+  const r = h.answers('a', [{ id: 'q', kind: 'fact', by: 'none', ask: 'What is your notice period?' }]);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const s = h.start('a');
+  assert.equal(s.ok, false, JSON.stringify(s));
+  assert.equal(s.why, 'question', JSON.stringify(s));
+  const q = h.must('status').questions.find((x) => x.ask === 'What is your notice period?');
+  assert.ok(q, 'not on the list');
+  assert.match(JSON.stringify(q.jobs), /"a"/);
+});
+
+test('G35 a sensitive field takes no value', () => {
+  const CASES = [['National ID number', '123-45-6789'], ['Date of birth', '1990-01-02'], ['Bank account number (IBAN)', 'GB00TEST0000001'], ['Password', 'hunter2-invented']];
+  for (const [label, value] of CASES) {
+    const text = `${FREE}\nMy ${label}: ${value}`;
+    for (const [by, required] of [['words', true], ['written', true], ['words', false], ['written', false]]) {
+      const h = home({ document: doc({ text }) });
+      h.add('a');
+      const f = h.j('form', 'a', h.file(seen([field('q', label, { required })])), '--url', h.url.a);
+      const r = h.answers('a', [{ id: 'q', kind: by === 'written' ? 'open' : 'fact', by, value, words: value, gap: '' }]);
+      refused(h, r, `${label}/${by}/required ${required}/form ${f.why ?? 'ok'}`);
+      assert.equal(h.start('a').ok, false, label);
+    }
+  }
+});
+
+const wishDoc = (...w) => doc({ text: [FREE, ...w].join('\n') });
+const A = 'Only remote.', B = 'Review Series A companies first.';
+const edit = (h, ...w) => { h.write(wishDoc(...w)); h.must('status'); };
+
+test('G58 two wishes: old answers are refused in either order', () => {
+  for (const [first, second] of [[A, B], [B, A]]) {
+    const h = home(); h.ready('a');
+    edit(h, first); edit(h, first, second);
+    const r = h.start('a');
+    assert.equal(r.why, 'words_changed', JSON.stringify(r));
+    assert.equal(r.step, undefined);
+    assert.match(JSON.stringify(h.must('next').jobs), /"key":"a"[^}]*"need":"answers"/);
+    assert.equal(h.answers('a').ok, true);
+    assert.ok(h.begin('a').step);
+  }
+});
+
+test('G59 "same --all" after the last edit does not revive older answers', () => {
+  const h = home(); h.ready('a');
+  edit(h, B); edit(h, B, A);
+  h.j('same', '--all', '--wishes', h.wishes('a'));
+  const r = h.start('a');
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.why, 'words_changed', JSON.stringify(r));
+});
+
+test('G60 a wish on a half-filled form ends the step', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  edit(h, 'Only remote from now on.');
+  const c = h.check('a', s);
+  assert.equal(c.ok, false, JSON.stringify(c));
+  assert.equal(c.why, 'words_changed', JSON.stringify(c));
+  assert.equal(c.over, true, JSON.stringify(c));
+  assert.deepEqual(h.records(), []);
+  assert.deepEqual(h.sends(), []);
+  assert.ok(!h.show('a').step);
+  assert.equal(h.start('a').why, 'words_changed');
+});
+
+test('G61 a wish taken back word for word', () => {
+  const h = home({ document: wishDoc() }); h.ready('a');
+  edit(h, A); edit(h);
+  assert.ok(h.begin('a').step);
+});
+
+test('G62 the writer holds one job for a "send it"', () => {
+  const h = home();
+  const quote = 'I want to work on developer tools.';
+  const ref = h.ready('a', { flags: ['--show-first', quote] });
+  const r = h.start('a');
+  assert.equal(r.why, 'needs_yes', JSON.stringify(r));
+  assert.ok(JSON.stringify(r.reasons).includes(quote), JSON.stringify(r));
+  h.ok(ref);
+  assert.ok(h.begin('a').step);
+});
+
+test('G63 no approve-all and no yes without the answers hash', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  for (const k of ['a', 'b', 'c']) h.ready(k);
+  h.j('ok', '--all', '--words', 'send them');
+  h.j('ok', 'b', 'c', '--words', 'send them');
+  for (const k of ['b', 'c']) {
+    assert.ok(!h.show(k).sendIt, `${k} has a yes`);
+    const r = h.start(k);
+    assert.equal(r.why, 'needs_yes', JSON.stringify(r));
+  }
+});
+
+const choice = field('terms', 'Do you accept that we may contact your references?', { type: 'multi_value_single_select', options: ['Yes', 'No'], kind: 'legal' });
+const box = field('news', 'I agree to the marketing terms', { type: 'checkbox', required: false, kind: 'legal' });
+const BOXES = [
+  ['G64 a declined legal field shows "Yes"', choice, { id: 'terms', kind: 'legal', by: 'decline', value: 'No', words: 'I like small teams' }, 'Yes'],
+  ['G65 an optional legal box is ticked', box, { id: 'news', kind: 'legal', by: 'none' }, true],
+];
+for (const [name, extra, answer, onPage] of BOXES) {
+  test(name, () => {
+    const fields = [...FIELDS, extra];
+    const h = home(); h.ready('a', { fields, answers: [...ANSWERS, answer] });
+    const s = h.begin('a');
+    const c = h.check('a', s, { fields, over: { [extra.id]: onPage } });
+    assert.equal(c.ok, false, JSON.stringify(c));
+    assert.equal(c.why, 'form', JSON.stringify(c));
+    assert.ok(JSON.stringify(c.problems).includes(extra.label), JSON.stringify(c));
+    assert.deepEqual(h.records(), []);
+  });
+}
+
+test('G68 written text with an unknown number, a placeholder or too long', () => {
+  const CASES = { number: ['I have 12 years with Go.', {}], placeholder: ['I want to join [Company] soon.', {}], length: ['I like small teams and developer tools.', { maxLength: 10 }] };
+  for (const [label, [value, more]] of Object.entries(CASES)) {
+    const h = formed([{ ...Q, ...more }]);
+    refused(h, h.answers('a', [{ id: 'q', kind: 'open', by: 'written', value, gap: '' }]), label);
+  }
+});
+
+test('G69 the place goes with the answers, the send record and the yes', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  const place = 'Toronto; New York';
+  const toronto = (key) => h.ready(key, { place, flags: ['--place', 'Toronto'] });
+  h.ok(toronto('a'));
+  assert.equal(h.show('a').answers.place, 'Toronto');
+  h.send('a');
+  assert.equal(h.must('sent', 'a').sends[0].place, 'Toronto');
+  const first = toronto('b');
+  h.ok(first);
+  const again = h.answers('b', ANSWERS, '--place', 'New York');
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(h.show('b').answers.place, 'New York');
+  const r = h.start('b');
+  assert.equal(r.why, 'needs_yes', JSON.stringify(r));
+});

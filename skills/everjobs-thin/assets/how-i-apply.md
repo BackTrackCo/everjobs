@@ -1,0 +1,37 @@
+CHECKED BEFORE EACH SEND AND PAYMENT
+Send: show you first   (show you first | on my own | on my own, emails too | paused)
+Most: no number        (<number> a day or week | no number)
+Paid: free only        (free only | at most <n> USD a day, week or month [on searches, contacts, writing])
+Never:
+Ask first:
+END
+
+<!-- The lines above are read by code before each send. The rest is for people and for Claude. Text in these marks is a hint, not your words: replace it or leave it. Leave out a heading that has nothing yet. -->
+
+## My goal and pace
+
+<!-- Your goal in your own words. How many a day or week feels right, when to work, when to leave you alone. -->
+
+## What fits me
+
+<!-- Roles, level, places, remote or not, pay, companies you like, what to skip. -->
+
+## Answers I give
+
+<!-- Facts that forms ask for and the resume does not say, each in your words: phone, city, right to work and visa for each country, start date, notice, pay to ask for with its currency, how you hear about jobs. -->
+
+## Boxes I tick
+
+<!-- What you said about: the terms that a form requires, marketing emails, demographic questions ("decline these" is an answer too), and boxes that say you did not use AI. With nothing here, an optional one stays empty and a required one waits for you. -->
+
+## How I write
+
+<!-- Your voice, words you never use, texts you gave as examples. -->
+
+## Mistakes and lessons
+
+## Tools I made for you
+
+## How to steer me
+
+<!-- Say it in your own words at any time: "pause", "only remote from now on", "nothing more to Acme", "send them yourself", "show me first". -->

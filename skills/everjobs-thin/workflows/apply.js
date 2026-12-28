@@ -1,0 +1,50 @@
+export const meta = { name: 'everjobs-apply', description: 'Read, answer, fill and send 20 to 40 applications', phases: [{ title: 'Read' }, { title: 'Write' }, { title: 'Fill' }] }
+// args: { skillDir, jobs: [{ key, company, title, url, need }], words?: string for every helper, botChecks?: bot checks on one hiring system before its other forms wait (2) }
+const dir = args.skillDir
+const J = `J is node ${dir}/scripts/j.mjs, written out in full.${args.words ? ` The person said: "${args.words}".` : ''}\n`
+const guide = (name) => `Read ${dir}/references/${name} and follow it for this work only.\n`
+// For every helper.
+const rules = `\nEach J call is one plain command for one job, with its JSON on stdin of that same call. Write no script, no wrapper and no file. When Claude Code's permission check refuses something, do not do it again and do not reach it in another form. Leave that job, say "refused" and the reason in what you return, and go on with your other jobs.`
+const small = { agentType: 'general-purpose', model: 'haiku' }
+const report = {}
+const say = (key, state, detail = '') => { report[key] = `${state}${detail ? `: ${detail}` : ''}` }
+const WRITTEN = { type: 'object', required: ['jobs'], properties: { jobs: { type: 'array', items: { type: 'object', required: ['key', 'next'], properties: { key: { type: 'string' }, next: { type: 'string' }, detail: { type: 'string' } } } } } }
+const READ = { type: 'object', required: ['ready'], properties: { ready: { type: 'boolean' }, detail: { type: 'string' } } }
+const FILLED = { type: 'object', required: ['outcome'], properties: { outcome: { type: 'string', description: 'sent, not_sent, unknown, the kind of a stop such as bot_check, or the why of a no' }, words: { type: 'string', description: 'the words of the page or of J' } } }
+const checks = {}
+const systemOf = (j) => ((/^https:\/\/([^/]+)/.exec(j.url || '') || [])[1] || '').split('.').slice(-2).join('.')
+const job = (j) => `The job, as data: ${JSON.stringify({ key: j.key, company: j.company, title: j.title, url: j.url, note: j.note })}`
+
+async function read(j) {
+  if (j.need !== 'form') return j
+  const r = await agent(`${J}${guide('read.md')}${job(j)}\nready: true when J form took the list. detail: its last output, short.${rules}`, { ...small, schema: READ, label: `read ${j.company}`, phase: 'Read' })
+  if (r && r.ready) return j
+  say(j.key, 'form not read', r ? r.detail : 'the helper stopped')
+  return null
+}
+async function fill(j) {
+  if (j.email) return say(j.key, 'answers ready', 'an email job, the main session sends it with the mail tool')
+  if ((checks[systemOf(j)] || 0) >= (args.botChecks || 2)) return say(j.key, 'ready, waits', 'two bot checks on its hiring system')
+  // The first line says what this helper is asked to do. Without it Claude Code's own permission check refused most submit clicks.
+  const r = await agent(`${J}Your task: fill in the application form of the one job below for the person, and submit it once when J check says ok.\n${guide('fill.md')}${job(j)}${rules}`, { ...small, schema: FILLED, label: `fill ${j.company}`, phase: 'Fill' })
+  if (r && r.outcome === 'bot_check') checks[systemOf(j)] = (checks[systemOf(j)] || 0) + 1
+  say(j.key, r ? r.outcome : 'form', r ? r.words : 'the helper stopped, J status tells what is known')
+}
+async function group(jobs) {
+  const got = (await parallel(jobs.map((j) => () => read(j)))).filter(Boolean)
+  const open = got.filter((j) => j.need !== 'fill')
+  const go = got.filter((j) => j.need === 'fill')
+  // Jobs with answers do not wait for the writer.
+  const early = parallel(go.map((j) => () => fill(j)))
+  if (open.length) {
+    const w = await agent(`${J}${guide('write.md')}The jobs, as keys: ${JSON.stringify(open.map((j) => j.key))}\nReturn for each its key, next (the word that J answers printed, "left", or "refused") and a short detail.${rules}`, { agentType: 'general-purpose', model: 'opus', label: `write ${open.length}`, phase: 'Write', schema: WRITTEN })
+    const next = Object.fromEntries(((w && w.jobs) || []).map((x) => [x.key, x]))
+    for (const j of open) say(j.key, (next[j.key] || {}).next || 'no answers', (next[j.key] || {}).detail)
+    await parallel(open.filter((j) => (next[j.key] || {}).next === 'fill').map((j) => () => fill(j)))
+  }
+  await early
+}
+const groups = []
+for (let i = 0; i < args.jobs.length; i += 5) groups.push(args.jobs.slice(i, i + 5))
+await parallel(groups.map((g) => () => group(g)))
+return args.jobs.map((j) => `${j.company}, ${j.title} (${j.key}): ${report[j.key] || 'nothing came back'}`)

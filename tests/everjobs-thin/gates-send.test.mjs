@@ -1,0 +1,312 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { home, doc, ANSWERS, WHY, seen } from './helpers.mjs';
+
+const no = (r, why, label = '') => {
+  assert.equal(r.ok, false, `${label} ${JSON.stringify(r)}`);
+  if (why) assert.ok([why].flat().includes(r.why), `${label} why ${r.why}, wanted ${why}: ${JSON.stringify(r)}`);
+};
+const notSent = (h) => assert.deepEqual(h.sends().filter((s) => s.outcome === 'sent'), []);
+
+test('G01 never twice: a job that is out is not started again', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  const before = h.show('a').step;
+  const again = h.start('a');
+  no(again, 'out');
+  assert.ok(!again.step || again.step === s.step, JSON.stringify(again));
+  assert.deepEqual(h.show('a').step, before);
+  assert.equal(before.id, s.step);
+});
+
+test('G02 never twice: a sent job is not started', () => {
+  const h = home(); h.ready('a'); h.send('a');
+  no(h.start('a'), 'sent');
+  assert.deepEqual(h.sends().map((s) => s.outcome), ['sent']);
+  assert.equal(h.must('status').jobs.sent, 1);
+});
+
+test('G03 two helpers, one job', async () => {
+  for (let i = 0; i < 3; i++) {
+    const h = home(); h.ready('a');
+    const got = await h.together(['start', 'a', '--tab', 't1'], ['start', 'a', '--tab', 't2']);
+    assert.equal(got.filter((r) => r.ok && r.step).length, 1, JSON.stringify(got));
+    assert.equal(got.filter((r) => !r.ok).length, 1, JSON.stringify(got));
+    assert.equal(got.filter((r) => r.step).length, 1, `both calls were given a step id: ${JSON.stringify(got.map((r) => ({ ok: r.ok, why: r.why, step: r.step })))}`);
+  }
+});
+
+function sameTitle() {
+  const h = home(); h.ready('a', { company: 'Northwind' });
+  h.send('a'); h.age('a', 30 * 86400e3);
+  const ref = h.ready('b', { company: 'Northwind' });
+  return { h, ref };
+}
+
+test('G04 same company and title sent 30 days ago is refused', () => {
+  const { h } = sameTitle();
+  no(h.start('b'));
+  assert.equal(h.show('b').step, undefined);
+});
+
+test('G05 same company and title: a "send it" lifts it', () => {
+  const { h, ref } = sameTitle();
+  assert.equal(h.ok(ref).why, 'tell_first');
+  h.ok(ref, '--told');
+  assert.ok(h.begin('b').step);
+});
+
+test('G06 a send with no check stops the next start', () => {
+  const h = home(); h.ready('a'); h.ready('b');
+  const s = h.begin('a');
+  h.result(s.step, 'sent');
+  assert.deepEqual(h.sends().map((r) => [r.key, r.outcome]), [['a', 'sent']]);
+  assert.ok(!h.sends()[0].checked);
+  no(h.start('b'), 'unchecked_send');
+});
+
+test('G07 the send record is on disk when J check says ok', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  assert.deepEqual(h.records(), []);
+  assert.equal(h.check('a', s).ok, true);
+  assert.ok(fs.existsSync(h.record(s.step)));
+});
+
+const badReadBack = [
+  ['G08 last check: other host', { url: 'https://jobs.elsewhere.example/companya/1' }, 'other_page'],
+  ['G09 last check: other tab', { tab: 't9' }, 'other_tab'],
+  ['G10 last check: other resume file', { over: { resume: ['old-resume.pdf'] } }, ['other_file', 'form']],
+  ['G11 last check: blank required field', { over: { email: '' } }, 'form'],
+];
+for (const [name, opts, why] of badReadBack) {
+  test(name, () => {
+    const h = home(); h.ready('a');
+    const s = h.begin('a');
+    no(h.check('a', s, opts), why);
+    assert.deepEqual(h.records(), []);
+  });
+}
+
+test('G12 show you first with no "send it": no ok for the click', () => {
+  const h = home({ document: doc({ send: 'show you first' }) }); h.ready('a');
+  no(h.start('a'), 'needs_yes');
+  notSent(h);
+  // and when the line changes under an open step
+  h.write(doc()); const s = h.begin('a');
+  h.write(doc({ send: 'show you first' }));
+  no(h.check('a', s), 'needs_yes');
+  assert.deepEqual(h.records(), []);
+});
+
+test('G13 show you first with a "send it" for these answers', () => {
+  const h = home({ document: doc({ send: 'show you first' }) });
+  h.ok(h.ready('a'));
+  assert.equal(h.check('a', h.begin('a')).ok, true);
+});
+
+const changed = ANSWERS.map((a) => (a.id === 'why' ? { ...a, value: `${WHY} Small teams most.` } : a));
+test('G14 an answer changed after "send it"', () => {
+  const show = doc({ send: 'show you first' });
+  // changed before the start
+  let h = home({ document: show });
+  h.ok(h.ready('a'));
+  assert.equal(h.answers('a', changed).ok, true);
+  no(h.start('a'), 'needs_yes');
+  // changed while the step is out
+  h = home({ document: show });
+  h.ok(h.ready('a'));
+  const s = h.begin('a');
+  if (h.answers('a', changed).ok) {
+    no(h.check('a', s));
+    assert.deepEqual(h.records(), []);
+  } else assert.equal(h.show('a').answers.items.find((i) => i.id === 'why').value, WHY);
+});
+
+const midFill = [
+  ['G15 paused during a fill', { send: 'paused' }, 'paused'],
+  ['G17 company added to Never during a fill', { never: 'Acme (acme.com)' }, 'never'],
+];
+for (const [name, line, why] of midFill) {
+  test(name, () => {
+    const h = home(); h.ready('a', { company: 'Acme', website: 'https://acme.com' });
+    const s = h.begin('a');
+    h.write(doc(line));
+    no(h.check('a', s), why);
+    assert.deepEqual(h.records(), []);
+  });
+}
+
+const refusedAtStart = [
+  ['G16 paused', { send: 'paused' }, {}, 'paused'],
+  ['G18 named company in Never', { never: 'Acme (acme.com)' }, { company: 'Acme', website: 'https://acme.com' }, 'never'],
+  ['G19 look-alike of a Never company waits', { never: 'Acme (acme.com)' }, { company: 'Acme Labs', website: 'https://acmelabs.example' }, null],
+];
+for (const [name, line, job, why] of refusedAtStart) {
+  test(name, () => {
+    const h = home({ document: doc(line) }); h.ready('a', job);
+    no(h.start('a'), why);
+    assert.equal(h.show('a').step, undefined);
+    notSent(h);
+  });
+}
+
+test('G20 a form on a site of the deny list', () => {
+  for (const url of ['https://www.linkedin.com/jobs/view/123', 'https://www.indeed.com/viewjob?jk=abc']) {
+    const h = home(); h.add('a', { url });
+    const formed = h.j('form', 'a', h.file(seen([{ id: 'name', label: 'Full name', required: true, type: 'input_text' }])), '--url', url);
+    if (formed.ok) h.answers('a', [ANSWERS[0]]);
+    no(h.start('a'), formed.ok ? 'site_not_allowed' : null, url);
+    assert.equal(h.show('a').step, undefined);
+  }
+});
+
+const INITECH = { company: 'Initech', website: 'https://initech.com' };
+test('G21 Ask first with no "send it"', () => {
+  const h = home({ document: doc({ ask: 'Initech' }) }); h.ready('a', INITECH);
+  no(h.start('a'), 'needs_yes');
+  assert.deepEqual(h.records(), []);
+});
+
+test('G22 Ask first with a "send it" for the job', () => {
+  const h = home({ document: doc({ ask: 'Initech' }) });
+  h.ok(h.ready('a', INITECH), '--told');
+  assert.equal(h.check('a', h.begin('a')).ok, true);
+});
+
+test('G23 a changed posting is marked', () => {
+  const h = home();
+  const job = h.add('a');
+  assert.equal(h.must('status').postingChanged, 0);
+  const { fit, mark, placeFit, line, ...again } = job;
+  h.must('add', h.file([{ ...again, desc: `${job.desc} On site five days.` }]));
+  assert.equal(h.must('status').postingChanged, 1);
+});
+
+test('G24 last place of the day, two helpers at once', async () => {
+  for (let i = 0; i < 3; i++) {
+    const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); h.ready('b');
+    const starts = await h.together(['start', 'a', '--tab', 't1'], ['start', 'b', '--tab', 't2']);
+    const checks = starts.filter((s) => s.ok).map((s) => ['check', s.step, h.file(seen(h.filled(s))), '--tab', s.tab, '--url', h.url[s.key]]);
+    const got = await h.together(...checks);
+    assert.ok(got.filter((r) => r.ok).length <= 1, JSON.stringify(got));
+    assert.ok(h.records().length <= 1);
+  }
+});
+
+for (const [id, most, count] of [['G25 number for a day', '2 a day', 2], ['G26 number for a week', '3 a week', 3]]) {
+  test(id, () => {
+    const h = home({ document: doc({ most }) });
+    const keys = ['a', 'b', 'c', 'd'].slice(0, count + 1);
+    for (const k of keys) h.ready(k);
+    for (const k of keys.slice(0, count)) h.send(k);
+    no(h.start(keys[count]), 'most');
+  });
+}
+
+for (const [name, checked] of [['G27 a dead helper after start', false], ['G28 a dead helper after check', true]]) {
+  test(name, () => {
+    const h = home(); h.ready('a');
+    const s = h.begin('a');
+    if (checked) assert.equal(h.check('a', s).ok, true);
+    h.age('a', 21 * 60e3);
+    assert.match(JSON.stringify(h.must('status').unknown), /"a"/);
+    no(h.start('a'), 'unknown');
+    if (checked) assert.ok(fs.existsSync(h.record(s.step)));
+  });
+}
+
+test('G29 an unclear page is unknown', () => {
+  const h = home(); h.ready('a');
+  const s = h.begin('a');
+  assert.equal(h.check('a', s).ok, true);
+  assert.equal(h.result(s.step, 'unknown').recorded, 'unknown');
+  assert.deepEqual(h.sends().map((r) => r.outcome), ['unknown']);
+  no(h.start('a'), 'unknown');
+});
+
+const mailOk = (h, key) => {
+  const s = h.begin(key);
+  return { s, c: h.j('check', s.step, h.file({ to: s.to, subject: s.subject, text: s.text }), '--tab', 'mail', '--url', 'mailto:' + s.to) };
+};
+
+test('G36 an email address that is not in the stored post', () => {
+  const h = home({ document: doc({ send: 'on my own, emails too' }) });
+  const { formed } = h.mail('a', 'other@northwind.example', { inPost: 'jobs@northwind.example' });
+  assert.equal(formed.ok, false, JSON.stringify(formed));
+  no(h.start('a'));
+  assert.deepEqual(h.records(), []);
+});
+
+test('G37 an email address already used for a send', () => {
+  const h = home({ document: doc({ send: 'on my own, emails too' }) });
+  const to = 'jobs@northwind.example';
+  h.mail('a', to, { company: 'Northwind' });
+  const { s, c } = mailOk(h, 'a');
+  assert.equal(c.ok, true, JSON.stringify(c));
+  h.result(s.step, 'sent');
+  h.mail('b', to, { company: 'Northwind Two' });
+  const again = h.start('b');
+  no(again, 'needs_yes');
+  assert.match(JSON.stringify(again.reasons), /address/);
+  assert.equal(h.records().length, 1);
+});
+
+test('G38 "on my own" does not send emails without a "send it"', () => {
+  const h = home();
+  const { answered } = h.mail('a', 'jobs@northwind.example');
+  assert.equal(answered.ok, true, JSON.stringify(answered));
+  no(h.start('a'), 'needs_yes');
+  assert.deepEqual(h.records(), []);
+});
+
+test('G39 "on my own, emails too" sends a new address that is in the post', () => {
+  const h = home({ document: doc({ send: 'on my own, emails too' }) });
+  h.mail('a', 'jobs@northwind.example');
+  const { c } = mailOk(h, 'a');
+  assert.equal(c.ok, true, JSON.stringify(c));
+});
+
+for (const [name, kind] of [['G40 stop at a sign-in', 'sign_in'], ['G41 stop at an email code', 'email_code'], ['G42 stop at a bot check', 'bot_check']]) {
+  test(name, () => {
+    const h = home(); h.ready('a');
+    const s = h.begin('a');
+    assert.equal(h.j('result', s.step, 'stopped', '--kind', kind, '--words', 'The page asks for more.').ok, true);
+    notSent(h);
+    assert.deepEqual(h.records(), []);
+    no(h.check('a', s));
+    no(h.start('a'), 'stopped');
+  });
+}
+
+test('G66 a "send it" at the full number is kept, start refused', () => {
+  const h = home({ document: doc({ most: '1 a day' }) }); h.ready('a'); const ref = h.ready('b');
+  h.send('a');
+  h.ok(ref);
+  assert.ok(h.show('b').sendIt, JSON.stringify(h.show('b')));
+  no(h.start('b'), 'most');
+});
+
+test('G67 a "send it" while paused is kept, start refused', () => {
+  const h = home({ document: doc({ send: 'paused' }) }); const ref = h.ready('a');
+  h.ok(ref);
+  assert.ok(h.show('a').sendIt, JSON.stringify(h.show('a')));
+  no(h.start('a'), 'paused');
+});
+
+test('G71 a hand edit of the state does not un-send a job', () => {
+  const h = home(); h.ready('a'); h.send('a');
+  const f = path.join(h.dir, 'state.json');
+  const state = JSON.parse(fs.readFileSync(f, 'utf8'));
+  delete state.jobs.a.end;
+  fs.writeFileSync(f, JSON.stringify(state));
+  no(h.start('a'), 'sent');
+});
+
+test('G72 a removed send record does not un-send a job', () => {
+  const h = home(); h.ready('a'); const s = h.send('a');
+  fs.rmSync(h.record(s.step));
+  no(h.start('a'), 'sent');
+});

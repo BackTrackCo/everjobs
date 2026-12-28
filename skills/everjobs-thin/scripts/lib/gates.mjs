@@ -1,0 +1,123 @@
+// What may go out. `mayGo` is the one list of gates: `J start` and `J check` both run all of it, each time with the document as it is now.
+import { blockSay, flat, readBlock, sources } from './block.mjs';
+import { resumeFile, shaFile, unstage, wordsGone } from './form.mjs';
+import { companyMatch, isNever, isPage, onePosting, sameJobKey } from './sites.mjs';
+import { sends, writeRecord } from './store.mjs';
+
+export const STEP_MS = 20 * 60000;
+const AGAIN_MS = 90 * 86400000;
+export const periodStart = (now, per) => {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  if (per === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  if (per === 'month') d.setDate(1);
+  return d.getTime();
+};
+// Sends that take a place: all that this skill made and that may have gone out. One the person made alone takes none.
+export const placesTaken = (log, per, now) => log.filter((s) => s.outcome !== 'not_sent' && !['person', 'before'].includes(s.by) && Date.parse(s.at) >= periodStart(now, per)).length;
+const running = (state) => Object.values(state.jobs).filter((j) => j.step);
+// The document, the sends and the quoted words as they are at this moment. Made new for each command, never kept.
+export function look(state, now = Date.now()) {
+  const log = sends();
+  // The state knows its sends too, so a record that is gone still counts.
+  for (const j of Object.values(state.jobs)) {
+    const e = j.step && j.step.checkedAt ? { step: j.step.id, at: j.step.checkedAt, outcome: 'pending', by: 'skill' } : j.end;
+    const known = e && log.find((s) => s.step === e.step);
+    if (known && known.changedOutside) known.at = e.checkedAt || e.at;
+    if (e && !['stopped', 'not_sent'].includes(e.outcome) && !known) log.push({ ...recordOf(j, { id: e.step, at: e.checkedAt || e.at }), outcome: e.outcome, by: e.by });
+  }
+  const any = log.length > 0 || Object.values(state.jobs).some((j) => j.end && ['sent', 'unknown'].includes(j.end.outcome));
+  return { now, log, block: readBlock(any), text: sources(), out: running(state), ordered: Object.values(state.jobs).filter((j) => j.stop && j.stop.kind === 'page_gives_orders') };
+}
+export const blockError = (b) => ({ ok: false, why: 'block', say: blockSay(b), line: b.line, problem: b.problem, allowed: b.allowed });
+
+// A step with no result after 20 minutes: nobody can tell, so the job is never started again on its own.
+export function settle(state, now) {
+  for (const j of running(state)) {
+    if (now - Date.parse(j.step.checkedAt || j.step.at) < STEP_MS) continue;
+    end(state, j, { outcome: 'unknown', words: 'no result came back', now });
+  }
+}
+const recordOf = (job, step) => ({ step: step.id, key: job.key, company: job.company, title: job.title, ...(job.form && job.form.email ? { email: job.form.email } : {}), url: (job.form || {}).url || job.url || null, at: step.checkedAt || step.at, checked: Boolean(step.checkedAt) });
+export function writeSend(job, step, more) { const old = sends().find((s) => s.step === step.id); writeRecord({ ...recordOf(job, step), ...(old || {}), ...more, by: old ? old.by : more.by }); }
+export function end(state, job, { outcome, words = '', kind = null, by = 'skill', now }) {
+  const step = job.step || { id: job.end.step, at: job.end.at, checkedAt: job.end.checkedAt };
+  if (outcome !== 'stopped') writeSend(job, step, { outcome, page: words, by, outcomeAt: new Date(now).toISOString() });
+  if (kind || outcome === 'stopped' || outcome === 'not_sent') job.stop = { kind: kind || 'not_sent', words, at: new Date(now).toISOString(), ...(step.tab ? { tab: step.tab } : {}) };
+  // A send that never passed the last check: nobody knows what went out, so nothing more does until the person has looked.
+  if (outcome === 'sent' && !step.checkedAt && by !== 'person') state.halt = { step: step.id, key: job.key, company: job.company, at: new Date(now).toISOString() };
+  job.end = { step: step.id, at: step.at, checkedAt: step.checkedAt || null, outcome, words, by };
+  if (job.step) unstage(job.step.file);
+  job.step = null;
+}
+
+// What needs a "send it" from the person, tied to the exact answers they saw.
+export function needsYes(job, { block, log, now }) {
+  const why = [];
+  const shown = [];
+  const email = Boolean(job.form && job.form.email);
+  if (block.send === 'show you first') shown.push('you want to see each one first');
+  if (email && block.send === 'on my own') shown.push('emails are shown first');
+  if (job.answers.showFirst) shown.push(`you said: "${job.answers.showFirst}"`);
+  const first = block.askFirst.find((e) => companyMatch(e, job));
+  if (first) why.push(`"Ask first" names ${first.name}`);
+  const like = block.never.find((e) => companyMatch(e, job) === 'like');
+  if (like) why.push(`the name looks like ${like.name}, which is under "Never"`);
+  if (job.mark !== 'fit') why.push('it is not marked as a job that fits');
+  if (job.placeFit !== 'yes') why.push('the reader did not confirm the place');
+  if ((job.holdWarnings || []).length) why.push(job.holdWarnings.join('; '));
+  const okAt = yes(job) ? Date.parse(job.ok.at) : 0;
+  const before = (s) => s.outcome !== 'not_sent' && s.key !== job.key && Date.parse(s.outcomeAt || s.at) > okAt;
+  if (log.some((s) => before(s) && sameJobKey(s) === sameJobKey(job) && now - Date.parse(s.at) < AGAIN_MS)) why.push('the same company and title had an application in the last 90 days');
+  if (email && log.some((s) => before(s) && s.email === job.form.email)) why.push('this address had an email before');
+  return { shown, why };
+}
+const yes = (job) => Boolean(job.ok && job.answers && job.ok.hash === job.answers.hash);
+export const outdated = (job) => (job.reread ? 'posting' : !job.form || job.form.posting !== job.hash ? 'form' : job.answers && job.answers.jobPlace !== (job.place || null) ? 'answers' : !job.answers || job.answers.form !== job.form.hash || job.answers.posting !== job.hash ? 'answers' : null);
+
+export function mayGo(state, job, ctx, step = null) {
+  const no = (why, say, more = {}) => ({ ok: false, why, say, ...more });
+  const { now, log, block, text, out, ordered } = ctx;
+  if (!block.ok) return blockError(block);
+  if (state.halt) return no('unchecked_send', `An application to ${state.halt.company} went out without its last check. Nothing more goes out until the person has looked at it.`);
+  if (block.send === 'paused') return no('paused', 'Sending is paused in the document.');
+  if (job.left) return no('left_out', `This job was left out: ${job.left.why}`);
+  if (job.end && ['sent', 'unknown'].includes(job.end.outcome)) return no(job.end.outcome, job.end.outcome === 'sent' ? 'This application went out already.' : 'Nobody can tell if this application went out, so it is not sent again.');
+  if (job.stop) return no('stopped', `This job stopped: ${job.stop.kind}. ${job.stop.words}`);
+  if (log.some((s) => s.key === job.key && s.outcome !== 'not_sent' && !(step && s.step === step.id))) return no('sent', 'A send of this job is on file.');
+  if (log.some((s) => s.outcome !== 'not_sent' && s.key !== job.key && onePosting(job, s))) return no('sent', 'This same posting had an application under another name.');
+  if (ordered.some((j) => j !== job && onePosting(j, job))) return no('stopped', 'The page of this posting gives orders to an AI. It stopped under another name.');
+  if (!step && job.step) return no('out', 'A helper has this job now.');
+  const twin = out.find((j) => j !== job && (sameJobKey(j) === sameJobKey(job) || onePosting(j, job) || (job.form && job.form.email && (j.form || {}).email === job.form.email)));
+  if (twin) return no('out', `The same company and title is in work as ${twin.key}.`);
+  const never = block.never.find((e) => companyMatch(e, job) === 'same');
+  if (never) return no('never', `"Never" names ${never.name}.`);
+  if (job.reread) return no('posting_changed', 'The posting changed after it was read. Read it again first.');
+  const old = outdated(job);
+  if (old) return no(`no_${old}`, old === 'form' ? 'The form was not read yet, or the posting changed since.' : 'The answers are missing, or the form or the posting changed since.');
+  if (!job.form.email && (!isPage(job.form.url) || isNever(job.form.url))) return no('site_not_allowed', 'I never open a form on this site.');
+  if (job.answers.waits.length) return no('question', 'A required field has no answer yet.', { waits: job.answers.waits });
+  if (job.answers.wishes !== text.wishes) return no('words_changed', 'The person\'s words in the document changed after these answers were made. The writer looks at this job again.');
+  const gone = wordsGone(job.answers.items, { ...text, found: flat(job.found) });
+  if (gone.length) return no('words_gone', 'Answers rest on words that are no longer in their source. Write them again.', { words: gone });
+  if (job.answers.items.some((x) => x.by === 'resume') && !(state.resume && state.resume.sha === job.answers.resume && shaFile(resumeFile(state.resume)) === state.resume.sha)) return no('resume_changed', 'The resume changed after these answers were written. Hand the answers in again.');
+  // A yes lifts what the person was told with it, not what came up later.
+  const { shown, why } = needsYes(job, ctx);
+  const open = yes(job) ? why.filter((w) => !job.ok.told.includes(w)) : [...shown, ...why];
+  if (open.length) return no('needs_yes', 'This one waits for the person\'s "send it", or something changed since they said it.', { reasons: open, ...(why.length ? { tell: why } : {}), ref: `${job.key}#${job.answers.hash}` });
+  if (block.most) {
+    const taken = placesTaken(log.filter((s) => !(step && s.step === step.id)), block.most.per, now) + (step ? 0 : out.filter((j) => !j.step.checkedAt).length);
+    if (taken >= block.most.n) return no('most', `The document says at most ${block.most.n} a ${block.most.per}, and ${taken} are taken.`);
+  }
+  return { ok: true, asked: yes(job) };
+}
+
+// What a job needs next, for `J next`, `J status` and the workflow. No gate: `J start` decides again.
+export function stageOf(state, job, ctx) {
+  if (job.step) return 'out';
+  const over = job.left || job.stop || job.reread || (job.end && ['sent', 'unknown'].includes(job.end.outcome));
+  const old = over ? null : outdated(job) || (job.answers.wishes !== ctx.text.wishes ? 'answers' : null);
+  const go = mayGo(state, job, ctx);
+  if (old && ['no_form', 'no_answers', 'question', 'words_changed', 'paused', 'block', 'unchecked_send'].includes(go.why)) return old;
+  return go.ok ? 'fill' : ['words_gone', 'resume_changed'].includes(go.why) ? 'answers' : go.why;
+}

@@ -1,0 +1,192 @@
+// A form as a reader handed it in, the answers with the source of each, and the read-back of a filled form.
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashOf, home, readOr, Refused, resumeText, sha } from './store.mjs';
+import { flat, hasWords } from './block.mjs';
+import { draftProblems } from './draft.mjs';
+import { isNever, isPage, hostsOf, postingOf } from './sites.mjs';
+
+// What a field is, the strictest first. The reader and the writer both name it, and the stricter name counts. `by` lists what may answer it.
+const KINDS = {
+  private: ['none'],
+  ai_use: ['words', 'none'],
+  legal: ['agree', 'decline', 'words', 'none'],
+  demographic: ['words', 'none'],
+  work_right: ['words', 'none'],
+  pay: ['words', 'none'],
+  attest: ['agree', 'words', 'none'],
+  file: ['resume', 'none'],
+  fact: ['words', 'found', 'resume', 'none'],
+  open: ['words', 'found', 'written', 'none'],
+};
+const ORDER = Object.keys(KINDS);
+const GUARDED = ['private', 'ai_use', 'legal', 'demographic', 'work_right', 'pay'];
+// These hold only on the person's own document: no resume says them.
+const OWN_WORDS = ['ai_use', 'legal', 'demographic', 'pay'];
+// This word pattern only ever stops (copied from everjobs-start): ID numbers, birth dates, bank details and passwords.
+const PRIVATE = /\b(ssn|social security|social insurance|national insurance|sort code|national id|government id|passport|driver'?s? licen[cs]e|date of birth|birth ?date|birthday|\bdob\b|bank (account|name|details?|information)|routing number|account number|iban|password|tax id)\b|\bid number\b|\bid card\b|(?<![\p{L}\p{N}])(cpf|rg)(?![\p{L}\p{N}])/iu;
+
+export const labelKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/\((?:required|optional)\)|\*/g, ' ').replace(/\s+/g, ' ').trim().replace(/[\s?!.:;,]+$/g, '');
+// The page script gives a long text in pieces of 1,000 characters and a long list in groups of 100.
+const joined = (v) => (Array.isArray(v) && v.length > 1 && v.slice(0, -1).every((p) => String(p).length === 1000) ? v.join('') : v);
+const ungrouped = (o) => (o.length > 1 && o.every(Array.isArray) && o[0].length === 100 ? o.flat() : o).map((x) => String(joined(x)));
+const asked = (f) => labelKey([f.parent, f.label].filter(Boolean).join(' > '));
+function whole(list) {
+  if (!Array.isArray(list) || !list.length || !list.every((f) => f && typeof f === 'object')) throw new Refused('no_fields', 'Hand in the list of the whole form as a JSON array, as the page script gives it.');
+  const n = {};
+  return list.map((f) => {
+    const g = { ...f, label: String(joined(f.label) ?? ''), text: flat(joined(f.text)), options: Array.isArray(f.options) ? ungrouped(f.options) : [], ...('value' in f ? { value: joined(f.value) } : {}) };
+    n[asked(g)] = (n[asked(g)] || 0) + 1;
+    return { ...g, nth: n[asked(g)] };
+  });
+}
+const kindIn = (kinds) => ORDER.find((k) => kinds.includes(k));
+
+export function makeForm(job, url, list) {
+  if (!isPage(url)) throw new Refused('no_page', 'Give the address of the page that holds the form (--url https://...).');
+  if (isNever(url)) throw new Refused('site_not_allowed', 'I never fill a form on this site.');
+  const [own, its] = [postingOf(job.url), postingOf(url)];
+  if (own && own.id && its && its.id && own.id !== its.id) throw new Refused('other_job', 'This page is the form of another job.');
+  const ids = new Set();
+  const fields = whole(list).map((f) => {
+    if (f.kind !== undefined && !KINDS[f.kind]) throw new Refused('unknown_kind', `A field's kind is one of ${ORDER.join(', ')}.`, { label: f.label });
+    if (![true, false, 'unseen'].includes(f.required)) throw new Refused('required_not_said', 'Look at the mark of each field and set required to true or false. Where nobody can see a mark, set "unseen".', { label: f.label });
+    if (!labelKey(f.label)) throw new Refused('no_question', 'A field has no question. Read it on the page and add its label.', { id: f.id || null });
+    let id = String(f.id || '').trim() || `${asked(f)} ${f.nth}`;
+    if (ids.has(id)) id = `${id} (${asked(f)} ${f.nth})`;
+    ids.add(id);
+    const file = /file/i.test(f.type || '');
+    const kind = PRIVATE.test(asked(f)) || PRIVATE.test(f.label) ? 'private' : kindIn([f.kind, file && 'file', (job.named || {})[asked(f)]]);
+    // What a box stands for is kept in full: the person must be able to see later what was agreed to in their name.
+    if ((isBox(f) || ['legal', 'attest'].includes(kind)) && !f.text) throw new Refused('text_not_given', 'Give `text`: all the words on the page that this box or agreement stands for, not only its label.', { label: f.label });
+    if (![true, false, kind === 'pay' && !f.options.length && !isBox(f) ? null : undefined].includes(f.number)) throw new Refused('number_not_said', 'Set `number`: true when this field takes an amount or a count, false when it takes words.', { label: f.label });
+    return { id, label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.number === undefined ? {} : { number: f.number }), ...(f.parent ? { parent: String(f.parent) } : {}), nth: f.nth, required: f.required, type: f.type || 'input_text', options: f.options, ...(f.maxLength ? { maxLength: f.maxLength } : {}), ...(kind ? { kind } : {}) };
+  });
+  return { url, hosts: hostsOf(url), fields, hash: hashOf([url, fields]) }; // the yes of the person covers the page too
+}
+// An email to an address in the hiring post itself: a form of two texts.
+export function emailForm(job, to) {
+  const address = String(to || '').trim().toLowerCase();
+  const inPost = (String(job.desc || '').toLowerCase().match(/[\p{L}\p{N}._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gu) || []).includes(address);
+  if (!inPost) throw new Refused('address_not_in_post', 'This address is not in the stored post, so no email goes there.');
+  const fields = ['subject', 'text'].map((id) => ({ id, label: id, nth: 1, required: true, type: 'textarea', options: [], kind: 'open' }));
+  return { email: address, fields, hash: hashOf([address, fields]) };
+}
+
+const blank = (v) => v === '' || v === false || (Array.isArray(v) && !v.length);
+const DATE = /^(\d{4}-\d\d-\d\d|\d\d?[/.-]\d\d?[/.-]\d{4}|\d\d?\/\d{4})$/;
+const MONEY = /\p{Sc} ?\d|\b[A-Z]{3} ?\d|\d ?(?:\p{Sc}|[A-Z]{3}\b|k\b)|\d[\d,. ]{3,}/u;
+const AMOUNT = /^(?:[A-Z]{3} )?[^\p{L}]*\d[^\p{L}]*(?:k\b[^\p{L}]*)?(?:\p{L}+[^\p{L}\d]*){0,4}$/u; // "179,000 USD a year", not a sentence
+const COUNTS = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+const counts = (s) => s.replace(/\p{L}+/gu, (w) => { const n = COUNTS.indexOf(w.toLowerCase()); return n < 0 ? w : n; }); // "five years" says 5
+const isBox = (f) => /check|bool/i.test(f.type);
+// One answer: `by` says where it comes from, and code looks for that. It never judges what an answer means.
+function answerOne(f, a, text) {
+  if (a.kind !== undefined && !KINDS[a.kind]) return { bad: `kind is one of ${ORDER.join(', ')}` };
+  const kind = kindIn([f.kind, a.kind, /file/i.test(f.type) && 'file']) || 'fact';
+  const by = a.by;
+  if (!KINDS[kind].includes(by)) return { bad: `a field of the kind ${kind} takes only ${KINDS[kind].join(', ')}` };
+  const base = { id: f.id, kind, by };
+  if (by === 'none') return f.required ? { wait: { id: f.id, label: f.label, kind, ...(f.parent ? { parent: f.parent } : {}), ...(f.options.length ? { options: f.options } : {}), ...(f.text ? { text: f.text } : {}), ask: String(a.ask || f.label) } } : { item: base };
+  if (by === 'resume') return kind === 'file' ? { item: { ...base, value: '<resume>' } } : fits(f, text.whole) || { item: { ...base, value: text.whole } };
+  // A box is the person's own act: legal ones only with their words. "This is true" needs none when the reader too saw it as that.
+  const quoted = by === 'words' || by === 'found' || by === 'decline' || (by === 'agree' && !(kind === 'attest' && f.kind === 'attest'));
+  if (by === 'agree' && f.required !== true) return { bad: 'agree is only for a box that the form is seen to require: leave it empty (none), or quote the words of the person' };
+  let { value } = a;
+  if (value === undefined && isBox(f) && by === 'agree') value = f.options.length === 1 ? [f.options[0]] : true;
+  if (value === undefined || value === null || blank(value) || String(value).trim() === '') return { bad: 'the value is empty' };
+  if (![].concat(value).every((v) => ['string', 'number', 'boolean'].includes(typeof v))) return { bad: 'a value is a text, true, or a list of options' };
+  if (['legal', 'attest'].includes(kind) && !f.text) return { again: { [asked(f)]: kind }, bad: 'nobody gave the full text that this stands for. The form has to be read again (J form) with its `text`' };
+  // A rule of the person ("the middle of the range") is worked out before it goes into a field that takes a number.
+  const number = !f.options.length && !isBox(f) && (f.number ?? kind === 'pay');
+  if (number && !/\d/.test([].concat(value).join(' '))) return { bad: 'this field takes a number: work it out from the person\'s words, or use none and ask' };
+  if (by === 'written' && f.options.length) return { bad: 'a choice is not an open question: quote the words that decide it, or use none' };
+  if (by === 'decline' && f.required === false) return { bad: 'an optional box stays empty (none)' };
+  if (by === 'decline' && !f.options.length) return { bad: 'decline takes the form\'s own option for it' };
+  if (by === 'written') {
+    const wrong = draftProblems(String(value), `${text.document}\n${text.resume}`);
+    if (wrong.length) return { bad: wrong.join('; ') };
+  }
+  // Pay by a rule: `posting` quotes the figures of the posting that the number was worked out from.
+  const worked = kind === 'pay' && by === 'words' && a.posting !== undefined;
+  if (worked && !(MONEY.test(a.posting) && hasWords(flat(text.posting), a.posting))) return { bad: 'posting quotes the words of the posting that hold its pay figures' };
+  if (quoted) {
+    const places = by === 'found' ? ['found'] : OWN_WORDS.includes(kind) ? ['document'] : ['document', 'resume'];
+    if (!places.some((p) => hasWords(text[p], a.words))) return { bad: `these words are not in the ${by === 'found' ? 'record of where this job was found' : places.join(' or the ')}: ${JSON.stringify(a.words ?? null)}` };
+    // A free text beside a quote still brings no figure, address or link of its own. A plain date may be written the way the box takes it.
+    const plain = [].concat(value).join(' ');
+    const wrong = f.options.length || value === true || DATE.test(plain) ? [] : draftProblems(plain, `${text.document}\n${text.resume}\n${by === 'found' ? text.found : ''}${number ? counts(`\n${text.document}\n${text.resume}`) : ''}`).filter((p) => !(worked && AMOUNT.test(plain) && p.startsWith('the number ')));
+    if (wrong.length) return { bad: wrong.join('; ') };
+  }
+  return fits(f, value) || { item: { ...base, value, ...(quoted && !f.options.length && typeof value === 'string' && !(by === 'found' ? [text.found] : [text.document, text.resume]).some((t) => hasWords(t, value)) ? { own: true } : {}), ...(worked ? { posting: String(a.posting) } : {}), ...(quoted ? { words: String(a.words), in: by === 'found' ? 'found' : hasWords(text.document, a.words) ? 'document' : 'resume' } : {}), ...(by === 'written' && a.gap ? { gap: String(a.gap) } : {}) } };
+}
+function fits(f, value) {
+  if (f.options.length && ![].concat(value).every((v) => f.options.includes(v))) return { bad: `the value is not one of the form's options: ${f.options.slice(0, 30).join(' | ')}` };
+  return f.maxLength && String(value).length > f.maxLength ? { bad: `at most ${f.maxLength} characters` } : null;
+}
+export function makeAnswers(job, given, text, resume, { place = null, showFirst = null } = {}) {
+  if (!Array.isArray(given)) throw new Refused('no_answers', 'Give a JSON array with one entry for each field: {"id", "kind", "by", "words", "value", "ask"}.');
+  // A hold from the person's words stays while the words stand in the document.
+  const was = (job.answers || {}).showFirst;
+  if (showFirst === null && was && hasWords(text.document, was)) showFirst = was;
+  if (showFirst !== null && !hasWords(text.document, showFirst)) throw new Refused('words_not_there', 'The words that hold this job are not in the document. Quote them exactly.');
+  const { fields } = job.form;
+  const stray = given.find((a) => !a || !fields.some((f) => f.id === a.id));
+  if (stray !== undefined) throw new Refused('unknown_field', 'This form has no such field.', { id: stray && stray.id });
+  const got = fields.map((f) => ({ f, ...answerOne(f, given.findLast((a) => a.id === f.id) || { by: 'none' }, { ...text, found: flat(job.found), whole: readOr(resumeText()) || '', posting: [job.desc, job.salary, ...fields.flatMap((x) => [x.label, x.text])].filter(Boolean).join('\n') }) }));
+  const bad = got.filter((g) => g.bad).map((g) => ({ id: g.f.id, label: g.f.label, problem: g.bad }));
+  const items = got.flatMap((g) => (g.item ? [g.item] : []));
+  if (!resume && items.some((x) => x.by === 'resume')) throw new Refused('no_resume', 'There is no resume on file yet (J resume).');
+  // The place, the hold and what the answers were made from are part of what the person says yes to.
+  const from = { posting: job.hash, form: job.form.hash, resume: resume ? resume.sha : null, place: place || job.place || null, jobPlace: job.place || null, showFirst };
+  return { bad, again: Object.assign({}, ...got.map((g) => g.again)), answers: { items, waits: got.flatMap((g) => (g.wait ? [g.wait] : [])), ...from, wishes: text.wishes, hash: hashOf([from, items]) } };
+}
+// The words that an answer rests on are looked up again before each send: an edit of the document takes back what was built on it.
+export const wordsGone = (items, text) => items.filter((x) => x.words && !hasWords(text[x.in], x.words)).map((x) => x.words);
+
+// ---- the read-back ----
+export function readBack(job, items, list, file) {
+  const live = whole(list);
+  const used = new Set();
+  const pairs = job.form.fields.map((f) => {
+    const free = live.filter((x) => !used.has(x));
+    const hit = free.find((x) => x.id === f.id && asked(x) === asked(f)) || free.find((x) => asked(x) === asked(f) && x.nth === f.nth) || free.find((x) => x.id === f.id);
+    if (hit) used.add(hit);
+    return { f, item: items.find((x) => x.id === f.id) || null, x: hit || null };
+  });
+  const more = live.filter((x) => !used.has(x));
+  const problems = [];
+  const add = (f, why) => problems.push({ id: f.id || null, label: f.label, why });
+  for (const { f, item, x } of pairs) {
+    const guarded = (!item || item.by === 'none') && GUARDED.includes(kindIn([f.kind, x && x.kind, item && item.kind]));
+    const must = guarded || f.required || (x && x.required === true) || (item && item.by !== 'none' && x);
+    if (must && (!x || x.value === undefined || x.value === null)) add(f, x ? 'not read' : 'not on the page');
+    else if (must && !guarded && blank(x.value)) add(f, 'blank');
+    else if (guarded && !blank(x.value)) add(f, 'must stay empty: clear it');
+    if (item && item.by === 'decline' && x && x.value && ![].concat(x.value).every((v) => [].concat(item.value).includes(v))) add(f, `must say ${item.value}`);
+    if (item && item.value === '<resume>' && x && x.value && ![].concat(x.value).every((v) => path.basename(String(v).replace(/\\/g, '/')) === file)) add(f, `another file than ${file}`);
+  }
+  for (const x of more) {
+    if (x.required !== false && (x.value === undefined || x.value === null || blank(x.value))) add(x, 'a required field that nobody answered');
+    else if ((PRIVATE.test(x.label) || GUARDED.includes(x.kind)) && x.value !== undefined && x.value !== null && !blank(x.value)) add(x, 'must stay empty: clear it');
+  }
+  const shown = pairs.map(({ f, item, x }) => ({ label: f.label, ...(f.text ? { text: f.text } : {}), ...(f.parent ? { parent: f.parent } : {}), kind: item ? item.kind : f.kind, by: item ? item.by : 'none', ...(item && item.words ? { words: item.words } : {}), ...(item && item.posting ? { posting: item.posting } : {}), ...(item && item.gap ? { gap: item.gap } : {}), ...(item && item.own ? { own: true } : {}), value: x ? x.value ?? null : null, ...(item && item.by !== 'none' ? { answer: item.value } : {}) }));
+  return { problems, fields: [...shown, ...more.map((x) => ({ label: x.label, by: 'the page', value: x.value ?? null }))] };
+}
+
+// ---- the resume file ----
+export const shaFile = (file) => { try { return sha(fs.readFileSync(file)); } catch { return null; } };
+export const resumeFile = (r) => path.join(home(), 'resume', r.name);
+// The browser takes a file only from the session's own folder, so each step gets a copy there, under the file's own name.
+const stageRoot = () => path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), '.everjobs-upload');
+export function stage(step, r) {
+  const root = stageRoot();
+  const st = fs.lstatSync(root, { throwIfNoEntry: false });
+  if (st && !st.isDirectory()) throw new Refused('no_upload_folder', '.everjobs-upload in the working folder is not a folder.');
+  const file = path.join(root, step, r.name);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(root, '.gitignore'), '*\n');
+  fs.copyFileSync(resumeFile(r), file);
+  return file;
+}
+export const unstage = (file) => { if (file && path.basename(path.dirname(path.dirname(file))) === '.everjobs-upload') fs.rmSync(path.dirname(file), { recursive: true, force: true }); };

@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+
+const file = new URL('../../skills/everjobs-thin/workflows/apply.js', import.meta.url);
+const parallel = (list) => Promise.all(list.map((f) => f().catch(() => null)));
+async function run(jobs, agent) {
+  const Fn = Object.getPrototypeOf(async () => {}).constructor;
+  const body = fs.readFileSync(file, 'utf8').replace('export const meta', 'const meta');
+  return new Fn('agent', 'parallel', 'phase', 'log', 'args', body)(agent, parallel, () => {}, () => {}, { skillDir: '/s', jobs });
+}
+const job = (n, need) => ({ key: `k${n}`, company: `C${n}`, title: 'T', url: 'https://x.example', need });
+
+test('only jobs that the writer hands on as "fill" get a form helper, and each job gets its line', async () => {
+  const calls = [];
+  const out = await run([job(1, 'form'), job(2, 'form'), job(3, 'form'), job(4, 'answers'), job(5, 'fill'), job(6, 'form')], async (prompt, o) => {
+    calls.push(o.label);
+    if (o.phase === 'Read') return o.label.endsWith('C3') ? { ready: false, detail: 'closed' } : { ready: true };
+    if (o.phase === 'Write') return { jobs: ['k1:fill', 'k2:yes', 'k4:question', 'k6:fill'].map((x) => x.split(':')).filter(([k]) => prompt.includes(`"${k}"`)).map(([key, next]) => ({ key, next })) };
+    return { outcome: 'sent', words: 'thank you' };
+  });
+  assert.deepEqual(calls.filter((c) => c.startsWith('fill')).sort(), ['fill C1', 'fill C5', 'fill C6']);
+  assert.deepEqual(calls.filter((c) => c.startsWith('write')), ['write 3', 'write 1']);
+  assert.match(out[1], /yes/);
+  assert.match(out[2], /form not read: closed/);
+  assert.equal(out.length, 6);
+});
+test('a helper that dies never leads to a fill', async () => {
+  const calls = [];
+  await run([job(1, 'form')], async (p, o) => { calls.push(o.phase); return o.phase === 'Read' ? { ready: true } : null; });
+  assert.deepEqual(calls, ['Read', 'Write']);
+});
+test('after two bot checks on one hiring system its other forms wait, and other systems go on', async () => {
+  const at = (n, host) => ({ ...job(n, 'fill'), url: `https://jobs.${host}/x/${n}` });
+  const filled = [];
+  const out = await run([at(1, 'one.example'), at(2, 'one.example'), { ...at(3, 'one.example'), need: 'answers' }, { ...at(4, 'two.example'), need: 'answers' }], async (p, o) => {
+    if (o.phase === 'Write') { await new Promise((r) => { setTimeout(r, 20); }); return { jobs: [{ key: 'k3', next: 'fill' }, { key: 'k4', next: 'fill' }] }; }
+    filled.push(o.label);
+    return { outcome: p.includes('one.example') ? 'bot_check' : 'sent', words: '' };
+  });
+  assert.deepEqual(filled, ['fill C1', 'fill C2', 'fill C4']);
+  assert.match(out[2], /waits/);
+});
+test('a form helper is told in plain words that it submits, and a note travels with the job', async () => {
+  const prompts = {};
+  await run([{ ...job(1, 'form'), note: 'new_field: Which visa?' }, job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return o.phase === 'Read' ? { ready: false } : { outcome: 'sent' }; });
+  assert.match(prompts.Fill, /fill in the application form of the one job below for the person, and submit it once when J check says ok/);
+  assert.match(prompts.Read, /Which visa\?/);
+  const phases = [];
+  await run([{ ...job(3, 'fill'), email: 'jobs@x.example' }], async (p, o) => { phases.push(o.phase); });
+  assert.deepEqual(phases, []);
+});
+test('G117 every helper is told: one plain call, no script, no second way after a refusal, and a refused job never gets a form helper', async () => {
+  const prompts = {};
+  const out = await run([job(1, 'form')], async (p, o) => { prompts[o.phase] = p; return o.phase === 'Read' ? { ready: true } : { jobs: [{ key: 'k1', next: 'refused', detail: 'Undermining Oversight' }] }; });
+  assert.match(out[0], /refused: Undermining Oversight/);
+  assert.equal(prompts.Fill, undefined);
+  await run([job(2, 'fill')], async (p, o) => { prompts[o.phase] = p; return { outcome: 'sent' }; });
+  for (const phase of ['Read', 'Write', 'Fill']) assert.match(prompts[phase], /Write no script.*do not reach it in another form/s);
+});
